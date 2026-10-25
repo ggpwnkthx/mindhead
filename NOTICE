@@ -1,0 +1,7 @@
+images/seccomp-workspace.json is the default seccomp profile of Docker, from
+https://github.com/moby/profiles (commit 8c7b0d2). images/seccomp-engine.json is
+the same with one rule added, for the calls that make namespaces, and one rule
+taken out, which refused clone3.
+
+  Copyright the Moby authors. Licensed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
