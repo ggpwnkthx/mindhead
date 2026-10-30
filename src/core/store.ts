@@ -1,0 +1,149 @@
+/** What the controller remembers: small documents in SQLite, and secrets in a file only you can read. */
+
+import { Database } from "bun:sqlite";
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, ReviewNote, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { Device } from "./devices.ts";
+import type { Remembered } from "./forwards.ts";
+import type { StoredSkill } from "./skills.ts";
+import { paths } from "./paths.ts";
+
+interface Kinds {
+  host: HostConfig;
+  project: ProjectConfig;
+  workspace: WorkspaceConfig;
+  inbox: InboxItem;
+  note: ReviewNote;
+  schedule: Schedule;
+  setting: { id: string; value: string };
+  /** By workspace; an orchestrator has one more for each branch it published, as "<workspace>/<branch>". */
+  pr: { id: string; number: number; url: string; state: string };
+  task: Task;
+  message: AgentMessage;
+  forward: Remembered;
+  device: Device;
+  skill: StoredSkill;
+}
+
+export class Collection<T extends { id: string }> {
+  private readonly items = new Map<string, T>();
+
+  constructor(
+    private readonly db: Database,
+    private readonly kind: string,
+  ) {
+    for (const row of db.query("select json from docs where kind = ? order by rowid").all(kind) as { json: string }[]) {
+      const item = JSON.parse(row.json) as T;
+      this.items.set(item.id, item);
+    }
+  }
+
+  get(id: string): T | undefined {
+    return this.items.get(id);
+  }
+
+  all(): T[] {
+    return [...this.items.values()];
+  }
+
+  put(item: T): T {
+    this.items.set(item.id, item);
+    this.db.query("insert into docs (kind, id, json) values (?1, ?2, ?3) on conflict (kind, id) do update set json = ?3").run(this.kind, item.id, JSON.stringify(item));
+    return item;
+  }
+
+  delete(id: string): void {
+    this.items.delete(id);
+    this.db.query("delete from docs where kind = ? and id = ?").run(this.kind, id);
+  }
+
+  deleteWhere(test: (item: T) => boolean): void {
+    for (const item of this.all()) if (test(item)) this.delete(item.id);
+  }
+}
+
+export class Store {
+  private readonly db: Database;
+  readonly hosts: Collection<Kinds["host"]>;
+  readonly projects: Collection<Kinds["project"]>;
+  readonly workspaces: Collection<Kinds["workspace"]>;
+  readonly inbox: Collection<Kinds["inbox"]>;
+  readonly notes: Collection<Kinds["note"]>;
+  readonly schedules: Collection<Kinds["schedule"]>;
+  readonly settings: Collection<Kinds["setting"]>;
+  readonly prs: Collection<Kinds["pr"]>;
+  readonly tasks: Collection<Kinds["task"]>;
+  readonly messages: Collection<Kinds["message"]>;
+  readonly forwards: Collection<Kinds["forward"]>;
+  readonly devices: Collection<Kinds["device"]>;
+  readonly skills: Collection<Kinds["skill"]>;
+
+  constructor(file = paths.database()) {
+    this.db = new Database(file, { create: true });
+    this.db.run("pragma journal_mode = wal");
+    this.db.run("create table if not exists docs (kind text not null, id text not null, json text not null, primary key (kind, id))");
+    if (file !== ":memory:") chmodSync(file, 0o600);
+    this.hosts = new Collection(this.db, "host");
+    this.projects = new Collection(this.db, "project");
+    this.workspaces = new Collection(this.db, "workspace");
+    this.inbox = new Collection(this.db, "inbox");
+    this.notes = new Collection(this.db, "note");
+    this.schedules = new Collection(this.db, "schedule");
+    this.settings = new Collection(this.db, "setting");
+    this.prs = new Collection(this.db, "pr");
+    this.tasks = new Collection(this.db, "task");
+    this.messages = new Collection(this.db, "message");
+    this.forwards = new Collection(this.db, "forward");
+    this.devices = new Collection(this.db, "device");
+    this.skills = new Collection(this.db, "skill");
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}
+
+/**
+ * API keys and the like. A secret has a scope: "all", or a project's id.
+ *
+ * They go into a workspace through its link, as the environment of the
+ * processes that are started there. They are never in a container's
+ * configuration, an image, a label or a command line, so `inspect` on the
+ * host doesn't show them.
+ */
+export class Secrets {
+  private data: Record<string, Record<string, string>>;
+
+  constructor(private readonly file = paths.secretsFile()) {
+    this.data = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  }
+
+  list(): { name: string; scope: string }[] {
+    return Object.entries(this.data).flatMap(([scope, all]) => Object.keys(all).map((name) => ({ name, scope })));
+  }
+
+  set(scope: string, name: string, value: string): void {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`"${name}" is not a valid name for an environment variable`);
+    (this.data[scope] ??= {})[name] = value;
+    this.save();
+  }
+
+  delete(scope: string, name: string): void {
+    delete this.data[scope]?.[name];
+    this.save();
+  }
+
+  /** What a workspace gets: what its harness asks for, and everything set for its project on purpose. */
+  forWorkspace(projectId: string, wanted: string[]): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const name of wanted) if (this.data.all?.[name]) env[name] = this.data.all[name];
+    return { ...env, ...this.data[projectId] };
+  }
+
+  private save(): void {
+    const temp = `${this.file}.new`;
+    writeFileSync(temp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    chmodSync(temp, 0o600);
+    renameSync(temp, this.file);
+  }
+}
