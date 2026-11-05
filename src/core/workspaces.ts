@@ -1,0 +1,931 @@
+/**
+ * Workspaces: from a request to a set of containers, and back.
+ *
+ *   network  mindhead-<id>            of its own; internal unless egress is open
+ *   gate     mindhead-<id>-gate       only when egress isn't open
+ *   main     mindhead-<id>            the agent; no capabilities, no host folders
+ *   engine   mindhead-<id>-engine     only with nested containers; shares main's network
+ *   volumes  mindhead-<id>-code, -home, -engine
+ *   shared   mindhead-repo-<project> (read-only)
+ *
+ * Containers are disposable and are made again whenever that helps. What
+ * matters is in the volumes, and what was committed is in the mirror.
+ */
+
+import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import { allowed, NOT_LISTED } from "../guest/egress.ts";
+import { type Engine, LABEL } from "../engine/engine.ts";
+import { auditContainer, auditKernel } from "../engine/audit.ts";
+import { ensureCore, ensureNestedEngine } from "../engine/images.ts";
+import { type ContainerSpec, NESTED_API, type Network } from "../engine/spec.ts";
+import { GATE_PORT } from "../guest/egress.ts";
+import type { Controller } from "./controller.ts";
+import { loadConfig } from "./config.ts";
+import { accountsOf, harness as harnessOf, launchArgv } from "./harnesses.ts";
+import { Link } from "./link.ts";
+import { carriedOver, fitted, oneAtATime } from "./models.ts";
+import { opening } from "./orchestrators.ts";
+import { Progress } from "./progress.ts";
+import { providers } from "./providers.ts";
+import { newId, shortHash, slug, suggestName, unique } from "./names.ts";
+import { checkBranch, identity, isSource } from "./repos.ts";
+import { changes as changesOf, commitId } from "./untrusted.ts";
+
+const OUT_NETWORK = "mindhead-out";
+const SETUP_LIMIT_MS = 15 * 60_000;
+
+export interface CreateParams {
+  projectId: string;
+  hostId?: string;
+  harness?: string;
+  /** Left out, it is the project's, if the harness is. An empty one leaves it to the harness. */
+  model?: string;
+  name?: string;
+  /** A branch, tag or commit; the project's default branch if left out. */
+  base?: string;
+  prompt?: string;
+  nested?: boolean;
+  egress?: WorkspaceConfig["egress"];
+  limits?: Partial<WorkspaceConfig["limits"]>;
+  parentId?: string;
+  role?: WorkspaceConfig["role"];
+  issue?: WorkspaceConfig["issue"];
+  image?: string;
+}
+
+/** What is known about a workspace right now; none of it is stored. */
+interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "audit"> {
+  link?: Link;
+  /** A job that changes the containers; the next one waits for it. */
+  job?: Promise<unknown>;
+  /** Found on the host just now. It may have been renamed since its label was written. */
+  found?: boolean;
+  /** What earlier gates turned away. A gate's log goes when its list changes and it is made again. */
+  turnedAway?: Blocked[];
+}
+
+const names = (id: string) => ({
+  main: `mindhead-${id}`,
+  engine: `mindhead-${id}-engine`,
+  gate: `mindhead-${id}-gate`,
+  network: `mindhead-${id}`,
+  code: `mindhead-${id}-code`,
+  home: `mindhead-${id}-home`,
+  store: `mindhead-${id}-engine`,
+});
+
+export class Workspaces {
+  private readonly live = new Map<string, Live>();
+  /** Idle for this long, an agent isn't in the middle of a talk with somebody. */
+  idleMs = 60_000;
+
+  constructor(private readonly app: Controller) {
+    for (const config of app.store.workspaces.all()) this.live.set(config.id, fresh("unreachable", "Waiting for its host"));
+  }
+
+  // ── Reading ────────────────────────────────────────────────────────────
+
+  all(): Workspace[] {
+    return this.app.store.workspaces.all().map((config) => this.view(config));
+  }
+
+  private view(config: WorkspaceConfig): Workspace {
+    const { link: _link, job: _job, ...live } = this.live.get(config.id) ?? fresh("unreachable");
+    const pr = this.app.store.prs.get(config.id);
+    // An agent that waits in `mindhead ask` looks idle from the outside.
+    const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
+    const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
+    return { ...config, ...live, agent, pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
+  }
+
+  get(id: string): Workspace {
+    return this.view(this.config(id));
+  }
+
+  /** Is its agent between two turns? What it has asked with `mindhead` doesn't matter here. */
+  listens(id: string): boolean {
+    const live = this.live.get(id);
+    return live?.state === "running" && !!live.link && live.agent.state === "idle" && !live.agent.signedOut;
+  }
+
+  config(id: string): WorkspaceConfig {
+    const found = this.app.store.workspaces.get(id);
+    if (!found) throw new Error("that workspace doesn't exist (any more)");
+    return found;
+  }
+
+  /** By id or by name, for people and agents at a command line. */
+  find(key: string): WorkspaceConfig {
+    const all = this.app.store.workspaces.all();
+    const found = all.find((w) => w.id === key) ?? all.find((w) => w.name === key);
+    if (!found) throw new Error(`there is no workspace "${key}"`);
+    return found;
+  }
+
+  link(id: string): Link {
+    const link = this.live.get(id)?.link;
+    if (!link) throw new Error(`${this.config(id).name} isn't running`);
+    return link;
+  }
+
+  private update(id: string, patch: Partial<Live>): void {
+    const live = this.live.get(id);
+    if (!live) return;
+    Object.assign(live, patch);
+    this.app.changed();
+  }
+
+  // ── Creating ───────────────────────────────────────────────────────────
+
+  /** Decides everything and stores it; the building goes on in the background. */
+  async create(p: CreateParams): Promise<Workspace> {
+    const project = this.app.project(p.projectId);
+    const hostId = p.hostId ?? project.defaults.host;
+    this.app.hosts.engine(hostId);
+    const asked = carriedOver({ harness: p.harness ?? project.defaults.harness, model: p.model });
+    const h = harnessOf(asked.harness);
+    const model = this.app.logins.wanted({ harness: h.id, projectId: project.id, hostId, model: asked.model ?? (h.id === project.defaults.harness ? project.defaults.model : undefined) });
+    const taken = (name: string) => this.app.store.workspaces.all().some((w) => w.name === name);
+    const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? p.prompt, taken);
+
+    const mirror = this.app.mirror(project);
+    const { stale } = await mirror.update();
+    const base = await mirror.resolve(p.base || project.defaultBranch);
+
+    const config: WorkspaceConfig = {
+      id: newId(),
+      name,
+      projectId: project.id,
+      hostId,
+      harness: h.id,
+      model,
+      branch: checkBranch(`mindhead/${name}`),
+      base,
+      prompt: p.prompt?.trim() || undefined,
+      parentId: p.parentId,
+      role: p.role,
+      issue: p.issue,
+      nested: p.nested ?? project.defaults.nested,
+      egress: p.egress ?? project.defaults.egress,
+      limits: { ...project.defaults.limits, ...p.limits },
+      image: p.image ?? project.image ?? "",
+      createdAt: Date.now(),
+    };
+    this.app.store.workspaces.put(config);
+    this.live.set(config.id, fresh("creating", stale ? "Couldn't reach the origin; starting from the last known state" : "Getting ready"));
+    this.app.changed();
+    void this.exclusive(config.id, () => this.bringUp(config)).catch(() => {});
+    return this.view(config);
+  }
+
+  /** Start a stopped workspace, or repair one: whatever is missing is made again. */
+  start(id: string): Promise<void> {
+    const config = this.config(id);
+    this.update(id, { state: "creating", detail: "Starting" });
+    return this.exclusive(id, () => this.bringUp(config));
+  }
+
+  private exclusive<T>(id: string, job: () => Promise<T>): Promise<T> {
+    const live = this.live.get(id)!;
+    const next = (live.job ?? Promise.resolve()).then(job, job);
+    live.job = next.catch(() => {});
+    return next;
+  }
+
+  private async bringUp(config: WorkspaceConfig): Promise<void> {
+    const { id } = config;
+    const first = !config.launchedAt;
+    const progress = new Progress(config.nested, first && !!this.app.store.projects.get(config.projectId)?.setup, (p, detail) => this.update(id, { progress: p, detail }));
+    const say = (line: string) => progress.log(line);
+    try {
+      progress.begin("images");
+      const engine = this.app.hosts.engine(config.hostId);
+      const project = this.app.project(config.projectId);
+      const h = harnessOf(config.harness);
+      const n = names(id);
+      if (config.nested && !engine.facts.nesting.ok) throw new Error(`nested containers can't work on this host: ${engine.facts.nesting.reason}`);
+
+      const { tag: image, version } = await this.app.versions.image(engine, config.hostId, h, { image: config.image || undefined, onLine: say });
+      this.app.store.workspaces.put({ ...this.config(id), version });
+      const core = await ensureCore(engine, say);
+      const nestedImage = config.nested ? await ensureNestedEngine(engine, say) : undefined;
+
+      progress.begin("repository");
+      const repoVolume = await this.syncRepo(engine, project, core, config);
+
+      progress.begin("containers");
+      const labels = { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: project.id };
+      const open = config.egress.mode === "open";
+      const subnet = (await engine.networkSubnet(n.network)) ?? (await engine.createNetwork(n.network, { internal: !open, labels }));
+      const gateIp = subnet.replace(/\d+$/, (last) => String(Number(last) + 2));
+      const mainIp = subnet.replace(/\d+$/, (last) => String(Number(last) + 3));
+
+      this.unlink(id);
+      await engine.remove(n.engine);
+      await engine.remove(n.main);
+      await engine.remove(n.gate);
+
+      if (!open) await this.createGate(engine, config, h, core, labels, gateIp);
+      for (const volume of [n.code, n.home, ...(config.nested ? [n.store] : [])]) await engine.ensureVolume(volume, labels);
+
+      await engine.create(this.mainSpec(config, project, h, image, labels, repoVolume, open ? undefined : gateIp, mainIp));
+      await engine.start(n.main);
+
+      const link = this.connect(config, engine);
+      await link.waitUp();
+
+      progress.begin("isolation");
+      await this.audit(id, ["workspace", ...(open ? [] : (["egress"] as const))]);
+      const failed = this.live.get(id)?.audit;
+      if (failed && !failed.ok) throw new Error(describeFailure(failed));
+
+      progress.begin("checkout");
+      if (!link.hello?.ready) {
+        const who = await identity(project, this.app.logins.person(project.source));
+        await link.call("repo.init", { branch: config.branch, base: config.base, origin: project.source.startsWith("/") ? undefined : project.source, ...who }, 20 * 60_000);
+      }
+
+      if (config.nested && nestedImage) {
+        progress.begin("engine");
+        await this.startNested(engine, config, nestedImage, labels, repoVolume, open ? undefined : gateIp);
+        await this.audit(id, ["workspace", "engine", ...(open ? [] : (["egress"] as const))]);
+        const after = this.live.get(id)?.audit;
+        if (after && !after.ok) throw new Error(describeFailure(after));
+      }
+
+      if (first && project.setup) {
+        // From here on there is something to look at.
+        progress.begin("setup");
+        this.update(id, { state: "running" });
+        await this.runSetup(id, project.setup);
+      }
+      progress.begin("agent");
+      if (first) {
+        await this.launch(id, { prompt: this.config(id).prompt });
+        this.app.store.workspaces.put({ ...this.config(id), launchedAt: Date.now() });
+      }
+      else await this.resume(id, h);
+      this.update(id, { state: "running", detail: undefined, progress: undefined });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      progress.fail();
+      // A workspace that failed its audit, or is half made, must not keep running.
+      await this.halt(config).catch(() => {});
+      this.update(id, { state: "error", detail: message });
+      throw err;
+    }
+  }
+
+  private async syncRepo(engine: Engine, project: ProjectConfig, core: string, config: WorkspaceConfig): Promise<string> {
+    const volume = `mindhead-repo-${project.id}`;
+    await engine.ensureVolume(volume, { [LABEL.project]: project.id });
+    const mirror = this.app.mirror(project);
+    // A stopped workspace that is started again has all it needs.
+    const receive = engine.runArgv(
+      {
+        name: `mindhead-git-${newId()}`,
+        role: "helper",
+        image: core,
+        command: ["sh", "-c", "cd /mindhead/repo && { [ -e HEAD ] || git init -q --bare .; } && exec git -c gc.auto=0 -c receive.autogc=false -c receive.denyCurrentBranch=ignore receive-pack /mindhead/repo"],
+        labels: { [LABEL.managed]: "1", [LABEL.role]: "helper" },
+        mounts: [{ type: "volume", name: volume, at: "/mindhead/repo" }, { type: "tmpfs", at: "/tmp", sizeMb: 512 }],
+        network: { join: "network", name: "none" },
+        limits: { pids: 256 },
+      },
+      { interactive: true },
+    );
+    const parentRef = config.parentId ? [`refs/mindhead/${config.parentId}/head`] : [];
+    await mirror.pushTo(receive, parentRef);
+    return volume;
+  }
+
+  private proxyEnv(gateIp: string | undefined): Record<string, string> {
+    if (!gateIp) return {};
+    const url = `http://${gateIp}:${GATE_PORT}`;
+    const none = "localhost,127.0.0.1,::1";
+    return { HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url, NO_PROXY: none, no_proxy: none, NODE_USE_ENV_PROXY: "1" };
+  }
+
+  private mainSpec(config: WorkspaceConfig, project: ProjectConfig, h: Harness, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, ip: string): ContainerSpec {
+    const n = names(config.id);
+    const { prompt: _prompt, ...rest } = config;
+    return {
+      name: n.main,
+      role: "workspace",
+      image,
+      command: ["/opt/mindhead/lib/init.sh"],
+      hostname: config.name.slice(0, 60),
+      // Enough to find this workspace again from another controller.
+      labels: { ...labels, [LABEL.role]: "workspace", [LABEL.config]: JSON.stringify({ workspace: rest, project }) },
+      env: {
+        MINDHEAD_SPEC: JSON.stringify({ id: config.id, name: config.name, login: ownLogin(h), skills: h.skills, memory: h.memory, role: config.role, signedOut: h.signIn?.screen, seed: h.seed ?? {} }),
+        MINDHEAD_WORKSPACE: config.name,
+        ...(config.role ? { MINDHEAD_ROLE: config.role } : {}),
+        ...(config.nested ? { DOCKER_HOST: NESTED_API, CONTAINER_HOST: NESTED_API, TESTCONTAINERS_RYUK_DISABLED: "true" } : {}),
+        ...this.proxyEnv(gateIp),
+      },
+      mounts: [
+        { type: "volume", name: n.code, at: "/workspace" },
+        { type: "volume", name: n.home, at: "/home/agent" },
+        { type: "volume", name: repoVolume, at: "/mindhead/repo", readOnly: true },
+        { type: "tmpfs", at: "/tmp" },
+        { type: "tmpfs", at: "/var/tmp" },
+        { type: "tmpfs", at: "/run", sizeMb: 64 },
+      ],
+      network: { join: "network", name: n.network, ip },
+      limits: config.limits,
+    };
+  }
+
+  private async createGate(engine: Engine, config: WorkspaceConfig, h: Harness, core: string, labels: Record<string, string>, ip: string): Promise<void> {
+    const n = names(config.id);
+    if (!(await engine.networkSubnet(OUT_NETWORK))) await engine.createNetwork(OUT_NETWORK, { internal: false, labels: { [LABEL.role]: "egress" } });
+    const policy = config.egress.mode === "allowlist" ? { mode: "allowlist", allow: this.reach(config) } : { mode: "public", allow: [] };
+    this.app.store.settings.put({ id: `gate:${config.id}`, value: shortHash(JSON.stringify(policy.allow)) });
+    await engine.create({
+      name: n.gate,
+      role: "egress",
+      image: core,
+      command: ["/opt/mindhead/lib/compat.sh", "tini", "--", "/opt/mindhead/bin/mindhead", "gate"],
+      labels: { ...labels, [LABEL.role]: "egress" },
+      env: { MINDHEAD_EGRESS: JSON.stringify(policy), MINDHEAD_GATE_IP: ip },
+      mounts: [{ type: "tmpfs", at: "/tmp", sizeMb: 16 }],
+      network: { join: "network", name: n.network, ip } satisfies Network,
+      limits: { pids: 128, memoryMb: 256 },
+    });
+    await engine.exec(["network", "connect", OUT_NETWORK, n.gate]);
+    await engine.start(n.gate);
+  }
+
+  private async startNested(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined): Promise<void> {
+    const n = names(config.id);
+    await engine.create({
+      name: n.engine,
+      role: "engine",
+      image,
+      command: ["tini", "--", "/usr/local/bin/mindhead-engine.sh"],
+      labels: { ...labels, [LABEL.role]: "engine" },
+      env: this.proxyEnv(gateIp),
+      mounts: [
+        { type: "volume", name: n.store, at: "/storage" },
+        // The same path as in the workspace, so that `-v /workspace/...` means the same thing.
+        { type: "volume", name: n.code, at: "/workspace" },
+        { type: "volume", name: repoVolume, at: "/mindhead/repo", readOnly: true },
+        { type: "tmpfs", at: "/tmp" },
+        { type: "tmpfs", at: "/var/tmp" },
+        { type: "tmpfs", at: "/run" },
+      ],
+      network: { join: "container", name: n.main },
+      limits: { ...config.limits, pids: Math.max(config.limits.pids, 2048) },
+    });
+    await engine.start(n.engine);
+    // Asked from the workspace's side, because that is the side that matters.
+    const up = await this.link(config.id).call<boolean>("engine.wait", {}, 60_000);
+    if (!up) throw new Error(`the nested container engine didn't start: ${(await engine.logs(n.engine, 8)) || "it said nothing"}`);
+  }
+
+  // ── The link ───────────────────────────────────────────────────────────
+
+  private connect(config: WorkspaceConfig, engine: Engine): Link {
+    const { id } = config;
+    this.unlink(id);
+    const link = new Link(engine, names(id).main, {
+      up: (hello) => {
+        const live = this.live.get(id);
+        if (live?.found) {
+          live.found = false;
+          const { name } = hello;
+          if (name && slug(name) === name && !this.app.store.workspaces.all().some((w) => w.name === name)) this.app.store.workspaces.put({ ...this.config(id), name });
+        }
+        const now = this.config(id);
+        const restarted = now.launchedAt !== undefined && now.bootedAt !== undefined && now.bootedAt !== hello.started;
+        this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
+        // Something may have changed while it was out of reach.
+        if (live?.state === "running" || live?.state === "unreachable") {
+          void this.app.logins.give(id).catch(() => {});
+          void this.app.skills.give(id).catch(() => {});
+        }
+        // The host or its engine was restarted. The agent's process is gone,
+        // and a nested engine still holds the network of the old container.
+        if (restarted && live?.state !== "creating" && live?.state !== "removing") void this.start(id).catch(() => {});
+      },
+      down: (reason) => {
+        if (this.live.get(id)?.state === "running") this.update(id, { state: "unreachable", detail: reason });
+        void this.app.hosts.check(config.hostId);
+      },
+      agent: (agent) => {
+        const { state: before, signedOut: was } = this.live.get(id)?.agent ?? none();
+        this.update(id, { agent });
+        const { agentStart } = this.config(id);
+        // It has finished a turn, so from now on there is a conversation to go back to.
+        if (agentStart?.fresh && agent.state === "idle" && agent.message && !agent.signedOut) this.app.store.workspaces.put({ ...this.config(id), agentStart: { ...agentStart, fresh: false } });
+        // Some show that screen for a moment while they start.
+        if (agent.signedOut && !was) setTimeout(() => { const now = this.live.get(id); if (now?.state === "running" && now.agent.signedOut) this.app.logins.refused(this.config(id)); }, 3000);
+        // Coming up to an empty prompt is not worth a notification.
+        if (before !== agent.state && !(before === "starting" && agent.state === "idle")) this.app.announce(id, agent);
+      },
+      terminals: (terminals) => this.update(id, { terminals }),
+      ports: (ports) => this.update(id, { ports }),
+      changes: (changes) => this.update(id, { changes }),
+      request: (command, params) => this.app.agents.handle(id, command, params),
+      device: (port) => this.app.devices.open(id, port),
+    });
+    this.live.get(id)!.link = link;
+    return link;
+  }
+
+  private unlink(id: string): void {
+    const live = this.live.get(id);
+    live?.link?.close();
+    if (live) live.link = undefined;
+  }
+
+  /** A host came up: see what is there and pick up the threads. */
+  async reconcile(hostId: string, engine: Engine): Promise<void> {
+    void this.app.logins.tidy(engine).catch(() => {});
+    const containers = await engine.list();
+    const mains = new Map(containers.filter((c) => c.labels[LABEL.role] === "workspace").map((c) => [c.labels[LABEL.workspace]!, c]));
+    for (const [id, container] of mains) if (!this.app.store.workspaces.get(id)) this.adopt(hostId, id, container.labels[LABEL.config]);
+
+    for (const config of this.app.store.workspaces.all().filter((w) => w.hostId === hostId)) {
+      const live = this.live.get(config.id)!;
+      if (config.restarting && live.state === "unreachable") this.app.store.workspaces.put({ ...config, restarting: undefined });
+      if (live.state === "creating" || live.state === "removing" || live.link) {
+        live.link?.retry();
+        continue;
+      }
+      if (mains.get(config.id)?.running) {
+        const link = this.connect(config, engine);
+        // Not without the kernel's word on it, which comes over the link.
+        void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {});
+      } else if (live.state !== "error") {
+        this.update(config.id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [] });
+        if (config.restarting) void this.renew(config.id).catch(() => {});
+      }
+    }
+  }
+
+  hostDown(hostId: string, reason: string): void {
+    for (const config of this.app.store.workspaces.all()) {
+      const live = this.live.get(config.id);
+      if (config.hostId === hostId && live && (live.state === "running" || live.state === "unreachable")) this.update(config.id, { state: "unreachable", detail: reason });
+    }
+  }
+
+  /** A workspace somebody else's controller made, or ours before its database was lost. */
+  private adopt(hostId: string, id: string, label: string | undefined): void {
+    try {
+      const { workspace, project } = JSON.parse(label ?? "") as { workspace: WorkspaceConfig; project: ProjectConfig };
+      const isId = (value: unknown) => typeof value === "string" && /^[a-z0-9]{6,32}$/.test(value);
+      if (workspace.id !== id || !isId(id) || !isId(project.id) || !isSource(project.source) || slug(workspace.name) !== workspace.name) return;
+      checkBranch(workspace.branch);
+      commitId(workspace.base);
+      // It may have been made by an older Mindhead.
+      const { harness, model } = carriedOver(workspace);
+      harnessOf(harness);
+      if (!this.app.store.projects.get(project.id)) {
+        // Whoever can write labels on that host doesn't get to decide what is pushed from here, or opened here.
+        this.app.store.projects.put({ ...project, ports: undefined, name: String(project.name).slice(0, 100), publish: project.publish === "deny" ? "deny" : "ask", defaults: { ...carriedOver(project.defaults), host: hostId } });
+      }
+      // There is only one of these for a project.
+      const role = workspace.role === "orchestrator" && !this.app.orchestrators.of(project.id) ? workspace.role : undefined;
+      // Its label was written before its agent started, but it did.
+      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, projectId: project.id, launchedAt: workspace.createdAt });
+      this.live.set(id, { ...fresh("unreachable", "Found on the host"), found: true });
+    } catch {
+      // Not one we can make sense of; leave it alone.
+    }
+  }
+
+  // ── Audit ──────────────────────────────────────────────────────────────
+
+  async audit(id: string, roles: ("workspace" | "engine" | "egress")[]): Promise<AuditReport> {
+    const config = this.config(id);
+    const engine = this.app.hosts.engine(config.hostId);
+    const n = names(id);
+    const containers: AuditReport["containers"] = [];
+    for (const role of roles) {
+      const name = role === "workspace" ? n.main : role === "engine" ? n.engine : n.gate;
+      const inspect = await engine.inspect(name);
+      const checks = inspect ? auditContainer(role, inspect) : [{ id: "exists", label: "Is there", ok: false, found: "the container is missing" }];
+      const kernel = this.live.get(id)?.link?.hello?.kernel;
+      if (role === "workspace" && kernel) checks.push(...auditKernel(kernel, engine.facts.seccomp));
+      containers.push({ name, role, checks });
+    }
+    const report = { at: Date.now(), ok: containers.every((c) => c.checks.every((check) => check.ok)), containers };
+    this.update(id, { audit: report });
+    return report;
+  }
+
+  rename(id: string, wanted: string): Workspace {
+    const config = this.config(id);
+    const name = slug(wanted);
+    if (!name) throw new Error("a name needs a letter or a digit");
+    if (name !== config.name && this.app.store.workspaces.all().some((w) => w.name === name)) throw new Error(`there is a workspace called ${name} already`);
+    this.app.store.workspaces.put({ ...config, name });
+    this.live.get(id)?.link?.call("rename", { name }).catch(() => {});
+    this.app.changed();
+    return this.get(id);
+  }
+
+  /** What its containers use right now. */
+  async usage(id: string): Promise<ContainerUsage[]> {
+    const config = this.config(id);
+    const n = names(id);
+    const roles = new Map<string, ContainerUsage["role"]>([[n.main, "workspace"], ...(config.nested ? [[n.engine, "engine"] as const] : []), ...(config.egress.mode === "open" ? [] : [[n.gate, "egress"] as const])]);
+    const stats = await this.app.hosts.engine(config.hostId).usage([...roles.keys()]);
+    return stats.flatMap(({ name, ...rest }) => (roles.has(name) ? [{ role: roles.get(name)!, ...rest }] : []));
+  }
+
+  auditNow(id: string): Promise<AuditReport> {
+    const config = this.config(id);
+    return this.audit(id, ["workspace", ...(config.nested ? (["engine"] as const) : []), ...(config.egress.mode === "open" ? [] : (["egress"] as const))]);
+  }
+
+  /** Everything a workspace with an allowlist can reach. */
+  private reach(config: WorkspaceConfig): string[] {
+    return [...new Set([...config.egress.allow, ...fitted(config).h.domains, ...this.app.logins.hostsFor(config), ...loadConfig().allow])];
+  }
+
+  /** A key or a login came or went, and with it what an agent needs to reach. */
+  async regate(id: string): Promise<void> {
+    const config = this.app.store.workspaces.get(id);
+    if (config?.egress.mode !== "allowlist" || this.live.get(id)?.state !== "running" || this.app.store.settings.get(`gate:${id}`)?.value === shortHash(JSON.stringify(this.reach(config)))) return;
+    await this.setAllow(id, config.egress.allow);
+  }
+
+  /** What the gate turned away, newest first. */
+  async blocked(id: string): Promise<Blocked[]> {
+    const config = this.config(id);
+    if (config.egress.mode === "open") return [];
+    const logs = await this.app.hosts.engine(config.hostId).logs(names(id).gate, 400);
+    const seen = new Map((this.live.get(id)?.turnedAway ?? []).toReversed().map((b) => [`${b.host}:${b.port}`, b]));
+    for (const line of logs.split("\n")) {
+      try {
+        const entry = JSON.parse(line);
+        if (entry.event !== "blocked") continue;
+        seen.delete(`${entry.host}:${entry.port}`);
+        seen.set(`${entry.host}:${entry.port}`, { at: String(entry.at), host: String(entry.host), port: Number(entry.port), why: String(entry.why) });
+      } catch { /* not one of ours */ }
+    }
+    const policy = { mode: "allowlist" as const, allow: this.reach(config) };
+    return [...seen.values()].reverse().filter((b) => b.why !== NOT_LISTED || !allowed(policy, b.host, b.port));
+  }
+
+  /** Changes what a workspace may reach. Only the gate is made again; the agent goes on. */
+  async setAllow(id: string, allow: string[]): Promise<void> {
+    const config = this.config(id);
+    if (config.egress.mode !== "allowlist") throw new Error("this workspace's network isn't an allowlist");
+    const next = this.app.store.workspaces.put({ ...config, egress: { mode: "allowlist", allow } });
+    this.app.changed();
+    // A stopped one gets its new gate when it starts.
+    if (this.live.get(id)?.state !== "running") return;
+    await this.exclusive(id, async () => {
+      const engine = this.app.hosts.engine(config.hostId);
+      const n = names(id);
+      const subnet = await engine.networkSubnet(n.network);
+      if (!subnet) return;
+      this.live.get(id)!.turnedAway = await this.blocked(id).catch(() => []);
+      await engine.remove(n.gate);
+      await this.createGate(engine, next, harnessOf(config.harness), await ensureCore(engine), { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: config.projectId }, subnet.replace(/\d+$/, (last) => String(Number(last) + 2)));
+    });
+  }
+
+  // ── Terminals and the agent ────────────────────────────────────────────
+
+  /** Even without a session to resume, the home folder needs changes made while stopped. */
+  private async resume(id: string, h: Harness): Promise<void> {
+    if (h.resume.length) await this.launch(id, { resume: true });
+    else {
+      this.app.store.workspaces.put({ ...this.config(id), bootedAt: this.link(id).hello?.started });
+      await this.app.skills.give(id).catch(() => {});
+    }
+  }
+
+  private env(config: WorkspaceConfig, h: Harness): Record<string, string> {
+    return { ...h.env, ...this.app.logins.env(config, h) };
+  }
+
+  async launch(id: string, opts: { prompt?: string; resume?: boolean; /** What to start with if there turns out to be no conversation. */ orElse?: string } = {}): Promise<TerminalInfo> {
+    const config = this.config(id);
+    const { h, model } = fitted(config);
+    const link = this.link(id);
+    const running = this.live.get(id)?.terminals.filter((t) => t.kind === "agent") ?? [];
+    if (running.some((t) => t.running)) throw new Error("the agent is running already");
+    for (const old of running) await link.call("term.close", { id: old.id }).catch(() => {});
+    const prompt = config.role && !opts.resume ? opening(this.app.project(config.projectId), opts.prompt, this.app.orchestrators.hasChoice(config.projectId)) : opts.prompt;
+    const { argv, type } = launchArgv(h, { prompt, model, switched: config.switched, resume: opts.resume, unattended: !!(config.role || config.parentId) });
+    const command = h.before ? ["bash", "-c", `${h.before}\nexec "$@"`, h.id, ...argv] : argv;
+    this.app.store.workspaces.put({ ...this.config(id), bootedAt: link.hello?.started });
+    // An older supervisor may know neither, or only logins. Its next start makes it new.
+    const older = (err: unknown) => { if (!/unknown request/.test(String(err))) throw err; };
+    await this.app.logins.give(id).catch(older);
+    // Skills reports delivery problems on the affected cards, not as a failed start.
+    await this.app.skills.give(id).catch(() => {});
+    this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh: !opts.resume }, switched: this.config(id).model !== config.model || undefined });
+    const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type });
+    if (opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id, opts.orElse);
+    return terminal;
+  }
+
+  /** Starts its agent over, with the login it has now. What it was doing broke off when the old one was refused. */
+  relaunch(id: string): Promise<void> {
+    return this.relaunching.get(id) ?? this.once(id, () => this.startOver(id, "You are signed in again. Go on with what you were doing.", true));
+  }
+
+  private readonly relaunching = new Map<string, Promise<void>>();
+
+  private once(id: string, start: () => Promise<void>): Promise<void> {
+    const job = start().finally(() => this.relaunching.delete(id));
+    this.relaunching.set(id, job);
+    return job;
+  }
+
+  /** One that never got to work hears its task again. The others go on, and are told so if they were at something. */
+  private async startOver(id: string, goOn: string, always = false): Promise<void> {
+    const begun = this.begun(id);
+    const at = this.live.get(id)?.agent.state;
+    const { prompt, agentStart } = this.config(id);
+    for (const t of this.live.get(id)?.terminals ?? []) if (t.kind === "agent") await this.link(id).call("term.close", { id: t.id }).catch(() => {});
+    await this.app.nextChange(1000);
+    await this.launch(id, begun ? { resume: true, orElse: agentStart?.fresh ? prompt : undefined } : { prompt });
+    if (begun && (always || at === "working" || at === "waiting")) this.app.messenger.tell(id, goOn);
+  }
+
+  /** Not if it asked for a sign-in right after its start: then it never got to its task. */
+  begun(id: string): boolean {
+    const { agentStart, launchedAt } = this.config(id);
+    const agent = this.live.get(id)?.agent;
+    return agentStart ? !(agentStart.fresh && agent?.signedOut && agent.since - agentStart.at < 60_000) : !!launchedAt;
+  }
+
+  /** Has it work with another model, another service's too. The conversation goes on; only the program is started over. */
+  async setModel(id: string, wanted: string | undefined): Promise<Workspace> {
+    const before = this.config(id);
+    const model = this.app.logins.wanted({ ...before, model: wanted });
+    if (model === before.model) return this.get(id);
+    if (this.live.get(id)?.state === "creating") throw new Error(`${before.name} is just starting; try again in a moment`);
+    const { name, usualModel, switches } = harnessOf(before.harness);
+    if (!switches && this.begun(id)) throw new Error(`${name} keeps the model that a conversation has. Switch it in its terminal`);
+    if (!model && !usualModel && !oneAtATime(before.harness)) throw new Error(`${name} keeps the model that a conversation has. Name another one`);
+    this.app.store.workspaces.put({ ...this.config(id), model, switched: true });
+    this.app.changed();
+    await this.regate(id);
+    // One that isn't running gets it when it is. And somebody else may just be starting this one over.
+    const runs = () => { const live = this.live.get(id); return live?.state === "running" && !!live.link && live.terminals.some((t) => t.kind === "agent" && t.running); };
+    while (this.config(id).switched && runs()) await (this.relaunching.get(id)?.catch(() => {}) ?? this.once(id, () => this.startOver(id, "You were switched to another model in the middle of your work. Go on with what you were doing.")));
+    return this.get(id);
+  }
+
+  /** A harness that is told to continue but never had a conversation gives up at once. */
+  private async freshIfNothingToResume(id: string, terminalId: string, orElse?: string): Promise<void> {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      await this.app.nextChange(500);
+      const terminal = this.live.get(id)?.terminals.find((t) => t.id === terminalId);
+      if (!terminal) return;
+      if (!terminal.running) {
+        // An orchestrator without a memory needs its goal again.
+        const { role, prompt } = this.config(id);
+        if (terminal.exitCode) await this.launch(id, { prompt: orElse ?? (role ? prompt : undefined) }).catch(() => {});
+        return;
+      }
+    }
+  }
+
+  async openShell(id: string): Promise<TerminalInfo> {
+    const count = (this.live.get(id)?.terminals ?? []).filter((t) => t.kind === "shell").length;
+    return this.link(id).call("term.open", { id: `shell-${newId()}`, kind: "shell", title: count ? `Shell ${count + 1}` : "Shell", argv: ["bash", "-l"] });
+  }
+
+  private async runSetup(id: string, script: string): Promise<void> {
+    const config = this.config(id);
+    const terminal = await this.link(id).call<TerminalInfo>("term.open", { id: `setup-${newId()}`, kind: "setup", title: "Setup", argv: ["bash", "-lc", script], env: this.app.secrets.forWorkspace(config.projectId, []) });
+    const deadline = Date.now() + SETUP_LIMIT_MS;
+    while (Date.now() < deadline) {
+      const now = this.live.get(id)?.terminals.find((t) => t.id === terminal.id);
+      if (!now || !now.running) break;
+      await Bun.sleep(300);
+    }
+  }
+
+  /** Say something to the agent, as if typed. Starts it when it isn't running. */
+  async say(id: string, text: string): Promise<void> {
+    const agent = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
+    if (!agent) {
+      await this.launch(id, { resume: true });
+      const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
+      if (!started) throw new Error("the agent didn't start");
+      await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
+      return;
+    }
+    // One that has only just been started, after a switch of its model say, would lose it.
+    const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
+    await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
+  }
+
+  async readAgent(id: string, lines: number): Promise<string> {
+    const agent = this.live.get(id)?.terminals.findLast((t) => t.kind === "agent");
+    if (!agent) return "";
+    return this.link(id).call<string>("term.read", { id: agent.id, lines });
+  }
+
+  /** The supervisor counts the changes every few seconds. This is for when they matter now. */
+  async countChanges(id: string): Promise<void> {
+    const s = await this.link(id).call<any>("repo.status", {}, 60_000);
+    const files: any[] = Array.isArray(s?.files) ? s.files : [];
+    const sum = (key: "additions" | "deletions") => files.reduce((n, f) => n + (Number(f?.[key]) || 0), 0);
+    this.update(id, { changes: changesOf({ files: files.length, additions: sum("additions"), deletions: sum("deletions"), dirty: s?.dirty, ahead: s?.ahead }) });
+  }
+
+  // ── Commits ────────────────────────────────────────────────────────────
+
+  private gitArgv(id: string, program: "upload-pack" | "receive-pack"): string[] {
+    const config = this.config(id);
+    return this.app.hosts.engine(config.hostId).execArgv(names(id).main, ["git", "-c", "receive.denyCurrentBranch=refuse", program, "/workspace"]);
+  }
+
+  /** Bring the branch's commits into the mirror. With `everything`, uncommitted work too. */
+  async collect(id: string, everything = false): Promise<{ ref: string; dirty: boolean; head: string }> {
+    const config = this.config(id);
+    const { dirty } = await this.link(id).call<{ dirty: boolean }>("repo.snapshot", {}, 5 * 60_000);
+    const mirror = this.app.mirror(this.app.project(config.projectId));
+    await mirror.fetchFrom(id, this.gitArgv(id, "upload-pack"), [
+      { from: "HEAD", to: "head" },
+      ...(everything ? [{ from: "refs/mindhead/snapshot", to: "snapshot" }] : []),
+    ]);
+    // Read from what arrived here, not from what the workspace says it sent.
+    return { ref: `refs/mindhead/${id}/${everything ? "snapshot" : "head"}`, dirty: dirty === true, head: await mirror.resolve(`refs/mindhead/${id}/head`) };
+  }
+
+  /** Put one workspace's commits into another, as a remote branch. */
+  async handOver(from: WorkspaceConfig, to: string): Promise<{ ref: string; commits: number }> {
+    const { ref, head } = await this.collect(from.id);
+    const mirror = this.app.mirror(this.app.project(from.projectId));
+    const target = `refs/remotes/mindhead/${from.name}`;
+    await mirror.sendTo(this.gitArgv(to, "receive-pack"), ref, target);
+    return { ref: target, commits: await mirror.count(from.base, head) };
+  }
+
+  /** Tell a workspace what the origin has now. Its own branch stays as it is. */
+  async sync(id: string): Promise<{ ref: string; commits: number; stale?: string }> {
+    const project = this.app.project(this.config(id).projectId);
+    const mirror = this.app.mirror(project);
+    const { stale } = await mirror.update();
+    const { head } = await this.collect(id);
+    const ref = `origin/${project.defaultBranch}`;
+    await mirror.sendTo(this.gitArgv(id, "receive-pack"), `refs/heads/${project.defaultBranch}`, `refs/remotes/${ref}`);
+    const newest = await mirror.resolve(`refs/heads/${project.defaultBranch}`);
+    await this.link(id).call("repo.base", { base: newest });
+    return { ref, commits: await mirror.count(head, newest), stale };
+  }
+
+  // ── Ending ─────────────────────────────────────────────────────────────
+
+  private async halt(config: WorkspaceConfig): Promise<void> {
+    this.unlink(config.id);
+    const engine = this.app.hosts.engine(config.hostId);
+    const n = names(config.id);
+    await Promise.all([engine.stop(n.engine, 3), engine.stop(n.main, 5)]);
+    await engine.stop(n.gate, 1);
+  }
+
+  async stop(id: string): Promise<void> {
+    const config = this.config(id);
+    await this.exclusive(id, async () => {
+      this.update(id, { detail: "Stopping" });
+      await this.halt(config);
+      this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
+    });
+  }
+
+  /**
+   * Starts it over in a newer image, if nothing is lost by that: its agent has
+   * said itself that its turn is over, a while ago, and nothing else runs in
+   * there. A harness that Mindhead can only watch from outside might be in the
+   * middle of something quiet.
+   */
+  async refresh(id: string): Promise<boolean> {
+    const live = this.live.get(id);
+    const config = this.app.store.workspaces.get(id);
+    if (!live || !config || !this.listens(id) || Date.now() - live.agent.since < this.idleMs) return false;
+    // Images and containers of a nested engine take a while to come back, if they do.
+    if (config.nested || harnessOf(config.harness).status === "generic") return false;
+    // Its first turn isn't over, whatever it looks like.
+    if (config.agentStart?.fresh && config.prompt) return false;
+    if (this.app.store.messages.all().some((m) => m.to === id)) return false;
+    if ((await this.others(id)).length || !this.listens(id)) return false;
+    await this.renew(id);
+    return true;
+  }
+
+  /** What else runs in there, and would end if it were started over. */
+  async others(id: string): Promise<string[]> {
+    const asked = await this.link(id).call<string[]>("others", {}, 10_000).catch(() => undefined);
+    // Its supervisor may be from before there was this question.
+    const list = Array.isArray(asked) ? asked.map(String) : ["whatever else runs in it"];
+    return this.config(id).nested ? [...list, "its containers"] : list;
+  }
+
+  /** Into the newest image now, whatever goes on in there. The conversation goes on. */
+  async renew(id: string): Promise<void> {
+    const { state, agent } = this.get(id);
+    if (state === "creating" || state === "removing") throw new Error(`${this.config(id).name} is busy; try again in a moment`);
+    if (state === "running") {
+      this.app.store.workspaces.put({ ...this.config(id), restarting: true });
+      await this.stop(id);
+    }
+    await this.start(id).finally(() => this.app.store.workspaces.get(id) && this.app.store.workspaces.put({ ...this.config(id), restarting: undefined }));
+    if (state === "running" && (agent.state === "working" || agent.state === "waiting") && !agent.asks) this.app.messenger.tell(id, "Your container was started over in the middle of your work. Go on with what you were doing.");
+  }
+
+  /**
+   * Take a workspace away. Its work is fetched first, uncommitted files
+   * included, and stays in the mirror; if that isn't possible the workspace
+   * stays, unless `force` says that it doesn't matter.
+   */
+  async remove(id: string, opts: { force?: boolean } = {}): Promise<{ saved?: string }> {
+    const config = this.config(id);
+    return this.exclusive(id, async () => {
+      // Somebody else asked for the same, and was first.
+      if (!this.app.store.workspaces.get(id)) return {};
+      const before = this.live.get(id)!.state;
+      let saved: string | undefined;
+      if (!opts.force) {
+        try {
+          if (before === "stopped") {
+            this.update(id, { detail: "Starting it once more to save its work" });
+            await this.app.hosts.engine(config.hostId).start(names(id).main);
+            await this.connect(config, this.app.hosts.engine(config.hostId)).waitUp();
+          }
+          const link = this.link(id);
+          if (link.hello?.ready || before === "running" || before === "stopped") saved = (await this.collect(id, true)).ref;
+        } catch (err) {
+          // One that never got as far as having code has nothing to lose.
+          const never = before === "error" && !(await this.hasCode(config));
+          if (!never) {
+            this.update(id, { detail: undefined });
+            throw new Error(`couldn't save its work, so it stays: ${err instanceof Error ? err.message : err}. Remove it with "force" to lose the work.`);
+          }
+        }
+      }
+      this.update(id, { state: "removing", detail: "Removing" });
+      this.unlink(id);
+      try {
+        const engine = this.app.hosts.engine(config.hostId);
+        const n = names(id);
+        await engine.remove(n.engine);
+        await engine.remove(n.main);
+        await engine.remove(n.gate);
+        for (const volume of [n.code, n.home, n.store]) await engine.removeVolume(volume);
+        await engine.removeNetwork(n.network);
+      } catch (err) {
+        if (!opts.force) {
+          this.update(id, { state: "error", detail: err instanceof Error ? err.message : String(err) });
+          throw err;
+        }
+      }
+      this.app.forwards.forget(id);
+      this.app.devices.forget(id);
+      this.app.store.workspaces.delete(id);
+      this.app.skills.forgetWorkspace(id);
+      this.app.store.prs.deleteWhere((pr) => pr.id === id || pr.id.startsWith(`${id}/`));
+      this.app.store.messages.deleteWhere((m) => m.to === id);
+      this.app.store.settings.delete(`published:${id}`);
+      this.app.store.settings.delete(`gate:${id}`);
+      this.app.store.notes.deleteWhere((note) => note.workspaceId === id);
+      this.app.store.inbox.deleteWhere((item: InboxItem) => item.workspaceId === id || item.to === id);
+      this.live.delete(id);
+      this.app.changed();
+      return { saved };
+    });
+  }
+
+  private async hasCode(config: WorkspaceConfig): Promise<boolean> {
+    return (await this.app.hosts.engine(config.hostId).exec(["volume", "inspect", names(config.id).code], { allowFailure: true })).code === 0;
+  }
+
+  closeAll(): void {
+    for (const id of this.live.keys()) this.unlink(id);
+  }
+}
+
+function none(): Live["agent"] {
+  return { state: "none", since: Date.now() };
+}
+
+function fresh(state: Workspace["state"], detail?: string): Live {
+  return { state, detail, agent: none(), terminals: [], ports: [] };
+}
+
+function describeFailure(report: AuditReport): string {
+  const failed = report.containers.flatMap((c) => c.checks.filter((check) => !check.ok).map((check) => `${c.role}: ${check.label} (${check.found})`));
+  return `the isolation check failed, so no agent was started: ${failed.join("; ")}`;
+}
+
+/** Where a sign-in by hand would show up, for a harness whose files can be shared as they are. */
+function ownLogin(h: Harness): { file: string; ready: string } | undefined {
+  const [id] = Object.entries(accountsOf(h)).find(([, how]) => "files" in how) ?? [];
+  const spec = id ? providers().get(id)?.account : undefined;
+  return spec?.ready && spec.files[0] ? { file: spec.files[0], ready: spec.ready } : undefined;
+}
