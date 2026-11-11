@@ -1,0 +1,159 @@
+import { checkSkillName, checkSkillPath, type GivenSkill } from "../shared/skills.ts";
+import type { SkillInfo } from "../shared/types.ts";
+import type { Controller } from "./controller.ts";
+import { harness } from "./harnesses.ts";
+import { shortHash } from "./names.ts";
+
+export { checkSkillPath };
+export interface StoredSkill extends GivenSkill, Omit<SkillInfo, "files" | "id" | "missing"> {}
+
+const MB = 1024 * 1024;
+const entry = "SKILL.md";
+
+/** Harnesses look for a description and expect the name to match the folder. */
+function frontmatter(files: Record<string, string>, name?: string) {
+  const text = Buffer.from(files[entry]!, "base64").toString();
+  const match = /^\uFEFF?---[ \t]*(\r?\n)([\s\S]*?)^---[ \t]*(?=\r?$)/m.exec(text);
+  if (!match || match.index) throw new Error("start SKILL.md with YAML frontmatter between --- lines, with a name and description");
+  const newline = match[1]!, yaml = match[2]!;
+  let fields: Record<string, unknown>;
+  try { fields = Bun.YAML.parse(yaml) as Record<string, unknown>; }
+  catch { throw new Error("fix the YAML frontmatter in SKILL.md; it needs a name and description"); }
+  if (typeof fields?.description !== "string" || !fields.description.trim()) throw new Error("add a description to the frontmatter of SKILL.md so harnesses find the skill");
+  // Plain names like 007 or true are valid folder names but not strings to YAML.
+  const plain = /^name[ \t]*:[ \t]+([a-z0-9-]+)[ \t]*(?:#.*)?$/m.exec(yaml)?.[1];
+  const id = checkSkillName(name ?? (typeof fields.name === "string" ? fields.name : plain));
+  if (fields.name !== id) {
+    const line = /^name[ \t]*:[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*/m;
+    const updated = line.test(yaml) ? yaml.replace(line, Bun.YAML.stringify({ name: id }, null, 2)) : Bun.YAML.stringify({ ...fields, name: id }, null, 2) + newline;
+    files[entry] = Buffer.from(`---${newline}${updated}---${text.slice(match[0].length)}`).toString("base64");
+  }
+  return { id, description: fields.description.trim() };
+}
+
+export class Skills {
+  private readonly giving = new Map<string, Promise<void>>();
+  private readonly problems = new Map<string, Map<string, string>>();
+
+  constructor(private readonly app: Controller) {}
+
+  private info({ id, description, projects, files, at }: StoredSkill): SkillInfo {
+    const missing = [...this.problems].flatMap(([workspaceId, errors]) => errors.has(id) ? [{ workspaceId, why: errors.get(id)! }] : []);
+    return { id, description, projects, at, ...(missing.length ? { missing } : {}), files: Object.entries(files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) };
+  }
+
+  private projects(projects: SkillInfo["projects"]) {
+    if (projects === "all") return projects;
+    if (!Array.isArray(projects)) throw new Error("choose all projects or a list of project ids");
+    return projects.map((id) => this.app.project(id).id);
+  }
+
+  put(p: { name?: string; files: Record<string, string>; exec?: string[]; projects?: "all" | string[] }): SkillInfo {
+    const paths = Object.keys(p.files ?? {}).sort();
+    if (!paths.includes(entry)) throw new Error("include SKILL.md at the top of the skill folder");
+    if (paths.length > 200) throw new Error("keep a skill to 200 files or fewer");
+    const files = Object.fromEntries(paths.map((path) => {
+      checkSkillPath(path);
+      const data = p.files[path]!;
+      if (typeof data !== "string" || !/^[a-zA-Z0-9+/]*={0,2}$/.test(data) || data.length % 4) throw new Error(`send ${path} as base64`);
+      if (Buffer.byteLength(data, "base64") > MB) throw new Error(`keep ${path} to 1 MB or less`);
+      if (paths.some((other) => other.startsWith(`${path}/`))) throw new Error(`use ${path} as a file or a folder, not both`);
+      return [path, data];
+    }));
+    const { id, description } = frontmatter(files, p.name);
+    if (Buffer.byteLength(files[entry]!, "base64") > MB) throw new Error("keep SKILL.md to 1 MB or less");
+    if (Object.values(files).reduce((sum, data) => sum + Buffer.byteLength(data, "base64"), 0) > 4 * MB) throw new Error("keep a skill to 4 MB or less");
+    const exec = [...new Set(p.exec)].sort();
+    for (const path of exec) if (!Object.hasOwn(files, checkSkillPath(path))) throw new Error(`include the executable file ${path}`);
+    const projects = this.projects(p.projects ?? this.app.store.skills.get(id)?.projects ?? "all");
+    const rev = shortHash(JSON.stringify([files, exec]));
+    const skill = this.app.store.skills.put({ id, description, files, exec, rev, projects, at: Date.now() });
+    this.spread();
+    return this.info(skill);
+  }
+
+  private stored(id: string): StoredSkill {
+    const skill = this.app.store.skills.get(id);
+    if (!skill) throw new Error(`there is no skill "${id}"`);
+    return skill;
+  }
+
+  get(id: string) {
+    const skill = this.stored(id);
+    return { ...this.info(skill), content: skill.files, exec: skill.exec };
+  }
+
+  all(): SkillInfo[] {
+    return this.app.store.skills.all().map((s) => this.info(s)).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  update(id: string, p: { projects: "all" | string[] }): void {
+    this.app.store.skills.put({ ...this.stored(id), projects: this.projects(p.projects) });
+    this.spread();
+  }
+
+  remove(id: string): void {
+    this.app.store.skills.delete(id);
+    for (const errors of this.problems.values()) errors.delete(id);
+    this.spread();
+  }
+
+  forgetProject(id: string): void {
+    let changed = false;
+    for (const s of this.app.store.skills.all()) if (s.projects !== "all" && s.projects.includes(id)) {
+      this.app.store.skills.put({ ...s, projects: s.projects.filter((p) => p !== id) });
+      changed = true;
+    }
+    if (changed) this.spread();
+  }
+
+  forgetWorkspace(id: string): void {
+    this.problems.delete(id);
+    this.giving.delete(id);
+  }
+
+  /** Finish one delivery before taking the next snapshot of the library. */
+  give(id: string): Promise<void> {
+    const send = () => this.send(id);
+    const previous = this.giving.get(id);
+    const next = (previous ? previous.then(send, send) : send()).finally(() => {
+      if (this.giving.get(id) === next) this.giving.delete(id);
+    });
+    this.giving.set(id, next);
+    return next;
+  }
+
+  private async send(id: string) {
+    const w = this.app.workspaces.config(id);
+    if (!harness(w.harness).skills) return this.note(id, new Map());
+    const skills = this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId));
+    const errors = new Map<string, string>();
+    try {
+      // What is asked for goes one skill per request: a frame has a size limit, and the library has no limit.
+      const link = this.app.workspaces.link(id), by = this.app.logins.store.by;
+      const { need, skipped } = await link.call<{ need: string[]; skipped: string[] }>("skill.plan", { by, skills: skills.map(({ id, rev }) => ({ id, rev })) }, 30_000);
+      for (const { id, rev, files, exec } of skills) if (need.includes(id)) {
+        const result = await link.call<{ skipped: string[] }>("skill.put", { by, skill: { id, rev, files, exec } }, 30_000);
+        skipped.push(...result.skipped);
+      }
+      for (const name of skipped) errors.set(name, `move the workspace's own ${name} out of the skills folder`);
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      for (const s of skills) errors.set(s.id, /unknown request/.test(why) ? "stop and start the workspace to update Mindhead" : why);
+      throw err;
+    } finally { this.note(id, errors); }
+  }
+
+  /** What this delivery found is what the cards and the command line show, until the next one says otherwise. */
+  private note(id: string, errors: Map<string, string>): void {
+    for (const name of errors.keys()) if (!this.app.store.skills.get(name)) errors.delete(name);
+    if (errors.size && this.app.store.workspaces.get(id)) this.problems.set(id, errors);
+    else this.problems.delete(id);
+    this.app.changed();
+  }
+
+  private spread(): void {
+    this.app.changed();
+    for (const w of this.app.workspaces.all()) if (w.state === "running") void this.give(w.id).catch(() => {});
+  }
+}
