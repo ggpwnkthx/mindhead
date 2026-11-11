@@ -1,0 +1,489 @@
+/** The controller: everything the UI and the CLI can do, in one object. */
+
+import { EventEmitter } from "node:events";
+import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { pruneImages } from "../engine/images.ts";
+import { VERSION } from "../version.ts";
+import { About } from "./about.ts";
+import { AgentApi } from "./agents.ts";
+import { Devices } from "./devices.ts";
+import { Forwards } from "./forwards.ts";
+import * as forges from "./forges.ts";
+import { harness, harnesses } from "./harnesses.ts";
+import { Hosts, LOCAL } from "./hosts.ts";
+import { newId, slug, unique } from "./names.ts";
+import { checkSource, Mirror } from "./repos.ts";
+import { Logins } from "./logins.ts";
+import { Skills } from "./skills.ts";
+import type { Link } from "./link.ts";
+import { Messenger, quote } from "./messenger.ts";
+import { carriedOver, oneAtATime, reaches } from "./models.ts";
+import { isOpen, Orchestrators } from "./orchestrators.ts";
+import { services } from "./providers.ts";
+import { Schedules } from "./schedules.ts";
+import { Secrets, Store } from "./store.ts";
+import { Versions } from "./versions.ts";
+import { Workspaces } from "./workspaces.ts";
+
+export interface Announcement {
+  workspaceId: string;
+  name: string;
+  state: string;
+  message?: string;
+}
+
+export class Controller {
+  readonly store = new Store();
+  readonly secrets = new Secrets();
+  readonly about = new About(this);
+  readonly versions = new Versions(this);
+  readonly logins = new Logins(this);
+  readonly skills = new Skills(this);
+  readonly workspaces = new Workspaces(this);
+  readonly hosts = new Hosts(this);
+  readonly agents = new AgentApi(this);
+  readonly forwards = new Forwards(this);
+  readonly devices = new Devices(this);
+  readonly schedules = new Schedules(this);
+  readonly messenger = new Messenger(this);
+  readonly orchestrators = new Orchestrators(this);
+  private readonly events = new EventEmitter().setMaxListeners(0);
+  private readonly mirrors = new Map<string, Mirror>();
+  private pending = false;
+
+  start(): void {
+    this.carryOver();
+    this.versions.start();
+    this.about.start();
+    this.hosts.start();
+    this.schedules.start();
+    this.orchestrators.start();
+    this.messenger.start();
+    this.logins.start();
+    this.forwards.start();
+    this.devices.start();
+    this.forgesChanged();
+  }
+
+  /** To a workspace, or to a room somebody signs in in. */
+  link(id: string): Link {
+    return this.logins.link(id) ?? this.workspaces.link(id);
+  }
+
+  /** Leaves every workspace running; only the links are closed. */
+  stop(): void {
+    this.versions.stop();
+    this.logins.stop();
+    this.messenger.stop();
+    this.orchestrators.stop();
+    this.hosts.stop();
+    this.schedules.stop();
+    this.forwards.stop();
+    this.devices.stop();
+    this.workspaces.closeAll();
+    this.store.close();
+  }
+
+  // ── State ──────────────────────────────────────────────────────────────
+
+  state(): AppState {
+    const about: Record<string, string> = {};
+    // The same lines come up in every project, so they go once.
+    const models = (projectId: string, h: Harness): ModelChoices => {
+      const { list, ...rest } = this.logins.models({ harness: h.id, projectId, hostId: LOCAL });
+      return { ...rest, list: list.map(({ note, ...m }) => { if (note) about[`${h.id} ${m.id}`] = note; return m; }) };
+    };
+    const all = [...harnesses().values()];
+    return {
+      version: VERSION,
+      hosts: this.hosts.all(),
+      projects: this.store.projects.all(),
+      workspaces: this.workspaces.all(),
+      harnesses: all.map(({ id, name, about, secrets, signIn, modelFlag, switches, usualModel }) => ({ id, name, about, version: this.versions.of(id), ...this.versions.news(id), signIn, picks: !!modelFlag, switches: switches ? (usualModel || oneAtATime(id) ? "any" as const : "named" as const) : undefined, secrets: [...new Set([...secrets, ...[...services().values()].flatMap((p) => (reaches(id, p) ? p.keys! : []))])] })),
+      models: Object.fromEntries(this.store.projects.all().map((p) => [p.id, Object.fromEntries(all.filter((h) => h.modelFlag).map((h) => [h.id, models(p.id, h)]))])),
+      about: { models: about, at: this.about.at, problem: this.about.problem },
+      versions: { at: this.versions.at, problem: this.versions.problem },
+      inbox: this.store.inbox.all(),
+      tasks: this.store.tasks.all(),
+      untold: this.messenger.waiting(),
+      notes: this.store.notes.all(),
+      schedules: this.schedules.all(),
+      logins: this.logins.all(),
+      skills: this.skills.all(),
+      forges: Object.fromEntries(this.forges),
+      rooms: this.logins.roomInfo(),
+      secrets: this.secrets.list(),
+      forwards: this.forwards.all(),
+      devices: this.devices.all(),
+    };
+  }
+
+  /** What there is that works with such a model. */
+  usesModel(is: (model: string) => boolean): string | undefined {
+    const uses = (...models: (string | undefined)[]) => models.some((m) => m && is(m));
+    const w = this.store.workspaces.all().find((x) => uses(x.model));
+    if (w) return w.name;
+    const p = this.store.projects.all().find((x) => uses(x.defaults.model, x.orchestrator?.model, ...Object.values(x.orchestrator?.models ?? {})));
+    if (p) return `the project ${p.name}`;
+    const s = this.store.schedules.all().find((x) => uses(x.model));
+    if (s) return `the schedule ${s.name}`;
+    const t = this.store.tasks.all().find((x) => x.state !== "done" && x.state !== "dropped" && uses(x.model));
+    return t && `the task ${t.name}`;
+  }
+
+  /** Until 0.7, Claude Code on MiniMax's models was a harness of its own. Now it is Claude Code with such a model. */
+  private carryOver(): void {
+    const { workspaces, tasks, schedules, projects } = this.store;
+    for (const table of [workspaces, tasks, schedules] as { all(): (WorkspaceConfig | Task | Schedule)[]; put(x: unknown): unknown }[]) for (const x of table.all()) if (carriedOver(x) !== x) table.put(carriedOver(x));
+    for (const p of projects.all()) {
+      const defaults = carriedOver(p.defaults);
+      const crew = p.orchestrator;
+      const lead = crew?.harness ? carriedOver({ harness: crew.harness, model: crew.model }) : undefined;
+      const team = crew?.harnesses?.map((id) => carriedOver<{ harness: string; model?: string }>({ harness: id }));
+      if (defaults === p.defaults && lead?.harness === crew?.harness && !team?.some((x) => x.model)) continue;
+      // The first one for a harness was the one its agents got.
+      const models = team && Object.fromEntries(team.toReversed().flatMap((x) => (x.model ? [[x.harness, x.model]] : [])).filter(([id]) => team.find((x) => x.harness === id)!.model));
+      projects.put({ ...p, defaults, orchestrator: crew && { ...crew, ...lead, ...(team ? { harnesses: [...new Set(team.map((x) => x.harness))], models: { ...crew.models, ...models } } : {}) } });
+    }
+  }
+
+  /** Many changes in a row become one event. */
+  changed(): void {
+    if (this.pending) return;
+    this.pending = true;
+    setTimeout(() => {
+      this.pending = false;
+      this.events.emit("state");
+    }, 40);
+  }
+
+  announce(workspaceId: string, agent: Workspace["agent"]): void {
+    if (agent.state !== "waiting" && agent.state !== "idle" && agent.state !== "exited") return;
+    const w = this.workspaces.config(workspaceId);
+    // Another agent looks after this one, and hears of it.
+    if (w.parentId && this.store.workspaces.get(w.parentId)) return;
+    // An orchestrator ends its turn after every bit of news. It is done when nothing is left to do.
+    if (w.role && agent.state === "idle" && this.orchestrators.tasks(w.projectId).some(isOpen)) return;
+    const announcement: Announcement = { workspaceId, name: w.role ? `${this.project(w.projectId).name}'s orchestrator` : w.name, state: agent.state, message: agent.message };
+    this.events.emit("announce", announcement);
+  }
+
+  on(event: "state", listener: () => void): () => void;
+  on(event: "announce", listener: (a: Announcement) => void): () => void;
+  on(event: string, listener: (...args: any[]) => void): () => void {
+    this.events.on(event, listener);
+    return () => this.events.off(event, listener);
+  }
+
+  /** Until something changes, or the time is up. */
+  nextChange(maxMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      const off = this.on("state", done);
+      const timer = setTimeout(done, maxMs);
+      function done() {
+        clearTimeout(timer);
+        off();
+        resolve();
+      }
+    });
+  }
+
+  // ── Projects ───────────────────────────────────────────────────────────
+
+  project(id: string): ProjectConfig {
+    const found = this.store.projects.get(id);
+    if (!found) throw new Error("that project doesn't exist");
+    return found;
+  }
+
+  findProject(key: string): ProjectConfig {
+    const found = this.store.projects.all().find((p) => p.id === key || p.name === key);
+    if (!found) throw new Error(`there is no project "${key}"`);
+    return found;
+  }
+
+  mirror(project: ProjectConfig): Mirror {
+    let mirror = this.mirrors.get(project.id);
+    if (!mirror || mirror.project.source !== project.source) this.mirrors.set(project.id, (mirror = new Mirror(project, (remote) => { const found = this.logins.gitFor(remote); return found && forges.gitEnv(found.login, found.token, remote); })));
+    return mirror;
+  }
+
+  async addProject(p: { source: string; name?: string; host?: string; harness?: string }): Promise<ProjectConfig> {
+    let source = p.source.trim();
+    if (source.length > 1) source = source.replace(/\/+$/, "");
+    checkSource(source);
+    const guess = slug(source.split(/[/:]/).at(-1)!.replace(/\.git$/, "")) || "project";
+    const project: ProjectConfig = {
+      id: newId(),
+      name: unique(p.name?.trim() || guess, (n) => this.store.projects.all().some((x) => x.name === n)),
+      source,
+      defaultBranch: "main",
+      defaults: {
+        host: p.host ?? LOCAL,
+        harness: harness(p.harness ?? "claude").id,
+        nested: false,
+        egress: { mode: "open", allow: [] },
+        limits: { pids: 4096 },
+      },
+      publish: "ask",
+    };
+    const mirror = this.mirror(project);
+    await mirror.update();
+    project.defaultBranch = await mirror.defaultBranch();
+    this.store.projects.put(project);
+    this.forgesChanged();
+    this.changed();
+    return project;
+  }
+
+  updateProject(id: string, patch: Partial<Omit<ProjectConfig, "id" | "source">>): ProjectConfig {
+    const now = this.project(id);
+    const next = { ...now, ...patch, id: now.id, source: now.source, defaults: { ...now.defaults, ...patch.defaults } };
+    harness(next.defaults.harness);
+    this.hosts.config(next.defaults.host);
+    // A model is a harness's; with another harness, the old one means nothing.
+    if (next.defaults.harness !== now.defaults.harness && patch.defaults && !patch.defaults.model) next.defaults.model = undefined;
+    else if (next.defaults.model && next.defaults.model !== now.defaults.model) next.defaults.model = this.logins.wanted({ ...next.defaults, projectId: id, hostId: next.defaults.host });
+    if (next.ports) next.ports = [...new Set(next.ports)].map((n) => { if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`"${n}" isn't a port`); return n; }).sort((a, b) => a - b);
+    this.store.projects.put(next);
+    this.changed();
+    return next;
+  }
+
+  removeProject(id: string): void {
+    const count = this.store.workspaces.all().filter((w) => w.projectId === id).length;
+    if (count) throw new Error(`${count} workspace(s) still belong to it`);
+    this.store.projects.delete(id);
+    this.store.schedules.deleteWhere((s) => s.projectId === id);
+    this.store.tasks.deleteWhere((t) => t.projectId === id);
+    this.logins.forgetProject(id);
+    this.skills.forgetProject(id);
+    this.devices.forget(id);
+    this.changed();
+  }
+
+  // ── Review ─────────────────────────────────────────────────────────────
+
+  addNote(note: Omit<ReviewNote, "id" | "at" | "sentAt">): ReviewNote {
+    this.workspaces.config(note.workspaceId);
+    const stored = this.store.notes.put({ ...note, id: newId(), at: Date.now() });
+    this.changed();
+    return stored;
+  }
+
+  deleteNote(id: string): void {
+    this.store.notes.delete(id);
+    this.changed();
+  }
+
+  /** All notes that weren't sent yet, as one message to the agent. */
+  async sendNotes(workspaceId: string, extra?: string): Promise<number> {
+    const notes = this.store.notes.all().filter((n) => n.workspaceId === workspaceId && !n.sentAt);
+    if (!notes.length && !extra?.trim()) throw new Error("there are no notes to send");
+    await this.workspaces.say(workspaceId, reviewPrompt(notes, extra));
+    for (const note of notes) this.store.notes.put({ ...note, sentAt: Date.now() });
+    this.changed();
+    return notes.length;
+  }
+
+  // ── Inbox ──────────────────────────────────────────────────────────────
+
+  answer(id: string, answer: string): void {
+    const item = this.store.inbox.get(id);
+    if (!item || item.answeredAt !== undefined) return;
+    this.store.inbox.put({ ...item, answer, answeredAt: Date.now() });
+    this.changed();
+    // Whoever asked may have stopped waiting for it: an orchestrator never
+    // does, and a harness gives up on a command that takes too long.
+    if (item.kind === "report" || this.agents.isListening(id)) return;
+    const what = item.kind === "ask" ? `Your question was answered:\n${quote(item.body, 600)}\nThe answer: ${answer}` : `About publishing${item.by ? ` ${this.store.workspaces.get(item.workspaceId)?.name ?? "it"}` : ""}: ${answer}`;
+    this.messenger.tell(item.by ?? item.workspaceId, what);
+  }
+
+  /** A person answers, maybe a question that was for an orchestrator. */
+  answerAsPerson(id: string, answer: string): void {
+    const item = this.store.inbox.get(id);
+    this.answer(id, answer);
+    if (item?.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) return;
+    const name = this.store.workspaces.get(item.workspaceId)?.name ?? "an agent";
+    this.messenger.tell(item.to, `The person answered ${name}'s question themselves:\n${quote(item.body, 600)}\nTheir answer: ${answer}`);
+  }
+
+  /** A person decided about an agent's wish to publish. */
+  async decidePublish(id: string, approve: boolean, reason?: string): Promise<string> {
+    const item = this.store.inbox.get(id);
+    if (!item || item.kind !== "publish" || item.answeredAt !== undefined) throw new Error("that request was dealt with already");
+    if (!approve) {
+      this.answer(id, `Not approved.${reason ? ` ${reason}` : ""}`);
+      return "Declined.";
+    }
+    const { title, body, head, branch } = JSON.parse(item.body) as { title?: string; body?: string; head?: string; branch?: string };
+    const now = await this.workspaces.collect(item.workspaceId);
+    if (now.head !== head) {
+      this.store.inbox.put({ ...item, body: JSON.stringify({ title, body, head: now.head, branch }), at: Date.now() });
+      this.changed();
+      throw new Error("There are new commits since the agent asked. Look at the changes again, then publish.");
+    }
+    // If this fails the request stays open, to be tried again.
+    const { message } = await this.publish(item.workspaceId, { title, body, commit: head, branch });
+    this.answer(id, message);
+    return message;
+  }
+
+  // ── Publishing ─────────────────────────────────────────────────────────
+
+  /** Push a workspace's commits from here, where the logins for git are, and open a pull or merge request if the host is one Mindhead knows. */
+  async publish(id: string, p: { title?: string; body?: string; branch?: string; force?: boolean; pr?: boolean; commit?: string } = {}): Promise<{ message: string; url?: string }> {
+    const w = this.workspaces.config(id);
+    const project = this.project(w.projectId);
+    const mirror = this.mirror(project);
+    const { ref: latest, dirty } = await this.workspaces.collect(id);
+    const ref = p.commit ?? latest;
+    // What was merged meanwhile isn't new any more.
+    await mirror.update();
+    if ((await mirror.count(w.base, ref, project.defaultBranch)) === 0) throw new Error("there are no commits to publish yet");
+    // An orchestrator works on one thing after another, and each gets a branch of its own.
+    const branch = p.branch || (w.role ? await this.branchFor(w, ref, p.title) : w.branch);
+    const key = w.role ? `${id}/${branch}` : id;
+    if (branch === project.defaultBranch) throw new Error(`Mindhead doesn't push to ${project.defaultBranch} itself; pick another branch`);
+    const { page } = await mirror.publish(ref, branch, { force: p.force });
+    const left = dirty ? " Uncommitted changes were left out." : "";
+    const info = await this.forgeInfo(project);
+    if (!info?.api || p.pr === false) return { message: `Pushed to ${branch}.${page && p.pr !== false ? ` To open a ${info?.pr ?? "pull request"}: ${page}` : ""}${left}`, url: p.pr === false ? undefined : page };
+
+    if (w.role) this.store.settings.put({ id: `published:${id}`, value: JSON.stringify({ branch, head: await mirror.resolve(ref) }) });
+    const existing = this.store.prs.get(key);
+    // Somebody may have closed it there.
+    const state = existing?.state === "OPEN" ? await this.forge(project).then((f) => forges.prStatus(f, existing.number)).then((s) => s.state, () => existing.state) : undefined;
+    if (existing && state === "OPEN") return { message: `Pushed to ${branch}; ${existing.url} is up to date.${left}`, url: existing.url };
+    const commits = (await mirror.log(w.base, ref, project.defaultBranch)).split("\x1e").map((c) => c.trim()).filter(Boolean);
+    const title = p.title || (commits.length === 1 ? commits[0]!.split("\n")[0]! : w.issue?.title || w.name.replaceAll("-", " "));
+    const body = p.body || [commits.map((c) => `- ${c.split("\n")[0]}`).join("\n"), w.issue ? `Closes #${w.issue.number}` : ""].filter(Boolean).join("\n\n");
+    try {
+      const pr = await forges.createPr(await this.forge(project), { branch, base: project.defaultBranch, title, body });
+      for (const k of new Set([key, id])) this.store.prs.put({ id: k, ...pr, state: "OPEN" });
+      this.changed();
+      return { message: `Pushed to ${branch} and opened ${pr.url}.${left}`, url: pr.url };
+    } catch (err) {
+      return { message: `Pushed to ${branch}, but the ${info.pr} wasn't opened: ${err instanceof Error ? err.message : err}.${page ? ` Open it at ${page}` : ""}${left}`, url: page };
+    }
+  }
+
+  /** The branch it published last, as long as that isn't merged and is still what it builds on; otherwise a new one. */
+  private async branchFor(w: WorkspaceConfig, ref: string, title?: string): Promise<string> {
+    const project = this.project(w.projectId);
+    const mirror = this.mirror(project);
+    const last = JSON.parse(this.store.settings.get(`published:${w.id}`)?.value ?? "null") as { branch: string; head: string } | null;
+    if (last && (await mirror.isAncestor(last.head, ref)) && !(await mirror.isAncestor(last.head, project.defaultBranch))) return last.branch;
+    const subject = (await mirror.log(w.base, ref, project.defaultBranch)).split("\x1e").map((c) => c.trim().split("\n")[0]!).filter(Boolean).at(-1);
+    const known = await mirror.branches();
+    return unique(`mindhead/${slug(title || subject || w.name)}`, (b) => known.includes(b) || b === last?.branch);
+  }
+
+  /** Bring a workspace's branch into a repository on this machine. */
+  async pull(id: string, folder: string, opts: { everything?: boolean } = {}): Promise<string> {
+    const w = this.workspaces.config(id);
+    const { ref, dirty } = await this.workspaces.collect(id, opts.everything);
+    await this.mirror(this.project(w.projectId)).pullInto(folder, ref, w.branch);
+    return `${w.branch} is up to date in ${folder}.${dirty && !opts.everything ? " Uncommitted changes were left out." : ""}`;
+  }
+
+  // ── Where repositories are ─────────────────────────────────────────────
+
+  private readonly forges = new Map<string, ForgeInfo>();
+
+  /** After a sign-in, a sign-out, or a new project. */
+  forgesChanged(): void {
+    for (const project of this.store.projects.all()) {
+      void this.forgeInfo(project).then((info) => {
+        if (info) this.forges.set(project.id, info); else this.forges.delete(project.id);
+        this.changed();
+      }).catch(() => {});
+    }
+  }
+
+  private async forgeInfo(project: ProjectConfig): Promise<ForgeInfo | undefined> {
+    const remote = await this.mirror(project).publishUrl();
+    const at = forges.parseRemote(remote);
+    if (!at) return undefined;
+    const login = this.logins.gitFor(remote)?.login;
+    const kind = login?.kind ?? forges.KNOWN[at.host] ?? "other";
+    const { name, host } = forges.describe(kind, login?.url ?? `https://${at.host}`);
+    return { kind, host, name, pr: kind === "gitlab" ? "merge request" : "pull request", api: kind !== "other" && (!!login || (at.host === "github.com" && (await forges.hasGh()))) };
+  }
+
+  /** The project's repository, to ask or to tell its host something. */
+  private async forge(project: ProjectConfig): Promise<forges.Forge> {
+    const remote = await this.mirror(project).publishUrl();
+    const at = forges.parseRemote(remote);
+    if (!at) throw new Error(`${project.name} isn't on a git host`);
+    const found = this.logins.gitFor(remote);
+    if (!found && !(at.host === "github.com" && (await forges.hasGh()))) throw new Error(`sign in to ${at.host} first, under Logins or with: mindhead login ${at.host}`);
+    const url = found?.login.url ?? "https://github.com";
+    // A server that lives below a path has that in its web addresses.
+    const below = new URL(url).pathname.replace(/^\/|\/$/g, "");
+    return { kind: found?.login.kind ?? "github", url, path: at.web && below && at.path.startsWith(`${below}/`) ? at.path.slice(below.length + 1) : at.path, ...found };
+  }
+
+  async issues(projectId: string): Promise<forges.Issue[]> {
+    return forges.issues(await this.forge(this.project(projectId)));
+  }
+
+  /** What the person could add as a project, from every git host they signed in to. */
+  async repositories(): Promise<(forges.Repo & { host: string })[]> {
+    const lists = await Promise.all(this.logins.gits().map(({ login, token }) => forges.repos(login, token).then((all) => all.map((r) => ({ ...r, host: new URL(login.url).host })), () => [])));
+    return lists.flat().toSorted((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  }
+
+  async refreshPr(id: string): Promise<{ status: forges.PrStatus; feedback: string }> {
+    const pr = this.store.prs.get(id);
+    if (!pr) throw new Error("this workspace has no pull request");
+    const project = this.project(this.workspaces.config(id).projectId);
+    const status = await forges.prStatus(await this.forge(project), pr.number);
+    this.store.prs.put({ ...pr, state: status.state });
+    this.changed();
+    return { status, feedback: forges.feedbackPrompt(status, this.forges.get(project.id)?.pr) };
+  }
+
+  // ── Images ─────────────────────────────────────────────────────────────
+
+  /** What `updateHarness` last asked for; part of the image's name. */
+  epoch(harnessId: string): string {
+    return this.store.settings.get(`epoch:${harnessId}`)?.value ?? "";
+  }
+
+  async prune(hostId: string): Promise<string[]> {
+    const engine = this.hosts.engine(hostId);
+    // Earlier versions kept logins in volumes on each host. Nothing uses them any more.
+    const old = (await engine.exec(["volume", "ls", "-q"], { timeoutMs: 30_000 })).stdout.split("\n").filter((v) => /^mindhead-auth-[a-z0-9-]+$/.test(v));
+    const gone: string[] = [];
+    for (const volume of old) if ((await engine.exec(["volume", "rm", volume], { allowFailure: true, timeoutMs: 60_000 })).code === 0) gone.push(volume);
+    return [...gone, ...await pruneImages(this.hosts.engine(hostId), [...harnesses().values()].map((h) => ({ harness: h, epoch: this.epoch(h.id), version: this.versions.of(h.id) })))];
+  }
+
+  /** Looks for a newer version now, and not only at the next start. One without versions is installed anew the next time a workspace of it is made or started. */
+  async updateHarness(id?: string): Promise<void> {
+    if (id && !this.versions.isFree(harness(id))) this.store.settings.put({ id: `epoch:${id}`, value: new Date().toISOString() });
+    await this.versions.check(id);
+  }
+
+  inbox(): InboxItem[] {
+    return this.store.inbox.all().filter((i) => i.to === "user" && i.answeredAt === undefined);
+  }
+
+  putSchedule(s: Omit<Schedule, "id"> & { id?: string }): Schedule {
+    this.project(s.projectId);
+    harness(s.harness);
+    return this.schedules.put({ ...s, id: s.id ?? newId() });
+  }
+}
+
+export function reviewPrompt(notes: ReviewNote[], extra?: string): string {
+  const parts: string[] = [];
+  if (notes.length) {
+    parts.push("I looked at your changes. My notes:");
+    for (const n of notes) parts.push(`${n.path}:${n.line}${n.side === "old" ? " (removed line)" : ""}\n> ${n.code.trim().slice(0, 300)}\n${n.body.trim()}`);
+  }
+  if (extra?.trim()) parts.push(extra.trim());
+  return parts.join("\n\n");
+}
