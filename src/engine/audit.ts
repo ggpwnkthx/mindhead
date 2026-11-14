@@ -1,0 +1,71 @@
+/**
+ * Checks what a container really is, not what it was asked to be.
+ *
+ * It reads the engine's own account of the running container, and for the
+ * workspace also what the kernel told the supervisor from inside. A
+ * workspace that fails doesn't get an agent.
+ */
+
+import type { AuditCheck } from "../shared/types.ts";
+import { AGENT_UID } from "./spec.ts";
+
+type Role = "workspace" | "engine" | "egress";
+
+const ENGINE_CAPS = new Set(["SETUID", "SETGID"]);
+const DANGEROUS_MOUNT = /docker\.sock|podman\.sock|containerd\.sock|crio\.sock/;
+
+export function auditContainer(role: Role, inspect: any): AuditCheck[] {
+  const host = inspect.HostConfig ?? {};
+  const config = inspect.Config ?? {};
+  const checks: AuditCheck[] = [];
+  const add = (id: string, label: string, ok: boolean, found: string) => checks.push({ id, label, ok, found });
+
+  add("privileged", "Not privileged", host.Privileged === false, `Privileged: ${host.Privileged}`);
+
+  const user = String(config.User ?? "");
+  add("user", "Runs without root", user === `${AGENT_UID}:${AGENT_UID}`, `User: ${user || "root"}`);
+
+  // Docker lists what was asked for; Podman lists what is left. Read both.
+  const caps = (list: unknown) => (Array.isArray(list) ? list : []).map((c) => String(c).replace(/^CAP_/, "").toUpperCase());
+  const added = caps(host.CapAdd);
+  const bounding = inspect.BoundingCaps === undefined ? undefined : caps(inspect.BoundingCaps);
+  const dropped = caps(host.CapDrop);
+  const wanted = role === "engine" ? ENGINE_CAPS : new Set<string>();
+  const extra = [...new Set([...added, ...(bounding ?? [])])].filter((c) => !wanted.has(c));
+  const all = bounding !== undefined || dropped.includes("ALL");
+  add("caps", role === "engine" ? "Only the two capabilities that map user ids" : "No capabilities", all && extra.length === 0, all ? (extra.length ? `extra: ${extra.join(", ")}` : [...wanted].join(", ") || "none") : "not all were dropped");
+
+  const security: string[] = (host.SecurityOpt ?? []).map(String);
+  if (role !== "engine") {
+    const nnp = security.find((o) => /^no-new-privileges(:true)?$/.test(o));
+    add("nnp", "Can't gain privileges", nnp !== undefined, nnp ?? "no-new-privileges is not set");
+  }
+  const seccomp = security.find((o) => o.startsWith("seccomp="));
+  add("seccomp", role === "engine" ? "System calls are filtered, with namespaces allowed" : "System calls are filtered, namespaces included", seccomp !== undefined && !seccomp.includes("unconfined"), seccomp?.includes("unconfined") ? "unconfined" : seccomp ? "Mindhead's profile" : "not Mindhead's profile");
+
+  const mounts: any[] = inspect.Mounts ?? [];
+  // Podman keeps a tmpfs elsewhere; everything listed here has to be a volume.
+  const foreign = mounts.filter((m) => !["volume", "tmpfs"].includes(m.Type) || DANGEROUS_MOUNT.test(`${m.Source} ${m.Destination}`));
+  add("mounts", "Sees no folder and no socket of the host", foreign.length === 0, foreign.length ? foreign.map((m) => `${m.Source} at ${m.Destination}`).join(", ") : `${mounts.filter((m) => m.Type === "volume").length} volumes`);
+
+  const namespaces = { process: host.PidMode, ipc: host.IpcMode, user: host.UsernsMode, host: host.UTSMode, network: host.NetworkMode };
+  const shared = Object.entries(namespaces).filter(([, mode]) => mode === "host").map(([name]) => name);
+  add("namespaces", "Shares no namespace with the host", shared.length === 0, shared.length ? `shares: ${shared.join(", ")}` : `network: ${String(host.NetworkMode).replace(/[0-9a-f]{40,}/, (id) => id.slice(0, 12))}`);
+
+  add("readonly", "The system is read-only", host.ReadonlyRootfs === true, `ReadonlyRootfs: ${host.ReadonlyRootfs}`);
+
+  const devices: string[] = (host.Devices ?? []).map((d: any) => String(d.PathOnHost));
+  const unexpected = devices.filter((d) => role !== "engine" || !["/dev/fuse", "/dev/net/tun"].includes(d));
+  add("devices", role === "engine" ? "Only the tun and fuse devices" : "No devices", unexpected.length === 0, devices.join(", ") || "none");
+
+  return checks;
+}
+
+/** From inside: what the kernel enforces on the supervisor, and so on everything it starts. */
+export function auditKernel(facts: Record<string, string>, expectSeccomp: boolean): AuditCheck[] {
+  const zero = (hex: string | undefined) => /^0+$/.test(hex ?? "");
+  return [
+    { id: "kernel-caps", label: "The kernel agrees: no capabilities, now or later", ok: zero(facts.capEff) && zero(facts.capBnd) && facts.noNewPrivs === "1", found: `CapEff ${facts.capEff}, CapBnd ${facts.capBnd}, NoNewPrivs ${facts.noNewPrivs}` },
+    { id: "kernel-seccomp", label: "The kernel agrees: system calls are filtered", ok: !expectSeccomp || facts.seccomp === "2", found: `Seccomp ${facts.seccomp}` },
+  ];
+}
