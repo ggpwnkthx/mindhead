@@ -1,0 +1,528 @@
+/**
+ * The supervisor: one per workspace, started by tini as the container's
+ * main program, running as the agent's own user.
+ *
+ * It listens on a Unix socket in a tmpfs of the container. The controller
+ * reaches that through `exec`, the agent's `mindhead` command and the harness
+ * hooks reach it directly. It is not a security boundary: the agent could
+ * kill it or lie through it, and the controller treats what it says as
+ * coming from the agent.
+ */
+
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync, existsSync, lstatSync } from "node:fs";
+import { connect as netConnect, createServer, type Server, type Socket } from "node:net";
+import { dirname, join, resolve } from "node:path";
+import { FROM_THERE, Kind, Peer, PROTOCOL_VERSION, type Frame } from "../shared/protocol.ts";
+import { Share, Tunnel } from "../shared/tunnel.ts";
+import type { TerminalInfo } from "../shared/types.ts";
+import { AgentStatus } from "./status.ts";
+import { Terminal, type OpenOptions } from "./terminals.ts";
+import * as repo from "./repo.ts";
+import { Logins } from "./logins.ts";
+import { Skills } from "./skills.ts";
+import { listeningPorts, others } from "./watchers.ts";
+
+export const SOCKET = "/run/mindhead/guest.sock";
+const HOME = "/home/agent";
+const MAX_FILE = 20 * 1024 * 1024;
+
+/** Given through the environment, so that it holds without a controller around. Never secrets. */
+interface GuestConfig {
+  id: string;
+  name: string;
+  /** Where the harness's login is, and what is in there once somebody signed in. */
+  login?: { file: string; ready: string };
+  skills?: string;
+  /** Where the harness looks for standing instructions. */
+  memory?: string;
+  role?: "orchestrator";
+  /** A regular expression for the harness's "you're not signed in" screen. */
+  signedOut?: string;
+  seed: Record<string, string>;
+}
+
+class Connection {
+  readonly peer: Peer;
+  controller = false;
+  readonly attached = new Map<number, { terminal: Terminal; listener: (d: Uint8Array) => void }>();
+  readonly tunnels = new Map<number, Tunnel>();
+  readonly share = new Share();
+
+  constructor(
+    readonly socket: Socket,
+    supervisor: Supervisor,
+  ) {
+    this.peer = new Peer((data) => socket.writable && socket.write(data), {
+      onRequest: (method, params) => supervisor.request(this, method, params),
+      onBinary: (frame) => supervisor.binary(this, frame),
+    });
+  }
+
+  close(): void {
+    this.peer.close();
+    for (const { terminal, listener } of this.attached.values()) terminal.detach(listener);
+    for (const tunnel of [...this.tunnels.values()]) tunnel.close();
+  }
+}
+
+/** What an agent can read about its place here. */
+export const guide = (role?: string) => (role === "orchestrator" ? "/opt/mindhead/orchestrator.md" : "/opt/mindhead/skill.md");
+
+export class Supervisor {
+  private readonly terminals = new Map<string, Terminal>();
+  private readonly connections = new Set<Connection>();
+  private readonly started = Date.now();
+  private nextTerminal = 1;
+  private ports = "";
+  private changes = "";
+  private summary?: object;
+  private active = true;
+  private readonly status = new AgentStatus((s) => this.broadcast("agent", this.agentNow(s)));
+
+  private readonly logins = new Logins(HOME);
+
+  private readonly skills: Skills;
+
+  constructor(private readonly config: GuestConfig) {
+    this.skills = new Skills(HOME, config.skills);
+  }
+
+  private agentNow(s: AgentStatus) {
+    return { state: s.state, message: s.message, since: s.since, signedOut: s.signedOut, ownLogin: s.ownLogin };
+  }
+
+  start(): void {
+    mkdirSync(dirname(SOCKET), { recursive: true, mode: 0o700 });
+    rmSync(SOCKET, { force: true });
+    this.prepareHome();
+    const { login } = this.config;
+    if (login) setInterval(() => this.status.setOwnLogin(this.logins.own(login.file, new RegExp(login.ready))), 3000);
+
+    createServer((socket) => {
+      const connection = new Connection(socket, this);
+      this.connections.add(connection);
+      socket.on("data", (data) => {
+        try {
+          connection.peer.feed(data as Buffer);
+        } catch {
+          socket.destroy();
+        }
+      });
+      socket.on("error", () => socket.destroy());
+      socket.on("close", () => {
+        connection.close();
+        this.connections.delete(connection);
+      });
+    }).listen(SOCKET);
+
+    setInterval(() => this.checkPorts(), 2500);
+    setInterval(() => void this.checkChanges(), 3000);
+    if (this.config.signedOut) setInterval(() => void this.checkSignIn(new RegExp(this.config.signedOut!, "i")), 2000);
+    process.on("SIGTERM", () => this.stop());
+    process.on("SIGINT", () => this.stop());
+    console.log(`mindhead: ${this.config.name} (${this.config.id}) is up`);
+  }
+
+  private stop(): void {
+    for (const terminal of this.terminals.values()) terminal.close();
+    this.logins.clear();
+    // A harness saves its session when it is hung up on.
+    setTimeout(() => { this.logins.clear(); process.exit(0); }, 1500);
+  }
+
+  /** Files a harness expects. In one of them there can be a login, too, and it goes away with that. */
+  private seed(): void {
+    for (const [file, content] of Object.entries(this.config.seed)) {
+      const path = join(HOME, file);
+      if (existsSync(path)) continue;
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content, { mode: 0o600 });
+    }
+  }
+
+  private prepareHome(): void {
+    this.seed();
+    if (this.config.skills) try {
+      const dir = join(this.skills.root(), "mindhead");
+      mkdirSync(dir, { recursive: true });
+      // A link the workspace put there is its own, and nothing is written through it.
+      if (lstatSync(dir).isDirectory()) copyFileSync(guide(this.config.role), join(dir, "SKILL.md"));
+    } catch { /* A blocked skills folder mustn't keep the supervisor from starting. */ }
+    // An orchestrator lives long, and its first instructions scroll out of its memory.
+    if (this.config.role && this.config.memory) {
+      const path = join(HOME, this.config.memory);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, readFileSync(guide(this.config.role), "utf8").replace(/^---\n[\s\S]*?\n---\n+/, ""));
+    }
+    mkdirSync(join(HOME, ".tmp"), { recursive: true });
+  }
+
+  private broadcast(event: string, data: unknown): void {
+    for (const c of this.connections) if (c.controller) c.peer.event(event, data);
+  }
+
+  // ── Requests ───────────────────────────────────────────────────────────
+
+  async request(from: Connection, method: string, p: any): Promise<unknown> {
+    switch (method) {
+      // From the controller. The agent could call these too: they give it
+      // nothing it doesn't have as the same user in the same container.
+      case "hello":
+        from.controller = true;
+        return {
+          protocol: PROTOCOL_VERSION,
+          name: this.config.name,
+          started: this.started,
+          terminals: this.list(),
+          agent: this.agentNow(this.status),
+          ports: this.openPorts(),
+          ready: repo.isReady(),
+          changes: this.summary,
+          kernel: kernelFacts(),
+          confirms: true,
+          devices: true,
+        };
+      case "ping": return "pong";
+      // Labels can't be changed. This is where another controller finds the name.
+      case "rename": this.config.name = String(p.name); return;
+      case "repo.init": return repo.init(p);
+      case "repo.status": return repo.status();
+      case "repo.diff": return repo.diff(p);
+      case "repo.commit": return repo.commit(p).finally(() => void this.checkChanges(true));
+      case "repo.discard": return repo.discard(p).finally(() => void this.checkChanges(true));
+      case "repo.log": return repo.log();
+      case "repo.snapshot": return repo.snapshot();
+      case "repo.base": return repo.setBase(p).finally(() => void this.checkChanges(true));
+      case "term.open": return this.open(p);
+      case "term.attach": return this.attach(from, p.id);
+      case "term.detach": return this.detach(from, p.id);
+      case "term.resize": return this.terminal(p.id).resize(p.cols, p.rows);
+      case "term.close": return this.closeTerminal(p.id);
+      case "term.read": return this.terminal(p.id).text(Math.min(Number(p.lines) || 60, 2000));
+      case "term.type": {
+        const terminal = this.terminal(p.id);
+        if (p.whenReady) await terminal.settled();
+        return terminal.type(String(p.text), p.submit !== false);
+      }
+      case "term.state": { const t = this.terminal(p.id); return { running: t.running, exitCode: t.info().exitCode }; }
+      case "skill.plan": return this.skills.plan(String(p.by), p.skills);
+      case "skill.put": return this.skills.put(String(p.by), p.skill);
+      case "login.put": this.logins.put(String(p.by), p.logins); return this.seed();
+      case "login.look": return this.logins.look(p.files);
+      case "login.changed": return this.logins.changed(this.started);
+      case "others": return this.others();
+      case "agent.tell": return { taken: await this.tell(String(p.text)) };
+      case "fs.list": return listFolder(String(p.path));
+      case "fs.read": return readBlob(String(p.path));
+      case "fs.write": return writeBlob(String(p.path), String(p.data));
+      case "devices.put": return this.listenFor(new Set((p.ports as unknown[]).map(Number)));
+      case "tcp.open": return this.connect(from, Number(p.channel), Number(p.port), p.confirms === true);
+
+      case "engine.wait": return engineUp();
+
+      // From inside the workspace.
+      case "hook": return this.status.hook(String(p.source), p.data);
+      case "agent": {
+        const result = await this.forward(String(p.command), p.params);
+        // The harness gave up on the command that waited for this. It still has to hear it.
+        if (p.command === "answered" && from.socket.destroyed && typeof (result as { answer?: unknown })?.answer === "string") void this.insist(`[Mindhead] The answer to what you asked: ${(result as { answer: string }).answer}`);
+        return result;
+      }
+    }
+    throw new Error(`unknown request ${method}`);
+  }
+
+  binary(from: Connection, frame: Frame): void {
+    if (frame.kind === Kind.TermIn) {
+      for (const t of this.terminals.values()) if (t.n === frame.channel) t.input(frame.payload);
+    } else from.tunnels.get(frame.channel)?.frame(frame);
+  }
+
+  /** Says something to the agent, if this is a moment to: between two turns, and with nobody typing. */
+  private async tell(text: string): Promise<boolean> {
+    const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
+    if (!agent || agent.composing || this.status.state !== "idle" || this.status.signedOut) return false;
+    await agent.type(text, true);
+    return true;
+  }
+
+  /** What would be lost if this container were started over now, besides the harness's own process, which goes on where it was. */
+  private others(): string[] {
+    const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
+    return [
+      ...others(agent?.pid, agent?.program ?? ""),
+      ...([...this.terminals.values()].some((t) => t.composing) ? ["a text somebody is writing"] : []),
+      ...(this.status.later ? ["something its agent does later or in the background"] : []),
+    ];
+  }
+
+  private async insist(text: string): Promise<void> {
+    while (!(await this.tell(text))) await Bun.sleep(2000);
+  }
+
+  /** The agent's own `mindhead` command: answered by the controller, which knows this workspace by its link. */
+  private async forward(command: string, params: unknown): Promise<unknown> {
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const controller = [...this.connections].filter((c) => c.controller).at(-1);
+      if (controller) return controller.peer.call(`agent.${command}`, params, 0);
+      if (Date.now() > deadline) throw new Error("no Mindhead controller is connected right now; try again later");
+      await Bun.sleep(500);
+    }
+  }
+
+  // ── Terminals ──────────────────────────────────────────────────────────
+
+  private list(): TerminalInfo[] {
+    return [...this.terminals.values()].map((t) => t.info());
+  }
+
+  private terminal(id: string): Terminal {
+    const found = this.terminals.get(id);
+    if (!found) throw new Error("that terminal is gone");
+    return found;
+  }
+
+  private open(p: OpenOptions & { typeWhenReady?: string; status?: "claude" | "codex" | "generic" }): TerminalInfo {
+    if (this.terminals.has(p.id)) throw new Error("that terminal exists already");
+    const terminal = new Terminal(this.nextTerminal++, { ...p, env: { ...baseEnv(), ...p.env } }, {
+      exit: (t) => {
+        // One that was closed to start another ends when the other is there already.
+        if (t.kind === "agent" && ![...this.terminals.values()].some((o) => o !== t && o.kind === "agent" && o.running)) this.status.exited(t.exitCode);
+        this.broadcast("terminals", this.list());
+        void this.checkChanges(true);
+      },
+      activity: (t, solicited) => {
+        this.active = true;
+        this.status.activity(t, solicited);
+      },
+      attention: (t, message) => this.status.attention(t, message),
+    });
+    this.terminals.set(p.id, terminal);
+    if (p.kind === "agent") {
+      this.status.launched(p.status ?? "generic");
+      if (p.typeWhenReady) void terminal.settled().then(() => terminal.type(p.typeWhenReady!, true));
+    }
+    this.broadcast("terminals", this.list());
+    return terminal.info();
+  }
+
+  /** The snapshot goes out as an event, because its place among the output is what counts. */
+  private async attach(from: Connection, id: string): Promise<void> {
+    const terminal = this.terminal(id);
+    this.detach(from, id);
+    const listener = (data: Uint8Array) => {
+      // A client that can't keep up gets a fresh screen later instead of a queue without end.
+      if (from.socket.writableLength > 8 * 1024 * 1024) {
+        this.detach(from, id);
+        from.peer.event("terminal.lagged", { id });
+        return;
+      }
+      from.peer.binary(Kind.TermOut, terminal.n, data);
+    };
+    from.attached.set(terminal.n, { terminal, listener });
+    await terminal.attach((screen) => from.peer.event("terminal.screen", { id, n: terminal.n, ...screen }), listener);
+  }
+
+  private detach(from: Connection, id: string): void {
+    const terminal = this.terminals.get(id);
+    const entry = terminal && from.attached.get(terminal.n);
+    if (!entry) return;
+    terminal.detach(entry.listener);
+    from.attached.delete(terminal.n);
+  }
+
+  private closeTerminal(id: string): void {
+    const terminal = this.terminal(id);
+    terminal.close();
+    this.terminals.delete(id);
+    this.broadcast("terminals", this.list());
+  }
+
+  // ── Port forwarding ────────────────────────────────────────────────────
+
+  private async connect(from: Connection, channel: number, port: number, confirms: boolean): Promise<void> {
+    if (!(port > 0 && port < 65536)) throw new Error("bad port");
+    // Before anything else: what the client says may be right behind.
+    const tunnel = new Tunnel(from.peer, channel, confirms, from.share, () => from.tunnels.delete(channel));
+    from.tunnels.set(channel, tunnel);
+    let last: unknown;
+    for (const host of ["127.0.0.1", "::1"]) {
+      try {
+        return tunnel.use(await dial(host, port));
+      } catch (err) {
+        last = err;
+      }
+    }
+    tunnel.close();
+    throw new Error(`nothing answers on port ${port}: ${last instanceof Error ? last.message : last}`);
+  }
+
+  // ── Devices of the controller's machine ────────────────────────────────
+
+  /** One port each, and whoever connects to it is connected to the device. */
+  private readonly devices = new Map<number, Server>();
+  private nextFromHere = FROM_THERE;
+
+  private async listenFor(ports: Set<number>): Promise<void> {
+    for (const [port, server] of this.devices) if (!ports.has(port)) { server.close(); this.devices.delete(port); }
+    for (const port of ports) {
+      if (this.devices.has(port)) continue;
+      const server = createServer({ allowHalfOpen: true, pauseOnConnect: true }, (socket) => this.toDevice(socket, port));
+      this.devices.set(port, server);
+      await new Promise<void>((done, fail) => {
+        server.once("error", (err) => { this.devices.delete(port); fail(new Error(`port ${port} is taken in the workspace: ${err.message}`)); });
+        server.listen(port, "127.0.0.1", () => done());
+      });
+      server.on("error", () => {});
+    }
+    this.checkPorts();
+  }
+
+  private toDevice(socket: Socket, port: number): void {
+    socket.on("error", () => socket.destroy());
+    const controller = [...this.connections].filter((c) => c.controller).at(-1);
+    if (!controller) return void socket.destroy();
+    const channel = this.nextFromHere;
+    this.nextFromHere = channel === 0xffffffff ? FROM_THERE : channel + 1;
+    const tunnel = new Tunnel(controller.peer, channel, true, controller.share, () => controller.tunnels.delete(channel));
+    controller.tunnels.set(channel, tunnel);
+    // It is there before anything the program says.
+    controller.peer.call("device.open", { channel, port }, 15_000).catch(() => tunnel.close());
+    tunnel.use(socket);
+  }
+
+  // ── Watching ───────────────────────────────────────────────────────────
+
+  /** Those of the agent's programs, not the ones that lead to a device. */
+  private openPorts() {
+    return listeningPorts().filter((p) => !this.devices.has(p.port));
+  }
+
+  private checkPorts(): void {
+    const ports = this.openPorts();
+    const now = JSON.stringify(ports);
+    if (now === this.ports) return;
+    this.ports = now;
+    this.broadcast("ports", ports);
+  }
+
+  private async checkSignIn(pattern: RegExp): Promise<void> {
+    const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
+    // The visible screen only: what scrolled away was then, not now.
+    if (agent) this.status.setShown(pattern.test(await agent.visible()));
+  }
+
+  private checking = false;
+  private lastCheck = 0;
+
+  /** Only looks when something was going on, or once in a while. */
+  private async checkChanges(force = false): Promise<void> {
+    if (this.checking || !repo.isReady()) return;
+    if (!force && !this.active && Date.now() - this.lastCheck < 30_000) return;
+    this.checking = true;
+    this.active = false;
+    this.lastCheck = Date.now();
+    try {
+      const s = await repo.status();
+      const summary = {
+        files: s.files.length,
+        additions: s.files.reduce((n, f) => n + f.additions, 0),
+        deletions: s.files.reduce((n, f) => n + f.deletions, 0),
+        dirty: s.dirty,
+        ahead: s.ahead,
+        branch: s.branch,
+      };
+      const now = JSON.stringify([summary, s.head, s.files]);
+      if (now !== this.changes) {
+        this.changes = now;
+        this.summary = summary;
+        this.broadcast("changes", summary);
+      }
+    } catch {
+      // The repository can be in the middle of anything.
+    } finally {
+      this.checking = false;
+    }
+  }
+}
+
+function dial(host: string, port: number): Promise<Socket> {
+  return new Promise((done, fail) => {
+    const socket = netConnect({ host, port, allowHalfOpen: true });
+    socket.once("connect", () => done(socket));
+    socket.once("error", fail);
+  });
+}
+
+/** Does the workspace's own container engine answer yet? */
+async function engineUp(): Promise<boolean> {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    try {
+      if ((await fetch("http://127.0.0.1:2375/_ping", { signal: AbortSignal.timeout(2000) })).ok) return true;
+    } catch { /* not yet */ }
+    await Bun.sleep(150);
+  }
+  return false;
+}
+
+function baseEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && key !== "MINDHEAD_SPEC") env[key] = value;
+  }
+  return { ...env, HOME, USER: "agent", SHELL: "/bin/bash", LANG: "C.UTF-8", TMPDIR: `${HOME}/.tmp`, MINDHEAD: "1" };
+}
+
+/** What the kernel says this container may do. Part of the audit. */
+function kernelFacts(): Record<string, string> {
+  const status = readFileSync("/proc/self/status", "utf8");
+  const field = (name: string) => new RegExp(`^${name}:\\s*(.+)$`, "m").exec(status)?.[1]?.trim() ?? "";
+  return {
+    uid: field("Uid").split(/\s+/)[0] ?? "",
+    capEff: field("CapEff"),
+    capBnd: field("CapBnd"),
+    noNewPrivs: field("NoNewPrivs"),
+    seccomp: field("Seccomp"),
+    uidMap: readFileSync("/proc/self/uid_map", "utf8").trim().replace(/\s+/g, " "),
+  };
+}
+
+function within(path: string): string {
+  const full = resolve("/workspace", path);
+  if (!["/workspace", HOME].some((root) => full === root || full.startsWith(`${root}/`))) throw new Error("only files in the workspace or the home folder");
+  return full;
+}
+
+function listFolder(path: string): { name: string; dir: boolean; size: number }[] {
+  const full = within(path);
+  return readdirSync(full, { withFileTypes: true })
+    .filter((e) => e.name !== ".git")
+    .map((e) => {
+      let size = 0;
+      let dir = e.isDirectory();
+      try {
+        const st = statSync(join(full, e.name));
+        size = st.size;
+        dir = st.isDirectory();
+      } catch { /* a dangling link */ }
+      return { name: e.name, dir, size };
+    })
+    .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
+    .slice(0, 5000);
+}
+
+function readBlob(path: string): { data: string; size: number } {
+  const full = within(path);
+  const { size } = statSync(full);
+  if (size > MAX_FILE) throw new Error(`the file is too large to show (${Math.round(size / 1024 / 1024)} MB)`);
+  return { data: readFileSync(full).toString("base64"), size };
+}
+
+function writeBlob(path: string, data: string): { path: string } {
+  const full = within(path);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, Buffer.from(data, "base64"));
+  return { path: full };
+}
