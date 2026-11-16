@@ -1,0 +1,283 @@
+/**
+ * Terminals that outlive whoever is looking at them.
+ *
+ * The PTYs belong to the supervisor in the container, so an agent keeps
+ * going when the controller restarts, the laptop sleeps or the connection
+ * drops. A headless copy of each screen is kept next to it: a client that
+ * attaches gets the screen as it is, not a replay of megabytes of output.
+ */
+
+import { Terminal as Screen } from "@xterm/headless";
+import { SerializeAddon } from "@xterm/addon-serialize";
+import type { TerminalInfo } from "../shared/types.ts";
+
+const SCROLLBACK = 5000;
+/** Output is gathered this long before it goes out, so a redraw is one frame and not fifty. */
+const GATHER_MS = 6;
+/** Half a sentence that is this old doesn't hold up the news any more. */
+const ABANDONED_MS = 3 * 60_000;
+
+export interface OpenOptions {
+  id: string;
+  argv: string[];
+  title: string;
+  kind: TerminalInfo["kind"];
+  cwd?: string;
+  env?: Record<string, string>;
+  cols?: number;
+  rows?: number;
+}
+
+export interface TerminalEvents {
+  exit(terminal: Terminal): void;
+  /** Output arrived; `solicited` when it is probably the echo of something typed. */
+  activity(terminal: Terminal, solicited: boolean): void;
+  /** The program rang the bell or sent a desktop notification. */
+  attention(terminal: Terminal, message: string | undefined): void;
+}
+
+type Listener = (data: Uint8Array) => void;
+
+export class Terminal {
+  readonly id: string;
+  readonly kind: TerminalInfo["kind"];
+  title: string;
+  exitCode?: number;
+  lastOutput = 0;
+
+  private readonly screen: Screen;
+  private readonly serializer = new SerializeAddon();
+  private readonly listeners = new Set<Listener>();
+  private readonly proc: Bun.Subprocess;
+  private readonly pty: Bun.Terminal;
+  private waiting: Uint8Array[] = [];
+  private flushTimer?: Timer;
+  private lastInput = 0;
+  /** Characters typed since the last Enter, as far as one can tell. */
+  private draft = 0;
+
+  constructor(
+    readonly n: number,
+    options: OpenOptions,
+    private readonly events: TerminalEvents,
+  ) {
+    this.id = options.id;
+    this.kind = options.kind;
+    this.title = options.title;
+    this.program = (options.argv[0] === "bash" && options.argv[1] === "-c" ? options.argv[4] : options.argv[0])?.split("/").at(-1) ?? "";
+    const cols = clamp(options.cols ?? 120, 20, 500);
+    const rows = clamp(options.rows ?? 32, 5, 300);
+
+    this.screen = new Screen({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
+    this.screen.loadAddon(this.serializer as any);
+    // Programs ask their terminal questions (cursor position, device
+    // attributes) and some don't start without an answer. This screen is
+    // always there, so it answers, and the browsers' copies keep quiet.
+    this.screen.onData((data) => this.pty.write(data));
+    for (const [code, color] of [[10, "e6/e6/e6"], [11, "10/12/16"]] as const) {
+      this.screen.parser.registerOscHandler(code, (data) => {
+        if (data !== "?") return false;
+        const [r, g, b] = color.split("/");
+        this.pty.write(`\x1b]${code};rgb:${r}${r}/${g}${g}/${b}${b}\x1b\\`);
+        return true;
+      });
+    }
+    this.screen.onBell(() => events.attention(this, undefined));
+    this.screen.parser.registerOscHandler(9, (data) => {
+      // OSC 9;4 is a progress bar, not a message.
+      if (!/^\d+;/.test(data)) events.attention(this, data);
+      return true;
+    });
+    this.screen.parser.registerOscHandler(777, (data) => {
+      const [what, title, ...body] = data.split(";");
+      if (what === "notify") events.attention(this, body.join(";") || title);
+      return true;
+    });
+
+    this.proc = Bun.spawn(options.argv, {
+      cwd: options.cwd ?? "/workspace",
+      env: { ...options.env, TERM: "xterm-256color", COLORTERM: "truecolor" },
+      terminal: {
+        cols,
+        rows,
+        data: (_pty, data) => this.receive(data),
+      },
+    });
+    this.pty = this.proc.terminal!;
+    void this.proc.exited.then((code) => {
+      this.exitCode = code;
+      // What the program said last may still be on its way.
+      setTimeout(() => {
+        this.flush();
+        events.exit(this);
+      }, 50);
+    });
+  }
+
+  get running(): boolean {
+    return this.exitCode === undefined;
+  }
+
+  /** Its name, even if a shell prepares something first. */
+  readonly program: string;
+
+  get pid(): number {
+    return this.proc.pid;
+  }
+
+  info(): TerminalInfo {
+    return { id: this.id, n: this.n, title: this.title, kind: this.kind, cols: this.screen.cols, rows: this.screen.rows, running: this.running, exitCode: this.exitCode };
+  }
+
+  write(data: Uint8Array | string): void {
+    if (!this.running) return;
+    this.lastInput = Date.now();
+    this.pty.write(data);
+  }
+
+  /** What a person types, as opposed to what Mindhead does. */
+  input(data: Uint8Array): void {
+    // Not in between a text of Mindhead's and its Enter.
+    if (this.typing) return void this.typing.then(() => this.input(data));
+    this.draft = draftAfter(this.draft, Buffer.from(data).toString("utf8"));
+    this.write(data);
+  }
+
+  /** Is somebody in the middle of writing something? After a while they've gone away. */
+  get composing(): boolean {
+    return this.draft > 0 && Date.now() - this.lastInput < ABANDONED_MS;
+  }
+
+  resize(cols: number, rows: number): void {
+    cols = clamp(cols, 20, 500);
+    rows = clamp(rows, 5, 300);
+    if (cols === this.screen.cols && rows === this.screen.rows) return;
+    this.lastInput = Date.now();
+    this.screen.resize(cols, rows);
+    if (this.running) this.pty.resize(cols, rows);
+  }
+
+  /**
+   * The screen as it is now, and everything after it. The snapshot is handed
+   * over and the subscription made between two chunks, in one go, so nothing
+   * is lost, doubled or out of order.
+   */
+  attach(onSnapshot: (screen: { snapshot: string; cols: number; rows: number }) => void, listener: Listener): Promise<void> {
+    return new Promise((resolve) => {
+      this.flush();
+      this.screen.write("", () => {
+        onSnapshot({ snapshot: this.serializer.serialize({ scrollback: SCROLLBACK }), cols: this.screen.cols, rows: this.screen.rows });
+        this.listeners.add(listener);
+        resolve();
+      });
+    });
+  }
+
+  detach(listener: Listener): void {
+    this.listeners.delete(listener);
+  }
+
+  /** The last lines as plain text, for agents that read each other. */
+  async text(lines: number): Promise<string> {
+    this.flush();
+    await new Promise<void>((done) => this.screen.write("", done));
+    const buffer = this.screen.buffer.active;
+    const out: string[] = [];
+    for (let i = 0; i < buffer.length; i++) {
+      const line = buffer.getLine(i);
+      if (!line) continue;
+      const text = line.translateToString(true);
+      if (line.isWrapped && out.length) out[out.length - 1] += text;
+      else out.push(text);
+    }
+    while (out.length && !out.at(-1)!.trim()) out.pop();
+    return out.slice(-lines).join("\n");
+  }
+
+  /** What is on the screen right now, without what scrolled away. */
+  async visible(): Promise<string> {
+    this.flush();
+    await new Promise<void>((done) => this.screen.write("", done));
+    const buffer = this.screen.buffer.active;
+    return Array.from({ length: this.screen.rows }, (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "").join("\n");
+  }
+
+  private typing?: Promise<void>;
+
+  /** Give a program text as if somebody pasted it, and press Enter. One at a time, or two texts become one. */
+  async type(text: string, submit: boolean): Promise<void> {
+    while (this.typing) await this.typing;
+    this.typing = this.typeNow(text, submit).finally(() => { this.typing = undefined; });
+    return this.typing;
+  }
+
+  private async typeNow(text: string, submit: boolean): Promise<void> {
+    const paste = this.screen.modes.bracketedPasteMode;
+    // Whatever this quotes, it doesn't get to press keys.
+    const clean = text.replaceAll("\r\n", "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+    this.draft = 0;
+    this.write(paste ? `\x1b[200~${clean}\x1b[201~` : clean.replaceAll("\n", " "));
+    if (!submit) return;
+    // Programs that tell pasting from typing by timing need a moment.
+    await Bun.sleep(paste ? 150 : 60);
+    this.write("\r");
+    await Bun.sleep(paste ? 80 : 20);
+  }
+
+  /** Until the program has drawn something and gone quiet, or the time is up. */
+  async settled(quietMs = 900, maxMs = 25_000): Promise<void> {
+    const deadline = Date.now() + maxMs;
+    while (Date.now() < deadline && this.running) {
+      if (this.lastOutput && Date.now() - this.lastOutput > quietMs) return;
+      await Bun.sleep(100);
+    }
+  }
+
+  close(): void {
+    if (this.running) {
+      // The PTY's session leader is the program; closing hangs up on all of it.
+      try { process.kill(-this.proc.pid, "SIGHUP"); } catch { /* already gone */ }
+      setTimeout(() => this.running && this.proc.kill("SIGKILL"), 2000);
+    }
+    this.pty.close();
+  }
+
+  private receive(data: Uint8Array): void {
+    const now = Date.now();
+    this.lastOutput = now;
+    this.waiting.push(data.slice());
+    this.flushTimer ??= setTimeout(() => this.flush(), GATHER_MS);
+    this.events.activity(this, now - this.lastInput < 500);
+  }
+
+  private flush(): void {
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    if (!this.waiting.length) return;
+    const chunk = this.waiting.length === 1 ? this.waiting[0]! : Buffer.concat(this.waiting);
+    this.waiting = [];
+    // Listeners hear of it once the screen has it, which is what keeps attach() exact.
+    this.screen.write(chunk, () => {
+      for (const listener of this.listeners) listener(chunk);
+    });
+  }
+}
+
+/** How long what somebody is typing would be after these keys. Roughly: it only has to tell something from nothing. */
+export function draftAfter(before: number, keys: string): number {
+  // Arrows, mouse, focus and the terminal's own answers aren't text; what is pasted is.
+  const typed = keys.replace(/\x1b\[20[01]~/g, "").replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|[\]PX^_][\s\S]*?(?:\x07|\x1b\\)|[\s\S])/g, "");
+  if (keys.startsWith("\x1b[200~")) return before + typed.length;
+  let length = before;
+  for (const c of typed) {
+    // Enter sends it; Esc, Ctrl+C and Ctrl+U throw it away.
+    if (c === "\r" || c === "\x03" || c === "\x15" || c === "\x1b") length = 0;
+    else if (c === "\x7f" || c === "\b") length = Math.max(0, length - 1);
+    else if (c >= " ") length++;
+  }
+  return length;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.floor(value) || min));
+}
