@@ -1,0 +1,178 @@
+/**
+ * Git, inside the workspace.
+ *
+ * Everything that touches the working tree runs here and never on the
+ * controller or the host: hooks, filters, fsmonitor and the rest of what a
+ * repository can make git execute stays in the container.
+ */
+
+import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import type { ChangedFile, RepoStatus } from "../shared/types.ts";
+
+export const WORKSPACE = "/workspace";
+const MIRROR = "/mindhead/repo";
+const BASE_REF = "refs/mindhead/base";
+const MAX_DIFF = 4 * 1024 * 1024;
+
+interface GitOptions {
+  /** Let the repository's own hooks run. Only for what a person asked for. */
+  hooks?: boolean;
+  env?: Record<string, string>;
+  allowFailure?: boolean;
+  stdin?: string;
+}
+
+export async function git(args: string[], opts: GitOptions = {}): Promise<string> {
+  // Mindhead's own bookkeeping must work whatever the repository is set up to do,
+  // most of all when it is saving the work before a workspace goes away.
+  const quiet = opts.hooks ? [] : ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+  const proc = Bun.spawn(["git", ...quiet, ...args], {
+    cwd: WORKSPACE,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C.UTF-8", ...opts.env },
+    stdin: opts.stdin === undefined ? "ignore" : new TextEncoder().encode(opts.stdin),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  if ((await proc.exited) !== 0 && !opts.allowFailure) throw new Error(err.trim() || `git ${args[0]} failed`);
+  return out;
+}
+
+export function isReady(): boolean {
+  return existsSync(`${WORKSPACE}/.git/HEAD`);
+}
+
+/** Set up the repository: objects are borrowed from the read-only mirror, everything else is its own. */
+export async function init(p: { branch: string; base: string; origin?: string; name?: string; email?: string }): Promise<void> {
+  if (isReady()) return;
+  await git(["init", "-q", "-b", p.branch, "."]);
+  mkdirSync(`${WORKSPACE}/.git/objects/info`, { recursive: true });
+  writeFileSync(`${WORKSPACE}/.git/objects/info/alternates`, `${MIRROR}/objects\n`);
+  // Without a name git refuses to commit, and the agent would have to guess why.
+  await git(["config", "user.name", p.name || "Mindhead"]);
+  await git(["config", "user.email", p.email || "mindhead@localhost"]);
+  if (p.origin) await git(["remote", "add", "origin", p.origin]);
+  // The objects are all there already, so this only writes refs.
+  await git(["fetch", "-q", "--no-auto-gc", MIRROR, "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"]);
+  await git(["update-ref", BASE_REF, p.base]);
+  await git(["reset", "-q", "--hard", p.base]);
+}
+
+/** The origin moved on. What the branch changed is measured from where it left that, so this alone changes nothing. */
+export async function setBase(p: { base: string }): Promise<void> {
+  await git(["update-ref", BASE_REF, p.base]);
+}
+
+async function base(): Promise<string> {
+  const point = (await git(["merge-base", BASE_REF, "HEAD"], { allowFailure: true })).trim();
+  return point || (await git(["rev-parse", BASE_REF])).trim();
+}
+
+/** Runs with a copy of the index in which untracked files are known, so that they show up in diffs. */
+async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[]): Promise<T> {
+  const index = `/tmp/mindhead-index-${randomUUID()}`;
+  try {
+    const real = `${WORKSPACE}/.git/index`;
+    if (existsSync(real)) copyFileSync(real, index);
+    const env = { GIT_INDEX_FILE: index };
+    await git(["add", ...add, "."], { env, allowFailure: true });
+    return await run(env);
+  } finally {
+    rmSync(index, { force: true });
+    rmSync(`${index}.lock`, { force: true });
+  }
+}
+
+const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
+
+export async function status(): Promise<RepoStatus> {
+  const from = await base();
+  const [branch, head, ahead, porcelain] = await Promise.all([
+    git(["symbolic-ref", "--short", "-q", "HEAD"], { allowFailure: true }),
+    git(["rev-parse", "HEAD"]),
+    git(["rev-list", "--count", `${from}..HEAD`]),
+    git(["status", "--porcelain", "-z"]),
+  ]);
+  const files = await withEverything(async (env) => {
+    const [names, numbers] = await Promise.all([
+      git([...DIFF, "--name-status", "-z", from], { env }),
+      git([...DIFF, "--numstat", "-z", from], { env }),
+    ]);
+    return combine(names, numbers);
+  }, ["-N"]);
+  return { branch: branch.trim(), head: head.trim(), base: from, ahead: Number(ahead), dirty: porcelain.length > 0, files };
+}
+
+const STATUS = { A: "added", M: "modified", D: "deleted", R: "renamed", C: "added", T: "modified" } as const;
+
+export function combine(names: string, numbers: string): ChangedFile[] {
+  const counts = new Map<string, { additions: number; deletions: number; binary: boolean }>();
+  const nums = numbers.split("\0");
+  for (let i = 0; i < nums.length; i++) {
+    const [add, del, path] = (nums[i] ?? "").split("\t");
+    if (add === undefined || del === undefined) continue;
+    // For a rename the path is empty here, and old and new name follow.
+    const name = path || nums[(i += 2)]!;
+    counts.set(name, { additions: Number(add) || 0, deletions: Number(del) || 0, binary: add === "-" });
+  }
+  const files: ChangedFile[] = [];
+  const parts = names.split("\0");
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const code = parts[i]![0] as keyof typeof STATUS;
+    let path = parts[i + 1]!;
+    let oldPath: string | undefined;
+    if (code === "R" || code === "C") {
+      oldPath = path;
+      path = parts[i + 2]!;
+      i++;
+    }
+    files.push({ path, oldPath, status: STATUS[code] ?? "modified", ...(counts.get(path) ?? { additions: 0, deletions: 0, binary: false }) });
+  }
+  return files;
+}
+
+/** The branch's own commits, newest first. */
+export async function log(): Promise<{ id: string; subject: string; at: number }[]> {
+  const out = await git(["log", "-n", "100", "--format=%H%x1f%s%x1f%ct%x1e", `${await base()}..HEAD`]);
+  return out.split("\x1e").map((row) => row.trim().split("\x1f")).filter((f) => f.length === 3).map(([id, subject, at]) => ({ id: id!, subject: subject!, at: Number(at) * 1000 }));
+}
+
+export async function diff(p: { path?: string }): Promise<{ text: string; truncated: boolean }> {
+  const from = await base();
+  const text = await withEverything(
+    (env) => git([...DIFF, "-U4", from, ...(p.path ? ["--", p.path] : [])], { env }),
+    ["-N"],
+  );
+  return { text: text.slice(0, MAX_DIFF), truncated: text.length > MAX_DIFF };
+}
+
+export async function commit(p: { message: string }): Promise<{ head: string }> {
+  await git(["add", "-A"]);
+  await git(["commit", "-q", "-F", "-"], { stdin: p.message, hooks: true });
+  return { head: (await git(["rev-parse", "HEAD"])).trim() };
+}
+
+/**
+ * Everything as a commit, without touching the branch, the index or the
+ * files. It is what keeps a removed workspace's work.
+ */
+export async function snapshot(): Promise<{ head: string; commit: string; dirty: boolean }> {
+  const head = (await git(["rev-parse", "HEAD"])).trim();
+  const tree = await withEverything(async (env) => (await git(["write-tree"], { env })).trim(), ["-A"]);
+  const dirty = tree !== (await git(["rev-parse", "HEAD^{tree}"])).trim();
+  const env = { GIT_AUTHOR_NAME: "Mindhead", GIT_AUTHOR_EMAIL: "mindhead@localhost", GIT_COMMITTER_NAME: "Mindhead", GIT_COMMITTER_EMAIL: "mindhead@localhost" };
+  const made = dirty ? (await git(["commit-tree", tree, "-p", head, "-m", "Uncommitted work, saved by Mindhead"], { env })).trim() : head;
+  await git(["update-ref", "refs/mindhead/snapshot", made]);
+  return { head, commit: made, dirty };
+}
+
+export async function discard(p: { path: string }): Promise<void> {
+  const from = await base();
+  const known = await git(["ls-tree", "--name-only", from, "--", p.path]);
+  if (known.trim()) await git(["checkout", "-q", from, "--", p.path]);
+  else {
+    await git(["rm", "-q", "--cached", "--ignore-unmatch", "--", p.path]);
+    rmSync(`${WORKSPACE}/${p.path}`, { force: true });
+  }
+}
