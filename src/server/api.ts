@@ -1,0 +1,124 @@
+/** Every method the UI and the CLI can call: POST /api/<name> with a JSON object. */
+
+import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
+import type { Controller } from "../core/controller.ts";
+import type { CreateParams } from "../core/workspaces.ts";
+import { issuePrompt, look } from "../core/forges.ts";
+import * as untrusted from "../core/untrusted.ts";
+
+export function createApi(app: Controller) {
+  const ws = app.workspaces;
+  return {
+    "state": () => app.state(),
+
+    "host.add": (p: { name?: string; target: string; port?: number; identityFile?: string; engine?: HostConfig["engine"] }) => app.hosts.add(p),
+    "host.update": (p: { id: string; name?: string; engine?: HostConfig["engine"]; logins?: boolean }) => app.hosts.update(p.id, p),
+    "host.remove": (p: { id: string }) => app.hosts.remove(p.id),
+    "host.probe": (p: { id: string }) => app.hosts.probe(p.id),
+    "host.prune": (p: { id: string }) => app.prune(p.id),
+
+    "project.add": (p: { source: string; name?: string; host?: string; harness?: string }) => app.addProject(p),
+    "project.update": (p: { id: string; patch: Partial<ProjectConfig> }) => app.updateProject(p.id, p.patch),
+    "project.remove": (p: { id: string }) => app.removeProject(p.id),
+    "project.branches": async (p: { id: string }) => app.mirror(app.project(p.id)).branches(),
+    "project.found": () => app.repositories(),
+    "project.issues": (p: { id: string }) => app.issues(p.id),
+
+    "workspace.create": (p: CreateParams) => ws.create(p),
+    "workspace.fromIssue": async (p: { projectId: string; number: number } & Partial<CreateParams>) => {
+      const issue = (await app.issues(p.projectId)).find((i) => i.number === p.number);
+      if (!issue) throw new Error(`there is no open issue #${p.number}`);
+      const { number: _n, ...rest } = p;
+      return ws.create({ ...rest, prompt: issuePrompt(issue, app.state().forges[p.projectId]?.name), issue: { number: issue.number, title: issue.title, url: issue.url } });
+    },
+    "workspace.start": (p: { id: string }) => ws.start(p.id),
+    "workspace.rename": (p: { id: string; name: string }) => ws.rename(p.id, p.name),
+    "workspace.model": (p: { id: string; model?: string }) => ws.setModel(p.id, p.model),
+    "workspace.usage": (p: { id: string }) => ws.usage(p.id),
+    "workspace.others": (p: { id: string }) => ws.others(p.id),
+    "workspace.renew": (p: { id: string }) => ws.renew(p.id),
+    "workspace.stop": (p: { id: string }) => ws.stop(p.id),
+    "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force }),
+    "workspace.audit": (p: { id: string }) => ws.auditNow(p.id),
+    "workspace.blocked": (p: { id: string }) => ws.blocked(p.id),
+    "workspace.allow": (p: { id: string; allow: EgressPolicy["allow"] }) => ws.setAllow(p.id, p.allow),
+    "workspace.publish": ({ id, title, body, branch, force, pr }: { id: string; title?: string; body?: string; branch?: string; force?: boolean; pr?: boolean }) => app.publish(id, { title, body, branch, force, pr }),
+    "workspace.pull": (p: { id: string; folder: string; everything?: boolean }) => app.pull(p.id, p.folder, { everything: p.everything }),
+    "workspace.pr": (p: { id: string }) => app.refreshPr(p.id),
+
+    "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
+    "agent.say": (p: { id: string; text: string }) => ws.say(p.id, p.text),
+    "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
+
+    "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
+    "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
+
+    "repo.status": (p: { id: string }) => ws.link(p.id).call<RepoStatus>("repo.status"),
+    "repo.diff": (p: { id: string; path?: string }) => ws.link(p.id).call<{ text: string; truncated: boolean }>("repo.diff", { path: p.path }),
+    "repo.log": async (p: { id: string }) => untrusted.commits(await ws.link(p.id).call("repo.log")),
+    "repo.commit": (p: { id: string; message: string }) => ws.link(p.id).call<{ head: string }>("repo.commit", { message: p.message }, 10 * 60_000),
+    "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),
+
+    "file.list": (p: { id: string; path: string }) => ws.link(p.id).call<{ name: string; dir: boolean; size: number }[]>("fs.list", { path: p.path }),
+    "file.read": (p: { id: string; path: string }) => ws.link(p.id).call<{ data: string; size: number }>("fs.read", { path: p.path }),
+    "file.write": (p: { id: string; path: string; data: string }) => ws.link(p.id).call<{ path: string }>("fs.write", { path: p.path, data: p.data }),
+
+    "port.open": async (p: { id: string; port: number; localPort?: number }) => ({ localPort: await app.forwards.to(p.id, p.port, p.localPort) }),
+    "port.close": (p: { id: string; port: number }) => app.forwards.close(p.id, p.port),
+
+    "device.share": (p: { id: string; workspaceId?: string; projectId?: string; on: boolean }) => app.devices.share(p),
+
+    "note.add": (p: Omit<ReviewNote, "id" | "at" | "sentAt">) => app.addNote(p),
+    "note.delete": (p: { id: string }) => app.deleteNote(p.id),
+    "note.send": (p: { id: string; extra?: string }) => app.sendNotes(p.id, p.extra),
+
+    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string }) => {
+      if (p.crew) app.orchestrators.update(p.projectId, p.crew);
+      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId });
+    },
+    "orchestrator.update": (p: { projectId: string; crew: Partial<Crew> }) => app.orchestrators.update(p.projectId, p.crew),
+    "orchestrator.pause": (p: { projectId: string; paused: boolean }) => app.orchestrators.pause(p.projectId, p.paused ? "person" : undefined),
+    "orchestrator.remove": (p: { projectId: string; agents?: boolean; force?: boolean }) => app.orchestrators.remove(p.projectId, p),
+    "task.drop": (p: { id: string }) => app.orchestrators.dropAsPerson(p.id),
+
+    "inbox.answer": (p: { id: string; answer: string }) => app.answerAsPerson(p.id, p.answer),
+    "inbox.publish": (p: { id: string; approve: boolean; reason?: string }) => app.decidePublish(p.id, p.approve, p.reason),
+
+    "secret.set": (p: { scope: string; name: string; value: string }) => { app.secrets.set(p.scope, p.name, p.value); void app.logins.keysChanged(); },
+    "secret.delete": (p: { scope: string; name: string }) => { app.secrets.delete(p.scope, p.name); void app.logins.keysChanged(); },
+
+    "service.put": (p: { id?: string; name: string; speaks: Protocol; url: string; models: string[]; key?: string }) => app.logins.putService(p),
+    "service.delete": (p: { id: string }) => app.logins.deleteService(p.id),
+
+    "skill.put": (p: Parameters<typeof app.skills.put>[0]) => app.skills.put(p),
+    "skill.get": (p: { id: string }) => app.skills.get(p.id),
+    "skill.update": (p: { id: string; projects: "all" | string[] }) => app.skills.update(p.id, p),
+    "skill.delete": (p: { id: string }) => app.skills.remove(p.id),
+
+    "login.open": (p: { provider?: string; way?: number; server?: string; projectId?: string; hostId?: string }) => app.logins.open(p),
+    "login.close": (p: { room: string }) => app.logins.close(p.room),
+    "login.send": (p: { room: string; text: string }) => app.logins.send(p.room, p.text),
+    "login.found": (p: { room: string }) => app.logins.found(p.room),
+    "login.save": (p: { room: string; name: string; files: string[]; projects: "all" | string[] }) => app.logins.save(p.room, p),
+    "login.put": (p: { id?: string; name: string; files: Record<string, string>; projects: "all" | string[] }) => void app.logins.putOther(p),
+    "login.token": (p: { provider: string; token: string }) => app.logins.setToken(p.provider, p.token),
+    "git.look": (p: { url: string }) => look(p.url),
+    "git.login": async (p: { url: string; token: string; user?: string }) => { const { id, name, account, note } = await app.logins.setGit(p); return { id, name, account, note }; },
+    "login.adopt": (p: { workspaceId: string }) => app.logins.adopt(p.workspaceId),
+    "login.update": (p: { id: string; use?: "login" | "key"; projects?: "all" | string[]; name?: string; without?: string[] }) => app.logins.update(p.id, p),
+    "login.models": (p: { id: string }) => app.logins.askModels(p.id),
+    "login.renew": (p: { id: string }) => app.logins.renew(p.id),
+    "login.out": (p: { id: string }) => app.logins.signOut(p.id),
+
+    "harness.update": (p: { id?: string }) => app.updateHarness(p.id),
+
+    "schedule.put": (p: Omit<Schedule, "id"> & { id?: string }) => app.putSchedule(p),
+    "schedule.delete": (p: { id: string }) => app.schedules.delete(p.id),
+    "schedule.run": (p: { id: string }) => app.schedules.run(p.id),
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
+export type ApiMethod = keyof Api;
+export type ApiParams<M extends ApiMethod> = Parameters<Api[M]> extends [infer P] ? P : Record<string, never>;
+export type ApiResult<M extends ApiMethod> = Awaited<ReturnType<Api[M]>>;
