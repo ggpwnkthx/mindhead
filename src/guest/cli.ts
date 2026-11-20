@@ -1,0 +1,286 @@
+/**
+ * `mindhead` as an agent sees it.
+ *
+ * It asks the controller, over the workspace's own link. There is no token
+ * in here to steal: the controller knows which workspace is asking because
+ * of the link the question came in on.
+ */
+
+import { readFileSync } from "node:fs";
+import { connect } from "node:net";
+import { parseArgs } from "node:util";
+import { Peer } from "../shared/protocol.ts";
+import { guide, SOCKET } from "./supervisor.ts";
+
+const HELP = `mindhead, inside a workspace
+
+  mindhead status                          this workspace, its limits and who made it
+  mindhead spawn [options] "<task>"        start another agent in a workspace of its own
+      --harness <id>                       claude, codex, ... (default: the same as here)
+      --model <m>                          another service's with its name in front, like minimax/MiniMax-M4
+      --name <name>                        a short name
+      --from here|<branch>                 start from this branch's last commit (default) or another branch
+      --wait                               wait for it and print its report
+  mindhead ls                              the workspaces you started
+  mindhead wait <name>...                  until each is finished or needs an answer, a minute and a half at most
+  mindhead read <name> [--lines 80]        its terminal, as text
+  mindhead send <name> "<text>"            tell it something
+  mindhead diff <name>                     what it changed
+  mindhead take <name>                     bring its commits here, as refs/remotes/mindhead/<name>
+  mindhead rm <name>                       throw it away
+
+  mindhead ask "<question>"                ask whoever started you; a late answer is written to you
+  mindhead inbox                           questions from the agents you started
+  mindhead answer <id> "<text>"            answer one
+  mindhead report "<summary>"              say that you're done, and what came out of it
+  mindhead publish [--title t] [--body b]  ask for your branch to be pushed and a pull request opened
+  mindhead devices                         boards and other serial devices you were given
+  mindhead sync                            fetch what is new at the origin
+  mindhead guide                           all of this explained
+`;
+
+/** The project's orchestrator has more to say. */
+const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" explains it)
+
+  mindhead spawn [options] "<task>"        plan a task; it starts when it can
+      --name <name>                        what you call it
+      --after <name>,<name>                only once these are done
+      --harness <id> --model <m>           what its agent runs on (see mindhead status)
+      --host <name>                        where; otherwise where there is room
+      --from <branch>                      start from this branch instead of yours
+  mindhead ls                              all tasks and where they stand
+  mindhead show <name>                     a task's text, report and open question
+  mindhead diff <name>                     what its agent changed
+  mindhead read <name> [--lines 80]        its terminal, as text
+  mindhead send <name> "<text>"            tell it something, or send its work back
+  mindhead accept <name> [--no-merge]      merge its commits into your branch, and finish the task
+  mindhead take <name>                     only bring its commits here, as refs/remotes/mindhead/<name>
+  mindhead retry <name> [--harness] [--model] [--host]   throw its work away and start it over
+  mindhead rm <name> ["<why>"]             drop the task
+  mindhead inbox                           open questions of your agents
+  mindhead answer <name> "<text>"          answer one
+
+  mindhead ask "<question>"                ask the person; you're told the answer later
+  mindhead publish [<name>] [--title t] [--body b] [--branch b]
+  mindhead report "<summary>"              tell the person that something is finished
+  mindhead devices                         boards and other serial devices you were given
+  mindhead sync                            fetch what is new at the origin
+  mindhead status                          harnesses and models you have and what each is good for, hosts, limits
+
+Don't wait for agents: end your turn, and Mindhead tells you what happens.
+`;
+
+const leading = process.env.MINDHEAD_ROLE === "orchestrator";
+
+function open(): Promise<Peer> {
+  return new Promise((done, fail) => {
+    const socket = connect(SOCKET);
+    const peer = new Peer((data) => socket.write(data), {});
+    socket.once("connect", () => done(peer));
+    socket.on("data", (data) => peer.feed(data as Buffer));
+    socket.on("close", () => peer.close());
+    socket.once("error", () => fail(new Error("this only works inside a Mindhead workspace")));
+  });
+}
+
+let peer: Peer | undefined;
+
+async function ask<T = any>(command: string, params: unknown = {}): Promise<T> {
+  peer ??= await open();
+  return peer.call<T>("agent", { command, params }, 0);
+}
+
+/** For what may take hours: a controller that goes away and comes back must not end it. */
+async function keepAsking<T>(command: string, params: unknown): Promise<T> {
+  for (;;) {
+    try {
+      const { pending, ...rest } = await ask<any>(command, params);
+      if (!pending) return rest as T;
+    } catch (err) {
+      if (!/link (is )?closed|controller is connected/.test(String(err))) throw err;
+      await Bun.sleep(3000);
+    }
+  }
+}
+
+/** Harnesses cut commands off, Claude Code after two minutes. Better to stop first, and say how it goes on. */
+const PATIENCE_MS = (Number(process.env.MINDHEAD_PATIENCE) || 95) * 1000;
+
+/** The answer, or undefined when it takes too long; then it is written to the agent when it comes. */
+async function answerTo(id: string): Promise<string | undefined> {
+  const { answer } = await Promise.race([
+    keepAsking<{ answer: string }>("answered", { id }),
+    Bun.sleep(PATIENCE_MS).then(() => ask<{ answer?: string }>("later", { id })),
+  ]);
+  return answer;
+}
+
+export async function runHook(args: string[]): Promise<void> {
+  try {
+    // Codex gives its message as an argument, Claude Code on stdin.
+    const raw = args[1] ?? (await Bun.stdin.text());
+    peer = await open();
+    await peer.call("hook", { source: args[0], data: JSON.parse(raw) }, 3000);
+  } catch {
+    // A hook that fails must not get in the agent's way.
+  }
+  process.exit(0);
+}
+
+export async function runCli(command: string | undefined, rest: string[]): Promise<void> {
+  try {
+    const out = await dispatch(command, rest);
+    if (out) console.log(out);
+    process.exit(0);
+  } catch (err) {
+    console.error(`mindhead: ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  }
+}
+
+interface Outcome {
+  name: string;
+  state: string;
+  message?: string;
+  report?: string;
+  question?: { id: string; body: string };
+}
+
+function outcome(o: Outcome): string {
+  const lines = [`${o.name}: ${o.report ? "finished" : o.question ? "has a question" : o.state}`];
+  if (o.report) lines.push(o.report);
+  if (o.question) lines.push(`${o.question.body}`, `  answer with: mindhead answer ${o.question.id} "..."`);
+  if (!o.report && !o.question && o.message) lines.push(o.message);
+  return lines.join("\n");
+}
+
+async function dispatch(command: string | undefined, args: string[]): Promise<string | undefined> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      harness: { type: "string" }, name: { type: "string" }, from: { type: "string" }, model: { type: "string" },
+      after: { type: "string", multiple: true }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, anyway: { type: "boolean" },
+      wait: { type: "boolean" }, lines: { type: "string" }, title: { type: "string" }, body: { type: "string" }, help: { type: "boolean", short: "h" },
+    },
+  });
+  if (!command || command === "help" || command === "--help" || values.help) return leading ? LEAD_HELP : HELP;
+  const [first] = positionals;
+  const need = (what: string) => {
+    if (!first) throw new Error(`mindhead ${command} needs ${what}`);
+    return first;
+  };
+
+  switch (command) {
+    case "status":
+      return JSON.stringify(await ask("status"), null, 2);
+    case "devices": {
+      const list = await ask<{ name: string; url: string; state: string }[]>("devices");
+      if (!list.length) return "You have none. If this needs a board that the person has, ask them to give it to you: it is under Hardware in Mindhead, once it's plugged in.";
+      const port = list[0]!.url;
+      return [...list.map((d) => `${d.name}\n  ${d.url}\n  ${d.state}`), "", "Tools that use pyserial take this for a port, resets included:", `  esptool --port ${port} flash-id`, `  idf.py -p ${port} flash`, `  python3 -m serial.tools.miniterm ${port} 115200`].join("\n");
+    }
+    case "spawn": {
+      const after = (values.after ?? []).flatMap((a) => a.split(",")).map((a) => a.trim()).filter(Boolean);
+      if (after.length && !leading) throw new Error("--after is for a project's orchestrator");
+      const made = await ask("spawn", { prompt: need("a task"), harness: values.harness, name: values.name, from: values.from ?? "here", model: values.model, after, host: values.host });
+      if (made.task) return [`Planned ${made.task}: it ${made.stands}.`, made.dirty && "You have uncommitted changes. It starts from your last commit, so commit what it needs.", made.paused && "Agents are paused by a person, so it starts once they let them go on."].filter(Boolean).join("\n");
+      if (!values.wait) return `Started ${made.name}. Its result comes with: mindhead wait ${made.name}`;
+      return dispatch("wait", [made.name]);
+    }
+    case "ls": {
+      if (leading) return board(await ask("ls"));
+      const list = await ask<any[]>("ls");
+      return list.length ? list.map((w) => `${w.name.padEnd(28)} ${w.state.padEnd(10)} ${w.harness.padEnd(9)} ${w.branch}`).join("\n") : "You haven't started any workspaces.";
+    }
+    case "wait": {
+      need("a name");
+      if (leading) await ask("wait");
+      const late = Bun.sleep(PATIENCE_MS).then(() => undefined);
+      const done = await Promise.all(positionals.map(async (name) => {
+        const o = await Promise.race([keepAsking<Outcome>("wait", { name }), late]);
+        return o ? outcome(o) : `${name}: still at work. Run "mindhead wait ${name}" again.`;
+      }));
+      return done.join("\n\n");
+    }
+    case "read":
+      return (await ask("read", { name: need("a name"), lines: Number(values.lines ?? 80) })).text;
+    case "send":
+      need("a name");
+      if (!positionals[1]) throw new Error("mindhead send needs a text");
+      await ask("send", { name: first, text: positionals.slice(1).join(" ") });
+      return "Sent.";
+    case "diff":
+      return (await ask("diff", { name: need("a name") })).text || "It hasn't changed anything.";
+    case "take": {
+      const { ref, commits } = await ask("take", { name: need("a name") });
+      return `${commits} commit(s) are here now as ${ref}. Merge them with: git merge ${ref}`;
+    }
+    case "show": {
+      const t = await ask("show", { name: need("a name") });
+      return [
+        `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}`, t.note,
+        `\nThe task:\n${t.brief}`, t.report && `\nIts report:\n${t.report}`, ...t.questions.map((q: any) => `\nIts question (${q.id}):\n${q.body}`),
+      ].filter(Boolean).join("\n");
+    }
+    case "accept": return accept(need("a name"), !values["no-merge"], values.anyway ?? false);
+    case "retry": return `It ${(await ask("retry", { name: need("a name"), harness: values.harness, model: values.model, host: values.host })).stands}.`;
+    case "sync": {
+      const { ref, commits, stale } = await ask("sync");
+      return `${ref} has ${commits ? `${commits} commit(s) that your branch doesn't` : "nothing that your branch doesn't"}.${stale ? ` The origin couldn't be reached, so this is what was known before: ${stale}` : ""}`;
+    }
+    case "guide": return readFileSync(guide(process.env.MINDHEAD_ROLE), "utf8").replace(/^---\n[\s\S]*?\n---\n+/, "");
+    case "rm": {
+      const { left } = await ask("rm", { name: need("a name"), why: positionals.slice(1).join(" ") });
+      return leading ? ["Dropped.", left].filter(Boolean).join(" ") : "Removed.";
+    }
+    case "ask": {
+      const { id, later } = await ask("ask", { question: need("a question") });
+      if (later) return "Asked. You're told the answer when it comes; go on with something else, or end your turn.";
+      return (await answerTo(id)) ?? "No answer yet. It is written to you as soon as there is one. Go on with what doesn't depend on it, or end your turn; don't ask again.";
+    }
+    case "inbox": {
+      const items = await ask<any[]>("inbox");
+      return items.length ? items.map((i) => `${i.id}  ${i.from}: ${i.body}`).join("\n") : "No open questions.";
+    }
+    case "answer":
+      need("the question's id");
+      if (!positionals[1]) throw new Error("mindhead answer needs a text");
+      await ask("answer", { id: first, answer: positionals.slice(1).join(" ") });
+      return "Answered.";
+    case "report":
+      await ask("report", { body: need("a summary") });
+      return "Reported.";
+    case "publish": {
+      const { id, done, message, later } = await ask("publish", { name: first, title: values.title, body: values.body, branch: values.branch });
+      if (done) return message;
+      if (later) return "The person was asked. You're told what they decide; go on with something else, or end your turn.";
+      console.error("Waiting for somebody to approve it...");
+      return (await answerTo(id)) ?? "Nobody has decided yet. It is written to you when they have. You can end your turn.";
+    }
+  }
+  throw new Error(`there is no command "${command}"; see mindhead help`);
+}
+
+interface Board {
+  tasks: { name: string; stands: string; agent?: string; harness: string; host?: string; brief: string }[];
+  others: { name: string; branch: string; state: string; brief: string }[];
+}
+
+function board({ tasks, others }: Board): string {
+  const lines = tasks.map((t) => `${t.name.padEnd(20)} ${`${t.stands}${t.agent && t.agent !== "working" ? ` (${t.agent})` : ""}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${t.brief}`);
+  if (!lines.length) lines.push("No tasks yet.");
+  if (others.length) lines.push("", "Not yours, but at work on this project:", ...others.map((w) => `${w.name.padEnd(20)} ${w.state.padEnd(28)} ${w.branch.padEnd(24)} ${w.brief}`));
+  return lines.join("\n");
+}
+
+/** The merge happens here, by the agent's own git; the controller only believes it once it sees it. */
+async function accept(name: string, merge: boolean, anyway: boolean): Promise<string> {
+  const first = await ask("accept", { name, merge, anyway });
+  if (first.done) return `${merge ? `${name} is done; its commits are in your branch.` : `${name} is done.`}${first.left ? ` ${first.left}` : ""}`;
+  const git = Bun.spawnSync(["git", "merge", "--no-ff", "--no-edit", "-m", `Merge ${name}`, first.ref], { stdout: "pipe", stderr: "pipe" });
+  const said = `${git.stdout}${git.stderr}`.trim();
+  if (git.exitCode !== 0) throw new Error(`${name} can't be merged just like that:\n${said}\nResolve it, commit, and run "mindhead accept ${name}" again.`);
+  const { left } = await ask("accept", { name, merge, anyway });
+  return `Merged ${first.commits} commit(s) of ${name}. The task is done.${left ? ` ${left}` : ""}`;
+}
