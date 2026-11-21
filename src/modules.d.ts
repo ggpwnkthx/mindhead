@@ -1,0 +1,5 @@
+declare module "*.Containerfile" { const text: string; export default text; }
+declare module "*.sh" { const text: string; export default text; }
+declare module "*.conf" { const text: string; export default text; }
+declare module "*.md" { const text: string; export default text; }
+declare module "*.css" {}
