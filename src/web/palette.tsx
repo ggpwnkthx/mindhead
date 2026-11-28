@@ -1,0 +1,83 @@
+/** Everything there is to go to or to do, by typing a part of its name. */
+
+import { BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, PanelRight, Plus, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { notWeb } from "../shared/ports.ts";
+import type { Workspace } from "../shared/types.ts";
+import { attempt, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
+import { portName, openPort, isHere } from "./ports.tsx";
+import { Dialog, keyName, StatusDot } from "./ui.tsx";
+
+interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; status?: Status; keys?: string; run(): void }
+
+export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose(): void; onNew(project?: string): void }) {
+  const app = useApp();
+  const seen = useSeen();
+  const prefs = usePrefs();
+  const [query, setQuery] = useState("");
+  const [at, setAt] = useState(0);
+  // The keys do these in the workspace itself; from here they go the same way.
+  const press = (code: string, plain = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, ctrlKey: plain || !keyName("").startsWith("⌘"), shiftKey: !plain && !keyName("").startsWith("⌘"), metaKey: !plain && keyName("").startsWith("⌘"), bubbles: true }));
+
+  const entries = useMemo<Entry[]>(() => {
+    const order: Status[] = ["waiting", "failed", "done", "working", "held", "building", "ready", "lost", "stopped"];
+    const spaces = app.workspaces.map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    const running = here?.state === "running";
+    return [
+      ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), status, run: () => go(`/w/${w.id}`) })),
+      ...(here ? [
+        ...(running ? [
+          { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },
+          { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
+          { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
+          { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
+        ] : [{ id: "start", group: fullTitle(here), label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
+        { id: "remove", group: fullTitle(here), label: "Remove", icon: Trash2, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "remove" })) },
+      ] : []),
+      ...(isHere() ? spaces.flatMap(({ w }) => w.ports.filter((p) => !notWeb(p.port)).map((p): Entry => ({ id: `port-${w.id}-${p.port}`, group: "Ports", label: `Open ${p.port} of ${fullTitle(w)}`, note: portName(w, p), icon: Globe, run: () => void openPort(w.id, p.port) }))) : []),
+      { id: "new", group: "Mindhead", label: "New agent", icon: Plus, keys: keyName("J"), run: () => onNew() },
+      ...app.projects.filter((p) => !app.workspaces.some((w) => w.projectId === p.id && w.role)).map((p): Entry => ({ id: `lead-${p.id}`, group: "Mindhead", label: `Start an orchestrator for ${p.name}`, note: "It plans the work and has other agents do it", icon: Bot, run: () => void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)) })),
+      ...(app.projects.length > 1 ? app.projects.map((p): Entry => ({ id: `new-${p.id}`, group: "Mindhead", label: `New agent in ${p.name}`, icon: Plus, run: () => onNew(p.id) })) : []),
+      { id: "home", group: "Mindhead", label: "Home", icon: House, run: () => go("/") },
+      { id: "panel", group: "Mindhead", label: prefs.panel ? "Hide the side panel" : "Show the side panel", icon: PanelRight, keys: keyName("\\"), run: () => setPrefs({ panel: !prefs.panel }) },
+      { id: "theme", group: "Mindhead", label: prefs.theme === "light" ? "Dark theme" : "Light theme", icon: prefs.theme === "light" ? Moon : Sun, run: () => setPrefs({ theme: prefs.theme === "light" ? "dark" : "light" }) },
+      { id: "settings", group: "Settings", label: "General", icon: Settings, run: () => go("/settings/general") },
+      { id: "hosts", group: "Settings", label: "Hosts", icon: Server, run: () => go("/settings/hosts") },
+      { id: "logins", group: "Settings", label: "Logins", note: "Sign in to a service, for every agent on every host", icon: IdCard, run: () => go("/settings/logins") },
+      { id: "skills", group: "Settings", label: "Skills", note: "Share instructions and files with agents", icon: BookOpen, run: () => go("/settings/skills") },
+      { id: "keys", group: "Settings", label: "Keys", icon: KeyRound, run: () => go("/settings/keys") },
+      { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, run: () => go("/settings/projects/new") },
+      ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Project: ${p.name}`, icon: FolderGit2, run: () => go(`/settings/projects/${p.id}`) })),
+    ];
+  }, [app, here, prefs, seen]);
+
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = entries.filter((e) => words.every((w) => `${e.label} ${e.note ?? ""} ${e.group}`.toLowerCase().includes(w)));
+  if (words.length) hits.sort((a, b) => Number(b.label.toLowerCase().startsWith(words[0]!)) - Number(a.label.toLowerCase().startsWith(words[0]!)));
+  const shown = hits.slice(0, 40);
+  const pick = (e: Entry | undefined) => { if (!e) return; onClose(); setTimeout(() => e.run()); };
+  return (
+    <Dialog size="top" onClose={onClose}>
+      <div className="palette" onKeyDown={(e) => {
+        if (e.key === "ArrowDown") setAt((at + 1) % shown.length);
+        else if (e.key === "ArrowUp") setAt((at - 1 + shown.length) % shown.length);
+        else if (e.key === "Enter") pick(shown[at]);
+        else return;
+        e.preventDefault();
+      }}>
+        <input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setAt(0); }} placeholder="Search agents and commands" aria-label="Search agents and commands" role="combobox" aria-expanded="true" aria-controls="palette-list" />
+        <div className="menu-items" id="palette-list" role="listbox">
+          {shown.map((e, i) => [
+            !words.length && e.group !== shown[i - 1]?.group && <h4 key={`g${e.group}`}>{e.group}</h4>,
+            <button key={e.id} ref={(el) => { if (i === at) el?.scrollIntoView({ block: "nearest" }); }} type="button" role="option" aria-selected={i === at} className={i === at ? "active" : ""} onPointerMove={() => at !== i && setAt(i)} onClick={() => pick(e)}>
+              {e.status ? <StatusDot status={e.status} /> : e.icon && <e.icon />}
+              <span><b>{e.label}</b>{e.note && <small>{e.note}</small>}</span>
+              {e.keys && <kbd>{e.keys}</kbd>}
+            </button>,
+          ])}
+          {!shown.length && <p>Nothing found</p>}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
