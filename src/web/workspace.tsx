@@ -1,0 +1,308 @@
+/** One workspace: what it says, what it runs, what it changed. */
+
+import { ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { InboxItem, Step, Workspace } from "../shared/types.ts";
+import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
+import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
+import { FileTab, FileTree } from "./files.tsx";
+import { activate, changesTab, empty, fileTab, focused, groups, type Layout, open, portTab, reconcile } from "./layout.ts";
+import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
+import { AgentModel } from "./models.tsx";
+import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
+import { OpenButton } from "./ports.tsx";
+import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
+import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
+import { attempt, bytes, LABEL, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
+import { TerminalPane } from "./terminal.tsx";
+import { Act, Button, copy, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
+import { PortTab, startShell, Workbench } from "./workbench.tsx";
+
+export function WorkspaceView({ w }: { w: Workspace }) {
+  const app = useApp();
+  const narrow = useNarrow();
+  const { panel, panelWidth } = usePrefs();
+  const seen = useSeen();
+  const status = statusOf(w, seen[w.id]);
+  const host = app.hosts.find((h) => h.id === w.hostId);
+  const [dialog, setDialog] = useState<"rename" | "remove" | "publish" | "update">();
+  const running = w.state === "running";
+  const parent = app.workspaces.find((x) => x.id === w.parentId);
+  // Its own request is right below, with the same button.
+  const asked = app.inbox.some((i) => (i.by ?? i.workspaceId) === w.id && i.kind === "publish" && i.answeredAt === undefined);
+
+  // Looked at means looked at: with the window in front.
+  useEffect(() => {
+    const look = () => { if (document.hasFocus()) markSeen(w.id); };
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [w.id, w.agent.since, w.agent.state]);
+
+  const key = `layout.${w.id}`;
+  const [layout, setLayoutNow] = useState<Layout>(() => loadStored<Layout | undefined>(key, undefined) ?? empty());
+  const setLayout = useCallback((change: (l: Layout) => Layout) => setLayoutNow((l) => { const next = change(l); saveStored(key, next); return next; }), [key]);
+  const terminals = w.terminals.map((t) => t.id + t.kind).join();
+  useEffect(() => { if (running) setLayout((l) => reconcile(l, w.terminals)); }, [terminals, running]);
+
+  const { diff, error, reload } = useDiff(w);
+  const viewed = useViewed(w.id);
+  const { blocked, look } = useBlocked(w);
+  const [reveal, setReveal] = useState<{ path: string; n: number }>();
+  const showChange = (path?: string) => { setLayout((l) => open(l, changesTab, "beside")); if (path) setReveal({ path, n: Date.now() }); };
+  const openFile = (path: string) => setLayout((l) => open(l, fileTab(path), "beside"));
+  const newShell = (edge?: "left" | "right" | "top" | "bottom") => void startShell(w, setLayout, edge);
+  const active = focused(layout).tabs.find((t) => t.id === focused(layout).active);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!running) return;
+      const mine = (run: () => void) => { e.preventDefault(); (e as KeyboardEvent & { mindhead?: boolean }).mindhead = true; run(); };
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "Backquote") return mine(() => newShell());
+      if (!isMod(e)) return;
+      if (e.code === "KeyD") mine(() => newShell("right"));
+      else if (e.code === "Backslash") mine(() => setPrefs({ panel: !panel }));
+      else if (e.code === "KeyG") mine(() => showChange());
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
+  // The palette asks for these, since the dialogs are here.
+  useEffect(() => {
+    const onAsk = (e: Event) => setDialog((e as CustomEvent<"publish" | "remove">).detail);
+    window.addEventListener("mindhead", onAsk);
+    return () => window.removeEventListener("mindhead", onAsk);
+  }, []);
+
+  const panelProps = { w, host, diff, viewed, blocked, look, showChange, openFile, openPort: (port: number) => setLayout((l) => open(l, portTab(port), "beside")), currentFile: active?.kind === "file" ? active.path : undefined };
+  return (
+    <main className="workspace">
+      <header className="ws-head">
+        {narrow && <a className="icon-btn" href="#/" aria-label="All agents"><ChevronLeft /></a>}
+        <StatusDot status={status} />
+        <h1 title={w.prompt}>{titleOf(w)}</h1>
+        <span className="state">{running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : LABEL[status]}</span>
+        {parent && !narrow && <a className="btn ghost" href={`#/w/${parent.id}`} data-tip={parent.role ? "The orchestrator started it and checks its work" : `${parent.name} started it`}><CornerLeftUp />{titleOf(parent)}</a>}
+        <span className="grow" />
+        {running && !narrow && <OpenButton w={w} />}
+        {!!w.changes?.files && !narrow && <button type="button" className="btn ghost" data-tip={`Review the changes  ${keyName("G")}`} onClick={() => showChange()}><FileDiff />Review <Counts add={w.changes.additions} del={w.changes.deletions} /></button>}
+        {w.pr && <PullRequest w={w} />}
+        {running && w.pr?.state !== "OPEN" && !narrow && !asked && <Button icon={GitPullRequest} onClick={() => setDialog("publish")}>Publish</Button>}
+        {w.state === "stopped" && <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>}
+        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More" {...p} />} items={workspaceMenu(app, w, setDialog)} />
+        {!narrow && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
+      </header>
+      <Banners w={w} showChange={() => showChange()} />
+      {!running ? <NotRunning w={w} onRemove={() => setDialog("remove")} /> : narrow ? (
+        <Phone w={w} diff={diff} error={error} reload={reload} viewed={viewed} panelProps={panelProps} />
+      ) : (
+        <div className="ws-body" style={panel ? { gridTemplateColumns: `minmax(0, 1fr) 1px ${panelWidth}px` } : undefined}>
+          <Workbench {...{ w, layout, setLayout, diff, reveal, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
+          {panel && <><Resizer dir="row" label="Resize the side panel" onDrag={(px) => setPrefs({ panelWidth: Math.min(640, Math.max(260, panelWidth - px)) })} /><Panel {...panelProps} /></>}
+        </div>
+      )}
+      {!narrow && <StatusBar w={w} blocked={blocked.length} />}
+      {dialog === "rename" && <RenameDialog w={w} onClose={() => setDialog(undefined)} />}
+      {dialog === "update" && <UpdateDialog w={w} onClose={() => setDialog(undefined)} />}
+      {dialog === "remove" && <RemoveDialog w={w} onClose={() => setDialog(undefined)} />}
+      {dialog === "publish" && <PublishDialog w={w} onClose={() => setDialog(undefined)} />}
+    </main>
+  );
+}
+
+function PullRequest({ w }: { w: Workspace }) {
+  const pr = w.pr!;
+  const forge = useApp().forges[w.projectId];
+  return (
+    <Menu align="end" trigger={(p) => <button type="button" className={`btn ${pr.state.toLowerCase()}`} {...p}><GitPullRequest />#{pr.number}</button>} items={[
+      { label: `Open on ${forge?.name ?? "its page"}`, run: () => window.open(pr.url, "_blank", "noreferrer") },
+      { label: "Push new commits", disabled: !w.changes?.ahead, run: () => void attempt(() => rpc("workspace.publish", { id: w.id }), (r) => r.message) },
+      { label: "Send the feedback to the agent", note: "Failing checks and review comments", run: () => void attempt(async () => {
+        const { feedback, status } = await rpc("workspace.pr", { id: w.id });
+        if (feedback) await rpc("agent.say", { id: w.id, text: feedback });
+        toast(feedback ? "Sent to the agent" : `Nothing to fix. The ${forge?.pr ?? "pull request"} is ${status.state.toLowerCase()}.`);
+      }) },
+    ]} />
+  );
+}
+
+// ── What needs an answer ─────────────────────────────────────────────────
+
+function Banners({ w, showChange }: { w: Workspace; showChange(): void }) {
+  const app = useApp();
+  const open = app.inbox.filter((i) => (i.workspaceId === w.id || i.by === w.id) && i.to === "user" && i.answeredAt === undefined);
+  const setup = w.terminals.find((t) => t.kind === "setup" && t.exitCode);
+  const harness = app.harnesses.find((h) => h.id === w.harness)?.name;
+  const ended = w.state === "running" && !w.progress && ["exited", "none"].includes(w.agent.state) && !w.terminals.some((t) => t.kind === "agent" && t.running);
+  return (
+    <>
+      {w.state === "running" && <SignIn w={w} />}
+      {w.state === "running" && w.agent.ownLogin && !w.agent.signedOut && <OwnLogin w={w} />}
+      {ended && <div className="banner"><CircleStop /><p>{harness} {w.terminals.some((t) => t.kind === "agent" && t.exitCode) ? "ended with an error" : "isn't running"}.</p><Act run={() => attempt(() => rpc("agent.launch", { id: w.id }))}>Start fresh</Act><Act kind="primary" run={() => attempt(() => rpc("agent.launch", { id: w.id, resume: true }))}>Continue its conversation</Act></div>}
+      {setup && <div className="banner bad"><CircleAlert /><p>The setup command failed with exit code {setup.exitCode}. Its terminal shows why; the agent was started anyway.</p><Button kind="ghost" onClick={() => void attempt(() => rpc("terminal.close", { id: w.id, terminal: setup.id }))}>Dismiss</Button></div>}
+      <PausedBanner w={w} />
+      <AskedOrchestrator w={w} />
+      {open.map((i) => <Ask key={i.id} item={i} showChange={showChange} />)}
+    </>
+  );
+}
+
+export function Ask({ item, showChange, name }: { item: InboxItem; showChange(): void; /** Shown where it isn't clear whose it is. */ name?: string }) {
+  const [answer, setAnswer] = useState("");
+  const narrow = useNarrow();
+  const wish = useMemo(() => (item.kind === "publish" ? (JSON.parse(item.body) as { title?: string; body?: string; branch?: string }) : undefined), [item]);
+  // An orchestrator may ask for one of its agents.
+  const whose = useApp().workspaces.find((x) => item.by && x.id === item.workspaceId)?.name;
+  const send = async () => { if (answer.trim()) await attempt(() => rpc("inbox.answer", { id: item.id, answer })); };
+  const who = name ? <a href={`#/w/${item.workspaceId}`}>{name}</a> : null;
+  if (item.kind === "ask") {
+    return (
+      <div className="banner wait"><MessageCircleQuestionMark /><div className="grow">{who}<p>{item.body}</p>
+        <form onSubmit={(e) => { e.preventDefault(); void send(); }}><input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" aria-label="Your answer" autoFocus={!name && !narrow} /><Act kind="primary" disabled={!answer.trim()} run={send}>Answer</Act></form>
+      </div></div>
+    );
+  }
+  return (
+    <div className={`banner ${item.kind === "publish" ? "wait" : ""}`}>
+      {item.kind === "publish" ? <GitPullRequest /> : <CircleCheck />}
+      <div className="grow">{who}<p>{wish ? <><b>Wants to publish{whose ? ` ${whose}` : ""}{wish.title ? `: ${wish.title}` : whose ? "" : " its branch"}</b>{wish.branch && <span>As <code>{wish.branch}</code></span>}{wish.body && <span>{wish.body}</span>}</> : item.body}</p></div>
+      {item.kind === "publish" && <Button kind="ghost" onClick={whose ? () => { location.hash = `#/w/${item.workspaceId}`; } : showChange}>Review</Button>}
+      {wish ? <>
+        <Act run={() => attempt(() => rpc("inbox.publish", { id: item.id, approve: false }), "Declined")}>Decline</Act>
+        <Act kind="primary" run={() => attempt(() => rpc("inbox.publish", { id: item.id, approve: true }), (m) => m)}>Publish</Act>
+      </> : <Act run={() => attempt(() => rpc("inbox.answer", { id: item.id, answer: "read" }))}>Done</Act>}
+    </div>
+  );
+}
+
+function SignIn({ w }: { w: Workspace }) {
+  const app = useApp();
+  const h = app.harnesses.find((x) => x.id === w.harness)!;
+  const host = app.hosts.find((x) => x.id === w.hostId);
+  const all = loginsOf(app, w.harness);
+  const accounts = all.filter((l) => l.ways.length && l.harnesses.some((x) => x.id === w.harness && x.account));
+  const keys = all.filter((l) => l.keyName);
+  const again = accounts.some((l) => l.signedIn && l.use === "login");
+  const [dialog, setDialog] = useState<{ sign?: string; key?: string }>({});
+  const refused = host?.logins === false;
+  // Another service's model needs that service's key, and nothing else will do.
+  const service = w.model && all.find((l) => l.harnesses.some((x) => x.id === w.harness && x.model) && `${w.model}/`.startsWith(`${l.id}/`));
+  return (
+    <>
+      {w.agent.signedOut && service && <div className="banner wait"><IdCard />
+        <p><b>There is no key for {service.name}{service.key ? " that works" : ""}.</b> <span>Store one, and this agent starts by itself. Or switch its model.</span></p>
+        <Button kind="primary" onClick={() => setDialog({ key: service.id })}>{service.key ? "Change the key" : "Add the key"}</Button>
+      </div>}
+      {w.agent.signedOut && !service && <div className="banner wait"><IdCard />
+        <p><b>{h.name} {again && !refused ? "needs a new sign-in" : "isn't signed in"}.</b> <span>{refused ? `Logins aren't used on ${host.name}. ${h.signIn?.how} Or let them be used there.` : accounts.length ? "Once is enough for every agent on every host. This one then starts by itself." : keys.length ? "It works with an API key." : h.signIn?.how}</span></p>
+        {refused ? <a className="btn" href="#/settings/hosts">Hosts</a> : <>
+          {keys.length === 1 ? <Button kind={accounts.length ? "ghost" : "primary"} onClick={() => setDialog({ key: keys[0]!.id })}>Use an API key</Button>
+            : keys.length > 1 && <Menu align="end" items={keys.map((l) => ({ label: l.name, run: () => setDialog({ key: l.id }) }))} trigger={(p) => <Button kind={accounts.length ? "ghost" : "primary"} {...p}>Use an API key</Button>} />}
+          {accounts.map((l) => <Button key={l.id} kind="primary" onClick={() => setDialog({ sign: l.id })}>Sign in to {l.name}</Button>)}
+        </>}
+      </div>}
+      {/* Outside of that: signing in ends what it's about, but the dialog still has something to say. */}
+      {dialog.sign && <SignInDialog provider={dialog.sign} onClose={() => setDialog({})} />}
+      {dialog.key && <KeyDialog provider={dialog.key} onClose={() => setDialog({})} onStored={() => {
+        // For a service that isn't the harness's own, that means its model as well.
+        const model = all.find((l) => l.id === dialog.key)?.harnesses.find((x) => x.id === w.harness)?.model;
+        if (model) void attempt(() => rpc("workspace.model", { id: w.id, model }));
+      }} />}
+    </>
+  );
+}
+
+/** Signed in by hand, in here. It's a waste to do that again for the next one. */
+function OwnLogin({ w }: { w: Workspace }) {
+  const l = useApp().logins.find((x) => x.own.includes(w.id));
+  const { ownLogins = [] } = usePrefs();
+  if (!l || ownLogins.includes(w.id)) return null;
+  return (
+    <div className="banner"><IdCard /><p>Somebody signed in to {l.name} in here. No other agent has that login.</p>
+      <Button kind="ghost" onClick={() => setPrefs({ ownLogins: [...ownLogins, w.id].slice(-50) })}>Leave it so</Button>
+      <Act run={() => attempt(() => rpc("login.adopt", { workspaceId: w.id }), "Every agent that can use it has it now, on every host")}>Use it for all agents</Act>
+    </div>
+  );
+}
+
+// ── While it doesn't run ─────────────────────────────────────────────────
+
+function NotRunning({ w, onRemove }: { w: Workspace; onRemove(): void }) {
+  useClock(1000);
+  const log = useRef<HTMLPreElement>(null);
+  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [w.progress?.log]);
+  if (w.state === "unreachable") return <div className="fill center"><div className="nothing"><h3><Spinner>Reconnecting</Spinner></h3><p>{w.detail}</p><p className="muted">The agent goes on working in the meantime.</p></div></div>;
+  if (w.state === "stopped") return <div className="fill center"><div className="nothing"><h3>Stopped</h3><p>Its files and branch are safe. Start it, and the agent picks up its last conversation.</p><Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act></div></div>;
+  if (w.state === "removing") return <div className="fill center"><Spinner>Removing</Spinner></div>;
+  const building = w.progress?.steps.some((s) => s.id === "images" && s.state === "doing" && s.startedAt && Date.now() - s.startedAt > 5000);
+  return (
+    <div className="fill making">
+      <div className="making-in">
+        {w.prompt && <blockquote>{w.prompt}</blockquote>}
+        <ol className="steps">{w.progress?.steps.map((s) => <StepRow key={s.id} step={s} />)}</ol>
+        {building && <p className="muted">The first agent on a host waits for its images. After that this takes a second or two.</p>}
+        {w.state === "error" && <div className="failure"><pre>{w.detail}</pre><div className="row"><Act kind="primary" icon={RefreshCw} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Try again</Act><Button onClick={() => void copy(`${w.detail}\n\n${w.progress?.log ?? ""}`)}>Copy details</Button><Button kind="ghost" onClick={onRemove}>Remove</Button></div></div>}
+        {w.progress?.log && <details open={w.state === "error" || building}><summary>Log</summary><pre ref={log}>{w.progress.log}</pre></details>}
+      </div>
+    </div>
+  );
+}
+
+function StepRow({ step: s }: { step: Step }) {
+  const took = s.ms ?? (s.state === "doing" && s.startedAt ? Date.now() - s.startedAt : undefined);
+  const Icon = s.state === "done" ? CircleCheck : s.state === "failed" ? CircleAlert : s.state === "doing" ? LoaderCircle : CircleDashed;
+  return <li className={s.state}><Icon className={s.state === "doing" ? "spin" : ""} /><span>{s.label}</span>{took !== undefined && took > 900 && <time>{took < 60_000 ? `${(took / 1000).toFixed(took < 10_000 ? 1 : 0)} s` : `${Math.floor(took / 60_000)} min ${Math.round((took % 60_000) / 1000)} s`}</time>}</li>;
+}
+
+// ── The line at the bottom ───────────────────────────────────────────────
+
+function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
+  useClock();
+  const app = useApp();
+  const host = app.hosts.find((h) => h.id === w.hostId);
+  const usage = useUsage(w, w.state === "running");
+  const total = usage?.reduce((n, u) => ({ cpu: n.cpu + u.cpu, memory: n.memory + u.memoryBytes }), { cpu: 0, memory: 0 });
+  const env = () => setPrefs({ panel: true, panelTab: "environment" });
+  const NetIcon = { open: Globe, public: ShieldHalf, allowlist: Lock }[w.egress.mode];
+  return (
+    <footer className="statusbar">
+      <button type="button" onClick={env} data-tip={host?.facts ? `${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}` : undefined}><Server />{host?.name}</button>
+      <button type="button" onClick={() => { void copy(w.branch); toast("Copied the branch's name"); }} data-tip="Copy the branch's name"><GitBranch />{w.branch}</button>
+      <AgentModel w={w} trigger={(model, p) => <button type="button" data-tip={`${w.version ? `${app.harnesses.find((h) => h.id === w.harness)?.name} ${w.version}. ` : ""}Started with this model. Click to switch`} {...p}><Bot />{app.harnesses.find((h) => h.id === w.harness)?.name}, {model === "Default model" ? "default model" : model}</button>} />
+      {w.audit && <button type="button" className={w.audit.ok ? "" : "bad"} onClick={env}>{w.audit.ok ? <ShieldCheck /> : <ShieldX />}{w.audit.ok ? "Isolated" : "Not isolated"}</button>}
+      <button type="button" onClick={env}><NetIcon />{NETWORK[w.egress.mode]}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
+      {w.nested && <button type="button" onClick={env}><Box />Containers</button>}
+      <span className="grow" />
+      {total && total.memory > 0 && <button type="button" onClick={env} data-tip="All its containers together">{total.cpu.toFixed(0)}% CPU, {bytes(total.memory)}</button>}
+    </footer>
+  );
+}
+
+// ── On a phone ───────────────────────────────────────────────────────────
+
+type View = "agent" | "tasks" | "changes" | "files" | "environment";
+
+function Phone({ w, diff, error, reload, viewed, panelProps }: { w: Workspace } & Pick<Parameters<typeof ChangesTab>[0], "diff" | "error" | "reload" | "viewed"> & { panelProps: Parameters<typeof Panel>[0] }) {
+  const [view, setView] = useState<View>("agent");
+  const [file, setFile] = useState<string>();
+  const [port, setPort] = useState<number>();
+  const [text, setText] = useState("");
+  const agent = w.terminals.findLast((t) => t.kind === "agent") ?? w.terminals.at(-1);
+  const views: [View, string, typeof SquareTerminal][] = [["agent", "Agent", SquareTerminal], ...(w.role ? [["tasks", "Tasks", ListChecks] as [View, string, typeof SquareTerminal]] : []), ["changes", w.changes?.files ? `Changes ${w.changes.files}` : "Changes", FileDiff], ["files", "Files", Files], ["environment", "Environment", ShieldCheck]];
+  const send = async () => { if (text.trim() && (await attempt(() => rpc("agent.say", { id: w.id, text }))).ok) setText(""); };
+  return (
+    <div className="phone">
+      <div className="phone-body">
+        {view === "agent" && (agent ? <TerminalPane key={agent.id} workspace={w.id} terminal={agent.id} shown focus={false} onFocus={() => {}} /> : <div className="fill center"><Act kind="primary" run={() => attempt(() => rpc("agent.launch", { id: w.id, resume: true }))}>Start the agent</Act></div>)}
+        {view === "tasks" && <PanelBody {...panelProps} tab="tasks" />}
+        {view === "changes" && <ChangesTab w={w} diff={diff} error={error} reload={reload} viewed={viewed} openFile={(p) => { setFile(p); setView("files"); }} />}
+        {view === "files" && (file ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setFile(undefined)}>All files</Button><FileTab key={file} w={w} path={file} shown /></> : <div className="panel-body"><FileTree w={w} open={setFile} /></div>)}
+        {view === "environment" && (port ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setPort(undefined)}>Environment</Button><PortTab w={w} port={port} /></> : <PanelBody {...panelProps} tab="environment" openPort={setPort} />)}
+      </div>
+      {view === "agent" && <form className="say" onSubmit={(e) => { e.preventDefault(); void send(); }}><textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Message the agent" aria-label="Message the agent" /><IconButton icon={ArrowRight} label="Send" type="submit" disabled={!text.trim()} /></form>}
+      <nav className="phone-nav">{views.map(([id, label, Icon]) => <button key={id} type="button" aria-current={view === id} onClick={() => setView(id)}><Icon />{label}</button>)}</nav>
+    </div>
+  );
+}
+
