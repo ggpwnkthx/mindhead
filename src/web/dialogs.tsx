@@ -1,0 +1,82 @@
+/** Publishing and removing a workspace. */
+
+import { useEffect, useState } from "react";
+import { newest, type Workspace } from "../shared/types.ts";
+import { attempt, go, plural, rpc, toast, useApp } from "./store.ts";
+import { Act, Button, Confirm, Dialog, Field } from "./ui.tsx";
+
+export function PublishDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
+  const forge = useApp().forges[w.projectId];
+  const what = forge?.pr ?? "pull request";
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [branch, setBranch] = useState(w.branch);
+  const run = async () => {
+    const r = await attempt(() => rpc("workspace.publish", { id: w.id, title: title || undefined, body: body || undefined, branch }));
+    if (!r.ok) return;
+    toast(r.value.message, r.value.url ? { action: { label: "Open", run: () => window.open(r.value.url, "_blank", "noreferrer") } } : {});
+    onClose();
+  };
+  return (
+    <Dialog title={w.pr?.state === "OPEN" ? `Update ${what} ${w.pr.number}` : "Publish"} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!w.changes?.ahead} run={run}>{w.pr?.state === "OPEN" ? "Push" : "Publish"}</Act></>}>
+      <p>{w.changes?.ahead ? <>Pushes {plural(w.changes.ahead, "commit")} from this machine, where the logins for git are.</> : "There are no commits yet. Commit the changes first."}</p>
+      {w.changes?.dirty && !!w.changes.ahead && <p className="notice">Some changes aren't committed and won't be part of it.</p>}
+      <Field label="Branch"><input value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
+      {forge && !forge.api && forge.kind !== "other" && <p className="notice">Mindhead can open the {what}, too, once you <a href="#/settings/logins" onClick={onClose}>sign in to {forge.name}</a>.</p>}
+      {forge?.api && w.pr?.state !== "OPEN" && <>
+        <Field label={`Title of the ${what}`} hint="Left empty, title and description come from the commits."><input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+        <Field label="Description"><textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
+      </>}
+    </Dialog>
+  );
+}
+
+/** Into the newest version of its harness, although something is going on in there. */
+export function UpdateDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
+  const h = useApp().harnesses.find((x) => x.id === w.harness)!;
+  const [others, setOthers] = useState<string[]>();
+  useEffect(() => { void rpc("workspace.others", { id: w.id }).then(setOthers, () => setOthers([])); }, [w.id]);
+  const busy = w.agent.state === "working" || w.agent.state === "waiting";
+  return (
+    <Confirm title={`Update to ${h.name} ${newest(h, w.hostId)}?`} action="Update" onClose={onClose} run={async () => (await attempt(async () => { void rpc("workspace.renew", { id: w.id }).catch((err) => toast(err.message, { bad: true })); })).ok}>
+      <p>Its container is started over, and the conversation goes on. {busy ? "It's told to go on with what it is at." : ""}</p>
+      {!!others?.length && <p className="notice">What else runs in there ends: {others.join(", ")}.</p>}
+    </Confirm>
+  );
+}
+
+export function RemoveDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
+  return w.role ? <RemoveOrchestrator w={w} onClose={onClose} /> : <RemoveAgent w={w} onClose={onClose} />;
+}
+
+function RemoveOrchestrator({ w, onClose }: { w: Workspace; onClose(): void }) {
+  const agents = useApp().workspaces.filter((x) => x.parentId === w.id);
+  const [too, setToo] = useState(true);
+  const [force, setForce] = useState(false);
+  return (
+    <Confirm title="Remove the orchestrator?" action={force ? "Remove and lose the work" : "Remove"} danger={force} onClose={onClose} run={async () => {
+      const r = await attempt(() => rpc("orchestrator.remove", { projectId: w.projectId, agents: too, force }), "Removed the orchestrator");
+      if (r.ok && location.hash.includes(w.id)) go("/");
+      return r.ok;
+    }}>
+      <p>It forgets its conversation and its tasks. {force ? "What it has on its branch and didn't publish is lost." : "Its branch is saved on this machine first."}</p>
+      {agents.length > 0 && <label className="check"><input type="checkbox" checked={too} onChange={(e) => setToo(e.target.checked)} />{agents.length === 1 ? "Remove its agent too" : `Remove its ${agents.length} agents too`}</label>}
+      <label className="check"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />Don't save anything</label>
+    </Confirm>
+  );
+}
+
+function RemoveAgent({ w, onClose }: { w: Workspace; onClose(): void }) {
+  const [force, setForce] = useState(false);
+  const work = w.changes?.files ? plural(w.changes.files, "changed file") : undefined;
+  return (
+    <Confirm title={`Remove ${w.name}?`} action={force ? "Remove and lose the work" : "Remove"} danger={force} onClose={onClose} run={async () => {
+      const r = await attempt(() => rpc("workspace.remove", { id: w.id, force }), force ? "Removed" : `Removed ${w.name}. Its work is saved in the project's mirror.`);
+      if (r.ok && location.hash.includes(w.id)) go("/");
+      return r.ok;
+    }}>
+      <p>Its containers and volumes go. {force ? "So does everything it did." : `Its commits${work ? ` and ${work}` : ""} are saved on this machine first.`}</p>
+      <label className="check"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />Don't save anything</label>
+    </Confirm>
+  );
+}
