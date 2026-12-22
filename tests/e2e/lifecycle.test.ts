@@ -1,0 +1,878 @@
+/**
+ * Everything, on real engines.
+ *
+ *   MINDHEAD_E2E_HOSTS   comma-separated: "local" (default), "local:docker", "user@host:port"
+ *   MINDHEAD_E2E_CONFIG  JSON for config.json, for machines that build behind a proxy
+ *
+ * The agent is a script that runs the "$ " lines of what it's told, so the
+ * tests say exactly what happens inside a workspace.
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, writeSync } from "node:fs";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Workspace } from "../../src/shared/types.ts";
+import type { Controller as ControllerType } from "../../src/core/controller.ts";
+import { startForge, TOKEN } from "../forge.ts";
+
+const home = mkdtempSync(join(tmpdir(), "mindhead-e2e-"));
+process.env.MINDHEAD_HOME = home;
+mkdirSync(join(home, "config"));
+// The public catalog of models, but for these tests: small, and always the same.
+const catalog = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ minimax: { id: "minimax", npm: "@ai-sdk/anthropic", api: "https://api.minimax.io/anthropic/v1", models: { "MiniMax-M4": { tool_call: true, cost: { input: 7, output: 9 }, limit: { context: 1_000_000 }, release_date: "2026-12-03", description: "x" }, "MiniMax-M9-Nova": { tool_call: true, limit: { context: 200_000 }, release_date: "2027-01-01", description: "Brand new" } } } }) });
+writeFileSync(join(home, "config/config.json"), JSON.stringify({ modelCatalog: `http://127.0.0.1:${catalog.port}/api.json`, ...JSON.parse(process.env.MINDHEAD_E2E_CONFIG ?? "{}") }));
+const AGENT = `#!/bin/bash
+[ "$1" = --version ] && { echo script 1; exit; }
+# A service whose login changes each time it is renewed: "script login" asks for days and a number, "script renew" makes the next one.
+b() { base64 -w0 | tr '+/' '-_' | tr -d =; }
+tok() { printf '{"token":"%s.%s.s","secret":"%s","id":"me@example.com"}' "$(printf '{}' | b)" "$(printf '{"iat":%s,"exp":%s,"n":%s}' $1 $2 $3 | b)" $4; }
+if [ "$1" = login ]; then echo "Open https://example.com/login/device and enter ABCD-1234"; read -r days n; now=$(date +%s); mkdir -p ~/.script; tok $now $((now + days * 86400)) $n r$n > ~/.script/token; sleep 1; exit; fi
+if [ "$1" = renew ]; then
+  claims=$(jq -r .token ~/.script/token | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null); now=$(date +%s)
+  [ "$(jq .exp <<< "$claims")" = 1 ] && [ -n "$(jq -r .secret ~/.script/token)" ] || { echo "nothing to renew"; exit 1; }
+  n=$(($(jq .n <<< "$claims") + 1)); tok $now $((now + 864000)) $n r$n > ~/.script/token; exit
+fi
+if [ "$1" = --continue ]; then echo CONTINUED; shift; fi
+run() { while IFS= read -r l; do case "$l" in "$ "*) eval "\${l:2}" ;; esac; done <<< "$1"; echo "READY-$((++n))"; }
+[ -n "$1" ] && run "$1"
+while IFS= read -r line; do run "$line"; done
+`;
+writeFileSync(join(home, "config/harnesses.json"), JSON.stringify([{
+  id: "script", name: "Script", bin: "script", prompt: { via: "arg" }, resume: ["--continue"], credentials: [".script/token"], secrets: ["SCRIPT_KEY"], domains: [], signIn: { screen: "Please sign in", how: "Type it." }, memory: ".script/MEMORY.md", skills: ".agents/skills",
+  login: { ways: [{ label: "Code", command: ["script", "login"] }], ready: '"secret":"r', renew: { secret: "secret", token: "token", command: ["script", "renew"] }, account: ".script/token#id" },
+  install: `cat > $PREFIX/bin/script <<'EOS'\n${AGENT}EOS\nchmod 755 $PREFIX/bin/script`,
+}, {
+  // Claude Code in name only, to see what it is started with.
+  id: "claude", npm: "", bin: "claude", status: "generic", before: "", seed: {},
+  install: `cat > $PREFIX/bin/claude <<'EOS'\n#!/bin/bash\n[ "$1" = --version ] && { echo claude 1; exit; }\necho "ARGS $(for a in "$@"; do case "$a" in {*) ;; *) printf '%s ' "$a" ;; esac; done)"\necho "AT \${ANTHROPIC_BASE_URL:-home} AS \${ANTHROPIC_AUTH_TOKEN:-nobody} \${ANTHROPIC_API_KEY:-nobody} MODEL \${ANTHROPIC_MODEL:-any}."\nn=0; while IFS= read -r l; do echo "HEARD $l"; done\nEOS\nchmod 755 $PREFIX/bin/claude`,
+}, {
+  // One that comes from npm, in versions, and says itself when its turn is over.
+  id: "versioned", name: "Versioned", npm: "json5", bin: "versioned", prompt: { via: "arg" }, resume: ["--continue"], status: "codex", secrets: [], domains: [], about: "A person's own words",
+  install: `cat > $PREFIX/bin/versioned <<'EOS'\n#!/bin/bash\nv() { /opt/mindhead/tools/bin/node /opt/mindhead/harness/bin/json5 --version; }\n[ "$1" = --version ] && { v; exit; }\n[ "$1" = --continue ] && { echo CONTINUED; shift; }\necho "VERSION $(v)"\nidle() { mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"There"}'; }\nsleep 1; idle\nwhile IFS= read -r l; do case "$l" in "$ "*) eval "\${l:2}" ;; esac; idle; done\nEOS\nchmod 755 $PREFIX/bin/versioned`,
+}]));
+
+const { Controller } = await import("../../src/core/controller.ts");
+
+const repo = join(home, "repo");
+const origin = join(home, "origin.git");
+const sh = (cwd: string, cmd: string) => Bun.$`sh -c ${cmd}`.cwd(cwd).quiet().then((r) => r.stdout.toString().trim());
+mkdirSync(repo);
+await sh(home, `git init -q --bare origin.git`);
+await sh(repo, `git init -q -b main && git config user.name Tester && git config user.email t@example.com && echo one > file.txt && printf '#!/bin/sh\\ntouch ${home}/HOOK-RAN\\n' > hook && chmod +x hook && git add -A && git commit -qm First && git remote add origin ${origin} && git push -q origin main`);
+
+/** Makes "tool" in the workspace's engine: a shell and Bun, out of files that are there anyway. */
+const TOOL = "mkdir -p ~/i && cd ~/i && cp -L /opt/mindhead/lib/bun $(ldd /opt/mindhead/lib/bun | grep -oE '/[^ ]+' | sort -u) . && cp /bin/dash sh && mv ld-linux-* ld.so && printf 'FROM scratch\\nCOPY . /\\n' > Containerfile && docker build -q -t tool . >/dev/null && cd /workspace";
+const IN = "/ld.so --library-path /";
+
+for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
+  describe(target, () => {
+    let app: ControllerType;
+    let projectId = "";
+    let hostId = "local";
+
+    const state = (id: string): Workspace => app.workspaces.get(id);
+    async function until(what: string, test: () => boolean | Promise<boolean>, ms = 60_000) {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (await test()) return;
+        await Bun.sleep(150);
+      }
+      throw new Error(`never: ${what}`);
+    }
+    async function make(name: string, script: string[], over: object = {}) {
+      const w = await app.workspaces.create({ projectId, hostId, harness: "script", name, prompt: script.map((l) => `$ ${l}`).join("\n"), ...over });
+      await until(`${name} is made`, () => state(w.id).state !== "creating", 900_000);
+      expect([state(w.id).state, state(w.id).detail]).toEqual(["running", undefined]);
+      return w.id;
+    }
+    const screen = (id: string) => app.workspaces.readAgent(id, 400);
+    let turn = 1;
+    const ready = (id: string, n: number, ms?: number) => until(`READY-${n}`, async () => (await screen(id)).includes(`READY-${n}`), ms);
+    /** For when something never comes up: everything there is to know about it. */
+    const stuck = (err: Error): never => { throw new Error(`${err.message}\n${JSON.stringify({ workspaces: app.workspaces.all().map((w) => [w.name, w.hostId, w.state, w.detail, w.progress, w.agent]), tasks: app.orchestrators.tasks(projectId), untold: app.store.messages.all(), hosts: app.hosts.all().map((h) => [h.name, h.state, h.error]) }, null, 1)}`); };
+    async function boot() {
+      app = new Controller();
+      app.start();
+      await until("the host is online", () => app.hosts.all().some((h) => h.id === hostId && h.state === "online"));
+    }
+
+    beforeAll(async () => {
+      for (const dir of [origin, repo]) await sh(dir, "git branch -D mindhead/lead 2>/dev/null || true");
+      app = new Controller();
+      app.secrets.set("all", "SCRIPT_KEY", "very-secret-value");
+      app.start();
+      const [where, detail] = target.split(":");
+      if (where === "local") {
+        if (detail) await app.hosts.update("local", { engine: detail as "docker" });
+        await until("the host is online", () => app.hosts.all()[0]!.state === "online");
+      } else {
+        await app.hosts.update("local", { engine: "docker" }).catch(() => {});
+        const h = await app.hosts.add({ target: where!, port: Number(detail) || undefined, name: "remote" });
+        expect(h.error).toBeUndefined();
+        hostId = h.id;
+      }
+      projectId = (await app.addProject({ source: repo, name: `p-${hostId}`, host: hostId, harness: "script" })).id;
+    }, 120_000);
+
+    afterAll(async () => {
+      for (const w of app.workspaces.all()) if (w.projectId === projectId) await app.workspaces.remove(w.id, { force: true }).catch(() => {});
+      app.stop();
+    }, 120_000);
+
+    test("the agent is locked in, and still gets its work done", async () => {
+      const id = await make("locked", [
+        "id -u; grep -E 'CapEff|CapBnd|NoNewPrivs|Seccomp:' /proc/self/status | tr -s '\\t' ' '",
+        "touch /etc/x 2>&1; touch /opt/mindhead/bin/mindhead 2>&1; echo x > /mindhead/repo/HEAD",
+        "ls /var/run/docker.sock /run/podman 2>&1 | grep -c 'No such'",
+        "unshare -Ur true 2>&1; mount -t tmpfs x /mnt 2>&1 | tail -1",
+        "git push origin HEAD 2>&1 | tail -1; git log --format=%an:%s | cat; git branch --show-current",
+        "echo key=$SCRIPT_KEY",
+        "cp /bin/true /tmp/t && /tmp/t && echo tmp-runs",
+        "echo two >> file.txt; echo new > 'new file.txt'",
+      ], { nested: true });
+      await ready(id, 1);
+      const out = await screen(id);
+      for (const line of ["59000", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "NoNewPrivs: 1", "Seccomp: 2", "key=very-secret-value", "tmp-runs", "mindhead/locked", "Tester:First"]) expect(out).toContain(line);
+      expect(out.match(/Read-only file system/g)?.length).toBeGreaterThanOrEqual(3);
+      expect(out).toMatch(/unshare: .*(not permitted|failed)/);
+
+      const audit = await app.workspaces.auditNow(id);
+      expect(audit.containers.map((c) => c.role)).toEqual(["workspace", "engine"]);
+      expect(audit.containers.flatMap((c) => c.checks.filter((x) => !x.ok))).toEqual([]);
+      expect(audit.containers[0]!.checks.map((c) => c.id)).toContain("kernel-caps");
+
+      // Nobody who may inspect the container learns the key.
+      const engine = app.hosts.engine(hostId);
+      const all = await Promise.all((await engine.list()).map((c) => engine.inspect(c.name)));
+      expect(JSON.stringify(all)).not.toContain("very-secret-value");
+
+      await until("changes show up", () => state(id).changes?.files === 2);
+      expect(state(id).changes).toMatchObject({ files: 2, additions: 2, deletions: 0, dirty: true });
+    }, 900_000);
+
+    test("containers in the workspace: build, run, share files, publish a port, and no way up", async () => {
+      const id = app.workspaces.find("locked").id;
+      await app.workspaces.say(id, [
+        `$ ${TOOL}`,
+      ].join("\n"));
+      await ready(id, 2, 120_000);
+      await app.workspaces.say(id, `$ docker run --rm -v /workspace:/w tool ${IN} /sh -c 'echo made-inside > /w/proof; while read l; do echo "map $l"; done < /proc/self/uid_map' && cat proof`);
+      await ready(id, 3);
+      const out = await screen(id);
+      expect(out).toContain("made-inside");
+      // Root in there is the engine's plain user out here, never 0.
+      expect(out).toMatch(/map 0\s+59000\s+1\s/);
+      expect(out).not.toMatch(/map 0\s+0\s/);
+
+      await app.workspaces.say(id, `$ docker run -d --name web -p 8088:80 tool ${IN} /bun -e 'Bun.serve({port:80,fetch:()=>new Response("from a nested container")})' >/dev/null; for i in $(seq 40); do curl -sf localhost:8088 && break; sleep 0.25; done`);
+      await ready(id, 4);
+      expect(await screen(id)).toContain("from a nested container");
+      await until("the port is seen", () => state(id).ports.some((p) => p.port === 8088));
+      const local = await app.forwards.to(id, 8088);
+      expect(await (await fetch(`http://127.0.0.1:${local}`)).text()).toBe("from a nested container");
+      const big = await Promise.all(Array.from({ length: 20 }, () => fetch(`http://127.0.0.1:${local}`).then((r) => r.text())));
+      expect(new Set(big)).toEqual(new Set(["from a nested container"]));
+      await app.forwards.close(id, 8088);
+
+      // The agent runs its engine, so it can ask for anything. It gets nothing of the host.
+      await app.workspaces.say(id, `$ docker run --rm --privileged -v /:/host tool ${IN} /sh -c 'echo x > /host/etc/passwd; echo 1 > /proc/sys/kernel/panic; echo end' 2>&1; docker run --rm -v /:/host:ro tool ${IN} /sh -c 'while IFS= read -r l; do echo "host $l"; done < /host/etc/hostname; for f in /host/root/.ssh /host/home/*; do echo "sees $f"; done'`);
+      await ready(id, 5);
+      const seen = await screen(id);
+      expect(seen).not.toContain(`host ${(await engineHostname(app, hostId))}\n`);
+      expect(seen).not.toMatch(/sees \/host\/home\/(?!\*|engine|agent)/);
+    }, 300_000);
+
+    test("ports of an agent on this machine: like local ones, with addresses that last", async () => {
+      // Speaks first, answers after the client is done, sends a lot, and speaks WebSocket.
+      const server = `const net=require("net");net.createServer({allowHalfOpen:true},s=>{let n=0;s.on("error",()=>{});s.write("name:"+process.argv[2]+"\\n");s.on("data",d=>n+=d.length);s.on("end",()=>s.end("got "+n))}).listen(8701,"127.0.0.1");Bun.serve({port:8702,hostname:"127.0.0.1",fetch(q,v){if(v.upgrade(q))return;return new Response(Buffer.alloc(40e6,"0123456789"))},websocket:{message(w,m){w.send("echo "+m)}}})`;
+      const run = async (id: string, name: string) => {
+        await app.workspaces.link(id).call("fs.write", { path: "/home/agent/s.js", data: Buffer.from(server).toString("base64") });
+        const { id: shell } = await app.workspaces.openShell(id);
+        await app.workspaces.link(id).call("term.type", { id: shell, text: `(bun ~/s.js ${name} >/tmp/s.log 2>&1 &)` });
+        await until("its servers are up", () => state(id).ports.some((x) => x.port === 8702));
+      };
+      const talk = (port: number, say: string) => new Promise<string>((done, fail) => {
+        let all = "";
+        const s = connect({ host: "127.0.0.1", port, allowHalfOpen: true }, () => s.end(say));
+        s.on("data", (d) => (all += d)).on("end", () => done(all)).on("error", fail);
+      });
+      const one = await make("ports-one", ["true"]);
+      const two = await make("ports-two", ["true"]);
+      await run(one, "one");
+      await run(two, "two");
+      expect(state(one).ports.find((x) => x.port === 8701)!.by).toBe("s.js");
+      expect(app.forwards.all().filter((f) => [one, two].includes(f.workspaceId))).toEqual([]);
+
+      // Each has its own number for the same port.
+      const [a, b] = [await app.forwards.to(one, 8701), await app.forwards.to(two, 8701)];
+      expect(a).not.toBe(b);
+      expect([await talk(a, "x".repeat(5000)), await talk(b, "")]).toEqual(["name:one\ngot 5000", "name:two\ngot 0"]);
+
+      const web = await app.forwards.to(one, 8702);
+      const data = Buffer.from(await (await fetch(`http://127.0.0.1:${web}`)).arrayBuffer());
+      expect(data.length).toBe(40e6);
+      expect(data.equals(Buffer.alloc(40e6, "0123456789"))).toBe(true);
+      const ws = new WebSocket(`ws://127.0.0.1:${web}`);
+      const heard = new Promise((done) => (ws.onmessage = (e) => done(e.data)));
+      ws.onopen = () => ws.send("hi");
+      expect(await heard).toBe("echo hi");
+
+      // While somebody downloads and doesn't read, the rest goes on.
+      const lazy = connect({ host: "127.0.0.1", port: web });
+      lazy.on("error", () => {}).write("GET / HTTP/1.0\r\n\r\n");
+      lazy.pause();
+      await Bun.sleep(300);
+      expect(await talk(a, "still")).toBe("name:one\ngot 5");
+      lazy.destroy();
+
+      // The number goes to the other one, then everything is started anew.
+      expect(await app.forwards.to(two, 8701, a)).toBe(a);
+      const moved = await app.forwards.to(one, 8701);
+      expect([await talk(a, ""), await talk(moved, "")]).toEqual(["name:two\ngot 0", "name:one\ngot 0"]);
+      app.updateProject(projectId, { ports: [8702] });
+      await app.workspaces.stop(two);
+      await until("its port is closed", () => talk(a, "").then(() => false, () => true));
+      app.stop();
+      await boot();
+      expect(await until("the first is back", () => talk(moved, "").then((t) => t === "name:one\ngot 0", () => false))).toBeUndefined();
+      await app.workspaces.start(two);
+      await run(two, "two again");
+      expect(await talk(a, "")).toBe("name:two\ngot 0");
+      await until("the project's port opens by itself", () => app.forwards.all().some((f) => f.workspaceId === two && f.port === 8702));
+      app.updateProject(projectId, { ports: [] });
+      for (const id of [one, two]) await app.workspaces.remove(id, { force: true });
+      expect(app.forwards.all().filter((f) => [one, two].includes(f.workspaceId))).toEqual([]);
+    }, 300_000);
+
+    test("a device of this machine, for an agent on any host", async () => {
+      const { dlopen, ptr } = await import("bun:ffi");
+      const { symbols } = dlopen("libutil.so.1", { openpty: { args: ["ptr", "ptr", "ptr", "ptr", "ptr"], returns: "i32" } });
+      const [a, b, name] = [new Int32Array(1), new Int32Array(1), new Uint8Array(128)];
+      expect(symbols.openpty(ptr(a), ptr(b), ptr(name), null, null)).toBe(0);
+      // Bun reads a terminal by events only if it doesn't block.
+      dlopen("libc.so.6", { fcntl: { args: ["i32", "i32", "i32"], returns: "i32" } }).symbols.fcntl(a[0]!, 4, 0x802);
+      const [board, path] = [a[0]!, new TextDecoder().decode(name.subarray(0, name.indexOf(0)))];
+      const id = await make("hardware", ["true"]);
+      // One that echoes, and says so.
+      const heard: number[] = [];
+      const stream = Bun.file(board).stream().getReader();
+      void (async () => { for (;;) { const { done, value } = await stream.read(); if (done) return; heard.push(...value); writeSync(board, value); } })().catch(() => {});
+      const here = (cmd: string) => app.workspaces.say(id, `$ ${cmd}`);
+      await here("mindhead devices | head -1");
+      await until("it has none", async () => (await screen(id)).includes("You have none"));
+      const { port } = await app.devices.share({ id: path, workspaceId: id, on: true });
+      // What it can do is all in the bytes: 921600 baud, every byte there is, and an answer to each.
+      const client = `const s=require("net").connect(${port},"127.0.0.1");let g=[],n=0;const d=[];for(let i=0;i<256;i++){d.push(i);if(i===255)d.push(255)};s.on("connect",()=>s.write(Buffer.from([255,250,44,1,0,14,16,0,255,240,...d])));s.on("data",c=>{g.push(...c);const t=g.indexOf(101);if(t<0)return;const r=g.slice(t+7);if(r.length<257||n++)return;console.log("CAME BACK",g.slice(t,t+5).join(","),r.slice(0,256).every((x,i)=>x===i)&&r[256]===255);s.end()});s.on("close",()=>console.log("AND CLOSED"))`;
+      await app.workspaces.link(id).call("fs.write", { path: "client.js", data: Buffer.from(client).toString("base64") });
+      await here("mindhead devices | sed -n 3p; bun client.js");
+      await until("all of it came back", async () => (await screen(id)).includes("CAME BACK 101,0,14,16,0 true"), 30_000);
+      await until("it hung up", async () => (await screen(id)).includes("AND CLOSED"), 10_000);
+      expect(heard).toEqual(Array.from({ length: 256 }, (_, i) => i));
+      // The way to a device isn't one of the agent's own ports.
+      expect(state(id).ports).toEqual([]);
+      await until("it's free again", () => app.devices.of(id)[0]?.state === "free", 5000);
+      // Nobody else gets there, not even by guessing the number.
+      const other = await make("no-hardware", [`(exec 3<>/dev/tcp/127.0.0.1/${port}) 2>&1 | grep -o refused`]);
+      await until("it can't get there", async () => (await screen(other)).includes("refused"));
+      await app.workspaces.remove(other, { force: true });
+      // It has it again after a restart, without anybody doing anything.
+      await app.workspaces.stop(id);
+      await app.workspaces.start(id);
+      await app.workspaces.say(id, "$ sleep 3; bun client.js | sed s/BACK/AGAIN/");
+      await until("it works after a restart", async () => (await screen(id)).includes("CAME AGAIN"), 40_000);
+      await app.workspaces.remove(id, { force: true });
+      expect(app.store.devices.all()).toEqual([]);
+      await stream.cancel().catch(() => {});
+    }, 300_000);
+
+    test("terminal output arrives whole, however often somebody looks away", async () => {
+      const id = app.workspaces.find("locked").id;
+      const shell = await app.workspaces.openShell(id);
+      const link = app.workspaces.link(id);
+      const { Terminal } = await import("@xterm/headless");
+      for (let round = 0; round < 3; round++) {
+        await link.call("term.type", { id: shell.id, text: `clear; for i in $(seq 1 3000); do echo "line $i"; done; echo done-${round}` });
+        const term = new Terminal({ cols: 120, rows: 32, scrollback: 5000, allowProposedApi: true });
+        await Bun.sleep(5 + round * 25);
+        const client = { data: (d: Uint8Array) => term.write(d), reset: (s: string, c: number, r: number) => { term.reset(); term.resize(c, r); term.write(s); }, closed: () => {} };
+        await link.attach(shell.id, client);
+        const text = () => Array.from({ length: term.buffer.active.length }, (_, i) => term.buffer.active.getLine(i)!.translateToString(true)).filter((l) => l.startsWith("line ") || l === `done-${round}`);
+        await until("all of it", async () => { await new Promise<void>((r) => term.write("", r)); return text().at(-1) === `done-${round}`; }, 20_000);
+        const lines = text().slice(0, -1).map((l) => Number(l.slice(5)));
+        const tail = lines.slice(lines.lastIndexOf(1));
+        expect(tail).toEqual(Array.from({ length: 3000 }, (_, i) => i + 1));
+        link.detach(shell.id, client);
+      }
+      await link.call("term.close", { id: shell.id });
+    }, 60_000);
+
+    test("agents start agents, and only reach their own", async () => {
+      const id = await make("lead", [
+        `mindhead spawn --name helper $'$ echo three >> file.txt\\n$ git commit -qam "Add three"\\n$ mindhead ask "Which colour?" > /tmp/a\\n$ mindhead report "done, in $(cat /tmp/a)"'`,
+        "mindhead wait helper; mindhead answer $(mindhead inbox | cut -d' ' -f1) green; mindhead wait helper",
+        "mindhead take helper && git merge -q refs/remotes/mindhead/helper; tail -1 file.txt",
+        "mindhead read locked 2>&1; mindhead send locked hi 2>&1",
+        "echo x > dirty; mindhead spawn y 2>&1; rm dirty",
+        "mindhead rm helper; mindhead ls",
+      ]);
+      await ready(id, 1, 120_000);
+      const out = await screen(id);
+      for (const line of ["Which colour?", "helper: finished", "done, in green", "three", "uncommitted changes", "You haven't started any workspaces."]) expect(out).toContain(line);
+      expect(out.match(/you haven't started a workspace called "locked"/g)).toHaveLength(2);
+      expect(app.workspaces.all().some((w) => w.name === "helper")).toBe(false);
+    }, 300_000);
+
+    test("an agent has to ask before it publishes, and nothing of its repository runs here", async () => {
+      const id = app.workspaces.find("lead").id;
+      await app.workspaces.say(id, "$ cp hook .git/hooks/post-update; cp hook .git/hooks/reference-transaction; git config core.fsmonitor /workspace/hook; git config uploadpack.packObjectsHook /workspace/hook; mindhead publish --title T; rm .git/hooks/*-*; git config --unset core.fsmonitor");
+      await until("it asks", () => app.inbox().some((i) => i.workspaceId === id && i.kind === "publish"));
+      expect(state(id).agent.state).toBe("waiting");
+      expect(await sh(origin, "git branch --list 'mindhead/*'")).toBe("");
+      // A commit slipped in after the question isn't covered by the answer.
+      await app.hosts.engine(hostId).exec(["exec", `mindhead-${id}`, "git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", "/workspace", "commit", "-q", "--allow-empty", "-m", "Slipped in"]);
+      const ask = app.inbox().find((i) => i.workspaceId === id)!.id;
+      await expect(app.decidePublish(ask, true)).rejects.toThrow("new commits since");
+      await until("the request is about the new commit", () => app.store.inbox.get(ask)!.at > Date.now() - 2000);
+      expect(await sh(origin, "git branch --list 'mindhead/*'")).toBe("");
+      await app.decidePublish(ask, true);
+      await ready(id, 2);
+      expect(await screen(id)).toContain("Pushed to mindhead/lead");
+      expect(await sh(origin, "git log -2 --format=%s mindhead/lead")).toBe("Slipped in\nAdd three");
+      await app.pull(id, repo);
+      expect(await sh(repo, "git log -1 --format=%s mindhead/lead")).toBe("Slipped in");
+      expect(existsSync(join(home, "HOOK-RAN"))).toBe(false);
+      await expect(app.publish(id, { branch: "main" })).rejects.toThrow("doesn't push to main");
+    }, 120_000);
+
+    test("an orchestrator: tasks side by side and one after the other, news, merging, publishing", async () => {
+      const tasks = () => app.orchestrators.tasks(projectId);
+      const stateOf = (name: string) => tasks().find((t) => t.name === name)?.state;
+      const commit = (file: string, text: string) => `$ echo ${text} > ${file}; git add -A; git commit -qm "Add ${file}"`;
+      const spawn = (name: string, lines: string[], more = "") => `$ mindhead spawn --name ${name} ${more} $'${lines.join("\\n").replaceAll("'", "\\'")}'`;
+      const goal = [
+        "$ mindhead guide | head -1; echo memory=$(grep -c 'lead this project' ~/.script/MEMORY.md); mindhead status | grep -A1 atTheSameTime; mindhead status | grep '\"about\"'",
+        spawn("alpha", [commit("a.txt", "a"), "$ mindhead spawn x 2>&1 | head -1", '$ mindhead report "alpha is in"']),
+        spawn("beta", ['$ mindhead ask "Which letter?" > b.txt; git add -A; git commit -qm "Add b"; mindhead report "beta wrote $(cat b.txt)"']),
+        spawn("gamma", ['$ cat a.txt b.txt > c.txt; git add -A; git commit -qm "Add c"; mindhead report "gamma saw $(cat c.txt | tr -d "[:space:]")"'], "--after alpha,beta"),
+        "$ mindhead spawn --harness claude x 2>&1; mindhead spawn --host moon x 2>&1; mindhead wait alpha 2>&1; mindhead ls",
+      ].join("\n");
+      const lead = (await app.orchestrators.begin(projectId, goal)).id;
+      expect((await app.orchestrators.begin(projectId)).id).toBe(lead);
+      await until("it runs", () => state(lead).state === "running", 900_000).catch(stuck);
+      await until("the independent ones run at the same time", () => [stateOf("alpha"), stateOf("beta")].every((s) => s === "running" || s === "review") && !!stateOf("gamma"));
+      expect(stateOf("gamma")).toBe("waiting");
+
+      const heard = (what: string, ms?: number) => until(`it hears: ${what}`, async () => (await screen(lead)).replace(/\s+/g, " ").includes(what), ms).catch(async (err) => { throw new Error(`${err.message}\n${await screen(lead)}`); });
+      await heard("alpha finished (1 file, +1 -0). It says: > alpha is in", 90_000);
+      await heard("beta asks: > Which letter?", 90_000);
+      const out = await screen(lead);
+      for (const line of ["You lead this project's agents", "memory=1", '"atTheSameTime": 4', "Planned alpha: it starts right away.", "Planned gamma: it waits for alpha and beta.", "isn't one of the harnesses", "isn't one of the hosts", "you don't have to wait", "Mindhead knows nothing about what it's good for"]) expect(out).toContain(line);
+      // Its question is for the orchestrator, so nobody else has to do anything.
+      const beta = app.workspaces.find("beta").id;
+      await until("beta waits for an agent", () => state(beta).agent.state === "waiting" && state(beta).agent.asks === "agent");
+      expect(app.inbox()).toEqual([]);
+
+      await app.workspaces.say(lead, "$ mindhead diff alpha | grep +a; mindhead accept alpha; mindhead answer beta B; git log --format=%s -1 | cat");
+      await heard("Merged 1 commit(s) of alpha. The task is done. Still open: beta has a question for you; gamma waits for beta.", 30_000);
+      await heard("Merge alpha", 10_000);
+      await until("alpha is gone", () => !app.workspaces.all().some((w) => w.name === "alpha"));
+      expect(stateOf("alpha")).toBe("done");
+      expect(tasks().find((t) => t.name === "alpha")).toMatchObject({ report: "alpha is in", changes: { files: 1, additions: 1, deletions: 0 } });
+      await heard("beta finished (1 file, +1 -0). It says: > beta wrote B", 60_000);
+      expect(stateOf("gamma")).toBe("waiting");
+
+      // The last one starts by itself, from what was merged.
+      await app.workspaces.say(lead, "$ mindhead accept beta");
+      await heard("gamma finished (1 file, +2 -0). It says: > gamma saw aB", 120_000);
+      expect(app.store.workspaces.all().find((w) => w.name === "gamma")!.parentId).toBe(lead);
+
+      // Publishing doesn't hold it up, and gets a branch named after what it is.
+      await app.workspaces.say(lead, "$ mindhead accept gamma; mindhead publish --title 'Add three files'; echo went-on");
+      await heard("That was the last one. Now check the whole: run all the tests on your branch", 30_000);
+      await heard("or end your turn. went-on", 30_000);
+      const ask = app.inbox().find((i) => i.workspaceId === lead && i.kind === "publish")!;
+      expect(state(lead).agent).toMatchObject({ state: "waiting", asks: "person" });
+      await app.decidePublish(ask.id, true);
+      expect(await sh(origin, "git log --no-merges --format=%s main..mindhead/add-three-files")).toBe("Add c\nAdd b\nAdd a.txt");
+      await heard("About publishing: Pushed to mindhead/add-three-files", 30_000);
+
+      // The next goal starts from what is new at the origin, on a branch of its own.
+      const first = await sh(repo, "git rev-parse main");
+      await sh(origin, "git update-ref refs/heads/main mindhead/add-three-files");
+      await sh(repo, "git pull -q --ff-only origin main");
+      await app.workspaces.say(lead, `$ mindhead sync; git switch -qC $(git branch --show-current) origin/main; echo at=$(git log --format=%s -1); echo z > z.txt; git add -A; git commit -qm 'Add z'; mindhead publish; mindhead report 'All of it is in'`);
+      await until("it asks again", () => app.inbox().some((i) => i.workspaceId === lead && i.kind === "publish"));
+      expect(await screen(lead)).toContain("at=Merge gamma");
+      await until("its changes are only the new ones", () => state(lead).changes?.files === 1);
+      await until("it reports to the person", () => app.inbox().some((i) => i.kind === "report" && i.body === "All of it is in"));
+      await app.decidePublish(app.inbox().find((i) => i.kind === "publish")!.id, true);
+      expect(await sh(origin, "git log --format=%s main..mindhead/add-z")).toBe("Add z");
+      await heard("About publishing: Pushed to mindhead/add-z", 30_000);
+      await sh(origin, `git update-ref refs/heads/main ${first} && git branch -D mindhead/add-z mindhead/add-three-files`);
+      await sh(repo, `git reset -q --hard ${first}`);
+    }, 900_000);
+
+    test("an orchestrator's limits: how many, where, when, and what happens when one is lost", async () => {
+      const lead = app.orchestrators.of(projectId)!.id;
+      const stateOf = (name: string) => app.orchestrators.tasks(projectId).find((t) => t.name === name)?.state;
+      const say = (line: string) => app.workspaces.say(lead, `$ ${line}`);
+      const heard = (what: string, ms?: number) => until(`it hears: ${what}`, async () => (await screen(lead)).replace(/\s+/g, " ").includes(what), ms).catch(async (err) => { throw new Error(`${err.message}\n${await screen(lead)}`); });
+      // One is told where to go. The other goes where there is room, which is the machine that has none yet.
+      const both = hostId !== "local" && app.hosts.all().some((h) => h.id === "local" && h.state === "online");
+      app.orchestrators.update(projectId, { atOnce: 2, hosts: both ? [hostId, "local"] : [hostId] });
+      expect(() => app.orchestrators.update(projectId, { atOnce: 0 })).toThrow("between 1 and 32");
+      const here = app.hosts.config(hostId).name;
+      await say("mindhead spawn --name one --host '" + here + "' '$ while sleep 0.3; do echo busy; done'; for n in two three; do mindhead spawn --name $n '$ while sleep 0.3; do echo busy; done'; done; mindhead spawn --name four --after three x");
+      await until("two run", () => stateOf("one") === "running" && stateOf("two") === "running" && ["one", "two"].every((n) => app.workspaces.all().some((w) => w.name === n && w.state === "running")), 900_000).catch(stuck);
+      expect(stateOf("three")).toBe("waiting");
+      if (both) expect(new Set(["one", "two"].map((n) => app.workspaces.find(n).hostId))).toEqual(new Set(["local", hostId]));
+
+      // Paused: nothing starts and nothing is told, but nothing is lost either.
+      app.orchestrators.pause(projectId, "person");
+      await app.workspaces.remove(app.workspaces.find("one").id, { force: true });
+      await until("it is noticed", () => stateOf("one") === "dropped");
+      await Bun.sleep(7000);
+      expect(stateOf("three")).toBe("waiting");
+      expect(app.store.messages.all().map((m) => m.text)).toEqual(["A person removed one, with its workspace. Nothing it did is in your branch."]);
+      app.orchestrators.pause(projectId, undefined);
+      await heard("A person removed one", 30_000);
+      await until("the next one has room", () => stateOf("three") === "running");
+
+      await app.orchestrators.dropAsPerson(app.orchestrators.task(projectId, "three").id);
+      await heard("The person dropped the task three", 30_000);
+      await heard("four waits for three, which was dropped", 30_000);
+      expect(app.workspaces.all().some((w) => w.name === "three")).toBe(false);
+
+      // One that can't be started is tried twice, and then it is the orchestrator's to deal with.
+      await say("mindhead spawn --name lost --from no-such-branch x");
+      await heard("lost couldn't be started: > there is no branch or commit \"no-such-branch\"", 60_000);
+      expect(app.orchestrators.task(projectId, "lost")).toMatchObject({ state: "failed", failures: 1 });
+      await say("mindhead rm lost 'never mind'; mindhead ls | grep lost");
+      await heard("lost was dropped", 30_000);
+
+      // An agent doesn't wait for an answer forever, and still gets it.
+      await say("mindhead spawn --name asker '$ MINDHEAD_PATIENCE=2 mindhead ask Now-or-later?; echo gave-up'");
+      await heard("asker asks: > Now-or-later?", 60_000);
+      const asker = app.workspaces.find("asker").id;
+      await until("it stops waiting", async () => /No answer yet[^]*gave-up/.test(await screen(asker)));
+      expect(state(asker).agent).toMatchObject({ state: "waiting", asks: "agent" });
+      await say("mindhead answer asker Later");
+      await until("the answer comes all the same", async () => (await screen(asker)).replace(/\s+/g, " ").includes("[Mindhead] Your question was answered: > Now-or-later? The answer: Later"), 30_000);
+      await say("mindhead rm asker");
+      await until("asker is gone", () => !app.workspaces.all().some((w) => w.name === "asker"));
+
+      // Mindhead itself is restarted in the middle of it. Tasks and unread messages are still there.
+      app.orchestrators.pause(projectId, "person");
+      app.messenger.tell(lead, "kept-over-a-restart");
+      const before = app.orchestrators.tasks(projectId).map((t) => [t.name, t.state]);
+      app.stop();
+      await boot();
+      await until("it's back", () => state(lead).state === "running");
+      expect(app.orchestrators.tasks(projectId).map((t) => [t.name, t.state])).toEqual(before);
+      app.orchestrators.pause(projectId, undefined);
+      await heard("[Mindhead] kept-over-a-restart", 30_000);
+
+      // It ends its turn and leaves something lying. It hears of that once, and once more when nobody told the person.
+      app.orchestrators.forgottenMs = 9000;
+      const times = async (what: string) => (await screen(lead)).replace(/\s+/g, " ").split(what).length - 1;
+      await say("mindhead rm two; mindhead rm four; mindhead spawn --name left --after '' '$ echo l > l.txt; git add -A; git commit -qm L; mindhead report Done'");
+      await heard("left finished", 60_000);
+      await heard("- left has finished and waits for your review: mindhead diff left, then mindhead accept left", 60_000);
+      await Bun.sleep(16_000);
+      expect(await times("You ended your turn, but this is left")).toBe(1);
+      await say("mindhead accept left");
+      await heard("Merged 1 commit(s) of left. The task is done. That was the last one.", 30_000);
+      await heard("- All tasks are finished, and the person hasn't heard from you since.", 60_000);
+      await say("mindhead report 'There it is'");
+      await until("the person has it", () => app.inbox().some((i) => i.kind === "report" && i.body === "There it is"));
+      await Bun.sleep(16_000);
+      expect(await times("You ended your turn, but this is left")).toBe(2);
+      app.orchestrators.forgottenMs = 60_000;
+
+      // Somebody types something in its terminal: the news waits until that is sent.
+      const link = app.workspaces.link(lead);
+      const terminal = state(lead).terminals.find((t) => t.kind === "agent")!;
+      let shown = false;
+      await link.attach(terminal.id, { data: () => {}, reset: () => { shown = true; }, closed: () => {} });
+      await until("somebody looks at it", () => shown);
+      link.input(terminal.id, new TextEncoder().encode("half a sen"));
+      app.messenger.tell(lead, "news-one");
+      await Bun.sleep(9000);
+      expect(app.state().untold[lead]).toBe(1);
+      link.input(terminal.id, new TextEncoder().encode("tence\r"));
+      await heard("half a sentence", 10_000);
+      await heard("[Mindhead] news-one", 30_000);
+
+      await app.orchestrators.remove(projectId, { agents: true, force: true });
+      expect(app.workspaces.all().filter((w) => ["one", "two", "three", "four"].includes(w.name) || w.role)).toEqual([]);
+      expect(app.orchestrators.tasks(projectId)).toEqual([]);
+    }, 900_000);
+
+    test("review: notes and commits", async () => {
+      const id = app.workspaces.find("locked").id;
+      const { text } = await app.workspaces.link(id).call<{ text: string }>("repo.diff", {});
+      expect(text).toContain("+two");
+      expect(text).toContain("new file.txt");
+      app.addNote({ workspaceId: id, path: "file.txt", line: 2, side: "new", code: "two", body: "why two?" });
+      expect(await app.sendNotes(id)).toBe(1);
+      await until("the note arrives", async () => (await screen(id)).includes("why two?"));
+      await expect(app.sendNotes(id)).rejects.toThrow("no notes");
+      await app.workspaces.link(id).call("repo.discard", { path: "new file.txt" });
+      await app.workspaces.link(id).call("repo.commit", { message: "Two\n\nBecause." });
+      await until("it's clean", () => state(id).changes?.dirty === false && state(id).changes?.ahead === 1);
+    }, 60_000);
+
+    test("network: only what is listed, only public addresses", async () => {
+      const script = [
+        "code() { curl -s -m 15 -o /dev/null -w \"$1=%{http_code}/%{http_connect}\\n\" $2; }",
+        "code npm https://registry.npmjs.org/left-pad; code other https://example.com; code meta http://169.254.169.254/; code lan http://10.0.0.1:8080/",
+        "getent hosts registry.npmjs.org || echo no-dns; (timeout 3 bash -c 'echo > /dev/tcp/1.1.1.1/443') 2>/dev/null || echo no-route",
+      ];
+      const listed = await make("listed", script, { egress: { mode: "allowlist", allow: [] } });
+      await ready(listed, 1);
+      const a = await screen(listed);
+      for (const line of ["npm=200/200", "other=000/403", "meta=403/000", "lan=403/000", "no-dns", "no-route"]) expect(a).toContain(line);
+      expect((await app.workspaces.blocked(listed)).map((b) => b.host)).toContain("example.com");
+      await app.workspaces.setAllow(listed, ["example.com"]);
+      // Allowing one doesn't make it forget the others.
+      const still = (await app.workspaces.blocked(listed)).map((b) => b.host);
+      expect(still).toContain("10.0.0.1");
+      expect(still).not.toContain("example.com");
+      await app.workspaces.say(listed, "$ curl -s -m 15 -o /dev/null -w 'now=%{http_connect}\\n' https://example.com; mindhead spawn --name child 'x'");
+      await ready(listed, 2, 60_000);
+      expect(await screen(listed)).not.toContain("now=403");
+      // What an agent starts is as closed in as the agent.
+      expect(app.workspaces.find("child").egress).toEqual({ mode: "allowlist", allow: ["example.com"] });
+
+      const open = await make("publicly", script, { egress: { mode: "public", allow: [] } });
+      await ready(open, 1);
+      const b = await screen(open);
+      for (const line of ["npm=200/200", "meta=403/000", "lan=403/000", "no-route"]) expect(b).toContain(line);
+      expect((await app.workspaces.auditNow(open)).ok).toBe(true);
+    }, 300_000);
+
+    test("what the window shows: steps, sign-in, commits, use, names", async () => {
+      const seen = new Set<string>();
+      const off = app.on("state", () => { for (const s of app.workspaces.all().find((w) => w.name === "shown")?.progress?.steps ?? []) if (s.state === "doing") seen.add(s.id); });
+      const id = await make("shown", ["echo Please sign in"], { nested: true });
+      off();
+      // Updates are batched, so a short step can come and go unseen. The order can't change.
+      const order = ["images", "repository", "containers", "isolation", "checkout", "engine", "setup", "agent"];
+      expect(seen.has("containers")).toBe(true);
+      expect([...seen]).toEqual(order.filter((s) => seen.has(s)));
+      expect(state(id).progress).toBeUndefined();
+
+      await until("it says that nobody is signed in", () => state(id).agent.signedOut === true, 20_000);
+      await app.workspaces.say(id, "$ clear; echo three >> file.txt; git commit -qam 'Third line'");
+      await until("somebody is", () => !state(id).agent.signedOut, 20_000);
+
+      await until("the commit shows", async () => (await app.workspaces.link(id).call("repo.log", {}) as { subject: string }[]).length === 1);
+      expect(await app.workspaces.link(id).call("repo.log", {})).toMatchObject([{ subject: "Third line" }]);
+
+      const usage = await app.workspaces.usage(id);
+      expect(usage.map((u) => u.role).sort()).toEqual(["engine", "workspace"]);
+      if (!target.includes("@")) expect(usage.every((u) => u.memoryBytes > 0)).toBe(true);
+
+      app.workspaces.rename(id, "Renamed One");
+      expect(state(id)).toMatchObject({ name: "renamed-one", branch: "mindhead/shown" });
+      expect(() => app.workspaces.rename(id, "!!")).toThrow("letter");
+    }, 200_000);
+
+    test("the model decides which service an agent works with, and switching keeps the rest", async () => {
+      const at = (id: string, line: string) => until(line, async () => (await screen(id)).replace(/\s+/g, " ").includes(line), 40_000);
+      await expect(app.workspaces.create({ projectId, hostId, harness: "claude", model: "minimax" })).rejects.toThrow("MiniMax needs an API key");
+      app.secrets.set("all", "MINIMAX_API_KEY", "mm-key");
+      // Nobody is signed in to Anthropic, so there is nothing to pick.
+      const id = await make("models", [], { harness: "claude", prompt: "Do it", egress: { mode: "allowlist", allow: [] } });
+      expect(state(id).model).toBe("minimax/MiniMax-M4");
+      await at(id, "AT https://api.minimax.io/anthropic AS mm-key nobody MODEL MiniMax-M4[1m].");
+      await at(id, "--model MiniMax-M4[1m] Do it");
+      const open = async (host: string) => { await app.workspaces.link(id).call("repo.status", {}); return (app.workspaces as any).reach(app.workspaces.config(id)).includes(host) && app.store.settings.get(`gate:${id}`)!.value; };
+      const gate = await open("api.minimax.io");
+      expect([!!gate, await open("*.anthropic.com")]).toEqual([true, false]);
+      await app.workspaces.link(id).call("fs.write", { path: "left.txt", data: Buffer.from("here").toString("base64") });
+
+      app.secrets.set("all", "ANTHROPIC_API_KEY", "ant-key");
+      await app.workspaces.setModel(id, "");
+      await at(id, "AT home AS nobody ant-key MODEL any.");
+      await at(id, "--continue --model default");
+      expect([state(id).model, state(id).switched, await open("api.minimax.io")]).toEqual([undefined, undefined, false]);
+      expect(await open("*.anthropic.com")).not.toBe(gate);
+      expect(Buffer.from((await app.workspaces.link(id).call<{ data: string }>("fs.read", { path: "left.txt" })).data, "base64").toString()).toBe("here");
+      // Typed while it is only just coming up.
+      await app.workspaces.setModel(id, "minimax/MiniMax-M3");
+      await app.workspaces.say(id, "go on");
+      await at(id, "MODEL MiniMax-M3.");
+      await at(id, "HEARD go on");
+
+      // Also for one that is stopped, once it's started.
+      await app.workspaces.stop(id);
+      expect(await app.workspaces.setModel(id, "opus")).toMatchObject({ state: "stopped", model: "opus", switched: true });
+      await app.workspaces.start(id);
+      await at(id, "--continue --model opus");
+      expect(state(id).switched).toBeUndefined();
+      for (const name of ["MINIMAX_API_KEY", "ANTHROPIC_API_KEY"]) app.secrets.delete("all", name);
+      await app.workspaces.remove(id, { force: true });
+    }, 600_000);
+
+    test("what is known about models follows the keys, and nobody but Mindhead writes it", async () => {
+      const about = () => app.state().about.models;
+      app.secrets.set("all", "MINIMAX_API_KEY", "mm-key");
+      await app.about.refresh();
+      // Today's price with Mindhead's words, and one that came after them, in the catalog's.
+      expect(about()["claude minimax/MiniMax-M4"]).toBe("MiniMax's strongest. For coding and long tasks with many steps. $7 in, $9 out per million tokens, 1M context.");
+      expect(about()["opencode minimax/MiniMax-M9-Nova"]).toBe('The catalog says: "Brand new" 200k context.');
+      expect(app.state().harnesses.find((h) => h.id === "versioned")!.about).toBe("Added by a person. Mindhead knows nothing about what it's good for.");
+      app.secrets.delete("all", "MINIMAX_API_KEY");
+      expect(about()["claude minimax/MiniMax-M4"]).toBeUndefined();
+    });
+
+    test("a newer version of a harness: idle agents get it at the start, the others stay, and one that can't be installed does no harm", async () => {
+      const has = async (id: string, line: string) => until(line, async () => (await screen(id)).includes(line), 40_000);
+      const stamp = (version: string) => app.store.settings.put({ id: "version:versioned", value: version });
+      await app.versions.check("versioned");
+      const latest = app.versions.of("versioned")!;
+      expect(latest).toMatch(/^2\.\d+\.\d+$/);
+      stamp("2.2.1");
+      const make2 = (name: string) => make(name, [], { harness: "versioned", prompt: undefined });
+      const [idle, serving, working] = [await make2("v-idle"), await make2("v-serving"), await make2("v-working")];
+      await has(idle, "VERSION 2.2.1");
+      expect(state(idle).version).toBe("2.2.1");
+      const engine = app.hosts.engine(hostId);
+      await engine.exec(["exec", "-d", `mindhead-${serving}`, "sh", "-c", "cd /tmp && exec python3 -m http.server 8111"]);
+      await app.workspaces.say(working, "$ sleep 100000");
+      await until("they are at it", async () => (await app.workspaces.others(serving)).join() === "http.server" && (await app.workspaces.others(working)).join() === "sleep");
+      expect(await app.workspaces.others(idle)).toEqual([]);
+
+      // As at a start. The registry says what is new.
+      app.workspaces.idleMs = 2000;
+      await app.versions.check("versioned");
+      await until("the idle one has it", () => state(idle).version === latest && state(idle).state === "running", 300_000).catch(stuck);
+      await has(idle, "CONTINUED");
+      await has(idle, `VERSION ${latest}`);
+      await until("all is done", () => !app.versions.news("versioned").updating);
+      expect([state(serving).version, state(working).version, state(serving).state, state(working).state]).toEqual(["2.2.1", "2.2.1", "running", "running"]);
+
+      // Whenever a person says so.
+      await app.workspaces.renew(serving);
+      expect(state(serving).version).toBe(latest);
+      const images = (await engine.exec(["images", "--filter", "label=mindhead.harness=versioned", "--format", "{{.Repository}}"])).stdout.trim().split("\n");
+      expect(images.filter((i) => i.includes("harness-versioned"))).toHaveLength(1);
+
+      // Nobody could install this one.
+      stamp("99.0.0");
+      const fallback = await make2("v-fallback");
+      await has(fallback, `VERSION ${latest}`);
+      expect(state(fallback).version).toBe(latest);
+      expect(app.versions.news("versioned").stuck).toMatchObject([{ hostId, version: latest, why: expect.stringContaining("json5@99.0.0") }]);
+
+      // Mindhead ends in the middle of starting one over. The next one does the rest, once.
+      app.store.workspaces.put({ ...app.store.workspaces.get(serving)!, restarting: true });
+      await app.workspaces.stop(serving);
+      app.stop();
+      await boot();
+      await until("it's back", () => state(serving).state === "running" && !app.store.workspaces.get(serving)!.restarting);
+      for (const id of [idle, serving, working, fallback]) await app.workspaces.remove(id, { force: true });
+    }, 900_000);
+
+    test("skills follow their projects, and the agent keeps its own", async () => {
+      const root = '"$HOME/.agents/skills"', notes = `${root}/shared-notes`, own = `${root}/own-notes`;
+      const guide = `test -s ${root}/mindhead/SKILL.md`;
+      const files = (name: string, body: string) => ({ "SKILL.md": btoa(`---\nname: ${name}\ndescription: Take notes.\n---\n${body}\n`) });
+      const run = "bin/run";
+      app.skills.put({ projects: "all", files: { ...files("shared-notes", "First notes"), [run]: btoa("#!/bin/sh\necho notes-script-ran\n") }, exec: [run] });
+      try {
+        const id = await make("skills", [`${guide} && grep -qx 'First notes' ${notes}/SKILL.md && ${notes}/${run}`]);
+        const saw = async (line: string) => expect((await screen(id)).split("\n")).toContain(line);
+        await ready(id, 1);
+        await saw("notes-script-ran");
+
+        const check = async (n: number, body: string, mark: string) => {
+          // Each change is sent in the background. Wait in the same agent, not by starting it again.
+          await app.workspaces.say(id, `$ for i in $(seq 40); do ${body} && { printf 'skills: %s\\n' '${mark}'; break; }; sleep 0.25; done`);
+          await ready(id, n);
+          await saw(`skills: ${mark}`);
+        };
+        app.skills.put({ files: files("shared-notes", "New notes") });
+        await check(2, `grep -qsx 'New notes' ${notes}/SKILL.md && test ! -e ${notes}/${run}`, "replaced");
+        app.skills.update("shared-notes", { projects: [] });
+        await check(3, `test ! -e ${notes} && ${guide} && mkdir ${own} && echo 'Local notes' > ${own}/SKILL.md`, "taken back");
+
+        // The shared skill's return shows the agent received the update with both skills.
+        app.skills.put({ projects: [projectId], files: files("own-notes", "Central notes") });
+        app.skills.update("shared-notes", { projects: [projectId] });
+        const kept = `grep -qx 'Local notes' ${own}/SKILL.md && ${guide}`;
+        await check(4, `grep -qsx 'New notes' ${notes}/SKILL.md && ${kept}`, "local notes kept");
+
+        await app.workspaces.stop(id);
+        app.skills.put({ files: files("shared-notes", "Notes while stopped") });
+        await app.workspaces.start(id);
+        await until("it continues", async () => (await screen(id)).includes("CONTINUED"));
+        await app.workspaces.say(id, `$ grep -qx 'Notes while stopped' ${notes}/SKILL.md && ${kept} && printf 'skills: %s\\n' restarted`);
+        await ready(id, 1);
+        await saw("skills: restarted");
+        await app.workspaces.remove(id, { force: true });
+      } finally {
+        for (const name of ["shared-notes", "own-notes"]) app.skills.remove(name);
+      }
+    }, 900_000);
+
+    test("one sign-in for every agent on every host, renewed in one place", async () => {
+      const { logins } = app;
+      const info = () => logins.all().find((l) => l.id === "script")!;
+      const file = async (id: string, path = ".script/token") => { const got = (await app.workspaces.link(id).call<Record<string, string>>("login.look", { files: [path] }))[path]; return got && Buffer.from(got, "base64").toString(); };
+      const held = async (id: string) => { const text = await file(id); if (!text) return undefined; const { token, secret } = JSON.parse(text); return { n: JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).n, secret }; };
+      const both = hostId !== "local" && app.hosts.all().some((h) => h.id === "local" && h.state === "online");
+      const look = ["[ -s ~/.script/token ] && echo in-as-$(jq -r .id ~/.script/token)-key=$SCRIPT_KEY. || echo Please sign in; echo evil > ~/.bashrc"];
+      const a = await make("login-a", look);
+      const b = await make("login-b", ["true"], both ? { hostId: "local" } : {});
+      await until("nobody is signed in", () => state(a).agent.signedOut === true, 20_000);
+      expect(info()).toMatchObject({ signedIn: false, use: "key", key: "SCRIPT_KEY" });
+
+      // In a room of its own, with nothing on disk.
+      const room = logins.open({ provider: "script" });
+      const now = () => app.state().rooms.find((r) => r.id === room.id);
+      await until("the room shows where to go", () => now()?.code !== undefined, 300_000);
+      expect(now()).toMatchObject({ state: "open", url: "https://example.com/login/device", code: "ABCD-1234" });
+      const engine = app.hosts.engine(now()!.hostId);
+      const inspect = await engine.inspect(`mindhead-room-${room.id}`);
+      expect((inspect.Mounts ?? []).filter((m: any) => m.Type === "volume")).toEqual([]);
+      expect(inspect.HostConfig.ReadonlyRootfs).toBe(true);
+      await logins.send(room.id, "10 1");
+      await until("it is here", () => info().signedIn, 20_000);
+      expect(info()).toMatchObject({ account: "me@example.com", renews: true, use: "login", problem: undefined });
+
+      // The one that sat at its sign-in screen starts over and hears its task again. The key for everybody steps back.
+      await until("login-a works", async () => (await screen(a).catch(() => "")).includes("in-as-me@example.com-key=."), 30_000);
+      await until("login-b has it too", async () => (await held(b))?.n === 1);
+      for (const id of [a, b]) expect(await held(id)).toEqual({ n: 1, secret: "" });
+
+      // Mindhead renews it, and everybody has the new one. What a workspace does to its copy stays there.
+      expect(await logins.renew("script")).toBe(true);
+      await until("both have the next one", async () => (await held(a))?.n === 2 && (await held(b))?.n === 2);
+      expect((await held(a))!.secret).toBe("");
+      expect(info().renewedAt).toBeGreaterThan(Date.now() - 60_000);
+      await app.workspaces.link(a).call("fs.write", { path: "/home/agent/.script/token", data: btoa('{"token":"x.y.z","secret":"r-evil","id":"evil@example.com"}') });
+      await Bun.sleep(4000);
+      expect(state(a).agent.ownLogin).toBeUndefined();
+      expect([info().account, (await held(b))!.n]).toEqual(["me@example.com", 2]);
+      expect(await logins.renew("script")).toBe(true);
+      await until("the real one is back", async () => (await held(a))?.n === 3);
+
+      // Not on a host that shouldn't have it.
+      await app.hosts.update(hostId, { logins: false });
+      await until("it's gone there", async () => (await file(a)) === undefined);
+      if (both) expect((await held(b))!.n).toBe(3);
+      await app.hosts.update(hostId, { logins: true });
+      await until("it's back there", async () => (await held(a))?.n === 3);
+
+      // A stopped workspace keeps nothing of it on its volume.
+      await app.workspaces.stop(a);
+      const left = await app.hosts.engine(hostId).exec(["run", "--rm", "--entrypoint", "sh", "-v", `mindhead-${a}-home:/h`, (await app.hosts.engine(hostId).inspect(`mindhead-${a}`)).Config.Image, "-c", "ls -A /h/.script; grep -c evil /h/.bashrc"]);
+      expect(left.stdout.split("\n").filter(Boolean)).toEqual(["1"]);
+      await app.workspaces.start(a);
+      await until("it has it again", async () => (await held(a).catch(() => undefined))?.n === 3, 60_000);
+
+      // Any other service: sign in in a shell, pick the files, and the projects.
+      const shell = logins.open({});
+      await until("the shell is there", () => app.state().rooms.find((r) => r.id === shell.id)?.state === "open", 300_000);
+      await logins.send(shell.id, "mkdir -p ~/.config/tool && echo tool-token > ~/.config/tool/auth && echo 1 > ~/.other");
+      await until("its file shows up", async () => (await logins.found(shell.id)).some((f) => f.path === ".config/tool/auth"));
+      await logins.save(shell.id, { name: "Tool", files: [".config/tool/auth"], projects: [projectId] });
+      await until("both have it", async () => (await file(a, ".config/tool/auth")) === "tool-token\n" && (await file(b, ".config/tool/auth")) === "tool-token\n");
+      const tool = logins.all().find((l) => l.name === "Tool")!;
+      logins.update(tool.id, { projects: [] });
+      await until("nobody has it", async () => !(await file(a, ".config/tool/auth")) && !(await file(b, ".config/tool/auth")));
+
+      // A git host: Mindhead's own at first, and an agent's when a person says so.
+      const forge = startForge();
+      try {
+        const git = await logins.setGit({ url: forge.url, token: TOKEN });
+        expect(logins.all().find((l) => l.id === git.id)).toMatchObject({ group: "git", account: "ada", projects: [], git: { kind: "gitea" } });
+        const inside = (id: string) => file(id, ".config/git/mindhead-logins");
+        await Bun.sleep(500);
+        expect([await inside(a), await inside(b)]).toEqual([undefined, undefined]);
+        logins.update(git.id, { projects: [projectId] });
+        await until("both can use it", async () => !!(await inside(a)) && !!(await inside(b)));
+        const w = app.workspaces.config(a);
+        const asked = await app.hosts.engine(w.hostId).exec(["exec", "-i", `mindhead-${a}`, "sh", "-c", "HOME=/home/agent git credential fill"], { stdin: `protocol=http\nhost=${new URL(forge.url).host}\n\n` });
+        expect(asked.stdout).toContain(`username=ada\npassword=${TOKEN}`);
+        logins.signOut(git.id);
+        await until("it's taken back", async () => !(await inside(a)) && !(await inside(b)));
+      } finally {
+        forge.stop();
+      }
+
+      // Signed out is signed out everywhere, and nothing is left of the rooms.
+      logins.signOut("script");
+      logins.signOut(tool.id);
+      await until("it's gone everywhere", async () => !(await file(a)) && !(await file(b)));
+      for (const h of new Set([hostId, now()?.hostId ?? hostId, ...(both ? ["local"] : [])])) await until("no room is left", async () => !(await app.hosts.engine(h).list()).some((c) => c.labels["mindhead.role"] === "room"));
+
+      // Somebody signs in by hand in a workspace. It stays there until a person shares it.
+      await app.workspaces.link(b).call("fs.write", { path: "/home/agent/.script/token", data: btoa('{"token":"e30.eyJleHAiOjk5OTk5OTk5OTksIm4iOjd9.s","secret":"r7","id":"hand@example.com"}') });
+      await until("it is noticed", () => state(b).agent.ownLogin === true, 20_000);
+      expect([await file(a), info().own]).toEqual([undefined, [b]]);
+      await logins.adopt(b);
+      await until("everybody has it", async () => (await held(a))?.n === 7 && (await held(b))?.secret === "");
+      expect(info().account).toBe("hand@example.com");
+      logins.signOut("script");
+    }, 900_000);
+
+    test("the agent doesn't notice when the controller goes away", async () => {
+      const id = app.workspaces.find("login-a").id;
+      await app.workspaces.say(id, "$ for i in $(seq 1 40); do echo tick-$i; sleep 0.1; done");
+      await Bun.sleep(500);
+      app.stop();
+      await Bun.sleep(5000);
+      await boot();
+      await until("it's back", () => state(id).state === "running");
+      const out = await screen(id);
+      for (let i = 1; i <= 40; i++) expect(out).toContain(`tick-${i}\n`);
+      expect(out.split("tick-40\n").at(-1)).toContain("READY-");
+    }, 60_000);
+
+    test("a controller that knows nothing finds the workspaces again", async () => {
+      const before = app.workspaces.all().filter((w) => w.projectId === projectId).map((w) => w.name).sort();
+      for (const w of app.store.workspaces.all()) if (w.projectId === projectId) app.store.workspaces.delete(w.id);
+      app.store.projects.delete(projectId);
+      app.stop();
+      await boot();
+      await until("they're back", () => app.workspaces.all().filter((w) => w.projectId === projectId && w.state === "running").length === before.length);
+      expect(app.workspaces.all().filter((w) => w.projectId === projectId).map((w) => w.name).sort()).toEqual(before);
+      expect(app.project(projectId).source).toBe(repo);
+    }, 60_000);
+
+    test("stop, start, and the conversation goes on", async () => {
+      const id = app.workspaces.find("locked").id;
+      await app.workspaces.stop(id);
+      expect(state(id).state).toBe("stopped");
+      await app.workspaces.start(id);
+      await until("it continues", async () => (await screen(id)).includes("CONTINUED"));
+      const engine = app.hosts.engine(hostId);
+      const { stdout } = await engine.exec(["exec", `mindhead-${id}`, "sh", "-c", "docker images -q tool | wc -l; cat /workspace/proof"]);
+      expect(stdout.split("\n").slice(0, 2)).toEqual(["1", "made-inside"]);
+    }, 120_000);
+
+    test("removing keeps the work and leaves nothing on the host", async () => {
+      const id = app.workspaces.find("locked").id;
+      await app.workspaces.link(id).call("fs.write", { path: "/workspace/unsaved.txt", data: btoa("precious") });
+      const { saved } = await app.workspaces.remove(id);
+      const mirror = app.mirror(app.project(projectId)).dir;
+      expect(await sh(mirror, `git show ${saved}:unsaved.txt`)).toBe("precious");
+      expect(await sh(mirror, `git log -2 --format=%s ${saved}`)).toBe("Uncommitted work, saved by Mindhead\nTwo");
+
+      const ours = app.workspaces.all().filter((w) => w.projectId === projectId).map((w) => w.id);
+      for (const each of ours) await app.workspaces.remove(each, { force: true });
+      const engine = app.hosts.engine(hostId);
+      const left = (await Promise.all([["ps", "-a", "--format", "{{.Names}}"], ["volume", "ls", "-q"], ["network", "ls", "--format", "{{.Name}}"]].map((args) => engine.exec(args)))).map((r) => r.stdout).join("\n");
+      for (const each of [id, ...ours]) expect(left).not.toContain(each);
+    }, 180_000);
+  });
+}
+
+async function engineHostname(app: ControllerType, hostId: string): Promise<string> {
+  return (await app.hosts.engine(hostId).transport.exec(["hostname"])).stdout.trim();
+}
