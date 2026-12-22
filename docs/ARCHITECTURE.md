@@ -1,0 +1,173 @@
+# Map
+
+```
+browser ─┐                                   workspace container
+         ├─ HTTP, WebSocket ─ controller ─ engine CLI, via ssh ─ exec -i ─ supervisor ─┬ PTYs
+mindhead ┘                        │                                                    ├ git
+                                  └ mirrors ─ git over exec -i ────────────────────────┘
+```
+
+Three programs, one language:
+
+- **The controller** ([src/core](../src/core), [src/server](../src/server)) on your
+  machine. It knows hosts, projects and workspaces, and holds the keys and logins.
+- **The supervisor** ([src/guest](../src/guest)) in every workspace. It owns the
+  terminals and watches the agent. It is bundled into one file and put into the
+  images when they are built. The same file is the agent's `mindhead` command, the
+  harness hooks and the network gate.
+- **The window** ([src/web](../src/web)), React, xterm.js and CodeMirror, gets the
+  whole state on every change and sends API calls. What is only about looking
+  (layouts, what you have seen, the theme) stays in the browser.
+
+## Decisions
+
+**The engine's CLI, on the engine's machine.** Not its API. `ssh host podman ...`
+works with rootless Podman that has no service running, needs no port and no
+context, and is the same code for both engines and for local and remote.
+[transport.ts](../src/engine/transport.ts) is all of it. Profiles and build
+contexts go through stdin, so nothing is left on the host. sshd allows ten
+sessions per connection, so links are spread over several.
+
+**`exec -i` is the network.** The link to a supervisor, forwarded ports and git all
+run over the stdio of an exec. The protocol is length-prefixed frames
+([protocol.ts](../src/shared/protocol.ts)): JSON for requests both ways, binary for
+terminals and TCP.
+
+**A forwarded port is a listener here and frames on that link.**
+[forwards.ts](../src/core/forwards.ts) listens on this machine's loopback and
+remembers what a person opened. [tunnel.ts](../src/shared/tunnel.ts) is one
+connection, the same at both ends: each direction ends by itself, a broken connection
+arrives as a broken one, and all connections of a workspace together have 1 MB on its
+way at most, so that terminals don't wait behind a download.
+
+**A device is a server here and a port there.** [devices.ts](../src/core/devices.ts) opens
+the serial line on this machine, and a program in the workspace connects to it through the
+same kind of tunnel, begun from the other side. It speaks RFC 2217
+([rfc2217.ts](../src/core/rfc2217.ts)), because the tools do. Passing a device into the
+container would end at the first remote host, and at the first reset: the board comes back
+as a new device, which a container that is running doesn't get. Two things can't be left
+to the other end of a network. DTR and RTS have to change at the same moment to get into
+the loader, and the built-in port of Espressif's chips needs another order, which esptool
+can't know from there. Both are done next to the board.
+
+**Terminals belong to the supervisor.** It keeps a headless copy of every screen
+and sends that to whoever attaches, followed by what comes after. The copy also
+answers the questions programs ask their terminal, so an agent starts fine with
+nobody watching.
+
+**Containers are disposable, volumes aren't.** Starting a stopped workspace makes
+its containers again, with current images. Code, home and nested images are
+volumes. The labels on the main container are enough to find a workspace again
+from a controller that has never seen it.
+
+**Clones, not worktrees.** Each workspace has a repository of its own that borrows
+objects from a read-only volume, so a new one is quick and small and no two share
+a `.git`.
+
+**A login is a provider's, a harness only says how it wants it.** The table of
+[providers](../src/core/providers.ts) knows how to sign in and which program renews.
+Each [harness](../src/core/harnesses.ts) lists the accounts it takes and in what form:
+the files as they are, a variable, or its own part of a JSON file, which is filled in
+from the login. So a new harness brings no sign-in along.
+
+**One place has the login, and renews it.** Some services replace a login when it is
+renewed, so two copies that both renew it end each other. Syncing copies between
+machines can't win that race. So [logins.ts](../src/core/logins.ts) keeps the only
+whole one. Workspaces get it with the refresh token blanked, and read the file again
+when a request is refused. Mindhead doesn't speak the services' protocols: to renew, it
+gives the harness the login with an access token that looks spent, in a container of
+its own, and waits for the new one to appear.
+
+**Skills follow logins over the link.** [skills.ts](../src/core/skills.ts) keeps a
+person's library on the controller and sends each workspace the skills for its project;
+[guest/skills.ts](../src/guest/skills.ts) puts them where its harness looks. Not an image
+layer or a volume on the host: changes reach running agents, on any host, with nothing
+left on the host outside the workspace.
+
+**The model says which service.** Claude Code and Codex work with one service for as long
+as they run. A proxy in the workspace could hide that, but then every request to Anthropic
+or OpenAI would go through it as well, and it would have to keep up with both. So there is
+none. [models.ts](../src/core/models.ts) starts the program with the service's own
+documented settings, and switching starts it over with `--continue`. Codex ties a
+conversation to a service, so there it is a fork, without the reasoning that only the
+other service can read ([harnesses.ts](../src/core/harnesses.ts), `CODEX_GOES_ON`).
+
+**An orchestrator is told, it doesn't wait.** A harness can't be called back, only
+prompted. So the orchestrator ends its turn, and the controller
+([orchestrators.ts](../src/core/orchestrators.ts)) watches its agents and types the
+news into its terminal ([messenger.ts](../src/core/messenger.ts)) when it is idle
+and nobody is in the middle of typing there. A command that waits would run into
+the harness's own time limit, and nobody could talk to it meanwhile. Messages and
+tasks are in the database, so a restart loses none.
+
+**The model plans, the controller runs.** Order, room, hosts and limits are plain
+code. A task that comes after others starts from the orchestrator's branch, and
+they only count as done once their commits are in it, which the controller checks
+in its own mirror.
+
+**The fan-in is said, not hoped for.** What an agent does reaches its orchestrator once, as a
+message. A model that ends its turn at the wrong moment would never be woken again, so
+accepting a task answers with what is left, and what stays on its desk for a minute is
+brought up once more. Each thing only once: the controller can't know whether it was
+forgotten or left for a reason, and two programs that remind each other cost money.
+
+**Notes are data with an author.** [about.ts](../src/core/about.ts) has Mindhead's own words for
+each model, by service, with a pattern for its successors. A public catalog adds the facts
+that age. Its words are only used where Mindhead has none, cut to one plain line and quoted
+as the catalog's, because they end up in an orchestrator's prompt. The notes on harnesses
+are in [harnesses.ts](../src/core/harnesses.ts). Nothing of a person's goes in, so an
+orchestrator on any project reads the same.
+
+**The latest version is a fact, too.** [versions.ts](../src/core/versions.ts) asks the registry
+once per start and puts the answer into the image's recipe. So "is it current?" is the
+question whether an image with that name is there, as for everything else, and a version
+that can't be built leaves the one before in use. Which agents may be started over is up to
+the supervisor: it knows what else runs in there.
+
+**Tags are hashes.** An image is named after everything that went into it, so there
+is no "is it current?" and an upgrade builds next to what's in use.
+
+## Where things are
+
+| | |
+| --- | --- |
+| What a container may be | [engine/spec.ts](../src/engine/spec.ts), checked by [engine/audit.ts](../src/engine/audit.ts) |
+| How a workspace is made, started, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
+| Images | [images/](../images), built by [engine/images.ts](../src/engine/images.ts) |
+| Harnesses, and the logins each takes | [core/harnesses.ts](../src/core/harnesses.ts) |
+| What harnesses and models are good for | [core/harnesses.ts](../src/core/harnesses.ts), [core/about.ts](../src/core/about.ts) |
+| Which version of a harness | [core/versions.ts](../src/core/versions.ts) |
+| Which model, and whose | [core/models.ts](../src/core/models.ts), picking one [web/models.tsx](../src/web/models.tsx) |
+| Providers, and how to sign in to them | [core/providers.ts](../src/core/providers.ts) |
+| GitHub, GitLab, Gitea and the like | [core/forges.ts](../src/core/forges.ts) |
+| Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx) |
+| Shared skills | [core/skills.ts](../src/core/skills.ts), in a workspace [guest/skills.ts](../src/guest/skills.ts), their page [web/skills.tsx](../src/web/skills.tsx) |
+| What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
+| The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md) |
+| Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
+| The window: agents, tabs, side panel | [web/sidebar.tsx](../src/web/sidebar.tsx), [web/workbench.tsx](../src/web/workbench.tsx), [web/panel.tsx](../src/web/panel.tsx); splitting is plain functions in [web/layout.ts](../src/web/layout.ts) |
+| Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |
+| Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx) |
+| Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
+| The network gate | [guest/egress.ts](../src/guest/egress.ts) |
+| API methods | [server/api.ts](../src/server/api.ts) |
+
+## On a host
+
+| Name | |
+| --- | --- |
+| `mindhead-<id>`, `-engine`, `-gate` | containers of one workspace |
+| `mindhead-<id>-code`, `-home`, `-engine` | its volumes |
+| `mindhead-<id>`, `mindhead-out` | its network, and the one gates go out through |
+| `mindhead-repo-<project>` | the project's objects, read-only for workspaces |
+| `mindhead-room-<id>` | somebody signs in, or a login is renewed; gone afterwards, with its network |
+| `localhost/mindhead/...` | images |
+
+Everything has the label `mindhead.managed=1`. To take all of it away from a host:
+
+```sh
+docker rm -f $(docker ps -aq --filter label=mindhead.managed=1)
+docker volume rm $(docker volume ls -q --filter label=mindhead.managed=1)
+docker network rm $(docker network ls -q --filter label=mindhead.managed=1)
+docker rmi $(docker images -q --filter label=mindhead.managed=1)
+```
