@@ -1,0 +1,193 @@
+# Logins and models
+
+![The Logins page: Anthropic and OpenAI signed in for the harnesses that can use them, a key for MiniMax, GitHub for Mindhead's own git and for Copilot's models, GitLab for git, npm shared with every project](logins.png)
+
+## Signing in
+
+Once per service, not per harness. In Settings under Logins, or here:
+
+```sh
+mindhead login                    # who is signed in, and what that is for
+mindhead login openai             # for Codex, OpenCode, Pi and Crush, on every host
+mindhead login anthropic --key    # an API key instead of an account
+mindhead login minimax --key      # more than thirty others have only that
+mindhead login github             # clones, pushes, pull requests, and Copilot's models
+mindhead login git.example.com    # the same on a GitLab, Gitea, Forgejo, Bitbucket, ...
+mindhead logout openai            # on every host at once
+```
+
+The service's own sign-in runs in a throwaway container. What comes out of it is
+kept on the machine Mindhead runs on. Every agent whose harness can use it gets it,
+in the form that harness expects, on every host, also those that are running.
+One that sat at its sign-in screen starts by itself.
+
+## Models
+
+| | The account is for | An API key is for |
+| --- | --- | --- |
+| Anthropic | Claude Code | Claude Code, OpenCode, Pi, Crush |
+| OpenAI | Codex, OpenCode, Pi, Crush | the same, and Qwen Code |
+| Google | Gemini CLI | Gemini CLI, OpenCode, Pi, Crush |
+| GitHub (Copilot) | Copilot CLI, OpenCode, Pi, Crush | Copilot CLI, with a token just for that |
+| MiniMax, Z.AI (GLM), Kimi Code, DeepSeek | | Claude Code, Codex, OpenCode, Pi, Crush |
+| Moonshot AI, OpenRouter, Alibaba (Qwen) | | Claude Code, Codex, OpenCode, Crush, and Pi or Qwen Code |
+| xAI, Mistral, Groq, Cerebras, Fireworks, Together, NVIDIA, Hugging Face, Vercel and others | | whichever of OpenCode, Pi and Crush know them |
+
+Two of these accounts stay with one harness because their owners want it so.
+[Anthropic](https://code.claude.com/docs/en/legal-and-compliance) keeps Claude plans
+to its own programs, and [Google](https://geminicli.com/docs/resources/faq/) does the
+same with the Gemini CLI sign-in. The others need an API key there.
+
+A ChatGPT login is one that changes when it is renewed, and the old one is dead. If
+each agent had all of it, the first to renew it would sign out the others. So agents
+get it without the part that renews, Mindhead renews it days before it runs out, and
+running agents go on with the new one. It lasts about ten days, so let Mindhead run
+now and then. OpenCode, Pi and Crush get what their own sign-in to ChatGPT through
+Codex would give them. OpenAI has a
+[newer way](https://developers.openai.com/siwc/token-sharing-open-source) for other
+programs, where you approve each one by name. Its tokens last an hour, so agents
+would stop an hour after you close the laptop; Mindhead doesn't use it.
+
+A GitHub login brings Copilot's models to four harnesses. GitHub
+[supports](https://github.blog/changelog/2026-01-16-github-copilot-now-supports-opencode/)
+that for OpenCode. Pi and Crush have Copilot sign-ins of their own, which introduce
+themselves to GitHub as VS Code; with Mindhead's login they do the same. Mindhead asks
+GitHub whether your account has Copilot. If it says no, only Copilot CLI's agents get
+the login.
+
+Any account can be kept from a harness: untick it in the login's menu, or
+`mindhead login share github --for copilot,opencode`.
+
+With an account and a key, harnesses that can use the account do, unless you choose
+the key. A key for one project (`mindhead secret set OPENAI_API_KEY --project shop`)
+goes before either.
+
+### MiniMax, GLM, Kimi and the like
+
+Store the key, and every harness that can work with the service has it. Programs have
+different names for the same key, and Mindhead gives each the one it expects.
+
+OpenCode, Pi and Crush list the service's models themselves. For Claude Code and Codex
+they are in Mindhead's **Model** menu, next to the harness, wherever you start an agent.
+Another service's model has the service in front:
+
+![The start box with Claude Code and its Model menu, with a line on what each model is good for and what it costs](models.png)
+
+```sh
+mindhead login minimax --key
+mindhead new "Fix the flaky timer test" --model minimax/MiniMax-M4     # or just minimax
+mindhead new "Fix the flaky timer test" --harness codex --model minimax
+mindhead model                       # what there is to pick from
+mindhead orchestrate "Add invoices" --agents claude:minimax,codex      # its agents, on MiniMax and on OpenAI
+```
+
+If you aren't signed in to Anthropic, you don't have to pick anything: Claude Code takes
+the first service that you have a key for. The same goes for Codex without OpenAI. Mindhead
+shows which one it is before you start.
+
+**Switching.** Claude Code, Codex and Pi can go on with another model in the middle of a
+conversation, another service's too: click the model at the bottom of the window, or
+
+```sh
+mindhead model flaky-timer minimax   # and "default" to go back
+```
+
+The program starts over and picks up where it was, and an agent that was at work is told
+to go on. What another service has encrypted, like its reasoning, stays behind. The new
+service gets the conversation so far. The other harnesses switch in their own terminal.
+
+Claude Code and Codex work with one service at a time. In Claude Code, `/model` has the
+models of that one. Codex always lists OpenAI's there, which another service doesn't have,
+so switch it in Mindhead. They run with the settings that the service itself documents, and it
+never sees your Anthropic or OpenAI login. With Anthropic or OpenAI they run as ever:
+nothing of Mindhead's sits in between. Anthropic doesn't
+[support](https://code.claude.com/docs/en/llm-gateway) Claude Code on other models.
+
+Which model is the usual one changes over time. Pick "Another model", or change it for
+good in `providers.json` (see [CONFIGURATION.md](CONFIGURATION.md)).
+
+Some plans are only meant for certain tools. Z.AI
+[says so](https://docs.z.ai/devpack/faq) about its Coding Plan, for example. The services
+are the international ones, not those in China.
+
+### What each is good for
+
+Mindhead has a note on every harness and on the models worth knowing: what it is for, what it
+costs, how much it can take in. They are in the Model menu, under Settings, Harnesses, and
+in `mindhead harness` and `mindhead model`. An orchestrator goes by them when it decides who does
+what.
+
+![Settings, Harnesses: Claude Code with its version, what it is good for, and its models with a line on each](harnesses.png)
+
+You can't edit them. Mindhead writes the words, after what the makers say about their models.
+Prices, context sizes and new models come from the public catalog at
+[models.dev](https://models.dev), which OpenCode uses as well. Mindhead reads it each time it
+starts, if you have a login or a key for any service, and the notes for your services
+change with it: a new price, a successor in the place of an old model, one that is gone. For
+a new model that Mindhead has no words for, it quotes the catalog and says so. Without a
+network, what was known last stays.
+
+With an account instead of a key, the prices don't apply; those plans have limits. The
+orchestrator is told which it is.
+
+**A provider that isn't in the list,** or a server of your own, like vLLM, LiteLLM or
+Ollama on another machine: "Add a provider", then "Another one", or
+
+```sh
+mindhead login add "Our gateway" --url https://llm.example.com/v1 --models big,small
+mindhead login add "Team Claude" --speaks anthropic --url https://llm.example.com/anthropic --models claude-x
+```
+
+| It speaks | For |
+| --- | --- |
+| `chat`, OpenAI's older protocol, which nearly everything has | OpenCode, Pi, Crush |
+| `responses`, OpenAI's newer one | Codex, and those |
+| `anthropic` | Claude Code, and those |
+
+Clouds that need more than a key, like Amazon Bedrock, Azure or Vertex, aren't in the
+list. Their variables can go under Keys, project by project.
+
+## Git
+
+With a login for a git host, Mindhead clones private repositories, pushes, opens pull
+or merge requests, reads their reviews and failed checks, starts agents from issues,
+and offers your repositories when you add a project. Addresses like
+`git@github.com:you/shop.git` go over the login as well.
+
+| | |
+| --- | --- |
+| GitHub, GitHub Enterprise | sign in with a code, or with a token |
+| GitLab, Gitea, Forgejo, Codeberg, Bitbucket | a token; Mindhead says where to make it and what it needs |
+| Any other server | a user name and a token; clone and push only |
+
+Without one, or when it doesn't reach a repository, Mindhead falls back to git's own
+login on its machine: your ssh keys, credential helper and `gh`.
+
+Agents don't get these logins. They publish through Mindhead, which asks you. To let a
+project's agents use git and `gh` on that host by themselves, choose the project next
+to the login, or `mindhead login share github --project shop`. They can then do whatever
+the login can, in all your repositories.
+
+**Agents that use Copilot's models have your GitHub login** whatever you choose
+there, because that is what Copilot works with: Copilot CLI's always, and OpenCode's,
+Pi's and Crush's if your account has Copilot. If they shouldn't, untick them. Copilot
+CLI can have a token of its own instead (`mindhead login github --key`). The other three
+only work with the login, so it is that or nothing for them.
+
+## Anything else
+
+Package registries, container registries, clouds: "Add a service" opens a terminal
+to sign in in, shows the files that wrote, and shares the ones you pick, with every
+project or with some. Or from your own machine: `mindhead login npm --files .npmrc
+--project shop`. Not for logins that change when they are renewed.
+
+**Hosts you trust less.** An agent can read the login it works with, and so can
+root on its host. `mindhead host set build-server --logins off` keeps them away from
+one. API keys still go there.
+
+**Coming from 0.4,** the logins of Claude Code, Codex and Gemini are the providers'
+now, by themselves. Sign in to GitHub again for Copilot, and to a provider for
+OpenCode, Pi and Crush. The first agent on each host waits for new images.
+
+**Coming from 0.5.0,** a GitHub login now also goes to OpenCode, Pi and Crush, unless
+GitHub says that your account has no Copilot.
