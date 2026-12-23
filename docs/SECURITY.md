@@ -1,0 +1,239 @@
+# How a workspace is closed in
+
+## What this protects
+
+An agent runs commands nobody has read, on input nobody has checked: issues,
+web pages, dependencies. Assume that at some point it does what somebody else
+wants. Then it must not be able to
+
+1. touch the host, or anything on it that isn't its workspace;
+2. get at your git credentials, or push without you;
+3. reach into other workspaces;
+4. do any of this through the containers it starts.
+
+It can always do harm inside its own workspace: change the code, use the API key
+or login it was given, and, with an open network, send things out.
+
+## The containers
+
+```
+ your machine                      host
+┌────────────────┐               ┌──────────────────────────────────────────────────┐
+│ mindhead       │  ssh          │ podman | docker                                  │
+│  mirrors       │  exec -i      │                                                  │
+│  secrets       ├───────────────┤►┌ mindhead-<id> ────┐  ┌ mindhead-<id>-engine ─┐ │
+│  git and gh    │               │ │ harness           │  │ rootless podman       │ │
+│  credentials   │               │ │ supervisor        ├──┤ 127.0.0.1:2375        │ │
+└────────────────┘               │ │ no capabilities   │  │  └ nested             │ │
+                                 │ └─────────┬─────────┘  │    containers         │ │
+                                 │ internal  │            └───────────────────────┘ │
+                                 │ network   │  shared network namespace            │
+                                 │ ┌─────────┴─────────┐                            │
+                                 │ │ mindhead-<id>-gate├──► public addresses,       │
+                                 │ └───────────────────┘    or the allowlist        │
+                                 └──────────────────────────────────────────────────┘
+```
+
+Every container: user 59000 and never root, all capabilities dropped, a
+read-only image, a pid limit, no host namespace, and only named volumes. The type
+that describes containers ([spec.ts](../src/engine/spec.ts)) has no field for a
+bind mount, `--privileged` or an extra capability, so nothing in Mindhead can ask
+for one.
+
+Why 59000: on rootful Docker without user namespace remapping, a container's user
+ids are the host's. If a process got out, 1000 would probably be you.
+
+The agent's container also has `no-new-privileges` and Docker's default system
+call filter, on Podman too. Podman's own default lets every process make user
+namespaces, which opens a good part of the kernel to it.
+
+### The nested engine
+
+The usual ways to give an agent containers are its host's socket (that is root on
+the host), `--privileged` (nearly the same), or loosening the agent's own
+container until a rootless engine runs in it.
+
+Mindhead puts the engine in a second container, so the agent's own stays as tight as
+without it. The two share a network namespace, which is how the agent reaches the
+engine and why published ports are on its `localhost`, and the volume with the
+code, at the same path. The engine's container is looser in exactly these ways:
+
+| What | Why | What it doesn't give |
+| --- | --- | --- |
+| `SETUID` and `SETGID` in the bounding set | `newuidmap` and `newgidmap` pick them up through file capabilities, to map the ids in `/etc/subuid` | Anything to other programs: the user is not root, and every setuid bit in the image is stripped |
+| Calls for namespaces and mounts (14 of them) | Building containers | `bpf`, `keyctl`, `perf_event_open`, the new mount configuration calls, modules and io_uring stay blocked |
+| `/proc` unmasked | The kernel lets a user namespace mount its own procfs only if it sees a whole one | The files that matter need root |
+| AppArmor's stock profile off | It refuses mounts even inside a user namespace | |
+| SELinux label off | It can't label nested containers | |
+| `/dev/net/tun`, `/dev/fuse` | Networking and storage without root | |
+
+Root in a nested container is user 59000 of the engine's container. Its other ids
+are, on a rootful engine, 2000000000 and up on the host, which nothing hands out;
+on a rootless one they stay inside the range the host user has. A nested
+`--privileged` is privileged over that namespace only.
+
+What is left is the kernel. An agent with nested containers can use user
+namespaces, as any user of an ordinary Linux desktop can, and bugs there have
+been a way to root. Without `--containers` it can't. Where that matters, run the
+host as a VM of its own, keep its kernel current, and use rootless Podman.
+
+### The check
+
+Before an agent starts, Mindhead reads back from the engine what the containers
+really are, and from inside what the kernel enforces on them (`CapEff`, `CapBnd`,
+`NoNewPrivs`, `Seccomp`). If anything is off, the workspace is stopped. The
+result is under Isolation, and `mindhead audit <workspace>` does it again.
+
+## Git and credentials
+
+- Your git credentials, and the logins for git hosts that Mindhead keeps, are used on
+  your machine only, unless you share one (below). The code gets to a host as
+  a `git push` over `exec -i`, and comes back as a `git fetch` over the same.
+- Nothing from a workspace's repository runs outside of it. Diffs and commits are
+  made inside the container. On your machine there is only a bare mirror, with
+  hooks off and incoming objects checked. Attributes, filters, `fsmonitor` and
+  hooks an agent sets up only ever apply in its container.
+- An agent that wants to publish has to ask, unless you change that per project.
+  You approve one commit. If the branch moves in between, Mindhead asks again.
+  Mindhead never pushes to the default branch.
+- API keys and logins are in `~/.config/mindhead/`, in `secrets.json` and
+  `logins.json`, readable by you only and not encrypted. Keys and tokens go over
+  the link into the environment of the harness's process, and are in no
+  container configuration, image, label or command line.
+
+**The agent can read the key or login it works with.** Nothing here hides it.
+Use keys with a spending limit, and `allowlist` for work on untrusted input. It gets the
+key of every service that its harness knows, not only of the one it works with: an
+OpenCode agent has them all. Claude Code or Codex on another service's models has just
+that one.
+
+With `allowlist`, an agent can also reach the services it has a key for. That follows the
+keys: storing one opens its address for running agents, deleting it closes it. Claude Code
+and Codex reach only the service whose model they are on.
+
+Switching an agent to another service's model gives that service the conversation so far,
+with the code in it. Only a person can switch one. But an orchestrator picks the models of
+its agents, and so does any agent that starts others: every service you have a key for is
+there to pick, in the harnesses you allow.
+
+So can root on the host it runs on. Logins can be kept off a host (`mindhead host set
+<name> --logins off`).
+
+**Logins go one way.** They are kept on your machine and written into the
+workspaces that need them, over the link. Nothing a workspace does to its copy
+comes back, so an agent can't put its own account in the place of yours. If
+somebody signs in by hand inside a workspace, it stays there until a person shares
+it. That is a decision: the agent could have put that login there.
+
+**Skills go one way, too.** A shared skill is a person's instructions and files for
+every agent that gets it. The library is on the controller; skills are sent from there
+over the link, and an agent can't add to or change the library. An agent can change its
+workspace's copy, but that doesn't come back to the controller or reach other workspaces.
+A changed shared skill can replace that copy; a folder the workspace made itself is left
+alone, unless it is an exact copy of the shared skill and the workspace has lost its record
+of what it was given.
+
+**Agents can't renew a ChatGPT login.** They get it without the refresh token. What
+an agent could send away is the current access token, good for up to ten days. It
+isn't as strict elsewhere: a Gemini or GitHub login is whole in every workspace that gets it,
+and Claude Code's token is good for a year. Signing out in Mindhead takes a login away
+from the workspaces, but a copy that was sent away works until it is ended at the
+service. If that may have happened, end it there.
+
+**A stopped workspace keeps no login** on its volumes. It gets them again when it
+starts. When a container is killed or its host fails, what was there stays on the
+volume until then.
+
+**A git login you share is all of it.** An agent in a project that has one can read
+and push to everything the login can, without asking you, and send the token
+elsewhere. Agents that use Copilot's models are in that position with your GitHub
+login by nature, since Copilot has no other: those of Copilot CLI, and those of
+OpenCode, Pi and Crush unless GitHub says that your account has no Copilot. Each of
+the four can be unticked. For Copilot CLI, a fine-grained token with only "Copilot
+Requests" (`mindhead login github --key`) goes before the login. For the rest, a token that is limited to
+some repositories limits agents to them as well.
+
+For Mindhead's own use a login goes to git in the environment of that one command, not
+on its command line and not into a file. It is bound to the server's address, and
+Mindhead doesn't follow redirects with it.
+
+**Signing in and renewing happen in a room:** a container with the same limits as
+a workspace, no project in it, its files in memory only, gone right after. By
+default it is on your machine, since for a moment the whole login is in there. The
+harness that runs in it is the same package that runs in workspaces, so it is
+trusted with the login either way.
+
+## What the agent may ask of Mindhead
+
+Its `mindhead` command is answered by your Mindhead, which knows the workspace by the
+link the question came in on; there is no token to steal. It reaches only the
+workspaces it started, and those get the same host, network, limits and image.
+
+A project's orchestrator reaches the agents that work on its tasks. They get its
+network, containers, limits and image, and run on the hosts and harnesses that a
+person picked in the project's settings, which it can't change. They can't start
+agents, so the number at once holds for all of them. It publishes only under
+`mindhead/`, and only as the project's setting allows.
+
+What an agent says to the orchestrator is quoted to it line by line, without
+control characters, so it can't pass for Mindhead or for you. That doesn't make a
+model immune: an agent that was talked into something can try to talk the
+orchestrator into it as well. What limits the damage is what the orchestrator
+may do, and that you decide what is published.
+
+**What Mindhead reads from the outside.** At each start it asks the npm registry for versions
+and, if you have a login or a key for a service, reads the catalog at models.dev. Neither
+is told anything about you or your projects. The catalog is open to contributions, and
+a line of it can end up in front of an orchestrator. So Mindhead takes only names, numbers and
+one line of plain text per model from it, and quotes that line as the catalog's. A wrong
+line could still make an orchestrator pick a poor or a dear model, among those of services
+that you have a key for. `"modelCatalog": ""` turns it off.
+
+**Harnesses update themselves through Mindhead.** A new version from npm is used without
+anybody looking at it. If one were malicious, it would run where harnesses run: in
+workspaces, with the logins those have, and in the room where a login is renewed, with the
+whole login. That is no different from installing a harness by hand, only sooner. To decide
+yourself when, name a version in `harnesses.json`, or a registry of your own that holds
+versions back.
+
+The supervisor runs as the agent's own user, and the agent could replace it. So
+what comes out of a workspace is shown to you but never trusted. It is checked
+for shape and size, and the commits you publish are read from the mirror, not
+from what the workspace says.
+
+## The server on your machine
+
+It listens on loopback. Every request needs a token, which is sent in a header
+and not as a cookie: browsers would send a cookie for this address to a
+workspace's dev server on another port as well. The links that sign a browser in
+don't carry the token, since command lines and histories get read. They carry a
+code that works once, within ten minutes. Previews are under another host
+name (`localhost`, where Mindhead is `127.0.0.1`), so they can't read Mindhead's
+storage. A page from a workspace that you open is still a page the agent wrote.
+
+**Ports of a workspace open on your loopback only when you say so:** one by one, or by
+number for a project. An agent can't open one, and neither can a host whose workspaces
+Mindhead finds. Otherwise an agent could listen on 5432 and wait for a program of yours
+that expects your own database there. So put into a project's list only what you
+expect to be the agents'. Mindhead never takes a number that something already answers
+on, but a service that you start later finds it taken.
+
+**Hardware is a way out of the container, if you give an agent some.** No container has a
+device: Mindhead opens it on your machine and passes the bytes on, and only for agents that a
+person gave it to. But an agent with a board can put any program on it.
+
+- A board with USB of its own (ESP32-S2 and S3, RP2040, some Arduinos) is what its program
+  says it is: a serial port, a keyboard that types into your computer, or a network card.
+  Mindhead can't prevent that, so it asks before it gives such a board away. Behind a USB-to-serial chip a board can't do it, as long as only that port
+  is plugged in.
+- A board with radio is a computer of its own in your building, and firmware often has the
+  password of your Wi-Fi in it. The agent can read both.
+- Some things can't be undone: eFuses, secure boot, flash encryption. Agents are told to
+  leave them alone, which isn't the same as not being able to.
+
+What is open can be reached by every program and user of your machine, like any dev
+server on `localhost`, and it is what the agent put there. On the host nothing is
+published, so nobody there can reach it over the network.
+
+Whoever may use the container engine on a host may do anything to the workspaces
+there, and on rootful Docker to the host itself. Mindhead doesn't change that.
