@@ -1,0 +1,67 @@
+# Orchestration
+
+![An orchestrator with its tasks: two agents at work side by side on two machines, one task waiting for both, one done](orchestrator.png)
+
+## An orchestrator for a project
+
+One agent per project can lead the others. Pick "Orchestrator" in the start box
+and say what you want, or:
+
+```sh
+mindhead orchestrate "Add invoices: model, API, table, docs" --agents claude,codex --hosts local,build-server
+mindhead tasks
+```
+
+It reads the code, splits the goal into tasks and says which come after which.
+From there Mindhead does the running: it starts an agent for each task in a
+workspace of its own, as soon as what the task waits for is merged and there is
+room, on the host with the least to do. When an agent finishes, asks something or
+gets stuck, Mindhead writes that to the orchestrator, which looks at the work and
+merges it, sends it back or answers. In between it sits idle, costs nothing, and
+you can talk to it. Its list of tasks is next to its terminal.
+
+**Who does what** it decides per task, among the harnesses and models you allow, by
+[Mindhead's notes](LOGINS.md#what-each-is-good-for): hard work to a strong model, small and
+well-described work to a cheap one, a review to another maker's than the one that wrote
+the code. If you want a certain one for something, say so in the goal.
+
+**Bringing it together** is its job as well. Each time it accepts a task it hears what is
+still open, or that this was the last one and that it's time to test the whole, publish,
+and report to you. If it ends its turn with something left that only it can go on with
+(work to review, a question to answer, a task that couldn't start, everything merged and
+you don't know yet), Mindhead reminds it after a minute. Once for each thing, so that the two
+don't go round in circles.
+
+You stay in charge of what matters:
+
+- **Publishing** is asked of you, as one branch for the whole goal, unless the
+  project lets agents publish.
+- **What it may use** is in the project's settings: harnesses, hosts, and how many
+  agents at once. Its agents get its network, containers and limits, never more,
+  and can't start agents themselves.
+- **Pause** stops new agents and new messages; what runs finishes. Mindhead pauses by
+  itself after 30 new agents, until you say that it may go on.
+- You can open any of its agents, answer a question in its place, or drop a task.
+
+It stays for the next goal, which it starts from the newest main branch. The
+planning and the messages need Mindhead running, so for work that should go on
+while your laptop is closed, run `mindhead serve` on a machine that stays on. Agents
+that are already at work don't need it, and nothing is lost: it goes on where it
+was.
+
+## Agents that start agents
+
+Any agent can also start others for a task of its own. Inside a workspace,
+`mindhead` is a different program, for the agent. A skill explains it to the harness.
+
+```sh
+mindhead spawn --name api "Add the endpoint. Tests must pass."
+mindhead wait api                # its report, or a question it has
+mindhead answer 3f9a… "Use a cursor"
+mindhead take api && git merge refs/remotes/mindhead/api
+mindhead publish                 # you approve it, then it's pushed from your machine
+```
+
+An agent only reaches the workspaces it started, and those never get more than
+it has itself. At most 8 at a time, 3 levels deep. `mindhead sync` brings what is new
+at the origin into its workspace.
