@@ -125,7 +125,9 @@ test("a command is kept with what it is for and whether it runs by itself", () =
   const snippets = empty();
   const c = snippets.putCommand({ name: "Up", command: " docker compose up ", projects: ["shop", "blog"], onStart: true });
   expect(c).toMatchObject({ name: "Up", command: "docker compose up", projects: ["shop", "blog"], onStart: true });
-  expect(snippets.putCommand({ id: c.id, name: "Up", command: "docker compose up -d", projects: ["shop", "blog"] }).onStart).toBeUndefined();
+  // Left out, whether it runs by itself stays as it is; said, it is that.
+  expect(snippets.putCommand({ id: c.id, name: "Up", command: "docker compose up -d", projects: ["shop", "blog"] }).onStart).toBe(true);
+  expect(snippets.putCommand({ id: c.id, name: "Up", command: "docker compose up -d", projects: ["blog"], onStart: false }).onStart).toBeUndefined();
   expect(() => snippets.putCommand({ name: "up", command: "x" })).toThrow("already");
   expect(() => snippets.putCommand({ name: "Two", command: "a\nb" })).toThrow("one line");
   snippets.deleteCommand(c.id);

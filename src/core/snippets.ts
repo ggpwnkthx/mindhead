@@ -58,7 +58,7 @@ export class Snippets {
   putCommand(p: CommandInput): SavedCommand {
     const name = this.unique(this.commands(), p.id, checkName(p.name), "command");
     const before = p.id ? this.app.store.commands.get(p.id) : undefined;
-    const stored = this.app.store.commands.put({ id: before?.id ?? newId(), name, command: checkCommand(p.command), projects: this.projects(p.projects ?? before?.projects ?? "all"), onStart: p.onStart || undefined, at: Date.now() });
+    const stored = this.app.store.commands.put({ id: before?.id ?? newId(), name, command: checkCommand(p.command), projects: this.projects(p.projects ?? before?.projects ?? "all"), onStart: (p.onStart ?? before?.onStart) || undefined, at: Date.now() });
     this.app.changed();
     return stored;
   }
