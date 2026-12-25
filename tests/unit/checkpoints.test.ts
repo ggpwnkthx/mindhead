@@ -343,4 +343,30 @@ describe("the controller", () => {
     app.workspaces.link = () => ({ call: async () => [{ n: 3, why: "whenever", at: "now", id: 7, head: {}, branch: ["x"], prompt: "p".repeat(900), label: 5 }, { n: "four" }, null, "x"] });
     expect(await central.list("w")).toEqual([{ n: 3, why: "hand", at: 0, id: "", head: "", branch: "", prompt: "p".repeat(300), label: undefined }]);
   });
+
+  test("a time that is no time, and words that are not plain, are made harmless", async () => {
+    const { central } = controller();
+    const app = (central as any).app;
+    const began = Date.now();
+    app.workspaces.link = () => ({ call: async () => [
+      { n: 1, why: "before", at: 1e300, id: `${"a".repeat(64)}\x1b[31m`, head: "b", branch: "main\x1b]0;x\x07", prompt: "fix \x1b[31mthis\x1b[0m\u0007", label: "l\u202eabel" },
+      { n: 2, why: "after", at: began + 60_000, id: "c", head: "d", branch: "main" },
+    ] });
+    const [one, two] = await central.list("w");
+    expect(one).toEqual({ n: 1, why: "before", at: expect.any(Number), id: "a".repeat(64), head: "b", branch: "main]0;x", prompt: "fix [31mthis[0m", label: "label" });
+    // A clock that runs ahead, or a number no calendar has, can't crash the panel or show a time that isn't there.
+    expect([one!.at >= began, one!.at <= Date.now(), two!.at <= Date.now()]).toEqual([true, true, true]);
+    expect(new Date(one!.at).toISOString()).toMatch(/^\d{4}-/);
+  });
+
+  test("a diff, and why a branch can't go back, are checked before they are shown", async () => {
+    const { central } = controller();
+    const app = (central as any).app;
+    app.workspaces.link = () => ({ call: async () => ({ text: 123, truncated: "no" }) });
+    expect(await central.diff("w", 1)).toEqual({ text: "", truncated: false });
+    app.workspaces.link = () => ({ call: async (method: string) => (method === "checkpoint.diff" ? { text: "--- a\x1b[31m\n+++ b\n", truncated: true } : { checkpoint: { n: 1, at: 1 }, commits: [{ id: "x", subject: "fix\x1b[2J", at: 1 }], move: { ok: false, why: "no\x1b[31m" } }) });
+    expect(await central.diff("w", 1)).toEqual({ text: "--- a[31m\n+++ b\n", truncated: true });
+    const plan = await central.plan("w", 1);
+    expect([plan.move.why, plan.commits[0]!.subject]).toEqual(["no[31m", "fix[2J"]);
+  });
 });
