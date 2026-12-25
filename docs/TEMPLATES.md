@@ -12,7 +12,7 @@ you send it:
 
 - in the box for a new agent or an orchestrator, where "Templates" is next to
   the project;
-- in the message box of an agent on a phone;
+- in the message box under an agent's terminal;
 - with the search: "Send template … to this agent". One without blanks to fill
   is sent at once; otherwise a box opens with its text.
 
