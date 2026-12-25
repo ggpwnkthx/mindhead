@@ -12,6 +12,7 @@ import { Palette } from "./palette.tsx";
 import { SettingsView } from "./settings.tsx";
 import { Sidebar, tree } from "./sidebar.tsx";
 import { StartDialog } from "./start.tsx";
+import { CacheAlerts } from "./timers.tsx";
 import { attempt, dismiss, fullTitle, go, setPrefs, signIn, start, statusOf, useApp, useNarrow, usePrefs, useRoute, useSeen, useStore, useToasts } from "./store.ts";
 import { Act, isMod, Resizer, Spinner, Tooltips } from "./ui.tsx";
 import { WorkspaceView } from "./workspace.tsx";
@@ -88,6 +89,7 @@ function Shell({ lost }: { lost: boolean }) {
       {finding && <Palette here={here} onNew={onNew} onClose={() => setFinding(false)} />}
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
       <Toasts />
+      <CacheAlerts />
       <Tooltips />
     </>
   );

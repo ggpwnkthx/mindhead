@@ -13,6 +13,11 @@ const list = (value: unknown, max: number): any[] => (Array.isArray(value) ? val
 const AGENT_STATES: AgentState[] = ["none", "starting", "working", "waiting", "idle", "exited"];
 
 export function agentStatus(raw: any): Workspace["agent"] {
+  const turn = raw?.turn && typeof raw.turn === "object" ? { at: Math.min(count(raw.turn.at, 8.64e15) || Date.now(), Date.now()), ...(raw.turn.ms === undefined ? {} : { ms: count(raw.turn.ms, 8.64e7) }) } : undefined;
+  const said = raw?.cache && typeof raw.cache === "object" ? raw.cache : undefined;
+  // A clock that runs ahead of this one would make a countdown too long.
+  const at = said ? Math.min(count(said.at, 8.64e15), Date.now()) : 0;
+  const cache = at ? { at, ...(said.ttlMs === undefined ? {} : { ttlMs: count(said.ttlMs, 8.64e7) }), ...(said.tokens === undefined ? {} : { tokens: count(said.tokens) }), ...(typeof said.model === "string" && /^[\w.\[\]-]{1,120}$/.test(said.model) ? { model: said.model } : {}) } : undefined;
   return {
     state: AGENT_STATES.includes(raw?.state) ? raw.state : "none",
     message: text(raw?.message, 500) || undefined,
@@ -20,6 +25,8 @@ export function agentStatus(raw: any): Workspace["agent"] {
     since: Math.min(count(raw?.since, 8.64e15) || Date.now(), Date.now()),
     signedOut: raw?.signedOut === true || undefined,
     ownLogin: raw?.ownLogin === true || undefined,
+    turn,
+    cache,
   };
 }
 

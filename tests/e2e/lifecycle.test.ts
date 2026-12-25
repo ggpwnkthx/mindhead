@@ -53,6 +53,10 @@ writeFileSync(join(home, "config/harnesses.json"), JSON.stringify([{
   // One that comes from npm, in versions, and says itself when its turn is over.
   id: "versioned", name: "Versioned", npm: "json5", bin: "versioned", prompt: { via: "arg" }, resume: ["--continue"], status: "codex", secrets: [], domains: [], about: "A person's own words",
   install: `cat > $PREFIX/bin/versioned <<'EOS'\n#!/bin/bash\nv() { /opt/mindhead/tools/bin/node /opt/mindhead/harness/bin/json5 --version; }\n[ "$1" = --version ] && { v; exit; }\n[ "$1" = --continue ] && { echo CONTINUED; shift; }\necho "VERSION $(v)"\nidle() { mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"There"}'; }\nsleep 1; idle\nwhile IFS= read -r l; do case "$l" in "$ "*) eval "\${l:2}" ;; esac; idle; done\nEOS\nchmod 755 $PREFIX/bin/versioned`,
+}, {
+  // Codex in name only, on OpenAI's service: it works for a moment, says its turn is over, and keeps a record of the conversation.
+  id: "recorded", name: "Recorded", bin: "recorded", prompt: { via: "arg" }, resume: ["--continue"], status: "codex", native: "openai", secrets: [], domains: [],
+  install: `cat > $PREFIX/bin/recorded <<'EOS'\n#!/bin/bash\n[ "$1" = --version ] && { echo recorded 1; exit; }\nwhile IFS= read -r l; do for i in 1 2 3 4; do echo ".$i"; sleep 0.5; done; mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"There"}'; done\nEOS\nchmod 755 $PREFIX/bin/recorded`,
 }]));
 
 const { Controller } = await import("../../src/core/controller.ts");
@@ -687,6 +691,25 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await until("it's back", () => state(serving).state === "running" && !app.store.workspaces.get(serving)!.restarting);
       for (const id of [idle, serving, working, fallback]) await app.workspaces.remove(id, { force: true });
     }, 900_000);
+
+    test("timers: a turn is timed, and what the agent's record says about its cache reaches the state", async () => {
+      const id = await make("timers", [], { harness: "recorded", prompt: undefined });
+      const now = new Date().toISOString();
+      const record = [
+        { timestamp: now, type: "session_meta", payload: { id: "019b1f7c-3b4a-7c2d-9f10-2a4b6c8d0e11", source: "cli" } },
+        { timestamp: now, type: "turn_context", payload: { model: "gpt-6.2-sol" } },
+        { timestamp: now, type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: 120_000, cached_input_tokens: 118_000, output_tokens: 300 } } } },
+      ].map((line) => JSON.stringify(line)).join("\n") + "\n";
+      await app.workspaces.link(id).call("fs.write", { path: "/home/agent/.codex/sessions/2026/12/25/rollout-2026-12-25T10-00-00-019b1f7c-3b4a-7c2d-9f10-2a4b6c8d0e11.jsonl", data: Buffer.from(record).toString("base64") });
+      await app.workspaces.say(id, "go");
+      await until("the cache is in the state", () => state(id).agent.cache?.tokens === 120_000, 30_000).catch(stuck);
+      const { agent } = state(id);
+      // Codex's record says when and how much; how long is what OpenAI documents for the model it names.
+      expect(agent).toMatchObject({ state: "idle", cache: { ttlMs: 30 * 60_000, tokens: 120_000 } });
+      expect(Date.now() - agent.cache!.at).toBeLessThan(60_000);
+      expect(agent.turn!.ms).toBeGreaterThan(0);
+      await app.workspaces.remove(id, { force: true });
+    }, 300_000);
 
     test("skills follow their projects, and the agent keeps its own", async () => {
       const root = '"$HOME/.agents/skills"', notes = `${root}/shared-notes`, own = `${root}/own-notes`;

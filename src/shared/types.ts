@@ -237,6 +237,8 @@ export interface Provider {
   codex?: { url: string; model: string };
   /** A person's own addition: no harness knows it, so each is told. */
   own?: { speaks: Protocol; url: string; models: string[] };
+  /** How long the service keeps a conversation's prompt cache after its last use, where its own documentation says so. */
+  cache?: { ttlMs: number; /** Where that is written down. */ doc: string; /** Only for models whose name matches this; without it, for all. */ models?: string };
 }
 
 /** OpenAI's older protocol, which nearly everything speaks; its newer one, which Codex needs; and Anthropic's, which Claude Code needs. */
@@ -499,7 +501,18 @@ export interface Workspace extends WorkspaceConfig {
   /** Set while it is being made, and kept when that failed. */
   progress?: { steps: Step[]; log: string };
   /** `asks`: who it waits for, when it put a question with `mindhead ask`. `ownLogin`: somebody signed in in there. */
-  agent: { state: AgentState; message?: string; since: number; signedOut?: boolean; ownLogin?: boolean; asks?: "person" | "agent" };
+  agent: {
+    state: AgentState;
+    message?: string;
+    since: number;
+    signedOut?: boolean;
+    ownLogin?: boolean;
+    asks?: "person" | "agent";
+    /** The turn that is running, or the last one: when it began, and once it is over how long it took. */
+    turn?: { at: number; ms?: number };
+    /** The prompt cache its last request left at the service: when that request went out, how long the entry stays where its harness says so, how much of the context it holds, and which model. */
+    cache?: { at: number; ttlMs?: number; tokens?: number; model?: string };
+  };
   terminals: TerminalInfo[];
   ports: ListeningPort[];
   changes?: { files: number; additions: number; deletions: number; dirty: boolean; ahead: number };

@@ -92,7 +92,7 @@ export class Supervisor {
   }
 
   private agentNow(s: AgentStatus) {
-    return { state: s.state, message: s.message, since: s.since, signedOut: s.signedOut, ownLogin: s.ownLogin };
+    return { state: s.state, message: s.message, since: s.since, signedOut: s.signedOut, ownLogin: s.ownLogin, turn: s.turn, cache: s.cache };
   }
 
   start(): void {

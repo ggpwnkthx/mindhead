@@ -63,6 +63,8 @@ function General() {
       <section className="set">
         <Row label="Theme" note="Terminals stay dark in both"><Segmented label="Theme" value={prefs.theme} onChange={(theme) => setPrefs({ theme })} options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "system", label: "System" }]} /></Row>
         <Row label="Terminal text size"><Choice label="Terminal text size" value={String(prefs.terminalSize)} onChange={(v) => setPrefs({ terminalSize: Number(v) })} options={["11", "12", "13", "14", "15", "16", "18"].map((v) => ({ value: v, label: `${v} px` }))} /></Row>
+        <Row label="Turn timer" note="Beside each agent: how long its turn has been running, and afterwards how long it took"><Switch label="Turn timer" on={prefs.turnTimer} onChange={(turnTimer) => setPrefs({ turnTimer })} /></Row>
+        <Row label="Prompt cache countdown" note="Beside each agent that isn't working: how long its service keeps its context. After that the next message sends the whole context again, and pays for all of it. An estimate."><Switch label="Prompt cache countdown" on={prefs.cacheTimer} onChange={(cacheTimer) => setPrefs({ cacheTimer })} /></Row>
         <Row label="Notifications" note={!supported ? "This browser has none" : permission === "denied" ? "Blocked in the browser's settings for this address" : "When an agent needs you or is done, and this window is in the background"}>
           {permission === "granted" ? <span className="ok"><Check />On</span> : <Button icon={Bell} disabled={!supported || permission === "denied"} onClick={() => void Notification.requestPermission().then(setPermission)}>Turn on</Button>}
         </Row>

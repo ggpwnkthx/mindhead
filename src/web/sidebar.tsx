@@ -8,6 +8,7 @@ import { inProject, pinnedFirst } from "./organize.ts";
 import { Archived, organizeItems } from "./organize.tsx";
 import { ago, attempt, go, rpc, type Status, statusOf, summary, titleOf, useApp, useClock, useSeen, useStored } from "./store.ts";
 import { Button, Dialog, Field, IconButton, type Item, keyName, MenuList, StatusDot } from "./ui.tsx";
+import { CacheTimer, TurnTimer } from "./timers.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { UsageFoot } from "./usage.tsx";
 
@@ -79,9 +80,9 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
       <a href={`#/w/${w.id}`} aria-current={here ? "page" : undefined} title={`${w.role ? `${w.name}\n` : ""}${harness} on ${host?.name}\n${summary(w, status)}`}>
         <StatusDot status={status} />
         <span className="ws-name">{titleOf(w)}</span>
-        <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<time>{w.state === "running" ? ago(w.agent.since) : ""}</time></span>
+        <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<TurnTimer w={w} /></span>
         <span className="ws-line">{summary(w, status)}</span>
-        <span className="ws-meta">{w.pinnedAt && <Pin aria-label="Pinned" />}{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
+        <span className="ws-meta"><CacheTimer w={w} />{w.pinnedAt && <Pin aria-label="Pinned" />}{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
       </a>
       <IconButton icon={Ellipsis} label="More" className="on-hover" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />
     </div>

@@ -82,6 +82,33 @@ the search; commands are in the search and in a menu at the end of the tabs. See
 
 ![The home view: a box for the next task, what needs an answer, recent agents, hosts](home.png)
 
+## The timers beside an agent
+
+Beside each agent is the time that matters for it right now.
+
+- **Its turn.** While it works: how long the turn has been running. Afterwards: how
+  long that turn took, until the next one begins.
+- **Its prompt cache.** Once it is idle or waiting for you: how long until the
+  service that serves its model lets its cached context go cold. After that the
+  next message sends the whole context again, pays for all of it, and is slower.
+  The countdown is quiet, turns amber in its last minute, says "cold" for a
+  moment, and is gone. The tooltip says how much context a cold start costs.
+
+Both are in the status bar of an agent as well, and in `mindhead ls` as a TIMER
+column. Settings, under General, turns each of them off.
+
+The countdown is an estimate, counted from the agent's last request. Claude Code
+and Codex keep a record of their conversation, which says when that request went
+out, how much of the context it used from the cache, and for Claude Code how long
+the entry was asked to last. The other harnesses only tell Mindhead when they
+last said something, and how long the cache lasts is then what the service's own
+documentation says, for the four that have such a page (Anthropic, OpenAI,
+Moonshot and Groq when this was written). Where nothing is written down there is
+no countdown: one that is wrong would cost a whole context.
+
+When a large cache is about to go cold while its agent waits for you, and the
+window is in the background, you get a notification, if notifications are on.
+
 ## Trying out what an agent built
 
 Whatever listens in a workspace is listed under Environment: dev servers, databases,

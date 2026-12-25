@@ -127,6 +127,16 @@ the supervisor: it knows what else runs in there.
 **Tags are hashes.** An image is named after everything that went into it, so there
 is no "is it current?" and an upgrade builds next to what's in use.
 
+**A cache countdown is what is written down, or nothing.** The supervisor reads
+the time of the agent's last request, and how long the entry stays, from Claude
+Code's and Codex's own record of the conversation
+([guest/cache.ts](../src/guest/cache.ts)). Where the record doesn't say how long,
+[core/cache.ts](../src/core/cache.ts) takes what the service documents
+([providers.ts](../src/core/providers.ts)) and otherwise shows nothing: a
+countdown that is wrong in the direction of "still warm" costs a person a whole
+context. The window counts down by itself from the moment the entry arrives;
+Mindhead only says when it has gone cold, and when it is gone.
+
 ## Where things are
 
 | | |
@@ -140,6 +150,7 @@ is no "is it current?" and an upgrade builds next to what's in use.
 | Which version of a harness | [core/versions.ts](../src/core/versions.ts) |
 | Which model, and whose | [core/models.ts](../src/core/models.ts), picking one [web/models.tsx](../src/web/models.tsx) |
 | Providers, and how to sign in to them | [core/providers.ts](../src/core/providers.ts) |
+| The timers beside an agent: what a record of a conversation says about the prompt cache | [shared/cache.ts](../src/shared/cache.ts), read in a workspace by [guest/cache.ts](../src/guest/cache.ts); how long an entry stays [core/cache.ts](../src/core/cache.ts); what is shown [shared/timers.ts](../src/shared/timers.ts), [web/timers.tsx](../src/web/timers.tsx) |
 | GitHub, GitLab, Gitea and the like | [core/forges.ts](../src/core/forges.ts) |
 | Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx) |
 | How much of a plan or key is used up, rate limits | [core/usage.ts](../src/core/usage.ts), what to make of the numbers [shared/usage.ts](../src/shared/usage.ts), in the window [web/usage.tsx](../src/web/usage.tsx) |

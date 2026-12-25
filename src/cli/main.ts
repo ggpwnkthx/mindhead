@@ -14,6 +14,7 @@ import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
 import { missingLine } from "../shared/skills.ts";
 import { fill, forProject, knownFor } from "../shared/snippets.ts";
+import { cacheText, entryOf, tokens, turnText } from "../shared/timers.ts";
 import { readSkill } from "./skills.ts";
 
 const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any machine you can SSH to
@@ -509,10 +510,20 @@ function list(s: AppState, archived = false): void {
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? "?";
   const changes = (w: Workspace) => (w.changes?.files ? `${w.changes.files} files +${w.changes.additions} -${w.changes.deletions}` : "");
   if (archived) return table([["WORKSPACE", "ARCHIVED", "PROJECT", "BRANCH", "CHANGES"], ...all.toSorted((a, b) => b.archivedAt! - a.archivedAt!).map((w) => [w.name, new Date(w.archivedAt!).toLocaleString(), name(s.projects, w.projectId), w.branch, changes(w)])]);
-  table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "CHANGES"], ...all.map((w) => [
-    w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId),
+  table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "TIMER", "CHANGES"], ...all.map((w) => [
+    w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId), timer(w),
     w.detail ?? changes(w),
   ])]);
+}
+
+/** What time matters for a workspace right now: its turn, and how long its prompt cache stays warm once it isn't working. */
+function timer(w: Workspace): string {
+  if (w.state !== "running") return "";
+  const now = Date.now();
+  const cache = entryOf(w.agent);
+  if (!cache || !["idle", "waiting"].includes(w.agent.state)) return turnText(w.agent, now) ?? "";
+  const cold = cacheText(cache, now);
+  return [turnText(w.agent, now), cold && `${cold}${cache.tokens ? ` (${tokens(cache.tokens)})` : ""}`].filter(Boolean).join(", ");
 }
 
 async function host([what, target]: string[]): Promise<void> {
