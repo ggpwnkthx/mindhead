@@ -487,7 +487,7 @@ export class Orchestrators {
       try {
         head ??= (await this.app.workspaces.collect(lead.id)).head;
         // What it left open is settled at the last moment, with what a person allows at that moment.
-        const model = modelFor(this.app, project, crewOf(this.app.project(project.id)), task.harness, task.model, task.hostId ?? crew.hosts[0] ?? LOCAL);
+        const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
         const made = await this.app.workspaces.create({
           projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
           prompt: briefing(task), nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
@@ -515,9 +515,20 @@ export class Orchestrators {
 
   // ── What its service can take ──────────────────────────────────────────
 
+  /**
+   * The model a task would really be started with: what it asked for, what a
+   * person allows now, or, as when a workspace is made, the project's own.
+   * What was written down when it was planned may say nothing any more.
+   */
+  private wouldStart(task: Pick<Task, "projectId" | "harness" | "model" | "hostId">, crew: Crew): string | undefined {
+    const project = this.app.project(task.projectId);
+    const model = modelFor(this.app, project, crew, task.harness, task.model, task.hostId ?? crew.hosts[0] ?? LOCAL);
+    return model ?? (task.harness === project.defaults.harness ? project.defaults.model : undefined);
+  }
+
   /** What is known about the service that would serve a task. */
   private usageOf(task: Pick<Task, "projectId" | "harness" | "model" | "hostId">, crew: Crew): ProviderUsage | undefined {
-    return this.app.usageFor({ harness: task.harness, model: task.model, projectId: task.projectId, hostId: task.hostId ?? crew.hosts[0] ?? LOCAL });
+    return this.app.usageFor({ harness: task.harness, model: this.wouldStart(task, crew), projectId: task.projectId, hostId: task.hostId ?? crew.hosts[0] ?? LOCAL });
   }
 
   /** What keeps a task from starting although its turn has come: its service turns requests away until a known time. */
@@ -533,6 +544,7 @@ export class Orchestrators {
    */
   advice(task: Task, named: boolean): string | undefined {
     const crew = crewOf(this.app.project(task.projectId));
+    const model = this.wouldStart(task, crew);
     const u = this.usageOf(task, crew);
     const level = u && levelOf(u);
     if (!u || (level !== "limited" && level !== "near")) return undefined;
@@ -541,7 +553,7 @@ export class Orchestrators {
     const state = level === "limited"
       ? `${who} is turning requests away${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ", and says nothing about when that ends"}.`
       : `${who} is nearly used up: ${full.label} at ${Math.round(share(full)!)}%${full.resetsAt ? `, which starts over at ${clockAt(full.resetsAt)}` : ""}.`;
-    const stays = named ? "" : ` You named no model, so it stays on the default, ${harness(task.harness).name}${task.model ? ` with ${task.model}` : ""}.`;
+    const stays = named ? "" : ` You named no model, so it stays on the default, ${harness(task.harness).name}${model ? ` with ${model}` : ""}.`;
     return `${state}${stays} ${this.withRoom(crew, task, planAgain(task.name))}`;
   }
 

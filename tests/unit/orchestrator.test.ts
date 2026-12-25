@@ -328,6 +328,37 @@ test("a task waits for a limit to end instead of starting an agent that would fa
   expect([task("api").state, task("api").held, o.stands(task("api"))]).toEqual(["running", undefined, "is being worked on"]);
 }, 30_000);
 
+test("a task planned without a model is held against the service it would really start on", () => {
+  for (const [name, key] of [["ANTHROPIC_API_KEY", "ant"], ["MINIMAX_API_KEY", "mm"]] as const) app.secrets.set("all", name, key);
+  const { orchestrators: o } = app;
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  expect(api.model).toBeUndefined();
+  // The person allows one model, after it was planned: it is what the task would be started with.
+  o.update(project.id, { allowedModels: { claude: ["minimax"] } });
+  const crew = crewOf(app.project(project.id));
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("minimax", {});
+  // Anthropic's limit is none of its business.
+  expect([o.stands(task("api")), o.canStart(task("api")), (o as any).usageOf(task("api"), crew)?.provider]).toEqual(["waits for room", true, "minimax"]);
+  // The other way round, it waits for MiniMax, although Anthropic has room.
+  says("anthropic", {});
+  says("minimax", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  expect([o.canStart(task("api")), (o as any).held(task("api"), crew)]).toEqual([false, { provider: "MiniMax", until: T0 + 30 * MINUTE }]);
+  // And what it is told names that model, not the one nobody wrote down.
+  expect(o.advice(task("api"), false)).toStartWith(`MiniMax is turning requests away until ${clockAt(T0 + 30 * MINUTE)}. You named no model, so it stays on the default, Claude Code with minimax/MiniMax-M4.`);
+}, 30_000);
+
+test("a task with no model of its own is held against the service of the project's model, which it would be started with", () => {
+  for (const [name, key] of [["ANTHROPIC_API_KEY", "ant"], ["MINIMAX_API_KEY", "mm"]] as const) app.secrets.set("all", name, key);
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, model: "minimax/MiniMax-M4" } });
+  const { orchestrators: o } = app;
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  expect(api.model).toBeUndefined();
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("minimax", {});
+  expect(o.canStart(api)).toBe(true);
+}, 30_000);
+
 test("an agent that is turned away is told of once, with what else has room and how to move the task", () => {
   signedIn();
   says("openai", { windows: [{ label: "5-hour limit", usedPercent: 40, resetsAt: T0 + 60 * MINUTE }] });
