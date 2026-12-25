@@ -286,8 +286,8 @@ dialog:has(.checkpoint-look) { width: min(1100px, calc(100vw - 24px)); }
 .checkpoint-look > .toolbar { padding-left: 0; padding-right: 0; }
 .checkpoint-look > .toolbar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .checkpoint-look .changes { flex: 1; min-height: 0; }
-/* A checkpoint is looked at, not worked on: nothing here writes to the files or sends notes. */
-.checkpoint-look .note-btn, .checkpoint-look .outbox, .checkpoint-look .menu-items button.danger { display: none; }
+/* A checkpoint is looked at, not worked on: nothing here writes to the files or sends notes. Said with !important, because a line under the pointer shows its note button. */
+.checkpoint-look .note-btn, .checkpoint-look .restore, .checkpoint-look .outbox, .checkpoint-look .menu-items button.danger { display: none !important; }
 .checkpoint-look .diff td.num { pointer-events: none; }
 .facts { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 5px 10px; padding: 2px 12px 4px 14px; }
 .facts dt { color: var(--faint); }
