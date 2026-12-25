@@ -65,7 +65,7 @@ export class AgentApi {
         const child = this.child(caller, p.name);
         // What it said before is about the previous task.
         this.settle((i) => i.kind === "report" && i.workspaceId === child.id, "superseded");
-        await this.app.workspaces.say(child.id, text(p.text, "the text"));
+        await this.app.workspaces.say(child.id, text(p.text, "the text"), "agent");
         return {};
       }
       case "rm": {

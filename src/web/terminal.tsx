@@ -1,11 +1,13 @@
 /** One terminal, as the browser shows it. The real one is in the workspace. */
 
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
+import type { SearchHit } from "../shared/types.ts";
 import { toBase64 } from "./base64.ts";
 import { followLink } from "./ports.tsx";
 import { attempt, getToken, rpc, socketUrl, usePrefs } from "./store.ts";
@@ -19,12 +21,16 @@ const THEME = {
 };
 const FONT = 'ui-monospace, "SF Mono", Menlo, "Cascadia Mono", "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", monospace';
 
+// Where a search found something, in the terminal's own dark colours.
+const FOUND = { matchBackground: "#2c4a63", matchBorder: "#34556e", matchOverviewRuler: "#34556e", activeMatchBackground: "#7a5a14", activeMatchBorder: "#f0b84a", activeMatchColorOverviewRuler: "#f0b84a" };
+
 const KEYS: [string, string][] = [["Esc", "\x1b"], ["Tab", "\t"], ["^C", "\x03"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["←", "\x1b[D"], ["→", "\x1b[C"], ["⏎", "\r"]];
 
 export function TerminalPane({ workspace, terminal, shown, focus, onFocus }: { workspace: string; terminal: string; /** In front in its group. */ shown: boolean; focus: boolean; onFocus(): void }) {
   const { terminalSize } = usePrefs();
   const holder = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal>(undefined);
+  const search = useRef<SearchAddon>(undefined);
   const send = useRef<(data: string) => void>(() => {});
   const refit = useRef<() => void>(() => {});
   const [state, setState] = useState<"opening" | "open" | "lost">("opening");
@@ -36,6 +42,9 @@ export function TerminalPane({ workspace, terminal, shown, focus, onFocus }: { w
     const fit = new FitAddon();
     t.loadAddon(fit);
     t.loadAddon(new WebLinksAddon((_, link) => followLink(workspace, link)));
+    const finder = new SearchAddon();
+    t.loadAddon(finder);
+    search.current = finder;
     // The supervisor's own copy of the screen answers what programs ask
     // their terminal. If every browser did too, they'd get it twice.
     for (const id of [{ final: "c" }, { prefix: ">", final: "c" }, { prefix: "=", final: "c" }, { final: "n" }, { prefix: "?", final: "n" }, { prefix: ">", final: "q" }, { intermediates: "$", final: "p" }, { prefix: "?", intermediates: "$", final: "p" }]) t.parser.registerCsiHandler(id, () => true);
@@ -80,7 +89,8 @@ export function TerminalPane({ workspace, terminal, shown, focus, onFocus }: { w
     };
     open();
     send.current = (data) => socket?.readyState === 1 && socket.send(encoder.encode(data));
-    t.onData((data) => send.current(data));
+    // What somebody types makes the marks of a search go away.
+    t.onData((data) => { search.current?.clearDecorations(); send.current(data); });
     t.onBinary((data) => socket?.readyState === 1 && socket.send(Uint8Array.from(data, (c) => c.charCodeAt(0))));
 
     let frame = 0;
@@ -99,6 +109,24 @@ export function TerminalPane({ workspace, terminal, shown, focus, onFocus }: { w
     };
   }, [workspace, terminal]);
 
+  // A search found something on this terminal: go to its line, and mark the word there.
+  useEffect(() => {
+    const onFind = (e: Event) => {
+      const hit = (e as CustomEvent<SearchHit>).detail;
+      const find = hit.find;
+      const t = term.current;
+      if (!find || find.terminal !== terminal || !t || !search.current) return;
+      t.scrollToLine(Math.max(0, find.line - 3));
+      // The search starts where this leaves the cursor; with nothing selected it would start at the top.
+      t.select(0, find.line, 1);
+      const found = search.current.findNext(find.term, { decorations: FOUND });
+      const at = t.getSelectionPosition();
+      // Not there any more, or only above: it is shown on its own then.
+      if (!found || !at || at.start.y < find.line) window.dispatchEvent(new CustomEvent("mindhead:passage", { detail: hit }));
+    };
+    window.addEventListener("mindhead:find", onFind);
+    return () => window.removeEventListener("mindhead:find", onFind);
+  }, [terminal]);
   useEffect(() => { if (term.current) { term.current.options.fontSize = terminalSize; refit.current(); } }, [terminalSize]);
   useEffect(() => { if (shown && focus) term.current?.focus(); }, [shown, focus]);
 

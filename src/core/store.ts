@@ -2,7 +2,7 @@
 
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, ReviewNote, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, ReviewNote, Said, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
 import type { StoredSkill } from "./skills.ts";
@@ -20,6 +20,8 @@ interface Kinds {
   pr: { id: string; number: number; url: string; state: string };
   task: Task;
   message: AgentMessage;
+  /** By workspace: what was said to its agent, and what it said when a turn ended. */
+  said: { id: string; said: Said[] };
   forward: Remembered;
   device: Device;
   skill: StoredSkill;
@@ -74,6 +76,7 @@ export class Store {
   readonly prs: Collection<Kinds["pr"]>;
   readonly tasks: Collection<Kinds["task"]>;
   readonly messages: Collection<Kinds["message"]>;
+  readonly said: Collection<Kinds["said"]>;
   readonly forwards: Collection<Kinds["forward"]>;
   readonly devices: Collection<Kinds["device"]>;
   readonly skills: Collection<Kinds["skill"]>;
@@ -93,6 +96,7 @@ export class Store {
     this.prs = new Collection(this.db, "pr");
     this.tasks = new Collection(this.db, "task");
     this.messages = new Collection(this.db, "message");
+    this.said = new Collection(this.db, "said");
     this.forwards = new Collection(this.db, "forward");
     this.devices = new Collection(this.db, "device");
     this.skills = new Collection(this.db, "skill");

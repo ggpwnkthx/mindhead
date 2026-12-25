@@ -49,6 +49,7 @@ export function createApi(app: Controller) {
     "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
     "agent.say": (p: { id: string; text: string }) => ws.say(p.id, p.text),
     "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
+    "search": (p: { query: string; projectId?: string; workspaceId?: string }) => app.search.find(p),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),

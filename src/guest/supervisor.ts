@@ -20,6 +20,7 @@ import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
+import { inTerminal, inTranscripts } from "./search.ts";
 import { listeningPorts, others } from "./watchers.ts";
 
 export const SOCKET = "/run/mindhead/guest.sock";
@@ -77,7 +78,7 @@ export class Supervisor {
   private changes = "";
   private summary?: object;
   private active = true;
-  private readonly status = new AgentStatus((s) => this.broadcast("agent", this.agentNow(s)));
+  private readonly status = new AgentStatus((s) => this.broadcast("agent", this.agentNow(s)), undefined, (text) => this.broadcast("turn", { text }));
 
   private readonly logins = new Logins(HOME);
 
@@ -211,6 +212,7 @@ export class Supervisor {
       case "login.look": return this.logins.look(p.files);
       case "login.changed": return this.logins.changed(this.started);
       case "others": return this.others();
+      case "search": return this.search(p);
       case "agent.tell": return { taken: await this.tell(String(p.text)) };
       case "fs.list": return listFolder(String(p.path));
       case "fs.read": return readBlob(String(p.path));
@@ -230,6 +232,16 @@ export class Supervisor {
       }
     }
     throw new Error(`unknown request ${method}`);
+  }
+
+  /** What was said in here. A harness that keeps transcripts is read first; otherwise the agent's terminal. */
+  private async search(p: any): Promise<unknown> {
+    const query = String(p?.query ?? "").slice(0, 300);
+    const limit = Math.min(Math.max(Math.floor(Number(p?.limit)) || 12, 1), 50);
+    const written = inTranscripts(HOME, query, limit);
+    if (written) return { source: "transcript", ...written };
+    const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent");
+    return { source: "terminal", ...(agent ? await inTerminal(agent, query, limit) : { hits: [], more: 0 }) };
   }
 
   binary(from: Connection, frame: Frame): void {

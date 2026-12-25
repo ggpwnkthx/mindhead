@@ -31,6 +31,42 @@ Everything else you type goes to the terminal, plain Ctrl included.
 
 ![The home view: a box for the next task, what needs an answer, recent agents, hosts](home.png)
 
+## Finding what was said
+
+At the end of the day: which agent was it that said something, and what did I tell it? Press ⌘K
+(Ctrl+Shift+K) and pick "Search conversations", or type words there and press Enter when nothing
+else matches. In an agent's own view, the magnifying glass in its header searches that one
+conversation. Words are found in any case, and all of them have to be there; "several words" in
+quotes are found together, in that order.
+
+```sh
+mindhead search login redirect                  # every conversation
+mindhead search "login redirect" --project shop
+mindhead search cursor --workspace checkout     # one agent
+```
+
+| What is searched | What is kept |
+| --- | --- |
+| The task an agent started with | for as long as it exists |
+| What was sent to it: your messages, other agents' messages, Mindhead's | the last 400 per agent, 20,000 characters each |
+| Its questions, the answers, its reports, review notes that aren't sent yet | for as long as it exists |
+| An orchestrator's tasks and their reports, once the agent's workspace is gone | for as long as the orchestrator exists |
+| What an agent said when a turn ended | in the same 400, 4,000 characters each, and only while Mindhead was connected |
+| What the agent wrote in between | in its workspace: Claude Code's and Codex's own transcripts if there are any, its terminal otherwise |
+
+Hits come newest first, grouped by agent. Each says who said it (you, the agent, Mindhead), what
+it was, when, and shows the words around the match. Enter opens the agent: a hit from a terminal
+goes to its line and marks the word there, any other is shown next to the agent as it was said.
+What you type into an agent's terminal yourself is found as well: it is in the harness's
+transcript.
+
+A running agent has two seconds to answer, and one that takes longer is left out of that search.
+An agent that is stopped can't be asked, and the result says so: for those, only what was sent to
+it and what it said at the end of its turns are searched. Start it to search everything it wrote.
+Of a large transcript the newest 16 MB are read, 48 MB of all its sessions together, and the
+result says when that wasn't all of it. Tool calls and their results aren't searched, and neither
+is what a harness other than Claude Code and Codex wrote down.
+
 ## Trying out what an agent built
 
 Whatever listens in a workspace is listed under Environment: dev servers, databases,

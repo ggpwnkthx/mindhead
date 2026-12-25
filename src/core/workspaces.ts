@@ -12,7 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
-import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, LABEL } from "../engine/engine.ts";
 import { auditContainer, auditKernel } from "../engine/audit.ts";
@@ -427,6 +427,7 @@ export class Workspaces {
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
       changes: (changes) => this.update(id, { changes }),
+      turn: (text) => this.app.search.keep(id, "agent", text, 4000),
       request: (command, params) => this.app.agents.handle(id, command, params),
       device: (port) => this.app.devices.open(id, port),
     });
@@ -709,19 +710,20 @@ export class Workspaces {
     }
   }
 
-  /** Say something to the agent, as if typed. Starts it when it isn't running. */
-  async say(id: string, text: string): Promise<void> {
+  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. */
+  async say(id: string, text: string, by: Said["by"] = "person"): Promise<void> {
     const agent = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
     if (!agent) {
       await this.launch(id, { resume: true });
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
       await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
-      return;
+      return this.app.search.keep(id, by, text);
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
     await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
+    this.app.search.keep(id, by, text);
   }
 
   async readAgent(id: string, lines: number): Promise<string> {
@@ -891,6 +893,7 @@ export class Workspaces {
       this.app.skills.forgetWorkspace(id);
       this.app.store.prs.deleteWhere((pr) => pr.id === id || pr.id.startsWith(`${id}/`));
       this.app.store.messages.deleteWhere((m) => m.to === id);
+      this.app.store.said.delete(id);
       this.app.store.settings.delete(`published:${id}`);
       this.app.store.settings.delete(`gate:${id}`);
       this.app.store.notes.deleteWhere((note) => note.workspaceId === id);

@@ -118,6 +118,14 @@ as the catalog's, because they end up in an orchestrator's prompt. The notes on 
 are in [harnesses.ts](../src/core/harnesses.ts). Nothing of a person's goes in, so an
 orchestrator on any project reads the same.
 
+**Conversations are searched where they are.** What was said to an agent is small and is what a
+person looks for ("what did I tell it?"), so the controller keeps its own copy: the task, every
+message, and the last words of each turn ([search.ts](../src/core/search.ts)). What the agent
+wrote in between can be megabytes and stays in its workspace. Running ones are asked in
+parallel, with a short time limit, and answer with the passages around the words, from their
+harness's transcripts or from their terminal. A stopped workspace can't be asked, and the result
+says so rather than pretending that nothing is there.
+
 **The latest version is a fact, too.** [versions.ts](../src/core/versions.ts) asks the registry
 once per start and puts the answer into the image's recipe. So "is it current?" is the
 question whether an image with that name is there, as for everything else, and a version
@@ -150,6 +158,7 @@ is no "is it current?" and an upgrade builds next to what's in use.
 | Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx) |
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
+| Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |
 | API methods | [server/api.ts](../src/server/api.ts) |
 
 ## On a host

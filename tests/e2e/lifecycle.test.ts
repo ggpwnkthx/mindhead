@@ -524,6 +524,51 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await until("it's clean", () => state(id).changes?.dirty === false && state(id).changes?.ahead === 1);
     }, 60_000);
 
+    test("search: what was said, in the terminal and in a transcript", async () => {
+      const id = await make("search", ["echo the-login-redirect-is-fixed"]);
+      await until("it ran", async () => (await screen(id)).includes("the-login-redirect-is-fixed"));
+      await app.workspaces.say(id, "$ echo a second line about the login");
+      await until("it ran too", async () => (await screen(id)).includes("a second line about the login"));
+
+      // A harness that keeps no transcripts is searched in its terminal, and says where a hit is.
+      const terminal = await app.search.find({ query: "login redirect", workspaceId: id });
+      const onScreen = terminal.hits.filter((h) => h.kind === "terminal");
+      expect(onScreen.length).toBeGreaterThan(0);
+      expect(onScreen[0]).toMatchObject({ by: "agent", find: { terminal: expect.any(String), term: "login" } });
+      // The line it names is that line of the terminal.
+      const second = await app.search.find({ query: "second line", workspaceId: id });
+      const where = second.hits.find((h) => h.kind === "terminal")!.find!;
+      expect((await screen(id)).split("\n")[where.line]).toContain("a second line about the login");
+      // What was sent to it is kept, and says who sent it.
+      const sent = second.hits.filter((h) => h.kind === "message");
+      expect(sent.map((h) => h.by)).toEqual(["person"]);
+      expect(sent.every((h) => h.snippet.some((p) => p.hit && p.text === "second"))).toBe(true);
+      expect(terminal.skipped).toEqual([]);
+
+      // A harness's own transcript is read first.
+      const lines = [
+        { type: "user", message: { role: "user", content: "Please fix the login" }, timestamp: new Date().toISOString() },
+        { type: "assistant", message: { role: "assistant", content: [{ type: "thinking", thinking: "Safari login" }, { type: "text", text: "The login redirect is fixed in Safari." }] }, timestamp: new Date().toISOString() },
+      ].map((l) => JSON.stringify(l)).join("\n");
+      await app.workspaces.link(id).call("fs.write", { path: "/home/agent/.claude/projects/-workspace/s1.jsonl", data: Buffer.from(lines).toString("base64") });
+      const written = await app.search.find({ query: "safari", workspaceId: id });
+      expect(written.hits.map((h) => [h.by, h.kind, h.snippet.map((p) => p.text).join("")])).toEqual([["agent", "message", "The login redirect is fixed in Safari."]]);
+      expect(written.skipped).toEqual([]);
+
+      // What it said at the end of a turn is kept by the controller, with the rest.
+      await app.workspaces.say(id, `$ mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"All done, the zebra is crossing."}'`);
+      await until("the turn is kept", () => app.store.said.get(id)!.said.some((s) => s.by === "agent"));
+
+      // One that is stopped says what wasn't searched, and what it said at the end of its turns is still found.
+      await app.workspaces.stop(id);
+      const stopped = await app.search.find({ query: "safari", workspaceId: id });
+      expect(stopped.hits).toEqual([]);
+      expect(stopped.skipped).toEqual([{ workspaceId: id, why: "stopped" }]);
+      const kept = await app.search.find({ query: "zebra", workspaceId: id });
+      expect(kept.hits.map((h) => [h.by, h.kind, h.snippet.map((p) => p.text).join("")])).toEqual([["agent", "message", "All done, the zebra is crossing."], ["person", "message", `$ mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"All done, the zebra is crossing."}'`]]);
+      await app.workspaces.remove(id, { force: true });
+    }, 300_000);
+
     test("network: only what is listed, only public addresses", async () => {
       const script = [
         "code() { curl -s -m 15 -o /dev/null -w \"$1=%{http_code}/%{http_connect}\\n\" $2; }",

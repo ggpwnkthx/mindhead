@@ -20,6 +20,7 @@ import { Messenger, quote } from "./messenger.ts";
 import { carriedOver, oneAtATime, reaches } from "./models.ts";
 import { isOpen, Orchestrators } from "./orchestrators.ts";
 import { services } from "./providers.ts";
+import { ConversationSearch } from "./search.ts";
 import { Schedules } from "./schedules.ts";
 import { Secrets, Store } from "./store.ts";
 import { Versions } from "./versions.ts";
@@ -47,6 +48,7 @@ export class Controller {
   readonly schedules = new Schedules(this);
   readonly messenger = new Messenger(this);
   readonly orchestrators = new Orchestrators(this);
+  readonly search = new ConversationSearch(this);
   private readonly events = new EventEmitter().setMaxListeners(0);
   private readonly mirrors = new Map<string, Mirror>();
   private pending = false;
@@ -305,6 +307,7 @@ export class Controller {
     const item = this.store.inbox.get(id);
     this.answer(id, answer);
     if (item?.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) return;
+    this.store.inbox.put({ ...this.store.inbox.get(id)!, answeredBy: "person" });
     const name = this.store.workspaces.get(item.workspaceId)?.name ?? "an agent";
     this.messenger.tell(item.to, `The person answered ${name}'s question themselves:\n${quote(item.body, 600)}\nTheir answer: ${answer}`);
   }

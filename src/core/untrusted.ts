@@ -59,3 +59,26 @@ export function commitId(raw: unknown): string {
   if (typeof raw !== "string" || !/^[0-9a-f]{40,64}$/.test(raw)) throw new Error("the workspace didn't name a commit");
   return raw;
 }
+
+/**
+ * Words out of a workspace as plain text: nothing that a terminal or a
+ * browser would act on, and not more than `max`.
+ */
+export function plain(raw: unknown, max: number): string {
+  return typeof raw === "string" ? raw.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g, "").slice(0, max) : "";
+}
+
+/** What a workspace says it found in its agent's own words, checked and cut down. */
+export function found(raw: unknown, max: number): { by: "person" | "agent"; text: string; at?: number; find?: { terminal: string; line: number; term: string } }[] {
+  return list(raw, max).flatMap((h) => {
+    const text = plain(h?.text, 1200);
+    if (!text || (h.by !== "person" && h.by !== "agent")) return [];
+    const at = Math.min(count(h.at, 8.64e15), Date.now());
+    const f = h.find;
+    const term = plain(f?.term, 300);
+    const find = f && typeof f.terminal === "string" && /^[\w-]{1,64}$/.test(f.terminal) && term
+      ? { terminal: f.terminal, line: count(f.line, 100_000), term }
+      : undefined;
+    return [{ by: h.by as "person" | "agent", text, ...(at ? { at } : {}), ...(find ? { find } : {}) }];
+  });
+}

@@ -191,7 +191,7 @@ export class Orchestrators {
 
   async send(task: Task, text: string): Promise<void> {
     const w = this.worker(task);
-    await this.app.workspaces.say(w.id, text);
+    await this.app.workspaces.say(w.id, text, "agent");
     this.put(task.id, { state: "running", told: undefined });
   }
 

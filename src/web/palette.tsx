@@ -1,14 +1,15 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, PanelRight, Plus, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, PanelRight, Plus, Search, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import type { Workspace } from "../shared/types.ts";
 import { attempt, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
 import { portName, openPort, isHere } from "./ports.tsx";
+import { ConversationSearch } from "./search.tsx";
 import { Dialog, keyName, StatusDot } from "./ui.tsx";
 
-interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; status?: Status; keys?: string; run(): void }
+interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; status?: Status; keys?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
 
 export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose(): void; onNew(project?: string): void }) {
   const app = useApp();
@@ -16,6 +17,8 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
   const prefs = usePrefs();
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
+  // What was typed so far is what to search for, once the search is picked.
+  const [talk, setTalk] = useState<string>();
   // The keys do these in the workspace itself; from here they go the same way.
   const press = (code: string, plain = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, ctrlKey: plain || !keyName("").startsWith("⌘"), shiftKey: !plain && !keyName("").startsWith("⌘"), metaKey: !plain && keyName("").startsWith("⌘"), bubbles: true }));
 
@@ -36,6 +39,7 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
       ] : []),
       ...(isHere() ? spaces.flatMap(({ w }) => w.ports.filter((p) => !notWeb(p.port)).map((p): Entry => ({ id: `port-${w.id}-${p.port}`, group: "Ports", label: `Open ${p.port} of ${fullTitle(w)}`, note: portName(w, p), icon: Globe, run: () => void openPort(w.id, p.port) }))) : []),
       { id: "new", group: "Mindhead", label: "New agent", icon: Plus, keys: keyName("J"), run: () => onNew() },
+      { id: "talk", group: "Mindhead", label: "Search conversations", note: "Find words in what was said", icon: Search, keep: true, run: () => setTalk("") },
       ...app.projects.filter((p) => !app.workspaces.some((w) => w.projectId === p.id && w.role)).map((p): Entry => ({ id: `lead-${p.id}`, group: "Mindhead", label: `Start an orchestrator for ${p.name}`, note: "It plans the work and has other agents do it", icon: Bot, run: () => void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)) })),
       ...(app.projects.length > 1 ? app.projects.map((p): Entry => ({ id: `new-${p.id}`, group: "Mindhead", label: `New agent in ${p.name}`, icon: Plus, run: () => onNew(p.id) })) : []),
       { id: "home", group: "Mindhead", label: "Home", icon: House, run: () => go("/") },
@@ -55,16 +59,20 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
   const hits = entries.filter((e) => words.every((w) => `${e.label} ${e.note ?? ""} ${e.group}`.toLowerCase().includes(w)));
   if (words.length) hits.sort((a, b) => Number(b.label.toLowerCase().startsWith(words[0]!)) - Number(a.label.toLowerCase().startsWith(words[0]!)));
   const shown = hits.slice(0, 40);
-  const pick = (e: Entry | undefined) => { if (!e) return; onClose(); setTimeout(() => e.run()); };
+  // Nothing to go to or to do: the words may be in a conversation.
+  if (words.length && !shown.length) shown.push({ id: "talk-for", group: "", label: `Search conversations for “${query.trim()}”`, icon: Search, keep: true, run: () => setTalk(query) });
+  const pick = (e: Entry | undefined) => { if (!e) return; if (e.keep) return e.run(); onClose(); setTimeout(() => e.run()); };
   return (
     <Dialog size="top" onClose={onClose}>
       <div className="palette" onKeyDown={(e) => {
+        if (talk !== undefined) return;
         if (e.key === "ArrowDown") setAt((at + 1) % shown.length);
         else if (e.key === "ArrowUp") setAt((at - 1 + shown.length) % shown.length);
         else if (e.key === "Enter") pick(shown[at]);
         else return;
         e.preventDefault();
       }}>
+        {talk !== undefined ? <ConversationSearch here={here} initial={talk} onClose={onClose} /> : <>
         <input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setAt(0); }} placeholder="Search agents and commands" aria-label="Search agents and commands" role="combobox" aria-expanded="true" aria-controls="palette-list" />
         <div className="menu-items" id="palette-list" role="listbox">
           {shown.map((e, i) => [
@@ -77,6 +85,7 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
           ])}
           {!shown.length && <p>Nothing found</p>}
         </div>
+        </>}
       </div>
     </Dialog>
   );

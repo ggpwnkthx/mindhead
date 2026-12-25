@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Crew, crewOf, newest, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { type AppState, type Crew, crewOf, newest, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
 import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { ServerInfo } from "../server/server.ts";
@@ -48,6 +49,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead attach <workspace> [--shell]     its terminal, right here; Ctrl-\\ leaves it
   mindhead send <workspace> "<text>"
   mindhead read <workspace> [--lines n]
+  mindhead search <words> [--project p] [--workspace w]   find words in what was said: tasks, messages, questions, answers,
+                       reports and what the agents wrote; "two words" in quotes are found together
   mindhead diff <workspace>
   mindhead audit <workspace>                how it is isolated, checked on the running containers
   mindhead pull <workspace> [--into folder] [--all]   its branch, in a repository of yours
@@ -102,7 +105,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
+        branch: { type: "string" }, force: { type: "boolean" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
       },
     });
   } catch (err) {
@@ -268,6 +271,7 @@ async function main(): Promise<void> {
       await call("agent.say", { id: (await workspace(args[0])).id, text: args.slice(1).join(" ") });
       return;
     case "read": return console.log(await call("agent.read", { id: (await workspace(args[0])).id, lines: Number(flags.lines ?? 80) }));
+    case "search": return search(args);
     case "diff": return void process.stdout.write((await call("repo.diff", { id: (await workspace(args[0])).id })).text);
     case "audit": {
       const report = await call("workspace.audit", { id: (await workspace(args[0])).id });
@@ -544,6 +548,43 @@ async function create(prompt: string): Promise<void> {
   };
   const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: prompt || undefined });
   return settled(w.id);
+}
+
+/** What was said, by workspace, newest first. */
+async function search(args: string[]): Promise<void> {
+  // What the shell kept together is a phrase, as if it were quoted in the search itself.
+  const text = args.map((a) => (/\s/.test(a) ? `"${a.replaceAll('"', "")}"` : a)).join(" ");
+  if (!text.trim()) throw new Error("what should be searched for? mindhead search <words> [--project p] [--workspace w]");
+  const s = await state();
+  const { hits, skipped, more } = await call("search", { query: text, projectId: flags.project ? (await byName(s.projects, flags.project, "project")).id : undefined, workspaceId: flags.workspace ? (await workspace(flags.workspace)).id : undefined });
+  const title = (id: string) => { const w = s.workspaces.find((x) => x.id === id); return w ? (w.role ? `Orchestrator of ${s.projects.find((p) => p.id === w.projectId)?.name}` : w.name) : id; };
+  const bold = process.stdout.isTTY;
+  const marked = (parts: SearchHit["snippet"]) => parts.map((p) => (p.hit ? (bold ? `\x1b[1m${p.text}\x1b[22m` : `«${p.text}»`) : p.text)).join("");
+  const when = (at: number | undefined) => { if (!at) return ""; const secs = Math.round((Date.now() - at) / 1000); return secs < 60 ? "just now" : secs < 3600 ? `${Math.floor(secs / 60)} min ago` : secs < 86400 ? `${Math.floor(secs / 3600)} h ago` : new Date(at).toLocaleDateString(); };
+  const who = { person: "You", agent: "Agent", mindhead: "Mindhead" };
+  const groups = new Map<string, SearchHit[]>();
+  for (const h of hits) groups.set(h.workspaceId, [...(groups.get(h.workspaceId) ?? []), h]);
+  // A blank line between the parts, and not before the first.
+  let began = false;
+  const apart = () => { if (began) console.log(); began = true; };
+  for (const [id, list] of groups) {
+    apart();
+    console.log(title(id));
+    table([["WHO", "WHEN", "WHAT", ""], ...list.map((h) => [who[h.by], when(h.at), h.kind, marked(h.snippet)])]);
+    const skip = skipped.find((x) => x.workspaceId === id);
+    if (skip) console.log(`  ${SKIPPED[skip.why]}`);
+  }
+  const others = skipped.filter((x) => !groups.has(x.workspaceId));
+  if (others.length) {
+    apart();
+    console.log("Not searched in full:");
+    for (const why of [...new Set(others.map((x) => x.why))]) {
+      const sentence = SKIPPED[why];
+      console.log(`  ${others.filter((x) => x.why === why).map((x) => title(x.workspaceId)).join(", ")}: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`);
+    }
+  }
+  if (more) { apart(); console.log(`${more} more matches weren't shown. Add words to narrow it down.`); }
+  if (!hits.length && !others.length) console.log("Nothing found.");
 }
 
 /** Who has a git login for models. */
