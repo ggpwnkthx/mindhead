@@ -46,7 +46,8 @@ function useNow(active: boolean): number {
 function useTurn(w: Workspace): { text: string; tip: string } | undefined {
   const { turnTimer } = usePrefs();
   const on = w.state === "running" && turnTimer && !!w.agent.turn;
-  const now = useNow(on);
+  // Only a turn that is still running needs the clock.
+  const now = useNow(on && w.agent.turn?.ms === undefined);
   const turn = on ? turnState(w.agent, now) : undefined;
   if (!turn) return undefined;
   return { text: `${turn.running ? "Working" : "Worked"} ${span(turn.ms)}`, tip: turn.running ? "How long this turn has been running." : "How long the last turn took." };

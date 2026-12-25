@@ -17,7 +17,9 @@ export interface CacheEntry {
 }
 
 /** How long "cold" stays on screen once an entry went cold. */
-export const COLD_MS = 20_000;/** An entry this big is worth a word before it goes cold. */
+export const COLD_MS = 20_000;
+
+/** An entry this big is worth a word before it goes cold. */
 export const BIG_CACHE = 100_000;
 
 export type CachePhase = "warm" | "soon" | "cold";
@@ -78,7 +80,7 @@ export function cacheText(entry: CacheEntry, now: number): string | undefined {
   return state && (state.phase === "cold" ? "Cache cold" : `Cache ${countdown(state.leftMs)}`);
 }
 
-/** What the cache timer says in a tooltip, and what it costs to wait. */
+/** What the cache timer says in a tooltip: when the cache goes cold, what that costs, and that it is an estimate. */
 export function cacheTip(entry: CacheEntry, now: number): string | undefined {
   const state = cacheState(entry, now);
   if (!state) return undefined;

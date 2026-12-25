@@ -44,6 +44,33 @@ Codex on the remote host, and each time the next one got what had been said befo
 addresses and models come from the services' documentation in December 2026. For the
 others in the list, the key's name was read out of the programs and not tried.
 
+Timers. The fields of Claude Code's and Codex's records of a conversation were taken from
+the projects that read them for a cache timer (juzser/vam pull 524,
+mileschintw/claude-cache-timer) and from Anthropic's and OpenAI's documentation. No
+real account was at hand, so no live transcript was read. The reading was tried with
+sample lines, and with files: the end of a long record, one that ends in half a line,
+Codex's own conversation among the records of its helpers. Claude Code's time is
+taken from the prompt or tool result before the answer, because Anthropic counts an
+entry's life from the start of the request; whether Claude Code stamps those lines at
+that moment was not checked against a real record.
+
+How long an entry stays, where the record doesn't say, is what the service's own
+documentation says. The pages of Anthropic, OpenAI, Moonshot and Groq were read on 25
+December 2026. The other services in the list either name no time or have no page
+that could be found, so there is no countdown for them. Whether a harness's requests
+really keep a cache that long is untested, and so is whether OpenAI's 30 minutes hold
+for a Codex that is signed in with a ChatGPT account. For a harness that Mindhead
+only watches, the time is when it last printed something, which is later than its
+last request by however long the answer took.
+
+The supervisor's part was not run in a container: its end-to-end test is in
+tests/e2e, but this workspace's Podman is a remote client that can't take a build
+context or a seccomp profile from stdin, so no workspace could be started. The
+existing end-to-end tests fail there the same way. The window was looked at in
+Chromium with made-up workspaces: the rows, the status bar, the tooltip, the two
+switches under General, and a countdown that went cold and disappeared. Not tried:
+the notification, and a phone-sized window.
+
 New versions were tried with the real npm registry and an older Claude Code and Codex on both
 hosts. Idle agents came back in the new version and knew the conversation; those with a
 shell, a server or a turn under way were left alone. The notes on models were written in

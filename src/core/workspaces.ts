@@ -60,7 +60,7 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   link?: Link;
   /** A job that changes the containers; the next one waits for it. */
   job?: Promise<unknown>;
-  /** When to say that the prompt cache entry is gone; see `watchCache`. */
+  /** When to say that the prompt cache entry went cold, and when it is gone; see `watchCache`. */
   cacheGone?: Timer;
   /** Found on the host just now. It may have been renamed since its label was written. */
   found?: boolean;
@@ -447,14 +447,17 @@ export class Workspaces {
     if (live) live.link = undefined;
   }
 
-  /** The window counts down by itself; this only says when the entry is gone, so that it hears of it without asking. */
+  /** The window counts down by itself; this only says when the entry has gone cold, and when it is gone, so that nothing has to ask. */
   private watchCache(id: string, agent: Live["agent"]): void {
     const live = this.live.get(id);
     if (!live) return;
     clearTimeout(live.cacheGone);
     live.cacheGone = undefined;
     const cache = cacheOf(this.config(id), agent);
-    if (cache) live.cacheGone = setTimeout(() => { live.cacheGone = undefined; this.app.changed(); }, Math.max(0, cache.at + cache.ttlMs + COLD_MS - Date.now()) + 100).unref();
+    if (!cache) return;
+    const gone = () => { live.cacheGone = undefined; this.app.changed(); };
+    const cold = () => { gone(); live.cacheGone = setTimeout(gone, COLD_MS + 100).unref(); };
+    live.cacheGone = setTimeout(cold, Math.max(0, cache.at + cache.ttlMs - Date.now())).unref();
   }
 
   /** A host came up: see what is there and pick up the threads. */
