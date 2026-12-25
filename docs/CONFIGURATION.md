@@ -1,0 +1,66 @@
+# Configuration
+
+Projects are set up in the UI or with `mindhead project set`: image, setup command,
+limits, network, and whether agents may publish without asking.
+
+**Your own image.** Any glibc image with your toolchain works. Mindhead puts its
+own tools in `/opt/mindhead`, with their own C library, and leaves the rest alone.
+
+## `~/.config/mindhead/config.json`
+
+```json
+{
+  "baseImage": "docker.io/library/ubuntu:26.04",
+  "build": { "network": "host", "caFile": "/etc/ssl/corp-ca.pem", "registry": "https://npm.corp.example" },
+  "allow": ["registry.npmjs.org", "pypi.org"],
+  "modelCatalog": "https://models.dev/api.json"
+}
+```
+
+Harnesses are installed from `registry`, if there is one, and asked for there. With an
+empty `modelCatalog`, Mindhead reads none, and the notes stay as they came with it.
+
+## `~/.config/mindhead/harnesses.json`
+
+Adds a harness, or changes one by its `id`:
+
+```json
+[{ "id": "continue", "name": "Continue", "npm": "@continuedev/cli", "bin": "cn",
+   "args": ["--auto"], "prompt": { "via": "arg" }, "resume": ["--resume"],
+   "secrets": ["ANTHROPIC_API_KEY"], "domains": ["*.continue.dev", "*.anthropic.com"] }]
+```
+
+`login` says how to sign in to it. Say what to run, which file has the login, and
+what is in that file once it's there:
+
+```json
+"credentials": [".continue/auth.json"],
+"login": { "ways": [{ "label": "Browser", "command": ["cn", "login"] }], "ready": "accessToken" }
+```
+
+One that can work with an account Mindhead has already says where it wants it:
+
+```json
+"accounts": { "openai": { "file": ".continue/auth.json", "at": "openai", "value": { "token": "$access", "expires": "$expires_ms" } } }
+```
+
+`install` instead of `npm` is shell that puts a program into `$PREFIX/bin`. Mindhead can't tell
+when there is something newer then; `mindhead harness update <id>` installs it anew. The
+fields are described in [types.ts](../src/shared/types.ts), under `Harness`.
+
+## `~/.config/mindhead/providers.json`
+
+Changes a provider by its `id`, or adds one. Here Claude Code and Codex get another usual
+model from MiniMax, and OpenCode a service that it knows and Mindhead doesn't:
+
+```json
+[{ "id": "minimax", "claude": { "url": "https://api.minimax.io/anthropic", "model": "MiniMax-M3" },
+   "codex": { "url": "https://api.minimax.io/v1", "model": "MiniMax-M3" } },
+ { "id": "upstage", "name": "Upstage", "keys": ["UPSTAGE_API_KEY"],
+   "readers": { "opencode": "UPSTAGE_API_KEY" }, "hosts": ["api.upstage.ai"] }]
+```
+
+What you add under "Another one" ends up in the same file.
+
+`mindhead --help` has every command. Signing in, and which model an agent gets, is in
+[LOGINS.md](LOGINS.md).
