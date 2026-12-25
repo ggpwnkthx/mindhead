@@ -12,13 +12,15 @@
  * results are told to it.
  */
 
-import { crewOf, type Crew, type InboxItem, type ProjectConfig, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
-import { allowedOf, usualModel } from "./allowed.ts";
+import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { usageLine } from "../shared/usage.ts";
+import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
 import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
 import { STARTS } from "./orchestrators.ts";
+import { services } from "./providers.ts";
 import { VERSION } from "../version.ts";
 import { checkBranch } from "./repos.ts";
 
@@ -123,7 +125,7 @@ export class AgentApi {
           brief: text(p.prompt, "the task"), name: optional(p.name, "the name"), after: list, harness: optional(p.harness, "the harness"),
           model: optional(p.model, "the model"), host: optional(p.host, "the host"), from: !p.from || p.from === "here" ? undefined : text(p.from, "the branch", 200),
         });
-        return { task: made.name, stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller) };
+        return { task: made.name, stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: orchestrators.advice(made, !!(p.model || p.harness)) };
       }
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
@@ -147,7 +149,11 @@ export class AgentApi {
       case "send": return orchestrators.send(task(), text(p.text, "the text")).then(() => ({}));
       // With what is left to do, so that it notices when that is nothing.
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
-      case "retry": return orchestrators.retry(caller, task(), { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host") }).then((t) => ({ stands: orchestrators.stands(t) }));
+      case "retry": {
+        const t = task();
+        const next = await orchestrators.retry(caller, t, { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host") });
+        return { stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
+      }
       case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(() => ({ left: orchestrators.left(projectId) }));
       case "wait": throw new Error("you don't have to wait: end your turn, and Mindhead tells you when something happens");
       // Goes on by itself: the answer is told.
@@ -199,7 +205,31 @@ export class AgentApi {
     const allowed = allowedOf(crew, id);
     // One that a person allowed by its name isn't in the list that the logins give.
     const models = allowed ? allowed.map((m) => list.find((x) => x.id === m) ?? { id: m, name: m, of: split(m).provider?.name ?? "" }) : list;
-    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(many && !allowed ? { more: many } : {}) };
+    const usage = this.harnessUsage(crew, project, id);
+    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(many && !allowed ? { more: many } : {}), ...(Object.keys(usage).length ? { usage } : {}) };
+  }
+
+  /** What is known about the services that would serve this harness: a line for each, with how many agents are at work on it. */
+  private harnessUsage(crew: Crew, project: ProjectConfig, id: string): Record<string, string> {
+    const hostId = crew.hosts[0]!;
+    const by = new Map<string, { usage: ProviderUsage; models: string[] }>();
+    for (const model of modelsFor(this.app, project, crew, id, hostId)) {
+      const usage = this.app.usageFor({ harness: id, model, projectId: project.id, hostId });
+      if (!usage) continue;
+      const there = by.get(usage.provider) ?? { usage, models: [] };
+      there.models.push(model);
+      by.set(usage.provider, there);
+    }
+    // What is at work on a service is load on its plan, whoever's agents they are.
+    const busy = this.app.workspaces.all().filter((w) => w.state === "running" && (w.agent.state === "working" || w.agent.state === "waiting"));
+    return Object.fromEntries([...by].map(([provider, { usage, models }]) => {
+      const name = services().get(provider)?.name ?? provider;
+      // With one service for the harness there is nothing to tell apart. With several, which models are on which.
+      const named = models.filter((m) => !m.includes("<") && m !== provider).map((m) => (m.startsWith(`${provider}/`) ? m.slice(provider.length + 1) : m));
+      const which = by.size > 1 && named.length ? ` (${named.length > 3 ? `${named.length} models` : named.join(", ")})` : "";
+      const n = busy.filter((w) => this.app.usage.serving(w)?.id === provider).length;
+      return [`${name}${which}`, `${usageLine(usage)}; ${n} agent${n === 1 ? "" : "s"} running or waiting on it`];
+    }));
   }
 
   private status(caller: WorkspaceConfig) {

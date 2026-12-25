@@ -61,6 +61,25 @@ export function windowText(w: UsageWindow): string {
   return used !== undefined ? `${Math.round(used)}%` : "nothing known";
 }
 
+/** A time as a clock shows it: "14:05" today, "Thu 14:05" within the week, "3 Jan 14:05" later. */
+export function clockAt(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 0) return time;
+  if (days < 7) return `${d.toLocaleDateString("en", { weekday: "short" })} ${time}`;
+  return `${d.toLocaleDateString("en", { day: "numeric", month: "short" })} ${time}`;
+}
+
+/** A provider's usage in one line, for a prompt: "5-hour limit 62% (starts over in 2h), weekly limit 31% (starts over in 3d); not limited". */
+export function usageLine(u: ProviderUsage, now = Date.now()): string {
+  const limited = isLimited(u, now);
+  const windows = u.windows.map((w) => `${w.label} ${windowText(w)}${w.resetsAt ? ` (starts over in ${inWords(w.resetsAt - now)})` : ""}`);
+  if (!windows.length && !limited) return "unknown";
+  const state = limited ? `limited${u.limitedUntil ? ` until ${clockAt(u.limitedUntil, now)}` : ", with no time known for when that ends"}` : "not limited";
+  return windows.length ? `${windows.join(", ")}; ${state}` : state;
+}
+
 /** Who says what, for a person. */
 export const SOURCE: Record<ProviderUsage["source"], string> = {
   service: "measured by the service",

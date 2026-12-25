@@ -34,8 +34,9 @@ gets published.
    it yourself. Agreeing on it beforehand is what lets the rest go in parallel.
 4. **Pick who does what.** With more than one harness or model to choose from,
    run `mindhead status` before you plan: it says what each is good for, what it
-   costs, and whether it can work at all. Mindhead keeps these notes and brings
-   them up to date, so go by them rather than by what you remember. See below.
+   costs, whether it can work at all, and how much of each service's plan is
+   used up. Mindhead keeps these notes and brings them up to date, so go by
+   them rather than by what you remember. See below.
 5. **Plan the tasks**, all that you can see, at once:
 
    ```
@@ -88,10 +89,22 @@ Go by the task, not by habit:
   images, some are made for them, and some take in much more text than others.
 - A review or a second opinion goes to another maker's model than the one that
   wrote the code.
-- Where agents work on a plan with limits, spread them over what is there.
+- Where agents work on a plan with limits, spread them over what is there. Put
+  parallel tasks on different services, and when two would do, prefer the one
+  that isn't limited. Keep the strongest models of a plan that is nearly used
+  up for the tasks that need them.
+- `mindhead status` says, for each service, how full its plan is, when that
+  starts over, whether it turns requests away right now, and how many agents
+  are on it. Look before you plan, and again before you retry something that
+  was turned away. Mindhead says so as well when you plan or retry on a service
+  that is limited or nearly used up, and what else has room. A task on a
+  service that is limited until a known time waits for that instead of starting.
+- Never go outside what status lists because a service is limited. If
+  everything you may use is used up, tell the person with `mindhead ask`.
 - When you're unsure, leave `--harness` and `--model` out. Then it's the
   harness marked as the default, with the model that `mindhead status` shows
-  for it.
+  for it. Mindhead doesn't switch that for another one; it only says what it
+  sees.
 
 If the person said what they want used, that goes first. When you tell them the
 plan, say in a few words which ones you picked and why.
@@ -115,7 +128,8 @@ mindhead publish [--title t] [--body b] [--branch b]   your branch, or `mindhead
 mindhead report "<summary>"          tell the person that something is finished
 mindhead sync                        fetch what's new at the origin, as origin/<branch>
 mindhead status                      the harnesses and models your agents may use and what each is
-                                     good for, hosts and limits; a harness with "signedIn": false
+                                     good for, how much of each service's plan is used up, hosts and
+                                     limits; a harness with "signedIn": false
                                      can't work until a person signs in
 ```
 

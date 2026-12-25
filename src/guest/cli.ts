@@ -65,7 +65,8 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
   mindhead report "<summary>"              tell the person that something is finished
   mindhead devices                         boards and other serial devices you were given
   mindhead sync                            fetch what is new at the origin
-  mindhead status                          harnesses and models you have and what each is good for, hosts, limits
+  mindhead status                          harnesses and models you have and what each is good for, how much of
+                                          each service is used up, hosts, limits
 
 Don't wait for agents: end your turn, and Mindhead tells you what happens.
 `;
@@ -184,7 +185,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       const after = (values.after ?? []).flatMap((a) => a.split(",")).map((a) => a.trim()).filter(Boolean);
       if (after.length && !leading) throw new Error("--after is for a project's orchestrator");
       const made = await ask("spawn", { prompt: need("a task"), harness: values.harness, name: values.name, from: values.from ?? "here", model: values.model, after, host: values.host });
-      if (made.task) return [`Planned ${made.task}: it ${made.stands}.`, made.dirty && "You have uncommitted changes. It starts from your last commit, so commit what it needs.", made.paused && "Agents are paused by a person, so it starts once they let them go on."].filter(Boolean).join("\n");
+      if (made.task) return [`Planned ${made.task}: it ${made.stands}.`, made.dirty && "You have uncommitted changes. It starts from your last commit, so commit what it needs.", made.paused && "Agents are paused by a person, so it starts once they let them go on.", made.note].filter(Boolean).join("\n");
       if (!values.wait) return `Started ${made.name}. Its result comes with: mindhead wait ${made.name}`;
       return dispatch("wait", [made.name]);
     }
@@ -224,7 +225,10 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       ].filter(Boolean).join("\n");
     }
     case "accept": return accept(need("a name"), !values["no-merge"], values.anyway ?? false);
-    case "retry": return `It ${(await ask("retry", { name: need("a name"), harness: values.harness, model: values.model, host: values.host })).stands}.`;
+    case "retry": {
+      const again = await ask("retry", { name: need("a name"), harness: values.harness, model: values.model, host: values.host });
+      return [`It ${again.stands}.`, again.note].filter(Boolean).join("\n");
+    }
     case "sync": {
       const { ref, commits, stale } = await ask("sync");
       return `${ref} has ${commits ? `${commits} commit(s) that your branch doesn't` : "nothing that your branch doesn't"}.${stale ? ` The origin couldn't be reached, so this is what was known before: ${stale}` : ""}`;

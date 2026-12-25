@@ -26,6 +26,17 @@ you can talk to it. Its list of tasks is next to its terminal.
 well-described work to a cheap one, a review to another maker's than the one that wrote
 the code. If you want a certain one for something, say so in the goal.
 
+It goes by usage as well. `mindhead status` shows it, for each harness and service it may
+use, how full the plan is, when it starts over, whether the service is turning requests
+away right now, and how many agents are on it. When it plans a task or starts one over
+on a service that is limited or nearly used up, the answer says so, with the time and
+what else is allowed and has room. It still gets what it asked for: your list and your
+default are never switched for another one behind its back. A task on a service that is
+limited until a known time waits for that, instead of starting an agent that would fail
+at once, and its list of tasks says which service and until when. When an agent is
+turned away by its service, Mindhead tells the orchestrator once, with what else has
+room and the `mindhead retry` that moves the task.
+
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a
 model nobody allowed, and Mindhead can't see or check what they do.
@@ -44,7 +55,8 @@ You stay in charge of what matters:
 - **What it may use** is in the project's settings: harnesses, the models each of them
   may use, hosts, and how many agents at once. With no models picked for a harness, its
   agents may use any that there is a login for, as they always could. `mindhead status`
-  shows the orchestrator what it may use and which model a task gets when it names none;
+  shows the orchestrator what it may use and which model a task gets when it names none,
+  and how much of each service's plan is used up;
   a model that isn't on the list is refused, and the answer says which are. Tasks that
   are still waiting when you take something away don't start on it: the orchestrator is
   told, and starts them over on something it may use or drops them. Agents that are

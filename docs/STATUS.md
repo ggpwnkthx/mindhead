@@ -36,6 +36,14 @@ browser. Nobody has read the new lines in the orchestrator's manual, so whether 
 orchestrator leaves the building to the agents it starts, rather than to helpers of
 its own harness, is untested.
 
+Choosing a harness and model by usage was tried with unit tests only, with stand-in
+usage for the services: what `mindhead status` says about it, the warning when a task is
+planned or started over on a service that is limited or nearly used up, a task that
+waits until a limit ends, and the one message when an agent is turned away. No real
+orchestrator was seen choosing by it, and no real service's numbers were behind it.
+What the window's list of tasks says about a task that waits for a limit was not looked
+at in a browser.
+
 Nobody has signed in to a real account through Mindhead, for the same reason. The
 real sign-ins to Anthropic, OpenAI, Google and GitHub were followed up to the
 service's page. What comes after that was tried with made-up logins and stand-ins

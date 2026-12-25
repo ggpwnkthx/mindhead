@@ -3,6 +3,7 @@
 import { ArrowRight, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Eye, Pause, Play, Settings, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { crewOf, type Crew, type Task, type Workspace } from "../shared/types.ts";
+import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { Section } from "./panel.tsx";
 import { ago, attempt, firstLine, go, plural, rpc, statusOf, summary, useApp, useClock, useSeen } from "./store.ts";
@@ -71,7 +72,7 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const status = w && statusOf(w, seen[w.id]);
   const [Icon, tone] = ICONS[t.state]!;
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
-  const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : "Waits for room")
+  const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
     : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
     : t.state === "review" ? `To be checked: ${firstLine(t.report)}`
     : t.state === "done" ? firstLine(t.report) || "Done"
