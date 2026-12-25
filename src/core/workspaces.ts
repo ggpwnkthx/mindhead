@@ -13,12 +13,14 @@
  */
 
 import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, LABEL } from "../engine/engine.ts";
 import { auditContainer, auditKernel } from "../engine/audit.ts";
 import { ensureCore, ensureNestedEngine } from "../engine/images.ts";
 import { type ContainerSpec, NESTED_API, type Network } from "../engine/spec.ts";
 import { GATE_PORT } from "../guest/egress.ts";
+import { cacheOf } from "./cache.ts";
 import type { Controller } from "./controller.ts";
 import { loadConfig } from "./config.ts";
 import { accountsOf, harness as harnessOf, launchArgv } from "./harnesses.ts";
@@ -58,6 +60,8 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   link?: Link;
   /** A job that changes the containers; the next one waits for it. */
   job?: Promise<unknown>;
+  /** When to say that the prompt cache entry is gone; see `watchCache`. */
+  cacheGone?: Timer;
   /** Found on the host just now. It may have been renamed since its label was written. */
   found?: boolean;
   /** What earlier gates turned away. A gate's log goes when its list changes and it is made again. */
@@ -95,7 +99,7 @@ export class Workspaces {
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
-    return { ...config, ...live, agent, pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
+    return { ...config, ...live, agent: { ...agent, cache: cacheOf(config, agent) }, pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
   }
 
   get(id: string): Workspace {
@@ -400,6 +404,7 @@ export class Workspaces {
         const now = this.config(id);
         const restarted = now.launchedAt !== undefined && now.bootedAt !== undefined && now.bootedAt !== hello.started;
         this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
+        this.watchCache(id, hello.agent);
         // Something may have changed while it was out of reach.
         if (live?.state === "running" || live?.state === "unreachable") {
           void this.app.logins.give(id).catch(() => {});
@@ -416,6 +421,7 @@ export class Workspaces {
       agent: (agent) => {
         const { state: before, signedOut: was } = this.live.get(id)?.agent ?? none();
         this.update(id, { agent });
+        this.watchCache(id, agent);
         const { agentStart } = this.config(id);
         // It has finished a turn, so from now on there is a conversation to go back to.
         if (agentStart?.fresh && agent.state === "idle" && agent.message && !agent.signedOut) this.app.store.workspaces.put({ ...this.config(id), agentStart: { ...agentStart, fresh: false } });
@@ -436,8 +442,19 @@ export class Workspaces {
 
   private unlink(id: string): void {
     const live = this.live.get(id);
+    if (live) clearTimeout(live.cacheGone);
     live?.link?.close();
     if (live) live.link = undefined;
+  }
+
+  /** The window counts down by itself; this only says when the entry is gone, so that it hears of it without asking. */
+  private watchCache(id: string, agent: Live["agent"]): void {
+    const live = this.live.get(id);
+    if (!live) return;
+    clearTimeout(live.cacheGone);
+    live.cacheGone = undefined;
+    const cache = cacheOf(this.config(id), agent);
+    if (cache) live.cacheGone = setTimeout(() => { live.cacheGone = undefined; this.app.changed(); }, Math.max(0, cache.at + cache.ttlMs + COLD_MS - Date.now()) + 100).unref();
   }
 
   /** A host came up: see what is there and pick up the threads. */

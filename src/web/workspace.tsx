@@ -15,6 +15,7 @@ import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
 import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { attempt, bytes, LABEL, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
+import { Timers } from "./timers.tsx";
 import { Act, Button, copy, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
 import { PortTab, startShell, Workbench } from "./workbench.tsx";
 
@@ -273,6 +274,7 @@ function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
       {w.audit && <button type="button" className={w.audit.ok ? "" : "bad"} onClick={env}>{w.audit.ok ? <ShieldCheck /> : <ShieldX />}{w.audit.ok ? "Isolated" : "Not isolated"}</button>}
       <button type="button" onClick={env}><NetIcon />{NETWORK[w.egress.mode]}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
       {w.nested && <button type="button" onClick={env}><Box />Containers</button>}
+      <Timers w={w} />
       <span className="grow" />
       {total && total.memory > 0 && <button type="button" onClick={env} data-tip="All its containers together">{total.cpu.toFixed(0)}% CPU, {bytes(total.memory)}</button>}
     </footer>

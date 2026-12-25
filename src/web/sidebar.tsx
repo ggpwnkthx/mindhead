@@ -4,8 +4,9 @@ import { ChevronDown, ChevronRight, CirclePlay, CircleStop, Ellipsis, FolderPlus
 import { useState } from "react";
 import { newest, type AppState, type Workspace } from "../shared/types.ts";
 import { Counts } from "./changes.tsx";
-import { ago, attempt, go, rpc, type Status, statusOf, summary, titleOf, useApp, useClock, useSeen, useStored } from "./store.ts";
+import { attempt, go, rpc, type Status, statusOf, summary, titleOf, useApp, useClock, useSeen, useStored } from "./store.ts";
 import { Button, Dialog, Field, IconButton, type Item, keyName, MenuList, StatusDot } from "./ui.tsx";
+import { CacheTimer, TurnTimer } from "./timers.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 
 export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?: string): void; onFind(): void }) {
@@ -71,9 +72,9 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
       <a href={`#/w/${w.id}`} aria-current={here ? "page" : undefined} title={`${w.role ? `${w.name}\n` : ""}${harness} on ${host?.name}\n${summary(w, status)}`}>
         <StatusDot status={status} />
         <span className="ws-name">{titleOf(w)}</span>
-        <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<time>{w.state === "running" ? ago(w.agent.since) : ""}</time></span>
+        <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<TurnTimer w={w} /></span>
         <span className="ws-line">{summary(w, status)}</span>
-        <span className="ws-meta">{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
+        <span className="ws-meta"><CacheTimer w={w} />{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
       </a>
       <IconButton icon={Ellipsis} label="More" className="on-hover" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />
     </div>

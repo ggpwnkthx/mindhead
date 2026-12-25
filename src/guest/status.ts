@@ -1,6 +1,7 @@
 /** What the agent is doing, from what the harness says or from how its terminal behaves. */
 
 import type { AgentState } from "../shared/types.ts";
+import { Transcripts, type Entry } from "./cache.ts";
 import type { Terminal } from "./terminals.ts";
 
 /** Claude Code's names for why a turn failed, for people. */
@@ -32,6 +33,14 @@ export class AgentStatus {
   since = Date.now();
   /** Things a harness does by itself later on, though its turn is over: helpers in the background, timers. */
   later = 0;
+  /** The turn that is running, or the last one: when it began, and once it is over how long it took. */
+  turn?: { at: number; ms?: number };
+  /** The prompt cache the last request left at the service, as far as its record says. */
+  cache?: Entry;
+  private readonly transcripts = new Transcripts();
+  /** The record of the conversation, as the last hook named it, and the conversation Codex gave. */
+  private record?: string;
+  private thread?: string;
   private ticks: number[] = [];
   private lastBusy = 0;
 
@@ -48,6 +57,8 @@ export class AgentStatus {
     this.lastBusy = Date.now();
     this.signedOut = this.refused = this.shown = false;
     this.later = 0;
+    // A harness that starts over has no cache to go back to.
+    this.turn = this.cache = this.record = this.thread = undefined;
     this.set("starting");
   }
 
@@ -69,41 +80,67 @@ export class AgentStatus {
 
   attention(terminal: Terminal, message: string | undefined): void {
     if (terminal.kind !== "agent" || this.source === "claude") return;
-    if (this.state !== "exited") this.set("waiting", message);
+    if (this.state !== "exited") {
+      this.rest();
+      this.set("waiting", message);
+    }
   }
 
   /** A harness's own hook called in. */
   hook(source: string, data: any): void {
     if (source === "claude") {
+      if (typeof data?.transcript_path === "string") this.record = data.transcript_path;
       switch (data?.hook_event_name) {
         case "UserPromptSubmit":
         case "PostToolUse":
           this.lastBusy = Date.now();
           return this.set("working");
         case "PreToolUse":
+          this.rest();
           return this.set("waiting", data.tool_name === "ExitPlanMode" ? "Has a plan for you to look at" : question(data) ?? "Has a question");
         case "Notification":
           // Sixty idle seconds after a finished turn is not news.
           if (data.notification_type === "idle_prompt" || this.state === "idle") return;
+          this.rest();
           return this.set("waiting", text(data.message));
         case "Stop":
           this.setRefused(false);
           this.later = count(data.background_tasks) + count(data.session_crons);
+          this.rest();
           return this.set("idle", text(data.last_assistant_message));
         case "StopFailure":
           this.setRefused(data.error === "authentication_failed");
+          this.rest();
           return this.set("waiting", text(data.error_message) ?? FAILURES[data.error] ?? "Its turn failed; the terminal says why");
       }
     } else if (source === "codex" && data?.type === "agent-turn-complete") {
       this.ticks = [];
+      this.thread = typeof data["thread-id"] === "string" ? data["thread-id"] : undefined;
+      this.rest();
       this.set("idle", text(data["last-assistant-message"]));
     }
+  }
+
+  /**
+   * The agent has stopped for now, so its last request is what a countdown
+   * starts from. Claude Code and Codex say in their record of the conversation
+   * when that was; a harness that is only watched from outside is taken to
+   * have asked when it last said something.
+   */
+  private rest(): void {
+    if (this.source === "generic") {
+      if (this.turn) this.cache = { at: this.lastBusy };
+    } else if (this.source === "claude") this.cache = this.transcripts.claude(this.record) ?? this.cache;
+    else this.cache = this.transcripts.codex(this.thread) ?? this.cache;
   }
 
   private idleCheck(): void {
     const quiet = Date.now() - this.lastBusy;
     if (this.state === "starting" && quiet > QUIET_MS) this.set("idle");
-    else if (this.state === "working" && quiet > (this.source === "claude" ? CLAUDE_QUIET_MS : QUIET_MS)) this.set("idle");
+    else if (this.state === "working" && quiet > (this.source === "claude" ? CLAUDE_QUIET_MS : QUIET_MS)) {
+      this.rest();
+      this.set("idle");
+    }
   }
 
   private shown = false;
@@ -135,7 +172,13 @@ export class AgentStatus {
 
   private set(state: AgentState, message?: string): void {
     if (state === this.state && message === this.message) return;
-    if (state !== this.state) this.since = Date.now();
+    const now = Date.now();
+    if (state !== this.state) {
+      this.since = now;
+      // A turn begins when it starts working and is over when the agent is idle again. A question in the middle of it doesn't end it.
+      if (state === "working" && (!this.turn || this.turn.ms !== undefined)) this.turn = { at: now };
+      else if ((state === "idle" || state === "exited") && this.turn && this.turn.ms === undefined) this.turn = { at: this.turn.at, ms: now - this.turn.at };
+    }
     this.state = state;
     this.message = message;
     this.changed(this);
