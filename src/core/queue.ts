@@ -196,7 +196,7 @@ export class Queue {
       if (taken !== true) { this.turns.delete(id); return; }
       this.app.store.queued.delete(head.id);
       // Kept, so that it can be found again: see search.ts.
-      this.app.search.keep(id, "person", head.text);
+      this.app.search.keep(id, { by: "person" }, head.text);
       this.app.changed();
     } catch {
       // It went away in the meantime. The message is still here.

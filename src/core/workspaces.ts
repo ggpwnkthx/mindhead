@@ -441,7 +441,7 @@ export class Workspaces {
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
       changes: (changes) => this.update(id, { changes }),
-      turn: (text) => this.app.search.keep(id, "agent", text, 4000),
+      turn: (text) => this.app.search.keep(id, { by: "agent", own: true }, text, 4000),
       request: (command, params) => this.app.agents.handle(id, command, params),
       device: (port) => this.app.devices.open(id, port),
     });
@@ -817,12 +817,12 @@ export class Workspaces {
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
       await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
-      return this.app.search.keep(id, by, text);
+      return this.app.search.keep(id, { by }, text);
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
     await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
-    this.app.search.keep(id, by, text);
+    this.app.search.keep(id, { by }, text);
   }
 
   async readAgent(id: string, lines: number): Promise<string> {

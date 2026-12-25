@@ -112,9 +112,9 @@ test("what the controller holds is found, whoever said it", async () => {
   const w = space("w1", { prompt: "Fix the login redirect" });
   app.store.workspaces.put(w);
   app.store.workspaces.put(space("w2", { prompt: "Fix the login redirect on Safari", parentId: "w1" }));
-  app.search.keep("w1", "person", "Use a cursor, not an offset");
-  app.search.keep("w1", "mindhead", "Your question was answered:\n> Cents or a string?\nThe answer: Cents");
-  app.search.keep("w1", "agent", "I fixed the login and added a test.");
+  app.search.keep("w1", { by: "person" }, "Use a cursor, not an offset");
+  app.search.keep("w1", { by: "mindhead" }, "Your question was answered:\n> Cents or a string?\nThe answer: Cents");
+  app.search.keep("w1", { by: "agent", own: true }, "I fixed the login and added a test.");
   app.store.inbox.put({ id: "q", workspaceId: "w1", kind: "ask", body: "Cents or a string for the price?", at: 20, to: "user" });
   app.store.inbox.put({ id: "a", workspaceId: "w1", kind: "ask", body: "Which login page?", at: 30, to: "w0", answer: "The old one", answeredAt: 40 });
   app.store.inbox.put({ id: "r", workspaceId: "w1", kind: "report", body: "The login works now.", at: 50, to: "user" });
@@ -155,8 +155,8 @@ test("a person's answer is theirs, also when the question was an orchestrator's 
 
 test("the agent's own words come from the workspace, and nothing is counted twice", async () => {
   app.store.workspaces.put(space("w1", { prompt: "Fix the login redirect" }));
-  app.search.keep("w1", "person", "Use a cursor, not an offset");
-  app.search.keep("w1", "agent", "I fixed the login and added a test.");
+  app.search.keep("w1", { by: "person" }, "Use a cursor, not an offset");
+  app.search.keep("w1", { by: "agent", own: true }, "I fixed the login and added a test.");
   states.set("w1", "running");
   answers.set("w1", () => ({
     source: "transcript",
@@ -180,11 +180,34 @@ test("the agent's own words come from the workspace, and nothing is counted twic
   expect(hits[1]!.passage.map((p) => p.text).join("")).toBe("I fixed the login and added a test.");
 });
 
+test("a message that another agent sent is found once, as from an agent", async () => {
+  app.store.workspaces.put(space("w1", { role: "orchestrator" }));
+  app.store.workspaces.put(space("w2", { parentId: "w1", prompt: "Fix the login redirect" }));
+  app.search.keep("w2", { by: "agent" }, "Use a cursor, not an offset");
+  states.set("w2", "running");
+  answers.set("w2", () => ({
+    source: "transcript",
+    hits: [
+      // The harness wrote down what it was sent as a person's words.
+      { by: "person", text: "Use a cursor, not an offset", at: 2000 },
+      { by: "agent", text: "I fixed the login and added a test.", at: 4000 },
+    ],
+    more: 0,
+  }));
+  expect((await find("cursor")).hits.map(brief)).toEqual([`w2 agent message ${app.store.said.get("w2")!.said[0]!.at} Use a [cursor], not an offset`]);
+  // What the agent itself said when a turn ended is in its transcript, and isn't shown twice either.
+  app.search.keep("w2", { by: "agent", own: true }, "I fixed the login and added a test.");
+  expect((await find(`"added a test"`)).hits.map(brief)).toEqual(["w2 agent message 4000 I fixed the login and [added a test]."]);
+  // What was kept before the two were told apart is taken to be the agent's own, as it was then.
+  app.store.said.put({ id: "w2", said: [{ by: "agent", text: "Use a cursor, not an offset", at: 1 } as never] });
+  expect((await find("cursor")).hits).toEqual([]);
+});
+
 test("a stopped workspace says so, and what it said at the end of its turns is still found", async () => {
   app.store.workspaces.put(space("w1"));
   app.store.inbox.put({ id: "r", workspaceId: "w1", kind: "report", body: "The login works now.", at: 50, to: "user" });
-  app.search.keep("w1", "agent", "The login works now.");
-  app.search.keep("w1", "agent", "The login page needs one more test.");
+  app.search.keep("w1", { by: "agent", own: true }, "The login works now.");
+  app.search.keep("w1", { by: "agent", own: true }, "The login page needs one more test.");
   const { hits, skipped } = await find("login");
   expect(hits.map((h) => [h.by, h.kind, text(h.snippet)])).toEqual([["agent", "message", "The [login] page needs one more test."], ["agent", "report", "The [login] works now."]]);
   expect(skipped).toEqual([{ workspaceId: "w1", why: "stopped" }]);
@@ -283,11 +306,11 @@ test("an orchestrator's tasks are found while their workspaces are there, and af
 
 test("what is kept is cut, and the oldest goes", () => {
   app.store.workspaces.put(space("w1"));
-  app.search.keep("w1", "person", "  " + "x".repeat(30_000) + "  ");
-  expect(app.store.said.get("w1")!.said).toEqual([{ by: "person", text: "x".repeat(20_000), at: expect.any(Number) }]);
+  app.search.keep("w1", { by: "person" }, "  " + "x".repeat(30_000) + "  ");
+  expect(app.store.said.get("w1")!.said).toEqual([{ by: "person", own: false, text: "x".repeat(20_000), at: expect.any(Number) }]);
   app.search.keepMost = 3;
-  for (let i = 0; i < 5; i++) app.search.keep("w1", "mindhead", `news ${i}`);
+  for (let i = 0; i < 5; i++) app.search.keep("w1", { by: "mindhead" }, `news ${i}`);
   expect(app.store.said.get("w1")!.said.map((s) => s.text)).toEqual(["news 2", "news 3", "news 4"]);
-  app.search.keep("w1", "person", "   ");
+  app.search.keep("w1", { by: "person" }, "   ");
   expect(app.store.said.get("w1")!.said).toHaveLength(3);
 });
