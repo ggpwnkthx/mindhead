@@ -298,6 +298,8 @@ test("what an agent says when it is turned away", () => {
   expect(at("Claude usage limit reached. Your limit will reset at 9am (Europe/Berlin)")).toBe(Date.parse("2026-12-25T08:00:00Z"));
   // The latest one is the one that counts.
   expect(turnedAway("429 Too Many Requests\nworking\nError: insufficient_quota", now)?.why).toBe("Error: insufficient_quota");
+  // What is shown is plain: a workspace can't put control characters into the window or the terminal with it.
+  expect(turnedAway("Error: 429 Too Many Requests\x1b]0;title\x07\u0007 try again\u202e", now)?.why).toBe("Error: 429 Too Many Requests]0;title try again");
 });
 
 test("what Mindhead sees is kept apart, and ends when the agent gets through", async () => {
@@ -311,8 +313,8 @@ test("what Mindhead sees is kept apart, and ends when the agent gets through", a
   app = new Controller();
   const agent = (state: string, message?: string, since = Date.now()) => ({ state, message, since }) as any;
 
-  app.usage.watched("w1", agent("waiting", "It hit a rate limit"));
-  expect(usage("anthropic")).toMatchObject({ source: "seen", limited: true, limitedBy: "seen" });
+  app.usage.watched("w1", agent("waiting", "It hit a rate limit\x1b[31m"));
+  expect(usage("anthropic")).toMatchObject({ source: "seen", limited: true, limitedBy: "seen", why: "It hit a rate limit[31m" });
   between(Date.now() + 14 * MINUTE, Date.now() + 16 * MINUTE)(usage("anthropic").limitedUntil);
   expect(levelOf(usage("anthropic"))).toBe("limited");
 

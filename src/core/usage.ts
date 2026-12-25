@@ -24,6 +24,7 @@ import { harness as harnessOf } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
 import { oneAtATime, split } from "./models.ts";
 import { services } from "./providers.ts";
+import { plain } from "./untrusted.ts";
 
 const MINUTE = 60_000;
 /** How often a service that answers is asked. */
@@ -326,7 +327,8 @@ export function turnedAway(text: string | undefined, now = Date.now()): { until?
   const n = lines.findLastIndex((l) => TURNED_AWAY.test(l));
   if (n < 0) return undefined;
   const until = untilIn(lines.slice(n, n + 2).join(" "), now);
-  return { why: lines[n]!.replace(/\s+/g, " ").slice(0, 200), ...(until ? { until } : {}) };
+  // It is shown as it is, so it has to be plain: the workspace could put anything on its screen.
+  return { why: plain(lines[n]!.replace(/\s+/g, " "), 200), ...(until ? { until } : {}) };
 }
 
 // ── The module ───────────────────────────────────────────────────────────
