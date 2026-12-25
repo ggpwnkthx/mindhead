@@ -3,6 +3,7 @@
 import { Bot, Box, ChevronDown, CircleDot, Ellipsis, FolderGit2, GitBranch, Globe, Lock, Server, ShieldHalf, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Crew, EgressMode } from "../shared/types.ts";
+import { AllowedModels } from "./allowed.tsx";
 import { loginNote } from "./logins.tsx";
 import { ModelPick, type Picked } from "./models.tsx";
 import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
@@ -107,6 +108,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
           {!lead && <ModelPick label="The orchestrator's model" projectId={project.id} harnesses={[team.harness]} value={{ [team.harness]: team.model }} onChange={(_, model) => setOwnCrew({ ...ownCrew, model })} />}
           <Several label="Its agents may use" prefix="Agents: " value={team.harnesses} options={able} onChange={(harnesses) => setOwnCrew({ ...ownCrew, harnesses })} />
           <ModelPick label="Its agents' models" projectId={project.id} harnesses={team.harnesses} value={team.models ?? {}} onChange={(harness, model) => setOwnCrew((now) => ({ ...now, models: { ...team.models, ...now.models, [harness]: model } }))} />
+          <AllowedModels projectId={project.id} harnesses={team.harnesses} value={team.allowedModels ?? {}} onChange={(allowedModels) => setOwnCrew({ ...ownCrew, allowedModels })} />
           <Several label="Its agents run on" icon={Server} value={team.hosts} options={hosts} onChange={(hosts) => setOwnCrew({ ...ownCrew, hosts })} />
           <Choice label="Agents at the same time" value={String(team.atOnce)} onChange={(v) => setOwnCrew({ ...ownCrew, atOnce: Number(v) })} options={AT_ONCE} />
         </> : <>

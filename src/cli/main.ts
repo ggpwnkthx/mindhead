@@ -37,6 +37,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        [--harness h] [--model m] what it runs on itself, when it is started
                        [--agents h,h] [--hosts h,h] [--at-once n]   what its agents may use; --agents claude:minimax,codex
                        has them start on MiniMax's model in Claude Code
+                       [--models h=m,m;h]   the only models its agents may use, per harness, like claude=opus,sonnet;codex;
+                       a harness named without models may use any, and --models all takes every limit off
   mindhead orchestrate --pause | --resume
   mindhead tasks [--project p]              what it has planned, and where that stands
 
@@ -491,17 +493,25 @@ async function orchestrate(goal: string): Promise<void> {
   const p = await project(s);
   if (flags.pause || flags.resume) return void (await call("orchestrator.pause", { projectId: p.id, paused: !!flags.pause }));
   const list = (value: string) => value.split(",").map((x) => x.trim()).filter(Boolean);
+  // Only the harnesses that are named change; "all" takes every limit off.
+  const limits = flags.models ? Object.fromEntries(flags.models.split(";").filter((x) => x.trim()).map((x) => { const at = x.indexOf("="); return [at < 0 ? x.trim() : x.slice(0, at).trim(), at < 0 ? [] : list(x.slice(at + 1))]; })) : undefined;
   const crew: Partial<Crew> = {
     ...(flags.harness ? { harness: flags.harness } : {}),
     ...(flags.model ? { model: flags.model } : {}),
     // "claude:minimax" is Claude Code, on MiniMax's model.
     ...(flags.agents ? { harnesses: list(flags.agents).map((x) => x.split(":")[0]!), models: Object.fromEntries(list(flags.agents).flatMap((x) => (x.includes(":") ? [[x.slice(0, x.indexOf(":")), x.slice(x.indexOf(":") + 1)]] : []))) } : {}),
+    ...(limits ? { allowedModels: flags.models === "all" ? {} : { ...crewOf(p).allowedModels, ...limits } } : {}),
     ...(flags.hosts ? { hosts: await Promise.all(list(flags.hosts).map(async (name) => (await byName(s.hosts, name, "host")).id)) } : {}),
     ...(flags["at-once"] ? { atOnce: Number(flags["at-once"]) } : {}),
   };
   const there = s.workspaces.some((w) => w.projectId === p.id && w.role);
   const w = await call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined });
-  if (there) return console.log(goal ? `Told ${w.name}.` : `${w.name} is there already. Look with: mindhead attach ${w.name}`);
+  if (there) {
+    if (goal) return console.log(`Told ${w.name}.`);
+    const now = crewOf((await state()).projects.find((x) => x.id === p.id)!);
+    console.log(`${w.name} is there already. Its agents may use ${now.harnesses.map((id) => { const allowed = now.allowedModels?.[id]; return `${s.harnesses.find((h) => h.id === id)?.name ?? id}${allowed?.length ? ` (${allowed.join(", ")})` : ""}`; }).join(", ")}. Look with: mindhead attach ${w.name}`);
+    return;
+  }
   return settled(w.id);
 }
 

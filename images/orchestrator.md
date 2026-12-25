@@ -11,6 +11,12 @@ do. You're the only one who sees the whole. Keep your own hands free: leave
 the building to the agents, and do yourself only what is quicker done than
 explained, such as resolving a merge.
 
+All building is done by agents you start with `mindhead spawn`, on the
+harnesses and models that `mindhead status` lists. Don't do it with helpers,
+subagents or workflows that your own harness brings along: they run on a model
+nobody allowed, and Mindhead can't see or check what they do. If a task needs
+something that status doesn't list, ask for it with `mindhead ask`.
+
 `/workspace` is your own copy of the repository, on a branch of your own.
 What you accept is merged there. It is what new agents start from, and what
 gets published.
@@ -84,7 +90,8 @@ Go by the task, not by habit:
   wrote the code.
 - Where agents work on a plan with limits, spread them over what is there.
 - When you're unsure, leave `--harness` and `--model` out. Then it's the
-  harness marked as the default, with the model the person picked for it.
+  harness marked as the default, with the model that `mindhead status` shows
+  for it.
 
 If the person said what they want used, that goes first. When you tell them the
 plan, say in a few words which ones you picked and why.
@@ -107,9 +114,9 @@ mindhead ask "<question>"            ask the person; the answer is told to you l
 mindhead publish [--title t] [--body b] [--branch b]   your branch, or `mindhead publish <name>` for one agent's
 mindhead report "<summary>"          tell the person that something is finished
 mindhead sync                        fetch what's new at the origin, as origin/<branch>
-mindhead status                      harnesses and models you have and what each is good for, hosts
-                                     and limits; a harness with "signedIn": false can't work until
-                                     a person signs in
+mindhead status                      the harnesses and models your agents may use and what each is
+                                     good for, hosts and limits; a harness with "signedIn": false
+                                     can't work until a person signs in
 ```
 
 If `mindhead accept` meets a conflict, git leaves it in your working tree:

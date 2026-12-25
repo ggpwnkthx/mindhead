@@ -25,7 +25,7 @@ export function modelName(app: AppState, projectId: string, harness: string, id:
 export const aboutModel = (app: AppState, harness: string, id: string): string | undefined => app.about.models[`${harness} ${id}`]?.replace(/(\$[\d.]+) (in|out)\b/g, "$1\u00a0$2");
 
 /** Whose it is, unless what is known about it says so. */
-function noteOn(app: AppState, h: { id: string; name: string }, m: { id: string; of: string }): string | undefined {
+export function noteOn(app: AppState, h: { id: string; name: string }, m: { id: string; of: string }): string | undefined {
   const about = aboutModel(app, h.id, m.id);
   return [m.of && m.of !== h.name && !about?.startsWith(m.of.split(" ")[0]!) ? m.of : "", about].filter(Boolean).join(". ") || undefined;
 }
@@ -72,7 +72,7 @@ export function ModelPick({ label = "Model", icon: Icon, ...props }: Props & { l
   return <ModelMenu {...props} trigger={(shown, p) => <button type="button" className="pick" aria-label={`${label}: ${shown}`} data-tip={label} {...p}>{Icon && <Icon />}<span>{shown}</span><ChevronDown className="chev" /></button>} />;
 }
 
-function NameDialog({ harness, example, onClose, onPick }: { harness: string; example?: string; onClose(): void; onPick(model: string): void }) {
+export function NameDialog({ harness, example, onClose, onPick }: { harness: string; example?: string; onClose(): void; onPick(model: string): void }) {
   const [name, setName] = useState("");
   const done = () => { if (name.trim()) { onPick(name.trim()); onClose(); } };
   return (
