@@ -62,11 +62,6 @@ export class Checkpoints {
     return checkpoint(raw?.checkpoint);
   }
 
-  /** Before a turn whose prompt goes in with the command, where the supervisor can't see it coming. */
-  async before(id: string, prompt: string): Promise<void> {
-    await this.app.workspaces.link(id).call("checkpoint.take", { why: "before", prompt }, 60_000);
-  }
-
   /** What changed since a checkpoint, or between two of them. */
   async diff(id: string, n: number, to?: number): Promise<{ text: string; truncated: boolean }> {
     return untrustedDiff(await this.app.workspaces.link(id).call<unknown>("checkpoint.diff", { n, to }, 5 * 60_000));

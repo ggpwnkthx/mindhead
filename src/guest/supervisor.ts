@@ -85,6 +85,8 @@ export class Supervisor {
   private harness: "claude" | "codex" | "generic" = "generic";
   /** A turn is open from the moment a prompt is given until the agent is done with it. */
   private turn = false;
+  /** The prompt that opened it, as far as it is known. */
+  private prompt?: string;
   private promptAt = 0;
   private readonly status = new AgentStatus((s) => {
     this.broadcast("agent", this.agentNow(s));
@@ -121,6 +123,7 @@ export class Supervisor {
   /** A prompt is given to the agent: what the code is now is worth keeping. */
   private async startTurn(prompt?: string): Promise<void> {
     this.turn = true;
+    this.prompt = prompt;
     this.promptAt = Date.now();
     await this.checkpoint("before", prompt);
   }
@@ -249,7 +252,10 @@ export class Supervisor {
       case "checkpoint.diff": return this.checkpoints.diff({ n: Number(p.n), to: p.to === undefined || p.to === null ? undefined : Number(p.to) });
       case "checkpoint.plan": return this.checkpoints.plan(Number(p.n));
       case "checkpoint.restore": return this.checkpoints.restore({ n: Number(p.n), branch: p.branch === true }).finally(() => void this.checkChanges(true));
-      case "term.open": return this.open(p);
+      case "term.open":
+        // A prompt that goes in with the command starts a turn as the agent starts: what the code was before it is kept before that.
+        if (p.kind === "agent" && p.prompt) await this.startTurn(p.prompt);
+        return this.open(p);
       case "term.attach": return this.attach(from, p.id);
       case "term.detach": return this.detach(from, p.id);
       case "term.resize": return this.terminal(p.id).resize(p.cols, p.rows);
@@ -282,7 +288,11 @@ export class Supervisor {
       // From inside the workspace.
       case "hook": {
         // Claude Code says what the prompt was; the others only say when a turn is over.
-        if (p.source === "claude" && p.data?.hook_event_name === "UserPromptSubmit") await this.startTurn(typeof p.data.prompt === "string" ? p.data.prompt : undefined);
+        if (p.source === "claude" && p.data?.hook_event_name === "UserPromptSubmit") {
+          const prompt = typeof p.data.prompt === "string" ? p.data.prompt : undefined;
+          // One that was typed, or went in with the command, is this same prompt and not a second.
+          if (!this.turn || prompt?.trim() !== this.prompt?.trim()) await this.startTurn(prompt);
+        }
         return this.status.hook(String(p.source), p.data);
       }
       case "agent": {
@@ -361,7 +371,7 @@ export class Supervisor {
     return found;
   }
 
-  private open(p: OpenOptions & { typeWhenReady?: string; status?: "claude" | "codex" | "generic" }): TerminalInfo {
+  private open(p: OpenOptions & { typeWhenReady?: string; /** A prompt that goes in with the command, as the controller tells. */ prompt?: string; status?: "claude" | "codex" | "generic" }): TerminalInfo {
     if (this.terminals.has(p.id)) throw new Error("that terminal exists already");
     const terminal = new Terminal(this.nextTerminal++, { ...p, env: { ...baseEnv(), ...p.env } }, {
       exit: (t) => {
@@ -380,9 +390,7 @@ export class Supervisor {
     if (p.kind === "agent") {
       this.status.launched(p.status ?? "generic");
       this.harness = p.status ?? "generic";
-      // Whatever it was started for, it may be about to work.
-      this.turn = true;
-      this.promptAt = Date.now();
+      // This is the one place that keeps what the code was before a prompt, whatever way the prompt comes.
       if (p.typeWhenReady) void terminal.settled().then(async () => { await this.startTurn(p.typeWhenReady); return terminal.type(p.typeWhenReady!, true); });
     }
     this.broadcast("terminals", this.list());

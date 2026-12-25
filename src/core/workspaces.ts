@@ -718,10 +718,9 @@ export class Workspaces {
     await this.app.logins.give(id).catch(older);
     // Skills reports delivery problems on the affected cards, not as a failed start.
     await this.app.skills.give(id).catch(() => {});
-    // A prompt that goes in with the command starts a turn before the supervisor could see it coming.
-    if (prompt) await this.app.checkpoints.before(id, prompt).catch(() => {});
     this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh: !opts.resume }, switched: this.config(id).model !== config.model || undefined });
-    const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type });
+    // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
+    const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt });
     if (opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id, opts.orElse);
     return terminal;
   }

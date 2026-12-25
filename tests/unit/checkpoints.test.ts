@@ -261,6 +261,7 @@ test("a file that became a folder, and a folder that became a file, come back", 
 import { describe } from "bun:test";
 import { Checkpoints as Central, said } from "../../src/core/checkpoints.ts";
 import type { Controller } from "../../src/core/controller.ts";
+import { Supervisor } from "../../src/guest/supervisor.ts";
 
 /** A controller whose workspace runs the real thing in this repository, and whose mirror knows what it is told. */
 function controller(over: { agent?: string; atOrigin?: string[]; fresh?: boolean } = {}) {
@@ -344,6 +345,23 @@ describe("the controller", () => {
     expect(await central.list("w")).toEqual([{ n: 3, why: "hand", at: 0, id: "", head: "", branch: "", prompt: "p".repeat(300), label: undefined }]);
   });
 
+  test("the before of a prompt is left to the supervisor, which is where the prompt is typed", async () => {
+    const { Controller } = await import("../../src/core/controller.ts");
+    const app = new Controller();
+    const calls: { method: string; params: any }[] = [];
+    app.store.workspaces.put({ id: "w1", name: "api", projectId: "p00000", hostId: "local", harness: "claude", branch: "mindhead/api", base: "0".repeat(40), nested: false, egress: { mode: "open", allow: [] }, limits: { pids: 100 }, image: "", createdAt: 1 });
+    (app.workspaces as any).link = () => ({ hello: { started: 1 }, call: async (method: string, params: any) => { calls.push({ method, params }); return { id: "agent-1" }; } });
+    (app.logins as any).give = async () => {};
+    (app.skills as any).give = async () => {};
+    try {
+      await app.workspaces.launch("w1", { prompt: "Fix the login" });
+      // One that goes in with the command is told to the supervisor; the controller takes none itself.
+      expect(calls.map((c) => c.method)).toEqual(["term.open"]);
+      expect(calls[0]!.params).toMatchObject({ prompt: "Fix the login", typeWhenReady: undefined });
+      app.store.workspaces.delete("w1");
+    } finally { app.store.close(); }
+  });
+
   test("a time that is no time, and words that are not plain, are made harmless", async () => {
     const { central } = controller();
     const app = (central as any).app;
@@ -368,5 +386,60 @@ describe("the controller", () => {
     expect(await central.diff("w", 1)).toEqual({ text: "--- a[31m\n+++ b\n", truncated: true });
     const plan = await central.plan("w", 1);
     expect([plan.move.why, plan.commits[0]!.subject]).toEqual(["no[31m", "fix[2J"]);
+  });
+});
+
+// ── Where they are taken ─────────────────────────────────────────────────
+
+describe("the supervisor", () => {
+  /** What it kept, in place of the repository. */
+  const kept: { why: string; prompt?: string }[] = [];
+  const make = () => {
+    const s = new Supervisor({ id: "w1", name: "api", seed: {} });
+    (s as any).checkpoint = async (why: string, prompt?: string) => void kept.push({ why, prompt });
+    return s;
+  };
+  const call = (s: Supervisor, method: string, p: any) => s.request({} as never, method, p);
+  const hook = (s: Supervisor, data: object) => call(s, "hook", { source: "claude", data });
+  const opened = { id: "agent-1", kind: "agent", title: "Agent", argv: ["sh", "-c", "sleep 30"], status: "claude" };
+  beforeEach(() => { kept.length = 0; });
+
+  test("an agent that was started without a prompt ends no turn", async () => {
+    const s = make();
+    await call(s, "term.open", opened);
+    try {
+      await hook(s, { hook_event_name: "Stop", last_assistant_message: "Ready when you are" });
+      await Bun.sleep(10);
+      expect(kept).toEqual([]);
+    } finally { call(s, "term.close", { id: "agent-1" }); }
+  });
+
+  test("a prompt that goes in with the command is one, and Claude Code saying so isn't a second", async () => {
+    const s = make();
+    await call(s, "term.open", { ...opened, prompt: "Fix the login" });
+    try {
+      await hook(s, { hook_event_name: "UserPromptSubmit", prompt: "Fix the login" });
+      expect(kept).toEqual([{ why: "before", prompt: "Fix the login" }]);
+    } finally { call(s, "term.close", { id: "agent-1" }); }
+  });
+
+  test("one prompt is one checkpoint before it, however it is given", async () => {
+    const s = make();
+    (s as any).terminals.set("agent-1", { kind: "agent", running: true, composing: false, type: async () => {} });
+    await hook(s, { hook_event_name: "Stop", last_assistant_message: "Ready" });
+    expect(kept).toEqual([]);
+    // Mindhead's news is typed, and Claude Code says that it was submitted.
+    await call(s, "agent.tell", { text: "Fix the login" });
+    await hook(s, { hook_event_name: "UserPromptSubmit", prompt: "Fix the login" });
+    expect(kept).toEqual([{ why: "before", prompt: "Fix the login" }]);
+    // A second prompt in the same turn is a second one.
+    await call(s, "term.type", { id: "agent-1", text: "And the tests" });
+    await hook(s, { hook_event_name: "UserPromptSubmit", prompt: "And the tests" });
+    expect(kept).toEqual([{ why: "before", prompt: "Fix the login" }, { why: "before", prompt: "And the tests" }]);
+    // And the turn ends once.
+    await hook(s, { hook_event_name: "Stop", last_assistant_message: "Done" });
+    await Bun.sleep(10);
+    expect(kept.at(-1)).toEqual({ why: "after", prompt: undefined });
+    expect(kept).toHaveLength(3);
   });
 });
