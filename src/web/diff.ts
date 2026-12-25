@@ -18,7 +18,7 @@ export interface FileDiff {
 }
 
 /** Git puts names with odd characters in quotes, C style. */
-function name(raw: string): string {
+export function name(raw: string): string {
   let text = raw.replace(/\t$/, "");
   if (text.startsWith('"')) {
     const bytes: number[] = [];

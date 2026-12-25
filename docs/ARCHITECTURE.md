@@ -150,6 +150,7 @@ is no "is it current?" and an upgrade builds next to what's in use.
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
 | The window: agents, tabs, side panel | [web/sidebar.tsx](../src/web/sidebar.tsx), [web/workbench.tsx](../src/web/workbench.tsx), [web/panel.tsx](../src/web/panel.tsx); splitting is plain functions in [web/layout.ts](../src/web/layout.ts) |
 | Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |
+| Putting single hunks back | [guest/hunks.ts](../src/guest/hunks.ts) |
 | Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx) |
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |

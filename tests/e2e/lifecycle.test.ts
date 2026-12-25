@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Workspace } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
+import { hunkRef } from "../../src/guest/hunks.ts";
+import { parseDiff } from "../../src/web/diff.ts";
 import { startForge, TOKEN } from "../forge.ts";
 
 const home = mkdtempSync(join(tmpdir(), "mindhead-e2e-"));
@@ -515,6 +517,15 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       const { text } = await app.workspaces.link(id).call<{ text: string }>("repo.diff", {});
       expect(text).toContain("+two");
       expect(text).toContain("new file.txt");
+      // One hunk goes back the way it was, and Undo brings it back again.
+      const link = app.workspaces.link(id);
+      const diff = async () => (await link.call<{ text: string }>("repo.diff", {})).text;
+      const hunk = hunkRef(parseDiff(text).find((f) => f.path === "file.txt")!.hunks[0]!);
+      await link.call("repo.restore", { path: "file.txt", hunk });
+      expect(await diff()).not.toContain("+two");
+      await link.call("repo.restore", { path: "file.txt", hunk, undo: true });
+      expect(await diff()).toContain("+two");
+      await expect(link.call("repo.restore", { path: "../file.txt", hunk })).rejects.toThrow("only files in the workspace");
       app.addNote({ workspaceId: id, path: "file.txt", line: 2, side: "new", code: "two", body: "why two?" });
       expect(await app.sendNotes(id)).toBe(1);
       await until("the note arrives", async () => (await screen(id)).includes("why two?"));

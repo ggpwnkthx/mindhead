@@ -15,6 +15,13 @@ what it turned away, ports.
 
 To review, open a change, click a line, write a note, and send all notes at once.
 
+To take one change back, point at it and press Restore, at the top right of it; the
+Tab key gets there too. Those lines go back to what they were before the agent
+changed them, and the rest of the file stays as it is. Undo in the note that follows
+brings them back. Nothing is committed for you: it is one more change in the
+workspace, for the agent or for you to commit, and the agent isn't told. If the file
+changed since you looked at it, nothing is touched.
+
 ![One agent open: its terminal on the left, the changes it made with a note on one line on the right, and a request to publish above](agent.png)
 
 | | Mac | Elsewhere |

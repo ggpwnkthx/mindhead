@@ -87,6 +87,17 @@ Shared skills were tried with a stand-in harness in real containers: delivery, a
 running update and removal, a workspace's own folder, and a restart. No real harness
 was seen loading a shared skill, and the window's Skills page was not tried in a browser.
 
+Putting single hunks back was tried on temporary git repositories: a hunk of a file
+with several, committed and uncommitted changes together, renames, files without a
+newline at the end, CRLF (also with `core.autocrlf`), added and deleted files with
+their modes, a changed mode, names with quotes, tabs and letters beyond ASCII, bytes
+that are no text, a binary file, a file that changed after it was looked at, and undo.
+The Restore control was looked at in headless Chromium against a stand-in for the
+server, in one column, side by side, by keyboard and at a phone's size. It was not
+tried in the running window on a real workspace: the end-to-end test for it couldn't
+run on the machine this was written on, which has no `/dev/net/tun` for nested
+containers.
+
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
 
 The queue of messages for an agent was tried with a stand-in agent in unit tests:
