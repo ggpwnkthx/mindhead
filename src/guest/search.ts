@@ -52,17 +52,22 @@ export async function inTerminal(terminal: Terminal, query: string, limit: numbe
   const lines = q.all.length ? await terminal.lines() : [];
   const found: Found[] = [];
   let until = -1;
+  /** Where a match starts on line n of these, if it starts there: a phrase may go on over the next lines. */
+  const starts = (list: { text: string }[], n: number) => {
+    const at = locate(list.slice(n, n + NEAR + 1).map((l) => l.text).join("\n"), q);
+    return at && at.from < list[n]!.text.length ? at : undefined;
+  };
   for (let i = 0; i < lines.length; i++) {
-    const { text } = lines[i]!;
-    if (i <= until || !q.all.some((r) => r.test(text))) continue;
+    if (i <= until || !starts(lines, i)) continue;
     const near = lines.slice(Math.max(0, i - NEAR), i + NEAR + 1);
     const passage = near.map((l) => l.text).join("\n");
     if (!has(passage, q)) continue;
     // One hit for a stretch of lines: the next ones are part of this passage.
     until = i + NEAR;
-    const first = near.map((l) => ({ line: l.at, text: l.text, at: locate(l.text, q) })).find((l) => l.at)!;
+    // The browser is sent to the first line of the passage that has the word, or that a phrase starts on.
+    const first = near.map((l, n) => ({ line: l.at, text: l.text, at: starts(near, n) })).find((l) => l.at)!;
     const { from, to } = first.at!;
-    found.push({ by: "agent", text: passage, find: { terminal: terminal.id, line: first.line, term: first.text.slice(from, to) } });
+    found.push({ by: "agent", text: passage, find: { terminal: terminal.id, line: first.line, term: first.text.slice(from, Math.min(to, first.text.length)) } });
   }
   const newest = found.toReversed();
   return { hits: newest.slice(0, limit), more: Math.max(0, newest.length - limit) };
