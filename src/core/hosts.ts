@@ -91,8 +91,9 @@ export class Hosts {
 
   remove(id: string): void {
     if (id === LOCAL) throw new Error("this machine can't be removed");
-    const count = this.app.store.workspaces.all().filter((w) => w.hostId === id).length;
-    if (count) throw new Error(`${count} workspace(s) are still on it`);
+    const all = this.app.store.workspaces.all().filter((w) => w.hostId === id);
+    const kept = all.filter((w) => w.archivedAt).length;
+    if (all.length) throw new Error(`${all.length - kept} workspace(s) are still on it${kept ? `, and ${kept} are archived: remove or bring back those too` : ""}`);
     this.app.store.hosts.delete(id);
     this.live.delete(id);
     this.app.changed();

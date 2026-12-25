@@ -1,9 +1,11 @@
 /** Every workspace, with what matters about it now. */
 
-import { ChevronDown, ChevronRight, CirclePlay, CircleStop, Ellipsis, FolderPlus, GitPullRequest, Pencil, Plus, RefreshCw, Search, Server, Settings, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, CirclePlay, CircleStop, Ellipsis, FolderPlus, GitPullRequest, Pencil, Pin, Plus, RefreshCw, Search, Server, Settings, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { newest, type AppState, type Workspace } from "../shared/types.ts";
 import { Counts } from "./changes.tsx";
+import { inProject, pinnedFirst } from "./organize.ts";
+import { Archived, organizeItems } from "./organize.tsx";
 import { ago, attempt, go, rpc, type Status, statusOf, summary, titleOf, useApp, useClock, useSeen, useStored } from "./store.ts";
 import { Button, Dialog, Field, IconButton, type Item, keyName, MenuList, StatusDot } from "./ui.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
@@ -16,7 +18,8 @@ export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?
   const [menu, setMenu] = useState<{ x: number; y: number; w: Workspace }>();
   const [dialog, setDialog] = useState<{ kind: "rename" | "remove" | "publish" | "update"; w: Workspace }>();
   const status = (w: Workspace) => statusOf(w, seen[w.id]);
-  const needs = app.workspaces.filter((w) => ["waiting", "failed"].includes(status(w)));
+  const needs = app.workspaces.filter((w) => !w.archivedAt && ["waiting", "failed"].includes(status(w)));
+  const pinned = pinnedFirst(app.workspaces);
   const row = (w: Workspace, depth = 0) => <Row key={w.id} w={w} status={status(w)} here={here === w.id} depth={depth} onMenu={(x, y) => setMenu({ x, y, w })} />;
   const offline = app.hosts.filter((h) => h.state === "offline");
 
@@ -28,8 +31,9 @@ export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?
         {needs.length > 0 && <button type="button" className="needs" data-tip={`Go to the next one  ${keyName(".")}`} onClick={() => go(`/w/${needs[(needs.findIndex((w) => w.id === here) + 1) % needs.length]!.id}`)}><StatusDot status="waiting" /><span>{needs.length === 1 ? "1 agent needs you" : `${needs.length} agents need you`}</span><ChevronRight /></button>}
       </div>
       <div className="side-list">
+        {pinned.length > 0 && <section className="pinned"><h2><Pin />Pinned</h2>{pinned.map((w) => row(w))}</section>}
         {app.projects.map((p) => {
-          const list = app.workspaces.filter((w) => w.projectId === p.id);
+          const list = inProject(app.workspaces, p.id);
           return (
             <section key={p.id}>
               <h2><button type="button" aria-expanded={!folded[p.id]} onClick={() => setFolded({ ...folded, [p.id]: !folded[p.id] })}>{folded[p.id] ? <ChevronRight /> : <ChevronDown />}{p.name}{folded[p.id] && list.length > 0 && <span>{list.length}</span>}</button><IconButton icon={Settings} label="Project settings" className="on-hover" onClick={() => go(`/settings/projects/${p.id}`)} /><IconButton icon={Plus} label={`New agent in ${p.name}`} onClick={() => onNew(p.id)} /></h2>
@@ -37,6 +41,7 @@ export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?
             </section>
           );
         })}
+        <Archived app={app} here={here} onMenu={(w, x, y) => setMenu({ x, y, w })} />
       </div>
       <div className="side-bottom">
         {offline.map((h) => <button key={h.id} type="button" className="host-off" title={h.error} onClick={() => go("/settings/hosts")}><Server /><span>{h.id === "local" ? "No container engine here" : `${h.name} is offline`}</span></button>)}
@@ -74,7 +79,7 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
         <span className="ws-name">{titleOf(w)}</span>
         <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<time>{w.state === "running" ? ago(w.agent.since) : ""}</time></span>
         <span className="ws-line">{summary(w, status)}</span>
-        <span className="ws-meta">{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
+        <span className="ws-meta">{w.pinnedAt && <Pin aria-label="Pinned" />}{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
       </a>
       <IconButton icon={Ellipsis} label="More" className="on-hover" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />
     </div>
@@ -85,11 +90,14 @@ export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: "rename" 
   const running = w.state === "running";
   const h = app.harnesses.find((x) => x.id === w.harness);
   const now = newest(h, w.hostId);
+  // Put away, there is nothing to do with it until it is back.
+  if (w.archivedAt) return [...organizeItems(w), "line", { label: "Remove", icon: Trash2, danger: true, run: () => ask("remove") }];
   return [
     { label: "Publish", icon: GitPullRequest, disabled: !running, run: () => ask("publish") },
     ...(w.role ? [] : [{ label: "Rename", icon: Pencil, run: () => ask("rename") }]),
     running ? { label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: w.id })) } : { label: "Start", icon: CirclePlay, disabled: w.state === "creating", run: () => void attempt(() => rpc("workspace.start", { id: w.id })) },
     ...(running && now && w.version !== now ? [{ label: `Update to ${h!.name} ${now}`, icon: RefreshCw, note: w.version && `It has ${w.version}`, run: () => ask("update") }] : []),
+    ...organizeItems(w),
     "line",
     { label: "Remove", icon: Trash2, danger: true, disabled: w.state === "creating", run: () => ask("remove") },
   ];

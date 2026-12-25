@@ -2,7 +2,8 @@
 
 On the left are your agents, by project. Amber means one needs you: a question,
 a request to publish, a sign-in. A filled green dot means it finished since you
-last looked.
+last looked. Pinned ones stay above the projects; the ones you archived wait at
+the foot of the list. See [WORKSPACES.md](WORKSPACES.md#pinning-and-archiving).
 
 In the middle are tabs: the agent, shells, changes, files, previews. Drag one to
 an edge to split, or use the button at the end of the tabs. Every workspace
@@ -23,6 +24,7 @@ To review, open a change, click a line, write a note, and send all notes at once
 | The next one that needs you | ⌘. | Ctrl+Shift+. |
 | Agent above, below | ⌘↑, ⌘↓ | Ctrl+Shift+↑, Ctrl+Shift+↓ |
 | Review the changes | ⌘G | Ctrl+Shift+G |
+| Archive the agent you have open | ⌘E | Ctrl+Shift+E |
 | New shell | Ctrl+` | Ctrl+` |
 | Shell to the right | ⌘D | Ctrl+Shift+D |
 | Side panel | ⌘\\ | Ctrl+Shift+\\ |

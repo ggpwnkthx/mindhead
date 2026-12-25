@@ -56,7 +56,7 @@ export class AgentApi {
     switch (command) {
       case "status": return this.status(caller);
       case "spawn": return this.spawn(caller, p);
-      case "ls": return this.children(caller).map((c) => brief(this.app.workspaces.get(c.id)));
+      case "ls": return this.children(caller).filter((c) => !c.archivedAt).map((c) => brief(this.app.workspaces.get(c.id)));
       case "read": return { text: await this.app.workspaces.readAgent(this.child(caller, p.name).id, Math.min(Number(p.lines) || 80, 1000)) };
       case "diff": return this.app.workspaces.link(this.child(caller, p.name).id).call("repo.diff", {});
       case "take": return this.app.workspaces.handOver(this.child(caller, p.name), caller.id);
@@ -125,7 +125,7 @@ export class AgentApi {
       }
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
-        const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id);
+        const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id && !w.archivedAt);
         return {
           tasks: orchestrators.tasks(projectId).map((t) => {
             const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
@@ -215,7 +215,7 @@ export class AgentApi {
   private async spawn(caller: WorkspaceConfig, p: any) {
     const prompt = text(p.prompt, "the task");
     if (caller.parentId && this.app.store.workspaces.get(caller.parentId)?.role) throw new Error("the project's orchestrator decides which agents are started. Do this yourself, or tell it with mindhead ask or mindhead report that the task should be split");
-    if (this.children(caller).length >= MAX_CHILDREN) throw new Error(`you have ${MAX_CHILDREN} workspaces already; remove one with "mindhead rm" first`);
+    if (this.children(caller).filter((c) => !c.archivedAt).length >= MAX_CHILDREN) throw new Error(`you have ${MAX_CHILDREN} workspaces already; remove one with "mindhead rm" first`);
     let depth = 1;
     for (let at = caller.parentId; at; at = this.app.store.workspaces.get(at)?.parentId) depth++;
     if (depth >= MAX_DEPTH) throw new Error("agents this far down can't start more agents");
@@ -307,14 +307,16 @@ export class AgentApi {
   private child(caller: WorkspaceConfig, name: unknown): WorkspaceConfig {
     const found = this.children(caller).find((w) => w.name === name || w.id === name);
     if (!found) throw new Error(`you haven't started a workspace called "${name}"`);
+    // An archived workspace is the person's to keep.
+    if (found.archivedAt) throw new Error(`${found.name} is archived; it stays until the person brings it back or removes it`);
     return found;
   }
 
   private post(from: WorkspaceConfig, kind: InboxItem["kind"], body: string, to: string, by?: string): InboxItem {
     // Only the latest of a kind counts.
     if (kind !== "ask") this.settle((i) => i.workspaceId === from.id && i.kind === kind, "superseded");
-    // A parent that is gone can't answer, so a person has to.
-    const target = to === "user" || this.app.store.workspaces.get(to) ? to : "user";
+    // A parent that is gone, or put away, can't answer, so a person has to.
+    const target = to === "user" || (this.app.store.workspaces.get(to) && !this.app.store.workspaces.get(to)!.archivedAt) ? to : "user";
     const item = this.app.store.inbox.put({ id: newId(), workspaceId: from.id, kind, body, at: Date.now(), to: target, by });
     this.app.changed();
     return item;

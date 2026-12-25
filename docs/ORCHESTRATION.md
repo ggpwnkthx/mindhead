@@ -42,6 +42,10 @@ You stay in charge of what matters:
 - **Pause** stops new agents and new messages; what runs finishes. Mindhead pauses by
   itself after 30 new agents, until you say that it may go on.
 - You can open any of its agents, answer a question in its place, or drop a task.
+- **Archiving** one of its agents puts it out of the way. Mindhead tells the
+  orchestrator once, sends nothing to it, and it takes no room. The orchestrator
+  can't remove or start over a workspace you archived; `mindhead unarchive <name>`
+  brings it back. The orchestrator itself can be archived once nothing runs under it.
 
 It stays for the next goal, which it starts from the newest main branch. The
 planning and the messages need Mindhead running, so for work that should go on

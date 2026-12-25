@@ -60,6 +60,8 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   job?: Promise<unknown>;
   /** Found on the host just now. It may have been renamed since its label was written. */
   found?: boolean;
+  /** A stopped container is started once more, only to fetch its work. Its link coming up then isn't a restart to repair. */
+  saving?: boolean;
   /** What earlier gates turned away. A gate's log goes when its list changes and it is made again. */
   turnedAway?: Blocked[];
 }
@@ -124,7 +126,7 @@ export class Workspaces {
 
   link(id: string): Link {
     const link = this.live.get(id)?.link;
-    if (!link) throw new Error(`${this.config(id).name} isn't running`);
+    if (!link) throw new Error(this.config(id).archivedAt ? `${this.config(id).name} is archived; the person has to bring it back and start it first` : `${this.config(id).name} isn't running`);
     return link;
   }
 
@@ -181,6 +183,7 @@ export class Workspaces {
   /** Start a stopped workspace, or repair one: whatever is missing is made again. */
   start(id: string): Promise<void> {
     const config = this.config(id);
+    if (config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     this.update(id, { state: "creating", detail: "Starting" });
     return this.exclusive(id, () => this.bringUp(config));
   }
@@ -194,6 +197,8 @@ export class Workspaces {
 
   private async bringUp(config: WorkspaceConfig): Promise<void> {
     const { id } = config;
+    // The one before it in the queue may have put it away meanwhile.
+    if (this.config(id).archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     const first = !config.launchedAt;
     const progress = new Progress(config.nested, first && !!this.app.store.projects.get(config.projectId)?.setup, (p, detail) => this.update(id, { progress: p, detail }));
     const say = (line: string) => progress.log(line);
@@ -407,7 +412,7 @@ export class Workspaces {
         }
         // The host or its engine was restarted. The agent's process is gone,
         // and a nested engine still holds the network of the old container.
-        if (restarted && live?.state !== "creating" && live?.state !== "removing") void this.start(id).catch(() => {});
+        if (restarted && !live?.saving && live?.state !== "creating" && live?.state !== "removing") void this.start(id).catch(() => {});
       },
       down: (reason) => {
         if (this.live.get(id)?.state === "running") this.update(id, { state: "unreachable", detail: reason });
@@ -455,9 +460,13 @@ export class Workspaces {
         continue;
       }
       if (mains.get(config.id)?.running) {
-        const link = this.connect(config, engine);
-        // Not without the kernel's word on it, which comes over the link.
-        void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {});
+        // One that was archived while its host was away.
+        if (config.archivedAt) await this.stop(config.id).catch(() => {});
+        else {
+          const link = this.connect(config, engine);
+          // Not without the kernel's word on it, which comes over the link.
+          void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {});
+        }
       } else if (live.state !== "error") {
         this.update(config.id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [] });
         if (config.restarting) void this.renew(config.id).catch(() => {});
@@ -524,6 +533,68 @@ export class Workspaces {
     if (name !== config.name && this.app.store.workspaces.all().some((w) => w.name === name)) throw new Error(`there is a workspace called ${name} already`);
     this.app.store.workspaces.put({ ...config, name });
     this.live.get(id)?.link?.call("rename", { name }).catch(() => {});
+    this.app.changed();
+    return this.get(id);
+  }
+
+  // ── Pinning and archiving ──────────────────────────────────────────────
+
+  /** To the top of the list, or back to where it was. */
+  pin(id: string, pinned = true): Workspace {
+    const config = this.config(id);
+    if (pinned && config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
+    // Later than the one pinned last, even when two are pinned in the same moment.
+    const latest = Math.max(0, ...this.app.store.workspaces.all().map((w) => w.pinnedAt ?? 0));
+    this.app.store.workspaces.put({ ...config, pinnedAt: pinned ? config.pinnedAt ?? Math.max(Date.now(), latest + 1) : undefined });
+    this.app.changed();
+    return this.get(id);
+  }
+
+  /**
+   * Stops a workspace and puts it out of the way. Its work is fetched into
+   * the mirror as well, uncommitted files included, and the volumes keep it
+   * whatever happens: so a host that can't be reached doesn't keep it from
+   * being archived, and that one is stopped when its host is back.
+   */
+  async archive(id: string): Promise<{ saved?: string }> {
+    const config = this.config(id);
+    const live = this.live.get(id)!;
+    if (config.archivedAt) return {};
+    if (live.state === "creating" || live.state === "removing") throw new Error(`${config.name} is busy; try again in a moment`);
+    const under = this.app.orchestrators.runningUnder(config);
+    if (under.length) throw new Error(`${config.role ? "its agents are" : "what it started is"} still running: ${under.join(", ")}. Stop or remove them first`);
+    return this.exclusive(id, async () => {
+      let saved: string | undefined;
+      let engine: Engine | undefined;
+      try { engine = this.app.hosts.engine(config.hostId); } catch { /* its host is away */ }
+      if (engine) {
+        this.update(id, { detail: "Archiving" });
+        live.saving = true;
+        try {
+          if (live.state === "stopped") {
+            await engine.start(names(id).main);
+            await this.connect(config, engine).waitUp();
+          }
+          if (this.link(id).hello?.ready) saved = (await this.collect(id, true)).ref;
+        } catch {
+          // The volumes keep its work; the mirror gets it the next time.
+        } finally {
+          live.saving = false;
+        }
+        await this.halt(config);
+      }
+      this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now() });
+      // What waited for it belongs to a moment that has passed.
+      this.app.store.messages.deleteWhere((m) => m.to === id);
+      if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
+      else this.app.changed();
+      return { saved };
+    });
+  }
+
+  unarchive(id: string): Workspace {
+    const config = this.config(id);
+    if (config.archivedAt) this.app.store.workspaces.put({ ...config, archivedAt: undefined });
     this.app.changed();
     return this.get(id);
   }

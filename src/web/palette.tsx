@@ -1,10 +1,11 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, PanelRight, Plus, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, PanelRight, Pin, PinOff, Plus, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import type { Workspace } from "../shared/types.ts";
-import { attempt, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
+import { archive, pin, unarchive } from "./organize.tsx";
+import { ago, attempt, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
 import { portName, openPort, isHere } from "./ports.tsx";
 import { Dialog, keyName, StatusDot } from "./ui.tsx";
 
@@ -21,19 +22,24 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
 
   const entries = useMemo<Entry[]>(() => {
     const order: Status[] = ["waiting", "failed", "done", "working", "held", "building", "ready", "lost", "stopped"];
-    const spaces = app.workspaces.map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    const spaces = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
     const running = here?.state === "running";
     return [
       ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), status, run: () => go(`/w/${w.id}`) })),
       ...(here ? [
-        ...(running ? [
-          { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },
-          { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
-          { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
-          { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
-        ] : [{ id: "start", group: fullTitle(here), label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
+        ...(here.archivedAt ? [{ id: "back", group: fullTitle(here), label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
+          ...(running ? [
+            { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },
+            { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
+            { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
+            { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
+          ] : [{ id: "start", group: fullTitle(here), label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
+          { id: "pin", group: fullTitle(here), label: here.pinnedAt ? "Unpin" : "Pin", icon: here.pinnedAt ? PinOff : Pin, run: () => void pin(here) },
+          { id: "archive", group: fullTitle(here), label: "Archive", note: "Stops it and puts it out of the way", icon: Archive, keys: keyName("E"), run: () => void archive(here) },
+        ]),
         { id: "remove", group: fullTitle(here), label: "Remove", icon: Trash2, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "remove" })) },
       ] : []),
+      ...app.workspaces.filter((w) => w.archivedAt).map((w): Entry => ({ id: w.id, group: "Archived", label: fullTitle(w), note: ago(w.archivedAt!) === "now" ? "Archived just now" : `Archived ${ago(w.archivedAt!)} ago`, icon: Archive, run: () => go(`/w/${w.id}`) })),
       ...(isHere() ? spaces.flatMap(({ w }) => w.ports.filter((p) => !notWeb(p.port)).map((p): Entry => ({ id: `port-${w.id}-${p.port}`, group: "Ports", label: `Open ${p.port} of ${fullTitle(w)}`, note: portName(w, p), icon: Globe, run: () => void openPort(w.id, p.port) }))) : []),
       { id: "new", group: "Mindhead", label: "New agent", icon: Plus, keys: keyName("J"), run: () => onNew() },
       ...app.projects.filter((p) => !app.workspaces.some((w) => w.projectId === p.id && w.role)).map((p): Entry => ({ id: `lead-${p.id}`, group: "Mindhead", label: `Start an orchestrator for ${p.name}`, note: "It plans the work and has other agents do it", icon: Bot, run: () => void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)) })),

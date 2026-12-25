@@ -54,6 +54,10 @@
 .ws.ready .ws-name, .ws.stopped .ws-name { font-weight: 400; }
 .ws.done .ws-name { font-weight: 600; }
 .ws > .icon-btn { position: absolute; right: 5px; top: 4px; background: var(--raise); }
+.side-list h2 > svg { width: 14px; height: 14px; margin: 0 4px 0 2px; color: var(--faint); }
+.archived .find { margin: 2px 0 4px; }
+.archived .find input { flex: 1; min-width: 0; border: 0; background: none; padding: 0; color: var(--text); font: inherit; outline: 0; }
+.archived .find input::placeholder { color: var(--faint); }
 .side-bottom { border-top: 1px solid var(--line); padding: 5px 8px; }
 .host-off { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 9px; border-radius: 6px; color: var(--red); }
 .host-off:hover { background: var(--red-bg); }

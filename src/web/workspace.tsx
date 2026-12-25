@@ -1,6 +1,6 @@
 /** One workspace: what it says, what it runs, what it changed. */
 
-import { Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
+import { ArchiveRestore, ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { InboxItem, Step, Workspace } from "../shared/types.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
@@ -9,6 +9,7 @@ import { FileTab, FileTree } from "./files.tsx";
 import { activate, changesTab, empty, fileTab, focused, groups, type Layout, open, portTab, reconcile } from "./layout.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { AgentModel } from "./models.tsx";
+import { unarchive } from "./organize.tsx";
 import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
 import { OpenButton } from "./ports.tsx";
 import { MessageBox } from "./queue.tsx";
@@ -90,7 +91,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         {!!w.changes?.files && !narrow && <button type="button" className="btn ghost" data-tip={`Review the changes  ${keyName("G")}`} onClick={() => showChange()}><FileDiff />Review <Counts add={w.changes.additions} del={w.changes.deletions} /></button>}
         {w.pr && <PullRequest w={w} />}
         {running && w.pr?.state !== "OPEN" && !narrow && !asked && <Button icon={GitPullRequest} onClick={() => setDialog("publish")}>Publish</Button>}
-        {w.state === "stopped" && <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>}
+        {w.state === "stopped" && (w.archivedAt ? <Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act> : <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>)}
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More" {...p} />} items={workspaceMenu(app, w, setDialog)} />
         {!narrow && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
       </header>
@@ -236,6 +237,7 @@ function NotRunning({ w, onRemove }: { w: Workspace; onRemove(): void }) {
   useClock(1000);
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [w.progress?.log]);
+  if (w.archivedAt) return <div className="fill center"><div className="nothing"><h3>Archived</h3><p>Its files and branch are safe. Bring it back, and it can be started again.</p><Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act></div></div>;
   if (w.state === "unreachable") return <div className="fill center"><div className="nothing"><h3><Spinner>Reconnecting</Spinner></h3><p>{w.detail}</p><p className="muted">The agent goes on working in the meantime.</p></div></div>;
   if (w.state === "stopped") return <div className="fill center"><div className="nothing"><h3>Stopped</h3><p>Its files and branch are safe. Start it, and the agent picks up its last conversation.</p><Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act></div></div>;
   if (w.state === "removing") return <div className="fill center"><Spinner>Removing</Spinner></div>;

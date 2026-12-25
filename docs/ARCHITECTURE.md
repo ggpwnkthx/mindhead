@@ -132,7 +132,8 @@ is no "is it current?" and an upgrade builds next to what's in use.
 | | |
 | --- | --- |
 | What a container may be | [engine/spec.ts](../src/engine/spec.ts), checked by [engine/audit.ts](../src/engine/audit.ts) |
-| How a workspace is made, started, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
+| How a workspace is made, started, archived, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
+| Pinning and archiving in the window | [web/organize.tsx](../src/web/organize.tsx); what the list shows is in [web/organize.ts](../src/web/organize.ts) |
 | Images | [images/](../images), built by [engine/images.ts](../src/engine/images.ts) |
 | Harnesses, and the logins each takes | [core/harnesses.ts](../src/core/harnesses.ts) |
 | What harnesses and models are good for | [core/harnesses.ts](../src/core/harnesses.ts), [core/about.ts](../src/core/about.ts) |

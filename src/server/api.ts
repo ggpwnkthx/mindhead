@@ -38,6 +38,11 @@ export function createApi(app: Controller) {
     "workspace.others": (p: { id: string }) => ws.others(p.id),
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),
+    "workspace.pin": (p: { id: string; pinned?: boolean }) => ws.pin(p.id, p.pinned),
+    "workspace.archive": async (p: { id: string; archived?: boolean }): Promise<{ saved?: string }> => {
+      if (p.archived === false) return (await ws.unarchive(p.id), {});
+      return ws.archive(p.id);
+    },
     "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force }),
     "workspace.audit": (p: { id: string }) => ws.auditNow(p.id),
     "workspace.blocked": (p: { id: string }) => ws.blocked(p.id),

@@ -90,6 +90,14 @@ looked at in a browser, dragging and Alt+↑/↓ included. No real agent has
 received a queued message, and whether a turn is seen as finished in time for
 every harness is as untested as the rest of what is read from the terminal.
 
+Pinning and archiving were tried on the controller alone: unit tests with stand-ins
+for hosts and links cover the order of the pinned ones, what is and isn't sent to an
+archived workspace, what an orchestrator and its agents see of it, and what is
+refused. `mindhead pin`, `unpin`, `archive`, `unarchive` and `ls --archived` were run
+against a real server with two workspaces in its database. No workspace was archived
+on a real engine, and the pinned and archived lists in the window were not opened in a
+browser: there is none on the machine this was written on.
+
 Not tried: hosts with AppArmor (Ubuntu) or SELinux (Fedora) enforcing, Docker on
 cgroup v2, arm64, and a Mac or WSL as the machine Mindhead runs on. There is code for
 all of them. `mindhead doctor --deep` tells you in a minute or two whether a host is
