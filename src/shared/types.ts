@@ -559,6 +559,16 @@ export interface AgentMessage {
   at: number;
 }
 
+/** Something a person lined up for an agent: it goes in when the agent has finished the turn the one before started. */
+export interface QueuedMessage {
+  id: string;
+  workspaceId: string;
+  text: string;
+  /** Its place in the line. */
+  pos: number;
+  at: number;
+}
+
 export interface ReviewNote {
   id: string;
   workspaceId: string;
@@ -630,6 +640,8 @@ export interface AppState {
   tasks: Task[];
   /** How many messages wait for an agent, by workspace. */
   untold: Record<string, number>;
+  /** What a person has lined up for an agent, by workspace: what waits, whether a message would go in right now, and why not. */
+  queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }>;
   notes: ReviewNote[];
   schedules: Schedule[];
   logins: LoginInfo[];

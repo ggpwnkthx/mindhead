@@ -29,6 +29,43 @@ To review, open a change, click a line, write a note, and send all notes at once
 
 Everything else you type goes to the terminal, plain Ctrl included.
 
+## Talking to an agent while it works
+
+Under the agent's terminal is a message box. Enter sends at once when the agent
+is idle; when it is at work the button says **Queue** instead, and the message
+waits. It goes in when the agent has finished the turn it is in: it has to have
+started on it and come back to idle, so a model that thinks for a while isn't
+talked over. One message per turn, each after the last. Shift+Enter is a new line.
+
+What waits is listed above the box. There you can edit a message, drag it or use
+Alt+↑ and Alt+↓ to move it, send one now (which interrupts, if the agent is at
+work), remove it, pause the queue, or clear it. A small number in the list on the
+left shows how many messages wait for an agent.
+
+The queue holds, and says why, while the agent waits in its terminal or for an
+answer from you or another agent, isn't signed in, or its workspace is stopped.
+Mindhead's own messages to an agent (news for an orchestrator, answers) go in
+one at a time with yours, whoever has waited longest first.
+
+Nothing of it is lost when Mindhead or the workspace restarts, or when the
+laptop is closed and `mindhead serve` runs elsewhere.
+
+```sh
+mindhead say api "run the tests again"        # typed now, whatever the agent is doing
+mindhead say api --queue "then update the docs"   # lined up; it goes in when the turn is over
+mindhead queue                                # what is lined up for every agent, and why it waits
+mindhead queue add api "and then the changelog"
+mindhead queue api                            # the same, for one agent
+mindhead queue move api 3 1                   # put the third message first
+mindhead queue edit api 1 "update the README instead"
+mindhead queue now api 2                      # send the second one at once
+mindhead queue rm api 2
+mindhead queue pause api                      # nothing more goes out until "resume"
+mindhead queue clear api
+```
+
+Typing straight into the terminal is unchanged.
+
 ![The home view: a box for the next task, what needs an answer, recent agents, hosts](home.png)
 
 ## Trying out what an agent built

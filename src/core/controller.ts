@@ -19,6 +19,7 @@ import type { Link } from "./link.ts";
 import { Messenger, quote } from "./messenger.ts";
 import { carriedOver, oneAtATime, reaches } from "./models.ts";
 import { isOpen, Orchestrators } from "./orchestrators.ts";
+import { Queue } from "./queue.ts";
 import { services } from "./providers.ts";
 import { Schedules } from "./schedules.ts";
 import { Secrets, Store } from "./store.ts";
@@ -46,6 +47,7 @@ export class Controller {
   readonly devices = new Devices(this);
   readonly schedules = new Schedules(this);
   readonly messenger = new Messenger(this);
+  readonly queue = new Queue(this);
   readonly orchestrators = new Orchestrators(this);
   private readonly events = new EventEmitter().setMaxListeners(0);
   private readonly mirrors = new Map<string, Mirror>();
@@ -59,6 +61,7 @@ export class Controller {
     this.schedules.start();
     this.orchestrators.start();
     this.messenger.start();
+    this.queue.start();
     this.logins.start();
     this.forwards.start();
     this.devices.start();
@@ -75,6 +78,7 @@ export class Controller {
     this.versions.stop();
     this.logins.stop();
     this.messenger.stop();
+    this.queue.stop();
     this.orchestrators.stop();
     this.hosts.stop();
     this.schedules.stop();
@@ -106,6 +110,7 @@ export class Controller {
       inbox: this.store.inbox.all(),
       tasks: this.store.tasks.all(),
       untold: this.messenger.waiting(),
+      queued: this.queue.all(),
       notes: this.store.notes.all(),
       schedules: this.schedules.all(),
       logins: this.logins.all(),

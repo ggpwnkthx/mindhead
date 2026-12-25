@@ -891,6 +891,8 @@ export class Workspaces {
       this.app.skills.forgetWorkspace(id);
       this.app.store.prs.deleteWhere((pr) => pr.id === id || pr.id.startsWith(`${id}/`));
       this.app.store.messages.deleteWhere((m) => m.to === id);
+      this.app.store.queued.deleteWhere((m) => m.workspaceId === id);
+      this.app.store.settings.delete(`queue:${id}`);
       this.app.store.settings.delete(`published:${id}`);
       this.app.store.settings.delete(`gate:${id}`);
       this.app.store.notes.deleteWhere((note) => note.workspaceId === id);
