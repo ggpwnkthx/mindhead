@@ -55,12 +55,15 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const [passage, setPassage] = useState<SearchHit>();
   // Without the tabs of a running workspace, there is only a dialog to show it in.
   const show = (hit: SearchHit) => { if (narrow || !running) setPassage(hit); else setLayout((l) => open(l, passageTab(hit), "beside")); };
-  useWanted(w.id, (hit) => {
+  const act = (hit: SearchHit) => {
     const tab = hit.find && running && !narrow ? groupOf(layoutNow.current, `t:${hit.find.terminal}`) : undefined;
     if (!tab) return show(hit);
     setLayout((l) => activate(l, tab.id, `t:${hit.find!.terminal}`));
     window.dispatchEvent(new CustomEvent("mindhead:find", { detail: hit }));
-  });
+  };
+  // A hit for a workspace that isn't open yet comes before its tabs are laid out, which happens after the first render. It waits for them, or the agent would be put in front of it.
+  const [wanted, setWanted] = useState<SearchHit>();
+  useWanted(w.id, setWanted);
   useEffect(() => {
     // The terminal couldn't show it after all.
     const onPassage = (e: Event) => show((e as CustomEvent<SearchHit>).detail);
@@ -69,6 +72,8 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   });
   const terminals = w.terminals.map((t) => t.id + t.kind).join();
   useEffect(() => { if (running) setLayout((l) => reconcile(l, w.terminals)); }, [terminals, running]);
+  const laidOut = w.terminals.every((t) => groupOf(layout, `t:${t.id}`));
+  useEffect(() => { if (wanted && laidOut) { setWanted(undefined); act(wanted); } }, [wanted, laidOut]);
 
   const { diff, error, reload } = useDiff(w);
   const viewed = useViewed(w.id);
