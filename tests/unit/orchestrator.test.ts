@@ -20,6 +20,7 @@ beforeEach(() => { app = new Controller(); app.store.projects.put(project); app.
 afterEach(() => {
   for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.usage]) for (const x of c.all()) c.delete(x.id);
   for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MINIMAX_API_KEY"]) app.secrets.delete("all", name);
+  for (const s of app.store.settings.all()) app.store.settings.delete(s.id);
   app.store.close();
 });
 const set = (t: Task, patch: Partial<Task>) => app.store.tasks.put({ ...app.store.tasks.get(t.id)!, ...patch });
