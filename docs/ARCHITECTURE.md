@@ -146,6 +146,7 @@ is no "is it current?" and an upgrade builds next to what's in use.
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md) |
 | What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), its box [web/queue.tsx](../src/web/queue.tsx) |
+| Which models an orchestrator's agents may use | [core/allowed.ts](../src/core/allowed.ts), picked in [web/allowed.tsx](../src/web/allowed.tsx) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
 | The window: agents, tabs, side panel | [web/sidebar.tsx](../src/web/sidebar.tsx), [web/workbench.tsx](../src/web/workbench.tsx), [web/panel.tsx](../src/web/panel.tsx); splitting is plain functions in [web/layout.ts](../src/web/layout.ts) |
 | Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |

@@ -114,7 +114,9 @@ and Codex reach only the service whose model they are on.
 Switching an agent to another service's model gives that service the conversation so far,
 with the code in it. Only a person can switch one. But an orchestrator picks the models of
 its agents, and so does any agent that starts others: every service you have a key for is
-there to pick, in the harnesses you allow.
+there to pick, in the harnesses you allow. For an orchestrator's agents you can name the
+models each harness may use, in the project's settings (see
+[ORCHESTRATION.md](ORCHESTRATION.md)).
 
 So can root on the host it runs on. Logins can be kept off a host (`mindhead host set
 <name> --logins off`).
@@ -170,8 +172,8 @@ link the question came in on; there is no token to steal. It reaches only the
 workspaces it started, and those get the same host, network, limits and image.
 
 A project's orchestrator reaches the agents that work on its tasks. They get its
-network, containers, limits and image, and run on the hosts and harnesses that a
-person picked in the project's settings, which it can't change. They can't start
+network, containers, limits and image, and run on the hosts, harnesses and models
+that a person picked in the project's settings, which it can't change. They can't start
 agents, so the number at once holds for all of them. It publishes only under
 `mindhead/`, and only as the project's setting allows.
 

@@ -3,6 +3,7 @@
 import { Bell, BookOpen, Bot, CalendarClock, Check, ChevronLeft, CircleAlert, Copy, FolderGit2, IdCard, KeyRound, Keyboard, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { newest, type Host, type ProjectConfig, type Schedule } from "../shared/types.ts";
+import { AllowedModels } from "./allowed.tsx";
 import { Logins } from "./logins.tsx";
 import { ProjectDevices } from "./devices.tsx";
 import { aboutModel, ModelPick } from "./models.tsx";
@@ -250,6 +251,7 @@ function Project({ project: p }: { project: ProjectConfig }) {
         <Row label="Its model" note={lead ? "From the next one on" : undefined}><ModelPick label="Its model" projectId={p.id} harnesses={[crew.harness]} value={{ [crew.harness]: crew.model }} onChange={(_, model) => void saveCrew({ model })} /></Row>
         <Row label="Its agents may use"><Several label="Its agents may use" value={crew.harnesses} options={harnesses} onChange={(harnesses) => void saveCrew({ harnesses })} /></Row>
         <Row label="Their models" note="It may pick another one for a task"><ModelPick label="Their models" projectId={p.id} harnesses={crew.harnesses} value={crew.models ?? {}} onChange={(harness, model) => void saveCrew({ models: { ...crew.models, [harness]: model } })} /></Row>
+        <Row label="Only these models" note="None picked: any that there is a login for"><div className="model-picks"><AllowedModels projectId={p.id} harnesses={crew.harnesses} value={crew.allowedModels ?? {}} onChange={(allowedModels) => void saveCrew({ allowedModels })} /></div></Row>
         <Row label="Its agents run on" note="With several, each goes where there is most room"><Several label="Its agents run on" value={crew.hosts} options={hosts} onChange={(hosts) => void saveCrew({ hosts })} /></Row>
         <Row label="At the same time" note="The others wait for their turn"><Choice label="Agents at the same time" value={String(crew.atOnce)} onChange={(v) => void saveCrew({ atOnce: Number(v) })} options={AT_ONCE} /></Row>
       </section>

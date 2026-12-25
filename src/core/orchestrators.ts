@@ -12,6 +12,7 @@
  */
 
 import { crewOf, type Crew, type Host, type ProjectConfig, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { allowedOf, modelFor, refused } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
@@ -80,13 +81,19 @@ export class Orchestrators {
 
   update(projectId: string, patch: Partial<Crew>): ProjectConfig {
     const project = this.app.project(projectId);
-    for (const id of [patch.harness, ...(patch.harnesses ?? [])]) if (id !== undefined) harness(id);
+    for (const id of [patch.harness, ...(patch.harnesses ?? []), ...Object.keys(patch.allowedModels ?? {})]) if (id !== undefined) harness(id);
     for (const id of patch.hosts ?? []) this.app.hosts.config(id);
     const now = crewOf(project);
     const checked = (harness: string, model: string | undefined) => (model ? this.app.logins.wanted({ harness, model, projectId, hostId: project.defaults.host }) : model);
     // A model is a harness's. With another harness, the old one means nothing.
     if (patch.model !== undefined || (patch.harness && patch.harness !== now.harness)) patch = { ...patch, model: checked(patch.harness ?? now.harness, patch.model) };
     if (patch.models) patch = { ...patch, models: Object.fromEntries(Object.entries(patch.models).flatMap(([id, model]) => { const is = checked(id, model); return is === undefined ? [] : [[id, is]]; })) };
+    // None left for a harness: any, as if nothing was said.
+    if (patch.allowedModels) patch = { ...patch, allowedModels: Object.fromEntries(Object.entries(patch.allowedModels).flatMap(([id, models]) => {
+      if (!Array.isArray(models)) throw new Error(`the models for ${id} have to be a list`);
+      const list = [...new Set(models.map((model) => checked(id, model)).filter((model): model is string => !!model))];
+      return list.length ? [[id, list]] : [];
+    })) };
     if (patch.atOnce !== undefined && !(Number.isInteger(patch.atOnce) && patch.atOnce >= 1 && patch.atOnce <= 32)) throw new Error("between 1 and 32 agents at once");
     this.app.store.projects.put({ ...project, orchestrator: { ...project.orchestrator, ...patch } });
     this.app.changed();
@@ -181,8 +188,8 @@ export class Orchestrators {
     const host = p.host ? hosts.find((h) => h.name === p.host || h.id === p.host) : undefined;
     if (p.host && !host) throw new Error(`"${p.host}" isn't one of the hosts this project lets you use: ${hosts.map((h) => h.name).join(", ")}`);
     // Said now, while it can still pick another one, and not when the task's turn comes.
-    const model = asked.model && this.app.logins.wanted({ harness: id, model: asked.model, projectId, hostId: host?.id ?? hosts[0]?.id ?? LOCAL });
-    return { harness: id, model: model ?? crew.models?.[id], hostId: host?.id };
+    const model = modelFor(this.app, this.app.project(projectId), crew, id, asked.model, host?.id ?? hosts[0]?.id ?? LOCAL) ?? crew.models?.[id];
+    return { harness: id, model, hostId: host?.id };
   }
 
   /** The task's workspace, or why there is none. */
@@ -300,9 +307,12 @@ export class Orchestrators {
 
   /** An agent of ours without a task: another Mindhead planned it, or this one's database was lost. */
   private recover(lead: WorkspaceConfig): void {
+    const crew = crewOf(this.app.project(lead.projectId));
     const known = new Set(this.tasks(lead.projectId).map((t) => t.workspaceId));
     for (const w of this.app.store.workspaces.all()) {
       if (w.parentId !== lead.id || known.has(w.id) || w.archivedAt) continue;
+      // What runs on what this project doesn't allow isn't the orchestrator's to use, and with a list of models one that the harness picked can't be vouched for. It is left for a person.
+      if (refused(crew, w.harness, w.model) || (allowedOf(crew, w.harness) && !w.model)) continue;
       const name = unique(w.name, (n) => this.tasks(lead.projectId).some((t) => t.name === n));
       this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt });
       this.app.changed();
@@ -424,6 +434,13 @@ export class Orchestrators {
 
     const ready: Task[] = [];
     for (const t of all.filter((x) => x.state === "waiting")) {
+      // What it was planned with may no longer be allowed, and it has to hear that before its turn comes.
+      const why = refused(crew, t.harness, t.model);
+      if (why) {
+        this.put(t.id, { state: "failed", note: why, told: undefined });
+        this.app.messenger.tell(lead.id, `${t.name} can't start: ${why}\nStart it over with "mindhead retry ${t.name} --harness h --model m" on what "mindhead status" lists, or drop it with "mindhead rm ${t.name}".`);
+        continue;
+      }
       const lost = t.after.find((name) => state.get(name) === "dropped" || !state.has(name));
       if (lost && t.told !== `lost:${lost}`) {
         this.put(t.id, { told: `lost:${lost}` });
@@ -447,8 +464,10 @@ export class Orchestrators {
       this.put(task.id, { state: "running", startedAt: Date.now(), told: undefined });
       try {
         head ??= (await this.app.workspaces.collect(lead.id)).head;
+        // What it left open is settled at the last moment, with what a person allows at that moment.
+        const model = modelFor(this.app, project, crewOf(this.app.project(project.id)), task.harness, task.model, task.hostId ?? crew.hosts[0] ?? LOCAL);
         const made = await this.app.workspaces.create({
-          projectId: project.id, hostId, harness: task.harness, model: task.model, name: task.name, base: task.from ?? head,
+          projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
           prompt: briefing(task), nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
         });
         // Dropped in the meantime? Then it isn't needed.
@@ -485,8 +504,14 @@ export class Orchestrators {
 
   /** Is there more than one harness, or more than one model, to pick from? */
   hasChoice(projectId: string): boolean {
-    const { harnesses, hosts } = crewOf(this.app.project(projectId));
-    return harnesses.length > 1 || harnesses.some((harness) => { const { list, many } = this.app.logins.models({ harness, projectId, hostId: hosts[0]! }); return list.length + (many?.length ?? 0) > 1; });
+    const crew = crewOf(this.app.project(projectId));
+    const { harnesses, hosts } = crew;
+    return harnesses.length > 1 || harnesses.some((harness) => {
+      const allowed = allowedOf(crew, harness);
+      if (allowed) return allowed.length > 1;
+      const { list, many } = this.app.logins.models({ harness, projectId, hostId: hosts[0]! });
+      return list.length + (many?.length ?? 0) > 1;
+    });
   }
 
   /** With nothing before it, and room for it? */

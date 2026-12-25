@@ -12,9 +12,11 @@
  * results are told to it.
  */
 
-import { crewOf, type InboxItem, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Crew, type InboxItem, type ProjectConfig, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { allowedOf, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
+import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
 import { STARTS } from "./orchestrators.ts";
 import { VERSION } from "../version.ts";
@@ -179,19 +181,25 @@ export class AgentApi {
       agents: {
         atTheSameTime: crew.atOnce,
         notesOnModelsFrom: this.app.about.at ? new Date(this.app.about.at).toISOString().slice(0, 10) : `Mindhead ${VERSION}`,
-        harnesses: crew.harnesses.map((id) => {
-          const h = harness(id);
-          const works = this.app.hosts.all().some((host) => crew.hosts.includes(host.id) && this.app.logins.can({ harness: id, projectId: project.id, hostId: host.id }));
-          const at = { harness: id, projectId: project.id, hostId: crew.hosts[0]! };
-          const { list, usual, many } = this.app.logins.models(at);
-          const paid = { account: "with an account. Most are plans with limits, and then the prices below don't count", key: "by use, at the prices below" }[this.app.logins.paidWith(at) ?? "" as "key"];
-          const model = crew.models?.[id] ?? (id === project.defaults.harness ? project.defaults.model : undefined) ?? usual;
-          return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(list.length ? { models: Object.fromEntries(list.map((m) => [m.id, m.note ?? `At ${m.of}. Mindhead knows nothing more about it.`])) } : {}), ...(many ? { more: many } : {}) };
-        }),
+        harnesses: crew.harnesses.map((id) => this.harnessStatus(crew, project, id)),
         hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length })),
         ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${STARTS} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
     };
+  }
+
+  /** One harness that an orchestrator's agents may use. With a list of models from the person, only those are named, and the one they start with is one of them. */
+  private harnessStatus(crew: Crew, project: ProjectConfig, id: string) {
+    const h = harness(id);
+    const works = this.app.hosts.all().some((host) => crew.hosts.includes(host.id) && this.app.logins.can({ harness: id, projectId: project.id, hostId: host.id }));
+    const at = { harness: id, projectId: project.id, hostId: crew.hosts[0]! };
+    const { list, many } = this.app.logins.models(at);
+    const paid = { account: "with an account. Most are plans with limits, and then the prices below don't count", key: "by use, at the prices below" }[this.app.logins.paidWith(at) ?? "" as "key"];
+    const model = usualModel(this.app, project, crew, id, at.hostId);
+    const allowed = allowedOf(crew, id);
+    // One that a person allowed by its name isn't in the list that the logins give.
+    const models = allowed ? allowed.map((m) => list.find((x) => x.id === m) ?? { id: m, name: m, of: split(m).provider?.name ?? "" }) : list;
+    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(many && !allowed ? { more: many } : {}) };
   }
 
   private status(caller: WorkspaceConfig) {

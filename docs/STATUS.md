@@ -27,6 +27,15 @@ real model has worked in Mindhead yet: how well one plans and reviews with the
 orchestrator's guide is untested. Codex did short turns. The other six harnesses
 haven't done one.
 
+Saying which models an orchestrator's agents may use was tried with unit tests only:
+planning, starting over, the model a task gets when it names none, tasks that wait
+while the list changes, agents without a task, and what `mindhead status` says.
+`mindhead orchestrate --models` was run against a made-up project without an engine.
+The pick in the window was built and rendered as markup, but not looked at in a
+browser. Nobody has read the new lines in the orchestrator's manual, so whether a real
+orchestrator leaves the building to the agents it starts, rather than to helpers of
+its own harness, is untested.
+
 Nobody has signed in to a real account through Mindhead, for the same reason. The
 real sign-ins to Anthropic, OpenAI, Google and GitHub were followed up to the
 service's page. What comes after that was tried with made-up logins and stand-ins

@@ -9,6 +9,7 @@ and say what you want, or:
 
 ```sh
 mindhead orchestrate "Add invoices: model, API, table, docs" --agents claude,codex --hosts local,build-server
+mindhead orchestrate --models claude=opus,sonnet;codex     # its agents may use only these models on Claude Code
 mindhead tasks
 ```
 
@@ -25,6 +26,10 @@ you can talk to it. Its list of tasks is next to its terminal.
 well-described work to a cheap one, a review to another maker's than the one that wrote
 the code. If you want a certain one for something, say so in the goal.
 
+Its manual says that the building is done by the agents it starts with `mindhead spawn`.
+Not by helpers, subagents or workflows that its own harness brings along: those run on a
+model nobody allowed, and Mindhead can't see or check what they do.
+
 **Bringing it together** is its job as well. Each time it accepts a task it hears what is
 still open, or that this was the last one and that it's time to test the whole, publish,
 and report to you. If it ends its turn with something left that only it can go on with
@@ -36,9 +41,18 @@ You stay in charge of what matters:
 
 - **Publishing** is asked of you, as one branch for the whole goal, unless the
   project lets agents publish.
-- **What it may use** is in the project's settings: harnesses, hosts, and how many
-  agents at once. Its agents get its network, containers and limits, never more,
-  and can't start agents themselves.
+- **What it may use** is in the project's settings: harnesses, the models each of them
+  may use, hosts, and how many agents at once. With no models picked for a harness, its
+  agents may use any that there is a login for, as they always could. `mindhead status`
+  shows the orchestrator what it may use and which model a task gets when it names none;
+  a model that isn't on the list is refused, and the answer says which are. Tasks that
+  are still waiting when you take something away don't start on it: the orchestrator is
+  told, and starts them over on something it may use or drops them. Agents that are
+  already at work finish on what they started with. The same from a terminal:
+  `mindhead orchestrate --models claude=opus,sonnet;codex` (a harness named without
+  models may use any, `--models all` takes every limit off). What the orchestrator itself
+  runs on is picked separately and isn't limited by this. Its agents get its network,
+  containers and limits, never more, and can't start agents themselves.
 - **Pause** stops new agents and new messages; what runs finishes. Mindhead pauses by
   itself after 30 new agents, until you say that it may go on.
 - You can open any of its agents, answer a question in its place, or drop a task.

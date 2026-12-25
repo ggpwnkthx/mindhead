@@ -87,6 +87,8 @@ export interface Crew {
   harnesses: string[];
   /** The model they start with, by harness, unless it asks for another. */
   models?: Record<string, string>;
+  /** The only models its agents may use, by harness. A harness that isn't named here may use any that the logins can serve. */
+  allowedModels?: Record<string, string[]>;
   /** Where its agents may run. Without a wish, a task goes to the one with the most room. */
   hosts: string[];
   /** This many agents at the same time. */
