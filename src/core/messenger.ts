@@ -33,7 +33,9 @@ export class Messenger {
   }
 
   tell(to: string, text: string): void {
-    if (!this.app.store.workspaces.get(to)) return;
+    const w = this.app.store.workspaces.get(to);
+    // Nothing is sent to one that is put away; what it missed is not waiting for it.
+    if (!w || w.archivedAt) return;
     this.app.store.messages.put({ id: newId(), to, text, at: Date.now() });
     this.app.changed();
   }

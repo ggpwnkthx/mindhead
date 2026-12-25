@@ -45,6 +45,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead model [workspace] [<model>]      which there are, or have an agent go on with another one: opus,
                        minimax/MiniMax-M4, or just minimax. "default" leaves it to the harness again
   mindhead ls
+  mindhead ls --archived                    the ones that are put away
   mindhead attach <workspace> [--shell]     its terminal, right here; Ctrl-\\ leaves it
   mindhead send <workspace> "<text>"
   mindhead read <workspace> [--lines n]
@@ -59,6 +60,9 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead device share <device> <workspace> | --project p   lets an agent, or all of a project, use one, on
                        whatever host it is: flash, reset, monitor. <device> can also be a path. --off ends it
   mindhead start|stop <workspace>
+  mindhead pin|unpin <workspace>            keep one at the top of the list, or put it back
+  mindhead archive <workspace>              stop it and put it out of the way; its files and branch stay
+  mindhead unarchive <workspace>            bring it back, stopped
   mindhead rm <workspace> [--force]
 
   mindhead login                            who is signed in, and what that is for
@@ -96,7 +100,7 @@ const { values: flags, positionals } = (() => {
       args: process.argv.slice(2).map((arg, i, all) => (arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
       allowPositionals: true,
       options: {
-        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" },
+        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
@@ -236,7 +240,7 @@ async function main(): Promise<void> {
       if (s.workspaces.length) console.log();
       return list(s);
     }
-    case "ls": return list(await state());
+    case "ls": return list(await state(), flags.archived ?? false);
     case "doctor": return (await import("./doctor.ts")).doctor(args[0], flags.deep ?? false);
     case "host": return host(args);
     case "project": return projects(args);
@@ -338,6 +342,21 @@ async function main(): Promise<void> {
       return settled(w.id);
     }
     case "stop": return void (await call("workspace.stop", { id: (await workspace(args[0])).id }));
+    case "pin":
+    case "unpin": {
+      const now = await call("workspace.pin", { id: (await workspace(args[0])).id, pinned: command === "pin" });
+      return console.log(now.pinnedAt ? `Pinned ${now.name}.` : `Unpinned ${now.name}.`);
+    }
+    case "archive": {
+      const w = await workspace(args[0]);
+      const { saved } = await call("workspace.archive", { id: w.id });
+      return console.log(saved ? `Archived ${w.name}. Its work, uncommitted files included, is kept as ${saved} in the project's mirror.` : `Archived ${w.name}.`);
+    }
+    case "unarchive": {
+      const w = await workspace(args[0]);
+      await call("workspace.archive", { id: w.id, archived: false });
+      return console.log(`${w.name} is back in the list. Start it with: mindhead start ${w.name}`);
+    }
     case "rm": {
       const { saved } = await call("workspace.remove", { id: (await workspace(args[0])).id, force: flags.force });
       return console.log(saved ? `Removed. Its work, uncommitted files included, is kept as ${saved} in the project's mirror.` : "Removed.");
@@ -407,12 +426,15 @@ function openWindow(link: string, tab: boolean): boolean {
   return Bun.which("xdg-open") ? start(["xdg-open", link]) : false;
 }
 
-function list(s: AppState): void {
-  if (!s.workspaces.length) return console.log("No workspaces yet.");
+function list(s: AppState, archived = false): void {
+  const all = s.workspaces.filter((w) => !!w.archivedAt === archived);
+  if (!all.length) return console.log(archived ? "No archived workspaces." : "No workspaces yet.");
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? "?";
-  table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "CHANGES"], ...s.workspaces.map((w) => [
+  const changes = (w: Workspace) => (w.changes?.files ? `${w.changes.files} files +${w.changes.additions} -${w.changes.deletions}` : "");
+  if (archived) return table([["WORKSPACE", "ARCHIVED", "PROJECT", "BRANCH", "CHANGES"], ...all.toSorted((a, b) => b.archivedAt! - a.archivedAt!).map((w) => [w.name, new Date(w.archivedAt!).toLocaleString(), name(s.projects, w.projectId), w.branch, changes(w)])]);
+  table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "CHANGES"], ...all.map((w) => [
     w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId),
-    w.detail ?? (w.changes?.files ? `${w.changes.files} files +${w.changes.additions} -${w.changes.deletions}` : ""),
+    w.detail ?? changes(w),
   ])]);
 }
 

@@ -161,7 +161,7 @@ export class Controller {
     if (agent.state !== "waiting" && agent.state !== "idle" && agent.state !== "exited") return;
     const w = this.workspaces.config(workspaceId);
     // Another agent looks after this one, and hears of it.
-    if (w.parentId && this.store.workspaces.get(w.parentId)) return;
+    if (w.parentId && this.store.workspaces.get(w.parentId) && !this.store.workspaces.get(w.parentId)!.archivedAt) return;
     // An orchestrator ends its turn after every bit of news. It is done when nothing is left to do.
     if (w.role && agent.state === "idle" && this.orchestrators.tasks(w.projectId).some(isOpen)) return;
     const announcement: Announcement = { workspaceId, name: w.role ? `${this.project(w.projectId).name}'s orchestrator` : w.name, state: agent.state, message: agent.message };
@@ -251,8 +251,9 @@ export class Controller {
   }
 
   removeProject(id: string): void {
-    const count = this.store.workspaces.all().filter((w) => w.projectId === id).length;
-    if (count) throw new Error(`${count} workspace(s) still belong to it`);
+    const all = this.store.workspaces.all().filter((w) => w.projectId === id);
+    const kept = all.filter((w) => w.archivedAt).length;
+    if (all.length) throw new Error(`${all.length - kept} workspace(s) still belong to it${kept ? `, and ${kept} are archived: remove or bring back those too` : ""}`);
     this.store.projects.delete(id);
     this.store.schedules.deleteWhere((s) => s.projectId === id);
     this.store.tasks.deleteWhere((t) => t.projectId === id);

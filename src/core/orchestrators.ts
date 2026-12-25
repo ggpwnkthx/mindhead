@@ -68,6 +68,16 @@ export class Orchestrators {
     return w.role === "orchestrator" && !!crewOf(this.app.project(w.projectId)).paused;
   }
 
+  /** Who is at work under this workspace, and would be left without it. */
+  runningUnder(w: WorkspaceConfig): string[] {
+    return this.app.workspaces.all().filter((x) => x.parentId === w.id && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
+  }
+
+  /** Is the workspace of a task put away? */
+  private archived(task: Task): boolean {
+    return !!this.app.store.workspaces.get(task.workspaceId ?? "")?.archivedAt;
+  }
+
   update(projectId: string, patch: Partial<Crew>): ProjectConfig {
     const project = this.app.project(projectId);
     for (const id of [patch.harness, ...(patch.harnesses ?? [])]) if (id !== undefined) harness(id);
@@ -234,7 +244,8 @@ export class Orchestrators {
   async drop(task: Task, why: string): Promise<void> {
     if (!isOpen(task)) return;
     this.put(task.id, { state: "dropped", note: why, endedAt: Date.now(), told: undefined });
-    if (task.workspaceId && this.app.store.workspaces.get(task.workspaceId)) await this.app.workspaces.remove(task.workspaceId);
+    // An archived workspace is the person's to keep.
+    if (task.workspaceId && !this.archived(task) && this.app.store.workspaces.get(task.workspaceId)) await this.app.workspaces.remove(task.workspaceId);
   }
 
   async dropAsPerson(id: string): Promise<void> {
@@ -248,6 +259,7 @@ export class Orchestrators {
   async retry(lead: WorkspaceConfig, task: Task, p: { harness?: string; model?: string; host?: string }): Promise<Task> {
     if (task.state === "done") throw new Error(`${task.name} is done; plan a new task instead`);
     if (task.state === "waiting") throw new Error(`${task.name} hasn't started yet`);
+    if (this.archived(task)) throw new Error(`${task.name}'s workspace is archived; it stays until the person brings it back or removes it. Plan a new task to have the work done again`);
     const crew = crewOf(this.app.project(lead.projectId));
     const next = this.choice(lead.projectId, crew, { harness: p.harness ?? task.harness, model: p.model ?? (p.harness ? undefined : task.model), host: p.host });
     if (task.workspaceId && this.app.store.workspaces.get(task.workspaceId)) {
@@ -272,7 +284,7 @@ export class Orchestrators {
   private async tick(projectId: string): Promise<void> {
     if (this.busy.has(projectId)) return;
     const lead = this.of(projectId);
-    if (!lead) return;
+    if (!lead || lead.archivedAt) return;
     this.busy.add(projectId);
     try {
       this.recover(lead);
@@ -290,7 +302,7 @@ export class Orchestrators {
   private recover(lead: WorkspaceConfig): void {
     const known = new Set(this.tasks(lead.projectId).map((t) => t.workspaceId));
     for (const w of this.app.store.workspaces.all()) {
-      if (w.parentId !== lead.id || known.has(w.id)) continue;
+      if (w.parentId !== lead.id || known.has(w.id) || w.archivedAt) continue;
       const name = unique(w.name, (n) => this.tasks(lead.projectId).some((t) => t.name === n));
       this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt });
       this.app.changed();
@@ -329,6 +341,7 @@ export class Orchestrators {
       this.put(task.id, { told: key, ...patch });
       tell(text);
     };
+    if (config.archivedAt) return once("archived", `A person archived ${name}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`);
     if (w.state === "error" && !config.launchedAt && this.again(task)) return;
     if (w.state === "error") {
       const why = quote(w.detail ?? "no reason was given", 1500);
@@ -418,9 +431,9 @@ export class Orchestrators {
       }
       if (t.after.every((name) => state.get(name) === "done")) ready.push(t);
     }
-    let room = crew.atOnce - all.filter((t) => t.state === "running").length;
+    let room = crew.atOnce - all.filter((t) => t.state === "running" && !this.archived(t)).length;
     if (!ready.length || room <= 0) return;
-    let left = STARTS - all.filter((t) => (t.startedAt ?? 0) > (crew.countedFrom ?? lead.createdAt)).length;
+    let left = STARTS - all.filter((t) => (t.startedAt ?? 0) > (crew.countedFrom ?? lead.createdAt) && !this.archived(t)).length;
 
     let head: string | undefined;
     for (const task of ready) {
@@ -480,7 +493,7 @@ export class Orchestrators {
   canStart(task: Task): boolean {
     const all = this.tasks(task.projectId);
     const ready = (t: Task) => t.after.every((name) => all.some((x) => x.name === name && x.state === "done"));
-    const ahead = all.filter((t) => t.state === "running" || (t.state === "waiting" && t.at < task.at && ready(t))).length;
+    const ahead = all.filter((t) => (t.state === "running" && !this.archived(t)) || (t.state === "waiting" && t.at < task.at && ready(t))).length;
     const crew = crewOf(this.app.project(task.projectId));
     return !crew.paused && ready(task) && ahead < crew.atOnce;
   }
@@ -492,6 +505,7 @@ export class Orchestrators {
       const before = t.after.filter((name) => states.get(name) !== "done");
       return before.length ? `waits for ${before.join(" and ")}` : "waits for room";
     }
+    if (t.state === "running" && this.archived(t)) return "was archived";
     if (t.state === "running" && this.app.store.inbox.all().some((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined && i.to !== "user")) return "has a question for you";
     return { running: "is being worked on", review: "is yours to review", failed: "couldn't start", done: "is done", dropped: "was dropped" }[t.state];
   }
