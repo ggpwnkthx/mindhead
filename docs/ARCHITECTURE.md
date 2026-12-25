@@ -142,6 +142,7 @@ is no "is it current?" and an upgrade builds next to what's in use.
 | GitHub, GitLab, Gitea and the like | [core/forges.ts](../src/core/forges.ts) |
 | Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx) |
 | Shared skills | [core/skills.ts](../src/core/skills.ts), in a workspace [guest/skills.ts](../src/guest/skills.ts), their page [web/skills.tsx](../src/web/skills.tsx) |
+| Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |

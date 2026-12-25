@@ -15,6 +15,7 @@ import { newId, slug, unique } from "./names.ts";
 import { checkSource, Mirror } from "./repos.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
+import { Snippets } from "./snippets.ts";
 import type { Link } from "./link.ts";
 import { Messenger, quote } from "./messenger.ts";
 import { carriedOver, oneAtATime, reaches } from "./models.ts";
@@ -39,6 +40,7 @@ export class Controller {
   readonly versions = new Versions(this);
   readonly logins = new Logins(this);
   readonly skills = new Skills(this);
+  readonly snippets = new Snippets(this);
   readonly workspaces = new Workspaces(this);
   readonly hosts = new Hosts(this);
   readonly agents = new AgentApi(this);
@@ -53,6 +55,7 @@ export class Controller {
 
   start(): void {
     this.carryOver();
+    this.snippets.start();
     this.versions.start();
     this.about.start();
     this.hosts.start();
@@ -110,6 +113,8 @@ export class Controller {
       schedules: this.schedules.all(),
       logins: this.logins.all(),
       skills: this.skills.all(),
+      templates: this.snippets.templates(),
+      commands: this.snippets.commands(),
       forges: Object.fromEntries(this.forges),
       rooms: this.logins.roomInfo(),
       secrets: this.secrets.list(),
@@ -258,6 +263,7 @@ export class Controller {
     this.store.tasks.deleteWhere((t) => t.projectId === id);
     this.logins.forgetProject(id);
     this.skills.forgetProject(id);
+    this.snippets.forgetProject(id);
     this.devices.forget(id);
     this.changed();
   }

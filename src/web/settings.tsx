@@ -1,6 +1,6 @@
 /** Settings. What can be saved at once is saved at once. */
 
-import { Bell, BookOpen, Bot, CalendarClock, Check, ChevronLeft, CircleAlert, Copy, FolderGit2, IdCard, KeyRound, Keyboard, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, BookOpen, Bot, CalendarClock, Check, ChevronLeft, CircleAlert, Copy, FolderGit2, IdCard, KeyRound, Keyboard, NotebookPen, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { newest, type Host, type ProjectConfig, type Schedule } from "../shared/types.ts";
 import { Logins } from "./logins.tsx";
@@ -8,6 +8,7 @@ import { ProjectDevices } from "./devices.tsx";
 import { aboutModel, ModelPick } from "./models.tsx";
 import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
 import { ProjectSkills, Skills } from "./skills.tsx";
+import { Snippets } from "./snippets.tsx";
 import { NETWORKS } from "./start.tsx";
 import { ago, attempt, bytes, go, plural, rpc, setPrefs, signInLink, titleOf, toast, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
 import { Act, Button, Choice, Confirm, copy, Field, IconButton, keyName, Row, Segmented, Spinner, Switch } from "./ui.tsx";
@@ -25,6 +26,7 @@ export function SettingsView({ section, item }: { section: string; item?: string
         {link("harnesses", "Harnesses", Bot)}
         {link("logins", "Logins", IdCard)}
         {link("skills", "Skills", BookOpen)}
+        {link("snippets", "Templates", NotebookPen)}
         {link("keys", "Keys", KeyRound)}
         {link("schedules", "Schedules", CalendarClock)}
         {link("shortcuts", "Shortcuts", Keyboard)}
@@ -33,7 +35,7 @@ export function SettingsView({ section, item }: { section: string; item?: string
         {link("projects/new", "Add a project", Plus)}
       </nav>
       <div className="settings-body"><div className="settings-in">
-        {section === "hosts" ? <Hosts /> : section === "harnesses" ? <Harnesses /> : section === "logins" ? <Logins /> : section === "skills" ? <Skills /> : section === "keys" ? <Keys /> : section === "schedules" ? <Schedules /> : section === "shortcuts" ? <Shortcuts /> : section === "projects" ? (item && item !== "new" && app.projects.some((p) => p.id === item) ? <Project key={item} project={app.projects.find((p) => p.id === item)!} /> : <NewProject />) : <General />}
+        {section === "hosts" ? <Hosts /> : section === "harnesses" ? <Harnesses /> : section === "logins" ? <Logins /> : section === "skills" ? <Skills /> : section === "snippets" ? <Snippets /> : section === "keys" ? <Keys /> : section === "schedules" ? <Schedules /> : section === "shortcuts" ? <Shortcuts /> : section === "projects" ? (item && item !== "new" && app.projects.some((p) => p.id === item) ? <Project key={item} project={app.projects.find((p) => p.id === item)!} /> : <NewProject />) : <General />}
       </div></div>
     </main>
   );

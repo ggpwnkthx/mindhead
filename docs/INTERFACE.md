@@ -29,6 +29,11 @@ To review, open a change, click a line, write a note, and send all notes at once
 
 Everything else you type goes to the terminal, plain Ctrl included.
 
+What you type again and again can be kept: prompts with blanks to fill in, and
+shell commands for a workspace. Templates are in the box for a new agent and in
+the search; commands are in the search and in a menu at the end of the tabs. See
+[TEMPLATES.md](TEMPLATES.md).
+
 ![The home view: a box for the next task, what needs an answer, recent agents, hosts](home.png)
 
 ## Trying out what an agent built

@@ -78,6 +78,22 @@ Shared skills were tried with a stand-in harness in real containers: delivery, a
 running update and removal, a workspace's own folder, and a restart. No real harness
 was seen loading a shared skill, and the window's Skills page was not tried in a browser.
 
+Prompt templates and saved commands were tried in headless Chromium, at desktop and
+phone sizes, against a workspace that a test-only shim showed as running: a template
+picked in the box for a new agent and in the message box, its first blank selected and
+Tab going to the next, a start refused while a blank was left, saving what was written
+as a template, the Templates page, the menu of saved commands at the end of the tabs,
+the search, and the box for sending a template. From a command line, `mindhead
+template`, `mindhead new --template` and `mindhead run` were tried as far as a
+workspace that couldn't be made. No workspace could be started on the machine this was
+written on: its container engine is a remote Podman, which takes neither a build
+context nor a seccomp profile on stdin, so the end-to-end tests couldn't run there
+either. Not tried, then: a saved command running in a real workspace, whether in a
+shell of its own, typed into a shell or by itself when a workspace starts; `mindhead
+run` against one; and a template reaching a real agent. What those rest on was tried
+apart: the supervisor's terminal runs a command typed into a shell with Enter and
+leaves it at the prompt without.
+
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
 
 Not tried: hosts with AppArmor (Ubuntu) or SELinux (Fedora) enforcing, Docker on

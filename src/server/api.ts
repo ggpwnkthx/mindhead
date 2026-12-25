@@ -95,6 +95,12 @@ export function createApi(app: Controller) {
     "skill.update": (p: { id: string; projects: "all" | string[] }) => app.skills.update(p.id, p),
     "skill.delete": (p: { id: string }) => app.skills.remove(p.id),
 
+    "template.put": (p: Parameters<typeof app.snippets.putTemplate>[0]) => app.snippets.putTemplate(p),
+    "template.delete": (p: { id: string }) => app.snippets.deleteTemplate(p.id),
+    "command.put": (p: Parameters<typeof app.snippets.putCommand>[0]) => app.snippets.putCommand(p),
+    "command.delete": (p: { id: string }) => app.snippets.deleteCommand(p.id),
+    "command.run": (p: { id: string; workspaceId: string; terminal?: string; wait?: boolean }) => app.snippets.run(p),
+
     "login.open": (p: { provider?: string; way?: number; server?: string; projectId?: string; hostId?: string }) => app.logins.open(p),
     "login.close": (p: { room: string }) => app.logins.close(p.room),
     "login.send": (p: { room: string; text: string }) => app.logins.send(p.room, p.text),

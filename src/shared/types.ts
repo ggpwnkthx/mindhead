@@ -181,6 +181,27 @@ export interface SkillInfo {
   at: number;
 }
 
+/** A prompt a person keeps, with blanks like {{branch}} or {{what}} to fill in. */
+export interface PromptTemplate {
+  id: string;
+  name: string;
+  body: string;
+  /** Whose agents it is offered for. [] keeps it without anybody getting it. */
+  projects: "all" | string[];
+  at: number;
+}
+
+/** A shell command a person keeps, to run in a workspace. */
+export interface SavedCommand {
+  id: string;
+  name: string;
+  command: string;
+  projects: "all" | string[];
+  /** Runs by itself whenever a workspace of its project starts. */
+  onStart?: boolean;
+  at: number;
+}
+
 // ── Logins ───────────────────────────────────────────────────────────────
 
 /** Somebody to have an account with: a model provider, or a home for repositories. */
@@ -634,6 +655,8 @@ export interface AppState {
   schedules: Schedule[];
   logins: LoginInfo[];
   skills: SkillInfo[];
+  templates: PromptTemplate[];
+  commands: SavedCommand[];
   /** By project. None for one that has no address to push to. */
   forges: Record<string, ForgeInfo>;
   rooms: RoomInfo[];
