@@ -13,9 +13,9 @@ import type { ChangedFile, RepoStatus } from "../shared/types.ts";
 export const WORKSPACE = "/workspace";
 const MIRROR = "/mindhead/repo";
 const BASE_REF = "refs/mindhead/base";
-const MAX_DIFF = 4 * 1024 * 1024;
+export const MAX_DIFF = 4 * 1024 * 1024;
 
-interface GitOptions {
+export interface GitOptions {
   /** Let the repository's own hooks run. Only for what a person asked for. */
   hooks?: boolean;
   env?: Record<string, string>;
@@ -77,7 +77,7 @@ async function base(cwd?: string): Promise<string> {
 }
 
 /** Runs with a copy of the index in which untracked files are known, so that they show up in diffs. */
-async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[], cwd = WORKSPACE): Promise<T> {
+export async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[], cwd = WORKSPACE): Promise<T> {
   const index = `/tmp/mindhead-index-${randomUUID()}`;
   try {
     const real = `${cwd}/.git/index`;
@@ -91,7 +91,7 @@ async function withEverything<T>(run: (env: Record<string, string>) => Promise<T
   }
 }
 
-const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
+export const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
 
 export async function status(): Promise<RepoStatus> {
   const from = await base();

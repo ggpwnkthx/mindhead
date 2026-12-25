@@ -11,7 +11,8 @@ remembers its layout.
 
 On the right are the changed files and commits, the file tree, and the
 environment: containers and what they use, the isolation checks, the network and
-what it turned away, ports.
+what it turned away, ports. Under the commits are the checkpoints: the moments the
+code can go back to. See [WORKSPACES.md](WORKSPACES.md#going-back).
 
 To review, open a change, click a line, write a note, and send all notes at once.
 

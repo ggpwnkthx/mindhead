@@ -537,6 +537,24 @@ export interface Commit {
   at: number;
 }
 
+/** A moment's state of a workspace's code, kept as a git commit of Mindhead's own. */
+export interface Checkpoint {
+  /** Its number: refs/mindhead/checkpoints/<n>. */
+  n: number;
+  /** before: a prompt was given. after: a turn ended. hand: somebody asked for one. */
+  why: "before" | "after" | "hand";
+  at: number;
+  /** The commit. */
+  id: string;
+  /** The branch head it sat on, and the branch's name then. */
+  head: string;
+  branch: string;
+  /** The first line of the prompt that followed, where it is known. */
+  prompt?: string;
+  /** What somebody called it. */
+  label?: string;
+}
+
 // ── Audit ────────────────────────────────────────────────────────────────
 
 export interface AuditCheck {

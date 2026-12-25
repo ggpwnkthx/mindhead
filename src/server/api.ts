@@ -74,6 +74,12 @@ export function createApi(app: Controller) {
     "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),
     "repo.restore": (p: { id: string; path: string; hunk: HunkRef; undo?: boolean }) => ws.link(p.id).call("repo.restore", { path: p.path, hunk: p.hunk, undo: p.undo }),
 
+    "checkpoint.list": (p: { id: string }) => app.checkpoints.list(p.id),
+    "checkpoint.take": (p: { id: string; label?: string }) => app.checkpoints.take(p.id, p.label),
+    "checkpoint.diff": (p: { id: string; n: number; to?: number }) => app.checkpoints.diff(p.id, p.n, p.to),
+    "checkpoint.plan": (p: { id: string; n: number }) => app.checkpoints.plan(p.id, p.n),
+    "checkpoint.restore": (p: { id: string; n: number; branch?: boolean; tell?: boolean; anyway?: boolean }) => app.checkpoints.restore(p.id, p),
+
     "file.list": (p: { id: string; path: string }) => ws.link(p.id).call<{ name: string; dir: boolean; size: number }[]>("fs.list", { path: p.path }),
     "file.read": (p: { id: string; path: string }) => ws.link(p.id).call<{ data: string; size: number }>("fs.read", { path: p.path }),
     "file.write": (p: { id: string; path: string; data: string }) => ws.link(p.id).call<{ path: string }>("fs.write", { path: p.path, data: p.data }),

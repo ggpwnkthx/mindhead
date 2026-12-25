@@ -156,6 +156,17 @@ run` against one; and a template reaching a real agent. What those rest on was t
 apart: the supervisor's terminal runs a command typed into a shell with Enter and
 leaves it at the prompt without.
 
+Checkpoints were tried with real git repositories in the unit tests: untracked, deleted and
+ignored files, a file that became a folder and a folder that became a file, taking one
+without touching the branch, the index or the files, nothing new when nothing changed,
+thinning to the newest 40 automatic ones, restoring and undoing a restore, and moving the
+branch back or being refused. The end-to-end test ran in a real workspace with a scripted
+agent: checkpoints before and after turns, one by hand, restoring refused while the agent
+was at work, restoring, the agent being told, undoing, and moving the branch back. The
+three `mindhead` commands for checkpoints were run against a real workspace as well. The
+window's Checkpoints section and its restore dialog were not tried in a browser; only
+that the dev server builds them.
+
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
 
 The queue of messages for an agent was tried with a stand-in agent in unit tests:
