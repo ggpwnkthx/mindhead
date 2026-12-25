@@ -53,19 +53,23 @@ function useTurn(w: Workspace): { text: string; tip: string } | undefined {
   return { text: `${turn.running ? "Working" : "Worked"} ${span(turn.ms)}`, tip: turn.running ? "How long this turn has been running." : "How long the last turn took." };
 }
 
-function useCache(w: Workspace, words: boolean): { phase: string; text: string; tip: string } | undefined {
+function useCache(w: Workspace, words: boolean): { phase: string; text: string; size?: string; tip: string } | undefined {
   const { cacheTimer } = usePrefs();
   // While the agent works it keeps its cache warm itself, so there is nothing to count.
   const entry = w.state === "running" && cacheTimer && ["idle", "waiting"].includes(w.agent.state) ? entryOf(w.agent) : undefined;
   const now = useNow(!!entry);
   const state = entry && cacheState(entry, now);
   if (!entry || !state) return undefined;
-  const size = entry.tokens ? ` · ${tokens(entry.tokens)}` : "";
   const left = state.phase === "cold" ? "cold" : countdown(state.leftMs);
-  return { phase: state.phase, text: `${words ? "Cache" : "cache"} ${left}${size}`, tip: cacheTip(entry, now)! };
+  return { phase: state.phase, text: `${words ? "Cache" : "cache"} ${left}`, size: entry.tokens ? ` · ${tokens(entry.tokens)}` : undefined, tip: cacheTip(entry, now)! };
 }
 
 // ── Where they are shown ─────────────────────────────────────────────────
+
+/** What a cache timer says: its countdown, and how much it holds, which a narrow row leaves out. */
+function Cache({ cache }: { cache: NonNullable<ReturnType<typeof useCache>> }) {
+  return <span>{cache.text}{cache.size && <span className="size">{cache.size}</span>}</span>;
+}
 
 /** For a workspace row: the turn's time, or how long the agent has been as it is where there is no turn to tell of. */
 export function TurnTimer({ w }: { w: Workspace }) {
@@ -76,14 +80,14 @@ export function TurnTimer({ w }: { w: Workspace }) {
 /** For a workspace row: the cache countdown. */
 export function CacheTimer({ w }: { w: Workspace }) {
   const cache = useCache(w, false);
-  return cache ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}>{cache.text}</span> : null;
+  return cache ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span> : null;
 }
 
 /** For the status bar, where there is room for both. */
 export function Timers({ w }: { w: Workspace }) {
   const turn = useTurn(w);
   const cache = useCache(w, true);
-  return <>{turn && <span className="timer" data-tip={turn.tip}>{turn.text}</span>}{cache && <span className={`timer cache ${cache.phase}`} data-tip={cache.tip}>{cache.text}</span>}</>;
+  return <>{turn && <span className="timer" data-tip={turn.tip}>{turn.text}</span>}{cache && <span className={`timer cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span>}</>;
 }
 
 // ── Before a large cache goes cold ───────────────────────────────────────

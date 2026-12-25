@@ -25,7 +25,7 @@
 .new svg { color: var(--blue); }
 .needs { background: var(--amber-bg); color: var(--amber); }
 .needs:hover { background: color-mix(in srgb, var(--amber) 18%, transparent); }
-.side-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.side-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; container-type: inline-size; }
 .side-list section { margin-top: 8px; }
 .side-list h2 { display: flex; align-items: center; height: 28px; font-size: 12px; font-weight: 500; color: var(--dim); }
 .side-list h2 > button:first-child { flex: 1; display: flex; align-items: center; gap: 4px; height: 100%; padding-left: 2px; min-width: 0; }
@@ -38,17 +38,21 @@
 .ws { position: relative; border-radius: 7px; margin-bottom: 1px; }
 .ws:hover { background: var(--hover); }
 .ws.here { background: var(--select); }
-.ws a { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 9px; row-gap: 1px; align-items: center; padding: 7px 9px 7px 0; color: inherit; text-decoration: none; }
+/* The name keeps a few letters, and what the row has no room for goes onto a line of its own instead of off the edge. */
+.ws a { display: grid; grid-template-columns: 14px minmax(50px, 1fr) minmax(0, max-content); column-gap: 9px; row-gap: 1px; align-items: center; padding: 7px 9px 7px 0; color: inherit; text-decoration: none; }
 .ws-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-where { justify-self: end; display: flex; gap: 7px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; max-width: 170px; }
+.ws-where { justify-self: end; width: 100%; display: flex; justify-content: flex-end; gap: 7px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; max-width: 170px; min-width: 0; }
 .ws-where > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-line { grid-column: 2; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
-.ws-meta { display: flex; gap: 7px; align-items: center; justify-content: flex-end; color: var(--faint); }
+.ws-meta { display: flex; flex-wrap: wrap; gap: 1px 7px; align-items: center; justify-content: flex-end; color: var(--faint); min-width: 0; }
 .ws-meta svg { width: 13px; height: 13px; }
 .ws-meta svg.open { color: var(--green); }
 .ws-meta svg.merged { color: var(--t-keyword); }
 .ws-queued { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--select); color: var(--dim); font-size: 11px; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 .ws-queued.paused { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--faint); }
+/* A list that isn't wide: how much the cache holds goes first, then the countdown itself, so that the name and the rest of the row still fit. The status bar of the agent has both. */
+@container (max-width: 300px) { .ws-meta .cache .size { display: none; } }
+@container (max-width: 233px) { .ws-meta .cache { display: none; } }
 .ws.waiting .ws-line { color: var(--amber); }
 .ws.failed .ws-line { color: var(--red); }
 .ws.ready .ws-name, .ws.stopped .ws-name { font-weight: 400; }
