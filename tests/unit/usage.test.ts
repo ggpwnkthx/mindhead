@@ -279,6 +279,18 @@ test("asking is rare, only about services in use, and backs off when it goes wro
   await expect(app.usage.refresh("nobody")).rejects.toThrow('there is no provider "nobody"');
 });
 
+test("an archived workspace and a schedule that is switched off are not in use, and aren't asked about", async () => {
+  signedIn();
+  project("p", "shell");
+  app.store.workspaces.put({ ...workspace("w1", "claude"), archivedAt: Date.now() });
+  app.store.workspaces.put(workspace("w2", "codex"));
+  app.store.schedules.put({ id: "s1", name: "off", projectId: "p", harness: "opencode", model: "openrouter/x", prompt: "x", cron: "0 6 * * *", enabled: false });
+  app.store.schedules.put({ id: "s2", name: "on", projectId: "p", harness: "opencode", model: "deepseek/x", prompt: "x", cron: "0 6 * * *", enabled: true });
+  await tick();
+  expect(asked.map((a) => a.path).sort()).toEqual(["/deepseek", "/openai"]);
+  expect(app.usage.all().map((u) => [u.provider, u.inUse]).sort()).toEqual([["deepseek", true], ["openai", true]]);
+});
+
 test("what an agent says when it is turned away", () => {
   const now = Date.parse("2026-12-24T10:00:00Z");
   const at = (text: string) => turnedAway(text, now)?.until;

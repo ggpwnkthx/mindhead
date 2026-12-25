@@ -55,8 +55,9 @@ rate limits isn't taken for a limit.
 ## How often it asks
 
 - Every five minutes per service, and only for services that something runs on:
-  a workspace, a schedule, or a project's choice of model. From the machine
-  Mindhead runs on, never from a workspace.
+  a workspace, a schedule, or a project's choice of model. An archived workspace
+  and a schedule that is switched off don't count. From the machine Mindhead
+  runs on, never from a workspace.
 - A service that doesn't answer is left twice as long each time, up to an hour.
   One that doesn't accept the login or doesn't tell it is left an hour.
 - What a service said is kept in Mindhead's database, across restarts. A service
