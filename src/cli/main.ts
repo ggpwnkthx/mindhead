@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Crew, crewOf, newest, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { byNeed, inWords, isLimited, SOURCE, windowText } from "../shared/usage.ts";
 import { address, notWeb } from "../shared/ports.ts";
 import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { ServerInfo } from "../server/server.ts";
@@ -61,6 +62,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead start|stop <workspace>
   mindhead rm <workspace> [--force]
 
+  mindhead usage [--now]                   how much of each plan or key is used up, and whether a service
+                       is turning requests away; --now asks every service that can tell
   mindhead login                            who is signed in, and what that is for
   mindhead login anthropic|openai|google    sign in once, for every agent that can use it, on every host
                        [--device]           with a code to enter in any browser, where there is that
@@ -96,7 +99,7 @@ const { values: flags, positionals } = (() => {
       args: process.argv.slice(2).map((arg, i, all) => (arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
       allowPositionals: true,
       options: {
-        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" },
+        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" }, now: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
@@ -342,6 +345,7 @@ async function main(): Promise<void> {
       const { saved } = await call("workspace.remove", { id: (await workspace(args[0])).id, force: flags.force });
       return console.log(saved ? `Removed. Its work, uncommitted files included, is kept as ${saved} in the project's mirror.` : "Removed.");
     }
+    case "usage": return usage(flags.now ?? false);
     case "login": {
       if (args[0] === "add") {
         const name = args.slice(1).join(" ");
@@ -544,6 +548,23 @@ async function create(prompt: string): Promise<void> {
   };
   const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: prompt || undefined });
   return settled(w.id);
+}
+
+/** How much of each plan or key is used up, and whether a service is turning requests away. */
+async function usage(now: boolean): Promise<void> {
+  const s = await state();
+  const all = now ? await call("usage.refresh") : s.usage;
+  const name = (id: string) => s.logins.find((l) => l.id === id)?.name ?? id;
+  const ago = (at: number) => { const since = inWords(Date.now() - at); return at ? since === "now" ? ", just now" : `, ${since} ago` : ""; };
+  if (!all.length) return console.log("Nothing is known yet. Mindhead asks a service once something runs on it. Ask now with: mindhead usage --now");
+  const rows = [...all].sort(byNeed).flatMap((u) => {
+    const state = isLimited(u)
+      ? `turning requests away${u.limitedUntil ? ` for ${inWords(u.limitedUntil - Date.now())}` : ""} (${u.limitedBy === "seen" ? `seen by Mindhead${u.why ? `: "${u.why}"` : ""}` : "the service says"})`
+      : [SOURCE[u.source] + ago(u.at), u.problem, u.inUse ? "" : "not in use"].filter(Boolean).join("; ");
+    const windows = u.windows.map((w) => [w.label, windowText(w), w.resetsAt ? (w.resetsAt > Date.now() ? `in ${inWords(w.resetsAt - Date.now())}` : "now") : ""]);
+    return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), "", "", "", state]];
+  });
+  table([["PROVIDER", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
 }
 
 /** Who has a git login for models. */

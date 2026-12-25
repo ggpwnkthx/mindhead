@@ -147,6 +147,12 @@ mindhead login add "Team Claude" --speaks anthropic --url https://llm.example.co
 Clouds that need more than a key, like Amazon Bedrock, Azure or Vertex, aren't in the
 list. Their variables can go under Keys, project by project.
 
+## Usage
+
+Mindhead shows how much of each plan or key is used up, when it starts over, and
+whether a service is turning requests away: under Logins on each card, in the
+sidebar's foot, and with `mindhead usage`. See [USAGE.md](USAGE.md).
+
 ## Git
 
 With a login for a git host, Mindhead clones private repositories, pushes, opens pull

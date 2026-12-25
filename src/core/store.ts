@@ -6,6 +6,7 @@ import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, ReviewNote, Sc
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
 import type { StoredSkill } from "./skills.ts";
+import type { Known as StoredUsage } from "./usage.ts";
 import { paths } from "./paths.ts";
 
 interface Kinds {
@@ -23,6 +24,8 @@ interface Kinds {
   forward: Remembered;
   device: Device;
   skill: StoredSkill;
+  /** By provider: what its service last said, and what Mindhead saw. */
+  usage: StoredUsage;
 }
 
 export class Collection<T extends { id: string }> {
@@ -77,6 +80,7 @@ export class Store {
   readonly forwards: Collection<Kinds["forward"]>;
   readonly devices: Collection<Kinds["device"]>;
   readonly skills: Collection<Kinds["skill"]>;
+  readonly usage: Collection<Kinds["usage"]>;
 
   constructor(file = paths.database()) {
     this.db = new Database(file, { create: true });
@@ -96,6 +100,7 @@ export class Store {
     this.forwards = new Collection(this.db, "forward");
     this.devices = new Collection(this.db, "device");
     this.skills = new Collection(this.db, "skill");
+    this.usage = new Collection(this.db, "usage");
   }
 
   close(): void {
@@ -131,6 +136,10 @@ export class Secrets {
   delete(scope: string, name: string): void {
     delete this.data[scope]?.[name];
     this.save();
+  }
+
+  get(scope: string, name: string): string | undefined {
+    return this.data[scope]?.[name];
   }
 
   /** What a workspace gets: what its harness asks for, and everything set for its project on purpose. */

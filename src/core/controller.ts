@@ -1,7 +1,7 @@
 /** The controller: everything the UI and the CLI can do, in one object. */
 
 import { EventEmitter } from "node:events";
-import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
@@ -22,6 +22,7 @@ import { isOpen, Orchestrators } from "./orchestrators.ts";
 import { services } from "./providers.ts";
 import { Schedules } from "./schedules.ts";
 import { Secrets, Store } from "./store.ts";
+import { Usage } from "./usage.ts";
 import { Versions } from "./versions.ts";
 import { Workspaces } from "./workspaces.ts";
 
@@ -38,6 +39,7 @@ export class Controller {
   readonly about = new About(this);
   readonly versions = new Versions(this);
   readonly logins = new Logins(this);
+  readonly usage = new Usage(this);
   readonly skills = new Skills(this);
   readonly workspaces = new Workspaces(this);
   readonly hosts = new Hosts(this);
@@ -60,6 +62,7 @@ export class Controller {
     this.orchestrators.start();
     this.messenger.start();
     this.logins.start();
+    this.usage.start();
     this.forwards.start();
     this.devices.start();
     this.forgesChanged();
@@ -74,6 +77,7 @@ export class Controller {
   stop(): void {
     this.versions.stop();
     this.logins.stop();
+    this.usage.stop();
     this.messenger.stop();
     this.orchestrators.stop();
     this.hosts.stop();
@@ -109,6 +113,7 @@ export class Controller {
       notes: this.store.notes.all(),
       schedules: this.schedules.all(),
       logins: this.logins.all(),
+      usage: this.usage.all(),
       skills: this.skills.all(),
       forges: Object.fromEntries(this.forges),
       rooms: this.logins.roomInfo(),
@@ -116,6 +121,16 @@ export class Controller {
       forwards: this.forwards.all(),
       devices: this.devices.all(),
     };
+  }
+
+  /**
+   * How much of the plan or key is used up that would serve this harness and
+   * model in this project, and whether the service turns requests away right
+   * now. `undefined` when no provider would serve it; `source: "unknown"` when
+   * one would and Mindhead knows nothing about its usage.
+   */
+  usageFor(w: { harness: string; model?: string; projectId: string; hostId?: string }): ProviderUsage | undefined {
+    return this.usage.for(w);
   }
 
   /** What there is that works with such a model. */

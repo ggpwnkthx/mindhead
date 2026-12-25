@@ -310,6 +310,44 @@ export interface LoginInfo {
   mine?: { speaks: Protocol; url: string; models: string[] };
 }
 
+// ── Usage ────────────────────────────────────────────────────────────────
+
+/** How much of a plan or a key is used up, and whether its service turns requests away right now. */
+export interface ProviderUsage {
+  /** Whose: a provider's id. */
+  provider: string;
+  /** What is used up, each with when it starts over. */
+  windows: UsageWindow[];
+  /** The service turns requests away right now. */
+  limited?: boolean;
+  /** Until when, when that is known. */
+  limitedUntil?: number;
+  /** Who says so: the service itself, or Mindhead, which saw an agent being turned away. */
+  limitedBy?: "service" | "seen";
+  /** What Mindhead saw, when it is Mindhead that says so. */
+  why?: string;
+  /** Where the numbers come from: the service's own, what Mindhead saw on an agent's screen, or nothing yet. */
+  source: "service" | "seen" | "unknown";
+  /** When the service last answered, or when Mindhead saw what it saw. */
+  at: number;
+  /** Why the service couldn't be asked the last time. */
+  problem?: string;
+  /** An agent, or a project's own choice of model, runs on it. */
+  inUse?: boolean;
+}
+
+export interface UsageWindow {
+  label: string;
+  /** 0 to 100, or more when a window is used up and then some. */
+  usedPercent?: number;
+  used?: number;
+  limit?: number;
+  /** What is left of a balance that has no limit to use up. */
+  left?: number;
+  unit?: string;
+  resetsAt?: number;
+}
+
 /** Where a project's repository is, and what Mindhead can do there. */
 export interface ForgeInfo {
   kind: GitKind;
@@ -633,6 +671,8 @@ export interface AppState {
   notes: ReviewNote[];
   schedules: Schedule[];
   logins: LoginInfo[];
+  /** How much of each plan or key is used up; by provider. */
+  usage: ProviderUsage[];
   skills: SkillInfo[];
   /** By project. None for one that has no address to push to. */
   forges: Record<string, ForgeInfo>;
