@@ -78,7 +78,7 @@ function General() {
 }
 
 function Shortcuts() {
-  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["New shell", "Ctrl+`"], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")]];
+  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["Archive the agent you have open", keyName("E")], ["New shell", "Ctrl+`"], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")]];
   return <><h1>Shortcuts</h1><section className="set">{rows.map(([what, keys]) => <Row key={what} label={what}><kbd>{keys}</kbd></Row>)}</section><p className="muted">Everything else goes to the terminal. Tabs can be dragged to another group, or to an edge to split.</p></>;
 }
 
