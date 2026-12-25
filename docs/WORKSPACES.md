@@ -36,7 +36,9 @@ workspace you have open, and ⌘E (Ctrl+Shift+E elsewhere) archives it. Removing
 works from the Archived list as from anywhere else.
 
 Nothing is sent to an archived workspace, its forwarded ports are closed, and it
-takes no room in an orchestrator's limits. An orchestrator is told once when the
+takes no room in an orchestrator's limits. Messages you lined up for it stay,
+since you wrote them, but its queue is paused: nothing is typed into it when it
+is started again, until you resume the queue. An orchestrator is told once when the
 workspace of one of its tasks is archived, as when one is stopped; it can't remove
 or start over a workspace you archived. An orchestrator itself can be archived once
 nothing runs under it.

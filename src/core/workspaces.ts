@@ -610,6 +610,7 @@ export class Workspaces {
       this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now() });
       // What waited for it belongs to a moment that has passed.
       this.app.store.messages.deleteWhere((m) => m.to === id);
+      this.app.queue.putAway(id);
       if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
       else this.app.changed();
       return { saved };
