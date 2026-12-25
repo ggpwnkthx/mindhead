@@ -129,11 +129,11 @@ export class Orchestrators {
     const { id } = existing;
     const now = workspaces.get(id);
     if (now.state === "running") {
-      if (goal) await workspaces.say(id, goal);
+      if (goal) await this.app.queue.say(id, goal);
     } else if (now.state === "stopped" || now.state === "error") {
       // One that never got as far as its first prompt gets this one.
       if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal });
-      void workspaces.start(id).then(() => (goal && existing.launchedAt ? workspaces.say(id, goal) : undefined)).catch(() => {});
+      void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch(() => {});
     } else if (goal) throw new Error(now.state === "creating" ? "it is just starting; tell it in a moment" : "it can't be reached right now");
     return workspaces.get(id);
   }

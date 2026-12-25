@@ -241,6 +241,39 @@ test("Mindhead's news is one text of everything that waits", async () => {
   expect(app.store.messages.all()).toEqual([]);
 });
 
+test("every message that is typed into an agent goes through the queue's books", async () => {
+  const { queue } = app;
+  const child = { ...config, id: "w11111", name: "api", parentId: config.id };
+  const lead = { ...config, id: "w22222", name: "lead", role: "orchestrator" as const };
+  for (const w of [child, lead]) {
+    app.store.workspaces.put(w);
+    (app.workspaces as any).live.set(w.id, live());
+  }
+  const said = async (id: string, text: string, say: () => Promise<unknown>) => {
+    queue.add(id, "mine");
+    await say();
+    expect(atOnce).toEqual([text]);
+    // The queue knows that a turn was started, and the next message waits for it.
+    idle(10_000);
+    await flush();
+    expect(typed).toEqual([]);
+    expect(queue.view(id).ready).toBe(false);
+    working();
+    await flush();
+    idle(10_000);
+    await flush();
+    expect(typed).toEqual(["mine"]);
+    typed.length = 0;
+    atOnce.length = 0;
+  };
+  // Another agent sends it something.
+  await said(child.id, "from the parent", () => app.agents.handle(config.id, "send", { name: "api", text: "from the parent" }));
+  // A person sends review notes.
+  await said(child.id, "and one more thing", () => app.sendNotes(child.id, "and one more thing"));
+  // A person gives an orchestrator its goal.
+  await said(lead.id, "Ship the shop", () => app.orchestrators.begin(project.id, "Ship the shop"));
+});
+
 test("send now jumps the queue, and the rest waits for the turn it started", async () => {
   const { queue } = app;
   queue.add(config.id, "first");
