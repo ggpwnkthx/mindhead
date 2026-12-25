@@ -603,6 +603,8 @@ export interface InboxItem {
   /** Set once somebody has dealt with it. */
   answer?: string;
   answeredAt?: number;
+  /** Who answered, when it was meant for an agent: the person did it in its place. */
+  answeredBy?: "person" | "agent";
   /** When the agent it is for was told. */
   toldAt?: number;
   /** The orchestrator that asked on another workspace's behalf; the answer goes there. */
@@ -665,6 +667,39 @@ export interface QueuedMessage {
   /** Its place in the line. */
   pos: number;
   at: number;
+}
+
+/** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
+export interface Said {
+  by: "person" | "agent" | "mindhead";
+  text: string;
+  at: number;
+}
+
+/** One place where the words were found. */
+export interface SearchHit {
+  workspaceId: string;
+  by: "person" | "agent" | "mindhead";
+  /** What it is, in a word. */
+  kind: "task" | "message" | "question" | "answer" | "report" | "brief" | "note" | "terminal";
+  /** When it was said, if that is known. */
+  at?: number;
+  /** A line of it for a list, with the words that matched marked. */
+  snippet: { text: string; hit?: boolean }[];
+  /** More of it, as it was written, for when the hit is opened on its own. */
+  passage: { text: string; hit?: boolean }[];
+  /** Where it is on the agent's terminal, if it was found there. */
+  find?: { terminal: string; line: number; term: string };
+}
+
+export interface SearchResults {
+  /** Newest first. When there are more than fit, the newest of every workspace comes before the rest. */
+  hits: SearchHit[];
+  /** Workspaces whose agent's side wasn't searched in full, and why. */
+  skipped: { workspaceId: string; why: "stopped" | "offline" | "timeout" | "old" | "partial" }[];
+  /** How many matches there were beyond those returned. */
+  more: number;
+  tookMs: number;
 }
 
 export interface ReviewNote {

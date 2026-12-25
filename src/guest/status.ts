@@ -47,6 +47,8 @@ export class AgentStatus {
   constructor(
     private readonly changed: (status: AgentStatus) => void,
     private source: Source = "generic",
+    /** What the agent said when a turn ended, in full. */
+    private readonly said: (text: string) => void = () => {},
   ) {
     setInterval(() => this.idleCheck(), 1000).unref();
   }
@@ -107,6 +109,7 @@ export class AgentStatus {
           this.setRefused(false);
           this.later = count(data.background_tasks) + count(data.session_crons);
           this.rest();
+          this.ended(data.last_assistant_message);
           return this.set("idle", text(data.last_assistant_message));
         case "StopFailure":
           this.setRefused(data.error === "authentication_failed");
@@ -117,6 +120,7 @@ export class AgentStatus {
       this.ticks = [];
       this.thread = typeof data["thread-id"] === "string" ? data["thread-id"] : undefined;
       this.rest();
+      this.ended(data["last-assistant-message"]);
       this.set("idle", text(data["last-assistant-message"]));
     }
   }
@@ -132,6 +136,10 @@ export class AgentStatus {
       if (this.turn) this.cache = { at: this.lastBusy };
     } else if (this.source === "claude") this.cache = this.transcripts.claude(this.record) ?? this.cache;
     else this.cache = this.transcripts.codex(this.thread) ?? this.cache;
+  }
+
+  private ended(message: unknown): void {
+    if (typeof message === "string" && message.trim()) this.said(message.trim());
   }
 
   private idleCheck(): void {

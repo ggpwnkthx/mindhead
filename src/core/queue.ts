@@ -20,7 +20,7 @@
  * It is kept in the store, so a restart or a closed laptop loses nothing.
  */
 
-import type { QueuedMessage, Workspace } from "../shared/types.ts";
+import type { QueuedMessage, Said, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
 
@@ -113,10 +113,10 @@ export class Queue {
   }
 
   /** Said now, as the person asked: it interrupts, and starts a turn that the queue waits out. */
-  async say(workspaceId: string, text: string): Promise<void> {
+  async say(workspaceId: string, text: string, by: Said["by"] = "person"): Promise<void> {
     this.turns.set(workspaceId, { began: false, sentAt: Date.now() });
     try {
-      await this.app.workspaces.say(workspaceId, text);
+      await this.app.workspaces.say(workspaceId, text, by);
     } catch (err) {
       this.turns.delete(workspaceId);
       throw err;
@@ -195,6 +195,8 @@ export class Queue {
       const { taken } = await this.app.workspaces.link(id).call<{ taken: boolean }>("agent.tell", { text: head.text }, 20_000);
       if (taken !== true) { this.turns.delete(id); return; }
       this.app.store.queued.delete(head.id);
+      // Kept, so that it can be found again: see search.ts.
+      this.app.search.keep(id, "person", head.text);
       this.app.changed();
     } catch {
       // It went away in the meantime. The message is still here.

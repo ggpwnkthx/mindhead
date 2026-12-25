@@ -1,25 +1,26 @@
 /** One workspace: what it says, what it runs, what it changed. */
 
-import { ArchiveRestore, ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
+import { ArchiveRestore, ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { InboxItem, PromptTemplate, Step, Workspace } from "../shared/types.ts";
+import type { InboxItem, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { FileTab, FileTree } from "./files.tsx";
-import { activate, changesTab, empty, fileTab, focused, groups, type Layout, open, portTab, reconcile } from "./layout.ts";
+import { activate, changesTab, empty, fileTab, focused, groupOf, groups, type Layout, open, passageTab, portTab, reconcile } from "./layout.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { AgentModel } from "./models.tsx";
 import { unarchive } from "./organize.tsx";
 import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
 import { OpenButton } from "./ports.tsx";
 import { MessageBox } from "./queue.tsx";
+import { ConversationSearch, PassageTab, useWanted } from "./search.tsx";
 import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
 import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { SendTemplate } from "./snippets.tsx";
 import { attempt, bytes, LABEL, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Timers } from "./timers.tsx";
-import { Act, Button, copy, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
+import { Act, Button, copy, Dialog, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
 import { PortTab, runCommand, startShell, Workbench } from "./workbench.tsx";
 
 export function WorkspaceView({ w }: { w: Workspace }) {
@@ -30,6 +31,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const status = statusOf(w, seen[w.id]);
   const host = app.hosts.find((h) => h.id === w.hostId);
   const [dialog, setDialog] = useState<"rename" | "remove" | "publish" | "update">();
+  const [finding, setFinding] = useState(false);
   const running = w.state === "running";
   const parent = app.workspaces.find((x) => x.id === w.parentId);
   // Its own request is right below, with the same button.
@@ -46,6 +48,25 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const key = `layout.${w.id}`;
   const [layout, setLayoutNow] = useState<Layout>(() => loadStored<Layout | undefined>(key, undefined) ?? empty());
   const setLayout = useCallback((change: (l: Layout) => Layout) => setLayoutNow((l) => { const next = change(l); saveStored(key, next); return next; }), [key]);
+
+  // A hit that was picked in a search: on the agent's terminal if it is open, next to it otherwise.
+  const layoutNow = useRef(layout);
+  layoutNow.current = layout;
+  const [passage, setPassage] = useState<SearchHit>();
+  // Without the tabs of a running workspace, there is only a dialog to show it in.
+  const show = (hit: SearchHit) => { if (narrow || !running) setPassage(hit); else setLayout((l) => open(l, passageTab(hit), "beside")); };
+  useWanted(w.id, (hit) => {
+    const tab = hit.find && running && !narrow ? groupOf(layoutNow.current, `t:${hit.find.terminal}`) : undefined;
+    if (!tab) return show(hit);
+    setLayout((l) => activate(l, tab.id, `t:${hit.find!.terminal}`));
+    window.dispatchEvent(new CustomEvent("mindhead:find", { detail: hit }));
+  });
+  useEffect(() => {
+    // The terminal couldn't show it after all.
+    const onPassage = (e: Event) => show((e as CustomEvent<SearchHit>).detail);
+    window.addEventListener("mindhead:passage", onPassage);
+    return () => window.removeEventListener("mindhead:passage", onPassage);
+  });
   const terminals = w.terminals.map((t) => t.id + t.kind).join();
   useEffect(() => { if (running) setLayout((l) => reconcile(l, w.terminals)); }, [terminals, running]);
 
@@ -108,6 +129,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         {w.pr && <PullRequest w={w} />}
         {running && w.pr?.state !== "OPEN" && !narrow && !asked && <Button icon={GitPullRequest} onClick={() => setDialog("publish")}>Publish</Button>}
         {w.state === "stopped" && (w.archivedAt ? <Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act> : <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>)}
+        <IconButton icon={Search} label="Search this conversation" onClick={() => setFinding(true)} />
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More" {...p} />} items={workspaceMenu(app, w, setDialog)} />
         {!narrow && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
       </header>
@@ -129,6 +151,8 @@ export function WorkspaceView({ w }: { w: Workspace }) {
       {dialog === "remove" && <RemoveDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "publish" && <PublishDialog w={w} onClose={() => setDialog(undefined)} />}
       {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
+      {passage && <Dialog title="What was said" onClose={() => setPassage(undefined)}><PassageTab hit={passage} /></Dialog>}
+      {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
     </main>
   );
 }

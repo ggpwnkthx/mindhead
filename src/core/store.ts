@@ -2,7 +2,7 @@
 
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate, QueuedMessage, ReviewNote, SavedCommand, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate, QueuedMessage, ReviewNote, Said, SavedCommand, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
 import type { StoredSkill } from "./skills.ts";
@@ -23,6 +23,8 @@ interface Kinds {
   message: AgentMessage;
   /** What a person lined up for an agent; see queue.ts. */
   queued: QueuedMessage;
+  /** By workspace: what was said to its agent, and what it said when a turn ended. */
+  said: { id: string; said: Said[] };
   forward: Remembered;
   device: Device;
   skill: StoredSkill;
@@ -82,6 +84,7 @@ export class Store {
   readonly tasks: Collection<Kinds["task"]>;
   readonly messages: Collection<Kinds["message"]>;
   readonly queued: Collection<Kinds["queued"]>;
+  readonly said: Collection<Kinds["said"]>;
   readonly forwards: Collection<Kinds["forward"]>;
   readonly devices: Collection<Kinds["device"]>;
   readonly skills: Collection<Kinds["skill"]>;
@@ -105,6 +108,7 @@ export class Store {
     this.tasks = new Collection(this.db, "task");
     this.messages = new Collection(this.db, "message");
     this.queued = new Collection(this.db, "queued");
+    this.said = new Collection(this.db, "said");
     this.forwards = new Collection(this.db, "forward");
     this.devices = new Collection(this.db, "device");
     this.skills = new Collection(this.db, "skill");

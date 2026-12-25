@@ -71,6 +71,7 @@ export class Messenger {
       const { taken } = await this.app.workspaces.link(to).call<{ taken: boolean }>("agent.tell", { text }, 20_000);
       if (taken !== true) return;
       told = true;
+      this.app.search.keep(to, "mindhead", text);
       for (const m of batch) this.app.store.messages.delete(m.id);
       this.resting.set(to, Date.now() + PAUSE_MS);
       this.app.changed();

@@ -37,6 +37,8 @@ export interface LinkEvents {
   terminals(list: TerminalInfo[]): void;
   ports(list: ListeningPort[]): void;
   changes(summary: NonNullable<Workspace["changes"]>): void;
+  /** The agent ended a turn; these are its last words. */
+  turn?(text: string): void;
   /** The agent used its `mindhead` command. */
   request(command: string, params: any): Promise<unknown>;
   /** A program in there connects to a device on this machine. */
@@ -291,6 +293,7 @@ export class Link {
         const summary = untrusted.changes(data);
         return summary && this.events.changes(summary);
       }
+      case "turn": return this.events.turn?.(untrusted.plain(data?.text, 4000));
       case "terminal.screen": {
         // Output that comes after this frame belongs on top of this screen.
         const entry = this.clients.get(String(data?.id));

@@ -2,7 +2,8 @@
 
 ## What it doesn't do (yet)
 
-Not here: a chat view next to the terminal, a design mode that picks elements in a
+Not here: a chat view next to the terminal, searching a stopped agent's own words beyond what it
+said at the end of its turns, a design mode that picks elements in a
 browser, issue trackers beyond git hosts, a native phone app with push, bots in chat
 apps, computer use and emulators, several accounts per service, plugins, and
 cloud VMs per workspace. Git LFS files and private submodules aren't fetched
@@ -132,6 +133,18 @@ address answers was read out of kimi-cli's source. The MiniMax address only know
 keys of a plan, its documentation says. What Mindhead sees on an agent's screen was
 tried with made-up screen text; no agent was turned away for real, and the wording
 of real messages may differ.
+Searching conversations was tried with unit tests for the matching, the snippets, the transcript
+readers (with sample files of Claude Code's and Codex's sessions) and the terminal. Its
+end-to-end test passed on a real container with a scripted harness: a hit in the terminal names
+the line it is on, a transcript is read in preference to the terminal, what an agent says at the
+end of a turn is kept, and a stopped workspace says what wasn't searched. That test ran alone,
+with a local shim that is not part of the repository: the environment this was developed in has
+a nested Podman that takes neither a build context nor a seccomp profile from stdin, and no
+`/dev/net/tun`, so the end-to-end suite as it is doesn't run there. The window was looked at in
+headless Chromium, with seeded conversations and one running workspace: the palette, the search
+in an agent's header, the scope, a hit shown next to the agent, and a terminal hit going to its
+line with the word marked. Not tried: a real Claude Code or Codex session, a remote host, the
+phone layout and the light theme.
 
 Shared skills were tried with a stand-in harness in real containers: delivery, a
 running update and removal, a workspace's own folder, and a restart. No real harness

@@ -1,6 +1,6 @@
 /** Groups of tabs, split and sized as one likes. */
 
-import { ArrowLeft, Bot, Columns2, Copy, ExternalLink, FileDiff as DiffIcon, FileText, Globe, Hammer, Play, Plus, RotateCw, Rows2, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bot, Columns2, Copy, ExternalLink, FileDiff as DiffIcon, FileText, Globe, Hammer, Play, Plus, RotateCw, Rows2, Search, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { forProject } from "../shared/snippets.ts";
 import type { SavedCommand, TerminalInfo, Workspace } from "../shared/types.ts";
@@ -9,6 +9,7 @@ import { FileTab } from "./files.tsx";
 import { activate, close, type Edge, type Group, type Layout, move, type Node, open, changesTab, resize, splitOff, type Tab, terminalTab } from "./layout.ts";
 import { AWAY, isHere } from "./ports.tsx";
 import { commandItems, shellInFront } from "./snippets.tsx";
+import { PassageTab } from "./search.tsx";
 import { attempt, rpc, useApp } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Button, copy, IconButton, type Item, keyName, Menu, MenuList, Resizer } from "./ui.tsx";
@@ -57,6 +58,7 @@ export function tabLook(t: Tab, w: Workspace, harness: string | undefined): { ic
     case "changes": return { icon: DiffIcon, title: "Changes" };
     case "file": return { icon: FileText, title: t.path.split("/").at(-1)! };
     case "port": return { icon: Globe, title: `:${t.port}` };
+    case "passage": return { icon: Search, title: "Passage" };
   }
   const info = w.terminals.find((x) => x.id === t.terminal);
   return { icon: info?.kind === "agent" ? Bot : info?.kind === "setup" ? Hammer : SquareTerminal, title: info?.kind === "agent" ? (harness ?? info.title) : (info?.title ?? "Terminal"), info };
@@ -145,6 +147,7 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
           if (t.kind === "terminal") return <TerminalPane key={t.id} workspace={w.id} terminal={t.terminal} shown={shown} focus={isFocused} onFocus={() => { if (!isFocused) setLayout((l) => activate(l, group.id)); }} />;
           if (t.kind === "file") return <FileTab key={t.id} w={w} path={t.path} shown={shown} />;
           if (t.kind === "port") return shown && <PortTab key={t.id} w={w} port={t.port} />;
+          if (t.kind === "passage") return shown && <PassageTab key={t.id} hit={t.hit} />;
           return shown && <ChangesTab key={t.id} w={w} diff={p.diff} error={p.diffError} reload={p.reloadDiff} reveal={p.reveal} viewed={p.viewed} openFile={p.openFile} />;
         })}
         {!group.tabs.length && <div className="fill center"><Button icon={SquareTerminal} onClick={() => p.newShell()}>Open a shell</Button></div>}
