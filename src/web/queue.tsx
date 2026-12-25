@@ -50,7 +50,7 @@ export function MessageBox({ w }: { w: Workspace }) {
       )}
       <form className="say" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <TemplatePick projectId={w.projectId} compact onPick={(t) => { setText(fill(t.body, knownIn(app, w)).text); setPutIn((n) => n + 1); }} />
-        <textarea ref={area} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={now ? "Message the agent" : q?.held ? `Message the agent. ${q.held}` : "Message the agent when it has finished this turn"} aria-label="Message the agent" />
+        <textarea ref={area} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={now ? "Message the agent" : q?.paused ? "Message the agent. The queue is paused." : q?.held ? `Message the agent. ${q.held}` : "Message the agent when it has finished this turn"} aria-label="Message the agent" />
         <Button kind="primary" type="submit" icon={now ? Send : ListPlus} disabled={!text.trim() || unfilled}>{now ? "Send" : "Queue"}</Button>
       </form>
     </div>
