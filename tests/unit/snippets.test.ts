@@ -162,6 +162,14 @@ test("a command runs in a shell of its own, in the shell named, or to its end", 
   await expect(snippets.run({ id: other.id, workspaceId: "w1" })).rejects.toThrow("isn't for");
 });
 
+test("what a command printed is plain when it is handed back", async () => {
+  const snippets = empty();
+  const c = snippets.putCommand({ name: "Tests", command: "bun run test" });
+  workspace("w1", "shop");
+  answer = (method) => (method === "term.open" ? shell("run-1") : method === "term.state" ? { running: false, exitCode: 0 } : method === "term.read" ? "3 fail\x1b[31m\u0007\u202e" : undefined);
+  expect(await snippets.run({ id: c.id, workspaceId: "w1", wait: true })).toEqual({ output: "3 fail[31m", exitCode: 0 });
+});
+
 test("commands marked to run by themselves do so when a workspace of their project starts", async () => {
   const snippets = empty();
   snippets.putCommand({ name: "Up", command: "docker compose up", projects: ["shop"], onStart: true });

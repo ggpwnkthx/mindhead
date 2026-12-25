@@ -4,6 +4,7 @@ import { appliesTo, checkBody, checkCommand, checkName, checkScope, EXAMPLE_COMM
 import type { PromptTemplate, SavedCommand, TerminalInfo } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
+import { plain } from "./untrusted.ts";
 
 export interface TemplateInput { id?: string; name: string; body: string; projects?: Scope }
 export interface CommandInput { id?: string; name: string; command: string; projects?: Scope; onStart?: boolean }
@@ -92,7 +93,8 @@ export class Snippets {
     try {
       for (;;) {
         const { running, exitCode } = await link.call<{ running: boolean; exitCode?: number }>("term.state", { id: terminal.id });
-        if (!running) return { output: await link.call<string>("term.read", { id: terminal.id, lines: 2000 }), exitCode };
+        // It is printed by the command line, and a workspace can put anything on a screen.
+        if (!running) return { output: plain(await link.call<string>("term.read", { id: terminal.id, lines: 2000 }), 1_000_000), exitCode };
         await Bun.sleep(300);
       }
     } finally {
