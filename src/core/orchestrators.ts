@@ -338,6 +338,13 @@ export class Orchestrators {
       return tell(`A person removed ${name}, with its workspace. Nothing it did is in your branch.`);
     }
     const w = this.app.workspaces.get(config.id);
+    const once = (key: string, text: string, patch: Partial<Task> = {}) => {
+      if (task.told === key) return;
+      this.put(task.id, { told: key, ...patch });
+      tell(text);
+    };
+    // Put away, it is out of everything: what it left open is not news.
+    if (config.archivedAt) return once("archived", `A person archived ${name}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`);
     const open = this.app.store.inbox.all().filter((i) => i.workspaceId === w.id && i.to === lead.id && i.answeredAt === undefined);
 
     const report = open.find((i) => i.kind === "report");
@@ -354,12 +361,6 @@ export class Orchestrators {
     }
     if (open.some((i) => i.kind === "ask")) return;
 
-    const once = (key: string, text: string, patch: Partial<Task> = {}) => {
-      if (task.told === key) return;
-      this.put(task.id, { told: key, ...patch });
-      tell(text);
-    };
-    if (config.archivedAt) return once("archived", `A person archived ${name}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`);
     if (w.state === "error" && !config.launchedAt && this.again(task)) return;
     if (w.state === "error") {
       const why = quote(w.detail ?? "no reason was given", 1500);

@@ -25,6 +25,7 @@ import type { Controller } from "./controller.ts";
 import { loadConfig } from "./config.ts";
 import { accountsOf, harness as harnessOf, launchArgv } from "./harnesses.ts";
 import { Link } from "./link.ts";
+import { quote } from "./messenger.ts";
 import { carriedOver, fitted, oneAtATime } from "./models.ts";
 import { opening } from "./orchestrators.ts";
 import { Progress } from "./progress.ts";
@@ -611,6 +612,12 @@ export class Workspaces {
       // What waited for it belongs to a moment that has passed.
       this.app.store.messages.deleteWhere((m) => m.to === id);
       this.app.queue.putAway(id);
+      // A question it left with another agent can't be answered any more. That is settled, and the other one is told, once.
+      for (const item of this.app.store.inbox.all()) {
+        if (item.workspaceId !== id || item.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) continue;
+        this.app.store.inbox.put({ ...item, answer: "archived", answeredAt: Date.now() });
+        this.app.messenger.tell(item.to, `${this.config(id).name} was archived by a person, so its question needs no answer:\n${quote(item.body, 600)}`);
+      }
       if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
       else this.app.changed();
       return { saved };

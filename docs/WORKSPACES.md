@@ -39,8 +39,9 @@ Nothing is sent to an archived workspace, its forwarded ports are closed, and it
 takes no room in an orchestrator's limits. Messages you lined up for it stay,
 since you wrote them, but its queue is paused: nothing is typed into it when it
 is started again, until you resume the queue. An orchestrator is told once when the
-workspace of one of its tasks is archived, as when one is stopped; it can't remove
-or start over a workspace you archived. An orchestrator itself can be archived once
+workspace of one of its tasks is archived, as when one is stopped; a question that
+agent had asked it is closed as archived, so that it doesn't wait for an answer
+that can't be delivered. It can't remove or start over a workspace you archived. An orchestrator itself can be archived once
 nothing runs under it; agents you archived don't count.
 
 A host that can't be reached doesn't keep a workspace from being archived. It is

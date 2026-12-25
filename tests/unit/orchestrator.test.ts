@@ -243,6 +243,28 @@ test("an agent that was archived while its host was away doesn't keep its orches
   expect(app.store.workspaces.get(lead.id)!.archivedAt).toEqual(expect.any(Number));
 });
 
+test("archiving settles the question an agent left with its orchestrator, and tells it once", async () => {
+  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
+  app.store.workspaces.put(worker);
+  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  (app.workspaces as any).get = (id: string) => ({ ...app.store.workspaces.get(id), state: "unreachable", agent: { state: "idle", since: Date.now() - 100_000 } });
+  const api = app.orchestrators.plan(lead, { brief: "a", name: "api" });
+  set(api, { state: "running", workspaceId: worker.id });
+  app.store.inbox.put({ id: "q1", workspaceId: worker.id, kind: "ask", body: "Cents or a string?", at: 1, to: lead.id });
+  app.store.inbox.put({ id: "q2", workspaceId: worker.id, kind: "ask", body: "And the rest?", at: 2, to: "user" });
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  await app.workspaces.archive(worker.id);
+  // The orchestrator's question is closed as archived, and it is told once. The person's is the person's to answer.
+  expect(app.store.inbox.all().map((i) => [i.id, i.answer, i.answeredAt !== undefined])).toEqual([["q1", "archived", true], ["q2", undefined, false]]);
+  expect(told()).toEqual(["api was archived by a person, so its question needs no answer:\n> Cents or a string?"]);
+  // What it hears next is that its agent is archived, and not that it asks something.
+  (app.orchestrators as any).watch(lead, task("api"));
+  expect(told().at(-1)).toBe(`A person archived api. Nothing is sent to it, and it takes no room. It goes on with "mindhead send api" once they bring it back and start it.`);
+  expect(app.orchestrators.stands(task("api"))).toBe("was archived");
+  // An answer to a question that is closed goes nowhere.
+  await expect(app.agents.handle(lead.id, "answer", { id: "q1", answer: "Cents" })).rejects.toThrow("there is no such open question");
+});
+
 // ── Choosing by usage ────────────────────────────────────────────────────
 
 const MINUTE = 60_000;
