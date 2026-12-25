@@ -133,6 +133,7 @@ address answers was read out of kimi-cli's source. The MiniMax address only know
 keys of a plan, its documentation says. What Mindhead sees on an agent's screen was
 tried with made-up screen text; no agent was turned away for real, and the wording
 of real messages may differ.
+
 Searching conversations was tried with unit tests for the matching, the snippets, the transcript
 readers (with sample files of Claude Code's and Codex's sessions) and the terminal. Its
 end-to-end test passed on a real container with a scripted harness: a hit in the terminal names
