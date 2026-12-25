@@ -229,6 +229,19 @@ test("all is merged, and nobody told the person", () => {
   expect(told()).toEqual([]);
 });
 
+test("an agent that was archived while its host was away doesn't keep its orchestrator from being archived", async () => {
+  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
+  app.store.workspaces.put(worker);
+  // Its host can't be reached, so it is archived as it was seen last: unreachable.
+  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  await app.workspaces.archive(worker.id);
+  expect(app.workspaces.get(worker.id)).toMatchObject({ state: "unreachable", archivedAt: expect.any(Number) });
+  expect(app.orchestrators.runningUnder(lead)).toEqual([]);
+  await app.workspaces.archive(lead.id);
+  expect(app.store.workspaces.get(lead.id)!.archivedAt).toEqual(expect.any(Number));
+});
+
 // ── Choosing by usage ────────────────────────────────────────────────────
 
 const MINUTE = 60_000;

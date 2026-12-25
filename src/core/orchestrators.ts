@@ -73,7 +73,7 @@ export class Orchestrators {
 
   /** Who is at work under this workspace, and would be left without it. */
   runningUnder(w: WorkspaceConfig): string[] {
-    return this.app.workspaces.all().filter((x) => x.parentId === w.id && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
+    return this.app.workspaces.all().filter((x) => x.parentId === w.id && !x.archivedAt && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
   }
 
   /** Is the workspace of a task put away? */

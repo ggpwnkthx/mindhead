@@ -41,7 +41,7 @@ since you wrote them, but its queue is paused: nothing is typed into it when it
 is started again, until you resume the queue. An orchestrator is told once when the
 workspace of one of its tasks is archived, as when one is stopped; it can't remove
 or start over a workspace you archived. An orchestrator itself can be archived once
-nothing runs under it.
+nothing runs under it; agents you archived don't count.
 
 A host that can't be reached doesn't keep a workspace from being archived. It is
 stopped as soon as its host is back.
