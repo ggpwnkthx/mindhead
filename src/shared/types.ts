@@ -614,6 +614,8 @@ export interface Task {
   failures?: number;
   /** What the orchestrator was last told about its agent, so that it hears of it once. */
   told?: string;
+  /** Its service turns requests away until then, so it waits although its turn has come. */
+  held?: { provider: string; until: number };
 }
 
 /** Something Mindhead wants to say to an agent, once that one can listen. */

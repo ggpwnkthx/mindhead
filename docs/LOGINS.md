@@ -153,6 +153,11 @@ Mindhead shows how much of each plan or key is used up, when it starts over, and
 whether a service is turning requests away: under Logins on each card, in the
 sidebar's foot, and with `mindhead usage`. See [USAGE.md](USAGE.md).
 
+A project's orchestrator sees the same in `mindhead status`, for the harnesses and
+models it may use, and goes by it when it picks one for a task: it spreads tasks over
+the services, and a task on a service that is limited waits until the limit ends. See
+[ORCHESTRATION.md](ORCHESTRATION.md).
+
 ## Git
 
 With a login for a git host, Mindhead clones private repositories, pushes, opens pull

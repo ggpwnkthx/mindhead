@@ -11,14 +11,16 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
-import { crewOf, type Crew, type Host, type ProjectConfig, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
-import { allowedOf, modelFor, refused } from "./allowed.ts";
+import { crewOf, type Crew, type Host, type ProjectConfig, type ProviderUsage, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
+import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
 import { quote } from "./messenger.ts";
 import { carriedOver } from "./models.ts";
 import { newId, slug, suggestName, unique } from "./names.ts";
+import { services } from "./providers.ts";
 
 /** An agent that sits still this long without a report has stopped. */
 const SETTLED_MS = 8000;
@@ -175,9 +177,12 @@ export class Orchestrators {
       id: newId(), projectId: lead.projectId, name, brief: p.brief, after: p.after ?? [], state: "waiting", at: Date.now(),
       ...this.choice(lead.projectId, crew, p), from: p.from,
     };
-    this.app.store.tasks.put(task);
+    // The answer to the command says that it waits, so that it isn't said again when its turn comes.
+    const held = this.held(task, crew);
+    const saved = { ...task, held, told: held ? `held:${held.until}` : undefined };
+    this.app.store.tasks.put(saved);
     this.app.changed();
-    return task;
+    return saved;
   }
 
   private choice(projectId: string, crew: Crew, p: { harness?: string; model?: string; host?: string }): Pick<Task, "harness" | "model" | "hostId"> {
@@ -274,7 +279,10 @@ export class Orchestrators {
       this.put(task.id, { workspaceId: undefined, state: "failed" });
       await this.app.workspaces.remove(workspaceId).catch(() => this.app.workspaces.remove(workspaceId, { force: true }));
     }
-    return this.put(task.id, { ...next, state: "waiting", workspaceId: undefined, report: undefined, note: undefined, failures: undefined, told: undefined, startedAt: undefined, endedAt: undefined });
+    // The task that was put is what the orchestrator goes on with, so it gets what the answer says about it.
+    const now = this.put(task.id, { ...next, state: "waiting", workspaceId: undefined, report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined });
+    const held = this.held(now, crew);
+    return this.put(task.id, { held, told: held ? `held:${held.until}` : undefined });
   }
 
   private put(id: string, patch: Partial<Task>): Task {
@@ -364,6 +372,13 @@ export class Orchestrators {
     const h = harness(w.harness).name;
     if (w.agent.signedOut) return once("signedout", `${name} can't work: ${h} isn't signed in on ${this.app.hosts.config(w.hostId).name}. The person sees that too, and it starts over by itself once they have signed in. Wait for that, or use "mindhead retry ${name}" with another --harness or --host.`);
     if (task.state !== "running" || Date.now() - w.agent.since < SETTLED_MS) return;
+    // Its service turned it away, as the usage module saw on its screen or in what its harness said.
+    const u = this.app.usageFor({ harness: config.harness, model: config.model, projectId: lead.projectId, hostId: config.hostId });
+    if (u?.why && isLimited(u) && (w.agent.state === "waiting" || w.agent.state === "idle")) {
+      const who = services().get(u.provider)?.name ?? u.provider;
+      const crew = crewOf(this.app.project(lead.projectId));
+      return once(`limited:${w.agent.since}`, `${name} was turned away by ${who}${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ""}:\n${quote(u.why)}\n${this.withRoom(crew, task, (flags) => `Move it with "mindhead retry ${name} ${flags}".`)}`);
+    }
     const said = w.agent.message ? ` Its last words:\n${quote(w.agent.message, 1500)}\n` : " ";
     if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${name} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name}".`);
     if (w.agent.state === "idle") return once(`idle:${w.agent.since}`, `${name} stopped without a report.${said}Look with "mindhead read ${name}", then accept its work or tell it to go on.`);
@@ -402,7 +417,7 @@ export class Orchestrators {
       if (t.state === "review") out.set(`${t.id}:review`, `${name} has finished and waits for your review: mindhead diff ${name}, then mindhead accept ${name}, or mindhead send ${name} "..." with what is wrong.`);
       else if (t.state === "failed") out.set(`${t.id}:failed`, `${name} couldn't be started: mindhead retry ${name}, or mindhead rm ${name}.`);
       else if (t.told?.startsWith("lost:")) out.set(`${t.id}:${t.told}`, `${name} waits for a task that was dropped, so it won't start: mindhead rm ${name}, and plan it anew if it's still wanted.`);
-      else if (/^(idle|exited|waiting|error):/.test(t.told ?? "")) out.set(`${t.id}:${t.told}`, `${name} has stopped without a report: look with mindhead read ${name}, then accept its work, tell it to go on with mindhead send, or start it over with mindhead retry.`);
+      else if (/^(idle|exited|waiting|error|limited):/.test(t.told ?? "")) out.set(`${t.id}:${t.told}`, `${name} has stopped without a report: look with mindhead read ${name}, then accept its work, tell it to go on with mindhead send, or start it over with mindhead retry.`);
       for (const i of inbox) if (i.workspaceId === t.workspaceId && i.kind === "ask" && i.to === lead.id && i.toldAt && i.answeredAt === undefined) out.set(`${t.id}:ask:${i.id}`, `${name} waits for your answer to its question: mindhead show ${name}, then mindhead answer ${name} "...".`);
     }
     // All of it is merged, and the person doesn't know.
@@ -446,7 +461,14 @@ export class Orchestrators {
         this.put(t.id, { told: `lost:${lost}` });
         this.app.messenger.tell(lead.id, `${t.name} waits for ${lost}, which was dropped, so it won't start. Drop it with "mindhead rm ${t.name}" and plan it anew if it's still wanted.`);
       }
-      if (t.after.every((name) => state.get(name) === "done")) ready.push(t);
+      const due = !lost && t.after.every((name) => state.get(name) === "done");
+      const held = due ? this.held(t, crew) : undefined;
+      // A task that comes to wait for a limit is news once; one that was planned or started over with it was told then.
+      if (held && t.told !== `held:${held.until}`) {
+        this.put(t.id, { told: `held:${held.until}`, held });
+        this.app.messenger.tell(lead.id, `${t.name} waits for ${held.provider}, which turns requests away until ${clockAt(held.until)}. It starts by itself then. ${this.withRoom(crew, t, planAgain(t.name))}`);
+      } else if (t.held?.until !== held?.until) this.put(t.id, { held });
+      if (due && !held) ready.push(t);
     }
     let room = crew.atOnce - all.filter((t) => t.state === "running" && !this.archived(t)).length;
     if (!ready.length || room <= 0) return;
@@ -461,7 +483,7 @@ export class Orchestrators {
       room--;
       left--;
       // From here on it counts, whatever comes of it.
-      this.put(task.id, { state: "running", startedAt: Date.now(), told: undefined });
+      this.put(task.id, { state: "running", startedAt: Date.now(), told: undefined, held: undefined });
       try {
         head ??= (await this.app.workspaces.collect(lead.id)).head;
         // What it left open is settled at the last moment, with what a person allows at that moment.
@@ -489,6 +511,70 @@ export class Orchestrators {
     const running = this.app.workspaces.all().filter((w) => w.state === "running" || w.state === "creating");
     const load = (h: Host) => (running.filter((w) => w.hostId === h.id).length + 1) / h.facts!.cpus;
     return hosts.toSorted((a, b) => load(a) - load(b) || crew.hosts.indexOf(a.id) - crew.hosts.indexOf(b.id))[0]?.id;
+  }
+
+  // ── What its service can take ──────────────────────────────────────────
+
+  /** What is known about the service that would serve a task. */
+  private usageOf(task: Pick<Task, "projectId" | "harness" | "model" | "hostId">, crew: Crew): ProviderUsage | undefined {
+    return this.app.usageFor({ harness: task.harness, model: task.model, projectId: task.projectId, hostId: task.hostId ?? crew.hosts[0] ?? LOCAL });
+  }
+
+  /** What keeps a task from starting although its turn has come: its service turns requests away until a known time. */
+  private held(task: Pick<Task, "projectId" | "harness" | "model" | "hostId">, crew: Crew): Task["held"] {
+    const u = this.usageOf(task, crew);
+    return u && isLimited(u) && u.limitedUntil ? { provider: services().get(u.provider)?.name ?? u.provider, until: u.limitedUntil } : undefined;
+  }
+
+  /**
+   * What the orchestrator is told when it chooses a harness and model whose
+   * service is limited or nearly used up. It gets what it asked for all the
+   * same: what a person allows, and the default, are not Mindhead's to change.
+   */
+  advice(task: Task, named: boolean): string | undefined {
+    const crew = crewOf(this.app.project(task.projectId));
+    const u = this.usageOf(task, crew);
+    const level = u && levelOf(u);
+    if (!u || (level !== "limited" && level !== "near")) return undefined;
+    const who = services().get(u.provider)?.name ?? u.provider;
+    const full = fullest(u)!;
+    const state = level === "limited"
+      ? `${who} is turning requests away${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ", and says nothing about when that ends"}.`
+      : `${who} is nearly used up: ${full.label} at ${Math.round(share(full)!)}%${full.resetsAt ? `, which starts over at ${clockAt(full.resetsAt)}` : ""}.`;
+    const stays = named ? "" : ` You named no model, so it stays on the default, ${harness(task.harness).name}${task.model ? ` with ${task.model}` : ""}.`;
+    return `${state}${stays} ${this.withRoom(crew, task, planAgain(task.name))}`;
+  }
+
+  /** What else has room, and how to get there; or what to do when nothing has. */
+  private withRoom(crew: Crew, task: Task, how: (flags: string) => string): string {
+    const options = this.room(crew, task);
+    const first = options.find((o) => o.flags);
+    const nothing = "Nothing else you may use is known to have room. Never start it on something that isn't allowed; if all of it stays used up, tell the person with mindhead ask.";
+    return options.length ? `With room: ${options.map((o) => o.words).join(", ")}.${first ? ` ${how(first.flags!)}` : ""}` : nothing;
+  }
+
+  /** What else a task could run on, among what the project allows, that has room: one for each harness and service. */
+  private room(crew: Crew, task: Task): { words: string; flags?: string }[] {
+    const project = this.app.project(task.projectId);
+    const hostId = crew.hosts[0] ?? LOCAL;
+    const mine = this.usageOf(task, crew)?.provider;
+    const out = new Map<string, { words: string; flags?: string }>();
+    for (const id of crew.harnesses) {
+      const h = harness(id);
+      // The usual one first: it is what a task gets when it names none.
+      for (const model of [usualModel(this.app, project, crew, id, hostId), ...modelsFor(this.app, project, crew, id, hostId)]) {
+        if (!model) continue;
+        const u = this.app.usageFor({ harness: id, model, projectId: project.id, hostId });
+        // The same service on the same harness is no alternative.
+        if (!u || levelOf(u) !== "ok" || (id === task.harness && u.provider === mine) || out.has(`${id} ${u.provider}`)) continue;
+        const who = services().get(u.provider)?.name ?? u.provider;
+        // A service with too many models to list is named, but none of them can be.
+        const canName = !!h.modelFlag && !model.includes("<");
+        const flags = id === task.harness ? (canName ? `--model ${model}` : undefined) : `--harness ${id}${canName ? ` --model ${model}` : ""}`;
+        out.set(`${id} ${u.provider}`, { words: `${h.name} with ${canName ? model : `any model of ${who}`} (${who})`, ...(flags ? { flags } : {}) });
+      }
+    }
+    return [...out.values()];
   }
 
   // ── Words ──────────────────────────────────────────────────────────────
@@ -520,7 +606,7 @@ export class Orchestrators {
     const ready = (t: Task) => t.after.every((name) => all.some((x) => x.name === name && x.state === "done"));
     const ahead = all.filter((t) => (t.state === "running" && !this.archived(t)) || (t.state === "waiting" && t.at < task.at && ready(t))).length;
     const crew = crewOf(this.app.project(task.projectId));
-    return !crew.paused && ready(task) && ahead < crew.atOnce;
+    return !crew.paused && ready(task) && !this.held(task, crew) && ahead < crew.atOnce;
   }
 
   /** A few words on where a task is. */
@@ -528,7 +614,8 @@ export class Orchestrators {
     if (t.state === "waiting") {
       const states = new Map(this.tasks(t.projectId).map((x) => [x.name, x.state]));
       const before = t.after.filter((name) => states.get(name) !== "done");
-      return before.length ? `waits for ${before.join(" and ")}` : "waits for room";
+      if (before.length) return `waits for ${before.join(" and ")}`;
+      return t.held ? `waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "waits for room";
     }
     if (t.state === "running" && this.archived(t)) return "was archived";
     if (t.state === "running" && this.app.store.inbox.all().some((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined && i.to !== "user")) return "has a question for you";
@@ -540,8 +627,11 @@ function briefing(task: Task): string {
   return `${task.brief}\n\n(You are one of several agents working on this project at the same time, each in a workspace of its own. The project's orchestrator gave you this task, "${task.name}", and will review and merge your branch. Stay with your task, so that the branches fit together. Commit your work, then run: mindhead report "<what you did, how you checked it, what is left>". If you need a decision, run: mindhead ask "<question>".)`;
 }
 
+/** How to have a task that hasn't started yet on something else. */
+const planAgain = (name: string) => (flags: string) => `For another, drop it with "mindhead rm ${name}" and plan it again with ${flags}.`;
+
 /** The first thing an orchestrator reads. The guide is on its disk as well, where its harness looks for standing instructions. */
 export function opening(project: ProjectConfig, goal: string | undefined, choice = false): string {
-  const role = `You are the orchestrator of the project "${project.name}": you plan the work, have other agents do it in parallel, check it and bring it together. Run "mindhead guide" first; it says how.${choice ? ' Then "mindhead status" tells you which harnesses and models your agents can have and what each is good for; pick by that for each task.' : ""}`;
+  const role = `You are the orchestrator of the project "${project.name}": you plan the work, have other agents do it in parallel, check it and bring it together. Run "mindhead guide" first; it says how.${choice ? ' Then "mindhead status" tells you which harnesses and models your agents can have, what each is good for and how much of each service is used up; pick by that for each task.' : ""}`;
   return goal ? `${role}\n\nWhat the person wants:\n\n${goal}` : `${role}\n\nThere is nothing to do yet. Get to know the repository, then say in a few lines what it is and that you're ready.`;
 }

@@ -29,6 +29,15 @@ export function refused(crew: Crew, harness: string, model: string | undefined):
   return undefined;
 }
 
+/** Every model a harness may use in a project: the ones a person allowed, or else what the logins can serve. A service with too many to list is there by how its models are named. */
+export function modelsFor(app: Controller, project: ProjectConfig, crew: Crew, harness: string, hostId: string): string[] {
+  const allowed = allowedOf(crew, harness);
+  if (allowed) return allowed;
+  const { list, many } = app.logins.models({ harness, projectId: project.id, hostId });
+  const named = (many ?? []).map((text) => /named ([\w-]+)\//.exec(text)?.[1]).filter((prefix): prefix is string => !!prefix);
+  return [...list.map((m) => m.id), ...named.map((prefix) => `${prefix}/<maker>/<model>`)];
+}
+
 /** The model a task gets when it asks for none: the one the person picked for the harness, the project's own, or what the logins leave. With a list of allowed models it has to be one of them, or the first one is taken. */
 export function usualModel(app: Controller, project: ProjectConfig, crew: Crew, harness: string, hostId: string): string | undefined {
   const picked = crew.models?.[harness] || (harness === project.defaults.harness ? project.defaults.model : undefined);
