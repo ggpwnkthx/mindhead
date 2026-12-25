@@ -6,7 +6,7 @@
  * repository can make git execute stays in the container.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync, statSync, utimesSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { ChangedFile, RepoStatus } from "../shared/types.ts";
 
@@ -81,7 +81,12 @@ export async function withEverything<T>(run: (env: Record<string, string>) => Pr
   const index = `/tmp/mindhead-index-${randomUUID()}`;
   try {
     const real = `${cwd}/.git/index`;
-    if (existsSync(real)) copyFileSync(real, index);
+    if (existsSync(real)) {
+      copyFileSync(real, index);
+      // With its age: git takes a file written in the same moment as the index for unchanged only after reading it, and tells that moment by the index's own time. A copy that looks newer would hide such a change.
+      const { atime, mtime } = statSync(real);
+      utimesSync(index, atime, mtime);
+    }
     const env = { GIT_INDEX_FILE: index };
     await git(["add", ...add, "."], { env, allowFailure: true, cwd });
     return await run(env);
