@@ -30,6 +30,8 @@ export function MessageBox({ w }: { w: Workspace }) {
   };
   const move = (id: string, to: number) => void attempt(() => rpc("queue.move", { id, to }));
   const why = q?.paused ? "Paused. Nothing goes out until you resume." : q?.held ? `Holding: ${q.held}` : items.length && !now ? "Waiting for it to finish this turn." : undefined;
+  // A blank left in a template would reach the agent as it is. The button is out of reach then; saying so is for when it is sent all the same.
+  const unfilled = fill(text, {}).left.length > 0;
   return (
     <div className="queue">
       {items.length > 0 && (
@@ -49,7 +51,7 @@ export function MessageBox({ w }: { w: Workspace }) {
       <form className="say" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <TemplatePick projectId={w.projectId} compact onPick={(t) => { setText(fill(t.body, knownIn(app, w)).text); setPutIn((n) => n + 1); }} />
         <textarea ref={area} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={now ? "Message the agent" : q?.held ? `Message the agent. ${q.held}` : "Message the agent when it has finished this turn"} aria-label="Message the agent" />
-        <Button kind="primary" type="submit" icon={now ? Send : ListPlus} disabled={!text.trim() || blanksLeft(text)}>{now ? "Send" : "Queue"}</Button>
+        <Button kind="primary" type="submit" icon={now ? Send : ListPlus} disabled={!text.trim() || unfilled}>{now ? "Send" : "Queue"}</Button>
       </form>
     </div>
   );
