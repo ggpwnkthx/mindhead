@@ -46,7 +46,12 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        minimax/MiniMax-M4, or just minimax. "default" leaves it to the harness again
   mindhead ls
   mindhead attach <workspace> [--shell]     its terminal, right here; Ctrl-\\ leaves it
-  mindhead send <workspace> "<text>"
+  mindhead send <workspace> "<text>"        types it now, whatever the agent is doing
+  mindhead say <workspace> "<text>"         the same; --queue "<text>" lines it up instead: it goes in when the
+                       agent has finished the turn it is in, one message per turn
+  mindhead queue [<workspace>]              what is lined up, and why it waits
+  mindhead queue add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to>
+                       | now <workspace> <n> (at once) | rm <workspace> <n> | clear <workspace> | pause | resume
   mindhead read <workspace> [--lines n]
   mindhead diff <workspace>
   mindhead audit <workspace>                how it is isolated, checked on the running containers
@@ -102,7 +107,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
+        branch: { type: "string" }, force: { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
       },
     });
   } catch (err) {
@@ -267,6 +272,15 @@ async function main(): Promise<void> {
       if (!args[1]) throw new Error("what should be sent?");
       await call("agent.say", { id: (await workspace(args[0])).id, text: args.slice(1).join(" ") });
       return;
+    case "say": {
+      const w = await workspace(args[0]);
+      const text = flags.queue || args.slice(1).join(" ");
+      if (!text) throw new Error('what should be said? mindhead say <workspace> "<text>", or --queue "<text>" to line it up');
+      if (!flags.queue) return void (await call("agent.say", { id: w.id, text }));
+      await call("queue.add", { workspaceId: w.id, text });
+      return console.log(`Lined up for ${w.name}. See: mindhead queue ${w.name}`);
+    }
+    case "queue": return queue(args);
     case "read": return console.log(await call("agent.read", { id: (await workspace(args[0])).id, lines: Number(flags.lines ?? 80) }));
     case "diff": return void process.stdout.write((await call("repo.diff", { id: (await workspace(args[0])).id })).text);
     case "audit": {
@@ -503,6 +517,51 @@ async function orchestrate(goal: string): Promise<void> {
   const w = await call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined });
   if (there) return console.log(goal ? `Told ${w.name}.` : `${w.name} is there already. Look with: mindhead attach ${w.name}`);
   return settled(w.id);
+}
+
+/** What a person lined up for an agent, and what to do with it. */
+const QUEUE_WORDS = new Set(["add", "edit", "move", "now", "rm", "clear", "pause", "resume"]);
+
+async function queue([what, key, ...rest]: string[]): Promise<void> {
+  const s = await state();
+  // No word, or just a workspace: what is lined up.
+  if (!what || !QUEUE_WORDS.has(what)) {
+    const some = what ? [await workspace(what)] : s.workspaces;
+    const rows = some.flatMap((w) => (s.queued[w.id]?.items ?? []).map((m, n) => [w.name, String(n + 1), m.text.split("\n")[0]!.slice(0, 80)]));
+    if (!rows.length) return console.log("Nothing is lined up.");
+    table([["WORKSPACE", "#", "MESSAGE"], ...rows]);
+    for (const w of some) {
+      const q = s.queued[w.id];
+      if (!q?.items.length) continue;
+      console.log(`${w.name}: ${q.paused ? "Paused. " : ""}${q.held ? `Holding: ${q.held}` : q.ready ? "The next one goes in now." : "Waiting for it to finish this turn."}`);
+    }
+    return;
+  }
+  const w = await workspace(key);
+  const items = s.queued[w.id]?.items ?? [];
+  const at = (n: string | undefined) => {
+    const item = items[Number(n) - 1];
+    if (!item) throw new Error(`there is no message ${n} in ${w.name}'s queue; see mindhead queue ${w.name}`);
+    return item;
+  };
+  const text = (t: string | undefined) => { if (!t?.trim()) throw new Error("what should it say?"); return t; };
+  if (what === "add") {
+    await call("queue.add", { workspaceId: w.id, text: text(rest.join(" ")) });
+    return console.log(`Lined up as number ${items.length + 1} for ${w.name}.`);
+  }
+  if (what === "edit") return void (await call("queue.update", { id: at(rest[0]).id, text: text(rest.slice(1).join(" ")) }));
+  if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, to: Number(rest[1]) - 1 }));
+  if (what === "now") {
+    await call("queue.send", { workspaceId: w.id, id: at(rest[0]).id });
+    return console.log(`Sent to ${w.name} now.`);
+  }
+  if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id }));
+  if (what === "clear") return void (await call("queue.clear", { workspaceId: w.id }));
+  if (what === "pause" || what === "resume") {
+    await call("queue.pause", { workspaceId: w.id, paused: what === "pause" });
+    return console.log(what === "pause" ? `Nothing more goes to ${w.name} from its queue until you resume it.` : `${w.name}'s queue goes on.`);
+  }
+  throw new Error('mindhead queue [<workspace>] | add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to> | now <workspace> <n> | rm <workspace> <n> | clear <workspace> | pause <workspace> | resume <workspace>');
 }
 
 async function model([which, wanted]: string[]): Promise<void> {

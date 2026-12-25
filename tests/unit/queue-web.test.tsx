@@ -1,0 +1,57 @@
+import { expect, mock, test } from "bun:test";
+import type { QueuedMessage, Workspace } from "../../src/shared/types.ts";
+
+// The box reads the state and calls the server through the UI's store; here those are a stand-in.
+let state: { queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
+mock.module("../../src/web/store.ts", () => ({
+  useApp: () => state,
+  attempt: async (job: () => Promise<unknown>) => { await job(); return { ok: true }; },
+  rpc: async () => ({}),
+  plural: (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
+}));
+
+// The copy of React that the page's own files use, so that hooks work outside a browser.
+const server = "../../node_modules/react-dom/server.js";
+const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
+const { MessageBox } = await import("../../src/web/queue.tsx");
+
+const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
+const item = (id: string, text: string, pos: number): QueuedMessage => ({ id, workspaceId: w.id, text, pos, at: pos });
+const show = (q?: { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }) => {
+  state = { queued: q ? { [w.id]: q } : {} };
+  return renderToStaticMarkup(<MessageBox w={w} />).replace(/<svg.*?<\/svg>/gs, "");
+};
+
+test("the button says what will happen: send now when it is idle, queue when it is at work", () => {
+  expect(show({ items: [], ready: true })).toContain(">Send</button>");
+  expect(show({ items: [], ready: true })).toContain('placeholder="Message the agent"');
+  expect(show({ items: [], ready: false })).toContain(">Queue</button>");
+  expect(show({ items: [], ready: false })).toContain('placeholder="Message the agent when it has finished this turn"');
+  // Nothing is lined up, so there is no list and no reason to show.
+  expect(show({ items: [], ready: false })).not.toContain("queue-list");
+});
+
+test("the queue is a short list, with what each message can do", () => {
+  const html = show({ items: [item("a", "first thing", 0), item("b", "second thing", 1)], ready: false });
+  expect(html).toContain("2 messages waiting");
+  expect(html).toContain('aria-label="Message 1 of 2"');
+  expect(html).toContain('aria-label="Message 2 of 2"');
+  expect([...html.matchAll(/draggable="true"/g)]).toHaveLength(2);
+  expect(html.match(/aria-label="Move up"[^>]*disabled/g)).toHaveLength(1);
+  expect(html.match(/aria-label="Move down"[^>]*disabled/g)).toHaveLength(1);
+  for (const label of ["Move up", "Move down", "Send now", "Remove"]) expect(html).toContain(`aria-label="${label}"`);
+  expect(html).toContain(">Pause</button>");
+  expect(html).toContain(">Clear</button>");
+  expect(html).toContain("Waiting for it to finish this turn.");
+});
+
+test("it says why it holds, and that it is paused", () => {
+  const items = [item("a", "first thing", 0)];
+  expect(show({ items, ready: false, held: "It waits in its terminal: Which one?" })).toContain("Holding: It waits in its terminal: Which one?");
+  expect(show({ items, ready: false, held: "Its workspace is stopped." })).toContain("Holding: Its workspace is stopped.");
+  const paused = show({ items, ready: false, paused: true });
+  expect(paused).toContain("Paused. Nothing goes out until you resume.");
+  expect(paused).toContain(">Resume</button>");
+  // Paused comes first: that is the person's own doing.
+  expect(show({ items, ready: false, paused: true, held: "Its workspace is stopped." })).toContain("Paused. Nothing goes out until you resume.");
+});

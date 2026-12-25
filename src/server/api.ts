@@ -47,8 +47,16 @@ export function createApi(app: Controller) {
     "workspace.pr": (p: { id: string }) => app.refreshPr(p.id),
 
     "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
-    "agent.say": (p: { id: string; text: string }) => ws.say(p.id, p.text),
+    "agent.say": (p: { id: string; text: string }) => app.queue.say(p.id, p.text),
     "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
+
+    "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
+    "queue.update": (p: { id: string; text: string }) => app.queue.update(p.id, p.text),
+    "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
+    "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
+    "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
+    "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
+    "queue.send": (p: { workspaceId: string; id?: string; text?: string }) => app.queue.send(p),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),

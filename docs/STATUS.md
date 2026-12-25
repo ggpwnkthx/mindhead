@@ -80,6 +80,16 @@ was seen loading a shared skill, and the window's Skills page was not tried in a
 
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
 
+The queue of messages for an agent was tried with a stand-in agent in unit tests:
+one message per turn, holding with its reasons, pause, reordering, "send now", a
+restart of Mindhead, and the order between Mindhead's own news and the person's
+messages. `mindhead say --queue` and `mindhead queue` were tried against a
+running server, for a workspace that wasn't running. The message box was only
+rendered to markup in a unit test and the window's files were built; it was not
+looked at in a browser, dragging and Alt+↑/↓ included. No real agent has
+received a queued message, and whether a turn is seen as finished in time for
+every harness is as untested as the rest of what is read from the terminal.
+
 Not tried: hosts with AppArmor (Ubuntu) or SELinux (Fedora) enforcing, Docker on
 cgroup v2, arm64, and a Mac or WSL as the machine Mindhead runs on. There is code for
 all of them. `mindhead doctor --deep` tells you in a minute or two whether a host is

@@ -66,6 +66,7 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
   const app = useApp();
   const host = app.hosts.find((h) => h.id === w.hostId);
   const harness = app.harnesses.find((h) => h.id === w.harness)?.name ?? w.harness;
+  const queued = app.queued[w.id];
   return (
     <div className={`ws ${here ? "here" : ""} ${status}`} style={{ paddingLeft: 10 + depth * 14 }} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>
       <a href={`#/w/${w.id}`} aria-current={here ? "page" : undefined} title={`${w.role ? `${w.name}\n` : ""}${harness} on ${host?.name}\n${summary(w, status)}`}>
@@ -73,7 +74,7 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
         <span className="ws-name">{titleOf(w)}</span>
         <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<time>{w.state === "running" ? ago(w.agent.since) : ""}</time></span>
         <span className="ws-line">{summary(w, status)}</span>
-        <span className="ws-meta">{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
+        <span className="ws-meta">{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
       </a>
       <IconButton icon={Ellipsis} label="More" className="on-hover" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />
     </div>

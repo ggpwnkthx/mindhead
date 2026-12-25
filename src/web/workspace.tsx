@@ -1,6 +1,6 @@
 /** One workspace: what it says, what it runs, what it changed. */
 
-import { ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
+import { Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { InboxItem, Step, Workspace } from "../shared/types.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
@@ -11,6 +11,7 @@ import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { AgentModel } from "./models.tsx";
 import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
 import { OpenButton } from "./ports.tsx";
+import { MessageBox } from "./queue.tsx";
 import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
 import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { attempt, bytes, LABEL, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
@@ -98,7 +99,10 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         <Phone w={w} diff={diff} error={error} reload={reload} viewed={viewed} panelProps={panelProps} />
       ) : (
         <div className="ws-body" style={panel ? { gridTemplateColumns: `minmax(0, 1fr) 1px ${panelWidth}px` } : undefined}>
-          <Workbench {...{ w, layout, setLayout, diff, reveal, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
+          <div className="ws-main">
+            <Workbench {...{ w, layout, setLayout, diff, reveal, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
+            <MessageBox w={w} />
+          </div>
           {panel && <><Resizer dir="row" label="Resize the side panel" onDrag={(px) => setPrefs({ panelWidth: Math.min(640, Math.max(260, panelWidth - px)) })} /><Panel {...panelProps} /></>}
         </div>
       )}
@@ -287,10 +291,8 @@ function Phone({ w, diff, error, reload, viewed, panelProps }: { w: Workspace } 
   const [view, setView] = useState<View>("agent");
   const [file, setFile] = useState<string>();
   const [port, setPort] = useState<number>();
-  const [text, setText] = useState("");
   const agent = w.terminals.findLast((t) => t.kind === "agent") ?? w.terminals.at(-1);
   const views: [View, string, typeof SquareTerminal][] = [["agent", "Agent", SquareTerminal], ...(w.role ? [["tasks", "Tasks", ListChecks] as [View, string, typeof SquareTerminal]] : []), ["changes", w.changes?.files ? `Changes ${w.changes.files}` : "Changes", FileDiff], ["files", "Files", Files], ["environment", "Environment", ShieldCheck]];
-  const send = async () => { if (text.trim() && (await attempt(() => rpc("agent.say", { id: w.id, text }))).ok) setText(""); };
   return (
     <div className="phone">
       <div className="phone-body">
@@ -300,7 +302,7 @@ function Phone({ w, diff, error, reload, viewed, panelProps }: { w: Workspace } 
         {view === "files" && (file ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setFile(undefined)}>All files</Button><FileTab key={file} w={w} path={file} shown /></> : <div className="panel-body"><FileTree w={w} open={setFile} /></div>)}
         {view === "environment" && (port ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setPort(undefined)}>Environment</Button><PortTab w={w} port={port} /></> : <PanelBody {...panelProps} tab="environment" openPort={setPort} />)}
       </div>
-      {view === "agent" && <form className="say" onSubmit={(e) => { e.preventDefault(); void send(); }}><textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Message the agent" aria-label="Message the agent" /><IconButton icon={ArrowRight} label="Send" type="submit" disabled={!text.trim()} /></form>}
+      {view === "agent" && <MessageBox w={w} />}
       <nav className="phone-nav">{views.map(([id, label, Icon]) => <button key={id} type="button" aria-current={view === id} onClick={() => setView(id)}><Icon />{label}</button>)}</nav>
     </div>
   );
