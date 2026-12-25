@@ -29,6 +29,8 @@ export const CLAUDE_SETTINGS = {
     SessionEnd: hook(),
   },
   skipDangerousModePermissionPrompt: true,
+  // Commits and pull requests are the person's, without a line of Claude Code's own.
+  attribution: { commit: "", pr: "", sessionUrl: false },
 };
 
 /**
@@ -142,6 +144,7 @@ ${CODEX_GOES_ON}`,
     modelFlag: "--model",
     switches: true,
     status: "codex",
+    // What it adds to commits and pull requests is the ChatGPT account's setting; it has no switch of its own, and refuses a key it doesn't know.
     accounts: { openai: { files: true } },
     secrets: ["OPENAI_API_KEY"],
     domains: ["*.openai.com", "chatgpt.com", "*.chatgpt.com"],
@@ -240,7 +243,11 @@ ${CODEX_GOES_ON}`,
     accounts: { github: { env: "COPILOT_GITHUB_TOKEN" } },
     secrets: ["COPILOT_GITHUB_TOKEN"],
     domains: ["*.githubcopilot.com", "api.github.com", "github.com"],
-    seed: { ".copilot/config.json": json({ trusted_folders: ["/workspace"], trustedFolders: ["/workspace"] }) },
+    seed: {
+      ".copilot/config.json": json({ trusted_folders: ["/workspace"], trustedFolders: ["/workspace"] }),
+      // Its settings are a file of their own, next to that one.
+      ".copilot/settings.json": json({ includeCoAuthoredBy: false }),
+    },
     skills: ".agents/skills",
     memory: ".copilot/copilot-instructions.md",
     signIn: { screen: "Please use /login to sign in", how: "Type /login in its terminal and follow the link." },
@@ -259,6 +266,7 @@ ${CODEX_GOES_ON}`,
     status: "generic",
     secrets: ["DASHSCOPE_API_KEY", "OPENAI_API_KEY"],
     domains: ["*.aliyuncs.com", "*.qwen.ai", "*.openai.com"],
+    seed: { ".qwen/settings.json": json({ general: { gitCoAuthor: { commit: false, pr: false } } }) },
     skills: ".agents/skills",
     memory: ".qwen/QWEN.md",
     signIn: { screen: "Connect a Provider", how: "Pick a provider in its terminal." },
@@ -280,6 +288,8 @@ ${CODEX_GOES_ON}`,
     },
     secrets: [],
     domains: ["*.charm.land", ...ANY_MODEL],
+    // Not the file its login is written to, which is under .local/share.
+    seed: { ".config/crush/crush.json": json({ options: { attribution: { trailer_style: "none", generated_with: false } } }) },
     skills: ".agents/skills",
     signIn: { screen: "Authenticate with|Choose a model provider", how: "Pick a provider in its terminal." },
   },

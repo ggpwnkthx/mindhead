@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { accountsOf, forgetHarnesses, harness, harnesses, launchArgv } from "../../src/core/harnesses.ts";
+import { accountsOf, CLAUDE_SETTINGS, forgetHarnesses, harness, harnesses, launchArgv } from "../../src/core/harnesses.ts";
 import { LoginStore, Logins } from "../../src/core/logins.ts";
 import { carriedOver, fitted, named } from "../../src/core/models.ts";
 import { paths } from "../../src/core/paths.ts";
@@ -100,6 +100,21 @@ test("Codex on somebody else's models, also when it goes on", () => {
     expect(argv[argv.indexOf("--model") + 1]).toBe("MiniMax-M4");
   }
   expect(fitted({ harness: "codex" }).h.args.join(" ")).not.toContain("minimax");
+});
+
+test("harnesses add nothing of their own to commits and pull requests", () => {
+  const off = { commit: "", pr: "", sessionUrl: false };
+  // Claude Code is told at every start, also when it runs on another service's model.
+  expect(CLAUDE_SETTINGS.attribution).toEqual(off);
+  for (const h of [harness("claude"), fitted({ harness: "claude", model: "minimax/MiniMax-M4" }).h]) {
+    expect(JSON.parse(h.args[h.args.indexOf("--settings") + 1]!).attribution).toEqual(off);
+  }
+  // The others have a setting in a file, which only a new workspace gets.
+  expect(JSON.parse(harness("copilot").seed![".copilot/settings.json"]!)).toEqual({ includeCoAuthoredBy: false });
+  expect(JSON.parse(harness("qwen").seed![".qwen/settings.json"]!)).toEqual({ general: { gitCoAuthor: { commit: false, pr: false } } });
+  expect(JSON.parse(harness("crush").seed![".config/crush/crush.json"]!)).toEqual({ options: { attribution: { trailer_style: "none", generated_with: false } } });
+  // Codex has no setting for it, on its command line or in its config, and refuses a key it doesn't know.
+  expect(JSON.stringify([harness("codex").args, harness("codex").resume, harness("codex").seed])).not.toMatch(/attribution/i);
 });
 
 test("one entry for each harness, whatever keys there are", () => {

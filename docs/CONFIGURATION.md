@@ -48,6 +48,11 @@ One that can work with an account Mindhead has already says where it wants it:
 when there is something newer then; `mindhead harness update <id>` installs it anew. The
 fields are described in [types.ts](../src/shared/types.ts), under `Harness`.
 
+Harnesses are set not to add a line of their own to commits and pull requests. Claude Code
+is told at every start; for Copilot, Qwen Code and Crush it is a file in the home folder,
+which only a new workspace gets, and replacing their `seed` here puts their lines back.
+Codex is the exception: what it adds follows the ChatGPT account it is signed in to.
+
 ## `~/.config/mindhead/providers.json`
 
 Changes a provider by its `id`, or adds one. Here Claude Code and Codex get another usual
