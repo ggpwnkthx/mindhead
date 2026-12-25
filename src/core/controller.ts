@@ -6,6 +6,7 @@ import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
 import { AgentApi } from "./agents.ts";
+import { Checkpoints } from "./checkpoints.ts";
 import { Devices } from "./devices.ts";
 import { Forwards } from "./forwards.ts";
 import * as forges from "./forges.ts";
@@ -40,6 +41,7 @@ export class Controller {
   readonly logins = new Logins(this);
   readonly skills = new Skills(this);
   readonly workspaces = new Workspaces(this);
+  readonly checkpoints = new Checkpoints(this);
   readonly hosts = new Hosts(this);
   readonly agents = new AgentApi(this);
   readonly forwards = new Forwards(this);

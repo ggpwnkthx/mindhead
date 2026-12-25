@@ -217,6 +217,13 @@ export class Mirror {
     return git(this.dir, ["log", "--reverse", "--no-merges", "--format=%s%n%n%b%x1e", `${base}..${ref}`, ...(known ? [`^refs/heads/${known}`] : [])], { allowFailure: true });
   }
 
+  /** Which branches at the origin have any of these commits, as far as this copy knows. */
+  async branchesWith(commits: string[]): Promise<string[]> {
+    if (!commits.length) return [];
+    const out = await git(this.dir, ["for-each-ref", "--format=%(refname:short)", ...commits.map((c) => `--contains=${c}`), "refs/heads"], { allowFailure: true });
+    return out.split("\n").filter(Boolean);
+  }
+
   async isAncestor(commit: string, of: string): Promise<boolean> {
     const argv = ["git", ...SAFE, "-C", this.dir, "merge-base", "--is-ancestor", commit, of];
     return (await run(argv, { allowFailure: true })).code === 0;

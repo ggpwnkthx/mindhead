@@ -19,7 +19,7 @@ type Source = "claude" | "codex" | "generic";
 const WINDOW_MS = 3000;
 const TICK_MS = 500;
 const BUSY_TICKS = 3;
-const QUIET_MS = 5000;
+export const QUIET_MS = 5000;
 /** Claude's screen never stands still while it works, so this long without a change means its turn ended without a word. */
 const CLAUDE_QUIET_MS = 12_000;
 

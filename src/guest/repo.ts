@@ -13,14 +13,16 @@ import type { ChangedFile, RepoStatus } from "../shared/types.ts";
 export const WORKSPACE = "/workspace";
 const MIRROR = "/mindhead/repo";
 const BASE_REF = "refs/mindhead/base";
-const MAX_DIFF = 4 * 1024 * 1024;
+export const MAX_DIFF = 4 * 1024 * 1024;
 
-interface GitOptions {
+export interface GitOptions {
   /** Let the repository's own hooks run. Only for what a person asked for. */
   hooks?: boolean;
   env?: Record<string, string>;
   allowFailure?: boolean;
   stdin?: string;
+  /** The workspace's repository, unless a test names another. */
+  cwd?: string;
 }
 
 export async function git(args: string[], opts: GitOptions = {}): Promise<string> {
@@ -28,7 +30,7 @@ export async function git(args: string[], opts: GitOptions = {}): Promise<string
   // most of all when it is saving the work before a workspace goes away.
   const quiet = opts.hooks ? [] : ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
   const proc = Bun.spawn(["git", ...quiet, ...args], {
-    cwd: WORKSPACE,
+    cwd: opts.cwd ?? WORKSPACE,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C.UTF-8", ...opts.env },
     stdin: opts.stdin === undefined ? "ignore" : new TextEncoder().encode(opts.stdin),
     stdout: "pipe",
@@ -70,13 +72,13 @@ async function base(): Promise<string> {
 }
 
 /** Runs with a copy of the index in which untracked files are known, so that they show up in diffs. */
-async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[]): Promise<T> {
+export async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[], cwd = WORKSPACE): Promise<T> {
   const index = `/tmp/mindhead-index-${randomUUID()}`;
   try {
-    const real = `${WORKSPACE}/.git/index`;
+    const real = `${cwd}/.git/index`;
     if (existsSync(real)) copyFileSync(real, index);
     const env = { GIT_INDEX_FILE: index };
-    await git(["add", ...add, "."], { env, allowFailure: true });
+    await git(["add", ...add, "."], { env, cwd, allowFailure: true });
     return await run(env);
   } finally {
     rmSync(index, { force: true });
@@ -84,7 +86,7 @@ async function withEverything<T>(run: (env: Record<string, string>) => Promise<T
   }
 }
 
-const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
+export const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
 
 export async function status(): Promise<RepoStatus> {
   const from = await base();

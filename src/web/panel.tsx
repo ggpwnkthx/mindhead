@@ -3,6 +3,7 @@
 import { Ban, Box, Check, ChevronDown, ChevronRight, CircleAlert, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, ShieldX, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Blocked, Commit, ContainerUsage, Host, Workspace } from "../shared/types.ts";
+import { Checkpoints } from "./checkpoints.tsx";
 import { Counts, type Diff, FileName, type useViewed } from "./changes.tsx";
 import { Hardware } from "./devices.tsx";
 import { AgentModel } from "./models.tsx";
@@ -101,7 +102,7 @@ export function Section({ title, side, children, folded }: { title: string; side
 
 const LETTER = { added: "A", modified: "M", deleted: "D", renamed: "R" } as const;
 
-function ChangesPanel({ w, diff, viewed, showChange }: PanelProps) {
+function ChangesPanel({ w, diff, viewed, showChange, openFile }: PanelProps) {
   const notes = useApp().notes.filter((n) => n.workspaceId === w.id && !n.sentAt);
   const [text, setText] = useState("");
   const [commits, setCommits] = useState<Commit[]>();
@@ -134,6 +135,7 @@ function ChangesPanel({ w, diff, viewed, showChange }: PanelProps) {
         {commits && !commits.length && <p className="muted pad">None on this branch yet.</p>}
         <ul className="rows">{commits?.map((c) => <li key={c.id} className="commit-row"><span title={c.subject}>{c.subject}</span><code>{c.id.slice(0, 7)}</code><time>{ago(c.at)}</time></li>)}</ul>
       </Section>
+      <Section title="Checkpoints"><Checkpoints w={w} openFile={openFile} /></Section>
     </>
   );
 }

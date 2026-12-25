@@ -524,6 +524,70 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await until("it's clean", () => state(id).changes?.dirty === false && state(id).changes?.ahead === 1);
     }, 60_000);
 
+    test("checkpoints: before and after each turn, by hand, and putting the files back", async () => {
+      const id = await make("checkpoints", ["echo two >> file.txt", "echo new > 'new file.txt'"]);
+      await ready(id, 1);
+      const link = app.workspaces.link(id);
+      const list = () => app.checkpoints.list(id);
+      const file = async (path: string) => Buffer.from((await link.call<{ data: string }>("fs.read", { path })).data, "base64").toString();
+      const ended = async (n: number, after: number) => {
+        await ready(id, n);
+        await until(`turn ${n} is kept`, async () => { const now = await list(); return now[0]!.n > after && now[0]!.why === "after"; });
+        return (await list())[0]!;
+      };
+
+      // The first turn: what it was before, and what it left.
+      const first = await ended(1, 0);
+      expect((await list()).map((c) => [c.why, c.prompt])).toEqual([["after", undefined], ["before", "$ echo two >> file.txt"]]);
+      expect(await file("file.txt")).toBe("one\ntwo\n");
+
+      // A second turn, with a commit in it. Nothing had changed when it began, so nothing was taken then.
+      await app.workspaces.say(id, "$ echo three >> file.txt; git commit -qam 'Add three'");
+      const second = await ended(2, first.n);
+      expect((await list()).map((c) => [c.n, c.why])).toEqual([[3, "after"], [2, "after"], [1, "before"]]);
+      expect(second.head).not.toBe(first.head);
+      expect((await app.checkpoints.diff(id, first.n, second.n)).text).toContain("+three");
+      expect((await app.checkpoints.diff(id, second.n)).text).toBe("");
+
+      // One by hand, then a turn that makes a mess of it.
+      const hand = await app.checkpoints.take(id, "before the experiment");
+      expect(hand).toMatchObject({ n: 4, why: "hand", label: "before the experiment" });
+      await app.workspaces.say(id, "$ echo four >> file.txt; rm 'new file.txt'; echo later > later.txt; for i in $(seq 12); do echo busy; sleep 0.3; done");
+      // In the middle of the turn it asks first, and doesn't touch anything.
+      await until("it is at work", () => state(id).agent.state === "working");
+      await expect(app.checkpoints.restore(id, { n: hand.n })).rejects.toThrow("in the middle of a turn");
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\nfour\n");
+      await ended(3, hand.n);
+
+      // The branch keeps its commit; what it has that the checkpoint hasn't shows as changes.
+      const done = await app.checkpoints.restore(id, { n: hand.n });
+      expect(done).toMatchObject({ n: hand.n, undo: hand.n + 2, moved: false, told: true });
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\n");
+      expect(await file("new file.txt")).toBe("new\n");
+      await expect(link.call("fs.read", { path: "later.txt" })).rejects.toThrow();
+      expect((await link.call<{ subject: string }[]>("repo.log")).map((c) => c.subject)).toEqual(["Add three"]);
+      await until("the changes show up", () => state(id).changes?.dirty === true);
+      await until("the agent is told", async () => (await screen(id)).includes(`put back to how they were at checkpoint ${hand.n}`));
+
+      // Undo the restore, and everything is as the turn left it.
+      const undone = await app.checkpoints.restore(id, { n: done.undo, tell: false });
+      expect(undone.told).toBe(false);
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\nfour\n");
+      expect(await file("later.txt")).toBe("later\n");
+      await expect(link.call("fs.read", { path: "new file.txt" })).rejects.toThrow();
+
+      // Back to the first turn, with the branch moved back as well: its commit is off the branch but not lost.
+      const back = await app.checkpoints.restore(id, { n: first.n, branch: true, tell: false });
+      expect(back.moved).toBe(true);
+      expect((await link.call<{ subject: string }[]>("repo.log")).map((c) => c.subject)).toEqual([]);
+      expect(await file("file.txt")).toBe("one\ntwo\n");
+      // It is where the checkpoint of before has it: going back to that one brings it back.
+      expect((await app.checkpoints.diff(id, first.n, back.undo)).text).toContain("+four");
+      await app.checkpoints.restore(id, { n: back.undo, branch: true, tell: false });
+      expect((await link.call<{ subject: string }[]>("repo.log")).map((c) => c.subject)).toEqual(["Add three"]);
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\nfour\n");
+    }, 300_000);
+
     test("network: only what is listed, only public addresses", async () => {
       const script = [
         "code() { curl -s -m 15 -o /dev/null -w \"$1=%{http_code}/%{http_connect}\\n\" $2; }",

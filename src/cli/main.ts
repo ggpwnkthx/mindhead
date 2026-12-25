@@ -49,6 +49,12 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead send <workspace> "<text>"
   mindhead read <workspace> [--lines n]
   mindhead diff <workspace>
+  mindhead checkpoints <workspace>           the moments its code can go back to: before and after each turn, and by hand
+  mindhead checkpoint <workspace> [label]    take one now
+  mindhead restore <workspace> <n>           put the files and what git has staged back to checkpoint n; a checkpoint of
+                       [--move-branch] [--quiet] [--force]   now is taken first. The branch keeps its commits since
+                       then, which show as changes; --move-branch moves it back too. --quiet doesn't tell the
+                       agent, --force restores while the agent is in the middle of a turn
   mindhead audit <workspace>                how it is isolated, checked on the running containers
   mindhead pull <workspace> [--into folder] [--all]   its branch, in a repository of yours
   mindhead publish <workspace> [--title t] [--body b] [--branch b] [--force] [--no-pr]
@@ -102,7 +108,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
       },
     });
   } catch (err) {
@@ -269,6 +275,30 @@ async function main(): Promise<void> {
       return;
     case "read": return console.log(await call("agent.read", { id: (await workspace(args[0])).id, lines: Number(flags.lines ?? 80) }));
     case "diff": return void process.stdout.write((await call("repo.diff", { id: (await workspace(args[0])).id })).text);
+    case "checkpoints": {
+      const list = await call("checkpoint.list", { id: (await workspace(args[0])).id });
+      if (!list.length) return console.log("None yet. One is taken before and after each turn, when something has changed.");
+      const today = (at: number) => new Date(at).toDateString() === new Date().toDateString();
+      return table([["N", "WHEN", "WHY", "PROMPT"], ...list.map((c) => [String(c.n), today(c.at) ? new Date(c.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), c.why === "hand" ? `by hand${c.label ? `: ${c.label}` : ""}` : c.why === "before" ? "before turn" : "after turn", c.prompt ?? ""])]);
+    }
+    case "checkpoint": {
+      const c = await call("checkpoint.take", { id: (await workspace(args[0])).id, label: args.slice(1).join(" ") || undefined });
+      return console.log(`Checkpoint ${c.n} taken. Put the files back to it with: mindhead restore ${args[0]} ${c.n}`);
+    }
+    case "restore": {
+      if (!/^\d+$/.test(args[1] ?? "")) throw new Error("mindhead restore <workspace> <n> [--move-branch] [--quiet] [--force]");
+      const w = await workspace(args[0]);
+      const n = Number(args[1]);
+      const plan = await call("checkpoint.plan", { id: w.id, n });
+      const { undo, moved, told } = await call("checkpoint.restore", { id: w.id, n, branch: flags["move-branch"] === true, tell: !flags.quiet, anyway: flags.force });
+      const since = plan.commits.length;
+      const lines = [`Restored ${w.name} to checkpoint ${n}.`];
+      if (moved) lines.push(since ? `The branch went back to where it was then, and ${since === 1 ? "its commit" : `its ${since} commits`} since then ${since === 1 ? "is" : "are"} kept in checkpoint ${undo}.` : "The branch went back to where it was then.");
+      else if (since) lines.push(`The branch stays where it is: ${since === 1 ? "its commit" : `its ${since} commits`} since then ${since === 1 ? "is" : "are"} kept, and what ${since === 1 ? "it" : "they"} changed shows as changes to commit.`);
+      if (undo) lines.push(`Checkpoint ${undo} holds how it was just before: mindhead restore ${args[0]} ${undo} undoes this.`);
+      if (told) lines.push("The agent is told, when it is between turns.");
+      return console.log(lines.join(" "));
+    }
     case "audit": {
       const report = await call("workspace.audit", { id: (await workspace(args[0])).id });
       for (const c of report.containers) {

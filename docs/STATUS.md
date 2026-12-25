@@ -78,6 +78,17 @@ Shared skills were tried with a stand-in harness in real containers: delivery, a
 running update and removal, a workspace's own folder, and a restart. No real harness
 was seen loading a shared skill, and the window's Skills page was not tried in a browser.
 
+Checkpoints were tried with real git repositories in the unit tests: untracked, deleted and
+ignored files, a file that became a folder and a folder that became a file, taking one
+without touching the branch, the index or the files, nothing new when nothing changed,
+thinning to the newest 40 automatic ones, restoring and undoing a restore, and moving the
+branch back or being refused. The end-to-end test ran in a real workspace with a scripted
+agent: checkpoints before and after turns, one by hand, restoring refused while the agent
+was at work, restoring, the agent being told, undoing, and moving the branch back. The
+three `mindhead` commands for checkpoints were run against a real workspace as well. The
+window's Checkpoints section and its restore dialog were not tried in a browser; only
+that the dev server builds them.
+
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
 
 Not tried: hosts with AppArmor (Ubuntu) or SELinux (Fedora) enforcing, Docker on

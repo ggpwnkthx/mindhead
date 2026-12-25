@@ -148,6 +148,12 @@ export class Terminal {
     return this.draft > 0 && Date.now() - this.lastInput < ABANDONED_MS;
   }
 
+  /** Do these keys send off something that was written? */
+  submits(data: Uint8Array): boolean {
+    const keys = Buffer.from(data).toString("utf8");
+    return this.draft > 0 && keys.includes("\r") && draftAfter(this.draft, keys) === 0;
+  }
+
   resize(cols: number, rows: number): void {
     cols = clamp(cols, 20, 500);
     rows = clamp(rows, 5, 300);
