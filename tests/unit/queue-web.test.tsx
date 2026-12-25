@@ -35,6 +35,14 @@ test("the button says what will happen: send now when it is idle, queue when it 
   expect(show({ items: [], ready: false })).not.toContain("queue-list");
 });
 
+test("with nothing lined up, the box says why a message would wait", () => {
+  // Not in a turn at all: it is signed out, or it asked something, or its terminal waits.
+  expect(show({ items: [], ready: false, held: "It asked you something." })).toContain('placeholder="Message the agent. It asked you something."');
+  expect(show({ items: [], ready: false, held: "Its harness isn't signed in." })).toContain("Message the agent. Its harness isn&#x27;t signed in.");
+  // At work, it is the turn that the message waits for.
+  expect(show({ items: [], ready: false })).toContain('placeholder="Message the agent when it has finished this turn"');
+});
+
 test("the queue is a short list, with what each message can do", () => {
   const html = show({ items: [item("a", "first thing", 0), item("b", "second thing", 1)], ready: false });
   expect(html).toContain("2 messages waiting");
