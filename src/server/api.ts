@@ -130,6 +130,7 @@ export function createApi(app: Controller) {
     "login.models": (p: { id: string }) => app.logins.askModels(p.id),
     "login.renew": (p: { id: string }) => app.logins.renew(p.id),
     "login.out": (p: { id: string }) => app.logins.signOut(p.id),
+    "usage.refresh": (p: { provider?: string }) => app.usage.refresh(p.provider),
 
     "harness.update": (p: { id?: string }) => app.updateHarness(p.id),
 

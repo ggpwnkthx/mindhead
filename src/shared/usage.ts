@@ -1,0 +1,69 @@
+/** What to make of usage numbers: the same in the window, in the CLI and on the controller. */
+
+import type { ProviderUsage, UsageWindow } from "./types.ts";
+
+/** From this share of a window on, it is near its limit. */
+export const NEAR = 80;
+
+/** How full a window is, 0 to 100 or more; none when the service doesn't say. */
+export function share(w: UsageWindow): number | undefined {
+  if (w.usedPercent !== undefined) return w.usedPercent;
+  return w.used !== undefined && w.limit ? (w.used / w.limit) * 100 : undefined;
+}
+
+/** The window that is fullest. */
+export function fullest(usage: ProviderUsage): UsageWindow | undefined {
+  let top: UsageWindow | undefined;
+  for (const w of usage.windows) if ((share(w) ?? -1) > (top ? share(top)! : -1)) top = w;
+  return top;
+}
+
+/** Is the service turning requests away at this moment? */
+export function isLimited(usage: ProviderUsage, now = Date.now()): boolean {
+  return usage.limited === true && (usage.limitedUntil === undefined || usage.limitedUntil > now);
+}
+
+/** What to show: red when limited, amber when near the limit, plain when there is room, nothing when there is nothing to say. */
+export function levelOf(usage: ProviderUsage, now = Date.now()): "limited" | "near" | "ok" | "unknown" {
+  if (isLimited(usage, now)) return "limited";
+  const full = fullest(usage);
+  if (!full || share(full) === undefined) return "unknown";
+  return share(full)! >= NEAR ? "near" : "ok";
+}
+
+/** The ones to look at first: limited, then near the limit, then by how full. */
+export function byNeed(a: ProviderUsage, b: ProviderUsage): number {
+  const rank = (u: ProviderUsage) => ["limited", "near", "ok", "unknown"].indexOf(levelOf(u));
+  const full = (u: ProviderUsage) => { const w = fullest(u); return w ? share(w) ?? -1 : -1; };
+  return rank(a) - rank(b) || full(b) - full(a);
+}
+
+/** How long from now until then, in words: "2h 15m", "3d 4h", "now". */
+export function inWords(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ${minutes % 60}m`.replace(/ 0m$/, "");
+  const days = Math.floor(hours / 24);
+  return `${days}d ${hours % 24}h`.replace(/ 0h$/, "");
+}
+
+/** A window in a few words: "62%", "250 of 300 requests (83%)", "$12.50 left". */
+export function windowText(w: UsageWindow): string {
+  const sign = w.unit === "USD" ? "$" : w.unit === "CNY" ? "¥" : "";
+  const amount = (n: number) => (sign ? `${sign}${n.toFixed(2)}` : String(Number.isInteger(n) ? n : Number(n.toFixed(2))));
+  const unit = !sign && w.unit ? ` ${w.unit}` : "";
+  const used = share(w);
+  const percent = used !== undefined ? ` (${Math.round(used)}%)` : "";
+  if (w.used !== undefined && w.limit !== undefined) return `${amount(w.used)} of ${amount(w.limit)}${unit}${percent}`;
+  if (w.left !== undefined) return `${amount(w.left)}${unit} left`;
+  return used !== undefined ? `${Math.round(used)}%` : "nothing known";
+}
+
+/** Who says what, for a person. */
+export const SOURCE: Record<ProviderUsage["source"], string> = {
+  service: "measured by the service",
+  seen: "seen by Mindhead",
+  unknown: "nothing known",
+};

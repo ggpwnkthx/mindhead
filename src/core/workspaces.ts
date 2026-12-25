@@ -430,6 +430,7 @@ export class Workspaces {
         if (agent.signedOut && !was) setTimeout(() => { const now = this.live.get(id); if (now?.state === "running" && now.agent.signedOut) this.app.logins.refused(this.config(id)); }, 3000);
         // Coming up to an empty prompt is not worth a notification.
         if (before !== agent.state && !(before === "starting" && agent.state === "idle")) this.app.announce(id, agent);
+        this.app.usage.watched(id, agent);
       },
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),

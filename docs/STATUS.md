@@ -4,7 +4,7 @@
 
 Not here: a chat view next to the terminal, a design mode that picks elements in a
 browser, issue trackers beyond git hosts, a native phone app with push, bots in chat
-apps, computer use and emulators, usage and several accounts per service, plugins, and
+apps, computer use and emulators, several accounts per service, plugins, and
 cloud VMs per workspace. Git LFS files and private submodules aren't fetched
 into workspaces.
 
@@ -82,6 +82,21 @@ on a board with a USB-to-serial chip, and once as Espressif documents the built-
 The real `esptool` flashed 3 MB of firmware into it from Podman over SSH, in 70 seconds
 instead of 66 without Mindhead, and the firmware's messages came back. Untested: `idf.py`,
 other boards, `espressif/idf` as an image, and Mindhead's code for a Mac's serial ports.
+
+Usage and rate limits were written from the services' documentation and from the
+harnesses' own sources: Claude Code 2.1.9 and 2.1.358, the Codex repository at the
+end of December 2026, kimi-cli and OpenCode's Copilot plugin. They were tried with
+stand-ins for the eight services that tell, in the unit tests and in the window, on
+both themes. No real account or key was asked. The eight addresses were each asked
+once without a login, and all are there: seven answer 401, MiniMax's answers 200
+with "invalid api key" in it, and Anthropic's answered 429. Whether Anthropic's,
+OpenAI's and GitHub's addresses answer the kind of login Mindhead holds (a `claude
+setup-token` token, a Codex sign-in, a `gh` login without a Copilot scope) is
+untested; where one refuses, Mindhead says so and goes by what it sees. What Kimi's
+address answers was read out of kimi-cli's source. The MiniMax address only knows
+keys of a plan, its documentation says. What Mindhead sees on an agent's screen was
+tried with made-up screen text; no agent was turned away for real, and the wording
+of real messages may differ.
 
 Shared skills were tried with a stand-in harness in real containers: delivery, a
 running update and removal, a workspace's own folder, and a restart. No real harness

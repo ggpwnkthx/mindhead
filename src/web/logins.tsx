@@ -7,6 +7,7 @@ import { ago, attempt, bytes, rpc, useApp, useClock } from "./store.ts";
 import { toBase64 } from "./base64.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Act, Button, Confirm, copy, Dialog, Field, IconButton, type Item, Menu, Segmented, Spinner } from "./ui.tsx";
+import { UsageMeters } from "./usage.tsx";
 
 const day = (at: number) => new Date(at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 const SOON = 14 * 86_400_000;
@@ -87,6 +88,7 @@ function ProviderLogin({ login: l }: { login: LoginInfo }) {
     ...(l.signedIn ? [{ label: "Sign in again", run: () => setDialog("sign in") }] : []),
     ...(l.renews ? [{ label: "Renew it now", note: l.renewedAt ? `Last time ${ago(l.renewedAt) === "now" ? "just now" : `${ago(l.renewedAt)} ago`}` : undefined, run: () => void attempt(() => rpc("login.renew", { id: l.id }), (ok) => (ok ? "Renewed, and every agent has the new one" : "It couldn't be renewed")) }] : []),
     { label: l.mine ? "Change it" : l.key ? "Change the API key" : "Add an API key", run: () => setDialog("key") },
+    ...(l.signedIn || l.key ? [{ label: "Look now", note: "Ask the service how much is used", run: () => void attempt(() => rpc("usage.refresh", { provider: l.id }), "Asked") }] : []),
     ...(l.mine ? [{ label: "Remove it", danger: true, run: () => void attempt(() => rpc("service.delete", { id: l.id }), "Removed") }] : []),
     ...(l.key && !l.mine ? [{ label: "Delete the API key", danger: true, run: () => void attempt(() => rpc("secret.delete", { scope: "all", name: l.key! }), "Deleted") }] : []),
     ...(l.signedIn && takers.length > 1 ? ["line" as const, { title: "The account is for" }, ...takers.map((h) => allow(l, h))] : []),
@@ -103,6 +105,7 @@ function ProviderLogin({ login: l }: { login: LoginInfo }) {
         {trouble && <small className="warn">{trouble}</small>}
         {l.signedIn && !l.key && l.only && <small>{l.only}</small>}
         {own.map((w) => <small key={w.id}>Somebody signed in inside <a href={`#/w/${w.id}`}>{w.name}</a>. Only that one has it. <button type="button" className="link" onClick={() => void attempt(() => rpc("login.adopt", { workspaceId: w.id }), "Every agent that can use it has it now")}>Use it for all</button></small>)}
+        <UsageMeters id={l.id} />
       </div>
       <div className="set-control">
         {trouble && <Button kind="primary" onClick={() => setDialog("sign in")}>Sign in again</Button>}
@@ -146,6 +149,7 @@ function GitLogin({ login: l }: { login: LoginInfo }) {
   const items: Item[] = [
     ...(l.signedIn ? [{ label: "Sign in again", run: () => setDialog("sign in") }] : []),
     ...(l.keyName ? [{ label: l.key ? "Change the token for Copilot CLI" : "A separate token for Copilot CLI", note: l.key ? undefined : "One that can't touch your repositories", run: () => setDialog("key") }] : []),
+    ...(l.signedIn ? [{ label: "Look now", note: "Ask GitHub how much of Copilot is used", run: () => void attempt(() => rpc("usage.refresh", { provider: l.id }), "Asked") }] : []),
     ...(l.key ? [{ label: "Delete the token for Copilot CLI", danger: true, run: () => void attempt(() => rpc("secret.delete", { scope: "all", name: l.key! }), "Deleted") }] : []),
     ...(l.signedIn && models.length ? ["line" as const, { title: "This login is for Copilot's models in" }, ...models.map((h) => allow(l, h, l.models === false ? "This account has no Copilot" : "Needs a sign-in with a code, not a token")), ...(l.models === false ? [{ label: "Ask GitHub about Copilot again", run: () => void attempt(() => rpc("login.models", { id: l.id }), (has) => (has ? "It has Copilot now" : "Still no Copilot, says GitHub")) }] : [])] : []),
     ...(l.signedIn ? ["line" as const, { label: "Sign out", note: "On every host at once", danger: true, run: () => setDialog("out") }] : []),
@@ -160,6 +164,7 @@ function GitLogin({ login: l }: { login: LoginInfo }) {
         {gets("key") && <small>{gets("key")} has a token of its own.</small>}
         {l.note && <small>{l.note}</small>}
         {trouble && <small className="warn">{trouble}</small>}
+        <UsageMeters id={l.id} />
       </div>
       <div className="set-control">
         {l.signedIn && <Projects who="agents" value={l.projects ?? []} onChange={(projects) => void attempt(() => rpc("login.update", { id: l.id, projects }))} />}

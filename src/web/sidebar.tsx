@@ -9,6 +9,7 @@ import { Archived, organizeItems } from "./organize.tsx";
 import { ago, attempt, go, rpc, type Status, statusOf, summary, titleOf, useApp, useClock, useSeen, useStored } from "./store.ts";
 import { Button, Dialog, Field, IconButton, type Item, keyName, MenuList, StatusDot } from "./ui.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
+import { UsageFoot } from "./usage.tsx";
 
 export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?: string): void; onFind(): void }) {
   const app = useApp();
@@ -44,6 +45,7 @@ export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?
         <Archived app={app} here={here} onMenu={(w, x, y) => setMenu({ x, y, w })} />
       </div>
       <div className="side-bottom">
+        <UsageFoot />
         {offline.map((h) => <button key={h.id} type="button" className="host-off" title={h.error} onClick={() => go("/settings/hosts")}><Server /><span>{h.id === "local" ? "No container engine here" : `${h.name} is offline`}</span></button>)}
         <div className="row"><Button kind="ghost" icon={Settings} onClick={() => go("/settings/general")}>Settings</Button><span className="grow" /><IconButton icon={FolderPlus} label="Add a project" onClick={() => go("/settings/projects/new")} /></div>
       </div>
