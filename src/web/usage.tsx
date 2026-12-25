@@ -12,7 +12,8 @@ const width = (used: number) => `${Math.min(100, Math.max(0, used))}%`;
 /** When a window starts over, in words. */
 function resets(at: number): string {
   const left = at - Date.now();
-  return left > 0 ? `starts over in ${inWords(left)}` : "starting over";
+  // Under half a minute there is no time to speak of, and inWords would say "now".
+  return left <= 0 ? "starting over" : left > 30_000 ? `starts over in ${inWords(left)}` : "starts over in a moment";
 }
 
 /** When it was last known, in words. */
