@@ -18,6 +18,7 @@ import type { TerminalInfo } from "../shared/types.ts";
 import { AgentStatus } from "./status.ts";
 import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
+import * as hunks from "./hunks.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
 import { listeningPorts, others } from "./watchers.ts";
@@ -82,6 +83,9 @@ export class Supervisor {
   private readonly logins = new Logins(HOME);
 
   private readonly skills: Skills;
+
+  /** The repository as restoring a hunk needs it: the diff the window shows, and git to apply a patch. */
+  private readonly tree: hunks.Tree = { diff: () => repo.diffBytes({}), apply: repo.applyPatch };
 
   constructor(private readonly config: GuestConfig) {
     this.skills = new Skills(HOME, config.skills);
@@ -190,6 +194,7 @@ export class Supervisor {
       case "repo.diff": return repo.diff(p);
       case "repo.commit": return repo.commit(p).finally(() => void this.checkChanges(true));
       case "repo.discard": return repo.discard(p).finally(() => void this.checkChanges(true));
+      case "repo.restore": return hunks.restore(this.tree, p).finally(() => void this.checkChanges(true));
       case "repo.log": return repo.log();
       case "repo.snapshot": return repo.snapshot();
       case "repo.base": return repo.setBase(p).finally(() => void this.checkChanges(true));

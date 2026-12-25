@@ -3,6 +3,7 @@
 import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import type { CreateParams } from "../core/workspaces.ts";
+import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
 import * as untrusted from "../core/untrusted.ts";
 
@@ -58,6 +59,7 @@ export function createApi(app: Controller) {
     "repo.log": async (p: { id: string }) => untrusted.commits(await ws.link(p.id).call("repo.log")),
     "repo.commit": (p: { id: string; message: string }) => ws.link(p.id).call<{ head: string }>("repo.commit", { message: p.message }, 10 * 60_000),
     "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),
+    "repo.restore": (p: { id: string; path: string; hunk: HunkRef; undo?: boolean }) => ws.link(p.id).call("repo.restore", { path: p.path, hunk: p.hunk, undo: p.undo }),
 
     "file.list": (p: { id: string; path: string }) => ws.link(p.id).call<{ name: string; dir: boolean; size: number }[]>("fs.list", { path: p.path }),
     "file.read": (p: { id: string; path: string }) => ws.link(p.id).call<{ data: string; size: number }>("fs.read", { path: p.path }),
