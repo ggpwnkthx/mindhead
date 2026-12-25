@@ -2,7 +2,7 @@
 
 import { ArchiveRestore, ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { InboxItem, Step, Workspace } from "../shared/types.ts";
+import type { InboxItem, PromptTemplate, Step, Workspace } from "../shared/types.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { FileTab, FileTree } from "./files.tsx";
@@ -15,10 +15,11 @@ import { OpenButton } from "./ports.tsx";
 import { MessageBox } from "./queue.tsx";
 import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
 import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
+import { SendTemplate } from "./snippets.tsx";
 import { attempt, bytes, LABEL, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Act, Button, copy, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
-import { PortTab, startShell, Workbench } from "./workbench.tsx";
+import { PortTab, runCommand, startShell, Workbench } from "./workbench.tsx";
 
 export function WorkspaceView({ w }: { w: Workspace }) {
   const app = useApp();
@@ -77,6 +78,20 @@ export function WorkspaceView({ w }: { w: Workspace }) {
     return () => window.removeEventListener("mindhead", onAsk);
   }, []);
 
+  // The search asks for these, since the tabs and the box for a template are here.
+  const [sending, setSending] = useState<PromptTemplate>();
+  useEffect(() => {
+    const onSnippet = (e: Event) => {
+      const { template, command, here } = (e as CustomEvent<{ template?: string; command?: string; here?: boolean }>).detail;
+      const c = command && app.commands.find((x) => x.id === command);
+      if (c) void runCommand(w, setLayout, c, here ? "here" : "new");
+      const t = template && app.templates.find((x) => x.id === template);
+      if (t) setSending(t);
+    };
+    window.addEventListener("mindhead-snippet", onSnippet);
+    return () => window.removeEventListener("mindhead-snippet", onSnippet);
+  });
+
   const panelProps = { w, host, diff, viewed, blocked, look, showChange, openFile, openPort: (port: number) => setLayout((l) => open(l, portTab(port), "beside")), currentFile: active?.kind === "file" ? active.path : undefined };
   return (
     <main className="workspace">
@@ -112,6 +127,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
       {dialog === "update" && <UpdateDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "remove" && <RemoveDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "publish" && <PublishDialog w={w} onClose={() => setDialog(undefined)} />}
+      {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
     </main>
   );
 }

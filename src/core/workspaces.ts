@@ -264,6 +264,8 @@ export class Workspaces {
         this.update(id, { state: "running" });
         await this.runSetup(id, project.setup);
       }
+      // Beside the setup: what a person wants run whenever a workspace of this project starts. The agent doesn't wait for it.
+      void this.app.snippets.onStart(id);
       progress.begin("agent");
       if (first) {
         await this.launch(id, { prompt: this.config(id).prompt });
@@ -764,9 +766,12 @@ export class Workspaces {
     }
   }
 
-  async openShell(id: string): Promise<TerminalInfo> {
+  /** A new shell. With a command, the shell is named after it and runs it once it is ready for typing. */
+  async openShell(id: string, opts: { title?: string; command?: string } = {}): Promise<TerminalInfo> {
     const count = (this.live.get(id)?.terminals ?? []).filter((t) => t.kind === "shell").length;
-    return this.link(id).call("term.open", { id: `shell-${newId()}`, kind: "shell", title: count ? `Shell ${count + 1}` : "Shell", argv: ["bash", "-l"] });
+    const terminal = await this.link(id).call<TerminalInfo>("term.open", { id: `shell-${newId()}`, kind: "shell", title: opts.title ?? (count ? `Shell ${count + 1}` : "Shell"), argv: ["bash", "-l"] });
+    if (opts.command) await this.link(id).call("term.type", { id: terminal.id, text: opts.command, whenReady: true }, 60_000);
+    return terminal;
   }
 
   private async runSetup(id: string, script: string): Promise<void> {

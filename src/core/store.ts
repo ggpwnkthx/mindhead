@@ -2,7 +2,7 @@
 
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, QueuedMessage, ReviewNote, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate, QueuedMessage, ReviewNote, SavedCommand, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
 import type { StoredSkill } from "./skills.ts";
@@ -25,6 +25,8 @@ interface Kinds {
   forward: Remembered;
   device: Device;
   skill: StoredSkill;
+  template: PromptTemplate;
+  command: SavedCommand;
 }
 
 export class Collection<T extends { id: string }> {
@@ -80,6 +82,8 @@ export class Store {
   readonly forwards: Collection<Kinds["forward"]>;
   readonly devices: Collection<Kinds["device"]>;
   readonly skills: Collection<Kinds["skill"]>;
+  readonly templates: Collection<Kinds["template"]>;
+  readonly commands: Collection<Kinds["command"]>;
 
   constructor(file = paths.database()) {
     this.db = new Database(file, { create: true });
@@ -100,6 +104,8 @@ export class Store {
     this.forwards = new Collection(this.db, "forward");
     this.devices = new Collection(this.db, "device");
     this.skills = new Collection(this.db, "skill");
+    this.templates = new Collection(this.db, "template");
+    this.commands = new Collection(this.db, "command");
   }
 
   close(): void {

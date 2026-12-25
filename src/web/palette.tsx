@@ -1,11 +1,13 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { Archive, ArchiveRestore, BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, PanelRight, Pin, PinOff, Plus, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, NotebookPen, PanelRight, Pin, PinOff, Plus, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
+import { fill, forProject } from "../shared/snippets.ts";
 import type { Workspace } from "../shared/types.ts";
 import { archive, pin, unarchive } from "./organize.tsx";
-import { ago, attempt, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
+import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
+import { knownIn, shellInFront } from "./snippets.tsx";
 import { portName, openPort, isHere } from "./ports.tsx";
 import { Dialog, keyName, StatusDot } from "./ui.tsx";
 
@@ -24,6 +26,8 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
     const order: Status[] = ["waiting", "failed", "done", "working", "held", "building", "ready", "lost", "stopped"];
     const spaces = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
     const running = here?.state === "running";
+    // The tabs aren't here, so a saved command or a template is asked for by the workspace itself.
+    const ask = (detail: { template?: string; command?: string; here?: boolean }) => window.dispatchEvent(new CustomEvent("mindhead-snippet", { detail }));
     return [
       ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), status, run: () => go(`/w/${w.id}`) })),
       ...(here ? [
@@ -33,6 +37,19 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
             { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
             { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
             { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
+            ...forProject(app.commands, here.projectId).flatMap((c): Entry[] => [
+              { id: `run-${c.id}`, group: fullTitle(here), label: `Run ${c.name}`, note: c.command, icon: SquareTerminal, run: () => ask({ command: c.id }) },
+              ...(shellInFront.get() ? [{ id: `type-${c.id}`, group: fullTitle(here), label: `Type ${c.name} in the shell in front`, note: "Without pressing Enter", icon: SquareTerminal, run: () => ask({ command: c.id, here: true }) }] : []),
+            ]),
+            ...forProject(app.templates, here.projectId).map((t): Entry => ({
+              id: `tpl-${t.id}`, group: fullTitle(here), label: `Send template ${t.name} to this agent`, note: firstLine(fill(t.body, knownIn(app, here)).text), icon: NotebookPen,
+              run: () => {
+                const { text, left } = fill(t.body, knownIn(app, here));
+                // Nothing to fill in: it goes at once. Otherwise the workspace opens a box for the blanks.
+                if (left.length) ask({ template: t.id });
+                else void attempt(() => rpc("agent.say", { id: here.id, text }), `Sent to ${fullTitle(here)}`);
+              },
+            })),
           ] : [{ id: "start", group: fullTitle(here), label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
           { id: "pin", group: fullTitle(here), label: here.pinnedAt ? "Unpin" : "Pin", icon: here.pinnedAt ? PinOff : Pin, run: () => void pin(here) },
           { id: "archive", group: fullTitle(here), label: "Archive", note: "Stops it and puts it out of the way", icon: Archive, keys: keyName("E"), run: () => void archive(here) },
@@ -51,6 +68,7 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
       { id: "hosts", group: "Settings", label: "Hosts", icon: Server, run: () => go("/settings/hosts") },
       { id: "logins", group: "Settings", label: "Logins", note: "Sign in to a service, for every agent on every host", icon: IdCard, run: () => go("/settings/logins") },
       { id: "skills", group: "Settings", label: "Skills", note: "Share instructions and files with agents", icon: BookOpen, run: () => go("/settings/skills") },
+      { id: "snippets", group: "Settings", label: "Templates", note: "Prompts and commands you keep", icon: NotebookPen, run: () => go("/settings/snippets") },
       { id: "keys", group: "Settings", label: "Keys", icon: KeyRound, run: () => go("/settings/keys") },
       { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, run: () => go("/settings/projects/new") },
       ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Project: ${p.name}`, icon: FolderGit2, run: () => go(`/settings/projects/${p.id}`) })),

@@ -12,6 +12,7 @@ import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
 import { missingLine } from "../shared/skills.ts";
+import { fill, forProject, knownFor } from "../shared/snippets.ts";
 import { readSkill } from "./skills.ts";
 
 const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any machine you can SSH to
@@ -44,17 +45,21 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
                        [--containers] [--network open|public|allowlist] [--allow a,b] [--issue n]
+                       [--template name] [--set what=text]   start from a template; its blanks are asked for
   mindhead model [workspace] [<model>]      which there are, or have an agent go on with another one: opus,
                        minimax/MiniMax-M4, or just minimax. "default" leaves it to the harness again
   mindhead ls
   mindhead ls --archived                    the ones that are put away
   mindhead attach <workspace> [--shell]     its terminal, right here; Ctrl-\\ leaves it
-  mindhead send <workspace> "<text>"        types it now, whatever the agent is doing
+  mindhead send <workspace> "<text>" [--template name] [--set what=text]   types it now, whatever the agent is doing
   mindhead say <workspace> "<text>"         the same; --queue "<text>" lines it up instead: it goes in when the
                        agent has finished the turn it is in, one message per turn
   mindhead queue [<workspace>]              what is lined up, and why it waits
   mindhead queue add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to>
                        | now <workspace> <n> (at once) | rm <workspace> <n> | clear <workspace> | pause | resume
+  mindhead template                         prompt templates you keep, and which projects they are for
+  mindhead run <workspace> [<name>]         run a saved command there in a shell of its own: attaches in a terminal,
+                       prints what it said otherwise
   mindhead read <workspace> [--lines n]
   mindhead diff <workspace>
   mindhead audit <workspace>                how it is isolated, checked on the running containers
@@ -113,7 +118,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
+        branch: { type: "string" }, force: { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -205,6 +210,28 @@ function egress() {
 
 const on = (value: string | undefined) => (value === undefined ? undefined : !["off", "no", "false", "0"].includes(value));
 
+/** Who has something, in words: every project, the projects' names, or nobody. */
+const whose = (s: AppState, projects: "all" | string[]) => (projects === "all" ? "every project" : projects.map((id) => s.projects.find((p) => p.id === id)?.name ?? id).join(", ") || "nobody");
+
+/** A template's text with its blanks filled: what Mindhead knows, then --set, then what is asked for. */
+async function fromTemplate(s: AppState, key: string, known: Record<string, string | undefined>): Promise<string> {
+  const t = await byName(s.templates, key, "template");
+  const given: Record<string, string> = {};
+  for (const x of flags.set ?? []) {
+    const at = x.indexOf("=");
+    if (at < 1) throw new Error(`--set is what=text, not "${x}"`);
+    given[x.slice(0, at).trim()] = x.slice(at + 1);
+  }
+  const { left } = fill(t.body, { ...known, ...given });
+  if (left.length && !process.stdin.isTTY) throw new Error(`${t.name} has ${left.map((n) => `{{${n}}}`).join(", ")} left; fill each with --set ${left[0]}=...`);
+  for (const name of left) {
+    const answer = prompt(`${name}: `)?.trim();
+    if (!answer) throw new Error(`${t.name} has {{${name}}} left; fill it with --set ${name}=...`);
+    given[name] = answer;
+  }
+  return fill(t.body, { ...known, ...given }).text;
+}
+
 function table(rows: string[][]): void {
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => (r[i] ?? "").length)));
   for (const row of rows) console.log(row.map((cell, i) => (i === row.length - 1 ? cell : cell.padEnd(widths[i]!))).join("  ").trimEnd());
@@ -274,10 +301,40 @@ async function main(): Promise<void> {
       return attach(await ensureServer(), w.id, terminal);
     }
     case "model": return model(args);
-    case "send":
-      if (!args[1]) throw new Error("what should be sent?");
-      await call("agent.say", { id: (await workspace(args[0])).id, text: args.slice(1).join(" ") });
+    case "send": {
+      const s = await state();
+      const w = await workspace(args[0]);
+      const typed = args.slice(1).join(" ");
+      const text = flags.template ? [await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? "")), typed].filter((x) => x.trim()).join("\n\n") : typed;
+      if (!text.trim()) throw new Error("what should be sent?");
+      await call("agent.say", { id: w.id, text });
       return;
+    }
+    case "template": {
+      const s = await state();
+      if (!s.templates.length) return console.log("No templates yet. Add one under Templates in the window.");
+      return table([["TEMPLATE", "FOR", "TEXT"], ...s.templates.map((t) => [t.name, whose(s, t.projects), t.body.split("\n")[0]!.slice(0, 80)])]);
+    }
+    case "run": {
+      const s = await state();
+      const w = await workspace(args[0]);
+      const list = forProject(s.commands, w.projectId);
+      if (!args[1]) {
+        if (!list.length) return console.log("No saved commands for this workspace. Add one under Templates in the window.");
+        return table([["COMMAND", "RUNS"], ...list.map((c) => [c.name, c.command])]);
+      }
+      const c = await byName(list, args[1], "command");
+      // Without a terminal to sit at, the command runs to its end and what it said is printed.
+      if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        const { output, exitCode } = await call("command.run", { id: c.id, workspaceId: w.id, wait: true });
+        console.log(output);
+        if (exitCode) process.exitCode = exitCode;
+        return;
+      }
+      const { terminal } = await call("command.run", { id: c.id, workspaceId: w.id });
+      const { attach } = await import("./attach.ts");
+      return attach(await ensureServer(), w.id, terminal!.id);
+    }
     case "say": {
       const w = await workspace(args[0]);
       const text = flags.queue || args.slice(1).join(" ");
@@ -627,13 +684,14 @@ function listHarnesses(s: AppState, only?: string): void {
 async function create(prompt: string): Promise<void> {
   const s = await state();
   const p = await project(s);
+  const text = flags.template ? [await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch }), prompt].filter((x) => x.trim()).join("\n\n") : prompt;
   const common = {
     projectId: p.id, harness: flags.harness, model: flags.model === "default" ? "" : flags.model, name: flags.name, base: flags.base, image: flags.image,
     hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined,
     nested: on(flags.containers), egress: egress(),
     limits: { ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
   };
-  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: prompt || undefined });
+  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: text || undefined });
   return settled(w.id);
 }
 

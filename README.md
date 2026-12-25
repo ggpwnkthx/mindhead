@@ -70,6 +70,7 @@ After that a new one takes a second or two. `mindhead --help` has every command.
 | [The window](docs/INTERFACE.md) | tabs, reviewing changes, ports of a workspace |
 | [Logins and models](docs/LOGINS.md) | signing in once, which model, git hosts |
 | [Skills](docs/SKILLS.md) | instructions and files shared with agents |
+| [Templates and commands](docs/TEMPLATES.md) | prompts with blanks, and shell commands, that you keep |
 | [Workspaces](docs/WORKSPACES.md) | containers in a workspace, the network |
 | [Orchestration](docs/ORCHESTRATION.md) | an agent that leads the others, agents that start agents |
 | [Hardware](docs/HARDWARE.md) | boards and other serial devices |

@@ -2,7 +2,9 @@
 
 import { ArrowDown, ArrowUp, GripVertical, ListPlus, Pause, Play, Send, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { fill } from "../shared/snippets.ts";
 import type { QueuedMessage, Workspace } from "../shared/types.ts";
+import { blanksLeft, knownIn, TemplatePick, useBlanks } from "./snippets.tsx";
 import { attempt, plural, rpc, useApp } from "./store.ts";
 import { Button, IconButton } from "./ui.tsx";
 
@@ -13,10 +15,15 @@ export function MessageBox({ w }: { w: Workspace }) {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string>();
   const now = q?.ready ?? false;
+  // A template that was put in gets its first blank selected.
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [putIn, setPutIn] = useState(0);
+  useBlanks(area, putIn);
 
   const submit = async () => {
     const said = text.trim();
-    if (!said) return;
+    // A blank left in a template would reach the agent as it is.
+    if (!said || blanksLeft(said)) return;
     // Idle: it goes in at once. At work: it waits for the turn to end. The button says which of the two it is.
     const done = now ? await attempt(() => rpc("queue.send", { workspaceId: w.id, text: said })) : await attempt(() => rpc("queue.add", { workspaceId: w.id, text: said }), "Queued");
     if (done.ok) setText("");
@@ -40,9 +47,9 @@ export function MessageBox({ w }: { w: Workspace }) {
         </>
       )}
       <form className="say" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        {/* Prompt templates: the snippets picker goes here, in front of the box. */}
-        <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={now ? "Message the agent" : "Message the agent when it has finished this turn"} aria-label="Message the agent" />
-        <Button kind="primary" type="submit" icon={now ? Send : ListPlus} disabled={!text.trim()}>{now ? "Send" : "Queue"}</Button>
+        <TemplatePick projectId={w.projectId} compact onPick={(t) => { setText(fill(t.body, knownIn(app, w)).text); setPutIn((n) => n + 1); }} />
+        <textarea ref={area} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={now ? "Message the agent" : "Message the agent when it has finished this turn"} aria-label="Message the agent" />
+        <Button kind="primary" type="submit" icon={now ? Send : ListPlus} disabled={!text.trim() || blanksLeft(text)}>{now ? "Send" : "Queue"}</Button>
       </form>
     </div>
   );

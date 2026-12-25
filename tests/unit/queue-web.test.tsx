@@ -2,11 +2,15 @@ import { expect, mock, test } from "bun:test";
 import type { QueuedMessage, Workspace } from "../../src/shared/types.ts";
 
 // The box reads the state and calls the server through the UI's store; here those are a stand-in.
-let state: { queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
+let state: { templates: never[]; commands: never[]; projects: never[]; queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
 mock.module("../../src/web/store.ts", () => ({
   useApp: () => state,
   attempt: async (job: () => Promise<unknown>) => { await job(); return { ok: true }; },
   rpc: async () => ({}),
+  // The picker for templates in the box wants these.
+  firstLine: (text?: string) => (text ?? "").trim().split("\n")[0]!,
+  titleOf: (x: { name: string }) => x.name,
+  toast: () => {},
   plural: (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
 }));
 
@@ -18,7 +22,7 @@ const { MessageBox } = await import("../../src/web/queue.tsx");
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const item = (id: string, text: string, pos: number): QueuedMessage => ({ id, workspaceId: w.id, text, pos, at: pos });
 const show = (q?: { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }) => {
-  state = { queued: q ? { [w.id]: q } : {} };
+  state = { templates: [], commands: [], projects: [], queued: q ? { [w.id]: q } : {} };
   return renderToStaticMarkup(<MessageBox w={w} />).replace(/<svg.*?<\/svg>/gs, "");
 };
 

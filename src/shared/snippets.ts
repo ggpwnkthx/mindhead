@@ -1,0 +1,94 @@
+/** Prompt templates and saved commands: the small things a person keeps and uses again. No React here, so it can be tested. */
+
+/** Who something is for: every project, including ones still to come, or a list of project ids. */
+export type Scope = "all" | string[];
+
+/** What Mindhead can fill in by itself. */
+export const KNOWN = ["project", "branch", "workspace", "base"];
+
+const BLANK = /\{\{\s*([\w-]+)\s*\}\}/g;
+const MAX_TEXT = 20_000;
+
+export interface Blank { name: string; start: number; end: number }
+
+/** Every blank in a text, in order, with where it is. */
+export function blanks(text: string): Blank[] {
+  return [...text.matchAll(BLANK)].map((m) => ({ name: m[1]!, start: m.index, end: m.index + m[0].length }));
+}
+
+/**
+ * Fills in the blanks that have a value and leaves the others as they are, so
+ * that they can be found again. `left` names those, each once, in the order
+ * they come up.
+ */
+export function fill(body: string, values: Record<string, string | undefined>): { text: string; left: string[] } {
+  const left: string[] = [];
+  const text = body.replace(BLANK, (all, name: string) => {
+    const value = values[name];
+    if (value !== undefined) return value;
+    if (!left.includes(name)) left.push(name);
+    return all;
+  });
+  return { text, left };
+}
+
+/** The blank to go to from a place in the text: the next one, or the one before when going back. Around the end it starts over. */
+export function nextBlank(text: string, from: number, back = false): Blank | undefined {
+  const all = blanks(text);
+  if (!all.length) return undefined;
+  if (back) return all.filter((b) => b.end <= from).at(-1) ?? all.at(-1);
+  return all.find((b) => b.start >= from) ?? all[0];
+}
+
+/** What Mindhead knows about a workspace that goes into a template. */
+export function knownFor(w: { name: string; branch: string; base: string }, project: string): Record<string, string> {
+  return { project, branch: w.branch, workspace: w.name, base: w.base };
+}
+
+export function appliesTo(projects: Scope, projectId: string): boolean {
+  return projects === "all" || projects.includes(projectId);
+}
+
+/** What is offered for one project, in the order it is kept. */
+export function forProject<T extends { projects: Scope }>(items: T[], projectId: string): T[] {
+  return items.filter((item) => appliesTo(item.projects, projectId));
+}
+
+function text(what: string, value: unknown, max: number): string {
+  if (typeof value !== "string" || !value.trim()) throw new Error(`a ${what} needs some text`);
+  if (value.length > max) throw new Error(`keep the ${what} to ${max} characters or fewer`);
+  return value.trim();
+}
+
+export function checkName(name: unknown): string {
+  const checked = text("name", name, 60);
+  if (/[\r\n]/.test(checked)) throw new Error("a name is one line");
+  return checked;
+}
+
+export const checkBody = (body: unknown) => text("template", body, MAX_TEXT);
+
+export function checkCommand(command: unknown): string {
+  // A second line would be typed as a second command, or pasted as one, and neither is what a person means.
+  const checked = text("command", command, 4000);
+  if (/[\r\n]/.test(checked)) throw new Error("a command is one line; keep several lines as several commands");
+  return checked;
+}
+
+export function checkScope(projects: unknown): Scope {
+  if (projects === "all") return "all";
+  if (!Array.isArray(projects) || projects.some((id) => typeof id !== "string")) throw new Error("choose all projects or a list of project ids");
+  return [...new Set(projects)];
+}
+
+/** What a new Mindhead starts with. They are kept like anything else, so they can be changed and deleted. */
+export const EXAMPLE_TEMPLATES: { name: string; body: string }[] = [
+  { name: "Review my changes", body: "Review the changes on {{branch}} compared with {{base}}. Look for bugs, missing tests, and anything that doesn't fit the rest of the project. Tell me what you find, worst first. Don't change anything yet." },
+  { name: "Write tests for", body: "Write tests for {{what}}. Cover the usual cases, and the edge cases that are easy to get wrong. Run the tests when you're done, and fix what they show." },
+  { name: "Fix failing CI", body: "The checks on {{branch}} are failing. Find out why, fix it, and run the tests again. Leave everything that isn't part of the failure alone." },
+  { name: "Summarise what you did", body: "Summarise what you did on {{branch}}: what changed and why, what you checked, and anything still open. Keep it short enough for a pull request description." },
+];
+
+export const EXAMPLE_COMMANDS: { name: string; command: string }[] = [
+  { name: "Recent commits", command: "git log --oneline -20" },
+];

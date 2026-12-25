@@ -2,10 +2,12 @@
 
 import { Bot, Box, ChevronDown, CircleDot, Ellipsis, FolderGit2, GitBranch, Globe, Lock, Server, ShieldHalf, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { fill } from "../shared/snippets.ts";
 import type { Crew, EgressMode } from "../shared/types.ts";
 import { AllowedModels } from "./allowed.tsx";
 import { loginNote } from "./logins.tsx";
 import { ModelPick, type Picked } from "./models.tsx";
+import { blanksLeft, SaveTemplate, TemplatePick, useBlanks } from "./snippets.tsx";
 import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
 import { attempt, go, plural, rpc, setPrefs, toast, useApp, usePrefs } from "./store.ts";
 import { Button, Choice, Dialog, Field, type Item, keyName, Menu, Segmented, isMod } from "./ui.tsx";
@@ -48,6 +50,10 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const el = area.current!; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text]);
+  // A template went in: its first blank is selected, and Tab goes to the next.
+  const [putIn, setPutIn] = useState(0);
+  const [saving, setSaving] = useState(false);
+  useBlanks(area, putIn);
 
   // One agent for this task, or the one that has others work on it.
   const [mode, setMode] = useState<"agent" | "orchestrator">(picked?.mode ?? "agent");
@@ -63,6 +69,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const hasIssues = forge?.api && ["github", "gitlab", "gitea"].includes(forge.kind);
   const start = async () => {
     if (!hostId || busy || lack) return;
+    if (blanksLeft(text)) return;
     if (leading) {
       setBusy(true);
       const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, crew: Object.keys(ownCrew).length ? ownCrew : undefined }));
@@ -103,6 +110,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       <textarea ref={area} autoFocus={autoFocus} rows={issue && !leading ? 1 : 3} value={text} disabled={!!issue && !leading} onChange={(e) => setText(e.target.value)} placeholder={leading ? "What do you want to get done?" : issue ? "The issue is the task" : "What should the agent do?"} aria-label="The task" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !text.includes("\n")) { e.preventDefault(); void start(); } }} />
       <div className="start-foot"><div className="chips">
         <Choice label="Project" icon={FolderGit2} value={project.id} onChange={(id) => { setProjectId(id); setOwn({}); setOwnCrew({}); setIssue(undefined); setMode(prefs.picks[id]?.mode ?? "agent"); }} options={app.projects.map((p) => ({ value: p.id, label: p.name, note: p.source }))} search={app.projects.length > 6 ? "Find a project" : undefined} />
+        {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={(t) => { setText(fill(t.body, { project: project.name, base: own.base || project.defaultBranch }).text); setPutIn((n) => n + 1); }} onSave={() => setSaving(true)} />}
         {leading ? <>
           {!lead && <Choice label="The orchestrator runs on" icon={Bot} value={team.harness} onChange={(harness) => setOwnCrew({ ...ownCrew, harness, model: harness === crew.harness ? crew.model : undefined })} options={able} />}
           {!lead && <ModelPick label="The orchestrator's model" projectId={project.id} harnesses={[team.harness]} value={{ [team.harness]: team.model }} onChange={(_, model) => setOwnCrew({ ...ownCrew, model })} />}
@@ -131,6 +139,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
         <Button kind="primary" busy={busy} disabled={!hostId || !!lack} data-tip={lack} onClick={() => void start()} keys={text.includes("\n") ? keyName("Enter") : text.trim() ? "Enter" : undefined}>{leading ? (lead && text.trim() ? "Send" : lead ? "Open" : "Start") : harnesses.length > 1 ? `Start ${harnesses.length} agents` : "Start"}</Button>
       </div>
       {!hostId && <p className="notice bad">No host is online. <a href="#/settings/hosts">Look at the hosts</a></p>}
+      {saving && <SaveTemplate body={text} onClose={() => setSaving(false)} />}
       {more && <Dialog title="Name" onClose={() => setMore(false)} footer={<Button kind="primary" onClick={() => setMore(false)}>Done</Button>}>
         <Field label="Name" hint="The branch is named after it. Left empty, it comes from the task."><input autoFocus value={own.name ?? ""} onChange={(e) => patch({ name: e.target.value })} placeholder="orders-pagination" /></Field>
       </Dialog>}
