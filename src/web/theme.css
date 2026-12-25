@@ -223,7 +223,8 @@ dialog > footer { display: flex; justify-content: flex-end; gap: 8px; padding: 0
 .toast p { padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
 .toast.bad { border-left: 3px solid var(--red); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-.lost { position: fixed; inset: auto 0 0; background: var(--amber-bg); backdrop-filter: blur(10px); border-top: 1px solid var(--amber-line); padding: 8px; text-align: center; z-index: 50; }
+/* The notice that the server is gone, and not the "lost" of a workspace that can't be reached: that one is a row in the list like any other. */
+p.lost { position: fixed; inset: auto 0 0; background: var(--amber-bg); backdrop-filter: blur(10px); border-top: 1px solid var(--amber-line); padding: 8px; text-align: center; z-index: 50; }
 
 /* ── Code ──────────────────────────────────────────────────────────── */
 
