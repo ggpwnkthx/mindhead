@@ -325,7 +325,7 @@ Environment  Network    2 blocked  registry.example.com  [Allow]     │ one sec
 - **Shell** has the shells and the setup terminal, one in front. Splitting them is gone.
 
 **Conversation beside**: from 1100 px on, the switch "Beside" (⌘\\) keeps the conversation at the left, with its
-box, while the other tabs show at the right. It is off at first, remembered for the browser, and the line
+box, while the other tabs show at the right. It is on at first from 1440 px and off below, remembered for the browser, and the line
 between the two can be dragged.
 
 ```
