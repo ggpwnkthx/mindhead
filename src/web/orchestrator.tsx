@@ -5,6 +5,7 @@ import { useState } from "react";
 import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
+import { ResetLeadButton } from "./dialogs.tsx";
 import { projectPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { taskLook } from "./status.ts";
@@ -51,12 +52,15 @@ export function TasksPanel({ w }: { w: Workspace; commits?: Commit[]; reloadRepo
   const paused = !!crew.paused;
   return (
     <>
-      <Toolbar>
-        {(["board", "graph"] as const).map((v) => { const { icon: Icon, label, note } = PROJECT_TAB[v]; return <a key={v} className="btn ghost" href={`#${projectPath(w.projectId, v)}`} data-tip={note}><Icon />{label}</a>; })}
-        <span className="grow" />
-        <Act kind="ghost" icon={paused ? Play : Pause} data-tip={paused ? "Let it start agents again" : "Nothing new starts until you let it go on"} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
-        <IconButton icon={Settings} label={`What it may use: ${plural(crew.atOnce, "agent")} at once, and which ones`} onClick={() => go(settingPath(w.projectId, "orchestrator").slice(1))} />
-      </Toolbar>
+      <div className="orchestrator-toolbar">
+        <Toolbar>
+          {(["board", "graph"] as const).map((v) => { const { icon: Icon, label, note } = PROJECT_TAB[v]; return <a key={v} className="btn ghost" href={`#${projectPath(w.projectId, v)}`} data-tip={note}><Icon />{label}</a>; })}
+          <span className="grow" />
+          <Act kind="ghost" icon={paused ? Play : Pause} data-tip={paused ? "Let it start agents again" : "Nothing new starts until you let it go on"} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
+          <ResetLeadButton w={w} />
+          <IconButton icon={Settings} label={`What it may use: ${plural(crew.atOnce, "agent")} at once, and which ones`} onClick={() => go(settingPath(w.projectId, "orchestrator").slice(1))} />
+        </Toolbar>
+      </div>
       {!tasks.length && <Hint>No tasks yet. Tell it what you want to get done, in the box below its conversation. It splits that into tasks, and they show up here.</Hint>}
       {now.length > 0 && <Section title="At work" side={<span className="muted">{now.length}</span>}><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
       {next.length > 0 && <Section title="Next" side={<span className="muted">{next.length}</span>}><ul className="tasks">{next.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}

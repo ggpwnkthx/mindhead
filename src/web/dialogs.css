@@ -1,0 +1,3 @@
+.project-dialog-text { overflow-wrap: anywhere; }
+.btn.project-confirm:disabled { color: var(--faint); border-color: var(--line); }
+.reset-lead-note { flex-basis: 100%; color: var(--dim); font-size: var(--size-s); }

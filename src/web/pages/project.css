@@ -3,3 +3,7 @@
 .project-message, .project-progress, .project-actions { display: flex; gap: var(--space-2); align-items: center; }
 .project-progress progress { min-width: 0; width: 45%; accent-color: var(--blue); }
 .project-message textarea { flex: 1; min-width: 0; resize: vertical; }
+@media (max-width: 760px) {
+  .project-actions { gap: var(--space-1); }
+  .project-actions .btn { padding-inline: var(--space-2); }
+}

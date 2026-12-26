@@ -1,9 +1,11 @@
 /** One project: its tabs, and on the first of them who plans the work and who is at it. */
 
 import { Bot, Pause, Play, Plus } from "lucide-react";
+import { useState } from "react";
 import { crewOf, type Workspace, type ProjectConfig } from "../../shared/types.ts";
 import { newAgent, openWorkspace } from "../nav.ts";
 import { Counts } from "../changes.tsx";
+import { ProjectMenu, RemoveProjectDialog, ResetLeadButton } from "../dialogs.tsx";
 import { clearDraft, useDraft } from "../drafts.ts";
 import "./project.css";
 import { PROJECT_TABS, type ProjectTab, projectPath, workspacePath } from "../route.ts";
@@ -16,17 +18,20 @@ import { AgentsTable } from "./agents.tsx";
 
 export function ProjectPage({ project: p, tab }: { project: ProjectConfig; tab: ProjectTab }) {
   const narrow = useNarrow();
+  const [removing, setRemoving] = useState<string>();
   const items = PROJECT_TABS.map((value) => ({ value, label: PROJECT_TAB[value].label, icon: PROJECT_TAB[value].icon, href: `#${projectPath(p.id, value)}` }));
   const { View } = PROJECT_TAB[tab];
   return (
     <Level header={
       <Header back={narrow ? { href: "#/projects", label: "All projects" } : undefined} up={{ href: "#/projects", label: "Projects" }} title={p.name}>
         <Button icon={Plus} aria-label="New agent" onClick={() => newAgent(p.id)}>{!narrow && "New agent"}</Button>
+        <ProjectMenu project={p} onRemove={() => setRemoving(p.id)} />
       </Header>
     }>
       {!narrow && <Tabs label={`Of ${p.name}`} value={tab} items={items} />}
       <div className="level-view"><Guard key={p.id + tab}><View projectId={p.id} /></Guard></div>
       {narrow && <PhoneBar label="Of this project" here={tab} items={items} />}
+      {removing === p.id && <RemoveProjectDialog key={p.id} project={p} onClose={() => setRemoving(undefined)} />}
     </Level>
   );
 }
@@ -76,6 +81,7 @@ function Lead({ w, paused }: { w: Workspace; paused: boolean }) {
         <a className="btn" href={`#${workspacePath(w.id)}`}>Open</a>
         <a className="btn" href={`#${workspacePath(w.id, "changes")}`}>Changes {!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</a>
         <Act kind="ghost" icon={paused ? Play : Pause} run={() => attempt(() => rpc("orchestrator.pause", { projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
+        <ResetLeadButton w={w} />
       </div>
     </Card>
   );

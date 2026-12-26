@@ -1,10 +1,119 @@
-/** Publishing and removing a workspace. */
+/** Confirmations for a project or a workspace. */
 
-import { useEffect, useState } from "react";
-import { newest, type Commit, type Workspace } from "../shared/types.ts";
+import { Ellipsis, Trash2 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
+import { plain } from "../core/untrusted.ts";
+import { leadBusy } from "../shared/lead.ts";
+import { newest, type Commit, type ProjectConfig, type Workspace } from "../shared/types.ts";
+import { openWorkspace } from "./nav.ts";
 import { branchOf, branchStatus } from "./repo.ts";
-import { attempt, go, plural, rpc, toast, useApp } from "./store.ts";
-import { Act, Button, Confirm, Dialog, Field, Notice } from "./ui.tsx";
+import { attempt, current, go, message, plural, rpc, toast, useApp } from "./store.ts";
+import { Act, Button, Confirm, Dialog, Field, IconButton, Menu, Notice } from "./ui.tsx";
+import "./dialogs.css";
+
+export function ProjectMenu({ project, onRemove }: { project: ProjectConfig; onRemove(): void }) {
+  return <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label={`More for ${project.name}`} {...p} />}
+    items={[{ label: "Remove project", icon: Trash2, danger: true, run: onRemove }]} />;
+}
+
+export function projectRemoval(projectId: string, workspaces: Workspace[]) {
+  const all = workspaces.filter((w) => w.projectId === projectId);
+  return {
+    agents: all.filter((w) => !w.archivedAt && !w.role).length,
+    archived: all.filter((w) => w.archivedAt).length,
+    orchestrator: all.some((w) => w.role),
+    hasWorkspaces: all.length > 0,
+  };
+}
+
+export function RemoveProjectDialog({ project, onClose }: { project: ProjectConfig; onClose(): void }) {
+  const { agents, archived, orchestrator, hasWorkspaces } = projectRemoval(project.id, useApp().workspaces);
+  const [name, setName] = useState("");
+  const [force, setForce] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const run = async () => {
+    if (busy || (hasWorkspaces && name !== project.name)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { saved } = await rpc("project.remove", hasWorkspaces ? { id: project.id, agents: true, force } : { id: project.id });
+      toast(`Removed ${project.name}.${saved.length ? ` Saved work in the mirror at ${plural(saved.length, "ref")}.` : ""}`);
+      onClose();
+      go("/projects");
+    } catch (err) {
+      setError(plain(message(err), 8000));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title="Remove project?" onClose={() => { if (!busy) onClose(); }} footer={<>
+      <Button kind="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+      <Button kind="danger" className="project-confirm" busy={busy} disabled={hasWorkspaces && name !== project.name} onClick={() => void run()}>{busy ? "Removing…" : "Remove"}</Button>
+    </>}>
+      <p className="project-dialog-text"><strong>{project.name}</strong> and its settings and schedules will be removed. This leaves the repository at its origin untouched.</p>
+      <p>{plural(agents, "agent")}, {plural(archived, "archived workspace")}, {orchestrator ? "an orchestrator" : "no orchestrator"}.</p>
+      {hasWorkspaces && <>
+        <p>{force ? "Work that exists only in these workspaces will be lost." : "Their work is saved in the project's mirror first."}</p>
+        <label className="check"><input type="checkbox" checked={force} disabled={busy} onChange={(e) => setForce(e.target.checked)} />Don't save their work</label>
+        <Field label="Type the project name to confirm"><input value={name} disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setName(e.target.value)} /></Field>
+      </>}
+      {error && <div className="project-dialog-text"><Notice tone="failed">{error}</Notice></div>}
+    </Dialog>
+  );
+}
+
+export function ResetLeadButton({ w }: { w: Workspace }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const noteId = useId();
+  const why = leadBusy(w, app.tasks, app.inbox);
+  return (
+    <>
+      <Button kind="ghost" aria-disabled={!!why || undefined} aria-describedby={why ? noteId : undefined} onClick={() => { if (!why) setOpen(true); }}>Start afresh</Button>
+      {why && <small className="reset-lead-note" id={noteId}>{why}</small>}
+      {open && createPortal(<ResetLeadDialog w={w} onClose={() => setOpen(false)} />, document.body)}
+    </>
+  );
+}
+
+export function ResetLeadDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
+  const app = useApp();
+  const lead = app.workspaces.find((x) => x.id === w.id);
+  const why = lead ? leadBusy(lead, app.tasks, app.inbox) : "This orchestrator is gone";
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const reset = async () => {
+    if (busy || why) return;
+    setBusy(true);
+    setError("");
+    try {
+      const fresh = await rpc("orchestrator.reset", { projectId: w.projectId });
+      onClose();
+      openWorkspace(fresh.id);
+    } catch (err) {
+      const said = plain(message(err), 8000);
+      // The old page can go away before the replacement starts.
+      if (current().workspaces.some((x) => x.id === w.id)) setError(said);
+      else toast(said, { bad: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title="Start afresh?" onClose={() => { if (!busy) onClose(); }} footer={<>
+      <Button kind="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+      <Button kind="danger" className="project-confirm" busy={busy} disabled={!!why} onClick={() => void reset()}>{busy ? "Starting afresh…" : "Start afresh"}</Button>
+    </>}>
+      <p>The orchestrator's conversation and list of finished tasks are cleared. Unpublished commits are saved in the project's mirror as <code className="project-dialog-text">refs/mindhead/{w.id}/snapshot</code>.</p>
+      <p>The project, its settings and its crew stay. The fresh orchestrator starts from the project's main branch.</p>
+      {why && !busy && <Notice>{why}.</Notice>}
+      {error && <div className="project-dialog-text"><Notice tone="failed">{error}</Notice></div>}
+    </Dialog>
+  );
+}
 
 export function PublishDialog({ w, commits, onClose, onPublished }: { w: Workspace; commits?: Commit[]; onClose(): void; onPublished?(): void }) {
   const forge = useApp().forges[w.projectId];

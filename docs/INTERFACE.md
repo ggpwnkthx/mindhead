@@ -104,6 +104,15 @@ project. A project's page has five tabs:
 - **Compare**: agents side by side. See [below](#comparing-agents).
 - **Settings**: what its new agents start with. See [below](#settings).
 
+Choose **Remove project** under “…” in a Projects row or in the project header.
+You can also remove it at the foot of its Settings. The confirmation lists what
+goes with the project. When it has workspaces, type the project name to confirm.
+Mindhead saves their work in the project's mirror first, unless you tick “Don't
+save their work”. The repository at its origin stays as it is. If a workspace
+couldn't be removed, the dialog names it and the project stays.
+
+![The project removal dialog shows the project name, the workspaces to be removed, and the confirmation field](remove-project.png)
+
 ## Hosts and usage
 
 **Hosts** lists the machines your agents run on. "Add a host" connects another one over SSH
