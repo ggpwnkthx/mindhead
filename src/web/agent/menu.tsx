@@ -9,7 +9,7 @@ import { openWorkspace } from "../nav.ts";
 import { order } from "../orders.ts";
 import { organizeItems } from "../organize.tsx";
 import { pullLook } from "../status.ts";
-import { attempt, rpc, toast, useApp } from "../store.ts";
+import { attempt, rpc, sentWords, toast, useApp } from "../store.ts";
 import { Button, Dialog, Field, type Item } from "../ui.tsx";
 
 /** What the menu asks about first, each with a dialog. */
@@ -57,8 +57,7 @@ function aroundIt(app: AppState, w: Workspace, reset: () => void): Item[] {
       { label: `Open on ${forge?.name ?? "its page"}`, icon: ExternalLink, run: () => window.open(pr.url, "_blank", "noreferrer") },
       { label: "Send its feedback to the agent", icon: CornerDownLeft, note: "Failing checks and review comments", disabled: !running, run: () => void attempt(async () => {
         const { feedback, status } = await rpc("workspace.pr", { id: w.id });
-        if (feedback) await rpc("agent.say", { id: w.id, text: feedback });
-        toast(feedback ? "Sent to the agent" : `Nothing to fix. The ${forge?.pr ?? "pull request"} is ${status.state.toLowerCase()}.`);
+        toast(feedback ? sentWords("Sent to the agent")(await rpc("agent.say", { id: w.id, text: feedback })) : `Nothing to fix. The ${forge?.pr ?? "pull request"} is ${status.state.toLowerCase()}.`);
       }) }] satisfies Item[] : []),
     "line",
   ];

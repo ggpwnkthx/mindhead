@@ -209,8 +209,8 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     case "send":
       need("a name");
       if (!positionals[1]) throw new Error("mindhead send needs a text");
-      await ask("send", { name: first, text: positionals.slice(1).join(" ") });
-      return "Sent.";
+      // An older controller doesn't say how.
+      return (await ask("send", { name: first, text: positionals.slice(1).join(" ") }))?.how === "later" ? "It is still starting; it gets this after its task." : "Sent.";
     case "diff":
       return (await ask("diff", { name: need("a name") })).text || "It hasn't changed anything.";
     case "take": {

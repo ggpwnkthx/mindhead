@@ -12,7 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
-import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import type { AuditReport, Blocked, ContainerUsage, SentHow, Harness, InboxItem, ProjectConfig, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
@@ -62,6 +62,8 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   link?: Link;
   /** A job that changes the containers; the next one waits for it. */
   job?: Promise<unknown>;
+  /** How many times it is being brought up, or is about to be. Its state doesn't tell: it is "running" during the project's setup already. */
+  rising?: number;
   /** When to say that the prompt cache entry went cold, and when it is gone; see `watchCache`. */
   cacheGone?: Timer;
   /** Found on the host just now. It may have been renamed since its label was written. */
@@ -108,7 +110,7 @@ export class Workspaces {
   }
 
   private view(config: WorkspaceConfig): Workspace {
-    const { link: _link, job: _job, ...live } = this.live.get(config.id) ?? fresh("unreachable");
+    const { link: _link, job: _job, rising: _rising, ...live } = this.live.get(config.id) ?? fresh("unreachable");
     const pr = this.app.origins.pr(config);
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
@@ -210,7 +212,7 @@ export class Workspaces {
     this.app.store.workspaces.put(config);
     this.live.set(config.id, fresh("creating", stale ? "Couldn't reach the origin; starting from the last known state" : "Getting ready"));
     this.app.changed();
-    void this.exclusive(config.id, () => this.bringUp(config)).catch(() => {});
+    void this.raise(config).catch(() => {});
     return this.view(config);
   }
 
@@ -219,7 +221,26 @@ export class Workspaces {
     const config = this.config(id);
     if (config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     this.update(id, { state: "creating", detail: "Starting" });
-    return this.exclusive(id, () => this.bringUp(config));
+    return this.raise(config);
+  }
+
+  private async raise(config: WorkspaceConfig): Promise<void> {
+    const live = this.live.get(config.id)!;
+    live.rising = (live.rising ?? 0) + 1;
+    try {
+      await this.exclusive(config.id, () => this.bringUp(config));
+    } finally {
+      live.rising--;
+    }
+  }
+
+  /** Its agent is still to be started, by whoever brings the workspace up. Until then nobody else may start it, or it never hears its task. */
+  comingUp(id: string): boolean {
+    const live = this.live.get(id);
+    const { launchedAt, agentStart, archivedAt } = this.config(id);
+    if (!live || archivedAt || live.state === "removing") return false;
+    if (live.rising || live.state === "creating") return true;
+    return !launchedAt && !agentStart && live.state !== "error" && live.state !== "stopped";
   }
 
   private exclusive<T>(id: string, job: () => Promise<T>): Promise<T> {
@@ -853,20 +874,28 @@ export class Workspaces {
     }
   }
 
-  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. */
-  async say(id: string, text: string, by: Said["by"] = "person"): Promise<void> {
+  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. */
+  async say(id: string, text: string, by: Said["by"] = "person"): Promise<SentHow> {
+    const later = (): SentHow => { this.app.queue.keep(id, text, by); return "later"; };
+    if (this.comingUp(id)) return later();
     const agent = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
     if (!agent) {
+      if (!this.begun(id)) {
+        await this.launch(id, { prompt: this.config(id).prompt });
+        return later();
+      }
       await this.launch(id, { resume: true });
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
       await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
-      return this.app.search.keep(id, { by }, text);
+      this.app.search.keep(id, { by }, text);
+      return "sent";
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
     await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
     this.app.search.keep(id, { by }, text);
+    return "sent";
   }
 
   async readAgent(id: string, lines: number): Promise<string> {

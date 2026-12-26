@@ -11,7 +11,7 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
-import { crewOf, type Crew, type Host, type ProjectConfig, type ProviderUsage, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Crew, type SentHow, type Host, type ProjectConfig, type ProviderUsage, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
 import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
@@ -293,9 +293,10 @@ export class Orchestrators {
     }[task.state]);
   }
 
-  async send(task: Task, text: string): Promise<void> {
-    await this.with(task, (w) => this.app.queue.say(w.id, text, "agent"));
+  async send(task: Task, text: string): Promise<SentHow> {
+    const how = await this.with(task, (w) => this.app.queue.say(w.id, text, "agent"));
     this.put(task.id, { state: "running", told: undefined });
+    return how;
   }
 
   /** Its work is in the orchestrator's branch, or isn't meant to get there: done. */

@@ -543,7 +543,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       expect(await diff()).toContain("+two");
       await expect(link.call("repo.restore", { path: "../file.txt", hunk })).rejects.toThrow("only files in the workspace");
       app.addNote({ workspaceId: id, path: "file.txt", line: 2, side: "new", code: "two", body: "why two?" });
-      expect(await app.sendNotes(id)).toBe(1);
+      expect(await app.sendNotes(id)).toBe("sent");
       await until("the note arrives", async () => (await screen(id)).includes("why two?"));
       await expect(app.sendNotes(id)).rejects.toThrow("no notes");
       await app.workspaces.link(id).call("repo.discard", { path: "new file.txt" });

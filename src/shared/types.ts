@@ -737,7 +737,14 @@ export interface QueuedMessage {
   /** Its place in the line. */
   pos: number;
   at: number;
+  /** Who said it, if it wasn't the person. */
+  by?: Said["by"];
+  /** It was meant to go in at once, but its agent was still starting: it goes before what was lined up, even if that is paused. */
+  first?: boolean;
 }
+
+/** What became of something said to an agent: typed, or kept until the agent has started and heard its task. */
+export type SentHow = "sent" | "later";
 
 /** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
 export interface Said {

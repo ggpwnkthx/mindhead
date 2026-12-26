@@ -1,7 +1,7 @@
 /** The UI's copy of the state, and what this browser remembers for itself. */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { AppState, Workspace } from "../shared/types.ts";
+import type { AppState, SentHow, Workspace } from "../shared/types.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { progressOf, statusIn, summaryIn } from "./attention.ts";
 import { ago } from "./format.ts";
@@ -254,6 +254,9 @@ export async function attempt<T>(job: () => Promise<T>, done?: string | ((r: T) 
     return { ok: false };
   }
 }
+
+/** What to say once something was sent: it is typed at once, except into an agent that is still starting. */
+export const sentWords = (words: string) => (how: SentHow): string => (how === "later" ? "It is still starting; it gets this after its task" : words);
 
 // ── What to make of a workspace ──────────────────────────────────────────
 

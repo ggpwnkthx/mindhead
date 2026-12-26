@@ -9,7 +9,7 @@ import { type FileDiff, parseDiff } from "./diff.ts";
 import { clearDraft, useDraft } from "./drafts.ts";
 import { branchStatus } from "./repo.ts";
 import { useRepoRead } from "./repo-view.tsx";
-import { attempt, loadStored, message, plural, rpc, saveStored, setPrefs, toast, useApp, usePrefs } from "./store.ts";
+import { attempt, loadStored, message, plural, rpc, saveStored, sentWords, setPrefs, toast, useApp, usePrefs } from "./store.ts";
 import { Act, Button, Confirm, copy, Empty, Hint, IconButton, isMod, keyName, Loading, Menu, Notice, Segmented, Toolbar } from "./ui.tsx";
 import "./changes.css";
 
@@ -188,7 +188,7 @@ function Outbox({ w, notes }: { w: Workspace; notes: ReviewNote[] }) {
     if (sending.current) return;
     sending.current = true;
     try {
-      if (!(await attempt(() => rpc("note.send", { id: w.id, extra: text }), `Sent to ${agent}`)).ok) return;
+      if (!(await attempt(() => rpc("note.send", { id: w.id, extra: text }), sentWords(`Sent to ${agent}`))).ok) return;
       clearDraft(draft, text);
       setAdding(false);
     } finally {
