@@ -105,7 +105,7 @@ test("without an expected duration nothing is said, kept or shown", async () => 
   await tick(); await launch();
   await pass(600);
   expect(told()).toEqual([]);
-  expect(task().ran).toBeUndefined();
+  expect(task().ran).toEqual({ ms: 0, since: T0 });
   expect(await show()).toBe("api is being worked on. claude");
   expect(await row()).not.toContain(" of ");
 });

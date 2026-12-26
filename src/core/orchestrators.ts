@@ -587,16 +587,17 @@ export class Orchestrators {
   }
 
   /**
-   * Keeps the time that the agent of a task with an expected duration has been
-   * running, from when its workspace was launched. It stands still while the
-   * workspace is stopped or archived, while a person has paused the agents, and
-   * while the work is the orchestrator's to review. Written down only when it
-   * starts or stops, so it goes on while Mindhead isn't running.
+   * Keeps the time that the agent of a task has been running, from when its
+   * workspace was launched. It stands still while the workspace is stopped or
+   * archived, while a person has paused the agents, and while the work is the
+   * orchestrator's to review. Written down only when it starts or stops, so it
+   * goes on while Mindhead isn't running.
    */
   private clock(task: Task, w: Workspace): Task["ran"] {
     // Of one that can't be reached nobody knows better, so what was so stays so.
-    if (!task.expect || !w.launchedAt || (w.state === "unreachable" && !w.archivedAt)) return task.ran;
-    if (!task.ran && w.state !== "running") return undefined;
+    if (!w.launchedAt || (w.state === "unreachable" && !w.archivedAt)) return task.ran;
+    // Nor of one that reported before its time was kept.
+    if (!task.ran && (w.state !== "running" || task.state !== "running")) return undefined;
     const before = task.ran ?? { ms: 0, since: w.launchedAt };
     const counts = task.state === "running" && w.state === "running" && !w.archivedAt && !crewOf(this.app.project(task.projectId)).paused;
     if (task.ran && counts === (before.since !== undefined)) return before;

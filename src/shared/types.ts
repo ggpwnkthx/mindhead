@@ -1,5 +1,6 @@
 /** Types the controller, the CLI and the UI share. */
 
+import type { Vitals } from "./signals.ts";
 import type { TestRunSummary } from "./tests.ts";
 
 export type EngineName = "podman" | "docker";
@@ -556,6 +557,8 @@ export interface Workspace extends WorkspaceConfig {
   terminals: TerminalInfo[];
   ports: ListeningPort[];
   changes?: RepoSummary;
+  /** What its supervisor last saw of the agent, for the signals. Its times are on the supervisor's clock; `got` is the controller's when they arrived, so `got - at` turns one into the other. Absent until it has said something, or if it is too old to. */
+  vitals?: Vitals & { got: number };
   tests?: TestRunSummary;
   /** How the branch stands to the origin. Absent until the controller has looked. */
   origin?: OriginState;
@@ -769,10 +772,11 @@ export interface Task {
   /** How long the orchestrator thinks it takes, in milliseconds. Once its agent has been running for longer, it is told, and nothing else happens. */
   expect?: number;
   /**
-   * For how long its agent has been running, kept only with `expect`: `ms`
-   * from before, and what goes on since `since`, which is absent while the
-   * time doesn't count. `told`: the orchestrator heard that it takes longer.
-   * All of it is dropped when the task starts over.
+   * For how long its agent has been running: `ms` from before, and what goes
+   * on since `since`, which is absent while the time doesn't count. `told`:
+   * the orchestrator heard that it takes longer than expected. All of it is
+   * dropped when the task starts over. Tasks that ended before Mindhead kept
+   * this for all of them have it only with `expect`.
    */
   ran?: { ms: number; since?: number; told?: boolean };
   /** Nobody planned it here: Mindhead made it for a workspace of the orchestrator (`from`, its id) that it found without a task. */
