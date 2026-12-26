@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { reservedSkill, type GivenSkill } from "../shared/skills.ts";
+import { reservedSkill, SKILL_ID_MAX, type GivenSkill } from "../shared/skills.ts";
 import type { RepoSkill, SkillRepo, SkillInfo } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { shortHash } from "./names.ts";
@@ -46,6 +46,12 @@ function problem(files: File[]) {
   if (files.reduce((n, f) => n + f.size, 0) > 4 * 1024 * 1024) return "keep a skill to 4 MB or less";
 }
 
+// An id has to get through `skill show` and `--skill`, which splits at commas and trims.
+function unnameable(id: string) {
+  if (id.length > SKILL_ID_MAX) return `move it to a shorter path: its id is over ${SKILL_ID_MAX} characters`;
+  if (/[,\p{Cc}]|\s$/u.test(id)) return "rename its folders: its id has a comma, a control character or a space at the end";
+}
+
 async function read(dir: string, files: File[]) {
   const data = await blobs(dir, files.map((f) => f.oid));
   return Object.fromEntries(files.map((f, i) => [f.path, data[i]!]));
@@ -80,6 +86,7 @@ async function scan(dir: string, repository: string, commit: string) {
   for (const s of skills) {
     const duplicate = skills.some((other) => other !== s && other.name === s.name);
     s.id = `${repository}/${s.name}` + (duplicate ? `@${s.path}` : "");
+    s.why ??= unnameable(s.id);
   }
   return skills;
 }

@@ -20,8 +20,9 @@ mindhead skill rm review-changes
 - **Who gets it.** Share with every project, including future ones, or pick some.
   Both are picked on the skill, in Settings > Skills; a project's settings list what
   its agents get. Every harness gets the skills for its project, where it
-  looks for them. Changes reach the files of running agents too. See below for
-  when each harness notices a new skill.
+  looks for them. Changes reach the files of running agents too, except for a skill
+  that you gave to a [single agent](#a-skill-for-one-agent): it is kept as you picked
+  it. See below for when each harness notices a new skill.
 - **For one agent.** Give a skill to an independent agent when it starts or
   while it runs. See [below](#a-skill-for-one-agent).
 - **For one task.** An orchestrator can give any skill in the library to a single task,
@@ -133,7 +134,9 @@ mindhead retry ui-tests --no-skills            # with none
 
 The skills are kept with the task and with its workspace, so they are still there after a
 restart of either. `mindhead show` names them, and so do the task's details in the Tasks tab
-and the workspace's Environment tab, which lists the project's too.
+and the workspace's Environment tab, which lists the project's too. There a
+[public one](#a-public-skill-for-one-task) has its repository and commit, and each skill that wasn't delivered
+has the reason.
 
 The skill that explains `mindhead` inside a workspace to an agent is in
 [ORCHESTRATION.md](ORCHESTRATION.md).
@@ -244,7 +247,9 @@ mindhead skill repo rm anthropics/skills
 
 - **Browse.** Every folder with a `SKILL.md` counts, at any depth. If a name
   occurs twice, use the id shown by `repo ls`, with `@path` after the name.
-  A skill that fails the checks above is listed with the reason. Check the
+  A skill that fails the checks above is listed with the reason, and so is one whose
+  id is over 512 characters or has a comma, a control character or a space at the end,
+  which `skill show` and `--skill` couldn't name. Check the
   text, license and files, including which can run, before copying.
 - **Copy.** A copy is yours. Agents get it like any library skill, without
   approval or assessment. On `skill add`, `--project shop` gives it to shop.

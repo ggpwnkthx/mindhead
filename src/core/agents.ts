@@ -37,6 +37,7 @@ import { isPublic, PublicSkills } from "./public-skills.ts";
 import { checkBranch } from "./repos.ts";
 import { findSkills, showSkill } from "./skill-search.ts";
 import { skillList } from "./skills.ts";
+import { SKILL_ID_MAX } from "../shared/skills.ts";
 
 const MAX_CHILDREN = 8;
 const MAX_DEPTH = 3;
@@ -156,9 +157,9 @@ export class AgentApi {
         return { task: made.name, skills: skillsOf(made), stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: joined(PublicSkills.lost((picked ?? []).map((x) => x.skill), made), orchestrators.advice(made, !!(p.model || p.harness))) };
       }
       case "skill.find": return findSkills(this.app, projectId, text(p.query, "what to look for", 300));
-      case "skill.show": return showSkill(this.app, projectId, text(p.name, "the skill name", 200));
+      case "skill.show": return showSkill(this.app, projectId, text(p.name, "the skill name", SKILL_ID_MAX));
       case "skills": return [...this.app.skills.library(), ...this.app.publicSkills.listed(projectId)];
-      case "assess": return { told: await this.app.assessments.ask(projectId, text(p.skill, "the skill", 300), { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model") }) };
+      case "assess": return { told: await this.app.assessments.ask(projectId, text(p.skill, "the skill", SKILL_ID_MAX), { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model") }) };
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
         const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id && !w.archivedAt);
