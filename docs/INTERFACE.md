@@ -242,7 +242,9 @@ answer from you or another agent, isn't signed in, or its workspace is stopped.
 Mindhead's own messages to an agent (news for an orchestrator, answers) go in
 one at a time with yours, whoever has waited longest first. What another agent
 sends it, review notes and a goal for an orchestrator go in at once, as
-`mindhead say` does, and the queue waits out the turn they start, as well.
+`mindhead say` does, and the queue waits out the turn they start, as well. Only
+while a workspace is still being brought up does all of that wait too, at the
+front of the queue: the agent hears its task first.
 
 Nothing of it is lost when Mindhead or the workspace restarts, or when the
 laptop is closed and `mindhead serve` runs elsewhere. Archiving an agent keeps

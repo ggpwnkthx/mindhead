@@ -99,7 +99,11 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
   const begin = (p: { projectId: string; goal?: string; hostId?: string }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, role: "orchestrator", hostId: p.hostId });
-  const say = (id: string, text: string) => (conversations.say(id, text), void edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } }));
+  const say = (id: string, text: string) => {
+    conversations.say(id, text);
+    edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } });
+    return "sent" as const;
+  };
   const room = (p: { provider?: string; way?: number; hostId?: string }): RoomInfo => ({ id: newId("room"), provider: p.provider, name: p.provider ?? "A service", way: p.way ?? 0, hostId: p.hostId ?? "local", state: "making", detail: "The demo has no rooms to sign in in" });
   const none = () => {};
   /** What listens there. The atlas project is an API, so its ports aren't pages. */
@@ -259,6 +263,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       if (text) conversations.say(p.workspaceId, text);
       if (p.id) drop(queue(p.workspaceId).items, p.id);
       demo.workspace(p.workspaceId).agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
+      return "sent" as const;
     }),
 
     "terminal.shell": (p) => {
@@ -331,7 +336,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "note.send": (p) => change((s) => {
       const unsent = s.notes.filter((n) => n.workspaceId === p.id && !n.sentAt);
       for (const n of unsent) n.sentAt = Date.now();
-      return unsent.length;
+      return "sent" as const;
     }),
 
     "orchestrator.begin": (p) => begin(p),

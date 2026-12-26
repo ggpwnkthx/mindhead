@@ -10,7 +10,7 @@ import { canOnlyRead } from "./attention.ts";
 import { stop } from "./dialogs.tsx";
 import { order } from "./orders.ts";
 import { archive, pin, unarchive } from "./organize.tsx";
-import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
+import { ago, attempt, firstLine, go, rpc, sentWords, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { openProject, openProjectSettings, openTab } from "./nav.ts";
 import { AGENT_TABS, PROJECT_TABS, projectSettingsPath, READINGS, workspacePath } from "./route.ts";
 import { findSettings, PAGES } from "./settings-index.ts";
@@ -75,7 +75,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
                 const { text, left } = fill(t.body, knownIn(app, here));
                 // Nothing to fill in: it goes at once. Otherwise the workspace opens a box for the blanks.
                 if (left.length) order(here.id, { do: "template", template: t.id });
-                else void attempt(() => rpc("agent.say", { id: here.id, text }), `Sent to ${fullTitle(here)}`);
+                else void attempt(() => rpc("agent.say", { id: here.id, text }), sentWords(`Sent to ${fullTitle(here)}`));
               },
             })),
           ] : [{ id: "start", group: mine, label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),

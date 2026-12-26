@@ -38,7 +38,7 @@ beforeEach(() => {
   (app.hosts as any).engine = () => engine;
   (app.workspaces as any).bringUp = async () => {};
   app.workspaces.collect = async (id) => { if (broken.has(id)) throw new Error("the disk is full"); return { ref: `refs/mindhead/${id}/snapshot`, dirty: false, head: MAIN }; };
-  app.queue.say = async (id, text) => void typed.push([id, text]);
+  app.queue.say = async (id, text) => { typed.push([id, text]); return "sent"; };
 });
 afterEach(() => {
   for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.schedules, app.store.settings]) for (const x of c.all()) c.delete(x.id);

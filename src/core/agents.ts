@@ -69,8 +69,7 @@ export class AgentApi {
         const child = this.child(caller, p.name);
         // What it said before is about the previous task.
         this.settle((i) => i.kind === "report" && i.workspaceId === child.id, "superseded");
-        await this.app.queue.say(child.id, text(p.text, "the text"), "agent");
-        return {};
+        return { how: await this.app.queue.say(child.id, text(p.text, "the text"), "agent") };
       }
       case "rm": {
         await this.app.workspaces.remove(this.child(caller, p.name).id);
@@ -146,7 +145,7 @@ export class AgentApi {
       case "read": return { text: await workspaces.readAgent(orchestrators.worker(task()).id, Math.min(Number(p.lines) || 80, 1000)) };
       case "diff": return workspaces.link(orchestrators.worker(task()).id).call("repo.diff", {});
       case "take": return workspaces.handOver(orchestrators.worker(task()), caller.id);
-      case "send": return orchestrators.send(task(), text(p.text, "the text")).then(() => ({}));
+      case "send": return orchestrators.send(task(), text(p.text, "the text")).then((how) => ({ how }));
       // With what is left to do, so that it notices when that is nothing.
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
       case "retry": {
