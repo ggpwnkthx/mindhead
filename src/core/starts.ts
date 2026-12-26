@@ -84,11 +84,13 @@ export function lastLines(text: string): string {
 export async function explain(engine: Engine, wait: Wait, err: unknown, ms: number, moment: Moment, limitMs: number): Promise<string> {
   const error = err instanceof Error ? err.message : String(err);
   const { facts = [], container = wait.container } = err instanceof WaitError ? err.more : {};
+  // The commands get less time than the wait for them: one that is cut off still tells what it had by then.
+  const inner = Math.max(limitMs / 2, limitMs - 1000);
   const [found, output, now = {}] = await Promise.all([
     // An answer in a box of its own: a container that is missing is an answer, too.
-    within(limitMs, async () => ({ state: stateOf(await engine.inspect(container, limitMs)) })),
-    within(limitMs, () => engine.output(container, LINES, limitMs)),
-    within(limitMs, () => pressure(engine, limitMs)),
+    within(limitMs, async () => ({ state: stateOf(await engine.inspect(container, inner)) })),
+    within(limitMs, () => engine.output(container, LINES, inner)),
+    within(limitMs, () => pressure(engine, inner)),
   ]);
   const state = found?.state;
 

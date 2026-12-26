@@ -808,7 +808,7 @@ test("a first failed start is kept with its reason and step, and told once", asy
   expect(app.orchestrators.task(project.id, "api")).toMatchObject({ state: "waiting", failures: 1 });
   expect(attemptsOf()).toMatchObject([{ how: "failed", why: `${ENGINE}\nit gave no answer`, step: "engine", again: true, ended: expect.any(Number) }]);
   expect(told()).toHaveLength(1);
-  expect(told()[0]).toMatch(/^api's first start failed( on This machine)? \(`the nested container engine didn't start`\); Mindhead started it again\.\n> it gave no answer$/);
+  expect(told()[0]).toMatch(/^api's first start failed( on This machine)? \(`the nested container engine didn't start`\); Mindhead starts it again\.\n> it gave no answer$/);
   await tick();
   expect(told()).toHaveLength(1);
   expect(app.store.workspaces.get("w11111")).toBeUndefined();
@@ -849,13 +849,21 @@ test("a workspace that can't even be made is a failed start without a workspace"
   expect(app.orchestrators.task(project.id, "api")).toMatchObject({ state: "waiting", failures: 1 });
   expect(attemptsOf()).toMatchObject([{ how: "failed", why: "the host has no room", hostId: "local", harness: "claude" }]);
   expect(attemptsOf()[0]!.workspaceId).toBeUndefined();
-  expect(told()).toEqual(["api's first start failed on this machine (`the host has no room`); Mindhead started it again."]);
+  expect(told()).toEqual(["api's first start failed on this machine (`the host has no room`); Mindhead starts it again."]);
   await tick();
   expect([made, app.orchestrators.task(project.id, "api").state, attemptsOf().length]).toEqual([2, "failed", 2]);
   expect(told().slice(1)).toEqual(['api couldn\'t be started:\n> the host has no room\nTry "mindhead retry api", or tell the person.']);
 });
 
-test("retry, rm and accept close the start that is under way", async () => {
+test("accept closes the start that is under way", async () => {
+  const task = starting();
+  workspacesAre({});
+  (app.workspaces as any).collect = async () => ({ head: "a".repeat(40), dirty: false });
+  expect(await app.orchestrators.accept(lead, app.store.tasks.get(task.id)!, { merge: false })).toMatchObject({ done: true });
+  expect(attemptsOf()).toMatchObject([{ how: "done", ended: expect.any(Number) }]);
+});
+
+test("retry and rm close the start that is under way", async () => {
   const task = starting();
   workspacesAre({});
   await app.orchestrators.retry(lead, app.store.tasks.get(task.id)!, {});

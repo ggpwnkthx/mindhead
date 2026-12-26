@@ -295,7 +295,7 @@ test("what waits for an agent that couldn't be started goes to the one in its pl
   watch();
   await until(gone);
   expect(app.store.queued.all()).toEqual([]);
-  expect(told()).toEqual([expect.stringMatching(/^api's first start failed.*Mindhead started it again\./)]);
+  expect(told()).toEqual([expect.stringMatching(/^api's first start failed.*Mindhead starts it again\./)]);
 
   let n = 0;
   (app.hosts as any).all = () => [{ id: "local", name: "This machine", state: "online", facts: { cpus: 4, nesting: { ok: true } } }];

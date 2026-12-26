@@ -668,7 +668,7 @@ export class Orchestrators {
     if (task.workspaceId) void this.clear(task.workspaceId, { by: "mindhead", why: "to start it over", force: true });
     const host = this.app.hosts.all().find((h) => h.id === attempts?.at(-1)?.hostId)?.name;
     const [first, rest] = reasonLines(failure.why);
-    this.app.messenger.tell(lead.id, `${who}'s first start failed${host ? ` on ${host}` : ""} (${quoted(first, 200)}); Mindhead started it again.${rest ? `\n${quote(rest, 1500)}` : ""}`);
+    this.app.messenger.tell(lead.id, `${who}'s first start failed${host ? ` on ${host}` : ""} (${quoted(first, 200)}); Mindhead starts it again.${rest ? `\n${quote(rest, 1500)}` : ""}`);
     return true;
   }
 

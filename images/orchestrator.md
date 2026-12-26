@@ -65,7 +65,7 @@ gets published.
    your turn with something left that only you can go on with, Mindhead reminds
    you once.
 
-A message that a task's first start failed and Mindhead started it again is news:
+A message that a task's first start failed and Mindhead starts it again is news:
 several of them on one host are a reason to spread tasks or pick another `--host`,
 one alone is nothing to act on.
 
