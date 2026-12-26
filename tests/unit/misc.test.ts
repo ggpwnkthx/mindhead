@@ -205,9 +205,9 @@ test("a command that is given up on doesn't hold anybody, whatever it leaves beh
   const orphan = ["sh", "-c", "echo started; sleep 20 & exec sleep 20"];
   const late = await run(orphan, { timeoutMs: 150, graceMs: 50, allowFailure: true });
   expect(late).toMatchObject({ code: 124, stdout: "started\n", stderr: "timed out after 0.15s" });
-  // It says three things, and then nothing for longer than it is waited for.
-  const silent = await run(["sh", "-c", "for i in 1 2 3; do echo $i; sleep 0.02; done; sleep 20"], { idleMs: 300, idleCheckMs: 25, graceMs: 50, allowFailure: true });
-  expect(silent).toMatchObject({ code: 124, stdout: "1\n2\n3\n", stderr: "nothing happened for 0.3s" });
+  // It says three things over a longer time than it is waited for, so each of them starts the wait anew; and then nothing.
+  const silent = await run(["sh", "-c", "for i in 1 2 3; do echo $i; sleep 0.2; done; sleep 20"], { idleMs: 400, idleCheckMs: 25, graceMs: 50, allowFailure: true });
+  expect(silent).toMatchObject({ code: 124, stdout: "1\n2\n3\n", stderr: "nothing happened for 0.4s" });
   expect(Date.now() - begun).toBeLessThan(9000);
   expect((await run(["sh", "-c", "echo out; echo err >&2; exit 3"], { allowFailure: true }))).toEqual({ code: 3, stdout: "out\n", stderr: "err\n" });
 }, 15_000);
