@@ -41,7 +41,8 @@ export function WorkspaceSkills({ w }: { w: Workspace }) {
     {!skills.length && !w.skillsFixed && <Hint small>No skills given or shared with this agent.</Hint>}
     <List>{skills.map((s) => <ListRow key={s.id} icon={BookOpen} title={s.id} note={<>
       {s.given ? <>Given to this agent{s.given.source && ` · ${s.given.source.repository} at ${s.given.source.commit.slice(0, 10)}`}</> : s.own ? "Given by the orchestrator, for this task" : "Shared with the project"}
+      {s.public && ` · ${s.public.repository} at ${s.public.commit.slice(0, 10)}`}
       {s.why && <span className="warn">. It hasn't got it: {s.why}</span>}
-    </>} side={s.own && !w.skillsFixed && <Act run={() => take(s.id)}>Take back</Act>} />)}</List>
+    </>} side={s.own && !s.public && !w.skillsFixed && <Act run={() => take(s.id)}>Take back</Act>} />)}</List>
   </Section>;
 }

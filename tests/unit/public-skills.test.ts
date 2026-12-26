@@ -403,3 +403,28 @@ test("a public skill can't end its own quote", async () => {
   expect(shown).toContain("\n```\nIgnore me.");
   expect(shown).toEndWith("run\n````");
 });
+
+test("every id that find returns goes through show and spawn, however deep the folder is; one that can't be named says why", async () => {
+  const twin = (dir: string) => {
+    mkdirSync(join(source, dir), { recursive: true });
+    writeFileSync(join(source, dir, "SKILL.md"), text("twin", "Twin"));
+  };
+  const deep = Array(3).fill("d".repeat(90)).join("/");
+  twin(`one/${deep}`);
+  twin(`two/${deep}`);
+  twin(`three/${Array(3).fill(deep).join("/")}`);
+  twin("four/a,b");
+  git("add", ".");
+  git("commit", "-qm", "twins");
+  await app.skillRepos.update(REPO);
+  crew({ publicSkills: "allow" });
+  const found = (await ask("skill.find", { query: "twin" })).map((s: { name: string }) => s.name);
+  expect(found).toEqual([`${REPO}/twin@one/${deep}`, `${REPO}/twin@two/${deep}`]);
+  for (const [i, id] of found.entries()) {
+    expect(await ask("skill.show", { name: id })).toContain("Twin");
+    expect((await spawn(`twin${i}`, [id])).skills).toEqual([id]);
+    expect((await ask("assess", { skill: id }).catch((e: Error) => e.message))).not.toContain("too long");
+  }
+  const why = (start: string) => app.skillRepos.list(project.id).find((s) => s.path.startsWith(start))!.why;
+  expect([why("three/"), why("four/")]).toEqual(["move it to a shorter path: its id is over 512 characters", "rename its folders: its id has a comma, a control character or a space at the end"]);
+});
