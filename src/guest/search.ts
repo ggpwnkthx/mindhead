@@ -5,6 +5,7 @@
  */
 
 import { around, has, locate, parseQuery } from "../shared/search.ts";
+import { breaks } from "./files.ts";
 import type { Terminal } from "./terminals.ts";
 import { claudeLine, codexLine, MAX_FILE, readTranscript, transcriptFiles, type Line } from "./transcripts.ts";
 
@@ -24,15 +25,17 @@ const NEAR = 3;
 const PASSAGE = 1000;
 
 /** What the harness's transcripts say, newest first. Nothing here means that there are none. */
-export function inTranscripts(home: string, query: string, limit: number, maxFile = MAX_FILE, maxTotal = MAX_TOTAL): { hits: Found[]; more: number; partial: boolean } | undefined {
-  const files = transcriptFiles(home);
+export async function inTranscripts(home: string, query: string, limit: number, maxFile = MAX_FILE, maxTotal = MAX_TOTAL): Promise<{ hits: Found[]; more: number; partial: boolean } | undefined> {
+  const files = await transcriptFiles(home);
   if (!files.length) return undefined;
   const q = parseQuery(query);
   if (!q.all.length) return { hits: [], more: 0, partial: false };
   const all: Line[] = [];
   let left = maxTotal;
   let partial = false;
+  const rest = breaks();
   for (const { file, kind } of files) {
+    await rest();
     if (left <= 0) {
       partial = true;
       break;

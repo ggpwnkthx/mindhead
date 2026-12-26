@@ -1,21 +1,14 @@
 /** Picking a model: the harness's own, or one of any other service that there is a key for. */
 
-import { ChevronDown, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { AppState, Workspace } from "../shared/types.ts";
-import { attempt, rpc, useApp } from "./store.ts";
-import { Button, Dialog, Field, type Item, Menu } from "./ui.tsx";
-
-/** By harness. An empty one is the harness's own choice, and none is the project's. */
-export type Picked = Record<string, string | undefined>;
+import { modelFor, type Picked } from "./levels.ts";
+import { settingPath } from "./settings-index.ts";
+import { attempt, go, rpc, useApp } from "./store.ts";
+import { Button, Dialog, Field, type Item, Menu, Pick } from "./ui.tsx";
 
 const choices = (app: AppState, projectId: string, harness: string) => app.models[projectId]?.[harness] ?? { list: [] };
-
-/** What an agent would work with. Empty: whatever the harness picks. */
-function inUse(app: AppState, projectId: string, harness: string, picked: string | undefined): string {
-  const { defaults } = app.projects.find((p) => p.id === projectId)!;
-  return (picked ?? (harness === defaults.harness ? defaults.model : undefined)) || choices(app, projectId, harness).usual || "";
-}
 
 export function modelName(app: AppState, projectId: string, harness: string, id: string): string {
   return choices(app, projectId, harness).list.find((m) => m.id === id)?.name ?? (id.includes("/") ? id.slice(id.indexOf("/") + 1) : id);
@@ -43,9 +36,10 @@ interface Props {
 export function ModelMenu({ projectId, harnesses, value, onChange, there, trigger }: Props & { trigger(label: string, props: Parameters<Parameters<typeof Menu>[0]["trigger"]>[0]): ReactNode }) {
   const app = useApp();
   const [naming, setNaming] = useState<string>();
+  const project = app.projects.find((p) => p.id === projectId)!;
   const able = harnesses.flatMap((id) => app.harnesses.filter((h) => h.id === id && h.picks));
   if (!able.length) return null;
-  const current = (id: string) => (there ? (value[id] ?? "") : inUse(app, projectId, id, value[id]));
+  const current = (id: string) => (there ? (value[id] ?? "") : modelFor(app, project, id, value[id]).value);
   const labels = [...new Set(able.map((h) => { const now = current(h.id); return now ? modelName(app, projectId, h.id, now) : "Default model"; }))];
   const items = able.flatMap((h, i): Item[] => {
     const { list, usual } = choices(app, projectId, h.id);
@@ -54,10 +48,12 @@ export function ModelMenu({ projectId, harnesses, value, onChange, there, trigge
     const noDefault = there ? !!now && (!!usual || h.switches !== "any") : !!usual;
     const other = now && !list.some((m) => m.id === now) ? [{ id: now, name: modelName(app, projectId, h.id, now), of: "" }] : [];
     return [
-      ...(able.length > 1 ? [...(i ? ["line" as const] : []), { title: h.name }] : there ? [{ title: "Goes on in the same conversation" }] : []),
+      ...(able.length > 1 ? [...(i ? ["line" as const] : []), { title: h.name }] : there ? [{ title: "Only this agent, which goes on in the same conversation" }] : []),
       ...(noDefault ? [] : [{ label: "Default", note: `Whatever ${h.name} picks`, checked: !now, run: () => onChange(h.id, "") }]),
       ...[...other, ...list].map((m) => ({ label: m.name, note: noteOn(app, h, m), checked: m.id === now, run: () => onChange(h.id, m.id) })),
       { label: "Another model", note: "By its name", always: true, run: () => setNaming(h.id) },
+      // The way from the one agent to all that come after it.
+      ...(there ? ["line" as const, { label: "The model for new agents", note: `In the settings of ${project.name}`, run: () => go(settingPath(projectId, "model").slice(1)) }] : []),
     ];
   });
   return (
@@ -69,7 +65,7 @@ export function ModelMenu({ projectId, harnesses, value, onChange, there, trigge
 }
 
 export function ModelPick({ label = "Model", icon: Icon, ...props }: Props & { label?: string; icon?: LucideIcon }) {
-  return <ModelMenu {...props} trigger={(shown, p) => <button type="button" className="pick" aria-label={`${label}: ${shown}`} data-tip={label} {...p}>{Icon && <Icon />}<span>{shown}</span><ChevronDown className="chev" /></button>} />;
+  return <ModelMenu {...props} trigger={(shown, p) => <Pick icon={Icon} aria-label={`${label}: ${shown}`} data-tip={label} {...p}>{shown}</Pick>} />;
 }
 
 export function NameDialog({ harness, example, onClose, onPick }: { harness: string; example?: string; onClose(): void; onPick(model: string): void }) {

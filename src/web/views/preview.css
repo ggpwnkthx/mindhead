@@ -1,0 +1,42 @@
+.preview { height: 100%; display: flex; flex-direction: column; container-type: inline-size; background: var(--work); }
+.preview .toolbar { padding: 0 var(--space-2); }
+.preview > .toolbar { height: auto; min-height: 38px; flex-wrap: wrap; padding-block: 5px; }
+.preview .address { display: flex; align-items: center; flex: 1; min-width: 0; height: 26px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--field); padding-left: 9px; color: var(--faint); }
+.preview .address:focus-within { border-color: var(--blue); outline: 1px solid var(--blue); }
+.preview .address input { border: 0; background: none; padding: 0; height: 100%; flex: 1; min-width: 40px; }
+.preview .address input:focus { outline: 0; }
+.preview .address-title { flex: 0 1 auto; min-width: 0; max-width: 45%; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .preview-tools { display: flex; align-items: center; gap: var(--space-1); }
+.preview .preview-tools .btn { padding: 0 7px; height: 26px; font-variant-numeric: tabular-nums; }
+.preview .preview-tools .btn .sign { color: var(--tone); }
+.preview .preview-tools .btn[aria-expanded="true"] { background: var(--select); color: var(--text); }
+.preview .preview-tools .pick { height: 26px; }
+.preview .preview-pick { display: inline-flex; }
+.preview .preview-pick [aria-pressed="true"] { background: var(--main); color: var(--on-main); }
+.preview .preview-hint { padding: 5px var(--space-3); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--blue) 12%, transparent); flex: none; }
+.preview > .banner { border-top: 0; border-bottom: 1px solid var(--line); }
+
+/* What is below the page: never more than leaves the page in view. */
+.preview .preview-below { flex: 0 1 auto; max-height: 55%; min-height: 0; display: flex; border-top: 1px solid var(--line); background: var(--frame); }
+.preview .preview-tray { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.preview .preview-tray > .toolbar { padding-left: var(--space-3); }
+.preview .preview-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.preview .preview-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); flex: none; }
+
+/* Next to an agent there is often no room for all of it in one line. */
+@container (max-width: 700px) {
+  .preview .preview-tools { flex-basis: 100%; }
+  .preview .address-title { display: none; }
+}
+@container (max-width: 480px) {
+  .preview .preview-foot { flex-wrap: wrap; }
+  .preview .preview-foot > .btn { flex: 1; }
+  .preview .preview-foot > .muted { order: -1; flex-basis: 100%; }
+  .preview .preview-foot > .muted:empty { display: none; }
+}
+@media (max-width: 760px) {
+  /* The way back is above it. */
+  .preview:not(:first-child) { height: calc(100% - 36px); }
+  .preview .address { height: 36px; }
+  .preview .preview-tools :is(.btn, .pick) { height: 36px; }
+}

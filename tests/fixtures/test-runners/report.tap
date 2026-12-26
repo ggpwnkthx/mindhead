@@ -1,0 +1,11 @@
+ok 1 adds a line item
+not ok 2 rejects a duplicate
+  Expected duplicate to be rejected
+  Error: Expected duplicate to be rejected
+      at Context.<anonymous> (file:///workspace/inventory/mocha.test.js:2:41)
+      at process.processImmediate (node:internal/timers:574:21)
+ok 3 waits for inventory # SKIP -
+# tests 2
+# pass 1
+# fail 1
+1..3

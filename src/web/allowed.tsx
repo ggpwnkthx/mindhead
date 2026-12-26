@@ -1,10 +1,9 @@
 /** Which models an orchestrator's agents may use, per harness. Nothing picked: any that there is a login for. */
 
-import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { modelName, NameDialog, noteOn } from "./models.tsx";
 import { useApp } from "./store.ts";
-import { type Item, Menu } from "./ui.tsx";
+import { type Item, Menu, Pick } from "./ui.tsx";
 
 interface Props {
   projectId: string;
@@ -45,7 +44,7 @@ export function AllowedModels({ projectId, harnesses, value, onChange }: Props) 
         ];
         return (
           <Menu key={h.id} sticky items={items} search={items.length > 12 ? "Find a model" : undefined} trigger={(p) => (
-            <button type="button" className="pick" aria-label={`Models for ${h.name}: ${shown}`} data-tip={`Models for ${h.name}`} {...p}>{able.length > 1 && <span className="muted">{h.name}:</span>}<span>{shown}</span><ChevronDown className="chev" /></button>
+            <Pick aria-label={`Models for ${h.name}: ${shown}`} data-tip={`Models for ${h.name}`} {...p}>{able.length > 1 && <span className="muted">{h.name}: </span>}{shown}</Pick>
           )} />
         );
       })}

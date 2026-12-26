@@ -1,0 +1,23 @@
+.checkpoint-now { padding: 0 10px 2px 22px; }
+.checkpoints { position: relative; }
+.checkpoints::before { content: ""; position: absolute; left: 16px; top: 12px; bottom: 12px; width: 1px; background: var(--line); }
+.checkpoints li { position: relative; display: flex; align-items: flex-start; }
+.checkpoints li::before { content: ""; position: absolute; left: 13px; top: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+/* One that somebody took stands out from the ones that came by themselves. */
+.checkpoints li.hand::before { background: var(--blue); }
+.checkpoint { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 4px 4px 4px 26px; text-align: left; }
+.checkpoint:hover { background: var(--hover); }
+.checkpoint time { color: var(--faint); font-size: var(--size-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.checkpoint b { font-weight: 500; }
+.checkpoint small { display: block; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.checkpoints .icon-btn { opacity: 0; }
+.checkpoints li:hover .icon-btn, .checkpoints li:focus-within .icon-btn { opacity: 1; }
+@media (hover: none) { .checkpoints .icon-btn { opacity: 1; } }
+dialog:has(.checkpoint-look) { width: min(1100px, calc(100vw - 24px)); }
+.checkpoint-look { height: min(74dvh, 780px); display: flex; flex-direction: column; }
+.checkpoint-look > .toolbar { padding-left: 0; padding-right: 0; }
+.checkpoint-look > .toolbar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.checkpoint-look .changes { flex: 1; min-height: 0; }
+/* A checkpoint is looked at, not worked on: nothing here writes to the files or sends notes. Said with !important, because a line under the pointer shows its note button. */
+.checkpoint-look .note-btn, .checkpoint-look .restore, .checkpoint-look .outbox, .checkpoint-look .menu-items button.danger { display: none !important; }
+.checkpoint-look .diff td.num { pointer-events: none; }

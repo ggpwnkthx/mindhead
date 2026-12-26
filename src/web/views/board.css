@@ -1,0 +1,66 @@
+/* Small text here is --dim, never --faint: on a card and on a column that has less contrast than 4.5 to 1 (WCAG AA). For the same reason nothing is made to look out of reach with opacity. */
+.board { height: 100%; display: flex; flex-direction: column; background: var(--work); }
+.board .toolbar { flex-wrap: wrap; height: auto; min-height: 38px; padding-block: 5px; }
+.board .board-graph { flex: none; }
+
+.board-columns { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(184px, 1fr); gap: var(--space-2); padding: var(--space-2); overflow-x: auto; }
+.board-one { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--space-2); }
+.board-one .board-column { flex: 1; }
+.board-column { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--frame); border: 1px solid var(--line); border-radius: var(--radius-m); }
+.board-column > h2 { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-3); font-size: var(--size-s); font-weight: 500; color: var(--dim); }
+.board-column > h2 span { color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
+.board-column[data-column="needs"] > h2 { color: var(--amber); }
+/* While a card is dragged: where it can go, and where it would mean nothing. */
+.board-column.takes { border-style: dashed; border-color: var(--blue); }
+.board-column.over { background: var(--select); }
+.board-column.refuses { border-color: transparent; background: none; }
+.board-column.refuses .board-card { background: none; }
+.board-takes { margin: 0 var(--space-2) var(--space-2); font-size: var(--size-s); color: var(--blue); text-align: center; }
+.board-cards { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-2) var(--space-2); }
+.board-one .board-cards { padding-top: var(--space-2); }
+.board-cards ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.board-none { padding: var(--space-2) var(--space-1); color: var(--dim); font-size: var(--size-s); }
+.board-cards .section { border: 0; margin-top: var(--space-2); }
+.board-cards .section-title { padding: 0; font-size: var(--size-s); }
+
+.board-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--raise); border: 1px solid var(--line); border-left: 2px solid var(--tone); border-radius: var(--radius-m); overflow-wrap: anywhere; }
+.board-card:hover { border-color: var(--line-strong); border-left-color: var(--tone); }
+.board-card:has(.board-title > :focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
+.board-card.dragged { border-style: dashed; border-color: var(--blue); }
+.board-card.moved { animation: board-arrive .3s ease-out; }
+@keyframes board-arrive { from { opacity: 0; transform: translateY(-4px); } }
+.board-title { display: flex; align-items: center; gap: var(--space-2); min-height: 22px; }
+.board-title > :is(a, button:not(.icon-btn)) { flex: 1; min-width: 0; color: inherit; font-weight: 500; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The title covers the card. What can be pressed by itself lies above that. */
+.board-title > :is(a, button:not(.icon-btn))::after { content: ""; position: absolute; inset: 0; }
+.board-title > :is(a, button:not(.icon-btn)):focus-visible { outline: none; }
+.board-title > a:hover { text-decoration: none; }
+.board-card .icon-btn, .board-card .board-acts, .board-card .board-more, .board-card .badge[data-tip], .board-card .count { position: relative; z-index: 1; }
+.board-project { font-size: var(--size-s); color: var(--dim); }
+.board-line { font-size: var(--size-s); color: var(--dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.board-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.board-badges .badge { max-width: 100%; height: auto; min-height: 20px; padding-block: 3px; white-space: normal; line-height: 1.25; }
+.board-card .count.hollow, .board .tab-row small:not([data-tone]) { color: var(--dim); }
+/* Amber on the picked tab is just short of it. The words next to it say the same. */
+.board .tab-row [aria-selected="true"] small { color: inherit; }
+.board-badges svg.pull { width: 14px; height: 14px; }
+.board-who { font-size: var(--size-s); color: var(--dim); }
+.board-meta { display: flex; flex-wrap: wrap; column-gap: var(--space-2); font-size: var(--size-s); color: var(--dim); font-variant-numeric: tabular-nums; }
+.board-acts:empty { display: none; }
+.board-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.board-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-1); padding: var(--space-2); background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: var(--radius-s); }
+.board-ask p { white-space: pre-wrap; max-height: 9em; overflow: auto; font-size: var(--size-s); }
+.board-ask form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.board-ask .btn { justify-self: start; }
+.board-branch { color: var(--dim); }
+.board-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.board-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: var(--size-s); }
+.board-more h4 { margin-top: var(--space-1); color: var(--dim); }
+.board-more pre { font: inherit; white-space: pre-wrap; max-height: 240px; overflow: auto; }
+
+@media (max-width: 760px) {
+  .board .board-graph span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board *, .board *::before, .board *::after { animation: none; transition: none; scroll-behavior: auto; }
+}

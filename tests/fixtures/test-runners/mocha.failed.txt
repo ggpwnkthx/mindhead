@@ -1,0 +1,14 @@
+
+
+  ✔ adds a line item
+  1) rejects a duplicate
+  - waits for inventory
+
+  1 passing (1ms)
+  1 pending
+  1 failing
+
+  1) rejects a duplicate:
+     Error: Expected duplicate to be rejected
+      at Context.<anonymous> (file:///workspace/inventory/mocha.test.js:2:41)
+      at process.processImmediate (node:internal/timers:574:21)

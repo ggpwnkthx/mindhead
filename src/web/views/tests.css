@@ -1,0 +1,38 @@
+.tests { height: 100%; overflow: auto; background: var(--work); container-type: inline-size; }
+.tests > .notice { margin: var(--space-3) var(--space-3) 0; }
+.tests .tests-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); max-width: 900px; margin: 0 auto; padding: var(--space-3) var(--space-3) var(--space-6); }
+.tests .banner { border: 1px solid var(--line); border-radius: var(--radius-m); }
+.tests .card > header { flex-wrap: wrap; }
+.tests .card p, .tests .tests-changed li { overflow-wrap: anywhere; }
+.tests .tests-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.tests .hint { padding: 0 var(--space-1); }
+.tests .tests-changed h4 { display: flex; align-items: center; gap: 6px; }
+.tests .tests-changed ul { padding-left: 20px; }
+.tests .tests-command { display: grid; gap: var(--space-2); }
+.tests .tests-command code { overflow-wrap: anywhere; }
+.tests .tests-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.tests .tests-ask input { flex: 1 1 200px; width: auto; }
+
+.tests .tests-history { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.tests .tests-history button { display: flex; align-items: center; gap: 5px; flex: none; height: 27px; padding: 0 8px; border-radius: var(--radius-s); color: var(--dim); font-size: var(--size-s); font-variant-numeric: tabular-nums; }
+.tests .tests-history button:hover { background: var(--hover); }
+.tests .tests-history button[aria-checked="true"] { background: var(--select); color: var(--text); }
+.tests .tests-history small { color: var(--red); }
+
+.tests .tests-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.tests .tests-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tests .tests-tools input { flex: 1 1 160px; width: auto; }
+.tests .tests-group h4 { padding: var(--space-2) var(--space-3) var(--space-1); overflow-wrap: anywhere; }
+.tests .tests-case { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); }
+.tests .tests-case + .tests-case { border-top: 1px solid var(--line); }
+.tests .tests-name { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; }
+.tests .tests-name .grow { overflow-wrap: anywhere; }
+.tests pre { max-height: 220px; overflow: auto; background: var(--field); border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--space-2) var(--space-3); }
+.tests .tests-case pre { background: var(--red-bg); border-color: transparent; }
+.tests .tests-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tests .tests-acts .link { overflow-wrap: anywhere; text-align: left; min-width: 0; }
+.tests .tests-output pre { max-height: 420px; margin-top: var(--space-2); }
+
+@media (max-width: 760px) {
+  .tests .tests-history button { height: 34px; }
+}

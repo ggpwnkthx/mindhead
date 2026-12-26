@@ -1,0 +1,16 @@
+.task { border-radius: var(--radius-s); }
+.task-row { display: flex; align-items: center; padding-right: 8px; }
+.task-row > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 9px; row-gap: 1px; align-items: center; padding: 6px 4px 6px 12px; }
+.task-row:hover { background: var(--hover); }
+.task-row b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-meta { display: flex; gap: 7px; align-items: center; color: var(--faint); font-size: var(--size-s); font-variant-numeric: tabular-nums; }
+.task-line { grid-column: 2 / -1; font-size: var(--size-s); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task.failed .task-line { color: var(--red); }
+.task.running.waiting .task-line { color: var(--amber); }
+.task .icon-btn { opacity: .55; }
+.task-row:hover .icon-btn, .task .icon-btn:focus-visible { opacity: 1; }
+.past .task-row b { font-weight: 400; }
+.task-more { padding: 2px 14px 12px 35px; display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.task-more h4 { font-size: var(--size-s); font-weight: 500; color: var(--dim); margin-top: 6px; }
+.task-more pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.task-more .row { margin-top: 8px; }

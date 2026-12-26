@@ -1,0 +1,17 @@
+.shot-toolbar .toolbar {
+  height: auto;
+  min-height: var(--space-6);
+  padding: var(--space-1) 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.shot-toolbar .shot-tools { display: inline-flex; align-items: center; }
+.shot-toolbar .icon-btn[aria-pressed="true"] { background: var(--select); color: var(--text); }
+.shot-toolbar .shot-ink span {
+  width: var(--space-4);
+  height: var(--space-4);
+  border: 2px solid var(--ink-outline);
+  border-radius: 50%;
+}
+.shot-toolbar .shot-ink[aria-pressed="true"] span { outline: 1px solid var(--focus, var(--blue)); }
+.shot-toolbar .shot-zoom { min-width: 5ch; justify-content: center; font-variant-numeric: tabular-nums; }

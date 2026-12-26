@@ -1,0 +1,18 @@
+{"Time":"2026-12-26T04:13:01.954610419Z","Action":"start","Package":"example.com/inventory"}
+{"Time":"2026-12-26T04:13:01.957935385Z","Action":"run","Package":"example.com/inventory","Test":"TestAddsItem"}
+{"Time":"2026-12-26T04:13:01.957990221Z","Action":"output","Package":"example.com/inventory","Test":"TestAddsItem","Output":"=== RUN   TestAddsItem\n"}
+{"Time":"2026-12-26T04:13:01.958024748Z","Action":"output","Package":"example.com/inventory","Test":"TestAddsItem","Output":"--- PASS: TestAddsItem (0.00s)\n"}
+{"Time":"2026-12-26T04:13:01.958032152Z","Action":"pass","Package":"example.com/inventory","Test":"TestAddsItem","Elapsed":0}
+{"Time":"2026-12-26T04:13:01.958038544Z","Action":"run","Package":"example.com/inventory","Test":"TestRejectsDuplicate"}
+{"Time":"2026-12-26T04:13:01.958043053Z","Action":"output","Package":"example.com/inventory","Test":"TestRejectsDuplicate","Output":"=== RUN   TestRejectsDuplicate\n"}
+{"Time":"2026-12-26T04:13:01.958048454Z","Action":"output","Package":"example.com/inventory","Test":"TestRejectsDuplicate","Output":"    inventory_test.go:6: Expected duplicate to be rejected\n"}
+{"Time":"2026-12-26T04:13:01.958055116Z","Action":"output","Package":"example.com/inventory","Test":"TestRejectsDuplicate","Output":"--- FAIL: TestRejectsDuplicate (0.00s)\n"}
+{"Time":"2026-12-26T04:13:01.958059876Z","Action":"fail","Package":"example.com/inventory","Test":"TestRejectsDuplicate","Elapsed":0}
+{"Time":"2026-12-26T04:13:01.958065356Z","Action":"run","Package":"example.com/inventory","Test":"TestWaitsForInventory"}
+{"Time":"2026-12-26T04:13:01.958069725Z","Action":"output","Package":"example.com/inventory","Test":"TestWaitsForInventory","Output":"=== RUN   TestWaitsForInventory\n"}
+{"Time":"2026-12-26T04:13:01.958074063Z","Action":"output","Package":"example.com/inventory","Test":"TestWaitsForInventory","Output":"    inventory_test.go:7: waiting for inventory\n"}
+{"Time":"2026-12-26T04:13:01.958080365Z","Action":"output","Package":"example.com/inventory","Test":"TestWaitsForInventory","Output":"--- SKIP: TestWaitsForInventory (0.00s)\n"}
+{"Time":"2026-12-26T04:13:01.958084914Z","Action":"skip","Package":"example.com/inventory","Test":"TestWaitsForInventory","Elapsed":0}
+{"Time":"2026-12-26T04:13:01.958089573Z","Action":"output","Package":"example.com/inventory","Output":"FAIL\n"}
+{"Time":"2026-12-26T04:13:01.958756149Z","Action":"output","Package":"example.com/inventory","Output":"FAIL\texample.com/inventory\t0.004s\n"}
+{"Time":"2026-12-26T04:13:01.958795415Z","Action":"fail","Package":"example.com/inventory","Elapsed":0.004}

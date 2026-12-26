@@ -1,5 +1,7 @@
 /** Types the controller, the CLI and the UI share. */
 
+import type { TestRunSummary } from "./tests.ts";
+
 export type EngineName = "podman" | "docker";
 
 // ── Hosts ────────────────────────────────────────────────────────────────
@@ -69,6 +71,8 @@ export interface ProjectConfig {
   image?: string;
   /** Runs in a terminal in every new workspace, e.g. "bun install". */
   setup?: string;
+  /** The command the test panel runs in the workspace. */
+  testCommand?: string;
   defaults: { host: string; harness: string; /** For that harness. */ model?: string; nested: boolean; egress: EgressPolicy; limits: Limits };
   /** Ports that open on this machine by themselves once something listens on them. */
   ports?: number[];
@@ -518,6 +522,7 @@ export interface Workspace extends WorkspaceConfig {
   terminals: TerminalInfo[];
   ports: ListeningPort[];
   changes?: RepoSummary;
+  tests?: TestRunSummary;
   /** How the branch stands to the origin. Absent until the controller has looked. */
   origin?: OriginState;
   /** The last isolation audit. */
@@ -835,5 +840,7 @@ export interface AppState {
   /** Names only; values never leave the controller except into a workspace. */
   secrets: { name: string; scope: string }[];
   forwards: { workspaceId: string; port: number; localPort: number }[];
+  /** Forwarded ports that are open a second time, with our script in the pages. See core/preview.ts. */
+  previews: { workspaceId: string; port: number; url: string; origin: string }[];
   devices: DeviceInfo[];
 }

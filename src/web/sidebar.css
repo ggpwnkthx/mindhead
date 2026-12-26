@@ -1,0 +1,67 @@
+.sidebar { display: flex; flex-direction: column; background: var(--frame); height: 100%; }
+.side-top { padding: 8px 8px 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.side-first { display: flex; align-items: center; gap: 4px; }
+.side-first > .icon-btn { width: 30px; height: 30px; }
+.side-first > .icon-btn[aria-current] { background: var(--select); color: var(--text); }
+.side-first > .find { flex: 1; min-width: 0; }
+.find { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px; border-radius: var(--radius-s); background: var(--hover); color: var(--faint); }
+.find:hover { background: var(--select); color: var(--dim); }
+.find span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find svg { width: 15px; height: 15px; }
+.new, .needs { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px; border-radius: var(--radius-s); font-weight: 500; }
+.new { border: 1px solid var(--line-strong); }
+.new:hover:not(:disabled) { background: var(--hover); }
+.new:disabled { color: var(--faint); }
+.new span, .needs span:not(.status) { flex: 1; }
+.new svg { color: var(--blue); }
+.needs { background: var(--amber-bg); color: var(--amber); }
+.needs:hover { background: color-mix(in srgb, var(--amber) 18%, transparent); }
+.side-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; container-type: inline-size; }
+.side-list section { margin-top: 8px; }
+.side-list h2 { display: flex; align-items: center; height: 28px; font-size: var(--size-s); font-weight: 500; color: var(--dim); }
+.side-list h2 > button:first-child { flex: 1; display: flex; align-items: center; gap: 4px; height: 100%; padding-left: 2px; min-width: 0; }
+.side-list h2 > button:first-child svg { width: 14px; height: 14px; color: var(--faint); }
+.side-list h2 span { color: var(--faint); font-weight: 400; margin-left: 5px; }
+.side-list h2.of-project > .fold { flex: none; width: 20px; padding-left: 2px; }
+.of-project > a { flex: 1; min-width: 0; height: 24px; line-height: 24px; padding: 0 6px 0 2px; border-radius: var(--radius-s); color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.of-project > a:hover { color: var(--text); text-decoration: none; }
+.of-project > a[aria-current] { background: var(--select); color: var(--text); }
+.side-list .none { display: block; width: 100%; height: 28px; padding: 0 12px 0 32px; border-radius: var(--radius-s); color: var(--faint); font-size: var(--size-s); }
+.side-list button.none:hover { background: var(--hover); color: var(--text); }
+.side-list h2 .tally { display: inline-flex; align-items: center; gap: 4px; flex: none; margin: 0 6px 0 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+.of-project > .on-hover { width: 0; overflow: hidden; }
+.of-project:hover > .on-hover, .of-project > .on-hover:focus-visible { width: 26px; }
+.on-hover { opacity: 0; }
+:is(h2, .ws):hover .on-hover, .on-hover:focus-visible, .on-hover[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .on-hover { opacity: 1; } .ws > .on-hover { display: none; } }
+.ws { position: relative; border-radius: var(--radius-s); margin-bottom: 1px; }
+.ws:hover { background: var(--hover); }
+.ws.here { background: var(--select); }
+.ws a { display: grid; grid-template-columns: 14px minmax(50px, 1fr) minmax(0, max-content); column-gap: 9px; align-items: center; min-height: 28px; padding: 4px 9px 4px 0; color: inherit; text-decoration: none; }
+.ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-line { grid-column: 2 / -1; font-size: var(--size-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.ws-meta { display: flex; gap: 7px; align-items: center; justify-content: flex-end; color: var(--faint); font-size: var(--size-s); font-variant-numeric: tabular-nums; min-width: 0; white-space: nowrap; }
+.ws-meta svg { width: 13px; height: 13px; }
+.ws-meta time { overflow: hidden; text-overflow: ellipsis; }
+/* A list that isn't wide keeps the names: how much a cache holds goes first, then its countdown. The agent's status bar has both. */
+@container (max-width: 300px) { .ws-meta .cache .size { display: none; } }
+@container (max-width: 233px) { .ws-meta .cache { display: none; } }
+/* What there is to see to stands out, and the rest is as quiet as it is. */
+.ws:is(.waiting, .failed, .done) .ws-name { font-weight: 600; }
+.ws:is(.ready, .stopped) .ws-name { color: var(--dim); }
+.ws.here .ws-name { color: var(--text); }
+.ws.waiting .ws-line { color: var(--amber); }
+.ws.failed .ws-line { color: var(--red); }
+.ws > .icon-btn { position: absolute; right: 4px; top: 1px; background: var(--raise); }
+.side-list h2 > svg { width: 14px; height: 14px; margin: 0 4px 0 2px; color: var(--faint); }
+.archived .find { margin: 2px 0 4px; }
+.archived .find input { flex: 1; min-width: 0; border: 0; background: none; padding: 0; color: var(--text); font: inherit; outline: 0; }
+.archived .find input::placeholder { color: var(--faint); }
+.side-bottom { border-top: 1px solid var(--line); padding: 5px 8px; }
+.host-off { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 9px; border-radius: var(--radius-s); color: var(--red); }
+.host-off:hover { background: var(--red-bg); }
+
+@media (max-width: 760px) {
+  .ws a { min-height: 44px; padding-block: 8px; }
+  .side-list .none { height: 40px; }
+}

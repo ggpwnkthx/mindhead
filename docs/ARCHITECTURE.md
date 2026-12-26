@@ -40,6 +40,17 @@ connection, the same at both ends: each direction ends by itself, a broken conne
 arrives as a broken one, and all connections of a workspace together have 1 MB on its
 way at most, so that terminals don't wait behind a download.
 
+**A preview is a second listener, with our script in the pages.** The window shows a
+port in a frame of another origin, which it can't look into, and that is how it should
+be. [core/preview.ts](../src/core/preview.ts) is a proxy in front of the forward that adds
+one script to HTML documents and passes everything else on as it comes. The script
+([preview/inject.ts](../src/preview/inject.ts)) lets a person pick an element, takes
+pictures and collects errors, and talks to the window with messages. The page is an
+agent's code and can say anything in the script's name, so the window takes it as
+claims. The forward itself stays untouched. A screenshot that goes to the agent is saved
+in the workspace, outside the repository, and the message describes the drawing in words
+as well, so that nothing depends on the model reading it off the picture.
+
 **A device is a server here and a port there.** [devices.ts](../src/core/devices.ts) opens
 the serial line on this machine, and a program in the workspace connects to it through the
 same kind of tunnel, begun from the other side. It speaks RFC 2217
@@ -139,6 +150,23 @@ parallel, with a short time limit, and answer with the passages around the words
 harness's transcripts or from their terminal. A stopped workspace can't be asked, and the result
 says so rather than pretending that nothing is there.
 
+**The activity record has two writers, and neither speaks for the other.** The chat and the
+timeline show one list. What Mindhead did or passed on (the task, messages, questions,
+turns, checkpoints, task states) the controller records itself
+([core/activity.ts](../src/core/activity.ts)). The agent's words and steps stay in the
+workspace, in the harness's own transcript, which the supervisor reads when somebody asks
+([guest/activity.ts](../src/guest/activity.ts)): tool input and output are large, and a
+copy would be a second truth. What comes from there is cleaned and bounded, and can only
+be what a transcript can say, never an event of the controller's. Where a transcript can't
+be read, the page says that it has only the messages.
+
+**Tests run where the code is.** The supervisor runs the command
+([guest/tests.ts](../src/guest/tests.ts)) next to the worktree and keeps the runs next to
+the agent's home, because only the workspace has the toolchain, and a run shouldn't end
+with a window or a restart of Mindhead. What it reads back was written where the agent can
+write, so reads are bounded and the controller checks each run again. The controller keeps
+a copy, so that a stopped workspace still shows its results.
+
 **The latest version is a fact, too.** [versions.ts](../src/core/versions.ts) asks the registry
 once per start and puts the answer into the image's recipe. So "is it current?" is the
 question whether an image with that name is there, as for everything else, and a version
@@ -173,7 +201,7 @@ Mindhead only says when it has gone cold, and when it is gone.
 | Providers, and how to sign in to them | [core/providers.ts](../src/core/providers.ts) |
 | The timers beside an agent: what a record of a conversation says about the prompt cache | [shared/cache.ts](../src/shared/cache.ts), read in a workspace by [guest/cache.ts](../src/guest/cache.ts); how long an entry stays [core/cache.ts](../src/core/cache.ts); what is shown [shared/timers.ts](../src/shared/timers.ts), [web/timers.tsx](../src/web/timers.tsx) |
 | GitHub, GitLab, Gitea and the like | [core/forges.ts](../src/core/forges.ts) |
-| Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx) |
+| Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx), signing in [web/sign-in.tsx](../src/web/sign-in.tsx) |
 | How much of a plan or key is used up, rate limits | [core/usage.ts](../src/core/usage.ts), what to make of the numbers [shared/usage.ts](../src/shared/usage.ts), in the window [web/usage.tsx](../src/web/usage.tsx) |
 | Shared skills | [core/skills.ts](../src/core/skills.ts), in a workspace [guest/skills.ts](../src/guest/skills.ts), their page [web/skills.tsx](../src/web/skills.tsx) |
 | Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
@@ -188,10 +216,17 @@ Mindhead only says when it has gone cold, and when it is gone.
 | Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |
 | Putting single hunks back | [guest/hunks.ts](../src/guest/hunks.ts) |
 | Checkpoints of a workspace's code | [core/checkpoints.ts](../src/core/checkpoints.ts), in a workspace [guest/checkpoints.ts](../src/guest/checkpoints.ts), their timeline [web/checkpoints.tsx](../src/web/checkpoints.tsx) |
-| Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx) |
+| A project's page, its views and those of an agent | [web/project.tsx](../src/web/project.tsx), [web/views.ts](../src/web/views.ts), [web/views](../src/web/views); going there [web/route.ts](../src/web/route.ts), [web/nav.ts](../src/web/nav.ts) |
+| What state something is in, and its sign | [web/status.ts](../src/web/status.ts), drawn in [web/ui/status.tsx](../src/web/ui/status.tsx) |
+| Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx), how to use them [UI.md](UI.md) |
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
 | Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |
+| What an agent did, as chat and timeline | [shared/activity.ts](../src/shared/activity.ts), [core/activity.ts](../src/core/activity.ts), [guest/activity.ts](../src/guest/activity.ts), [web/views/chat.tsx](../src/web/views/chat.tsx), [web/views/timeline.tsx](../src/web/views/timeline.tsx) |
+| Test runs | [shared/tests.ts](../src/shared/tests.ts), [guest/tests.ts](../src/guest/tests.ts), reading results [guest/test-results.ts](../src/guest/test-results.ts), [web/views/tests.tsx](../src/web/views/tests.tsx) |
+| Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx) |
+| The preview's view: picking, errors, screenshots | [web/views/preview.tsx](../src/web/views/preview.tsx), [web/views/preview](../src/web/views/preview) |
+| The preview: the proxy, the script in the page, what it and the window say to each other | [core/preview.ts](../src/core/preview.ts), [preview/inject.ts](../src/preview/inject.ts), [shared/preview.ts](../src/shared/preview.ts), [web/preview-bridge.ts](../src/web/preview-bridge.ts) |
 | API methods | [server/api.ts](../src/server/api.ts) |
 
 ## On a host

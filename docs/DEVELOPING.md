@@ -8,6 +8,70 @@ bun run test:e2e               # real containers on this machine
 MINDHEAD_E2E_HOSTS=local,you@build-server:22 bun run test:e2e
 ```
 
+The preview is tested in a real browser when there is one: a Chrome or Chromium that is
+installed, or one that runs already. Without one those tests are skipped.
+
+```sh
+docker run -d --network host docker.io/chromedp/headless-shell
+MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
+```
+
+## Demo mode
+
+```sh
+bun run dev --demo             # or: mindhead serve --demo [--port 4320]
+```
+
+The real server and the real window, with made-up state: no container engine, no hosts,
+no logins and no sign-in. It listens on 127.0.0.1 only, and reads and writes nothing of
+your configuration. Open http://127.0.0.1:4320. It shows every status a workspace and a
+task can have. Writes change the state in memory where that is cheap, and are gone when
+it stops.
+
+The code is in [src/demo](../src/demo):
+
+| | |
+| --- | --- |
+| [state.ts](../src/demo/state.ts) | the `AppState`: projects, hosts, workspaces, tasks, inbox, logins and so on. Times count back from when it starts |
+| [code.ts](../src/demo/code.ts) | each project's files, and what each workspace changed. Diffs, logs and the file view come from this |
+| [api.ts](../src/demo/api.ts) | the answer to every API method |
+| [terminals.ts](../src/demo/terminals.ts) | what a terminal shows |
+| [preview.ts](../src/demo/preview.ts) | the app that the preview tab shows |
+| [backend.ts](../src/demo/backend.ts) | what stands in for the controller |
+
+**A fixture:** add to the lists in `state.ts`. A workspace's changed files go into
+`WORK` in `code.ts` under its id, and its counts follow from them. The tests in
+[tests/unit/demo.test.ts](../tests/unit/demo.test.ts) check that ids exist and that
+no status or task state is left out.
+
+**A method:** `api.ts` is typed from [server/api.ts](../src/server/api.ts), so
+`bun run typecheck` fails until a new method has an answer there, in the right shape.
+Put longer fixtures in a file of their own in `src/demo/` (say `activity.ts`) and call
+it from the table. Change the state through `change()`, which tells the windows. If the
+window calls the method and it needs parameters, add some to `PARAMS` in the test.
+
+## Screenshots
+
+```sh
+bun run scripts/shot.ts '#/w/w_dark' dark.png --width 1440 --height 900 --theme light
+```
+
+It starts a demo of its own on a free port, opens the route in headless Chromium and
+writes a PNG. `--wait` says how long to give the page after it has loaded (2500 ms).
+Errors of the page are printed. Routes are the window's: `#/`, `#/w/<workspace id>`,
+`#/settings/logins`, `#/settings/projects/p_shop`,
+`#/p/<project id>/board`. [UI.md](UI.md) says what to look at.
+
+No root is needed. A Chromium on `PATH` is used, or the one in `MINDHEAD_CHROMIUM`.
+Otherwise the first run downloads Playwright's (about 100 MB), and on Debian and Ubuntu
+unpacks the system libraries and fonts it lacks into `~/.cache/mindhead-browser`. That
+needs apt's mirrors and Playwright's download host. In a workspace with a restricted
+network, ask for them (`mindhead ask`). Where no browser can be had at all, run the demo
+and ask a person to open its port and look; `mindhead serve --demo` in the background is
+enough for that.
+
+## The map
+
 [ARCHITECTURE.md](ARCHITECTURE.md) is the map: three programs, one language, and
 why each thing is where it is. [SECURITY.md](SECURITY.md) says how a workspace is
 closed in.

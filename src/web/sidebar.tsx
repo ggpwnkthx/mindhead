@@ -1,48 +1,64 @@
 /** Every workspace, with what matters about it now. */
 
-import { ChevronDown, ChevronRight, CirclePlay, CircleStop, Ellipsis, FolderPlus, GitPullRequest, Pencil, Pin, Plus, RefreshCw, Search, Server, Settings, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, CirclePlay, CircleStop, Ellipsis, FolderPlus, GitPullRequest, Pencil, Pin, Plus, RefreshCw, Search, Server, Settings, Trash2, House } from "lucide-react";
 import { useState } from "react";
 import { newest, type AppState, type Workspace } from "../shared/types.ts";
+import { needing, tally } from "./attention.ts";
 import { useCommits } from "./repo-view.tsx";
-import { Counts } from "./changes.tsx";
 import { inProject, pinnedFirst } from "./organize.ts";
 import { Archived, organizeItems } from "./organize.tsx";
-import { ago, attempt, go, rpc, type Status, statusOf, summary, titleOf, useApp, useClock, useSeen, useStored } from "./store.ts";
-import { Button, Dialog, Field, IconButton, type Item, keyName, MenuList, StatusDot } from "./ui.tsx";
-import { CacheTimer, TurnTimer } from "./timers.tsx";
-import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
+import { projectPath } from "./route.ts";
+import { workspaceLook } from "./status.ts";
+import { attempt, go, rpc, type Status, titleOf, useApp, useClock, useSeen, useStored, plural, useNarrow, statusOf, summary } from "./store.ts";
+import { Button, Count, Dialog, Field, Hint, IconButton, type Item, keyName, MenuList, PullIcon, StatusDot, StatusSign } from "./ui.tsx";
+import { CacheTimer, StateTime, useTimerTip } from "./timers.tsx";
+import { PublishDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "./dialogs.tsx";
 import { UsageFoot } from "./usage.tsx";
+import "./sidebar.css";
 
-export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?: string): void; onFind(): void }) {
+export function Sidebar({ here, home, project, onNew, onFind }: { here?: string; home?: boolean; /** Whose page is open. */ project?: string; onNew(project?: string): void; onFind(): void }) {
   const app = useApp();
   const seen = useSeen();
   useClock();
+  const narrow = useNarrow();
   const [folded, setFolded] = useStored<Record<string, boolean>>("folded", {});
   const [menu, setMenu] = useState<{ x: number; y: number; w: Workspace }>();
-  const [dialog, setDialog] = useState<{ kind: "rename" | "remove" | "publish" | "update"; w: Workspace }>();
+  const [dialog, setDialog] = useState<{ kind: AskKind; w: Workspace }>();
   const publishing = dialog?.kind === "publish" ? app.workspaces.find((w) => w.id === dialog.w.id) : undefined;
   const { commits } = useCommits(publishing);
   const status = (w: Workspace) => statusOf(w, seen[w.id]);
-  const needs = app.workspaces.filter((w) => !w.archivedAt && ["waiting", "failed"].includes(status(w)));
+  const needs = needing(app);
   const pinned = pinnedFirst(app.workspaces);
   const row = (w: Workspace, depth = 0) => <Row key={w.id} w={w} status={status(w)} here={here === w.id} depth={depth} onMenu={(x, y) => setMenu({ x, y, w })} />;
   const offline = app.hosts.filter((h) => h.state === "offline");
 
   return (
-    <nav className="sidebar" aria-label="Workspaces">
+    <nav className="sidebar" aria-label="Agents">
       <div className="side-top">
-        <button type="button" className="find" onClick={onFind}><Search /><span>Search or run a command</span><kbd>{keyName("K")}</kbd></button>
+        <div className="side-first">
+          {!narrow && <a className="icon-btn" href="#/" aria-label="Home" data-tip="Home: what needs you, what is running, what has finished" aria-current={home ? "page" : undefined}><House /></a>}
+          <button type="button" className="find" onClick={onFind}><Search /><span>Search or run a command</span><kbd>{keyName("K")}</kbd></button>
+        </div>
         <button type="button" className="new" onClick={() => onNew()} disabled={!app.projects.length}><Plus /><span>New agent</span><kbd>{keyName("J")}</kbd></button>
-        {needs.length > 0 && <button type="button" className="needs" data-tip={`Go to the next one  ${keyName(".")}`} onClick={() => go(`/w/${needs[(needs.findIndex((w) => w.id === here) + 1) % needs.length]!.id}`)}><StatusDot status="waiting" /><span>{needs.length === 1 ? "1 agent needs you" : `${needs.length} agents need you`}</span><ChevronRight /></button>}
+        {needs.length > 0 && <button type="button" className="needs" data-tip={`Go to the next one  ${keyName(".")}`} onClick={() => go(`/w/${needs[(needs.findIndex((w) => w.id === here) + 1) % needs.length]!.id}`)}><StatusDot look={workspaceLook("waiting")} quiet /><span>{needs.length === 1 ? "1 agent needs you" : `${needs.length} agents need you`}</span><ChevronRight /></button>}
       </div>
       <div className="side-list">
         {pinned.length > 0 && <section className="pinned"><h2><Pin />Pinned</h2>{pinned.map((w) => row(w))}</section>}
+        {!app.projects.length && <Hint>Agents are listed here, by project. <a href="#/settings/projects/new">Add a project</a> to start with.</Hint>}
         {app.projects.map((p) => {
           const list = inProject(app.workspaces, p.id);
+          const shut = !!folded[p.id];
           return (
             <section key={p.id}>
-              <h2><button type="button" aria-expanded={!folded[p.id]} onClick={() => setFolded({ ...folded, [p.id]: !folded[p.id] })}>{folded[p.id] ? <ChevronRight /> : <ChevronDown />}{p.name}{folded[p.id] && list.length > 0 && <span>{list.length}</span>}</button><IconButton icon={Settings} label="Project settings" className="on-hover" onClick={() => go(`/settings/projects/${p.id}`)} /><IconButton icon={Plus} label={`New agent in ${p.name}`} onClick={() => onNew(p.id)} /></h2>
-              {folded[p.id] ? list.filter((w) => needs.includes(w)).map((w) => row(w)) : (list.length ? tree(list).map(({ w, depth }) => row(w, depth)) : <p className="muted none">No agents here</p>)}
+              <h2 className="of-project">
+                <button type="button" className="fold" aria-expanded={!shut} aria-label={`Agents of ${p.name}`} onClick={() => setFolded({ ...folded, [p.id]: !shut })}>{shut ? <ChevronRight /> : <ChevronDown />}</button>
+                <a href={`#${projectPath(p.id)}`} aria-current={project === p.id ? "page" : undefined} data-tip="Board, graph and more">{p.name}</a>
+                {/* Those that are listed right below say it themselves, except that somebody may have to scroll to them. */}
+                {tally(list.map(status)).filter((t) => shut || t.tone === "needs").map((t) => <span key={t.tone} className="tally" data-tip={t.label} role="img" aria-label={t.label}><StatusSign tone={t.tone} size={12} />{t.n}</span>)}
+                <IconButton icon={Settings} label="Project settings" className="on-hover" onClick={() => go(`/settings/projects/${p.id}`)} />
+                <IconButton icon={Plus} label={`New agent in ${p.name}`} onClick={() => onNew(p.id)} />
+              </h2>
+              {shut ? list.filter((w) => needs.includes(w)).map((w) => row(w)) : list.length ? tree(list).map(({ w, depth }) => row(w, depth)) : <button type="button" className="none" onClick={() => onNew(p.id)}>No agents yet. Start one</button>}
             </section>
           );
         })}
@@ -56,6 +72,7 @@ export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?
       {menu && <MenuList at={menu} onClose={() => setMenu(undefined)} items={workspaceMenu(app, menu.w, (kind) => setDialog({ kind, w: menu.w }))} />}
       {dialog?.kind === "rename" && <RenameDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "update" && <UpdateDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
+      {dialog?.kind === "stop" && <StopDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && <RemoveDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {publishing && <PublishDialog w={publishing} commits={commits} onClose={() => setDialog(undefined)} />}
     </nav>
@@ -73,26 +90,37 @@ export function tree(list: Workspace[]): { w: Workspace; depth: number }[] {
   return out;
 }
 
+/** One line for each: its sign, its name, and its state in a word. Only one that needs somebody gets a second line, which says what for. */
 function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status; here: boolean; depth: number; onMenu(x: number, y: number): void }) {
   const app = useApp();
+  const timers = useTimerTip();
   const host = app.hosts.find((h) => h.id === w.hostId);
   const harness = app.harnesses.find((h) => h.id === w.harness)?.name ?? w.harness;
   const queued = app.queued[w.id];
+  const line = summary(w, status);
+  const changes = w.changes?.files ? `${plural(w.changes.files, "file")} changed, +${w.changes.additions} −${w.changes.deletions}` : undefined;
   return (
     <div className={`ws ${here ? "here" : ""} ${status}`} style={{ paddingLeft: 10 + depth * 14 }} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>
-      <a href={`#/w/${w.id}`} aria-current={here ? "page" : undefined} title={`${w.role ? `${w.name}\n` : ""}${harness} on ${host?.name}\n${summary(w, status)}`}>
-        <StatusDot status={status} />
+      <a href={`#/w/${w.id}`} aria-current={here ? "page" : undefined} title={[w.role && w.name, `${workspaceLook(status).label}: ${line}`, `${harness} on ${host?.name}`, changes, ...timers(w)].filter(Boolean).join("\n")}>
+        <StatusDot look={workspaceLook(status)} />
         <span className="ws-name">{titleOf(w)}</span>
-        <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<TurnTimer w={w} /></span>
-        <span className="ws-line">{summary(w, status)}</span>
-        <span className="ws-meta"><CacheTimer w={w} />{w.pinnedAt && <Pin aria-label="Pinned" />}{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}, ${w.pr.state.toLowerCase()}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
+        <span className="ws-meta">
+          <CacheTimer w={w} />
+          {!!queued?.items.length && <Count n={queued.items.length} label={`${queued.items.length} queued`} hollow={queued.paused} tip={`${plural(queued.items.length, "message")} ${queued.paused ? "waiting, on hold" : "waiting to be sent"}`} />}
+          {w.pr && <PullIcon pr={w.pr} />}
+          <StateTime w={w} status={status} />
+        </span>
+        {["waiting", "failed", "lost"].includes(status) && <span className="ws-line">{line}</span>}
       </a>
       <IconButton icon={Ellipsis} label="More" className="on-hover" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />
     </div>
   );
 }
 
-export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: "rename" | "remove" | "publish" | "update") => void): Item[] {
+/** What the menu asks about first, each with a dialog. */
+export type AskKind = "rename" | "remove" | "publish" | "update" | "stop";
+
+export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: AskKind) => void): Item[] {
   const running = w.state === "running";
   const h = app.harnesses.find((x) => x.id === w.harness);
   const now = newest(h, w.hostId);
@@ -101,7 +129,7 @@ export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: "rename" 
   return [
     { label: "Publish", icon: GitPullRequest, disabled: !running, run: () => ask("publish") },
     ...(w.role ? [] : [{ label: "Rename", icon: Pencil, run: () => ask("rename") }]),
-    running ? { label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: w.id })) } : { label: "Start", icon: CirclePlay, disabled: w.state === "creating", run: () => void attempt(() => rpc("workspace.start", { id: w.id })) },
+    running ? { label: "Stop", icon: CircleStop, run: () => stop(w, () => ask("stop")) } : { label: "Start", icon: CirclePlay, disabled: w.state === "creating", run: () => void attempt(() => rpc("workspace.start", { id: w.id })) },
     ...(running && now && w.version !== now ? [{ label: `Update to ${h!.name} ${now}`, icon: RefreshCw, note: w.version && `It has ${w.version}`, run: () => ask("update") }] : []),
     ...organizeItems(w),
     "line",

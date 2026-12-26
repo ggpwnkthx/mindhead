@@ -191,7 +191,7 @@ export class Forwards {
  * "localhost" tries either, so if something else has one of the two, the port
  * isn't free.
  */
-async function claim(port: number): Promise<Server[] | undefined> {
+export async function claim(port: number): Promise<Server[] | undefined> {
   // On a Mac one can listen in front of a server that listens on every address.
   // Elsewhere nobody is bothered with a connection that says nothing.
   if (port && process.platform === "darwin" && (await Promise.all([answers("127.0.0.1", port), answers("::1", port)])).some(Boolean)) return undefined;

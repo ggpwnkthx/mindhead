@@ -1,0 +1,20 @@
+.room-terminal { position: relative; height: clamp(240px, 42vh, 400px); border: 1px solid var(--line-strong); border-radius: var(--radius-m); overflow: hidden; }
+.sign-in-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.sign-in-steps form { flex: 1; min-width: 280px; }
+.sign-in-steps form input { flex: 1; min-width: 0; }
+.device-code { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-m); }
+.device-code code { font-size: 19px; letter-spacing: .06em; }
+.signed-in { display: flex; gap: 12px; }
+.row.end { justify-content: flex-end; }
+.token-form, .add-project { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.found-files { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); }
+.found-files small { color: var(--faint); }
+.logins { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.settings-page .page-in > .logins > h2 { color: var(--text); font-size: var(--size-l); font-weight: 600; margin: 0; }
+/* What is wrong, with the way out beside it. */
+.login { gap: var(--space-2); }
+.login .notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.login .notice p { flex: 1 1 240px; color: var(--text); }
+.login .notice .btn { margin: 0; }
+.login > .usage { margin: 0; }
+.login > .set-row { min-height: 0; padding: 0; border: 0; }

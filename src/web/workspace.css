@@ -1,0 +1,36 @@
+.ws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.ws-away { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.ws-away > :last-child { flex: 1; min-height: 0; }
+.statusbar { display: flex; align-items: center; height: 25px; padding: 0 6px; border-top: 1px solid var(--line); font-size: var(--size-s); color: var(--faint); flex: none; overflow: hidden; }
+.statusbar > button { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; white-space: nowrap; }
+.statusbar > button:hover { background: var(--hover); color: var(--text); }
+.statusbar > button svg { width: 13px; height: 13px; }
+.statusbar > .bad { color: var(--red); }
+.statusbar > button b { margin-left: 2px; }
+.making { border-top: 1px solid var(--line); background: var(--work); }
+.making-in { max-width: 620px; margin: 0 auto; padding: 7vh 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.making blockquote { border-left: 2px solid var(--line-strong); padding-left: 14px; color: var(--dim); white-space: pre-wrap; max-height: 140px; overflow: auto; }
+.steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.steps li { display: flex; align-items: center; gap: 10px; }
+.steps li time { color: var(--faint); font-variant-numeric: tabular-nums; }
+.steps .todo { color: var(--faint); }
+.steps .failed { color: var(--red); }
+.making .notice > p { overflow-wrap: anywhere; }
+.making .notice > .row { margin-top: var(--space-2); }
+.making .notice .btn { margin: 0; }
+/* The menu of an agent has everything in it, so it may be as long as the window. */
+.head .menu-items { max-height: calc(100vh - 80px); }
+.making details pre { margin-top: 8px; max-height: 260px; overflow: auto; background: var(--field); border: 1px solid var(--line); border-radius: var(--radius-m); padding: 10px 12px; color: var(--dim); }
+.ws-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws-main > .bench { flex: 1; }
+
+@media (max-width: 760px) {
+  .phone { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+  .phone-body { flex: 1; min-height: 0; position: relative; overflow: auto; background: var(--work); }
+  .phone-nav { display: flex; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  /* Only what is in the bar itself: the list that More opens is inside of it too, and looks like every other. */
+  .phone-nav > button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; font-size: var(--size-xs); color: var(--faint); }
+  .phone-nav > button[aria-current="true"] { color: var(--blue); }
+}
+/* Its colour is what it says; a button's icons are otherwise as quiet as its edge. */
+.head .tests-sign svg.sign { color: var(--tone); }

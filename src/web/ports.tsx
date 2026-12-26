@@ -4,7 +4,8 @@ import { Copy, Database, Ellipsis, Globe } from "lucide-react";
 import type { ListeningPort, Workspace } from "../shared/types.ts";
 import { address, notWeb, ownPort } from "../shared/ports.ts";
 import { attempt, current, rpc, toast, titleOf, useApp } from "./store.ts";
-import { Button, copy, IconButton, type Item, Menu } from "./ui.tsx";
+import { Button, copy, Hint, IconButton, type Item, Menu } from "./ui.tsx";
+import "./ports.css";
 
 /** Whether this browser is on the machine Mindhead runs on, which is where ports open. */
 export const isHere = () => ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
@@ -70,10 +71,10 @@ export function Ports({ w, preview }: { w: Workspace; preview(port: number): voi
   // One that is open stays in view while its server restarts.
   const quiet = forwards.filter((f) => !w.ports.some((p) => p.port === f.port)).map((f): ListeningPort & { quiet: true } => ({ port: f.port, loopback: true, quiet: true }));
   const all: (ListeningPort & { quiet?: boolean })[] = [...w.ports, ...quiet].sort((a, b) => a.port - b.port);
-  if (!all.length) return <p className="muted pad">A dev server, a database or a published container port shows up here, and you can open it on your own machine.</p>;
+  if (!all.length) return <Hint>A dev server, a database or a published container port shows up here, and you can open it on your own machine.</Hint>;
   return (
     <>
-      {!isHere() && <p className="muted pad">{AWAY} To test from here, run Mindhead on this computer as well and add the same host. It finds the agents that are there.</p>}
+      {!isHere() && <Hint>{AWAY} To test from here, run Mindhead on this computer as well and add the same host. It finds the agents that are there.</Hint>}
       <ul className="rows">{all.map((p) => {
         const f = forwards.find((x) => x.port === p.port);
         return (
@@ -94,12 +95,10 @@ export function Ports({ w, preview }: { w: Workspace; preview(port: number): voi
   );
 }
 
-/** The way to what an agent built, at the top of its page. */
-export function OpenButton({ w }: { w: Workspace }) {
-  const { forwards } = useApp();
+/** The way to what an agent built, for the menu at the top of its page. */
+export function openItems(w: Workspace): Item[] {
   const ports = w.ports.filter((p) => !notWeb(p.port));
-  if (!ports.length || !isHere()) return null;
-  const at = (port: number) => forwards.find((f) => f.workspaceId === w.id && f.port === port)?.localPort;
-  if (ports.length === 1) return <Button kind="ghost" icon={Globe} data-tip={`Open ${portName(w, ports[0]!) || "it"} in a browser tab, at localhost:${at(ports[0]!.port) ?? ports[0]!.port}`} onClick={() => void openPort(w.id, ports[0]!.port)}>Open {ports[0]!.port}</Button>;
-  return <Menu align="end" trigger={(p) => <Button kind="ghost" icon={Globe} {...p}>Open</Button>} items={[{ title: "In a browser tab on this machine" }, ...ports.map((p): Item => ({ label: `${p.port} ${portName(w, p)}`.trim(), note: at(p.port) ? `localhost:${at(p.port)}` : undefined, run: () => void openPort(w.id, p.port) }))]} />;
+  if (!isHere()) return [];
+  const at = (port: number) => current().forwards.find((f) => f.workspaceId === w.id && f.port === port)?.localPort;
+  return ports.map((p): Item => ({ label: `Open port ${p.port} in the browser`, note: [portName(w, p), at(p.port) && `localhost:${at(p.port)}`].filter(Boolean).join(", ") || undefined, icon: Globe, run: () => void openPort(w.id, p.port) }));
 }

@@ -6,7 +6,7 @@ service is turning requests away right now.
 - **In the sidebar's foot**, under the list of agents: for every service something
   runs on, the window that is fullest. Amber from 80% on, red when the service
   turns requests away. Hover for every window, click for all of it.
-- **Under Logins**, on each provider's card: the same meters with their reset
+- **In Settings, Logins and keys**, on each provider's card: the same meters with their reset
   times. "Look now" in the card's menu asks again.
 - **On the command line**:
 

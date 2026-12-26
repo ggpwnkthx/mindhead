@@ -1,0 +1,11 @@
+=== RUN   TestAddsItem
+--- PASS: TestAddsItem (0.00s)
+=== RUN   TestRejectsDuplicate
+    inventory_test.go:6: Expected duplicate to be rejected
+--- FAIL: TestRejectsDuplicate (0.00s)
+=== RUN   TestWaitsForInventory
+    inventory_test.go:7: waiting for inventory
+--- SKIP: TestWaitsForInventory (0.00s)
+FAIL
+FAIL	example.com/inventory	0.004s
+FAIL

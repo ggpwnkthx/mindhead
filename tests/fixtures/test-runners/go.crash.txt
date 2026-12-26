@@ -1,0 +1,4 @@
+# example.com/inventory [example.com/inventory.test]
+./inventory_test.go:9:9: undefined: missingInventory
+FAIL	example.com/inventory [build failed]
+FAIL

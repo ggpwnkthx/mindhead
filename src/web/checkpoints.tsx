@@ -8,7 +8,8 @@ import { ChangesTab, type Diff, useViewed } from "./changes.tsx";
 import { parseDiff } from "./diff.ts";
 import { revOf } from "./repo.ts";
 import { ago, attempt, message, plural, rpc, toast, useClock } from "./store.ts";
-import { Act, Button, Choice, Dialog, IconButton, Row, Spinner, Switch } from "./ui.tsx";
+import { Act, Button, Choice, Dialog, Hint, IconButton, Notice, Row, Spinner, Switch, Toolbar } from "./ui.tsx";
+import "./checkpoints.css";
 
 type Plan = ApiResult<"checkpoint.plan">;
 
@@ -54,7 +55,7 @@ export function Checkpoints({ w, openFile }: { w: Workspace; openFile(path: stri
       ) : (
         <div className="checkpoint-now"><Button kind="ghost" icon={BookmarkPlus} onClick={() => setAdding(true)}>Checkpoint now</Button></div>
       )}
-      {!list.length && <p className="muted pad">None yet. One is taken before and after each turn, when something has changed.</p>}
+      {!list.length && <Hint>None yet. One is taken before and after each turn, when something has changed.</Hint>}
       <ol className="checkpoints">
         {(all ? list : list.slice(0, FEW)).map((c) => (
           <li key={c.n} className={c.why}>
@@ -68,7 +69,7 @@ export function Checkpoints({ w, openFile }: { w: Workspace; openFile(path: stri
       </ol>
       {list.length > FEW && <div className="checkpoint-now"><Button kind="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${list.length}`}</Button></div>}
       {looking && <LookDialog w={w} at={looking} all={list} openFile={openFile} onClose={() => setLooking(undefined)} />}
-      {restoring && <RestoreDialog w={w} at={restoring} onClose={() => setRestoring(undefined)} onDone={load} />}
+      {restoring && <RestoreDialog w={w} n={restoring.n} onClose={() => setRestoring(undefined)} onDone={load} />}
     </>
   );
 }
@@ -91,39 +92,39 @@ function LookDialog({ w, at, all, openFile, onClose }: { w: Workspace; at: Check
   return (
     <Dialog size="wide" title={to === "now" ? `What changed since checkpoint ${at.n}` : `What changed between checkpoints ${at.n} and ${to}`} onClose={onClose}>
       <div className="checkpoint-look">
-        <div className="toolbar">
+        <Toolbar>
           <span className="muted grow">From <b>#{at.n}</b>, {about(at)}</span>
           <span className="muted">to</span>
           <Choice label="Compare with" value={to} options={options} onChange={setTo} />
-        </div>
-        {diff ? <ChangesTab showBranch={false} w={w} diff={diff} error={error} reload={() => setAgain(again + 1)} viewed={viewed} openFile={openFile} /> : error ? <p className="muted pad">{error}</p> : <div className="pad"><Spinner>Reading the changes</Spinner></div>}
+        </Toolbar>
+        {diff ? <ChangesTab showBranch={false} w={w} diff={diff} error={error} reload={() => setAgain(again + 1)} viewed={viewed} openFile={openFile} /> : error ? <Hint>{error}</Hint> : <div className="pad"><Spinner>Reading the changes</Spinner></div>}
       </div>
     </Dialog>
   );
 }
 
-function RestoreDialog({ w, at, onClose, onDone }: { w: Workspace; at: Checkpoint; onClose(): void; onDone(): void }) {
+export function RestoreDialog({ w, n, onClose, onDone }: { w: Workspace; n: number; onClose(): void; onDone(): void }) {
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState<string>();
   const [branch, setBranch] = useState(false);
   const [tell, setTell] = useState(true);
   const [anyway, setAnyway] = useState(false);
   const busy = w.agent.state === "working" || w.agent.state === "waiting";
-  useEffect(() => { rpc("checkpoint.plan", { id: w.id, n: at.n }).then(setPlan, (e) => setError(message(e))); }, [w.id, at.n]);
+  useEffect(() => { rpc("checkpoint.plan", { id: w.id, n }).then(setPlan, (e) => setError(message(e))); }, [w.id, n]);
   const commits = plan?.commits.length ?? 0;
   const run = async () => {
-    const done = await attempt(() => rpc("checkpoint.restore", { id: w.id, n: at.n, branch, tell, anyway }));
+    const done = await attempt(() => rpc("checkpoint.restore", { id: w.id, n, branch, tell, anyway }));
     if (!done.ok) return;
-    toast(`Restored to checkpoint ${at.n}.${done.value.undo ? ` Checkpoint ${done.value.undo} holds how it was just before.` : ""}`);
+    toast(`Restored to checkpoint ${n}.${done.value.undo ? ` Checkpoint ${done.value.undo} holds how it was just before.` : ""}`);
     onDone();
     onClose();
   };
   return (
-    <Dialog title={`Restore to checkpoint ${at.n}?`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!plan || (busy && !anyway)} run={run}>Restore</Act></>}>
-      <p><b>{about(at)}</b></p>
+    <Dialog title={`Restore to checkpoint ${n}?`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!plan || (busy && !anyway)} run={run}>Restore</Act></>}>
+      {plan && <p><b>{about(plan.checkpoint)}</b></p>}
       <p>The files and what git has staged go back to how they were then. A checkpoint of now is taken first, so this can be undone.</p>
       {!plan && !error && <Spinner>Looking at the branch</Spinner>}
-      {error && <p className="notice">{error}</p>}
+      {error && <Notice>{error}</Notice>}
       {plan && (commits ? (
         <p>{branch ? <>The branch goes back to where it was then, and the {plural(commits, "commit")} made since {commits === 1 ? "is" : "are"} kept in the checkpoint of now.</> : <>The branch stays where it is. The {plural(commits, "commit")} made since {commits === 1 ? "is" : "are"} kept, and what {commits === 1 ? "it" : "they"} changed shows as changes to commit.</>}</p>
       ) : <p>No commits were made on the branch since then.</p>)}

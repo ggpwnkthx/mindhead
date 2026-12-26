@@ -1,10 +1,13 @@
 /** Boards on the machine Mindhead runs on, and which agents get them. */
 
-import { Copy, Cpu, ChevronDown } from "lucide-react";
+import { Copy, Cpu } from "lucide-react";
 import { useState } from "react";
 import type { DeviceInfo, Workspace } from "../shared/types.ts";
+import { settingPath } from "./settings-index.ts";
+import { deviceLook } from "./status.ts";
 import { attempt, rpc, titleOf, useApp } from "./store.ts";
-import { Confirm, copy, type Item, Menu, Switch } from "./ui.tsx";
+import { Confirm, copy, type Item, Menu, Pick, StatusSign, Switch } from "./ui.tsx";
+import "./ports.css";
 
 const SHIFTY = "This one has USB of its own. On many such boards, the ESP32-S3 for one, a program can act as a keyboard or a network card for the computer it's plugged into. So an agent that gets it could reach beyond its container. If the board has a second port marked UART or COM, use that.";
 
@@ -36,10 +39,11 @@ export function Hardware({ w }: { w: Workspace }) {
             <Cpu />
             <div className="port-what">
               <span title={d.path}><b>{d.name}</b></span>
-              {d.problem ? <span className="bad">{d.problem}</span> : !d.present ? <span>Not plugged in</span> : user ? <span>{user.id === w.id ? "In use by this agent" : `In use by ${titleOf(user)}`}</span> : null}
+              {(d.problem || !d.present || user) && <span className={d.problem ? "bad" : ""}><StatusSign tone={deviceLook(d).tone} size={12} />{user && !d.problem && d.present ? (user.id === w.id ? "In use by this agent" : `In use by ${titleOf(user)}`) : deviceLook(d).label}</span>}
               {has && <button type="button" className="link" data-tip="Copy the address it has in here" onClick={() => void attempt(() => copy(`rfc2217://localhost:${d.port}`), "Copied")}>rfc2217://localhost:{d.port}<Copy /></button>}
             </div>
-            <span data-tip={all ? `Every agent of ${project?.name} has it` : undefined}><Switch label={`This agent can use ${d.name}`} on={has} disabled={all} onChange={(on) => set(d, on)} /></span>
+            {all && <a className="muted small" href={settingPath(w.projectId, "hardware")} data-tip={`Every agent of ${project?.name} has it. Change it for the project`}>From {project?.name}</a>}
+            <span><Switch label={`This agent can use ${d.name}`} on={has} disabled={all} onChange={(on) => set(d, on)} /></span>
           </li>
         );
       })}</ul>
@@ -56,7 +60,7 @@ export function ProjectDevices({ projectId, name }: { projectId: string; name: s
   return (
     <>
       <Menu sticky align="end" items={devices.map((d): Item => ({ label: d.name, note: d.present ? d.path : "Not plugged in", checked: d.projects.includes(projectId), run: () => set(d, !d.projects.includes(projectId)) }))}
-        trigger={(p) => <button type="button" className="pick" aria-label="Devices" {...p}><span>{has.length ? has.map((d) => d.name).join(", ") : "None"}</span><ChevronDown className="chev" /></button>} />
+        trigger={(p) => <Pick aria-label="Devices" {...p}>{has.length ? has.map((d) => d.name).join(", ") : "None"}</Pick>} />
       {dialog}
     </>
   );

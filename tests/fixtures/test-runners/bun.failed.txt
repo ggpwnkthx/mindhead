@@ -1,0 +1,17 @@
+bun test v1.4.5 (a7733435c)
+
+bun.test.js:
+(pass) adds a line item [0.03ms]
+1 | import {test} from "bun:test";
+2 | test("adds a line item", () => { if (1 + 1 !== 2) throw new Error("Wrong total"); });
+3 | test("rejects a duplicate", () => { throw new Error("Expected duplicate to be rejected"); });
+                                                                                           ^
+error: Expected duplicate to be rejected
+      at <anonymous> (/workspace/inventory/bun.test.js:3:88)
+(fail) rejects a duplicate [0.11ms]
+(skip) waits for inventory
+
+ 1 pass
+ 1 skip
+ 1 fail
+Ran 3 tests across 1 file. [3.00ms]

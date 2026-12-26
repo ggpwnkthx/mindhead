@@ -20,10 +20,12 @@ import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
 import * as hunks from "./hunks.ts";
 import { Changes } from "./changes.ts";
+import { TestRuns } from "./tests.ts";
 import { Checkpoints } from "./checkpoints.ts";
 import { Limits } from "./limits.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
+import { ActivityReader } from "./activity.ts";
 import { inTerminal, inTranscripts } from "./search.ts";
 import { listeningPorts, others } from "./watchers.ts";
 
@@ -80,7 +82,9 @@ export class Supervisor {
   private nextTerminal = 1;
   private ports = "";
   private readonly changes = new Changes((summary) => this.broadcast("changes", summary));
+  private readonly tests = new TestRuns(repo.WORKSPACE, join(HOME, ".mindhead", "test-runs.json"), (run) => this.broadcast("tests", run));
   private readonly checkpoints = new Checkpoints();
+  private readonly activity = new ActivityReader(HOME);
   /** Which harness the agent terminal runs. */
   private harness: "claude" | "codex" | "generic" = "generic";
   /** A turn is open from the moment a prompt is given until the agent is done with it. */
@@ -233,6 +237,7 @@ export class Supervisor {
           ports: this.openPorts(),
           ready: repo.isReady(),
           changes: this.changes.summary,
+          testRuns: this.tests.known(),
           kernel: kernelFacts(),
           confirms: true,
           devices: true,
@@ -251,6 +256,14 @@ export class Supervisor {
       case "repo.log": return repo.log();
       case "repo.snapshot": return repo.snapshot();
       case "repo.base": return repo.setBase(p).finally(() => this.lookAtChanges());
+      case "tests.command": return this.tests.command();
+      case "tests.run": {
+        if (!repo.isReady()) throw new Error("The workspace is still getting ready");
+        const selected = this.tests.command(p.command);
+        if (!selected) throw new Error("Set a test command first");
+        return this.tests.start(selected.command, selected.guessed, baseEnv(), p.by === "mindhead" ? "mindhead" : "person");
+      }
+      case "tests.cancel": return this.tests.cancel(p.run);
       case "checkpoint.list": return this.checkpoints.list();
       case "checkpoint.take": return this.checkpoints.take({ why: p.why === "before" || p.why === "after" ? p.why : "hand", prompt: typeof p.prompt === "string" ? p.prompt : undefined, label: typeof p.label === "string" ? p.label : undefined, always: p.always === true });
       case "checkpoint.diff": return this.checkpoints.diff({ n: Number(p.n), to: p.to === undefined || p.to === null ? undefined : Number(p.to) });
@@ -279,6 +292,8 @@ export class Supervisor {
       case "login.look": return this.logins.look(p.files);
       case "login.changed": return this.logins.changed(this.started);
       case "others": return this.others();
+      case "activity.checkpoints": return this.checkpoints.list().then(all => all.slice(0, 100));
+      case "activity.list": return this.activity.list(p);
       case "search": return this.search(p);
       case "agent.tell": return { taken: await this.tell(String(p.text)) };
       case "fs.list": return listFolder(String(p.path));
@@ -298,6 +313,7 @@ export class Supervisor {
           // One that was typed, or went in with the command, is this same prompt and not a second.
           if (!this.turn || prompt?.trim() !== this.prompt?.trim()) await this.startTurn(prompt);
         }
+        this.tests.observe(p.source, p.data);
         return this.status.hook(String(p.source), p.data);
       }
       case "agent": {
@@ -314,7 +330,7 @@ export class Supervisor {
   private async search(p: any): Promise<unknown> {
     const query = String(p?.query ?? "").slice(0, 300);
     const limit = Math.min(Math.max(Math.floor(Number(p?.limit)) || 12, 1), 50);
-    const written = inTranscripts(HOME, query, limit);
+    const written = await inTranscripts(HOME, query, limit);
     if (written) return { source: "transcript", ...written };
     const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent");
     return { source: "terminal", ...(agent ? await inTerminal(agent, query, limit) : { hits: [], more: 0 }) };

@@ -1,0 +1,21 @@
+.use-list { display: grid; margin-bottom: 3px; }
+.use { display: grid; grid-template-columns: minmax(0, 1fr) 40px 44px; align-items: center; gap: 8px; width: 100%; height: 22px; padding: 0 9px; border-radius: var(--radius-s); font-size: var(--size-s); color: var(--dim); }
+.use.plain { grid-template-columns: minmax(0, 1fr) max-content; }
+.use:hover { background: var(--hover); color: var(--text); }
+.use-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.use-name .sign { display: inline-block; vertical-align: -1px; margin-right: 6px; }
+.use-value { text-align: right; font-variant-numeric: tabular-nums; }
+.use[data-tone] .use-value, .use[data-tone="failed"] { color: var(--tone); }
+.meter-bar { display: block; height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
+.meter-bar i { display: block; height: 100%; border-radius: 2px; background: var(--dim); }
+.meter-bar[data-tone] i { background: var(--tone); }
+.limited { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); color: var(--dim); }
+.usage { display: grid; gap: 4px; margin-top: 7px; }
+.usage > small:not(.limited) { color: var(--faint); }
+.usage b { font-weight: 500; }
+.meter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(50px, 120px) max-content max-content; align-items: center; gap: 10px; font-size: var(--size-s); color: var(--dim); }
+.meter-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter-value { color: var(--text); font-variant-numeric: tabular-nums; }
+.meter-resets { color: var(--faint); white-space: nowrap; }
+@media (max-width: 760px) { .meter { grid-template-columns: minmax(0, 1fr) 70px max-content; } .meter-resets { grid-column: 1 / -1; } }
+dialog.wide .meter { grid-template-columns: minmax(0, 1fr) minmax(50px, 160px) max-content max-content; }

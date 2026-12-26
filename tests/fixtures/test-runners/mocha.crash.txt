@@ -1,0 +1,20 @@
+
+ Exception during run: Error: Could not load inventory
+    at file:///workspace/inventory/mocha.test.js:4:7
+    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:665:37)
+    at ModuleLoader.importSyncForRequire (node:internal/modules/esm/loader:347:47)
+    at loadESMFromCJS (node:internal/modules/cjs/loader:1759:24)
+    at Module._compile (node:internal/modules/cjs/loader:1923:5)
+    at Object..js (node:internal/modules/cjs/loader:2072:10)
+    at Module.load (node:internal/modules/cjs/loader:1663:32)
+    at Module._load (node:internal/modules/cjs/loader:1453:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1686:12)
+    at require (node:internal/modules/helpers:157:16)
+    at Object.requireModule [as requireOrImport] (/workspace/inventory/node_modules/mocha/lib/nodejs/esm-utils.cjs:99:12)
+    at exports.loadFilesAsync (/workspace/inventory/node_modules/mocha/lib/nodejs/esm-utils.cjs:182:34)
+    at Mocha.loadFilesAsync (/workspace/inventory/node_modules/mocha/lib/mocha.cjs:443:19)
+    at singleRun (/workspace/inventory/node_modules/mocha/lib/cli/run-helpers.cjs:174:15)
+    at exports.runMocha (/workspace/inventory/node_modules/mocha/lib/cli/run-helpers.cjs:248:10)
+    at exports.handler (/workspace/inventory/node_modules/mocha/lib/cli/run.cjs:143:11)
+    at runCommand (file:///workspace/inventory/node_modules/mocha/lib/cli/cli.js:96:14)

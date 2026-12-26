@@ -1,18 +1,21 @@
 /** Groups of tabs, split and sized as one likes. */
 
-import { ArrowLeft, Bot, Columns2, Copy, ExternalLink, FileDiff as DiffIcon, FileText, Globe, Hammer, Play, Plus, RotateCw, Rows2, Search, SquareTerminal, X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { Bot, Columns2, Copy, FileDiff as DiffIcon, FileText, Globe, Hammer, Play, Plus, Rows2, Search, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { forProject } from "../shared/snippets.ts";
 import type { SavedCommand, TerminalInfo, Workspace } from "../shared/types.ts";
 import { ChangesTab, type Diff, type useViewed } from "./changes.tsx";
-import { FileTab } from "./files.tsx";
-import { activate, close, type Edge, type Group, type Layout, move, type Node, open, changesTab, resize, splitOff, type Tab, terminalTab } from "./layout.ts";
-import { AWAY, isHere } from "./ports.tsx";
+import { FileTab, type Place } from "./files.tsx";
+import { activate, close, type Edge, type Group, type Layout, move, type Node, open, changesTab, resize, splitOff, type Tab, terminalTab, VIEW_KINDS, viewTab } from "./layout.ts";
 import { commandItems, shellInFront } from "./snippets.tsx";
 import { PassageTab } from "./search.tsx";
+import { terminalLook } from "./status.ts";
 import { attempt, rpc, useApp } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
-import { Button, copy, IconButton, type Item, keyName, Menu, MenuList, Resizer } from "./ui.tsx";
+import { Button, copy, ctrlName, Empty, Guard, IconButton, type Item, keyName, Menu, MenuList, Resizer, StatusSign } from "./ui.tsx";
+import { AGENT_VIEWS } from "./views.ts";
+import { Preview } from "./views/preview.tsx";
+import "./workbench.css";
 
 export interface BenchProps {
   w: Workspace;
@@ -22,6 +25,8 @@ export interface BenchProps {
   diffError?: string;
   reloadDiff(): void;
   reveal?: { path: string; n: number };
+  /** The line of each file that somebody was sent to last. */
+  places: Record<string, Place>;
   viewed: ReturnType<typeof useViewed>;
   openFile(path: string): void;
   newShell(edge?: Edge): void;
@@ -59,6 +64,9 @@ export function tabLook(t: Tab, w: Workspace, harness: string | undefined): { ic
     case "file": return { icon: FileText, title: t.path.split("/").at(-1)! };
     case "port": return { icon: Globe, title: `:${t.port}` };
     case "passage": return { icon: Search, title: "Passage" };
+    case "chat":
+    case "timeline":
+    case "tests": return { icon: AGENT_VIEWS[t.kind].icon, title: AGENT_VIEWS[t.kind].label };
   }
   const info = w.terminals.find((x) => x.id === t.terminal);
   return { icon: info?.kind === "agent" ? Bot : info?.kind === "setup" ? Hammer : SquareTerminal, title: info?.kind === "agent" ? (harness ?? info.title) : (info?.title ?? "Terminal"), info };
@@ -92,6 +100,14 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
     }
     setLayout((l) => close(l, t.id));
   };
+  /** The arrows go along the tabs. Which one is in front only changes on Enter, since a terminal in front takes the keyboard. */
+  const along = (e: KeyboardEvent<HTMLElement>) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.target as Element).getAttribute("role") !== "tab") return;
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")];
+    e.preventDefault();
+    all[(all.indexOf(e.target as HTMLElement) + step + all.length) % all.length]?.focus();
+  };
   const drop = (at: number | Edge) => {
     const id = dragged;
     dragged = undefined;
@@ -111,9 +127,10 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
 
   return (
     <section className={`group ${isFocused ? "focused" : ""}`} onPointerDownCapture={() => { if (!isFocused) setLayout((l) => activate(l, group.id)); }}>
-      <div className="tabs" role="tablist" onDragOver={(e) => { if (dragged) { e.preventDefault(); if ((e.target as Element).classList.contains("tabs")) setSlot(group.tabs.length); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node)) setSlot(undefined); }} onDrop={() => drop(slot ?? group.tabs.length)}>
+      <div className="tabs" role="tablist" onKeyDown={along} onDragOver={(e) => { if (dragged) { e.preventDefault(); if ((e.target as Element).classList.contains("tabs")) setSlot(group.tabs.length); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node)) setSlot(undefined); }} onDrop={() => drop(slot ?? group.tabs.length)}>
         {group.tabs.map((t, i) => {
           const { icon: Icon, title, info } = tabLook(t, w, harness);
+          const over = info && terminalLook(info);
           const canClose = !(info?.kind === "agent" && info.running);
           return (
             <div
@@ -126,15 +143,16 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
               <button type="button" role="tab" aria-selected={t.id === group.active} title={t.kind === "file" ? t.path : undefined} onClick={() => setLayout((l) => activate(l, group.id, t.id))}>
                 <Icon /><span>{title}</span>
                 {t.kind === "changes" && !!w.changes?.files && <small>{w.changes.files}</small>}
-                {info && !info.running && <small className={info.exitCode ? "bad" : ""}>{info.exitCode ? `exit ${info.exitCode}` : "ended"}</small>}
+                {over && <small className="tab-over" data-tone={over.tone}><StatusSign tone={over.tone} size={11} />{over.label}</small>}
               </button>
               {canClose && <button type="button" className="x" aria-label={`Close ${title}`} onClick={() => shut(t)}><X /></button>}
             </div>
           );
         })}
         <Menu trigger={(m) => <IconButton icon={Plus} label="New tab" {...m} />} items={[
-          { label: "Shell", note: "A terminal in the workspace", icon: SquareTerminal, keys: "Ctrl+`", run: () => { setLayout((l) => activate(l, group.id)); p.newShell(); } },
+          { label: "Shell", note: "A terminal in the workspace", icon: SquareTerminal, keys: ctrlName("`"), run: () => { setLayout((l) => activate(l, group.id)); p.newShell(); } },
           { label: "Changes", note: "What the agent changed", icon: DiffIcon, run: () => setLayout((l) => open(activate(l, group.id), changesTab)) },
+          ...VIEW_KINDS.map((kind): Item => ({ label: AGENT_VIEWS[kind].label, note: AGENT_VIEWS[kind].note, icon: AGENT_VIEWS[kind].icon, run: () => setLayout((l) => open(activate(l, group.id), viewTab(kind))) })),
           ...(w.ports.length ? (["line", ...w.ports.map(({ port }): Item => ({ label: `Port ${port}`, note: "Preview what's running there", icon: Globe, run: () => setLayout((l) => open(activate(l, group.id), { id: `p:${port}`, kind: "port", port })) }))] satisfies Item[]) : []),
         ]} />
         <span className="grow" />
@@ -145,12 +163,14 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
         {group.tabs.map((t) => {
           const shown = t.id === group.active;
           if (t.kind === "terminal") return <TerminalPane key={t.id} workspace={w.id} terminal={t.terminal} shown={shown} focus={isFocused} onFocus={() => { if (!isFocused) setLayout((l) => activate(l, group.id)); }} />;
-          if (t.kind === "file") return <FileTab key={t.id} w={w} path={t.path} shown={shown} />;
-          if (t.kind === "port") return shown && <PortTab key={t.id} w={w} port={t.port} />;
+          if (t.kind === "file") return <FileTab key={t.id} w={w} path={t.path} shown={shown} place={p.places[t.path]} />;
+          if (t.kind === "port") return shown && <Guard key={t.id}><Preview w={w} port={t.port} /></Guard>;
           if (t.kind === "passage") return shown && <PassageTab key={t.id} hit={t.hit} />;
-          return shown && <ChangesTab key={t.id} w={w} diff={p.diff} error={p.diffError} reload={p.reloadDiff} reveal={p.reveal} viewed={p.viewed} openFile={p.openFile} />;
+          if (t.kind === "changes") return shown && <ChangesTab key={t.id} w={w} diff={p.diff} error={p.diffError} reload={p.reloadDiff} reveal={p.reveal} viewed={p.viewed} openFile={p.openFile} />;
+          const { View } = AGENT_VIEWS[t.kind];
+          return shown && <Guard key={t.id}><View w={w} /></Guard>;
         })}
-        {!group.tabs.length && <div className="fill center"><Button icon={SquareTerminal} onClick={() => p.newShell()}>Open a shell</Button></div>}
+        {!group.tabs.length && <Empty title="No tabs here" action={<Button icon={SquareTerminal} onClick={() => p.newShell()}>Open a shell</Button>}>The + above opens the changes, the chat and the rest.</Empty>}
         {edge && <div className={`drop-zone ${edge}`} />}
       </div>
       {menu && <MenuList at={menu} onClose={() => setMenu(undefined)} items={tabMenu(menu.tab, group, p, shut)} />}
@@ -171,30 +191,6 @@ function tabMenu(t: Tab, group: Group, p: BenchProps, shut: (t: Tab) => void): I
     "line",
     { label: agent ? "Close (stop the agent first)" : "Close", icon: X, disabled: agent, run: () => shut(t) },
   ];
-}
-
-/** Something that listens in the workspace, seen through its link. */
-export function PortTab({ w, port }: { w: Workspace; port: number }) {
-  const forward = useApp().forwards.find((f) => f.workspaceId === w.id && f.port === port);
-  const [turn, setTurn] = useState(0);
-  const [path, setPath] = useState("/");
-  const [error, setError] = useState<string>();
-  useEffect(() => { if (!forward && isHere()) rpc("port.open", { id: w.id, port }).catch((e) => setError(String(e.message))); }, [w.id, port, forward]);
-  // Another host name than Mindhead's own, so that it can't get at Mindhead's storage.
-  const url = forward && `http://localhost:${forward.localPort}${path}`;
-  if (error) return <div className="fill center"><p className="muted">{error}</p></div>;
-  if (!isHere()) return <div className="fill center"><div className="nothing"><h3>Not from this computer</h3><p>{AWAY} Run Mindhead on this one as well and add the same host. It finds the agents that are there.</p></div></div>;
-  return (
-    <div className="port-tab">
-      <form className="toolbar" onSubmit={(e) => { e.preventDefault(); const typed = String(new FormData(e.currentTarget).get("path")); setPath(typed.startsWith("/") ? typed : `/${typed}`); setTurn(turn + 1); }}>
-        <IconButton icon={ArrowLeft} label="To the start" onClick={() => { setPath("/"); setTurn(turn + 1); }} />
-        <IconButton icon={RotateCw} label="Reload" onClick={() => setTurn(turn + 1)} />
-        <label className="address"><span>localhost:{forward?.localPort ?? port}</span><input key={path} name="path" defaultValue={path} aria-label="Path" /></label>
-        {url && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" aria-label="Open in a browser tab" data-tip="Open in a browser tab"><ExternalLink /></a>}
-      </form>
-      {url && <iframe key={turn} src={url} title={`Port ${port}`} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals" />}
-    </div>
-  );
 }
 
 /** A new shell, next to what is there when an edge is given. `make` is what opens it, for a shell that starts with something. */

@@ -1,0 +1,20 @@
+(node:2448) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL ./runner.test.js
+  ● rejects a duplicate
+
+    Expected duplicate to be rejected
+
+      1 | test("adds a line item", () => { if (1 + 1 !== 2) throw new Error("Wrong total"); });
+    > 2 | test("rejects a duplicate", () => { throw new Error("Expected duplicate to be rejected"); });
+        |                                           ^
+      3 | test.skip("waits for inventory", () => {});
+      4 |
+
+      at Object.<anonymous> (runner.test.js:2:43)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 skipped, 1 passed, 3 total
+Snapshots:   0 total
+Time:        0.173 s, estimated 1 s
+Ran all test suites within paths "runner.test.js".

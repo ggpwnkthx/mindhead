@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="3" time="0.027" timestamp="2026-12-26T04:12:46.393900+00:00" hostname="tests-data"><testcase classname="test_inventory" name="test_adds_item" time="0.000" /><testcase classname="test_inventory" name="test_rejects_duplicate" time="0.000"><failure message="AssertionError: Expected duplicate to be rejected&#10;assert False">def test_rejects_duplicate():
+&gt;       assert False, "Expected duplicate to be rejected"
+E       AssertionError: Expected duplicate to be rejected
+E       assert False
+
+test_inventory.py:7: AssertionError</failure></testcase><testcase classname="test_inventory" name="test_waits_for_inventory" time="0.000"><skipped type="pytest.skip" message="waits for inventory">/workspace/inventory/test_inventory.py:9: waits for inventory</skipped></testcase></testsuite></testsuites>

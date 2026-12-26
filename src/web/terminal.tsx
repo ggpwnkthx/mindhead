@@ -12,6 +12,7 @@ import { toBase64 } from "./base64.ts";
 import { followLink } from "./ports.tsx";
 import { attempt, getToken, rpc, socketUrl, usePrefs } from "./store.ts";
 import { Spinner } from "./ui.tsx";
+import "./terminal.css";
 
 // Dark in both themes: that's what the programs in it draw for.
 const THEME = {
@@ -141,7 +142,7 @@ export function TerminalPane({ workspace, terminal, shown, focus, onFocus }: { w
 
   return (
     <div
-      className="terminal" hidden={!shown} onFocus={onFocus}
+      className="term-pane" hidden={!shown} onFocus={onFocus}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={() => setDropping(false)}
       onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDropping(false); void give([...e.dataTransfer.files]); }}

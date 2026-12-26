@@ -7,8 +7,9 @@
  * agent's answers, with the time each was written down.
  */
 
-import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, readSync } from "node:fs";
 import { join } from "node:path";
+import { findFiles, openFile } from "./files.ts";
 
 /** One thing that was said in a conversation. */
 export interface Line { by: "person" | "agent"; text: string; at?: number }
@@ -79,19 +80,14 @@ export function readTranscript(file: string, parseLine: (line: string) => Line |
   let from = 0;
   let bytes = 0;
   try {
-    const { size } = statSync(file);
-    from = Math.max(0, size - maxBytes);
-    bytes = size - from;
-    if (from === 0) text = readFileSync(file, "utf8");
-    else {
-      const fd = openSync(file, "r");
-      try {
-        const buffer = Buffer.alloc(size - from);
-        readSync(fd, buffer, 0, buffer.length, from);
-        text = buffer.toString("utf8");
-      } finally {
-        closeSync(fd);
-      }
+    const { fd, size } = openFile(file);
+    try {
+      from = Math.max(0, size - maxBytes);
+      bytes = size - from;
+      const buffer = Buffer.alloc(bytes);
+      text = buffer.toString("utf8", 0, readSync(fd, buffer, 0, bytes, from));
+    } finally {
+      closeSync(fd);
     }
   } catch {
     // Gone again, or unreadable: nothing to say about it.
@@ -111,21 +107,12 @@ export function readTranscript(file: string, parseLine: (line: string) => Line |
   return { said, bytes, partial: from > 0 };
 }
 
+const jsonl = (name: string) => name.endsWith(".jsonl");
+
 /** The transcript files in a home folder, newest first. */
-export function transcriptFiles(home: string): { file: string; kind: "claude" | "codex" }[] {
-  const found: { file: string; kind: "claude" | "codex"; at: number }[] = [];
-  const walk = (dir: string, kind: "claude" | "codex", depth: number) => {
-    let entries;
-    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      const path = join(dir, e.name);
-      if (e.isDirectory() && depth < 5) walk(path, kind, depth + 1);
-      else if (e.isFile() && e.name.endsWith(".jsonl")) {
-        try { found.push({ file: path, kind, at: statSync(path).mtimeMs }); } catch { /* gone again */ }
-      }
-    }
-  };
-  walk(join(home, ".claude", "projects"), "claude", 0);
-  walk(join(process.env.CODEX_HOME ?? join(home, ".codex"), "sessions"), "codex", 0);
-  return found.toSorted((a, b) => b.at - a.at).map(({ file, kind }) => ({ file, kind }));
+export async function transcriptFiles(home: string): Promise<{ file: string; kind: "claude" | "codex" }[]> {
+  const claude = await findFiles(home, join(".claude", "projects"), jsonl);
+  const codex = await findFiles(process.env.CODEX_HOME ?? join(home, ".codex"), "sessions", jsonl);
+  return [...claude.map((f) => ({ ...f, kind: "claude" as const })), ...codex.map((f) => ({ ...f, kind: "codex" as const }))]
+    .toSorted((a, b) => b.at - a.at).map(({ file, kind }) => ({ file, kind }));
 }

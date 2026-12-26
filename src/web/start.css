@@ -1,0 +1,28 @@
+.start-box { background: var(--raise); border: 1px solid var(--line-strong); border-radius: var(--radius-l); }
+.start-box:focus-within { border-color: color-mix(in srgb, var(--blue) 60%, var(--line-strong)); }
+dialog .start-box { border: 0; }
+.start-box > textarea { border: 0; background: none; resize: none; font-size: var(--size-write); line-height: 1.5; padding: 14px 16px 6px; min-height: 0; }
+.start-box > textarea:focus { outline: 0; }
+.start-box > .notice { margin: 10px; }
+.start-foot { display: flex; align-items: flex-end; gap: 10px; padding: 8px 10px 10px; }
+.chips { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.issue-pill { display: inline-flex; align-items: center; gap: 7px; margin: 12px 0 0 14px; padding: 4px 6px 4px 10px; border-radius: var(--radius-s); background: var(--select); max-width: calc(100% - 28px); }
+.issue-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issue-pill svg { width: 14px; height: 14px; color: var(--green); }
+.issue-pill button svg { color: var(--faint); display: block; }
+/* Who, where and with what, in one line. What is said only for this one stands out. */
+.start-line { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 34px; padding: 6px 14px 6px 10px; border-top: 1px solid var(--line); color: var(--dim); border-radius: 0 0 var(--radius-l) var(--radius-l); }
+.start-line:hover { background: var(--hover); }
+.start-line > svg { width: 14px; height: 14px; color: var(--faint); }
+.start-line > span { flex: 1; min-width: 0; }
+.start-line b { color: var(--text); }
+.start-line small { color: var(--faint); white-space: nowrap; }
+.start-line[aria-expanded="true"] { border-radius: 0; }
+/* In the dialog it has to leave the task and the button in view. */
+.start-more { padding: 0 14px 6px; border-top: 1px solid var(--line); max-height: min(52vh, 460px); overflow: auto; }
+.start-level { padding: 10px 0 4px; color: var(--faint); font-size: var(--size-s); }
+
+@media (max-width: 760px) {
+  .start-line { min-height: 44px; }
+  .start-more { max-height: 46vh; }
+}

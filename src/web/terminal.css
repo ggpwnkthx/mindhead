@@ -1,0 +1,12 @@
+/* Not "terminal": xterm.js gives its own element that name. */
+.term-pane { position: absolute; inset: 0; background: #101417; color: #dde4e8; display: flex; flex-direction: column; }
+.screen { flex: 1; min-height: 0; margin: 8px 2px 4px 12px; overflow: hidden; }
+.term-pane .float { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: var(--raise); border: 1px solid var(--line-strong); border-radius: var(--radius-m); padding: 6px 12px; z-index: 5; color: var(--text); }
+.drop-here { position: absolute; inset: 8px; display: grid; place-items: center; border: 1.5px dashed var(--blue); border-radius: var(--radius-m); background: rgb(16 20 23 / .85); z-index: 6; font-size: var(--size-l); }
+.touch-keys { display: none; }
+
+@media (max-width: 760px) {
+  .screen { margin: 4px 0 2px 6px; }
+  .touch-keys { display: flex; gap: 5px; padding: 5px 6px; overflow-x: auto; flex: none; }
+  .touch-keys button { flex: 1 0 auto; min-width: 38px; height: 34px; border-radius: var(--radius-s); background: #232c32; text-align: center; padding: 0 10px; }
+}

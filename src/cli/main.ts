@@ -22,6 +22,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead [--tab]                          start Mindhead and open it, in a window of its own or in a tab
   mindhead serve [--port n] [--listen addr] start it without opening anything
+  mindhead serve --demo [--port n]          the window with made-up agents, for looking at it; no engine, no logins
   mindhead status                           hosts, projects and workspaces
   mindhead doctor [host] [--deep]           what a host has; --deep tries it out
 
@@ -31,7 +32,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead host rm <name>
 
   mindhead project add <git url | folder> [--name n] [--host h] [--harness h]
-  mindhead project set <name> [--setup cmd] [--image i] [--host h] [--harness h] [--model m] [--containers on|off]
+  mindhead project set <name> [--setup cmd] [--test-command cmd] [--image i] [--host h] [--harness h] [--model m] [--containers on|off]
                        [--network open|public|allowlist] [--allow a,b] [--memory mb] [--cpus n]
                        [--publish ask|allow|deny] [--ports 3000,5432]   ports that open here by themselves
   mindhead project rm <name>
@@ -126,10 +127,10 @@ const { values: flags, positionals } = (() => {
       args: process.argv.slice(2).map((arg, i, all) => (arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
       allowPositionals: true,
       options: {
-        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
+        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
-        containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
+        containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
         branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
@@ -270,6 +271,16 @@ async function main(): Promise<void> {
       return console.log(`  ${await link()}`);
     }
     case "serve": {
+      if (flags.demo) {
+        if (flags.listen) throw new Error("the demo only listens on this machine");
+        const [{ serve }, { createDemo, DEMO_PORT }] = await Promise.all([import("../server/server.ts"), import("../demo/index.ts")]);
+        const s = await serve({ port: flags.port ? Number(flags.port) : DEMO_PORT, dev: flags.dev, demo: createDemo() });
+        console.log(`Mindhead ${VERSION}, demo. Open ${s.link()} (everything in it is made up)`);
+        const stop = () => { s.stop(); process.exit(0); };
+        process.on("SIGINT", stop);
+        process.on("SIGTERM", stop);
+        return new Promise(() => {});
+      }
       if (await running()) throw new Error("Mindhead is running already");
       const { serve, DEFAULT_PORT } = await import("../server/server.ts");
       const s = await serve({ port: flags.port ? Number(flags.port) : DEFAULT_PORT, hostname: flags.listen, dev: flags.dev });
@@ -623,6 +634,7 @@ async function projects([what, target]: string[]): Promise<void> {
       id: p.id,
       patch: {
         ...(flags.setup !== undefined ? { setup: flags.setup } : {}),
+        ...(flags["test-command"] !== undefined ? { testCommand: flags["test-command"] } : {}),
         ...(flags.image !== undefined ? { image: flags.image } : {}),
         ...(flags.publish ? { publish: flags.publish as any } : {}),
         ...(flags.ports !== undefined ? { ports: flags.ports.split(/[\s,]+/).filter(Boolean).map(Number) } : {}),

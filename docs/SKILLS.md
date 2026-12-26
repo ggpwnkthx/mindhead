@@ -18,8 +18,8 @@ mindhead skill rm review-changes
 ```
 
 - **Who gets it.** Share with every project, including future ones, or pick some.
-  A project's settings can pick individual skills; a skill for every project can't
-  be switched off there. Every harness gets the skills for its project, where it
+  Both are picked on the skill, in Settings > Skills; a project's settings list what
+  its agents get. Every harness gets the skills for its project, where it
   looks for them. Changes go to running agents at once, too.
 - **Their own skills.** A folder an agent made in its workspace is left alone, even
   if a shared skill has the same name. Only a folder that is an exact copy of the

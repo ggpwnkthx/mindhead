@@ -1,10 +1,10 @@
 # Logins and models
 
-![The Logins page: Anthropic and OpenAI signed in for the harnesses that can use them, a key for MiniMax, GitHub for Mindhead's own git and for Copilot's models, GitLab for git, npm shared with every project](logins.png)
+![Settings, Logins and keys: OpenAI, which needs a new sign-in and has reached its limit, Anthropic and OpenRouter with how much of each is used, and GitHub, with which projects' agents may use git with it](logins.png)
 
 ## Signing in
 
-Once per service, not per harness. In Settings under Logins, or here:
+Once per service, not per harness. In Settings > Logins and keys, or here:
 
 ```sh
 mindhead login                    # who is signed in, and what that is for
@@ -79,7 +79,7 @@ OpenCode, Pi and Crush list the service's models themselves. For Claude Code and
 they are in Mindhead's **Model** menu, next to the harness, wherever you start an agent.
 Another service's model has the service in front:
 
-![The start box with Claude Code and its Model menu, with a line on what each model is good for and what it costs](models.png)
+![The box for a new agent, opened up: who does it, harness, model, host, network and containers, with the Model menu and a line on what each model is good for and what it costs](models.png)
 
 ```sh
 mindhead login minimax --key
@@ -139,7 +139,7 @@ With an account instead of a key, the prices don't apply; those plans have limit
 orchestrator is told which it is.
 
 **A provider that isn't in the list,** or a server of your own, like vLLM, LiteLLM or
-Ollama on another machine: "Add a provider", then "Another one", or
+Ollama on another machine: "Add", then "Another provider", or
 
 ```sh
 mindhead login add "Our gateway" --url https://llm.example.com/v1 --models big,small
@@ -153,12 +153,13 @@ mindhead login add "Team Claude" --speaks anthropic --url https://llm.example.co
 | `anthropic` | Claude Code, and those |
 
 Clouds that need more than a key, like Amazon Bedrock, Azure or Vertex, aren't in the
-list. Their variables can go under Keys, project by project.
+list. Their variables can go under "Keys and variables" on the same page, project by
+project.
 
 ## Usage
 
 Mindhead shows how much of each plan or key is used up, when it starts over, and
-whether a service is turning requests away: under Logins on each card, in the
+whether a service is turning requests away: on each card under Logins and keys, in the
 sidebar's foot, and with `mindhead usage`. See [USAGE.md](USAGE.md).
 
 A project's orchestrator sees the same in `mindhead status`, for the harnesses and
@@ -197,7 +198,7 @@ that or nothing for them.
 
 ## Anything else
 
-Package registries, container registries, clouds: "Add a service" opens a terminal
+Package registries, container registries, clouds: "Add", then "Another service", opens a terminal
 to sign in in, shows the files that wrote, and shares the ones you pick, with every
 project or with some. Or from your own machine: `mindhead login npm --files .npmrc
 --project shop`. Not for logins that change when they are renewed.

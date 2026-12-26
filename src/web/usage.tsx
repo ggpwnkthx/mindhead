@@ -3,8 +3,10 @@
 import { useState } from "react";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
 import { byNeed, fullest, inWords, isLimited, levelOf, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
+import { usageLook } from "./status.ts";
 import { ago, attempt, go, rpc, useApp, useClock } from "./store.ts";
-import { Act, Button, Dialog } from "./ui.tsx";
+import { Act, Button, Dialog, StatusBadge, StatusSign } from "./ui.tsx";
+import "./usage.css";
 
 const nameOf = (app: AppState, id: string) => app.logins.find((l) => l.id === id)?.name ?? id;
 const width = (used: number) => `${Math.min(100, Math.max(0, used))}%`;
@@ -26,11 +28,13 @@ function limitedLine(u: ProviderUsage): string {
   return `Turning requests away${until}, ${u.limitedBy === "seen" ? `as Mindhead saw on an agent's screen${u.why ? `: “${u.why}”` : ""}` : limitedSays(u)}`;
 }
 
+const Limited = ({ u }: { u: ProviderUsage }) => <small className="limited"><StatusBadge look={usageLook(u)} />{limitedLine(u)}</small>;
+
 function Bar({ w, limited }: { w?: UsageWindow; limited?: boolean }) {
   const used = w ? share(w) : undefined;
   // Red is for a service that turns requests away; a window that is merely full is still amber.
-  const level = used === undefined || used < NEAR ? "" : used >= 100 && limited ? "full" : "near";
-  return <span className={`meter-bar ${level}`} role={w ? "meter" : undefined} aria-label={w ? `${w.label}: ${windowText(w)}` : undefined} aria-valuenow={used === undefined ? undefined : Math.round(used)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: width(used ?? 0) }} /></span>;
+  const tone = used === undefined || used < NEAR ? undefined : used >= 100 && limited ? "failed" : "needs";
+  return <span className="meter-bar" data-tone={tone} role={w ? "meter" : undefined} aria-label={w ? `${w.label}: ${windowText(w)}` : undefined} aria-valuenow={used === undefined ? undefined : Math.round(used)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: width(used ?? 0) }} /></span>;
 }
 
 function Meter({ w, limited }: { w: UsageWindow; limited?: boolean }) {
@@ -67,8 +71,8 @@ export function UsageFoot() {
             ...(u.source === "unknown" ? [] : [`${SOURCE[u.source]}, ${lastKnown(u)}`]),
           ].join("\n");
           return (
-            <button key={u.provider} type="button" className={`use ${level} ${used === undefined ? "plain" : ""}`} data-tip={tip} aria-label={`${nameOf(app, u.provider)}: ${level === "limited" ? "turning requests away" : full ? `${full.label}, ${windowText(full)}` : "nothing known"}`} onClick={() => setOpen(true)}>
-              <span className="use-name">{nameOf(app, u.provider)}</span>
+            <button key={u.provider} type="button" className={`use ${used === undefined ? "plain" : ""}`} data-tone={level === "near" || level === "limited" ? usageLook(u).tone : undefined} data-tip={tip} aria-label={`${nameOf(app, u.provider)}: ${level === "limited" ? "turning requests away" : full ? `${full.label}, ${windowText(full)}` : "nothing known"}`} onClick={() => setOpen(true)}>
+              <span className="use-name">{(level === "near" || level === "limited") && <StatusSign tone={usageLook(u).tone} size={11} />}{nameOf(app, u.provider)}</span>
               {used !== undefined && <Bar w={full} limited={level === "limited"} />}
               <span className="use-value">{what}</span>
             </button>
@@ -93,7 +97,7 @@ export function UsageDialog({ onClose }: { onClose(): void }) {
       {list.map((u) => (
         <section key={u.provider} className="usage">
           <b>{nameOf(app, u.provider)}</b>
-          {isLimited(u) && <small className="warn">{limitedLine(u)}</small>}
+          {isLimited(u) && <Limited u={u} />}
           {u.windows.map((w) => <Meter key={w.label} w={w} limited={isLimited(u)} />)}
           {u.source !== "unknown" && <small>{SOURCE[u.source]}{lastKnown(u) && `, ${lastKnown(u)}`}</small>}
           {u.problem && <small>{u.problem}.</small>}
@@ -113,7 +117,7 @@ export function UsageMeters({ id }: { id: string }) {
   if (!u || (!u.windows.length && !isLimited(u) && !u.problem)) return null;
   return (
     <div className="usage">
-      {isLimited(u) && <small className="warn">{limitedLine(u)}</small>}
+      {isLimited(u) && <Limited u={u} />}
       {u.windows.map((w) => <Meter key={w.label} w={w} limited={isLimited(u)} />)}
       {u.problem && <small>{u.problem}.</small>}
       {u.source !== "unknown" && <small>{SOURCE[u.source]}{lastKnown(u) && `, ${lastKnown(u)}`}</small>}

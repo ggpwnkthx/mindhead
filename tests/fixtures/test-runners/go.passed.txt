@@ -1,0 +1,9 @@
+=== RUN   TestAddsItem
+--- PASS: TestAddsItem (0.00s)
+=== RUN   TestRejectsDuplicate
+--- PASS: TestRejectsDuplicate (0.00s)
+=== RUN   TestWaitsForInventory
+    inventory_test.go:7: waiting for inventory
+--- SKIP: TestWaitsForInventory (0.00s)
+PASS
+ok  	example.com/inventory	0.004s

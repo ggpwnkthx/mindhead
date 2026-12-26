@@ -1,0 +1,197 @@
+import { expect, test } from "bun:test";
+import { demoState } from "../../src/demo/state.ts";
+import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
+import { statusIn } from "../../src/web/attention.ts";
+import type { Status } from "../../src/web/status.ts";
+import { type Card, cardsOf, COLUMNS, columnOf, movesOf, whyWaiting, workOf } from "../../src/web/views/board-model.ts";
+import { standIn } from "./fake-store.ts";
+
+const STATUSES: Status[] = ["building", "working", "waiting", "held", "done", "ready", "stopped", "failed", "lost"];
+const STATES: Task["state"][] = ["waiting", "running", "review", "failed", "done", "dropped"];
+
+const app = demoState();
+const shop = new Set(["p_shop"]);
+const statusFor = (state: AppState) => (w: Workspace) => statusIn(state, w, undefined);
+const cards = cardsOf(app, shop, statusFor(app));
+const named = (name: string, list: Card[] = cards) => list.find((c) => (c.task?.name ?? c.w!.name) === name)!;
+
+test("an agent without a task is in the column for its status", () => {
+  expect(Object.fromEntries(STATUSES.map((status) => [status, columnOf({ status })]))).toEqual({ building: "working", working: "working", waiting: "needs", held: "working", done: "check", ready: "idle", stopped: "idle", failed: "needs", lost: "idle" });
+});
+
+test("a task without an agent is in the column for its state", () => {
+  expect(Object.fromEntries(STATES.map((task) => [task, columnOf({ task })]))).toEqual({ waiting: "planned", running: "working", review: "check", failed: "needs", done: "done", dropped: "done" });
+});
+
+test("every status with every task state has a column, and what waits for the person always shows", () => {
+  for (const status of STATUSES) for (const task of [undefined, ...STATES]) {
+    expect(COLUMNS).toContain(columnOf({ task, status }));
+    expect(columnOf({ task, status: "waiting" })).toBe("needs");
+    expect(columnOf({ task, status, archived: true })).toBe("done");
+  }
+});
+
+test("finished work stays to be checked until it has gone somewhere", () => {
+  expect(columnOf({ status: "ready", work: "unpublished" })).toBe("check");
+  expect(columnOf({ status: "ready", reported: true })).toBe("check");
+  for (const status of ["ready", "done", "stopped"] as const) for (const work of ["published", "merged"] as const) expect(columnOf({ status, work })).toBe("done");
+  expect(columnOf({ status: "working", work: "merged" })).toBe("working");
+});
+
+test("what became of a branch", () => {
+  const changes = { files: 2, additions: 1, deletions: 0, ahead: 1, dirty: false, head: "a" };
+  const origin = { behind: 0, at: 0, published: { branch: "b", head: "a", merged: false } };
+  expect(workOf({})).toBe("none");
+  expect(workOf({ changes })).toBe("unpublished");
+  expect(workOf({ changes, origin })).toBe("published");
+  expect(workOf({ changes: { ...changes, head: "c" }, origin })).toBe("unpublished");
+  expect(workOf({ changes: { ...changes, dirty: true }, origin })).toBe("unpublished");
+  expect(workOf({ changes, origin: { ...origin, published: { ...origin.published, merged: true } } })).toBe("merged");
+  expect(workOf({ changes, pr: { number: 1, url: "", state: "MERGED" } })).toBe("merged");
+});
+
+test("a task and its workspace are one card, and each is on the board once", () => {
+  const inShop = app.workspaces.filter((w) => w.projectId === "p_shop");
+  expect(cards.flatMap((c) => (c.w ? [c.w.id] : [])).sort()).toEqual(inShop.map((w) => w.id).sort());
+  expect(cards.flatMap((c) => (c.task ? [c.task.id] : [])).sort()).toEqual(app.tasks.map((t) => t.id).sort());
+  expect(named("checkout-ui")).toMatchObject({ key: "t_checkout-ui", w: { id: "w_checkout" } });
+  expect(named("sale-banner")).toMatchObject({ column: "done", folded: "archived" });
+  expect(named("legacy-cleanup")).toMatchObject({ column: "done", folded: "dropped" });
+});
+
+test("the demo's work is where one expects it", () => {
+  const expected: Record<string, string> = { "e2e-tests": "planned", "checkout-ui": "working", payments: "working", "inventory-sync": "check", "email-receipts": "needs", "dark-mode": "needs", "search-claude": "check", "cart-service": "done" };
+  expect(Object.fromEntries(Object.keys(expected).map((n): [string, string] => [n, named(n).column]))).toEqual(expected);
+  const atlas = cardsOf(app, new Set(["p_atlas"]), statusFor(app));
+  expect(named("order-pagination", atlas)).toMatchObject({ column: "needs", needs: [{ kind: "publish", item: { id: "i_publish" } }] });
+  expect(named("flaky-test", atlas).column).toBe("idle");
+  // One that a question can't reach right now is shown as that, as in the list.
+  const away = structuredClone(app);
+  away.workspaces.find((w) => w.id === "w_dark")!.state = "unreachable";
+  expect(named("dark-mode", cardsOf(away, shop, statusFor(away)))).toMatchObject({ column: "idle", needs: [] });
+});
+
+test("cards keep their order when their state changes", () => {
+  const busy = structuredClone(app);
+  for (const w of busy.workspaces) w.agent.since = Math.random() * Date.now();
+  busy.workspaces.reverse();
+  const order = (list: Card[]) => list.map((c) => c.key);
+  expect(order(cardsOf(busy, shop, statusFor(app)))).toEqual(order(cards));
+});
+
+test("a card can only be dragged where that means something", () => {
+  expect(movesOf(named("e2e-tests"))).toEqual({ done: "drop" });
+  expect(movesOf(named("cart-service"))).toEqual({});
+  // Stopping a task's agent leaves it idle. Dropping the task finishes it.
+  expect(movesOf(named("checkout-ui"))).toEqual({ done: "drop", idle: "stop" });
+  expect(movesOf(named("search-codex"))).toEqual({ done: "archive", idle: "stop" });
+  // It asked something: stopped, it would still be waiting for the answer.
+  expect(movesOf(named("dark-mode"))).toEqual({ done: "archive" });
+  expect(movesOf(named("sale-banner"))).toEqual({ idle: "bringBack" });
+  expect(movesOf(named("flaky-test", cardsOf(app, new Set(["p_atlas"]), statusFor(app))))).toEqual({ done: "archive", working: "start" });
+  // Nothing can ever be dragged into being planned, asked about or checked.
+  for (const c of cardsOf(app, new Set(app.projects.map((p) => p.id)), statusFor(app))) for (const column of ["planned", "needs", "check"] as const) expect(movesOf(c)[column]).toBeUndefined();
+});
+
+test("a planned task says what it waits for", () => {
+  const why = (name: string, state: AppState = app) => whyWaiting(state.tasks.find((t) => t.name === name)!, state);
+  expect(why("e2e-tests")).toBe("After checkout-ui and payments");
+  expect(why("admin-orders")).toBe("Waits for build-server");
+  expect(why("translations")).toStartWith("Waits for OpenAI's limit until ");
+  const paused = structuredClone(app);
+  paused.projects[0]!.orchestrator = { paused: "person" };
+  expect(why("translations", paused)).toBe("Paused");
+});
+
+// ── The view ─────────────────────────────────────────────────────────────
+
+let state = app;
+let narrow = false;
+const calls: string[] = [];
+standIn({ useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
+// The copy of React that the page's own files use, so that hooks work outside a browser.
+const server = "../../node_modules/react-dom/server.js";
+const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
+const { Board, menuOf } = await import("../../src/web/views/board.tsx");
+
+const show = (projectId = "p_shop", next: AppState = app) => {
+  state = next;
+  return renderToStaticMarkup(<Board projectId={projectId} />).replace(/<svg.*?<\/svg>/gs, "");
+};
+const columnsOf = (html: string) => [...html.matchAll(/data-column="(\w+)"/g)].map((m) => m[1]);
+const cardOf = (html: string, name: string) => html.split('<li class="board-card').find((part) => part.includes(`data-card="${name}"`))!;
+
+test("the board has its columns, with a card for every piece of work", () => {
+  const html = show();
+  expect(columnsOf(html)).toEqual([...COLUMNS]);
+  for (const c of cards.filter((c) => !c.folded)) expect(html).toContain(`data-card="${c.task?.name ?? (c.w!.role ? "Orchestrator" : c.w!.name)}"`);
+  // Folded away until asked for.
+  expect(html).toContain("Dropped and archived, 2");
+  expect(html).not.toContain('data-card="legacy-cleanup"');
+  expect(html).toContain('href="#/p/p_shop/graph"');
+});
+
+test("a card says what it is, and takes the answer to its question", () => {
+  const html = show();
+  const dark = cardOf(html, "dark-mode");
+  expect(dark).toContain('href="#/w/w_dark"');
+  expect(dark).toContain("Should the theme follow the system setting until someone picks one?");
+  expect(dark).toContain('aria-label="Your answer to dark-mode"');
+  expect(dark).toContain("Claude Code");
+  expect(dark).toContain("this machine");
+  expect(cardOf(html, "payments")).toContain("Asked the orchestrator");
+  expect(cardOf(html, "e2e-tests")).toContain("After checkout-ui and payments");
+  expect(cardOf(html, "inventory-sync")).toContain("The orchestrator checks it");
+  const publish = cardOf(show("p_atlas"), "order-pagination");
+  for (const words of ["Wants to publish", "Review", "Decline", "Publish"]) expect(publish).toContain(words);
+});
+
+test("without tasks there is no column for planned ones, and an empty project says how to start", () => {
+  expect(columnsOf(show("p_atlas"))).toEqual(["working", "needs", "check", "idle", "done"]);
+  expect(show("p_atlas")).not.toContain("graph");
+  expect(show("p_fw", { ...app, workspaces: [] })).toContain("Nothing on the board yet");
+  expect(show("p_gone")).toContain("That project is gone");
+});
+
+test("on a phone it is one column at a time, what needs you first", () => {
+  narrow = true;
+  const html = show();
+  narrow = false;
+  expect(columnsOf(html)).toEqual(["needs"]);
+  expect(html).toContain('role="tablist"');
+  expect(html).not.toContain('draggable="true"');
+});
+
+test("what an agent wrote is text, and only so much of it", () => {
+  const nasty = structuredClone(app);
+  nasty.inbox.find((i) => i.id === "i_dark")!.body = `<img src=x>${"a".repeat(5000)}`;
+  const html = show("p_shop", nasty);
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain("a".repeat(1001));
+});
+
+test("the menu has what can be dragged, and what else there is for the state", () => {
+  state = app;
+  const labels = (name: string) => menuOf(app, named(name), () => {}, () => {}).flatMap((i) => (i !== "line" && "run" in i ? [i.label] : []));
+  expect(labels("e2e-tests")).toEqual(["Drop the task"]);
+  expect(labels("dark-mode")).toEqual(expect.arrayContaining(["Open", "Answer", "Review changes", "Publish", "Stop", "Archive"]));
+  expect(labels("email-receipts")).toEqual(expect.arrayContaining(["Start", "Drop the task"]));
+  expect(labels("sale-banner")).toEqual(["Bring back", "Remove"]);
+});
+
+test("stopping an agent in the middle of a turn is asked about first", () => {
+  state = app;
+  const stop = (name: string, agent: Workspace["agent"]["state"]) => {
+    const c = named(name);
+    const asked: unknown[] = [];
+    const items = menuOf(app, { ...c, w: { ...c.w!, state: "running", agent: { ...c.w!.agent, state: agent } } }, (d) => asked.push(d), () => {});
+    for (const i of items) if (i !== "line" && "run" in i && i.label === "Stop") i.run();
+    return asked;
+  };
+  calls.length = 0;
+  for (const agent of ["starting", "working", "waiting"] as const) expect(stop("checkout-ui", agent)).toEqual([{ kind: "stop", id: "w_checkout" }]);
+  expect(calls).toEqual([]);
+  // Between turns there is nothing to lose.
+  for (const agent of ["idle", "exited"] as const) expect(stop("checkout-ui", agent)).toEqual([]);
+  expect(calls).toEqual(["workspace.stop w_checkout", "workspace.stop w_checkout"]);
+});

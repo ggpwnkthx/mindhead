@@ -2,6 +2,8 @@
 
 import { EventEmitter } from "node:events";
 import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { cut, dataFrom, quoted } from "../shared/quote.ts";
+import { testCommand } from "../shared/tests.ts";
 import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
@@ -9,6 +11,7 @@ import { AgentApi } from "./agents.ts";
 import { Checkpoints } from "./checkpoints.ts";
 import { Devices } from "./devices.ts";
 import { Forwards } from "./forwards.ts";
+import { Previews } from "./preview.ts";
 import * as forges from "./forges.ts";
 import { harness, harnesses } from "./harnesses.ts";
 import { Hosts, LOCAL } from "./hosts.ts";
@@ -52,6 +55,7 @@ export class Controller {
   readonly hosts = new Hosts(this);
   readonly agents = new AgentApi(this);
   readonly forwards = new Forwards(this);
+  readonly previews = new Previews(this);
   readonly devices = new Devices(this);
   readonly schedules = new Schedules(this);
   readonly messenger = new Messenger(this);
@@ -77,6 +81,7 @@ export class Controller {
     this.logins.start();
     this.usage.start();
     this.forwards.start();
+    this.previews.start();
     this.devices.start();
     this.forgesChanged();
   }
@@ -97,6 +102,7 @@ export class Controller {
     this.orchestrators.stop();
     this.hosts.stop();
     this.schedules.stop();
+    this.previews.stop();
     this.forwards.stop();
     this.devices.stop();
     this.workspaces.closeAll();
@@ -137,6 +143,7 @@ export class Controller {
       rooms: this.logins.roomInfo(),
       secrets: this.secrets.list(),
       forwards: this.forwards.all(),
+      previews: this.previews.all(),
       devices: this.devices.all(),
     };
   }
@@ -278,6 +285,7 @@ export class Controller {
     if (next.defaults.harness !== now.defaults.harness && patch.defaults && !patch.defaults.model) next.defaults.model = undefined;
     else if (next.defaults.model && next.defaults.model !== now.defaults.model) next.defaults.model = this.logins.wanted({ ...next.defaults, projectId: id, hostId: next.defaults.host });
     if (next.ports) next.ports = [...new Set(next.ports)].map((n) => { if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`"${n}" isn't a port`); return n; }).sort((a, b) => a - b);
+    if (patch.testCommand !== undefined) next.testCommand = testCommand(patch.testCommand);
     this.store.projects.put(next);
     this.changed();
     return next;
@@ -533,11 +541,12 @@ export class Controller {
   }
 }
 
+/** The path and the line are from the workspace, and could be written to be read by the agent. Only the person's own words are outside of quotes, see shared/quote.ts. */
 export function reviewPrompt(notes: ReviewNote[], extra?: string): string {
   const parts: string[] = [];
   if (notes.length) {
-    parts.push("I looked at your changes. My notes:");
-    for (const n of notes) parts.push(`${n.path}:${n.line}${n.side === "old" ? " (removed line)" : ""}\n> ${n.code.trim().slice(0, 300)}\n${n.body.trim()}`);
+    parts.push(`I looked at your changes. My notes are below. ${dataFrom("the changes")}`);
+    for (const n of notes) parts.push(`${quoted(`${cut(n.path, 500)}:${n.line}`, 520)}${n.side === "old" ? " (removed line)" : ""}: ${quoted(n.code)}\n${n.body.trim()}`);
   }
   if (extra?.trim()) parts.push(extra.trim());
   return parts.join("\n\n");
