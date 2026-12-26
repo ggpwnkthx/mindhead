@@ -20,6 +20,7 @@ import { crewOf, type PublicSkill, type SkillDecision, type SkillRuns, type Task
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
 import { isScript, whatRuns } from "./skill-runs.ts";
+import { hadAgent } from "./workspaces.ts";
 
 /** A public skill's content, by its `rev`: once, however many tasks and projects have it. */
 export interface KeptSkill extends Pick<GivenSkill, "files" | "exec"> { id: string }
@@ -34,6 +35,9 @@ export interface Picked { skill: PublicSkill; content: GivenSkill }
 export const isPublic = (id: string): boolean => id.includes("/");
 
 const key = (projectId: string, rev: string) => `${projectId}/${rev}`;
+
+/** A start that ends because a public skill of its task may not go to an agent now. It didn't fail. */
+export class Barred extends Error {}
 
 export class PublicSkills {
   constructor(private readonly app: Controller) {}
@@ -85,6 +89,14 @@ export class PublicSkills {
     return (task.publicSkills ?? []).filter((s) => this.waitsFor(task.projectId, s).for === "assessment");
   }
 
+  /** What keeps one of them from an agent at this moment, if something does. */
+  barred({ projectId, publicSkills }: Pick<Task, "projectId" | "publicSkills">): string | undefined {
+    for (const skill of publicSkills ?? []) {
+      const waits = this.waitsFor(projectId, skill);
+      if (waits.for !== "nothing") return waits.for === "refused" ? waits.why : `${skill.id} waits for ${waits.for === "approval" ? "the person's approval" : "its assessment"}`;
+    }
+  }
+
   // ── For a task ─────────────────────────────────────────────────────────
 
   /** Reads what an orchestrator names, out of the repositories its project may use. Library skills among the names are left to the library. */
@@ -131,9 +143,9 @@ export class PublicSkills {
     return !!this.app.store.keptSkills.get(skill.rev);
   }
 
-  /** What a workspace gets of them, for the delivery. */
-  given(w: Pick<WorkspaceConfig, "publicSkills">): GivenSkill[] {
-    return (w.publicSkills ?? []).flatMap(({ name, rev }) => {
+  /** What a workspace gets of them, for the delivery. Once its agent was started it keeps them; until then what a person allows now decides. */
+  given(w: Pick<WorkspaceConfig, "projectId" | "publicSkills" | "launchedAt" | "agentStart">): GivenSkill[] {
+    return (w.publicSkills ?? []).filter((s) => hadAgent(w) || this.waitsFor(w.projectId, s).for === "nothing").flatMap(({ name, rev }) => {
       const kept = this.app.store.keptSkills.get(rev);
       return kept ? [{ id: name, rev, files: kept.files, exec: kept.exec }] : [];
     });

@@ -180,6 +180,10 @@ It is in the project's settings, at its orchestrator, or
   the same name, the public one is left out, and planning says so.
 - **Taking it away** stops new use: removing the repository, taking the project from it, or switching to
   off. Tasks that still wait for one of its skills can't start with it, and the orchestrator is told.
+  That also holds while a workspace is being made: until its agent is started, what you allow at that
+  moment decides. If a skill may not be used any more, the workspace is removed and its task is where it
+  would be if you had done it before: it waits for you or the assessment, or can't start. An agent that
+  was started with the skill keeps it.
 
 The orchestrator can't add a repository. It can suggest one with `mindhead ask`.
 

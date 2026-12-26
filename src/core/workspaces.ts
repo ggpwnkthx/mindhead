@@ -33,6 +33,7 @@ import { carriedOver, fitted, oneAtATime } from "./models.ts";
 import { opening } from "./orchestrators.ts";
 import { LABELS, Progress } from "./progress.ts";
 import { providers } from "./providers.ts";
+import { Barred } from "./public-skills.ts";
 import { newId, shortHash, slug, suggestName, unique } from "./names.ts";
 import { checkBranch, identity, isSource } from "./repos.ts";
 import { skillList } from "./skills.ts";
@@ -58,7 +59,7 @@ export interface CreateParams {
   image?: string;
   /** Beside those shared with the project. */
   skills?: string[];
-  /** Whoever passes these has made sure that nothing keeps them from an agent. */
+  /** If something keeps one of these from an agent when the workspace is to be stored, there is none, and that is a `Barred`. */
   publicSkills?: PublicSkill[];
 }
 
@@ -239,6 +240,9 @@ export class Workspaces {
     this.app.project(project.id);
     const parent = p.parentId ? this.app.store.workspaces.get(p.parentId) : undefined;
     const skills = skillCopies.length ? skillCopies.map((s) => s.pick) : p.skills;
+    // A person may have taken a public skill away meanwhile, too. From here to where it is stored nothing is waited for.
+    const barred = this.app.publicSkills.barred({ projectId: project.id, publicSkills: p.publicSkills });
+    if (barred) throw new Barred(barred);
 
     const config: WorkspaceConfig = {
       id: newId(),
@@ -468,10 +472,11 @@ export class Workspaces {
       const step = progress.fail();
       // A workspace that failed its audit, or is half made, must not keep running.
       await this.halt(config).catch(() => {});
-      over(signal.aborted ? "called-off" : "failed");
+      const taken = err instanceof Barred;
+      over(signal.aborted || taken ? "called-off" : "failed");
       if (signal.aborted) throw signal.reason;
       this.givenUp(id);
-      this.notedFailure(config, step, message);
+      if (!taken) this.notedFailure(config, step, message);
       this.update(id, { state: "error", detail: message });
       throw err;
     }
@@ -959,6 +964,9 @@ export class Workspaces {
     await this.app.skills.give(id).catch(() => {});
     // Nothing may come between this and the terminal. That it was started is known from here on, so that its work is saved.
     wanted();
+    // Its first agent doesn't start with a public skill that was taken away since the workspace was stored.
+    const barred = config.publicSkills?.length && !hadAgent(this.config(id)) && this.app.publicSkills.barred(config);
+    if (barred) throw new Barred(barred);
     const terminalId = `agent-${newId()}`;
     const fresh = !opts.resume || !!this.config(id).agentStart?.fresh;
     this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh, resumed: opts.resume }, switched: this.config(id).model !== config.model || undefined });
@@ -1369,7 +1377,7 @@ function none(): Live["agent"] {
 }
 
 /** Was its agent ever started? If not, there is no work of its in there. */
-function hadAgent({ launchedAt, agentStart }: WorkspaceConfig): boolean {
+export function hadAgent({ launchedAt, agentStart }: Pick<WorkspaceConfig, "launchedAt" | "agentStart">): boolean {
   return !!(launchedAt || agentStart);
 }
 

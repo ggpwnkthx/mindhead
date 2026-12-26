@@ -93,7 +93,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   release.resolve();
-  for (const c of [app.store.queued, app.store.said, app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.settings]) for (const x of c.all()) c.delete(x.id);
+  for (const c of [app.store.skillRepos, app.store.keptSkills, app.store.queued, app.store.said, app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.settings]) for (const x of c.all()) c.delete(x.id);
   app.store.close();
 });
 
@@ -160,6 +160,83 @@ test("it isn't reported as a failed start, and Mindhead doesn't try again", asyn
   expect(app.store.tasks.get(task.id)!.failures).toBeUndefined();
   watch();
   expect(told()).toEqual(["A person removed api, with its workspace. Nothing it did is in your branch."]);
+});
+
+// ── A public skill that was taken away meanwhile ─────────────────────────
+
+const skill = { id: "acme/skills/browser", name: "browser", repository: "acme/skills", commit: "c", path: "browser", rev: "r1" };
+const crew = (patch: object) => app.orchestrators.update(project.id, patch);
+
+/** The workspace is written down with the skill, and what is delivered to it is in the log. */
+function withSkill(): void {
+  delete (app.skills as any).give;
+  (app.assessments as any).next = () => {};
+  crew({ publicSkills: "allow" });
+  app.store.skillRepos.put({ id: skill.repository, projects: [project.id], skills: [] } as any);
+  app.store.keptSkills.put({ id: skill.rev, files: { "SKILL.md": "" }, exec: [] });
+  app.store.workspaces.put({ ...config, publicSkills: [skill] });
+  app.store.tasks.put({ ...task, publicSkills: [skill], startedAt: 1, attempts: [{ at: 1, workspaceId: config.id, harness: "claude" }] });
+  const connect = ws().connect;
+  ws().connect = (w: WorkspaceConfig) => {
+    const link = connect(w), { call } = link;
+    link.call = async (method: string, p: any) => {
+      if (method === "skill.plan") { log.push(`plan ${p.skills.map((s: any) => s.id).join()}`); return { need: p.skills.map((s: any) => s.id), skipped: [] }; }
+      if (method === "skill.put") { log.push(`put ${p.skill.id}`); return { skipped: [] }; }
+      return call(method, p);
+    };
+    return link;
+  };
+}
+const tick = () => (app.orchestrators as any).tick(project.id) as Promise<void>;
+
+for (const step of ["image", "setup", "logins"] as Step[]) for (const [how, patch] of [["switched off", { publicSkills: "off" }], ["to be assessed first", { assessSkills: true }]] as const) {
+  test(`a skill that is ${how} before its first delivery isn't delivered, and the start is taken back at: ${step}`, async () => {
+    withSkill();
+    const { up } = await hang(step);
+    crew(patch);
+    // Also not by a delivery that comes in between.
+    if (step === "setup") await app.skills.give(config.id);
+    release.resolve();
+    stuck = undefined;
+    // The supervisor says when the setup is over.
+    for (const t of live()?.terminals ?? []) t.running = false;
+    app.changed();
+    if (step !== "setup") expect(await soon(up)).toContain(skill.id);
+    await tick();
+    await until(gone);
+    await tick();
+    expect([log.filter((l) => l.startsWith("put")), agents(), there.size]).toEqual([[], [], 0]);
+    const now = app.store.tasks.get(task.id)!;
+    expect([now.workspaceId, now.startedAt, now.attempts, now.failures]).toEqual([undefined, undefined, [], undefined]);
+    expect(now.state).toBe(how === "switched off" ? "failed" : "waiting");
+    expect(told()).toEqual(how === "switched off" ? [expect.stringContaining(`api can't start: ${skill.id} is a public skill, and this project has those switched off`)] : []);
+  });
+}
+
+test("a skill that is taken away while it is delivered starts no agent", async () => {
+  withSkill();
+  const connect = ws().connect;
+  ws().connect = (w: WorkspaceConfig) => {
+    const link = connect(w), { call } = link;
+    link.call = async (method: string, p: any) => { const answer = await call(method, p); if (method === "skill.put") crew({ publicSkills: "off" }); return answer; };
+    return link;
+  };
+  await expect(soon(app.workspaces.start(config.id))).rejects.toThrow("switched off");
+  await tick();
+  await until(gone);
+  expect(agents()).toEqual([]);
+});
+
+test("an agent that runs with a skill keeps it, also over a restart", async () => {
+  withSkill();
+  await soon(app.workspaces.start(config.id));
+  expect(agents()).toHaveLength(1);
+  crew({ publicSkills: "off" });
+  await tick();
+  await app.skills.give(config.id);
+  await soon(app.workspaces.start(config.id));
+  expect(log.filter((l) => l.startsWith("plan"))).toEqual(["plan browser", "plan browser", "plan browser"]);
+  expect([gone(), agents().length, app.store.tasks.get(task.id)!.state]).toEqual([false, 2, "running"]);
 });
 
 // ── Work that is in there ────────────────────────────────────────────────
