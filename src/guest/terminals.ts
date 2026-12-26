@@ -16,6 +16,10 @@ const SCROLLBACK = 5000;
 const GATHER_MS = 6;
 /** Half a sentence that is this old doesn't hold up the news any more. */
 const ABANDONED_MS = 3 * 60_000;
+/** A program that never reads single keys, only lines, is taken to be ready once it was quiet for this long. */
+const LINES_MS = 4000;
+/** ICANON: the terminal still gathers whole lines, as it does before a program with a screen of its own has started. */
+const GATHERS_LINES = 0o2;
 
 export interface OpenOptions {
   id: string;
@@ -236,11 +240,18 @@ export class Terminal {
     await Bun.sleep(paste ? 80 : 20);
   }
 
-  /** Until the program has drawn something and gone quiet, or the time is up. */
+  /**
+   * Until the program has drawn something and gone quiet, or the time is up.
+   * What a shell says before it starts the program, about a login for one, is
+   * followed by quiet too. Typed then, Enter becomes a line feed on its way
+   * through the terminal, and the text stays in the program's box, not sent.
+   * So it counts only once the program reads keys and not lines.
+   */
   async settled(quietMs = 900, maxMs = 25_000): Promise<void> {
     const deadline = Date.now() + maxMs;
     while (Date.now() < deadline && this.running) {
-      if (this.lastOutput && Date.now() - this.lastOutput > quietMs) return;
+      const reads = !(this.pty.localFlags & GATHERS_LINES);
+      if (this.lastOutput && Date.now() - this.lastOutput > (reads ? quietMs : Math.max(quietMs, LINES_MS))) return;
       await Bun.sleep(100);
     }
   }
