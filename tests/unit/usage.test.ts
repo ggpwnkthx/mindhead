@@ -341,7 +341,6 @@ test("what Mindhead sees is kept apart, and ends when the agent gets through", a
   expect(usage("anthropic").limitedUntil).toBe(until.getTime());
 
   // The same line on the screen next time is the same news.
-  await Bun.sleep(5);
   const seenAt = usage("anthropic").at;
   await tick();
   expect(usage("anthropic").at).toBe(seenAt);
