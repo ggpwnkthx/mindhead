@@ -1,21 +1,24 @@
 /** Settings. What can be saved at once is saved at once. What there is and where, is in settings-index.ts. */
 
-import { Bell, BookOpen, Bot, CalendarClock, Copy, FolderGit2, IdCard, Keyboard, NotebookPen, Plus, RefreshCw, Server, SlidersHorizontal, Trash2, type LucideIcon } from "lucide-react";
-import { type ComponentType, type RefObject, useEffect, useRef, useState } from "react";
+import { Bell, BookOpen, Bot, CalendarClock, Copy, IdCard, NotebookPen, Plus, RefreshCw, SlidersHorizontal, Trash2, type LucideIcon } from "lucide-react";
+import { type ComponentType, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { plain } from "../core/untrusted.ts";
 import { newest, type Schedule } from "../shared/types.ts";
 import { AgentRows, Rare, Setting } from "./agent-settings.tsx";
 import { chosen, type Own, startOf } from "./levels.ts";
 import { Logins } from "./logins.tsx";
 import { aboutModel } from "./models.tsx";
 import { useVisit } from "./nav.ts";
-import { findSettings, PAGES, settingsAt } from "./settings-index.ts";
+import { pathOf } from "./route.ts";
+import { findSettings, PAGES, settingPath, settingsAt } from "./settings-index.ts";
 import { Skills } from "./skills.tsx";
 import { Snippets } from "./snippets.tsx";
 import { ago, attempt, go, plural, rpc, setPrefs, signInLink, titleOf, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
-import { Act, Button, Card, Choice, copy, ctrlName, Field, Group, Header, Hint, IconButton, Kbd, keyName, Level, Notice, Page, PageHead, Pick, Row, Segmented, Spinner, StatusBadge, Switch } from "./ui.tsx";
+import { Act, Button, Card, Choice, copy, ctrlName, Field, Group, Header, Hint, IconButton, Kbd, keyName, Level, Notice, Page, PageHead, Row, Segmented, Spinner, StatusBadge, Switch } from "./ui.tsx";
 import "./settings.css";
 
-const ICONS: Record<string, LucideIcon> = { general: SlidersHorizontal, shortcuts: Keyboard, logins: IdCard, skills: BookOpen, snippets: NotebookPen, hosts: Server, harnesses: Bot, schedules: CalendarClock };
+const ICONS: Record<string, LucideIcon> = { general: SlidersHorizontal, logins: IdCard, skills: BookOpen, snippets: NotebookPen, harnesses: Bot, schedules: CalendarClock };
+const SECTIONS_NAV = PAGES.flatMap((g) => [...g.pages]);
 
 /** Brings the setting into view that an address leads to, and marks it for a moment. `at` is what else has to change for it to look again. */
 export function useSpot(spot: string | undefined, page: RefObject<HTMLElement | null>, at?: string): void {
@@ -30,56 +33,81 @@ export function useSpot(spot: string | undefined, page: RefObject<HTMLElement | 
     row.scrollIntoView({ block: row === el ? "start" : "center" });
     row.classList.add("found");
     // On a phone that would bring up the keyboard.
-    if (!narrow) row.querySelector<HTMLElement>(".set-control :is(button, input, textarea)")?.focus({ preventScroll: true });
+    let gaveTabIndex = false;
+    if (!narrow) {
+      const control = row.querySelector<HTMLElement>(".set-control :is(button:not(:disabled), input, textarea, a[href])");
+      if (!control && !row.hasAttribute("tabindex")) {
+        gaveTabIndex = true;
+        row.tabIndex = -1;
+      }
+      (control ?? row).focus({ preventScroll: true });
+    }
     const timer = setTimeout(() => row.classList.remove("found"), 2500);
-    return () => { clearTimeout(timer); row.classList.remove("found"); };
-  }, [spot, at, visit]);
+    return () => {
+      clearTimeout(timer);
+      row.classList.remove("found");
+      if (gaveTabIndex) row.removeAttribute("tabindex");
+    };
+  }, [spot, at, visit, narrow]);
 }
 
-/** Which page and which place on it is read here, since only this page knows of addresses that moved. */
 export function SettingsView(route: { section: string; item?: string }) {
   const narrow = useNarrow();
-  const { section, spot } = settingsAt(`#/settings/${route.section}/${route.item ?? ""}`);
+  const { projects } = useApp();
+  const { section, spot } = settingsAt(`#${pathOf({ page: "settings", ...route })}`);
   const page = useRef<HTMLDivElement>(null);
-  const [listing, setListing] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const searching = !!query.trim();
+  const found = findSettings(query, projects);
+  const pickSection = (to: string) => { setQuery(""); go(`/settings/${to}`); };
   useSpot(spot, page, section);
-  const title = PAGES.flatMap((g) => [...g.pages]).find((p) => p.to === section)!.label;
   const Shown = SECTIONS[section] ?? General;
   return (
-    <Level className="settings" header={<Header title="Settings">{narrow && <Pick aria-expanded={listing} onClick={() => setListing(!listing)}>{title}</Pick>}</Header>}>
-      <div className="settings-body">
-        {(!narrow || listing) && <SettingsNav here={section === "general" && spot === "shortcuts" ? spot : section} onPick={() => setListing(false)} />}
-        {!(narrow && listing) && <div className="settings-page" ref={page}><Page><Shown /></Page></div>}
+    <Level className="settings" header={<Header title="Settings" back={narrow ? { href: "#/", label: "Overview" } : undefined}>
+      {narrow && <Choice label="Settings page" value={section} onChange={pickSection} options={SECTIONS_NAV.map(({ to, label }) => ({ value: to, label }))} />}
+    </Header>}>
+      <div className="settings-body" onKeyDown={(e) => {
+        if (e.key === "/" && !e.altKey && !e.ctrlKey && !e.metaKey && !(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) { e.preventDefault(); search.current?.focus(); }
+      }}>
+        <div className="settings-nav" data-part="tabs">
+          <input ref={search} type="search" value={query} placeholder="Find a setting" aria-label="Find a setting" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+            if (e.key === "Enter" && found[0]) { setQuery(""); go(found[0].href.slice(1)); }
+            if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); }
+            if (e.key === "ArrowDown" && searching) { e.preventDefault(); e.currentTarget.parentElement?.querySelector("a")?.focus(); }
+          }} />
+          {(searching || !narrow) && <nav aria-label={searching ? "Settings search results" : "Settings pages"} onKeyDown={(e) => {
+            if (e.key === "Escape" && searching) { e.preventDefault(); setQuery(""); search.current?.focus(); return; }
+            settingsKeys(e);
+          }}>
+            {searching ? <>
+              {found.map((f) => <a key={f.href + f.label} className="hit" href={f.href} onClick={() => setQuery("")}><span>{f.label}</span><small>{f.where}</small></a>)}
+              {!found.length && <Hint>No setting matches.</Hint>}
+            </> : SECTIONS_NAV.map(({ to, label }) => {
+              const Icon = ICONS[to]!;
+              return <a key={to} href={`#/settings/${to}`} aria-current={section === to ? "page" : undefined}><Icon />{label}</a>;
+            })}
+          </nav>}
+        </div>
+        <div className="settings-page" ref={page} hidden={narrow && searching}><Page><Shown /></Page></div>
       </div>
     </Level>
   );
 }
 
-/** The pages, by whom they are for; or, once something is typed, the settings that fit. */
-function SettingsNav({ here, onPick }: { here: string; onPick(): void }) {
-  const { projects } = useApp();
-  const [query, setQuery] = useState("");
-  const found = findSettings(query, projects);
-  const link = (to: string, label: string, Icon: LucideIcon) => <a key={to} href={`#/settings/${to}`} aria-current={here === to ? "page" : undefined} onClick={onPick}><Icon />{label}</a>;
-  return (
-    <nav className="settings-nav" aria-label="Settings" data-part="tabs">
-      <input type="search" value={query} placeholder="Find a setting" aria-label="Find a setting" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
-        if (e.key === "Enter" && found[0]) { go(found[0].href.slice(1)); onPick(); }
-        if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); }
-      }} />
-      {query.trim() ? <>
-        {found.slice(0, 20).map((f) => <a key={f.href + f.label} className="hit" href={f.href} onClick={onPick}><span>{f.label}</span><small>{f.where}</small></a>)}
-        {!found.length && <Hint>No setting is called that.</Hint>}
-      </> : <>
-        {PAGES.map((g) => <div key={g.title}><h2>{g.title}</h2>{g.pages.map((p) => link(p.to, p.label, ICONS[p.to]!))}</div>)}
-        <div><h2>For one project</h2>{projects.map((p) => link(`projects/${p.id}`, p.name, FolderGit2))}{link("projects/new", "Add a project", Plus)}</div>
-      </>}
-    </nav>
-  );
+function settingsKeys(e: KeyboardEvent<HTMLElement>) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const links = [...e.currentTarget.querySelectorAll("a")];
+  const at = links.indexOf(e.target as HTMLAnchorElement);
+  const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: links.length - 1 }[e.key];
+  if (next === undefined || !links.length) return;
+  e.preventDefault();
+  links[(next + links.length) % links.length]?.focus();
 }
 
 function General() {
   const prefs = usePrefs();
+  const { projects } = useApp();
   const supported = "Notification" in window;
   const [link, setLink] = useState("");
   const here = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
@@ -94,6 +122,7 @@ function General() {
           {permission === "granted" ? <StatusBadge look={{ tone: "ready", label: "On" }} /> : <Button icon={Bell} disabled={!supported || permission === "denied"} onClick={() => void Notification.requestPermission().then(setPermission)}>Turn on</Button>}
         </Setting>
       </Group>
+      <Shortcuts />
       <Group title="Beside each agent">
         <Setting spot="turn-timer" label="Turn timer" note="How long its turn has been running, and afterwards how long it took"><Switch label="Turn timer" on={prefs.turnTimer} onChange={(turnTimer) => setPrefs({ turnTimer })} /></Setting>
         <Setting spot="cache" label="Prompt cache countdown" note="While it isn't working: how long its service keeps its context. After that the next message pays for all of it again. An estimate"><Switch label="Prompt cache countdown" on={prefs.cacheTimer} onChange={(cacheTimer) => setPrefs({ cacheTimer })} /></Setting>
@@ -104,14 +133,16 @@ function General() {
         </Setting>
         {link && <div className="row link-made"><input readOnly className="mono" value={link} aria-label="Sign-in link" onFocus={(e) => e.target.select()} /><Button icon={Copy} onClick={() => void attempt(() => copy(link), "Copied")}>Copy</Button></div>}
       </Group>
-      <Shortcuts />
+      {projects.length > 0 && <Group title="Project settings"><ul className="settings-project-links">
+        {projects.map((p) => <li key={p.id}><a href={settingPath(p.id, "")}>{plain(p.name, 120)}</a></li>)}
+      </ul></Group>}
     </>
   );
 }
 
 function Shortcuts() {
   const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next thing in the Inbox", keyName(".")], ["Agent above, below, of those at hand", `${keyName("↑")}, ${keyName("↓")}`], ["The changes, and back to the conversation", keyName("G")], ["Archive the agent you have open", keyName("E")], ["The agent's shell", ctrlName("`")], ["The conversation beside the other tabs", keyName("\\")], ["On to the next part of the page", keyName(";")], ["Pick an element, in a preview", keyName("B")], ["Screenshot of the page, in a preview", keyName("Y")], ["Screenshot of the picked element, in a preview", keyName("U")]];
-  return <div id="set-shortcuts"><Group title="Shortcuts"><Hint>Everything else goes to the terminal.</Hint>{rows.map(([what, keys]) => <Row key={what} label={what}><Kbd>{keys}</Kbd></Row>)}</Group></div>;
+  return <Group><Rare title="Shortcuts"><div id="set-shortcuts" tabIndex={-1}><Hint>Everything else goes to the terminal.</Hint>{rows.map(([what, keys]) => <Row key={what} label={what}><Kbd>{keys}</Kbd></Row>)}</div></Rare></Group>;
 }
 
 // ── Harnesses ────────────────────────────────────────────────────────────

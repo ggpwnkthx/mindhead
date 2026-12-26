@@ -131,11 +131,11 @@ export function AgentRows({ project: p, at, start: s, last = {}, rows = ["harnes
         ]} /> : <Choice label="Harness" value={chosen[0]!} onChange={(h) => onChange({ harnesses: [h] })} options={app.harnesses.map((h) => ({ value: h.id, label: h.name, note: loginNote(app, h.id, p.id) }))} />}
       </Setting>
     ),
-    model: () => pickable && (
+    model: () => pickable ? (
       <Setting key="model" spot={home("model")} label="Model" note={from(model.held, "model", { app: "Nobody picked one, so the harness does", under: modelWords(app, p, model.h, model.held.under ?? ""), last: !!last.models && last.models[model.h] === model.held.value }, { models: undefined })}>
         <ModelPick projectId={p.id} harnesses={chosen} value={Object.fromEntries(models.map(({ h, held }) => [h, held.value]))} onChange={(h, m) => onChange({ models: { [h]: m } })} />
       </Setting>
-    ),
+    ) : at === "project" && <Setting key="model" spot="model" label="Model" note="The harness chooses its model.">{null}</Setting>,
     host: () => (
       <Setting key="host" spot={home("host")} label="Host" note={from(s.hostId, "host", { app: `${offline?.name ?? "The project's host"} is offline`, under: hostName(app, p.defaults.host), last: !!last.hostId && last.hostId === s.hostId.value }, { hostId: undefined })}>
         <Choice label="Host" value={(at === "project" ? p.defaults.host : s.hostId.value) ?? ""} onChange={(hostId) => onChange({ hostId })} options={app.hosts.map((h) => ({ value: h.id, label: h.name, note: h.state === "online" ? `${h.facts!.engine === "podman" ? "Podman" : "Docker"}, ${h.facts!.cpus} CPUs` : h.state === "connecting" ? "Connecting" : "Offline", disabled: at === "agent" && h.state !== "online" }))} />
@@ -194,8 +194,8 @@ export function CrewRows({ project: p, spots }: { project: ProjectConfig; spots?
       <Rare title="Its models, and what it runs on itself" note={[`${harnessName(app, crew.harness)}`, limited ? "some models only" : ""].filter(Boolean).join(", ")}>
         <Setting spot={home("crew-harness")} label="The orchestrator runs on" note={<>{next}{!said.harness && SAME}</>}><Choice label="The orchestrator runs on" value={crew.harness} onChange={(harness) => void save({ harness })} options={harnesses} /></Setting>
         <Setting spot={home("crew-model")} label="The orchestrator's model" note={<>{next}{said.model === undefined && crew.harness === p.defaults.harness && SAME}</>}><ModelPick label="The orchestrator's model" projectId={p.id} harnesses={[crew.harness]} value={{ [crew.harness]: crew.model }} onChange={(_, model) => void save({ model })} /></Setting>
-        {able && <Setting spot={home("crew-models")} label="Their models" note="What its agents start with. It may pick another one for a task"><ModelPick label="Their models" projectId={p.id} harnesses={crew.harnesses} value={crew.models ?? {}} onChange={(harness, model) => void save({ models: { ...crew.models, [harness]: model } })} /></Setting>}
-        {able && <Setting spot={home("crew-allowed")} label="Only these models" note="None picked: any that there is a login for"><div className="model-picks"><AllowedModels projectId={p.id} harnesses={crew.harnesses} value={crew.allowedModels ?? {}} onChange={(allowedModels) => void save({ allowedModels })} /></div></Setting>}
+        {(able || spots) && <Setting spot={home("crew-models")} label="Their models" note={able ? "What its agents start with. It may pick another one for a task" : "Each harness chooses its model."}>{able && <ModelPick label="Their models" projectId={p.id} harnesses={crew.harnesses} value={crew.models ?? {}} onChange={(harness, model) => void save({ models: { ...crew.models, [harness]: model } })} />}</Setting>}
+        {(able || spots) && <Setting spot={home("crew-allowed")} label="Only these models" note={able ? "None picked: any that there is a login for" : "Choose a harness with model selection to limit its models."}>{able && <div className="model-picks"><AllowedModels projectId={p.id} harnesses={crew.harnesses} value={crew.allowedModels ?? {}} onChange={(allowedModels) => void save({ allowedModels })} /></div>}</Setting>}
       </Rare>
     </>
   );
