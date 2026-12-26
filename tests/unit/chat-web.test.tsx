@@ -1,6 +1,6 @@
 import { standIn } from "./fake-store.ts";
 import { expect, test } from "bun:test";
-import type { ActivityEvent } from "../../src/shared/activity.ts";
+import type { ActivityEvent, ActivityReason } from "../../src/shared/activity.ts";
 import type { InboxItem, Workspace } from "../../src/shared/types.ts";
 
 // As in queue-web.test.tsx: the page's store is a stand-in.
@@ -8,7 +8,7 @@ let inbox: Partial<InboxItem>[] = [];
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const lead = { ...w, id: "w0", name: "lead", role: "orchestrator" } as Workspace;
 standIn({
-  useApp: () => ({ inbox, workspaces: [lead, w], templates: [], commands: [], projects: [], tasks: [], queued: {}, forwards: [] }),
+  useApp: () => ({ inbox, harnesses: [{ id: "opencode", name: "OpenCode" }], workspaces: [lead, w], templates: [], commands: [], projects: [], tasks: [], queued: {}, forwards: [] }),
   statusOf: (x: Workspace) => (x.state === "stopped" ? "stopped" : "working"), ago: () => "5m", since: () => "Working for 5m",
 });
 
@@ -158,18 +158,32 @@ test("a quote has a mark on every line, and room below it", () => {
 });
 
 /** The whole view, for a workspace whose record was read once. */
-async function view(id: string, patch: Partial<Workspace>, events: ActivityEvent[], coverage: "full" | "messages"): Promise<string> {
-  const talk = conversationOf(id, () => new Conversation(async () => ({ events, cursor: "1", more: false, coverage })));
+async function view(id: string, patch: Partial<Workspace>, events: ActivityEvent[], coverage: "full" | "messages", why?: ActivityReason): Promise<string> {
+  const talk = conversationOf(id, () => new Conversation(async () => ({ events, cursor: "1", more: false, coverage, why })));
   await talk.poll();
   return renderToStaticMarkup(<Chat w={{ ...w, id, ...patch }} />).replace(/<svg.*?<\/svg>/gs, "");
 }
 
 test("where the steps can't be read, it says so and where they are", async () => {
   const said = [ev("person", { text: "Do it" }), ev("agent", { text: "Did it" })];
-  const partly = await view("w2", {}, said, "messages");
-  expect(partly).toContain("What it does step by step can&#x27;t be read here.");
-  expect(partly).toContain(">Open the terminal</button>");
-  const stopped = await view("w3", { state: "stopped" }, said, "messages");
+  const partly = await view("w2", { harness: "opencode" }, said, "messages", "harness");
+  expect(partly).toContain("Mindhead can’t read OpenCode’s steps. The terminal has the rest.");
+  expect(partly).not.toMatch(/banner|Open the terminal|Try again/);
+  const waiting = await view("waiting", {}, said, "messages", "nothing-yet");
+  expect(waiting).toContain("No steps to show yet. Mindhead will keep checking.");
+  expect(waiting).not.toMatch(/banner|Open the terminal|Try again/);
+  for (const [why, words] of [
+    ["not-answering", "didn’t answer in time"],
+    ["old-supervisor", "version of the workspace supervisor"],
+    ["limit", "reached its reading limit"],
+    ["error", "couldn’t read the agent’s activity"],
+  ] as const) {
+    const fault = await view(why, {}, said, "messages", why);
+    expect(fault).toContain(words);
+    expect(fault.match(/Try again/g)).toHaveLength(1);
+    expect(fault).toContain('data-tone="failed"');
+  }
+  const stopped = await view("w3", { state: "stopped" }, said, "messages", "not-running");
   expect(stopped).toContain("It isn&#x27;t running, so this is only what Mindhead itself knows");
   expect(stopped).toContain("Did it");
   // There is no terminal to open, and nobody to quote to.

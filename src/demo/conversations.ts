@@ -4,7 +4,7 @@
  * follow along: an agent that is at work does something every few seconds.
  */
 
-import { eventId, page, type ActivityEvent, type ActivityPage, type ActivityQuery, type ToolCall } from "../shared/activity.ts";
+import { eventId, page, readsSteps, type ActivityReason, type ActivityEvent, type ActivityPage, type ActivityQuery, type ToolCall } from "../shared/activity.ts";
 import type { Workspace } from "../shared/types.ts";
 import type { DemoBackend } from "./backend.ts";
 import { WORK } from "./code.ts";
@@ -131,7 +131,16 @@ function past(w: Workspace, now: number): ActivityEvent[] {
 }
 
 /** A harness whose record can't be read, or a workspace that can't be asked. */
-const partly = (w: Workspace) => w.state !== "running" || ["opencode", "gemini"].includes(w.harness);
+function partly(w: Workspace): ActivityReason | undefined {
+  if (w.state !== "running") return "not-running";
+  if (!readsSteps(w.harness)) return "harness";
+  switch (w.id) {
+    case "w_inventory": return "not-answering";
+    case "w_docs": return "old-supervisor";
+    case "w_sensor": return "error";
+    case "w_pagination": return "limit";
+  }
+}
 
 const EVERY = 9 * SECOND;
 const AT_WORK: [ToolCall["tool"], string, string, string][] = [
@@ -157,6 +166,7 @@ function present(w: Workspace, from: number, now: number): ActivityEvent[] {
 
 export class DemoConversations {
   private readonly began = Date.now();
+  private firstLook?: number;
   private readonly pasts = new Map<string, ActivityEvent[]>();
   private readonly said = new Map<string, ActivityEvent[]>();
   /** Since when each agent does something, for those that were told to in the demo. */
@@ -173,6 +183,11 @@ export class DemoConversations {
 
   list({ id, ...query }: ActivityQuery): ActivityPage {
     const w = this.demo.workspace(id);
+    // The first few looks catch Codex before its first step. Then polling fills in the conversation.
+    if (id === "w_search_codex" && w.state === "running" && Date.now() - (this.firstLook ??= Date.now()) < 8000) {
+      const at = w.createdAt;
+      return { ...page([{ id: eventId(at, id + ":000000"), at, kind: "person", text: w.prompt ?? "" }], query, "messages"), why: "nothing-yet" };
+    }
     let events = this.pasts.get(id);
     if (!events) this.pasts.set(id, (events = past(w, this.began)));
     const live = w.agent.state === "working" && !partly(w) ? present(w, this.since.get(id) ?? this.began - 20 * SECOND, Date.now()) : [];
@@ -181,7 +196,8 @@ export class DemoConversations {
       const at = Math.min(this.began, w.agent.since) - (60 - c.n) * SECOND;
       all.push({ at, id: eventId(at, `checkpoint:${c.n}`), kind: "checkpoint", n: c.n, text: c.prompt ?? "" });
     }
-    return page(all, query, partly(w) ? "messages" : "full");
+    const why = partly(w);
+    return { ...page(all, query, why ? "messages" : "full"), why };
   }
 
   /** Questions, reports and wishes to publish, as the controller tells of them. */

@@ -1,12 +1,13 @@
 /** The conversation with an agent, as a conversation: what its terminal has, to read and to answer. */
 
-import { ArrowDown, MessageCircleQuestionMark, SquareTerminal } from "lucide-react";
+import { ArrowDown, MessageCircleQuestionMark } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Workspace } from "../../shared/types.ts";
 import { order } from "../orders.ts";
 import { message, rpc, since, useApp, usePrefs } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Banner, Button, Empty, Loading, Notice, Spinner, StatusDot } from "../ui.tsx";
+import { ActivityNote } from "./chat/coverage.tsx";
 import { Conversation, conversationOf } from "./chat/conversation.ts";
 import { type Talk, RowView, TalkContext } from "./chat/rows.tsx";
 import { anchorAt, isAtEnd, offsets, topFor, visible, wantsOlder } from "./chat/scroll.ts";
@@ -55,8 +56,8 @@ export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: 
   const rows = useMemo(() => rowsOf(groupTurns(withoutTwins(data.events)), working), [data.events, working]);
   return (
     <div className="chat" data-workspace={w.id} ref={chat}>
-      {data.coverage === "messages" && rows.length > 0 && <Partly w={w} onTerminal={onTerminal} />}
-      {rows.length ? <Rows w={w} talk={talk} rows={rows} more={data.more} end={<Now w={w} onTerminal={onTerminal} asks={asked.some((i) => i.to === "user" && i.kind !== "report" && i.answeredAt === undefined)} error={error} />} />
+      {!error && data.why && <ActivityNote w={w} why={data.why} retry={reload} chat />}
+      {rows.length ? <Rows w={w} talk={talk} rows={rows} more={data.more} end={<Now w={w} onTerminal={onTerminal} asks={asked.some((i) => i.to === "user" && i.kind !== "report" && i.answeredAt === undefined)} error={error} retry={reload} />} />
         : error ? <Empty title="The conversation can't be read" action={<Button onClick={reload}>Try again</Button>}>{error}</Empty>
         : talk.asked ? <Empty title="Nothing was said yet">{running ? "What you tell the agent and what it answers shows up here." : "What was said to the agent shows up here."}</Empty>
         : <Loading>Reading the conversation</Loading>}
@@ -64,17 +65,11 @@ export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: 
   );
 }
 
-/** Why there is less here than one would think, and where the rest is. */
-function Partly({ w, onTerminal }: { w: Workspace; onTerminal(): void }) {
-  if (w.state !== "running") return <p className="chat-partly">{w.state === "unreachable" ? "It can't be reached right now" : "It isn't running"}, so this is only what Mindhead itself knows: what was said to it, and its last words of each turn.</p>;
-  return <Banner icon={SquareTerminal} actions={<Button onClick={onTerminal}>Open the terminal</Button>}><p>What it does step by step can't be read here. This is what was said to it, and its last words of each turn.</p></Banner>;
-}
-
 /** Below the newest row: what is going on right now. */
-function Now({ w, onTerminal, asks, error }: { w: Workspace; onTerminal(): void; asks: boolean; error?: string }) {
+function Now({ w, onTerminal, asks, error, retry }: { w: Workspace; onTerminal(): void; asks: boolean; error?: string; retry(): void }) {
   const { turnTimer } = usePrefs();
   const { status } = useStatus()(w);
-  if (error) return <Notice tone="failed">What is new can't be read. {error}</Notice>;
+  if (error) return <Notice tone="failed">What is new can't be read. {error} <Button onClick={retry}>Try again</Button></Notice>;
   // Also with a question open: it may go on with something else until it has the answer.
   if (w.state === "running" && !w.agent.signedOut && (w.agent.state === "working" || w.agent.state === "starting")) return <p className="chat-now" role="status"><StatusDot look={workspaceLook("working")} quiet />{turnTimer && w.agent.turn ? <TurnTimer w={w} /> : since("working", w.agent.since)}</p>;
   // A permission or a menu, which only its own program can show. A question that came the proper way is a row above.
