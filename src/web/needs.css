@@ -1,0 +1,10 @@
+/* On an agent's page they lie across it, one below the other. However many there are, the agent keeps most of the room. */
+.needs-strip { flex: none; max-height: 45%; overflow-y: auto; }
+.waits-do { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.banner p .waits-who { display: inline; margin-right: var(--space-2); color: var(--dim); }
+.needs-strip .banner .grow > p { padding: 3px 0; }
+
+@media (max-width: 760px) {
+  .waits-do { flex: 1 1 100%; flex-wrap: wrap; }
+  .waits-do > .btn { flex: 1; justify-content: center; }
+}

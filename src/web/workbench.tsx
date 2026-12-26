@@ -168,7 +168,7 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
           const { View } = AGENT_VIEWS[t.kind];
           return shown && <Guard key={t.id}><View w={w} /></Guard>;
         })}
-        {!group.tabs.length && <Empty action={<Button icon={SquareTerminal} onClick={() => p.newShell()}>Open a shell</Button>} />}
+        {!group.tabs.length && <Empty title="No tabs here" action={<Button icon={SquareTerminal} onClick={() => p.newShell()}>Open a shell</Button>}>The + above opens the changes, the chat and the rest.</Empty>}
         {edge && <div className={`drop-zone ${edge}`} />}
       </div>
       {menu && <MenuList at={menu} onClose={() => setMenu(undefined)} items={tabMenu(menu.tab, group, p, shut)} />}

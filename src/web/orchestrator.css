@@ -1,4 +1,3 @@
-.crew { display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px 10px; border-bottom: 1px solid var(--line); }
 .task { border-radius: var(--radius-s); }
 .task-row { display: flex; align-items: center; padding-right: 8px; }
 .task-row > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 9px; row-gap: 1px; align-items: center; padding: 6px 4px 6px 12px; }

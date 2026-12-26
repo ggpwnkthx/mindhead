@@ -1,32 +1,32 @@
 /** One workspace: what it says, what it runs, what it changed. */
 
-import { ArchiveRestore, Bot, Box, ListChecks, CircleAlert, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, SquareTerminal, FileDiff, type LucideIcon, ChevronLeft, CornerLeftUp, CircleCheck } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { InboxItem, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
+import { Archive, ArchiveRestore, Bot, ListChecks, CirclePlay, CornerDownLeft, Ellipsis, ExternalLink, Files, FileDiff, GitBranch, GitPullRequest, Globe, IdCard, Lock, MessageSquareReply, PanelRight, PencilLine, Play, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, SquareTerminal, Upload, type LucideIcon, ChevronLeft, CornerLeftUp } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AppState, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
+import { type Next, nextStep, needsOf, statusIn, type Step as NextStep } from "./attention.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { FileTab, FileTree } from "./files.tsx";
 import { activate, changesTab, fileTab, focused, groupOf, type Layout, open, passageTab, portTab, reconcile, openView, restore, VIEW_KINDS, type ViewKind } from "./layout.ts";
-import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { AgentModel } from "./models.tsx";
-import { type Shown, useShown } from "./nav.ts";
-import { unarchive } from "./organize.tsx";
+import { openTab, openWorkspace, type Shown, useShown } from "./nav.ts";
+import { Waiting } from "./needs.tsx";
+import { archive, unarchive } from "./organize.tsx";
 import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
-import { OpenButton } from "./ports.tsx";
+import { openItems } from "./ports.tsx";
 import { branchOf, branchStatus } from "./repo.ts";
 import { useCommits } from "./repo-view.tsx";
 import { MessageBox } from "./queue.tsx";
 import { ConversationSearch, PassageTab, useWanted } from "./search.tsx";
-import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
 import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { SendTemplate } from "./snippets.tsx";
-import { projectPath } from "./route.ts";
-import { auditLook, stepLook, workspaceLook } from "./status.ts";
-import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
+import { PROJECT_VIEWS, projectPath } from "./route.ts";
+import { auditLook, pullLook, stepLook, workspaceLook } from "./status.ts";
+import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Timers } from "./timers.tsx";
-import { Act, Banner, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, PullIcon, Resizer, Spinner, StatusDot, StatusSign } from "./ui.tsx";
-import { AGENT_VIEWS } from "./views.ts";
+import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, Notice, PullIcon, Resizer, Spinner, StatusDot, StatusSign } from "./ui.tsx";
+import { AGENT_VIEWS, PROJECT_PAGES } from "./views.ts";
 import { Preview } from "./views/preview.tsx";
 import { runCommand, startShell, Workbench } from "./workbench.tsx";
 import "./workspace.css";
@@ -36,15 +36,12 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const narrow = useNarrow();
   const { panel, panelWidth } = usePrefs();
   const seen = useSeen();
-  const status = statusOf(w, seen[w.id]);
+  const status = statusIn(app, w, seen[w.id]);
   const host = app.hosts.find((h) => h.id === w.hostId);
   const [dialog, setDialog] = useState<"rename" | "remove" | "publish" | "update">();
   const [finding, setFinding] = useState(false);
   const running = w.state === "running";
-  const parent = app.workspaces.find((x) => x.id === w.parentId);
   const project = app.projects.find((p) => p.id === w.projectId);
-  // Its own request is right below, with the same button.
-  const asked = app.inbox.some((i) => (i.by ?? i.workspaceId) === w.id && i.kind === "publish" && i.answeredAt === undefined);
 
   // Looked at means looked at: with the window in front.
   useEffect(() => {
@@ -147,26 +144,45 @@ export function WorkspaceView({ w }: { w: Workspace }) {
     return () => window.removeEventListener("mindhead-snippet", onSnippet);
   });
 
+  // What the header offers. What waits is right below it, with everything there is to do about it, so for that it goes there.
+  const page = useRef<HTMLElement>(null);
+  const next = nextStep(app, w, status, { reviewed: !!diff?.files.length && diff.files.every(viewed.has), unpublished });
+  const take = async (step: NextStep): Promise<unknown> => {
+    switch (step) {
+      case "answer": case "signIn": case "goOn": {
+        const there = page.current?.querySelector<HTMLElement>(".needs-strip [data-next]");
+        there?.focus();
+        return there?.matches("input") ? undefined : there?.click();
+      }
+      // The keyboard goes where it is wanted, also when that tab is in front already.
+      case "terminal": openTab(w.id, { tab: "agent" }); return void requestAnimationFrame(() => page.current?.querySelector<HTMLElement>(".term-pane:not([hidden]) .xterm-helper-textarea")?.focus());
+      case "setup": { const setup = w.terminals.find((t) => t.kind === "setup" && t.exitCode); return setup && openTab(w.id, { tab: "terminal", terminal: setup.id }); }
+      case "review": { const asked = needsOf(app, w, true).find((n) => n.kind === "publish"); return openTab(asked?.item.workspaceId ?? w.id, { tab: "changes" }); }
+      case "tell": return page.current?.querySelector<HTMLElement>(".say textarea")?.focus();
+      case "bringBack": return unarchive(w);
+      case "start": case "retry": return attempt(() => rpc("workspace.start", { id: w.id }));
+      case "resume": return attempt(() => rpc("agent.launch", { id: w.id, resume: true }));
+      case "host": return void (location.hash = "#/settings/hosts");
+      case "publish": return setDialog("publish");
+      case "push": return push(w);
+      case "pull": return window.open(w.pr!.url, "_blank", "noreferrer");
+      case "archive": return archive(w);
+    }
+  };
+
   const panelProps = { w, host, diff, commits, reloadRepo, viewed, blocked, look, showChange, openFile, openPort: (port: number) => setLayout((l) => open(l, portTab(port), "beside")), currentFile: active?.kind === "file" ? active.path : undefined };
   return (
-    <main className="level">
+    <main className="level" ref={page}>
       <Header
         back={narrow ? { href: "#/", label: "All agents" } : undefined} up={project && { href: `#${projectPath(project.id)}`, label: project.name }}
-        look={workspaceLook(status)} title={titleOf(w)} tip={w.prompt}
-        note={running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : workspaceLook(status).label}
+        look={w.archivedAt ? { tone: "stopped", label: "Archived" } : workspaceLook(status)} title={titleOf(w)} tip={w.prompt}
+        note={w.archivedAt ? "Archived" : running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : workspaceLook(status).label}
       >
-        {parent && !narrow && <a className="btn ghost" href={`#/w/${parent.id}`} data-tip={parent.role ? "The orchestrator started it and checks its work" : `${parent.name} started it`}><CornerLeftUp />{titleOf(parent)}</a>}
-        {running && !narrow && VIEW_KINDS.map((kind) => { const { icon, label, note } = AGENT_VIEWS[kind]; return <Button key={kind} kind="ghost" icon={icon} className="can-shrink" aria-label={label} data-tip={note} onClick={() => showView(kind)}><span>{label}</span></Button>; })}
-        {running && !narrow && <OpenButton w={w} />}
-        {!!w.changes?.files && !narrow && <button type="button" className="btn ghost" data-tip={`Review the changes  ${keyName("G")}`} onClick={() => showChange()}><FileDiff />Review <Counts add={w.changes.additions} del={w.changes.deletions} /></button>}
-        {w.pr && <PullRequest w={w} unpublished={unpublished} />}
-        {running && w.pr?.state !== "OPEN" && !narrow && !asked && <Button icon={GitPullRequest} onClick={() => setDialog("publish")}>Publish</Button>}
-        {w.state === "stopped" && (w.archivedAt ? <Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act> : <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>)}
-        <IconButton icon={Search} label="Search this conversation" onClick={() => setFinding(true)} />
-        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More" {...p} />} items={workspaceMenu(app, w, setDialog)} />
-        {!narrow && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
+        {next && <NextButton w={w} next={next} run={() => take(next.step)} />}
+        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={agentMenu(app, w, { narrow, unpublished, ask: setDialog, find: () => setFinding(true), review: () => showChange(), view: showView })} />
+        {!narrow && running && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
       </Header>
-      <Banners w={w} showChange={() => showChange()} />
+      <Waiting w={w} />
       {!running ? <NotRunning w={w} onRemove={() => setDialog("remove")} /> : narrow ? (
         <Phone w={w} diff={diff} error={error} reload={reload} viewed={viewed} panelProps={panelProps} asked={wantedTab} reveal={reveal} />
       ) : (
@@ -190,117 +206,56 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   );
 }
 
-function PullRequest({ w, unpublished }: { w: Workspace; unpublished?: number }) {
-  const pr = w.pr!;
+// ── The header: what to do next, and everything else ─────────────────────
+
+const STEP_ICON: Record<NextStep, LucideIcon> = {
+  answer: MessageSquareReply, terminal: MessageSquareReply, signIn: IdCard, goOn: Play, setup: SquareTerminal, bringBack: ArchiveRestore, start: CirclePlay, retry: RefreshCw, resume: Play,
+  host: Server, review: FileDiff, publish: GitPullRequest, push: Upload, pull: GitPullRequest, archive: Archive, tell: PencilLine,
+};
+const STEP_TIP: Partial<Record<NextStep, string>> = {
+  review: `Go through what it changed  ${keyName("G")}`, publish: "Push its branch and open a pull request", push: "Commits that the origin doesn't have yet", resume: "Start it again, in its last conversation",
+  archive: "Its work is merged. This stops it and puts it out of the way", tell: "Write to it, in the box below",
+};
+
+function NextButton({ w, next, run }: { w: Workspace; next: Next; run(): Promise<unknown> }) {
+  const { step, label, quiet } = next;
   const forge = useApp().forges[w.projectId];
-  return (
-    <Menu align="end" trigger={(p) => <button type="button" className="btn" data-tip={`${forge?.pr ?? "Pull request"} #${pr.number} · ${pr.state.toLowerCase()}`} {...p}><PullIcon pr={pr} />#{pr.number}</button>} items={[
-      { label: `Open on ${forge?.name ?? "its page"}`, run: () => window.open(pr.url, "_blank", "noreferrer") },
-      { label: "Push new commits", disabled: !w.changes?.ahead || unpublished === 0, run: () => void attempt(() => rpc("workspace.publish", { id: w.id, branch: w.role ? undefined : w.origin?.published?.branch }), (r) => r.message) },
-      { label: "Send the feedback to the agent", note: "Failing checks and review comments", run: () => void attempt(async () => {
+  const kind = quiet ? "plain" : "primary";
+  if (step === "pull" && w.pr) return <Button className="next" onClick={() => void run()} data-tip={`Open the ${forge?.pr ?? "pull request"} on ${forge?.name ?? "its page"}. It is ${pullLook(w.pr).label.toLowerCase()}`}><PullIcon pr={w.pr} />{label}</Button>;
+  return <Act className="next" kind={kind} icon={STEP_ICON[step]} data-tip={STEP_TIP[step]} run={run}>{label}{step === "review" && quiet && w.changes && <Counts add={w.changes.additions} del={w.changes.deletions} />}</Act>;
+}
+
+const push = (w: Workspace) => attempt(() => rpc("workspace.publish", { id: w.id, branch: w.role ? undefined : w.origin?.published?.branch }), (r) => r.message);
+
+/** Everything that can be done with an agent, in the order one looks for it: to see, to go to, its pull request, and the agent itself. */
+function agentMenu(app: AppState, w: Workspace, on: { narrow: boolean; unpublished?: number; ask: Parameters<typeof workspaceMenu>[2]; find(): void; review(): void; view(kind: ViewKind): void }): Item[] {
+  const running = w.state === "running";
+  const parent = app.workspaces.find((x) => x.id === w.parentId);
+  const forge = app.forges[w.projectId];
+  const { pr } = w;
+  // On a phone the views are in the bar at the bottom.
+  const views: Item[] = running && !on.narrow ? [
+    ...VIEW_KINDS.map((kind): Item => ({ label: AGENT_VIEWS[kind].label, icon: AGENT_VIEWS[kind].icon, run: () => on.view(kind) })),
+    { label: "Changes", icon: FileDiff, keys: keyName("G"), run: on.review },
+  ] : [];
+  const pages: Item[] = w.role ? PROJECT_VIEWS.filter((v) => v !== "agents").map((v) => ({ label: `${PROJECT_PAGES[v].label} of the project`, icon: PROJECT_PAGES[v].icon, run: () => { location.hash = `#${projectPath(w.projectId, v)}`; } })) : [];
+  return [
+    ...views,
+    { label: "Search this conversation", icon: Search, run: on.find },
+    ...(running ? openItems(w) : []),
+    ...pages,
+    ...(parent ? [{ label: parent.role ? "Go to the orchestrator" : `Go to ${parent.name}`, icon: CornerLeftUp, run: () => openWorkspace(parent.id) }] : []),
+    ...(pr ? [{ title: `${forge?.pr === "merge request" ? "Merge request" : "Pull request"} #${pr.number}, ${pullLook(pr).label.toLowerCase()}` },
+      { label: `Open on ${forge?.name ?? "its page"}`, icon: ExternalLink, run: () => window.open(pr.url, "_blank", "noreferrer") },
+      { label: "Push new commits", icon: Upload, disabled: !running || !w.changes?.ahead || on.unpublished === 0, run: () => void push(w) },
+      { label: "Send its feedback to the agent", icon: CornerDownLeft, note: "Failing checks and review comments", disabled: !running, run: () => void attempt(async () => {
         const { feedback, status } = await rpc("workspace.pr", { id: w.id });
         if (feedback) await rpc("agent.say", { id: w.id, text: feedback });
         toast(feedback ? "Sent to the agent" : `Nothing to fix. The ${forge?.pr ?? "pull request"} is ${status.state.toLowerCase()}.`);
-      }) },
-    ]} />
-  );
-}
-
-// ── What needs an answer ─────────────────────────────────────────────────
-
-function Banners({ w, showChange }: { w: Workspace; showChange(): void }) {
-  const app = useApp();
-  const open = app.inbox.filter((i) => (i.workspaceId === w.id || i.by === w.id) && i.to === "user" && i.answeredAt === undefined);
-  const setup = w.terminals.find((t) => t.kind === "setup" && t.exitCode);
-  const harness = app.harnesses.find((h) => h.id === w.harness)?.name;
-  const ended = w.state === "running" && !w.progress && ["exited", "none"].includes(w.agent.state) && !w.terminals.some((t) => t.kind === "agent" && t.running);
-  return (
-    <>
-      {w.state === "running" && <SignIn w={w} />}
-      {w.state === "running" && w.agent.ownLogin && !w.agent.signedOut && <OwnLogin w={w} />}
-      {ended && <Banner icon={CircleStop} actions={<><Act run={() => attempt(() => rpc("agent.launch", { id: w.id }))}>Start fresh</Act><Act kind="primary" run={() => attempt(() => rpc("agent.launch", { id: w.id, resume: true }))}>Continue its conversation</Act></>}><p>{harness} {w.terminals.some((t) => t.kind === "agent" && t.exitCode) ? "ended with an error" : "isn't running"}.</p></Banner>}
-      {setup && <Banner tone="failed" icon={CircleAlert} actions={<Button kind="ghost" onClick={() => void attempt(() => rpc("terminal.close", { id: w.id, terminal: setup.id }))}>Dismiss</Button>}><p>The setup command failed with exit code {setup.exitCode}. Its terminal shows why; the agent was started anyway.</p></Banner>}
-      <PausedBanner w={w} />
-      <AskedOrchestrator w={w} />
-      {open.map((i) => <Ask key={i.id} item={i} showChange={showChange} />)}
-    </>
-  );
-}
-
-export function Ask({ item, showChange, name }: { item: InboxItem; showChange(): void; /** Shown where it isn't clear whose it is. */ name?: string }) {
-  const [answer, setAnswer] = useState("");
-  const narrow = useNarrow();
-  const wish = useMemo(() => (item.kind === "publish" ? (JSON.parse(item.body) as { title?: string; body?: string; branch?: string }) : undefined), [item]);
-  // An orchestrator may ask for one of its agents.
-  const whose = useApp().workspaces.find((x) => item.by && x.id === item.workspaceId)?.name;
-  const send = async () => { if (answer.trim()) await attempt(() => rpc("inbox.answer", { id: item.id, answer })); };
-  const who = name ? <a href={`#/w/${item.workspaceId}`}>{name}</a> : null;
-  if (item.kind === "ask") {
-    return (
-      <Banner tone="needs" icon={MessageCircleQuestionMark}>{who}<p>{item.body}</p>
-        <form onSubmit={(e) => { e.preventDefault(); void send(); }}><input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" aria-label="Your answer" autoFocus={!name && !narrow} /><Act kind="primary" disabled={!answer.trim()} run={send}>Answer</Act></form>
-      </Banner>
-    );
-  }
-  return (
-    <Banner tone={item.kind === "publish" ? "needs" : undefined} icon={item.kind === "publish" ? GitPullRequest : CircleCheck} actions={<>
-      {item.kind === "publish" && <Button kind="ghost" onClick={whose ? () => { location.hash = `#/w/${item.workspaceId}`; } : showChange}>Review</Button>}
-      {wish ? <>
-        <Act run={() => attempt(() => rpc("inbox.publish", { id: item.id, approve: false }), "Declined")}>Decline</Act>
-        <Act kind="primary" run={() => attempt(() => rpc("inbox.publish", { id: item.id, approve: true }), (m) => m)}>Publish</Act>
-      </> : <Act run={() => attempt(() => rpc("inbox.answer", { id: item.id, answer: "read" }))}>Done</Act>}
-    </>}>
-      {who}<p>{wish ? <><b>Wants to publish{whose ? ` ${whose}` : ""}{wish.title ? `: ${wish.title}` : whose ? "" : " its branch"}</b>{wish.branch && <span>As <code>{wish.branch}</code></span>}{wish.body && <span>{wish.body}</span>}</> : item.body}</p>
-    </Banner>
-  );
-}
-
-function SignIn({ w }: { w: Workspace }) {
-  const app = useApp();
-  const h = app.harnesses.find((x) => x.id === w.harness)!;
-  const host = app.hosts.find((x) => x.id === w.hostId);
-  const all = loginsOf(app, w.harness);
-  const accounts = all.filter((l) => l.ways.length && l.harnesses.some((x) => x.id === w.harness && x.account));
-  const keys = all.filter((l) => l.keyName);
-  const again = accounts.some((l) => l.signedIn && l.use === "login");
-  const [dialog, setDialog] = useState<{ sign?: string; key?: string }>({});
-  const refused = host?.logins === false;
-  // Another service's model needs that service's key, and nothing else will do.
-  const service = w.model && all.find((l) => l.harnesses.some((x) => x.id === w.harness && x.model) && `${w.model}/`.startsWith(`${l.id}/`));
-  return (
-    <>
-      {w.agent.signedOut && service && <Banner tone="needs" icon={IdCard} actions={<Button kind="primary" onClick={() => setDialog({ key: service.id })}>{service.key ? "Change the key" : "Add the key"}</Button>}>
-        <p><b>There is no key for {service.name}{service.key ? " that works" : ""}.</b> <span>Store one, and this agent starts by itself. Or switch its model.</span></p>
-      </Banner>}
-      {w.agent.signedOut && !service && <Banner tone="needs" icon={IdCard} actions={refused ? <a className="btn" href="#/settings/hosts">Hosts</a> : <>
-          {keys.length === 1 ? <Button kind={accounts.length ? "ghost" : "primary"} onClick={() => setDialog({ key: keys[0]!.id })}>Use an API key</Button>
-            : keys.length > 1 && <Menu align="end" items={keys.map((l) => ({ label: l.name, run: () => setDialog({ key: l.id }) }))} trigger={(p) => <Button kind={accounts.length ? "ghost" : "primary"} {...p}>Use an API key</Button>} />}
-          {accounts.map((l) => <Button key={l.id} kind="primary" onClick={() => setDialog({ sign: l.id })}>Sign in to {l.name}</Button>)}
-        </>}>
-        <p><b>{h.name} {again && !refused ? "needs a new sign-in" : "isn't signed in"}.</b> <span>{refused ? `Logins aren't used on ${host.name}. ${h.signIn?.how} Or let them be used there.` : accounts.length ? "Once is enough for every agent on every host. This one then starts by itself." : keys.length ? "It works with an API key." : h.signIn?.how}</span></p>
-      </Banner>}
-      {/* Outside of that: signing in ends what it's about, but the dialog still has something to say. */}
-      {dialog.sign && <SignInDialog provider={dialog.sign} onClose={() => setDialog({})} />}
-      {dialog.key && <KeyDialog provider={dialog.key} onClose={() => setDialog({})} onStored={() => {
-        // For a service that isn't the harness's own, that means its model as well.
-        const model = all.find((l) => l.id === dialog.key)?.harnesses.find((x) => x.id === w.harness)?.model;
-        if (model) void attempt(() => rpc("workspace.model", { id: w.id, model }));
-      }} />}
-    </>
-  );
-}
-
-/** Signed in by hand, in here. It's a waste to do that again for the next one. */
-function OwnLogin({ w }: { w: Workspace }) {
-  const l = useApp().logins.find((x) => x.own.includes(w.id));
-  const { ownLogins = [] } = usePrefs();
-  if (!l || ownLogins.includes(w.id)) return null;
-  return (
-    <Banner icon={IdCard} actions={<>
-      <Button kind="ghost" onClick={() => setPrefs({ ownLogins: [...ownLogins, w.id].slice(-50) })}>Leave it so</Button>
-      <Act run={() => attempt(() => rpc("login.adopt", { workspaceId: w.id }), "Every agent that can use it has it now, on every host")}>Use it for all agents</Act>
-    </>}><p>Somebody signed in to {l.name} in here. No other agent has that login.</p></Banner>
-  );
+      }) }] satisfies Item[] : []),
+    "line",
+    ...workspaceMenu(app, w, on.ask),
+  ];
 }
 
 // ── While it doesn't run ─────────────────────────────────────────────────
@@ -310,8 +265,8 @@ function NotRunning({ w, onRemove }: { w: Workspace; onRemove(): void }) {
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [w.progress?.log]);
   if (w.archivedAt) return <Empty title="Archived" action={<Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act>}>Its files and branch are safe. Bring it back, and it can be started again.</Empty>;
-  if (w.state === "unreachable") return <Empty title={<Spinner>Reconnecting</Spinner>}><p>{w.detail}</p><p className="muted">The agent goes on working in the meantime.</p></Empty>;
-  if (w.state === "stopped") return <Empty title="Stopped" action={<Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>}>Its files and branch are safe. Start it, and the agent picks up its last conversation.</Empty>;
+  if (w.state === "unreachable") return <Empty title={<Spinner>Reconnecting</Spinner>}><p>{w.detail}</p><p className="muted">The agent goes on working in the meantime. There is nothing to do here unless its host stays away.</p></Empty>;
+  if (w.state === "stopped") return <Empty title="Stopped" action={<Act icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>}>Its files and branch are safe. Start it, and the agent picks up its last conversation.</Empty>;
   if (w.state === "removing") return <Loading>Removing</Loading>;
   const building = w.progress?.steps.some((s) => s.id === "images" && s.state === "doing" && s.startedAt && Date.now() - s.startedAt > 5000);
   return (
@@ -320,7 +275,7 @@ function NotRunning({ w, onRemove }: { w: Workspace; onRemove(): void }) {
         {w.prompt && <blockquote>{w.prompt}</blockquote>}
         <ol className="steps">{w.progress?.steps.map((s) => <StepRow key={s.id} step={s} />)}</ol>
         {building && <p className="muted">The first agent on a host waits for its images. After that this takes a second or two.</p>}
-        {w.state === "error" && <div className="failure"><pre>{w.detail}</pre><div className="row"><Act kind="primary" icon={RefreshCw} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Try again</Act><Button onClick={() => void copy(`${w.detail}\n\n${w.progress?.log ?? ""}`)}>Copy details</Button><Button kind="ghost" onClick={onRemove}>Remove</Button></div></div>}
+        {w.state === "error" && <Notice tone="failed"><p>{w.detail}</p><div className="row"><Act icon={RefreshCw} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Try again</Act><Button onClick={() => void copy(`${w.detail}\n\n${w.progress?.log ?? ""}`)}>Copy details</Button><Button kind="ghost" onClick={onRemove}>Remove</Button></div></Notice>}
         {w.progress?.log && <details open={w.state === "error" || building}><summary>Log</summary><pre ref={log}>{w.progress.log}</pre></details>}
       </div>
     </div>
@@ -351,7 +306,6 @@ function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
       <AgentModel w={w} trigger={(model, p) => <button type="button" data-tip={`${w.version ? `${app.harnesses.find((h) => h.id === w.harness)?.name} ${w.version}. ` : ""}Started with this model. Click to switch`} {...p}><Bot />{app.harnesses.find((h) => h.id === w.harness)?.name}, {model === "Default model" ? "default model" : model}</button>} />
       {w.audit && <button type="button" className={w.audit.ok ? "" : "bad"} onClick={env}><StatusSign tone={auditLook(w.audit).tone} />{auditLook(w.audit).label}</button>}
       <button type="button" onClick={env}><NetIcon />{NETWORK[w.egress.mode]}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
-      {w.nested && <button type="button" onClick={env}><Box />Containers</button>}
       <Timers w={w} />
       <span className="grow" />
       {total && total.memory > 0 && <button type="button" onClick={env} data-tip="All its containers together">{total.cpu.toFixed(0)}% CPU, {bytes(total.memory)}</button>}
@@ -371,16 +325,18 @@ function Phone({ w, diff, error, reload, viewed, panelProps, asked, reveal: reve
   const [view, setView] = useState<View>("agent");
   const [file, setFile] = useState<string>();
   const [port, setPort] = useState<number>();
+  /** Another terminal than the agent's, because somebody was sent there. */
+  const [other, setOther] = useState<string>();
   const [reveal, setReveal] = useState(revealed);
   useEffect(() => {
     if (!asked) return;
     if (asked.tab === "file") { setFile(asked.path); setView("files"); }
     else if (asked.tab === "port") { setPort(asked.port); setView("environment"); }
     else if (asked.tab === "changes") { if (asked.path) setReveal({ path: asked.path, n: Date.now() }); setView("changes"); }
-    // There is only one terminal here.
-    else setView(asked.tab === "terminal" ? "agent" : asked.tab);
+    // There is room for one terminal: the agent's, or the one that was asked for until the agent is wanted again.
+    else { setOther(asked.tab === "terminal" ? asked.terminal : undefined); setView(asked.tab === "terminal" ? "agent" : asked.tab); }
   }, [asked]);
-  const agent = w.terminals.findLast((t) => t.kind === "agent") ?? w.terminals.at(-1);
+  const agent = w.terminals.find((t) => t.id === other) ?? w.terminals.findLast((t) => t.kind === "agent") ?? w.terminals.at(-1);
   const bar: View[] = ["agent", "chat", ...(w.role ? ["tasks" as const] : []), "changes"];
   const inRest = REST.includes(view);
   const More = inRest ? PHONE[view].icon : Ellipsis;
@@ -388,7 +344,7 @@ function Phone({ w, diff, error, reload, viewed, panelProps, asked, reveal: reve
   return (
     <div className="phone">
       <div className="phone-body">
-        {view === "agent" && (agent ? <TerminalPane key={agent.id} workspace={w.id} terminal={agent.id} shown focus={false} onFocus={() => {}} /> : <Empty action={<Act kind="primary" run={() => attempt(() => rpc("agent.launch", { id: w.id, resume: true }))}>Start the agent</Act>} />)}
+        {view === "agent" && (agent ? <TerminalPane key={agent.id} workspace={w.id} terminal={agent.id} shown focus={false} onFocus={() => {}} /> : <Empty title="The agent isn't running" action={<Act run={() => attempt(() => rpc("agent.launch", { id: w.id, resume: true }))}>Continue its conversation</Act>}>Start it here, and it goes on where it was.</Empty>)}
         {Rest && <Guard key={view}><Rest w={w} /></Guard>}
         {view === "tasks" && <PanelBody {...panelProps} tab="tasks" />}
         {view === "changes" && <ChangesTab w={w} diff={diff} error={error} reload={reload} reveal={reveal} viewed={viewed} openFile={(p) => { setFile(p); setView("files"); }} />}
@@ -397,7 +353,7 @@ function Phone({ w, diff, error, reload, viewed, panelProps, asked, reveal: reve
       </div>
       {view === "agent" && <MessageBox w={w} />}
       <nav className="phone-nav" aria-label="Of this agent">
-        {bar.map((id) => { const { label, icon: Icon } = PHONE[id]; return <button key={id} type="button" aria-current={view === id} onClick={() => setView(id)}><Icon />{id === "changes" && w.changes?.files ? `${label} ${w.changes.files}` : label}</button>; })}
+        {bar.map((id) => { const { label, icon: Icon } = PHONE[id]; return <button key={id} type="button" aria-current={view === id} onClick={() => { setOther(undefined); setView(id); }}><Icon />{id === "changes" && w.changes?.files ? `${label} ${w.changes.files}` : label}</button>; })}
         <Menu align="end" trigger={(p) => <button type="button" aria-current={inRest} {...p}><More />{inRest ? PHONE[view].label : "More"}</button>} items={REST.map((id): Item => ({ label: PHONE[id].label, icon: PHONE[id].icon, checked: view === id, run: () => setView(id) }))} />
       </nav>
     </div>

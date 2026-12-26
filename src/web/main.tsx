@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-sans/latin-600.css";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { needing } from "./attention.ts";
 import { Home } from "./home.tsx";
 import { inProject, pinnedFirst } from "./organize.ts";
 import { archive } from "./organize.tsx";
@@ -16,7 +17,7 @@ import { SettingsView } from "./settings.tsx";
 import { Sidebar, tree } from "./sidebar.tsx";
 import { StartDialog } from "./start.tsx";
 import { CacheAlerts } from "./timers.tsx";
-import { attempt, dismiss, fullTitle, go, setPrefs, signIn, start, statusOf, useApp, useNarrow, usePrefs, useRoute, useSeen, useStore, useToasts } from "./store.ts";
+import { attempt, dismiss, fullTitle, go, setPrefs, signIn, start, useApp, useNarrow, usePrefs, useRoute, useStore, useToasts } from "./store.ts";
 import { WorkspaceView } from "./workspace.tsx";
 import "./shell.css";
 
@@ -42,7 +43,6 @@ function Denied({ why }: { why?: string }) {
 function Shell({ lost }: { lost: boolean }) {
   const app = useApp();
   const route = useRoute();
-  const seen = useSeen();
   const narrow = useNarrow();
   const { sidebarWidth } = usePrefs();
   const [creating, setCreating] = useState<{ project?: string }>();
@@ -50,7 +50,7 @@ function Shell({ lost }: { lost: boolean }) {
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
   const project = app.projects.find((p) => p.id === (route.page === "project" ? route.id : here?.projectId));
   const onNew = (project?: string) => { if (app.projects.length) setCreating({ project }); else go("/"); };
-  const waiting = app.workspaces.filter((w) => !w.archivedAt && ["waiting", "failed"].includes(statusOf(w, seen[w.id])));
+  const waiting = needing(app);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -93,7 +93,7 @@ function Shell({ lost }: { lost: boolean }) {
   return (
     <>
       <div className={`shell ${narrow ? `narrow ${route.page}` : ""}`} style={narrow ? undefined : { gridTemplateColumns: `${sidebarWidth}px 1px minmax(0, 1fr)` }}>
-        {(!narrow || route.page === "home") && <Sidebar here={here?.id} project={route.page === "project" ? route.id : undefined} onNew={onNew} onFind={() => setFinding(true)} />}
+        {(!narrow || route.page === "home") && <Sidebar here={here?.id} home={route.page === "home"} project={route.page === "project" ? route.id : undefined} onNew={onNew} onFind={() => setFinding(true)} />}
         {!narrow && <Resizer dir="row" label="Resize the list" onDrag={(px) => setPrefs({ sidebarWidth: Math.min(420, Math.max(210, sidebarWidth + px)) })} />}
         {(!narrow || route.page !== "home" || !app.projects.length) && page}
       </div>

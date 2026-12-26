@@ -3,7 +3,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { Workspace } from "../shared/types.ts";
 import { BIG_CACHE, cacheState, cacheTip, countdown, entryOf, span, tokens, turnState } from "../shared/timers.ts";
-import { ago, go, statusOf, titleOf, useApp, usePrefs, useSeen } from "./store.ts";
+import { statusIn } from "./attention.ts";
+import { type Status, workspaceLook } from "./status.ts";
+import { ago, go, titleOf, useApp, usePrefs, useSeen } from "./store.ts";
 import "./timers.css";
 
 // ── One clock for every timer ────────────────────────────────────────────
@@ -72,16 +74,32 @@ function Cache({ cache }: { cache: NonNullable<ReturnType<typeof useCache>> }) {
   return <span>{cache.text}{cache.size && <span className="size">{cache.size}</span>}</span>;
 }
 
-/** For a workspace row: the turn's time, or how long the agent has been as it is where there is no turn to tell of. */
-export function TurnTimer({ w }: { w: Workspace }) {
-  const turn = useTurn(w);
-  return <time data-tip={turn?.tip}>{turn?.text ?? (w.state === "running" ? ago(w.agent.since) : "")}</time>;
+/** Shorter than the usual words, for where a name has to fit beside it. The sign next to it says the rest. */
+const SHORT: Partial<Record<Status, string>> = { held: "Waiting", waiting: "", failed: "", lost: "" };
+
+/** For a row of the list: its state in a word, and for how long. By the minute, because twenty clocks that count seconds are no rest for the eyes. */
+export function StateTime({ w, status }: { w: Workspace; status: Status }) {
+  const { turnTimer } = usePrefs();
+  const word = SHORT[status] ?? workspaceLook(status).label;
+  const at = w.state !== "running" ? undefined : status === "working" ? (turnTimer ? (w.agent.turn && w.agent.turn.ms === undefined ? w.agent.turn.at : w.agent.since) : undefined) : w.agent.since;
+  return <time>{[word, at && ago(at)].filter(Boolean).join(" ")}</time>;
 }
 
-/** For a workspace row: the cache countdown. */
+/** What the tooltip of a row adds: how long the turn took, and what the cache holds. */
+export function useTimerTip(): (w: Workspace) => string[] {
+  const { turnTimer, cacheTimer } = usePrefs();
+  return (w) => {
+    if (w.state !== "running") return [];
+    const turn = turnTimer ? turnState(w.agent, Date.now()) : undefined;
+    const entry = cacheTimer && ["idle", "waiting"].includes(w.agent.state) ? entryOf(w.agent) : undefined;
+    return [turn && `${turn.running ? "Working" : "Worked"} ${span(turn.ms)}`, entry && cacheTip(entry, Date.now())].filter((t): t is string => !!t);
+  };
+}
+
+/** For a row of the list: the cache countdown, once there is something to hurry for. Until then it is in the tooltip and in the agent's status bar. */
 export function CacheTimer({ w }: { w: Workspace }) {
   const cache = useCache(w, false);
-  return cache ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span> : null;
+  return cache && cache.phase !== "warm" ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span> : null;
 }
 
 /** For the status bar, where there is room for both. */
@@ -101,7 +119,7 @@ export function CacheAlerts() {
   const app = useApp();
   const seen = useSeen();
   const { cacheTimer } = usePrefs();
-  const waiting = app.workspaces.filter((w) => w.state === "running" && (entryOf(w.agent)?.tokens ?? 0) >= BIG_CACHE && statusOf(w, seen[w.id]) === "waiting");
+  const waiting = app.workspaces.filter((w) => w.state === "running" && (entryOf(w.agent)?.tokens ?? 0) >= BIG_CACHE && statusIn(app, w, seen[w.id]) === "waiting");
   const now = useNow(cacheTimer && waiting.length > 0);
   useEffect(() => {
     for (const w of waiting) {
