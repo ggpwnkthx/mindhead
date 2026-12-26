@@ -3,6 +3,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { type AppState, crewOf, type Task, type Workspace } from "../shared/types.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
+import { ago } from "./format.ts";
+export { ago, plural } from "./format.ts";
 
 // ── What this browser remembers ──────────────────────────────────────────
 
@@ -301,13 +303,6 @@ export function summary(w: Workspace, status: Status): string {
 
 /** Without Markdown's marks, which only make sense when they're rendered. */
 export const firstLine = (text: string | undefined) => (text ?? "").trim().split("\n")[0]!.replace(/[*`]+|^#+ |(?<!\w)_|_(?!\w)/g, "");
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-export function ago(at: number): string {
-  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
-}
-
 /** "Working for 5m", "Ready, 5m ago". */
 export function since(status: Status, at: number): string {
   const time = ago(at);

@@ -10,6 +10,7 @@ import { ChevronDown, ChevronRight, File as FileIcon, Folder, FolderOpen, Refres
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Workspace } from "../shared/types.ts";
 import { languageFor } from "./code.ts";
+import { revOf } from "./repo.ts";
 import { attempt, message, rpc } from "./store.ts";
 import { toBase64 } from "./base64.ts";
 import { Act, IconButton, Spinner } from "./ui.tsx";
@@ -19,12 +20,17 @@ type Entry = { name: string; dir: boolean; size: number };
 export function FileTree({ w, open, current }: { w: Workspace; open(path: string): void; current?: string }) {
   const [folders, setFolders] = useState<Record<string, Entry[] | "loading">>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set([""]));
+  const latest = useRef(new Map<string, object>());
   const load = useCallback(async (path: string) => {
+    const request = {};
+    latest.current.set(path, request);
     const r = await attempt(() => rpc("file.list", { id: w.id, path: path || "." }));
+    if (latest.current.get(path) !== request) return;
+    latest.current.delete(path);
     setFolders((now) => ({ ...now, [path]: r.ok ? r.value : [] }));
   }, [w.id]);
   // What is open is read again when the agent changed something.
-  const mark = JSON.stringify(w.changes);
+  const mark = revOf(w);
   useEffect(() => { for (const path of expanded) void load(path); }, [load, mark]);
 
   const toggle = (path: string) => {
