@@ -7,7 +7,8 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Look } from "../status.ts";
-import { useStored } from "../store.ts";
+import { Choice } from "./menu.tsx";
+import { useNarrow, useStored } from "../store.ts";
 import { StatusDot } from "./status.tsx";
 import "./table.css";
 
@@ -44,6 +45,7 @@ export function Table<T>({ label, rows, columns, keyOf, href, look, stored, pick
   const kept = useStored<Order | null>(`table.${stored}`, null);
   const own = useState<Order | null>(null);
   const [order, setOrder] = stored ? kept : own;
+  const narrow = useNarrow();
   if (!rows.length) return empty;
   const shown = sorted(rows, columns, order);
   const keys = shown.map(keyOf);
@@ -72,6 +74,13 @@ export function Table<T>({ label, rows, columns, keyOf, href, look, stored, pick
 
   // The roles are spelled out: on a phone the rows are laid out by CSS, and browsers then forget that this is a table.
   return (
+    <>
+    {narrow && columns.some(c => c.sort) && <div className="table-order">
+      <Choice label={`Sort ${label}`} value={order && columns.some(c => c.id === order.by) ? order.by + (order.down ? "-" : "+") : ""}
+        options={[{ value: "", label: "Sort by" }, ...columns.filter(c => c.sort).flatMap(c => [
+          { value: c.id + "+", label: `${c.label} ↑` }, { value: c.id + "-", label: `${c.label} ↓` },
+        ])]} onChange={v => setOrder(v ? { by: v.slice(0, -1), down: v.endsWith("-") } : null)} />
+    </div>}
     <table className={`table ${picked ? "ticks" : ""}`} role="table" aria-label={label} onKeyDown={onKeyDown}>
       <colgroup>{picked && <col style={{ width: 34 }} />}{columns.map((c) => <col key={c.id} style={{ width: c.width }} />)}</colgroup>
       <thead role="rowgroup">
@@ -104,5 +113,6 @@ export function Table<T>({ label, rows, columns, keyOf, href, look, stored, pick
         })}
       </tbody>
     </table>
+    </>
   );
 }

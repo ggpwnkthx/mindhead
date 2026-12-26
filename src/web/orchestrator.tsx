@@ -5,7 +5,6 @@ import { useState } from "react";
 import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
-import { BranchLine } from "./repo-view.tsx";
 import { projectPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { taskLook } from "./status.ts";
@@ -39,7 +38,7 @@ export function useCrew(projectId: string): { crew: Crew; harnesses: { value: st
 
 // ── Its tasks ────────────────────────────────────────────────────────────
 
-export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?: Commit[]; reloadRepo(): void }) {
+export function TasksPanel({ w }: { w: Workspace; commits?: Commit[]; reloadRepo(): void }) {
   useClock();
   const app = useApp();
   const { crew } = useCrew(w.projectId);
@@ -52,7 +51,6 @@ export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?:
   const paused = !!crew.paused;
   return (
     <>
-      <BranchLine w={w} commits={commits} reload={reloadRepo} />
       <Toolbar>
         {(["board", "graph"] as const).map((v) => { const { icon: Icon, label, note } = PROJECT_TAB[v]; return <a key={v} className="btn ghost" href={`#${projectPath(w.projectId, v)}`} data-tip={note}><Icon />{label}</a>; })}
         <span className="grow" />
@@ -87,18 +85,18 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
       <div className="task-row">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
           <StatusDot look={taskLook(t, status)} />
-          <b>{t.name}</b>
+          <b>{t.name.slice(0, 200)}</b>
           <span className="task-meta">{!!changes?.files && <Counts add={changes.additions} del={changes.deletions} />}<time>{t.state === "waiting" ? "" : ago(t.endedAt ?? t.startedAt ?? t.at)}</time></span>
-          <span className="task-line">{line}</span>
+          <span className="task-line">{line.slice(0, 500)}</span>
         </button>
         {w && <IconButton icon={ArrowRight} label={`Open ${t.name}`} onClick={() => go(`/w/${w.id}`)} />}
       </div>
       {open && (
         <div className="task-more">
           <p className="muted">{[`${harness}${t.model ? ` (${t.model})` : ""}`, w && `on ${app.hosts.find((h) => h.id === w.hostId)?.name}`, t.after.length > 0 && `after ${t.after.join(", ")}`].filter(Boolean).join(", ")}</p>
-          <h4>Task</h4><pre>{t.brief}</pre>
-          {t.report && <><h4>Report</h4><pre>{t.report}</pre></>}
-          {t.note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{t.note}</pre></>}
+          <h4>Task</h4><pre>{t.brief.slice(0, 8000)}</pre>
+          {t.report && <><h4>Report</h4><pre>{t.report.slice(0, 8000)}</pre></>}
+          {t.note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{t.note.slice(0, 8000)}</pre></>}
           {t.state !== "done" && t.state !== "dropped" && <div className="row"><Act run={() => attempt(() => rpc("task.drop", { id: t.id }), `Dropped ${t.name}`)}>Drop this task</Act></div>}
         </div>
       )}

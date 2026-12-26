@@ -46,14 +46,10 @@
 .board-badges svg.pull { width: 14px; height: 14px; }
 .board-who { font-size: var(--size-s); color: var(--dim); }
 .board-meta { display: flex; flex-wrap: wrap; column-gap: var(--space-2); font-size: var(--size-s); color: var(--dim); font-variant-numeric: tabular-nums; }
-.board-acts:empty { display: none; }
-.board-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.board-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-1); padding: var(--space-2); background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: var(--radius-s); }
-.board-ask p { white-space: pre-wrap; max-height: 9em; overflow: auto; font-size: var(--size-s); }
-.board-ask form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.board-ask .btn { justify-self: start; }
-.board-branch { color: var(--dim); }
-.board-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.board-meta { align-items: center; }
+.board-meta .board-acts { margin-left: auto; }
+.board-card details.board-more { display: block; color: var(--dim); }
+.board-card summary { cursor: pointer; }
 .board-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: var(--size-s); }
 .board-more h4 { margin-top: var(--space-1); color: var(--dim); }
 .board-more pre { font: inherit; white-space: pre-wrap; max-height: 240px; overflow: auto; }
