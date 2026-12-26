@@ -25,7 +25,7 @@ export function duration(ms: number): string {
 }
 
 /** For a time that goes on, where seconds are only of interest in the first minute. */
-const roughly = (ms: number) => duration(ms < MINUTE ? ms : ms - (ms % MINUTE));
+export const roughly = (ms: number) => duration(ms < MINUTE ? ms : ms - (ms % MINUTE));
 
 /** For a sentence: "34 minutes", "2 hours 5 minutes". */
 export function inFull(ms: number): string {
