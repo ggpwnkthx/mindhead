@@ -33,8 +33,15 @@ function mindhead(file: string, names: string[], listening: Record<string, numbe
   let stopped = false;
   const stop = () => { if (stopped) return; stopped = true; forwards.stop(); store.close(); };
   closing.push(stop);
-  const settled = async () => { app.changed(); await Bun.sleep(60); };
-  return { visits, forwards, store, state, listening, settled, stop, set: async (id: string, s: string) => { state[id] = s; await settled(); } };
+  /** A change, and the wait for what it leads to. `what` says what that is, and a wait without one is for what must not happen. */
+  const settled = async (what?: () => unknown) => {
+    app.changed();
+    // Without a thing to wait for, the wait is for what must not happen.
+    if (!what) { await Bun.sleep(20); return; }
+    for (let i = 0; i < 3000 && !(await what()); i++) await Bun.sleep(1);
+    expect(await what()).toBe(true);
+  };
+  return { visits, forwards, store, state, listening, settled, stop, set: async (id: string, s: string, what?: () => unknown) => { state[id] = s; await settled(what); } };
 }
 
 const file = () => join(tempDir("mindhead-test-"), "mindhead.db");
@@ -60,7 +67,7 @@ test("the same number for the first, a readable one for the next", async () => {
   expect(await forwards.to("api", port)).toBe(port);
   expect(await forwards.to("web", port)).toBe(port + 10_000);
   // Looking for a free number doesn't disturb whoever has it.
-  await Bun.sleep(30);
+  await Bun.sleep(10);
   expect(visits).toEqual([]);
   expect([await hear(port), await hear(port + 10_000)]).toEqual([`api:${port}`, `web:${port}`]);
 });
@@ -97,21 +104,21 @@ test("addresses last, and are closed while nothing runs", async () => {
   const first = mindhead(db, ["api", "web"]);
   await first.forwards.to("api", port);
   await first.forwards.to("web", port);
-  await first.set("api", "stopped");
+  await first.set("api", "stopped", async () => (await hear(port)) === "refused");
   expect(await hear(port)).toBe("refused");
-  // The link is down for a moment: a client gets to wait for it.
+  // The link is down for a moment: a client gets to wait for it, and nothing is closed for that.
   await first.set("web", "unreachable");
   expect(first.forwards.all()).toHaveLength(1);
-  await first.set("api", "running");
+  await first.set("api", "running", async () => (await hear(port)) === `api:${port}`);
   expect(await hear(port)).toBe(`api:${port}`);
   first.stop();
   expect(await hear(port)).toBe("refused");
 
   const second = mindhead(db, ["web", "api"]);
-  await second.settled();
+  await second.settled(async () => (await hear(port)) === `api:${port}` && (await hear(port + 10_000)) === `web:${port}`);
   expect([await hear(port), await hear(port + 10_000)]).toEqual([`api:${port}`, `web:${port}`]);
   second.forwards.forget("api");
-  await second.settled();
+  await second.settled(async () => (await hear(port)) === "refused");
   expect(await hear(port)).toBe("refused");
 });
 
@@ -123,14 +130,15 @@ test("a project's ports open by themselves, unless a person closed one", async (
   expect(b.forwards.all()).toEqual([]);
   // The agent starts two servers. Nobody asked for the second.
   b.listening.api = [port, other];
-  await b.settled();
+  await b.settled(() => b.forwards.all().length === 1);
   expect(b.forwards.all()).toEqual([{ workspaceId: "api", port, localPort: port }]);
   await b.forwards.close("api", port);
+  // It stays closed, although the project wants it.
   await b.settled();
   expect(b.forwards.all()).toEqual([]);
   await b.forwards.to("api", port);
-  await b.set("api", "stopped");
-  await b.set("api", "running");
+  await b.set("api", "stopped", () => b.forwards.all().length === 0);
+  await b.set("api", "running", () => b.forwards.all().length === 1);
   expect(b.forwards.all()).toHaveLength(1);
 });
 

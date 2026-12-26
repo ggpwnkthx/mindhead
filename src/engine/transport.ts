@@ -25,6 +25,10 @@ export interface ExecOptions {
   /** Added to the environment, for what must not be on a command line. Only for programs on this machine. */
   env?: Record<string, string>;
   signal?: AbortSignal;
+  /** How long a command that was given up on is left before it is killed outright. */
+  graceMs?: number;
+  /** How often it is looked at whether it has said nothing for `idleMs`. */
+  idleCheckMs?: number;
 }
 
 export interface ExecResult {
@@ -181,10 +185,10 @@ export async function run(argv: string[], opts: ExecOptions = {}, name = argv.sl
     late = why;
     proc.kill();
     // What it started may live on and hold its output open: an ssh below a git. That must not hold us.
-    setTimeout(() => { proc.kill("SIGKILL"); gaveUp.resolve(124); }, 1500);
+    setTimeout(() => { proc.kill("SIGKILL"); gaveUp.resolve(124); }, opts.graceMs ?? 1500);
   };
   const timer = opts.timeoutMs ? setTimeout(() => giveUp(`timed out after ${opts.timeoutMs! / 1000}s`), opts.timeoutMs) : undefined;
-  const idle = opts.idleMs ? setInterval(() => { if (!late && Date.now() - last > opts.idleMs!) giveUp(`nothing happened for ${opts.idleMs! / 1000}s`); }, 1000) : undefined;
+  const idle = opts.idleMs ? setInterval(() => { if (!late && Date.now() - last > opts.idleMs!) giveUp(`nothing happened for ${opts.idleMs! / 1000}s`); }, opts.idleCheckMs ?? 1000) : undefined;
   const collected = Promise.all((["stdout", "stderr"] as const).map((from) => collect(proc[from], (text) => { last = Date.now(); out[from] += text; }, opts.onLine)));
   const code = await Promise.race([collected.then(() => proc.exited), gaveUp.promise]);
   clearTimeout(timer);

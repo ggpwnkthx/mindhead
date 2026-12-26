@@ -260,17 +260,23 @@ test("the supervisor times a turn from its first work to the end, a question in 
 });
 
 test("a harness that is only watched is taken to have asked when it last said something", async () => {
-  const status = new AgentStatus(() => {}, "generic");
+  // A stretch of output is five milliseconds here, instead of the half second it is for real.
+  const tick = 5;
+  const status = new AgentStatus(() => {}, "generic", () => {}, tick);
   const terminal = { kind: "agent" } as any;
+  /** The next stretch of time, which is another tick. */
+  const nextStretch = async () => { const now = Math.floor(Date.now() / tick); while (Math.floor(Date.now() / tick) === now) await Bun.sleep(1); };
   status.launched("generic");
   status.attention(terminal, "Is it there?");
   // It has done nothing yet, so there is nothing to count down from.
   expect(status.cache).toBeUndefined();
-  for (let i = 0; i < 2; i++) { status.activity(terminal, false); await Bun.sleep(600); }
+  for (let i = 0; i < 2; i++) { status.activity(terminal, false); await nextStretch(); }
   const said = Date.now();
   status.activity(terminal, false);
   expect(status.state).toBe("working");
-  await Bun.sleep(300);
+  // It is asked a moment after it last said something: the countdown is from that, not from now.
+  await Bun.sleep(20);
+  const asked = Date.now();
   status.attention(terminal, "May I?");
-  expect([status.state, status.cache!.at >= said, status.cache!.at <= Date.now()]).toEqual(["waiting", true, true]);
+  expect([status.state, status.cache!.at >= said, status.cache!.at < asked]).toEqual(["waiting", true, true]);
 });
