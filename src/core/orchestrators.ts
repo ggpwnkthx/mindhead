@@ -31,7 +31,8 @@ import { quote } from "./messenger.ts";
 import { carriedOver } from "./models.ts";
 import { newId, slug, suggestName, unique } from "./names.ts";
 import { services } from "./providers.ts";
-import type { Picked } from "./public-skills.ts";
+import { Barred, type Picked } from "./public-skills.ts";
+import { hadAgent } from "./workspaces.ts";
 
 /** An agent that sits still this long without a report has stopped. */
 const SETTLED_MS = 8000;
@@ -642,6 +643,7 @@ export class Orchestrators {
     };
     // Put away, it is out of everything: what it left open is not news.
     if (config.archivedAt) return once("archived", `A person archived ${who}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`, toldOf("archived"));
+    if (task.state === "running" && !hadAgent(config) && ["creating", "running", "error"].includes(w.state) && this.barred(task)) return this.takeBack(task, config.id);
     if (w.state === "running") this.missed(lead, task, w.id);
     const open = this.app.store.inbox.all().filter((i) => i.workspaceId === w.id && i.to === lead.id && i.answeredAt === undefined);
 
@@ -817,6 +819,12 @@ export class Orchestrators {
     return true;
   }
 
+  /** A public skill was taken away before its agent was started. That start is as if it had never been, and `dispatch` says what the task waits for or why it can't start. */
+  private takeBack(task: Task, workspaceId: string): void {
+    this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts?.filter((a) => a.ended !== undefined), carried: this.app.queue.takeOut(workspaceId) || task.carried, ...this.leaving(task.id, workspaceId), told: undefined, lacking: undefined });
+    void this.clear(workspaceId, { by: "mindhead", why: "because its agent may not have a public skill of its task now", force: true });
+  }
+
   // ── What became of its starts ──────────────────────────────────────────
 
   /** Its starts with the one under way ended. A failure is kept of a task that has none, too: one that was adopted, or planned by an older Mindhead. */
@@ -904,13 +912,9 @@ export class Orchestrators {
         head ??= (await this.app.workspaces.collect(lead.id)).head;
         // What it left open is settled at the last moment, with what a person allows at that moment.
         const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
-        // A person may have refused a skill just now. The next look at the task says so.
-        if (this.barred(task) && this.app.store.tasks.get(task.id)?.state === "running") {
-          this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts });
-          room++;
-          left++;
-          continue;
-        }
+        // A person may have taken a skill away just now. `create` asks again when it stores the workspace.
+        const barred = this.app.publicSkills.barred(task);
+        if (barred) throw new Barred(barred);
         made = await this.app.workspaces.create({
           projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
           prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
@@ -926,6 +930,13 @@ export class Orchestrators {
           void this.clear(made.id, { by: "mindhead", why: `because its task was ${now?.state === "waiting" ? "started over" : "dropped"} in the meantime`, force: true });
         }
       } catch (err) {
+        // Then it never began. The next look at the task says so.
+        if (err instanceof Barred) {
+          if (this.app.store.tasks.get(task.id)?.state === "running") this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts });
+          room++;
+          left++;
+          continue;
+        }
         const note = err instanceof Error ? err.message : String(err);
         if (!made) this.note(task.id, { what: "started", by: "mindhead", detail: { hostId, harness: task.harness, model: task.model } });
         // Dropped or started over in the meantime: then this failure is no news.
@@ -939,8 +950,7 @@ export class Orchestrators {
 
   /** Does something keep one of its public skills from its agent, at this moment? */
   private barred(task: Task): boolean {
-    const { publicSkills } = this.app;
-    return !!publicSkills.refusal(task) || publicSkills.unassessed(task).length > 0 || publicSkills.undecided(task).length > 0;
+    return !!this.app.publicSkills.barred(task);
   }
 
   /** A person approved a public skill. That one was refused is told with each task that waited for it, in `dispatch`. */

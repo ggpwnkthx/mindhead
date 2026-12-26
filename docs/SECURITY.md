@@ -162,7 +162,8 @@ from two registries](https://arxiv.org/abs/2602.06547) confirmed 157 of them as 
 So you decide, for each project: off, ask or allow. Under ask, no agent gets a public skill whose
 content you haven't approved for that project. An approval is for a SHA-256 of all its files, and what is
 delivered is Mindhead's own copy of them, so an update of the repository can't put something else
-in its place. The controller checks this again right before it makes the workspace. The Inbox shows a
+in its place. The controller checks this again at the moment it writes the workspace down, at each delivery before
+its agent is started, and right before that start. What you take away until then doesn't reach an agent. The Inbox shows a
 skill's text as a quote and points out what can run, and what is
 pointed out is only what was found. Under allow, nobody looks unless you turn on the assessment: whoever can
 push to a repository you picked reaches your agents with your next update of it. Only an orchestrator can ask for a public skill, and

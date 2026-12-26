@@ -233,7 +233,7 @@ export class Skills {
    * they were approved. It goes out as one plan, because a workspace drops
    * whatever a plan leaves out. Of two with one folder name, the library's wins.
    */
-  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills" | "skillCopies" | "publicSkills">): GivenSkill[] {
+  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills" | "skillCopies" | "publicSkills" | "launchedAt" | "agentStart">): GivenSkill[] {
     const library = this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
     const plan = new Map<string, GivenSkill>(library.map((s) => [s.id, s]));
     // What a person picked for this one agent is kept as it was picked.
