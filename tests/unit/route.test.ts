@@ -16,6 +16,8 @@ const NOW: [string, Route][] = [
   ["/p/p_1", project()],
   ["/p/p_1/board", project({ tab: "board" })],
   ["/p/p_1/graph", project({ tab: "graph" })],
+  ["/p/p_1/issues", project({ tab: "issues" })],
+  ["/p/p_1/issues/58", project({ tab: "issues", rest: ["58"] })],
   ["/p/p_1/compare", project({ tab: "compare" })],
   ["/p/p_1/compare/w_1/w_2", project({ tab: "compare", rest: ["w_1", "w_2"] })],
   ["/p/p_1/settings", project({ tab: "settings" })],

@@ -1,6 +1,6 @@
 /** Which tabs an agent and a project have, what they are called, what stands for them and what is in them. */
 
-import { Columns3, FileDiff, Files, FlaskConical, GitCompare, Globe, LayoutDashboard, ListChecks, MessagesSquare, Settings, ShieldCheck, SquareTerminal, Workflow, type LucideIcon } from "lucide-react";
+import { CircleDot, Columns3, FileDiff, Files, FlaskConical, GitCompare, Globe, LayoutDashboard, ListChecks, MessagesSquare, Settings, ShieldCheck, SquareTerminal, Workflow, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { AgentChanges } from "./agent/changes.tsx";
 import { Conversation } from "./agent/conversation.tsx";
@@ -10,6 +10,7 @@ import type { TabProps } from "./agent/kit.ts";
 import { AgentPreview } from "./agent/preview.tsx";
 import { AgentShell } from "./agent/shell.tsx";
 import { AgentTasks } from "./agent/tasks.tsx";
+import { ProjectIssues } from "./pages/project-issues.tsx";
 import { ProjectSettings } from "./pages/project-settings.tsx";
 import { ProjectOverview } from "./pages/project.tsx";
 import type { AgentTab, ProjectTab } from "./route.ts";
@@ -43,6 +44,7 @@ export const PROJECT_TAB: Record<ProjectTab, About & { View: ComponentType<{ pro
   overview: { label: "Overview", note: "Who is at work, and at what", icon: LayoutDashboard, View: ProjectOverview },
   board: { label: "Board", note: "The tasks by how far they are", icon: Columns3, View: Board },
   graph: { label: "Graph", note: "Which task waits for which", icon: Workflow, View: Graph },
+  issues: { label: "Issues", note: "What is open on the git host, to have it worked on", icon: CircleDot, View: ProjectIssues },
   compare: { label: "Compare", note: "Several agents at the same task", icon: GitCompare, View: Compare },
   settings: { label: "Settings", note: "What new agents of it start with", icon: Settings, View: ProjectSettings },
 };

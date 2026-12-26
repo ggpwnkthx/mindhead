@@ -3,7 +3,7 @@
 export const AGENT_TABS = ["conversation", "tasks", "changes", "tests", "preview", "files", "shell", "environment"] as const;
 /** The same conversation, read in three ways. */
 export const READINGS = ["chat", "terminal", "timeline"] as const;
-export const PROJECT_TABS = ["overview", "board", "graph", "compare", "settings"] as const;
+export const PROJECT_TABS = ["overview", "board", "graph", "issues", "compare", "settings"] as const;
 export const AGENT_FILTERS = ["all", "needs", "working", "finished", "idle", "archived"] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 export type Reading = (typeof READINGS)[number];
