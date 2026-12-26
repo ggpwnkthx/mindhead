@@ -47,7 +47,9 @@ one script to HTML documents and passes everything else on as it comes. The scri
 ([preview/inject.ts](../src/preview/inject.ts)) lets a person pick an element, takes
 pictures and collects errors, and talks to the window with messages. The page is an
 agent's code and can say anything in the script's name, so the window takes it as
-claims. The forward itself stays untouched.
+claims. The forward itself stays untouched. A screenshot that goes to the agent is saved
+in the workspace, outside the repository, and the message describes the drawing in words
+as well, so that nothing depends on the model reading it off the picture.
 
 **A device is a server here and a port there.** [devices.ts](../src/core/devices.ts) opens
 the serial line on this machine, and a program in the workspace connects to it through the
@@ -148,6 +150,23 @@ parallel, with a short time limit, and answer with the passages around the words
 harness's transcripts or from their terminal. A stopped workspace can't be asked, and the result
 says so rather than pretending that nothing is there.
 
+**The activity record has two writers, and neither speaks for the other.** The chat and the
+timeline show one list. What Mindhead did or passed on (the task, messages, questions,
+turns, checkpoints, task states) the controller records itself
+([core/activity.ts](../src/core/activity.ts)). The agent's words and steps stay in the
+workspace, in the harness's own transcript, which the supervisor reads when somebody asks
+([guest/activity.ts](../src/guest/activity.ts)): tool input and output are large, and a
+copy would be a second truth. What comes from there is cleaned and bounded, and can only
+be what a transcript can say, never an event of the controller's. Where a transcript can't
+be read, the page says that it has only the messages.
+
+**Tests run where the code is.** The supervisor runs the command
+([guest/tests.ts](../src/guest/tests.ts)) next to the worktree and keeps the runs next to
+the agent's home, because only the workspace has the toolchain, and a run shouldn't end
+with a window or a restart of Mindhead. What it reads back was written where the agent can
+write, so reads are bounded and the controller checks each run again. The controller keeps
+a copy, so that a stopped workspace still shows its results.
+
 **The latest version is a fact, too.** [versions.ts](../src/core/versions.ts) asks the registry
 once per start and puts the answer into the image's recipe. So "is it current?" is the
 question whether an image with that name is there, as for everything else, and a version
@@ -203,6 +222,10 @@ Mindhead only says when it has gone cold, and when it is gone.
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
 | Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |
+| What an agent did, as chat and timeline | [shared/activity.ts](../src/shared/activity.ts), [core/activity.ts](../src/core/activity.ts), [guest/activity.ts](../src/guest/activity.ts), [web/views/chat.tsx](../src/web/views/chat.tsx), [web/views/timeline.tsx](../src/web/views/timeline.tsx) |
+| Test runs | [shared/tests.ts](../src/shared/tests.ts), [guest/tests.ts](../src/guest/tests.ts), reading results [guest/test-results.ts](../src/guest/test-results.ts), [web/views/tests.tsx](../src/web/views/tests.tsx) |
+| Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx) |
+| The preview's view: picking, errors, screenshots | [web/views/preview.tsx](../src/web/views/preview.tsx), [web/views/preview](../src/web/views/preview) |
 | The preview: the proxy, the script in the page, what it and the window say to each other | [core/preview.ts](../src/core/preview.ts), [preview/inject.ts](../src/preview/inject.ts), [shared/preview.ts](../src/shared/preview.ts), [web/preview-bridge.ts](../src/web/preview-bridge.ts) |
 | API methods | [server/api.ts](../src/server/api.ts) |
 

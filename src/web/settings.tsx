@@ -110,7 +110,7 @@ function General() {
 }
 
 function Shortcuts() {
-  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["Archive the agent you have open", keyName("E")], ["New shell", ctrlName("`")], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")]];
+  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["Archive the agent you have open", keyName("E")], ["New shell", ctrlName("`")], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")], ["Pick an element, in a preview", keyName("B")], ["Screenshot of the page, in a preview", keyName("Y")], ["Screenshot of the picked element, in a preview", keyName("U")]];
   return <><PageHead title="Shortcuts">Everything else goes to the terminal. Tabs can be dragged to another group, or to an edge to split.</PageHead><Group>{rows.map(([what, keys]) => <Row key={what} label={what}><Kbd>{keys}</Kbd></Row>)}</Group></>;
 }
 

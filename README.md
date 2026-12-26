@@ -3,7 +3,7 @@
 Run coding agents in parallel, each in its own locked-down container, on this
 machine or on any machine you can reach over SSH.
 
-![An orchestrator with its tasks: two agents at work side by side on two machines, one task waiting for both, one done](docs/orchestrator.png)
+![An orchestrator: its terminal, and beside it its tasks, those at work, those that come next and those that are finished](docs/orchestrator.png)
 
 Give Mindhead a task and it starts an agent in a workspace of its own: a
 container with the code, the toolchain and nothing else. Start ten of them. Each
@@ -32,6 +32,17 @@ Crush.
   version of every harness, and today's facts about the models you can use.
 - **Agents don't need you.** Close the laptop; they go on. Another computer
   with Mindhead finds the same workspaces again.
+
+## In the window
+
+- **Follow an agent** in its terminal, as a chat, or as a timeline of what it did.
+- **See all the work** on a board, and what waits for what in a task graph.
+- **Preview what it built**, pick an element or draw on a screenshot, and send
+  that with the page's errors back to it.
+- **Run the tests**, see what newly fails, and send the failures to the agent.
+- **Compare agents** that had the same task, and keep one.
+
+[The window](docs/INTERFACE.md) shows each.
 
 ## Start
 
@@ -67,13 +78,13 @@ After that a new one takes a second or two. `mindhead --help` has every command.
 | | |
 | --- | --- |
 | [Getting started](docs/GETTING-STARTED.md) | other machines, another computer, a phone |
-| [The window](docs/INTERFACE.md) | tabs, reviewing changes, ports of a workspace |
+| [The window](docs/INTERFACE.md) | chat, reviewing changes, previews, tests, comparing agents, shortcuts |
 | [Logins and models](docs/LOGINS.md) | signing in once, which model, git hosts |
 | [Usage](docs/USAGE.md) | how much of each plan or key is used up, rate limits |
 | [Skills](docs/SKILLS.md) | instructions and files shared with agents |
 | [Templates and commands](docs/TEMPLATES.md) | prompts with blanks, and shell commands, that you keep |
 | [Workspaces](docs/WORKSPACES.md) | containers in a workspace, the network |
-| [Orchestration](docs/ORCHESTRATION.md) | an agent that leads the others, agents that start agents |
+| [Orchestration](docs/ORCHESTRATION.md) | an agent that leads the others, the board and task graph, agents that start agents |
 | [Hardware](docs/HARDWARE.md) | boards and other serial devices |
 | [Updates](docs/UPDATES.md) | the newest version of every harness |
 | [Configuration](docs/CONFIGURATION.md) | projects, your own image, the config files |
@@ -81,5 +92,6 @@ After that a new one takes a second or two. `mindhead --help` has every command.
 | [Security](docs/SECURITY.md) | how a workspace is closed in |
 | [Status](docs/STATUS.md) | what isn't there, and what was tried |
 | [Developing](docs/DEVELOPING.md) | running it from source, tests |
+| [The window's code](docs/UI.md) | the design system and navigation, for working on the window |
 
 MIT. See [NOTICE](NOTICE).

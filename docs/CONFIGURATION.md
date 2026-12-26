@@ -1,7 +1,22 @@
 # Configuration
 
-Projects are set up in the UI or with `mindhead project set`: image, setup command,
-limits, network, and whether agents may publish without asking.
+## Projects
+
+Projects are set up in the window, under Settings and the project's name, or with
+`mindhead project set`: what new agents start with (harness, model, host, network,
+containers), setup command, test command, main branch, image, ports, limits, and whether
+agents may publish without asking. What is picked for one agent goes first, then the
+project's setting.
+
+**The test command** is what "Run tests" runs in a workspace, with `bash`, at the top of
+the repository. Left empty, Mindhead guesses one from what the repository has
+(`package.json` scripts, Vitest, Jest, Mocha, Go, Cargo, pytest or Bun).
+
+```sh
+mindhead project set shop --test-command "bun test src"
+```
+
+See [INTERFACE.md](INTERFACE.md#tests).
 
 **Your own image.** Any glibc image with your toolchain works. Mindhead puts its
 own tools in `/opt/mindhead`, with their own C library, and leaves the rest alone.
