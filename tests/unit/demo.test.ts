@@ -1,0 +1,228 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "../home.ts";
+import { demoApi } from "../../src/demo/api.ts";
+import { DemoBackend } from "../../src/demo/backend.ts";
+import { unified } from "../../src/demo/diff.ts";
+import { files, workOf } from "../../src/demo/repo.ts";
+import { demoState } from "../../src/demo/state.ts";
+import type { AppState, Task } from "../../src/shared/types.ts";
+import { parseDiff } from "../../src/web/diff.ts";
+
+const state = demoState();
+
+// ── The fixture ──────────────────────────────────────────────────────────
+
+test("everything refers to things that are there", () => {
+  const projects = new Set(state.projects.map((p) => p.id));
+  const hosts = new Set(state.hosts.map((h) => h.id));
+  const harnesses = new Set(state.harnesses.map((h) => h.id));
+  const spaces = new Map(state.workspaces.map((w) => [w.id, w]));
+  for (const w of state.workspaces) {
+    expect(projects.has(w.projectId)).toBe(true);
+    expect(hosts.has(w.hostId)).toBe(true);
+    expect(harnesses.has(w.harness)).toBe(true);
+    if (w.parentId) expect(spaces.get(w.parentId)?.projectId).toBe(w.projectId);
+    expect(new Set(w.terminals.map((t) => t.id)).size).toBe(w.terminals.length);
+  }
+  for (const item of [...state.inbox, ...state.notes, ...state.forwards, ...Object.values(state.queued).flatMap((q) => q.items)]) expect(spaces.has(item.workspaceId)).toBe(true);
+  for (const id of [...Object.keys(state.queued), ...Object.keys(state.untold)]) expect(spaces.has(id)).toBe(true);
+  for (const t of state.tasks) {
+    expect(projects.has(t.projectId)).toBe(true);
+    if (t.workspaceId) expect(spaces.get(t.workspaceId)?.projectId).toBe(t.projectId);
+  }
+  expect(state.projects.length).toBeGreaterThanOrEqual(2);
+  expect(state.workspaces.length).toBeGreaterThanOrEqual(12);
+  expect(state.hosts.map((h) => h.state).sort()).toEqual(["offline", "online"]);
+});
+
+test("there is a task in every state, and their order makes sense", () => {
+  const all: Task["state"][] = ["waiting", "running", "review", "failed", "done", "dropped"];
+  expect(new Set(state.tasks.map((t) => t.state))).toEqual(new Set(all));
+  expect(state.tasks.length).toBeGreaterThanOrEqual(10);
+  const byName = new Map(state.tasks.map((t) => [t.name, t]));
+  expect(byName.size).toBe(state.tasks.length);
+  const visit = (t: Task, path: string[]) => {
+    expect(path).not.toContain(t.name);
+    for (const name of t.after) {
+      expect(byName.has(name)).toBe(true);
+      visit(byName.get(name)!, [...path, t.name]);
+    }
+  };
+  for (const t of state.tasks) visit(t, []);
+  // Something that is under way or done can't come after something that isn't done.
+  for (const t of state.tasks) if (["running", "review", "done"].includes(t.state)) for (const name of t.after) expect(byName.get(name)!.state).toBe("done");
+});
+
+test("three agents got the same prompt, each on a harness of its own", () => {
+  const groups = Map.groupBy(state.workspaces.filter((w) => w.prompt), (w) => `${w.projectId}\n${w.prompt}`);
+  const compared = [...groups.values()].find((g) => new Set(g.map((w) => w.harness)).size === 3);
+  expect(compared).toHaveLength(3);
+});
+
+test("the inbox, the queue and the notes have each kind of thing", () => {
+  expect(new Set(state.inbox.map((i) => i.kind))).toEqual(new Set(["ask", "publish", "report"]));
+  expect(Object.values(state.queued).some((q) => q.items.length > 1)).toBe(true);
+  expect(Object.values(state.queued).some((q) => q.paused)).toBe(true);
+  expect(state.usage.some((u) => u.limited)).toBe(true);
+  expect(state.logins.some((l) => l.problem)).toBe(true);
+  for (const part of [state.forwards, state.templates, state.commands, state.skills, state.schedules, state.notes, state.devices]) expect(part.length).toBeGreaterThan(0);
+  expect(state.workspaces.some((w) => w.ports.length)).toBe(true);
+});
+
+test("a review note sits on the line it quotes, and diffs say what the files say", () => {
+  for (const note of state.notes) {
+    const w = state.workspaces.find((x) => x.id === note.workspaceId)!;
+    expect(files(w).get(note.path)!.split("\n")[note.line - 1]).toBe(note.code);
+  }
+  for (const w of state.workspaces) {
+    const { changes } = workOf(w.id);
+    const parsed = parseDiff(unified(changes));
+    expect(parsed.map((f) => f.path)).toEqual(changes.map((c) => c.path));
+    if (!w.changes) continue;
+    expect(parsed.reduce((n, f) => n + f.additions, 0)).toBe(w.changes.additions);
+    expect(parsed.reduce((n, f) => n + f.deletions, 0)).toBe(w.changes.deletions);
+    for (const [i, file] of parsed.entries()) {
+      const now = changes[i]!.after!.split("\n");
+      for (const line of file.hunks.flatMap((h) => h.lines)) if (line.new) expect(now[line.new - 1]).toBe(line.text);
+    }
+  }
+});
+
+// The statuses are told apart by the window's own rules, which live in its store. That needs a little of a browser.
+test("there is a workspace in every status, and a pinned, an archived and a signed out one", async () => {
+  let socket!: { onmessage(e: { data: string }): void };
+  const real = WebSocket;
+  Object.assign(globalThis, {
+    localStorage: { getItem: (key: string) => (key === "mindhead.token" ? '"demo"' : null), setItem() {} },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    window: { addEventListener() {} },
+    document: { documentElement: { dataset: {} } },
+    location: { hash: "", protocol: "http:", host: "localhost" },
+    WebSocket: class { constructor() { socket = this as unknown as typeof socket; } },
+  });
+  const store = "../../src/web/store.ts";
+  const { start, statusOf } = (await import(store)) as typeof import("../../src/web/store.ts");
+  await start();
+  socket.onmessage({ data: JSON.stringify({ type: "state", state }) });
+  // The server test below wants the real one again.
+  globalThis.WebSocket = real;
+
+  const seen = new Set(state.workspaces.filter((w) => !w.archivedAt).map((w) => statusOf(w, undefined)));
+  expect([...seen].sort()).toEqual(["building", "done", "failed", "held", "lost", "ready", "stopped", "waiting", "working"]);
+  expect(state.workspaces.some((w) => w.pinnedAt)).toBe(true);
+  expect(state.workspaces.some((w) => w.archivedAt)).toBe(true);
+  expect(state.workspaces.some((w) => w.agent.signedOut)).toBe(true);
+  expect(state.workspaces.find((w) => w.state === "creating")!.progress!.steps.map((s) => s.state)).toContain("doing");
+});
+
+// ── The API ──────────────────────────────────────────────────────────────
+
+/** What each method is called with here. One that does with `{}` isn't listed. */
+const PARAMS: Record<string, unknown> = {
+  "agent.launch": { id: "w_docs" }, "agent.say": { id: "w_docs", text: "hi" },
+  "checkpoint.diff": { id: "w_dark", n: 1 }, "checkpoint.list": { id: "w_dark" }, "checkpoint.plan": { id: "w_dark", n: 1 }, "checkpoint.restore": { id: "w_dark", n: 1 }, "checkpoint.take": { id: "w_dark" },
+  "command.delete": { id: "c_test" }, "command.put": { name: "x", command: "true" }, "command.run": { id: "c_test", workspaceId: "w_dark" },
+  "device.share": { id: "d_esp", workspaceId: "w_dark", on: true },
+  "file.list": { id: "w_dark", path: "." }, "file.read": { id: "w_dark", path: "src/app.ts" }, "file.write": { id: "w_dark", path: "a", data: "" },
+  "git.login": { url: "https://codeberg.org", token: "x" }, "git.look": { url: "git@gitlab.com:a/b.git" },
+  "host.add": { target: "a@b" }, "host.probe": { id: "local" }, "host.prune": { id: "local" }, "host.remove": { id: "h_build" }, "host.update": { id: "local", logins: false },
+  "inbox.answer": { id: "i_dark", answer: "yes" }, "inbox.publish": { id: "i_publish", approve: true },
+  "login.adopt": { workspaceId: "w_dark" }, "login.open": {}, "login.out": { id: "openai" }, "login.update": { id: "openai", use: "key" },
+  "note.add": { workspaceId: "w_dark", path: "a", line: 1, side: "new", code: "", body: "x" }, "note.delete": { id: "n_1" }, "note.send": { id: "w_search_claude" },
+  "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
+  "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 },
+  "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
+  "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
+  "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_dark", path: "a" },
+  "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
+  "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
+  "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
+  "skill.delete": { id: "release-notes" }, "skill.get": { id: "stripe-testing" }, "skill.put": { name: "x", files: { "SKILL.md": "" } }, "skill.update": { id: "release-notes", projects: [] },
+  "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },
+  "terminal.close": { id: "w_checkout", terminal: "w_checkout-shell2" }, "terminal.shell": { id: "w_dark" },
+  "workspace.allow": { id: "w_dark", allow: [] }, "workspace.archive": { id: "w_dark" }, "workspace.audit": { id: "w_dark" }, "workspace.blocked": { id: "w_dark" }, "workspace.create": { projectId: "p_shop" }, "workspace.fromIssue": { projectId: "p_shop", number: 42 },
+  "workspace.model": { id: "w_dark", model: "opus" }, "workspace.others": { id: "w_dark" }, "workspace.pin": { id: "w_dark" }, "workspace.pr": { id: "w_metrics" }, "workspace.publish": { id: "w_dark" }, "workspace.remove": { id: "w_dark" }, "workspace.rename": { id: "w_dark", name: "x" },
+  "workspace.renew": { id: "w_dark" }, "workspace.start": { id: "w_flaky" }, "workspace.stop": { id: "w_dark" }, "workspace.usage": { id: "w_dark" },
+};
+
+const web = join(import.meta.dir, "../../src/web");
+
+async function calledByTheWindow(): Promise<string[]> {
+  const found = new Set<string>();
+  for (const file of readdirSync(web).filter((f) => /\.tsx?$/.test(f))) {
+    for (const [, method] of (await Bun.file(join(web, file)).text()).matchAll(/\brpc(?:<[^>]*>)?\(\s*"([\w.]+)"/g)) found.add(method!);
+  }
+  return [...found];
+}
+
+test("the demo answers every method the window calls", async () => {
+  const methods = await calledByTheWindow();
+  expect(methods.length).toBeGreaterThan(80);
+  // The server answers this one itself.
+  for (const method of methods.filter((m) => m !== "login.code")) {
+    const demo = new DemoBackend(demoState());
+    // A project without agents, so that it can be removed.
+    demo.state().projects.push({ ...demo.state().projects[0]!, id: "p_fw_empty" });
+    const api = demoApi(demo, 1) as unknown as Record<string, ((p: unknown) => unknown) | undefined>;
+    expect(api[method], `no canned answer for ${method} in src/demo/api.ts`).toBeDefined();
+    try {
+      // Through JSON, as over the wire.
+      JSON.stringify(await api[method]!(PARAMS[method] ?? {}));
+    } catch (err) {
+      throw new Error(`${method}: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+});
+
+test("a write shows in the state, and windows hear of it", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  let heard = 0;
+  demo.on("state", () => heard++);
+  await api["inbox.answer"]({ id: "i_dark", answer: "yes" });
+  await api["workspace.pin"]({ id: "w_docs" });
+  await api["workspace.archive"]({ id: "w_flaky" });
+  const s: AppState = demo.state();
+  expect(s.inbox.find((i) => i.id === "i_dark")!.answer).toBe("yes");
+  expect(s.workspaces.find((w) => w.id === "w_dark")!.agent.state).toBe("working");
+  expect(s.workspaces.find((w) => w.id === "w_docs")!.pinnedAt).toBeGreaterThan(0);
+  expect(s.workspaces.find((w) => w.id === "w_flaky")!.archivedAt).toBeGreaterThan(0);
+  expect(heard).toBeGreaterThanOrEqual(3);
+});
+
+// ── The server ───────────────────────────────────────────────────────────
+
+const home = tempDir("mindhead-demo-");
+let server: ReturnType<typeof Bun.spawn>;
+let origin = "";
+beforeAll(async () => {
+  const spawned = Bun.spawn([process.execPath, join(import.meta.dir, "../../src/cli/main.ts"), "serve", "--demo", "--port", "0"], { env: { MINDHEAD_HOME: home, PATH: "/nowhere", HOME: "/nowhere" }, stdout: "pipe", stderr: "inherit" });
+  server = spawned;
+  let out = "";
+  for await (const chunk of spawned.stdout) {
+    const found = /http:\/\/127\.0\.0\.1:\d+/.exec((out += new TextDecoder().decode(chunk)));
+    if (found) return void (origin = found[0]);
+  }
+  throw new Error(`it said: ${out}`);
+}, 30_000);
+afterAll(() => server.kill());
+
+const said = (socket: WebSocket) => new Promise<string>((resolve, reject) => { socket.onmessage = (e) => resolve(String(e.data)); socket.onerror = reject; });
+
+test("demo mode needs no token, and leaves the configuration alone", async () => {
+  const res = await fetch(`${origin}/api/state`, { method: "POST", body: "{}" });
+  expect(res.status).toBe(200);
+  const page = await (await fetch(origin)).text();
+  expect(page).toContain('<script src="/demo-sign-in.js">');
+
+  const events = new WebSocket(`${origin.replace("http", "ws")}/ws/events`, ["mindhead", "demo"]);
+  expect((JSON.parse(await said(events)) as { state: AppState }).state.projects).toHaveLength(3);
+  events.close();
+  const terminal = new WebSocket(`${origin.replace("http", "ws")}/ws/terminal?workspace=w_dark&terminal=w_dark-agent`, ["mindhead", "demo"]);
+  expect(JSON.parse(await said(terminal))).toMatchObject({ type: "reset", cols: 100 });
+  terminal.close();
+
+  expect(readdirSync(home)).toEqual([]);
+}, 60_000);

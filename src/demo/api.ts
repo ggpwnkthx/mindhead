@@ -1,0 +1,330 @@
+/**
+ * The demo's answers to every method of the API. The type is made from the
+ * real one, so a method that is added there has to get its answer here, in
+ * the shape the window expects.
+ *
+ * Reads answer from the fixture. Writes change the state in memory where that
+ * is cheap, and otherwise only say that they went well. Nothing reaches a
+ * machine, a service or a file.
+ */
+
+import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
+import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
+import type { DemoBackend } from "./backend.ts";
+import * as repo from "./repo.ts";
+import { search } from "./search.ts";
+import { sessionFor } from "./terminals.ts";
+import { auditOf, sha, terminal } from "./state.ts";
+
+export type DemoApi = { [M in ApiMethod]: (params: ApiParams<M>) => ApiResult<M> | Promise<ApiResult<M>> };
+
+const base64 = (text: string) => Buffer.from(text).toString("base64");
+
+export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
+  const change = demo.change.bind(demo);
+  let ids = 0;
+  const newId = (kind: string) => `${kind}_demo${++ids}`;
+  const project = (id: string) => {
+    const found = demo.state().projects.find((p) => p.id === id);
+    if (!found) throw new Error("there is no such project");
+    return found;
+  };
+  const host = (id: string) => {
+    const found = demo.state().hosts.find((h) => h.id === id);
+    if (!found) throw new Error("there is no such host");
+    return found;
+  };
+  const edit = (id: string, patch: Partial<Workspace>) => change(() => Object.assign(demo.workspace(id), patch));
+  const start = (id: string) => edit(id, { state: "running", detail: undefined, progress: undefined, archivedAt: undefined, terminals: [terminal(id, "agent")], agent: { state: "idle", since: Date.now() } });
+  const stop = (id: string) => edit(id, { state: "stopped", terminals: [], ports: [], agent: { state: "none", since: Date.now() } });
+  const answer = (id: string, text: string) => change((s) => {
+    const item = s.inbox.find((i) => i.id === id);
+    if (!item || item.answeredAt !== undefined) throw new Error("that request was dealt with already");
+    Object.assign(item, { answer: text, answeredAt: Date.now() });
+    const w = s.workspaces.find((x) => x.id === item.workspaceId);
+    if (w && item.kind === "ask") w.agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
+  });
+  const queue = (workspaceId: string) => (demo.state().queued[workspaceId] ??= { items: [], ready: false });
+  const queued = (id: string) => {
+    for (const [workspaceId, q] of Object.entries(demo.state().queued)) {
+      const item = q.items.find((m) => m.id === id);
+      if (item) return { workspaceId, q, item };
+    }
+    throw new Error("that message has gone out already");
+  };
+  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator" }) => change((s) => {
+    const config = project(p.projectId);
+    const id = newId("w");
+    const name = p.name || `task-${ids}`;
+    const w: Workspace = {
+      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness: p.harness ?? config.defaults.harness, model: p.model, role: p.role, prompt: p.prompt,
+      branch: `mindhead/${name}`, base: sha("main"), nested: config.defaults.nested, egress: config.defaults.egress, limits: config.defaults.limits, image: "", createdAt: Date.now(),
+      state: "creating", detail: "Get the images", terminals: [], ports: [], agent: { state: "none", since: Date.now() },
+      progress: { steps: [{ id: "images", label: "Get the images", state: "doing", startedAt: Date.now() }, { id: "containers", label: "Create the containers", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "The demo makes no containers, so this stays as it is.\n" },
+    };
+    s.workspaces.push(w);
+    return w;
+  });
+  const put = <T extends { id: string }>(list: T[], item: T) => {
+    const at = list.findIndex((x) => x.id === item.id);
+    if (at < 0) list.push(item);
+    else list[at] = item;
+    return item;
+  };
+  const drop = <T extends { id: string }>(list: T[], id: string) => void list.splice(0, list.length, ...list.filter((x) => x.id !== id));
+  const room = (p: { provider?: string; way?: number; hostId?: string }): RoomInfo => ({ id: newId("room"), provider: p.provider, name: p.provider ?? "A service", way: p.way ?? 0, hostId: p.hostId ?? "local", state: "making", detail: "The demo has no rooms to sign in in" });
+  const none = () => {};
+
+  return {
+    "state": () => demo.state(),
+
+    "host.add": (p) => change((s) => put(s.hosts, { id: newId("h"), name: p.name || p.target, ssh: { target: p.target, port: p.port, identityFile: p.identityFile }, engine: p.engine, state: "offline", error: "The demo connects to no machine." })),
+    "host.update": (p) => change(() => Object.assign(host(p.id), p)),
+    "host.remove": (p) => change((s) => drop(s.hosts, p.id)),
+    "host.probe": none,
+    "host.prune": () => [],
+
+    "project.add": (p) => change((s) => {
+      const name = p.name || p.source.replace(/\/+$/, "").split("/").at(-1)!.replace(/\.git$/, "") || "project";
+      return put(s.projects, { ...s.projects[0]!, id: newId("p"), name, source: p.source, orchestrator: undefined });
+    }),
+    "project.update": (p) => change(() => Object.assign(project(p.id), p.patch, { id: p.id, defaults: { ...project(p.id).defaults, ...p.patch.defaults } })),
+    "project.remove": (p) => change((s) => {
+      if (s.workspaces.some((w) => w.projectId === p.id)) throw new Error("remove its agents first");
+      drop(s.projects, p.id);
+    }),
+    "project.branches": () => ["main", "release/2.0", "mindhead/storefront-lead"],
+    "project.found": () => [
+      { name: "acme/design-system", url: "https://github.com/acme/design-system.git", host: "github.com", at: new Date(Date.now() - 86_400_000).toISOString(), private: true },
+      { name: "you/dotfiles", url: "https://github.com/you/dotfiles.git", host: "github.com", at: new Date(Date.now() - 9 * 86_400_000).toISOString() },
+    ],
+    "project.issues": (p) => [
+      { number: 42, title: "GET /orders times out for big customers", body: "It loads everything at once.", url: `https://example.com/${p.id}/issues/42`, labels: ["bug"] },
+      { number: 47, title: "Show the VAT on receipts", body: "", url: `https://example.com/${p.id}/issues/47`, labels: [] },
+    ],
+
+    "workspace.create": (p) => create(p),
+    "workspace.fromIssue": (p) => create({ ...p, prompt: `Work on issue #${p.number}` }),
+    "workspace.start": (p) => void start(p.id),
+    "workspace.rename": (p) => edit(p.id, { name: p.name }),
+    "workspace.model": (p) => edit(p.id, { model: p.model || undefined }),
+    "workspace.usage": (p) => {
+      const w = demo.workspace(p.id);
+      const roles = ["workspace", ...(w.nested ? ["engine"] : []), ...(w.egress.mode === "open" ? [] : ["egress"])] as ("workspace" | "engine" | "egress")[];
+      const busy = w.agent.state === "working";
+      return roles.map((role) => ({ role, cpu: role === "workspace" ? (busy ? 74 : 3) : 1, memoryBytes: (role === "workspace" ? 1400 : role === "engine" ? 260 : 24) * 2 ** 20 }));
+    },
+    "workspace.others": () => ["dev-server"],
+    "workspace.renew": none,
+    "workspace.stop": (p) => void stop(p.id),
+    "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
+    "workspace.archive": (p) => {
+      if (p.archived === false) edit(p.id, { archivedAt: undefined });
+      else { stop(p.id); edit(p.id, { archivedAt: Date.now(), pinnedAt: undefined }); }
+      return {};
+    },
+    "workspace.remove": (p) => change((s) => { demo.workspace(p.id); drop(s.workspaces, p.id); drop(s.inbox.filter((i) => i.workspaceId === p.id), p.id); return {}; }),
+    "workspace.audit": (p) => {
+      const w = demo.workspace(p.id);
+      return change(() => (w.audit = auditOf(w, Date.now())));
+    },
+    "workspace.blocked": (p) => demo.workspace(p.id).egress.mode === "open" ? [] : [
+      { at: new Date(Date.now() - 4 * 60_000).toISOString(), host: "telemetry.example.net", port: 443, why: "not on the list" },
+      { at: new Date(Date.now() - 2 * 60_000).toISOString(), host: "169.254.169.254", port: 80, why: "a private address" },
+    ],
+    "workspace.allow": (p) => void edit(p.id, { egress: { mode: "allowlist", allow: p.allow } }),
+    "workspace.publish": (p) => {
+      const w = demo.workspace(p.id);
+      edit(p.id, { origin: { behind: 0, at: Date.now(), published: { branch: p.branch || w.branch, head: w.changes?.head ?? sha(p.id), merged: false } } });
+      return { message: `Pushed to ${p.branch || w.branch}. (The demo pushes nothing.)` };
+    },
+    "workspace.pull": (p) => `${demo.workspace(p.id).branch} is up to date in ${p.folder}. (The demo writes nothing.)`,
+    "workspace.pr": (p) => {
+      const pr = demo.workspace(p.id).pr ?? { number: 1, url: "https://example.com/pr/1", state: "OPEN" };
+      return { status: { ...pr, failing: [{ name: "test", url: pr.url }], comments: [{ author: "sam", body: "Please add a test for the last page." }] }, feedback: "The check \"test\" fails, and sam asks for a test for the last page." };
+    },
+
+    "agent.launch": (p) => {
+      const t = terminal(p.id, "agent");
+      edit(p.id, { terminals: [t, ...demo.workspace(p.id).terminals.filter((x) => x.kind !== "agent")], agent: { state: p.prompt ? "working" : "idle", since: Date.now() } });
+      return t;
+    },
+    "agent.say": (p) => void edit(p.id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } }),
+    "agent.read": (p) => {
+      const w = demo.workspace(p.id);
+      const t = w.terminals.find((x) => x.kind === "agent");
+      return t ? sessionFor(w, t).screen.replace(/\x1b\[[0-9;]*m/g, "").split("\r\n").slice(-(p.lines ?? 80)).join("\n") : "";
+    },
+    "search": (p) => search(demo.state(), p.query, p),
+
+    "queue.add": (p) => change(() => {
+      const q = queue(p.workspaceId);
+      const item = { id: newId("q"), workspaceId: p.workspaceId, text: p.text, pos: q.items.length, at: Date.now() };
+      q.items.push(item);
+      return item;
+    }),
+    "queue.update": (p) => change(() => Object.assign(queued(p.id).item, { text: p.text })),
+    "queue.move": (p) => change(() => {
+      const { q, item } = queued(p.id);
+      const rest = q.items.filter((m) => m !== item);
+      q.items = rest.toSpliced(p.to, 0, item).map((m, pos) => ({ ...m, pos }));
+    }),
+    "queue.delete": (p) => change(() => { const { q } = queued(p.id); drop(q.items, p.id); }),
+    "queue.clear": (p) => change(() => void (queue(p.workspaceId).items = [])),
+    "queue.pause": (p) => change(() => void (queue(p.workspaceId).paused = p.paused)),
+    "queue.send": (p) => change(() => {
+      if (p.id) drop(queue(p.workspaceId).items, p.id);
+      demo.workspace(p.workspaceId).agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
+    }),
+
+    "terminal.shell": (p) => {
+      const w = demo.workspace(p.id);
+      const t = terminal(p.id, "shell", 10 + ++ids);
+      edit(p.id, { terminals: [...w.terminals, t] });
+      return t;
+    },
+    "terminal.close": (p) => void edit(p.id, { terminals: demo.workspace(p.id).terminals.filter((t) => t.id !== p.terminal) }),
+
+    "repo.refresh": (p) => demo.workspace(p.id),
+    "repo.status": (p) => repo.status(demo.workspace(p.id)),
+    "repo.diff": (p) => repo.diff(p.id, p.path),
+    "repo.log": (p) => repo.log(p.id),
+    "repo.commit": (p) => {
+      const w = demo.workspace(p.id);
+      edit(p.id, { changes: w.changes && { ...w.changes, dirty: false, rev: sha(`${p.id} ${p.message}`) } });
+      return { head: w.changes?.head ?? sha(p.id) };
+    },
+    "repo.discard": none,
+    "repo.restore": none,
+
+    "checkpoint.list": (p) => repo.checkpoints(demo.workspace(p.id)),
+    "checkpoint.take": (p) => {
+      const w = demo.workspace(p.id);
+      const n = repo.checkpoints(w).length + 1;
+      return { n, why: "hand", at: Date.now(), id: sha(`${p.id} ${n}`), head: w.changes?.head ?? sha("main"), branch: w.branch, label: p.label };
+    },
+    "checkpoint.diff": (p) => repo.diff(p.id),
+    "checkpoint.plan": (p) => {
+      const w = demo.workspace(p.id);
+      const checkpoint = repo.checkpoints(w).find((c) => c.n === p.n);
+      if (!checkpoint) throw new Error(`there is no checkpoint ${p.n}`);
+      return { checkpoint, commits: repo.log(p.id).slice(0, 1), move: { ok: true } };
+    },
+    "checkpoint.restore": (p) => ({ n: p.n, undo: repo.checkpoints(demo.workspace(p.id)).length + 1, moved: !!p.branch, told: p.tell !== false }),
+
+    "file.list": (p) => repo.list(demo.workspace(p.id), p.path),
+    "file.read": (p) => {
+      const text = repo.files(demo.workspace(p.id)).get(p.path);
+      if (text === undefined) throw new Error(`${p.path} isn't there`);
+      return { data: base64(text), size: Buffer.byteLength(text) };
+    },
+    "file.write": (p) => ({ path: p.path }),
+
+    "port.open": (p) => change((s) => {
+      demo.workspace(p.id);
+      const open = s.forwards.find((f) => f.workspaceId === p.id && f.port === p.port);
+      if (!open) s.forwards.push({ workspaceId: p.id, port: p.port, localPort: previewPort });
+      return { localPort: open?.localPort ?? previewPort };
+    }),
+    "port.close": (p) => change((s) => void (s.forwards = s.forwards.filter((f) => f.workspaceId !== p.id || f.port !== p.port))),
+
+    "device.share": (p) => change((s) => {
+      const d = s.devices.find((x) => x.id === p.id);
+      if (!d) throw new Error("there is no such device");
+      const [list, id] = p.projectId ? [d.projects, p.projectId] : [d.workspaces, p.workspaceId!];
+      const at = list.indexOf(id);
+      if (p.on && at < 0) list.push(id);
+      if (!p.on && at >= 0) list.splice(at, 1);
+      return d;
+    }),
+
+    "note.add": (p) => change((s) => put(s.notes, { ...p, id: newId("n"), at: Date.now() })),
+    "note.delete": (p) => change((s) => drop(s.notes, p.id)),
+    "note.send": (p) => change((s) => {
+      const unsent = s.notes.filter((n) => n.workspaceId === p.id && !n.sentAt);
+      for (const n of unsent) n.sentAt = Date.now();
+      return unsent.length;
+    }),
+
+    "orchestrator.begin": (p) => demo.state().workspaces.find((w) => w.projectId === p.projectId && w.role) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, role: "orchestrator", hostId: p.hostId }),
+    "orchestrator.update": (p) => change(() => Object.assign(project(p.projectId), { orchestrator: { ...project(p.projectId).orchestrator, ...p.crew } satisfies Partial<Crew> })),
+    "orchestrator.pause": (p) => change(() => { const config = project(p.projectId); config.orchestrator = { ...crewOf(config), paused: p.paused ? "person" : undefined }; }),
+    "orchestrator.remove": (p) => change((s) => void (s.workspaces = s.workspaces.filter((w) => w.projectId !== p.projectId || !(w.role || (p.agents && w.parentId))))),
+    "task.drop": (p) => change((s) => {
+      const t = s.tasks.find((x) => x.id === p.id);
+      if (t) Object.assign(t, { state: "dropped", note: "Dropped by you.", endedAt: Date.now() });
+    }),
+
+    "inbox.answer": (p) => answer(p.id, p.answer),
+    "inbox.publish": (p) => {
+      const message = p.approve ? "Pushed. (The demo pushes nothing.)" : `Not approved.${p.reason ? ` ${p.reason}` : ""}`;
+      answer(p.id, message);
+      return p.approve ? message : "Declined.";
+    },
+
+    "secret.set": (p) => change((s) => void (s.secrets.some((x) => x.scope === p.scope && x.name === p.name) || s.secrets.push({ scope: p.scope, name: p.name }))),
+    "secret.delete": (p) => change((s) => void (s.secrets = s.secrets.filter((x) => x.scope !== p.scope || x.name !== p.name))),
+
+    "service.put": (p) => ({ id: p.id ?? p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: p.name }),
+    "service.delete": none,
+
+    "skill.put": (p) => change((s) => put(s.skills, { id: p.name ?? "skill", description: "Added in the demo.", projects: p.projects ?? s.skills.find((x) => x.id === p.name)?.projects ?? "all", at: Date.now(), files: Object.entries(p.files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) })),
+    "skill.get": (p) => {
+      const skill = demo.state().skills.find((x) => x.id === p.id);
+      if (!skill) throw new Error(`there is no skill "${p.id}"`);
+      const content = Object.fromEntries(skill.files.map((f) => [f.path, base64(f.path === "SKILL.md" ? `---\nname: ${skill.id}\ndescription: ${skill.description}\n---\n\n# ${skill.id}\n\n${skill.description}\n` : "#!/bin/sh\necho demo\n")]));
+      return { ...skill, content, exec: skill.files.map((f) => f.path).filter((f) => f.endsWith(".sh")) };
+    },
+    "skill.update": (p) => change((s) => { const skill = s.skills.find((x) => x.id === p.id); if (skill) skill.projects = p.projects; }),
+    "skill.delete": (p) => change((s) => drop(s.skills, p.id)),
+
+    "template.put": (p) => change((s) => put(s.templates, { id: p.id ?? newId("tp"), name: p.name, body: p.body, projects: p.projects ?? "all", at: Date.now() })),
+    "template.delete": (p) => change((s) => drop(s.templates, p.id)),
+    "command.put": (p) => change((s) => put(s.commands, { id: p.id ?? newId("c"), name: p.name, command: p.command, projects: p.projects ?? "all", onStart: p.onStart, at: Date.now() })),
+    "command.delete": (p) => change((s) => drop(s.commands, p.id)),
+    "command.run": (p) => {
+      if (p.wait) return { output: "12 pass, 0 fail\n", exitCode: 0 };
+      if (p.terminal) return {};
+      const w = demo.workspace(p.workspaceId);
+      const t = terminal(w.id, "shell", 10 + ++ids, demo.state().commands.find((c) => c.id === p.id)?.name);
+      edit(w.id, { terminals: [...w.terminals, t] });
+      return { terminal: t };
+    },
+
+    "login.open": (p) => room(p),
+    "login.close": none,
+    "login.send": none,
+    "login.found": () => [{ path: ".npmrc", size: 96 }],
+    "login.save": none,
+    "login.put": () => undefined,
+    "login.token": none,
+    "git.look": (p) => {
+      const host = URL.parse(p.url)?.host ?? p.url.replace(/^.*@/, "").split(/[/:]/)[0]!;
+      const kind: GitKind = host.includes("gitlab") ? "gitlab" : host === "github.com" ? "github" : "gitea";
+      return { kind, name: host, host, url: `https://${host}`, tokenPage: `https://${host}/settings/tokens`, needs: "read and write repositories" };
+    },
+    "git.login": (p) => ({ id: "git-demo", name: URL.parse(p.url)?.host ?? p.url, account: p.user ?? "you", note: undefined }),
+    "login.adopt": none,
+    "login.update": (p) => change((s) => {
+      const login = s.logins.find((l) => l.id === p.id);
+      if (!login) return;
+      const { id: _id, without, ...patch } = p;
+      Object.assign(login, patch);
+      if (without) for (const h of login.harnesses) h.off = without.includes(h.id);
+    }),
+    "login.models": () => true,
+    "login.renew": () => true,
+    "login.out": (p) => change((s) => { const login = s.logins.find((l) => l.id === p.id); if (login) Object.assign(login, { signedIn: false, problem: undefined, account: undefined }); }),
+    "usage.refresh": () => demo.state().usage,
+
+    "harness.update": none,
+
+    "schedule.put": (p) => change((s) => put(s.schedules, { ...p, id: p.id ?? newId("s") })),
+    "schedule.delete": (p) => change((s) => drop(s.schedules, p.id)),
+    "schedule.run": (p) => {
+      const schedule = demo.state().schedules.find((x) => x.id === p.id);
+      if (!schedule) throw new Error("there is no such schedule");
+      void create({ ...schedule, name: undefined, prompt: schedule.prompt });
+    },
+  };
+}
