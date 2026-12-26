@@ -5,8 +5,8 @@ import type { Workspace } from "../../../shared/types.ts";
 import { openTab } from "../../nav.ts";
 import type { Places } from "./places.ts";
 
-/** `at` is the page's word for the file, `text` what is shown. It is plain text until the file was found. */
-export function Place({ w, places, at, text }: { w: Workspace; places: Places; at: string; text: string }) {
+/** `at` is the page's word for the file and `line` for where in it, `text` what is shown. It is plain text until the file was found. */
+export function Place({ w, places, at, line, text }: { w: Workspace; places: Places; at: string; line?: number; text: string }) {
   const [found, setFound] = useState<{ at: string; path?: string }>();
   useEffect(() => {
     let gone = false;
@@ -15,7 +15,7 @@ export function Place({ w, places, at, text }: { w: Workspace; places: Places; a
   }, [places, at]);
   const path = found?.at === at ? found.path : undefined;
   if (!path) return <>{text}</>;
-  return <button type="button" className="link" data-tip={`Open ${path}`} onClick={() => openTab(w.id, { tab: "file", path })}>{text}</button>;
+  return <button type="button" className="link" data-tip={`Open ${path}${line ? `, line ${line}` : ""}`} onClick={() => openTab(w.id, { tab: "file", path, line })}>{text}</button>;
 }
 
 /** The files behind several places, for a message. */

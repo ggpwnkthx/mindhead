@@ -73,8 +73,8 @@ function ErrorRow({ w, e, here, places, say, open, toggle, send }: { w: Workspac
       {open && (
         <div className="preview-error-more">
           <pre>{said(e.message)}</pre>
-          {stack ? <pre className="preview-stack">{framesOf(stack).map((f, i) => <div key={i}>{f.parts ? <>{f.parts[0]}<Place w={w} places={places} at={f.url!} text={said(f.parts[1])} />{f.parts[2]}</> : f.text}</div>)}</pre>
-            : e.source && <pre className="preview-stack">at <Place w={w} places={places} at={e.source.url} text={said(placeText(e.source.url, e.source.line, e.source.column))} /></pre>}
+          {stack ? <pre className="preview-stack">{framesOf(stack).map((f, i) => <div key={i}>{f.parts ? <>{f.parts[0]}<Place w={w} places={places} at={f.url!} line={f.line} text={said(f.parts[1])} />{f.parts[2]}</> : f.text}</div>)}</pre>
+            : e.source && <pre className="preview-stack">at <Place w={w} places={places} at={e.source.url} line={e.source.line} text={said(placeText(e.source.url, e.source.line, e.source.column))} /></pre>}
           <div className="preview-error-foot">
             <span className="grow muted">{kindOf(e)}, {e.count > 1 ? `${e.count} times, first at ${clock(e.first)}, last at ${clock(e.last)}` : `at ${clock(e.last)}`}</span>
             <Act icon={say.now ? Send : ListPlus} run={send}>{sendWords(say)}</Act>

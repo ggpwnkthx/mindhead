@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 
 import { forProject } from "../shared/snippets.ts";
 import type { SavedCommand, TerminalInfo, Workspace } from "../shared/types.ts";
 import { ChangesTab, type Diff, type useViewed } from "./changes.tsx";
-import { FileTab } from "./files.tsx";
+import { FileTab, type Place } from "./files.tsx";
 import { activate, close, type Edge, type Group, type Layout, move, type Node, open, changesTab, resize, splitOff, type Tab, terminalTab, VIEW_KINDS, viewTab } from "./layout.ts";
 import { commandItems, shellInFront } from "./snippets.tsx";
 import { PassageTab } from "./search.tsx";
@@ -25,6 +25,8 @@ export interface BenchProps {
   diffError?: string;
   reloadDiff(): void;
   reveal?: { path: string; n: number };
+  /** The line of each file that somebody was sent to last. */
+  places: Record<string, Place>;
   viewed: ReturnType<typeof useViewed>;
   openFile(path: string): void;
   newShell(edge?: Edge): void;
@@ -161,7 +163,7 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
         {group.tabs.map((t) => {
           const shown = t.id === group.active;
           if (t.kind === "terminal") return <TerminalPane key={t.id} workspace={w.id} terminal={t.terminal} shown={shown} focus={isFocused} onFocus={() => { if (!isFocused) setLayout((l) => activate(l, group.id)); }} />;
-          if (t.kind === "file") return <FileTab key={t.id} w={w} path={t.path} shown={shown} />;
+          if (t.kind === "file") return <FileTab key={t.id} w={w} path={t.path} shown={shown} place={p.places[t.path]} />;
           if (t.kind === "port") return shown && <Guard key={t.id}><Preview w={w} port={t.port} /></Guard>;
           if (t.kind === "passage") return shown && <PassageTab key={t.id} hit={t.hit} />;
           if (t.kind === "changes") return shown && <ChangesTab key={t.id} w={w} diff={p.diff} error={p.diffError} reload={p.reloadDiff} reveal={p.reveal} viewed={p.viewed} openFile={p.openFile} />;

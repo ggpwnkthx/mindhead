@@ -2,8 +2,8 @@
 
 import { indentWithTab } from "@codemirror/commands";
 import { syntaxHighlighting } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
 import { ChevronDown, ChevronRight, File as FileIcon, Folder, FolderOpen, RefreshCw } from "lucide-react";
@@ -68,7 +68,28 @@ export function FileTree({ w, open, current }: { w: Workspace; open(path: string
 
 const IMAGES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", ico: "image/x-icon" };
 
-export function FileTab({ w, path, shown }: { w: Workspace; path: string; shown: boolean }) {
+/** A line of a file that somebody was sent to. A new object each time, so that the same line can be gone to again. */
+export interface Place { path: string; line?: number }
+
+const mark = StateEffect.define<number>();
+const marked = Decoration.line({ class: "cm-place" });
+/** The line somebody was sent to. The mark stays with it while the text above it changes. */
+const placeField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    const to = tr.effects.find((e) => e.is(mark));
+    return to ? Decoration.set(marked.range(to.value)) : marks.map(tr.changes);
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** A line that the file no longer has is its last one: it was longer when somebody wrote the number down. */
+function goToLine(view: EditorView, line: number): void {
+  const { from } = view.state.doc.line(Math.min(Math.max(1, Math.trunc(line)), view.state.doc.lines));
+  view.dispatch({ selection: { anchor: from }, effects: [mark.of(from), EditorView.scrollIntoView(from, { y: "center" })] });
+}
+
+export function FileTab({ w, path, shown, place }: { w: Workspace; path: string; shown: boolean; /** Where in it to go. */ place?: Place }) {
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const [content, setContent] = useState<{ text?: string; image?: string; error?: string }>();
@@ -100,14 +121,17 @@ export function FileTab({ w, path, shown }: { w: Workspace; path: string; shown:
           keymap.of([{ key: "Mod-s", run: () => { void save.current(); return true; } }, indentWithTab]),
           basicSetup,
           syntaxHighlighting(classHighlighter),
+          placeField,
           language ?? [],
           EditorView.updateListener.of((u) => { if (u.docChanged) setDirty(true); }),
         ],
       }),
     });
     view.current = editor;
-    return () => editor.destroy();
+    return () => { editor.destroy(); view.current = undefined; };
   }, [content?.text]);
+  // After the one above, so that a file that was just read has its editor.
+  useEffect(() => { if (view.current && place?.line) goToLine(view.current, place.line); }, [place, content?.text]);
 
   save.current = async () => {
     const text = view.current!.state.doc.toString();

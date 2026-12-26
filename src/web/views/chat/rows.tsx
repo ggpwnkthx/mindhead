@@ -245,7 +245,7 @@ function MarkView({ e }: { e: Mark }) {
     case "checkpoint": return <span title={e.text || undefined}>Checkpoint {e.n}</span>;
     case "restore": return <span>Went back to checkpoint {e.n}</span>;
     case "publish": return <span>Published as <code>{e.branch}</code></span>;
-    case "note": return <span>Review note on <FileLink id={w.id} path={e.path}>{e.path}:{e.line}</FileLink></span>;
+    case "note": return <span>Review note on <FileLink id={w.id} path={e.path} line={e.line}>{e.path}:{e.line}</FileLink></span>;
     case "task": { const look = taskLook({ state: e.state }); return <span className="chat-task"><StatusDot look={look} quiet />{e.name}: {look.label.toLowerCase()}</span>; }
     case "start": return <span>The agent started</span>;
     case "exit": return <span>The agent ended</span>;

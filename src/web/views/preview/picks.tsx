@@ -114,7 +114,7 @@ function PickCard({ w, places, p, fresh, write, remove, send }: { w: Workspace; 
         {(s?.file || s?.components?.length) && (
           <div className="pick-line">
             {s.components?.[0] && <span title={s.components.join(" in ")}>{s.components[0]}</span>}
-            {s.file && <code><Place w={w} places={places} at={s.file} text={placeText(s.file, s.line, s.column)} /></code>}
+            {s.file && <code><Place w={w} places={places} at={s.file} line={s.line} text={placeText(s.file, s.line, s.column)} /></code>}
           </div>
         )}
         <details><summary>Styles and text</summary>

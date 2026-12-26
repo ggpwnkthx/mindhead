@@ -30,8 +30,9 @@ test("marks inside a line", () => {
 test("links lead to the web, or to a file of the workspace", () => {
   expect(parseInline("see https://a.example/x_(y). Or")).toEqual([{ type: "text", text: "see " }, { type: "link", href: "https://a.example/x_(y)", children: [{ type: "text", text: "https://a.example/x_(y)" }] }, { type: "text", text: ". Or" }]);
   expect(parseInline("[the **docs**](https://a.example 'title')")).toMatchObject([{ type: "link", href: "https://a.example/" }]);
-  expect(parseInline("[here](src/a.ts#L12)")).toMatchObject([{ type: "file", path: "src/a.ts" }]);
-  expect(parseInline("[here](/workspace/src/a.ts:3)")).toMatchObject([{ type: "file", path: "src/a.ts" }]);
+  expect(parseInline("[here](src/a.ts#L12-L20)")).toMatchObject([{ type: "file", path: "src/a.ts", line: 12 }]);
+  expect(parseInline("[here](/workspace/src/a.ts:3:14)")).toMatchObject([{ type: "file", path: "src/a.ts", line: 3 }]);
+  expect(["src/a.ts", "src/a.ts:0", "src/a.ts:5-9"].map(filePath)).toEqual([{ path: "src/a.ts" }, { path: "src/a.ts" }, { path: "src/a.ts", line: 5 }]);
   // A picture would be fetched from wherever the agent says.
   expect(parseInline("![cat](https://a.example/cat.png)")).toMatchObject([{ type: "link", href: "https://a.example/cat.png" }]);
 });

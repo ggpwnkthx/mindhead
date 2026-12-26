@@ -19,7 +19,7 @@ const text = (x: unknown) => (typeof x === "string" && x.trim() ? x : undefined)
 export function fileOf(step: Step): string | undefined {
   if (step.tool !== "read" && step.tool !== "edit") return undefined;
   const a = args(step);
-  return filePath(text(a.file_path) ?? text(a.path) ?? text(a.notebook_path) ?? step.title);
+  return filePath(text(a.file_path) ?? text(a.path) ?? text(a.notebook_path) ?? step.title)?.path;
 }
 
 /** A command as it was typed, with its line breaks, which a title doesn't have. */

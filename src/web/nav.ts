@@ -14,7 +14,8 @@ export type Shown =
   | { tab: "agent" | ViewKind }
   /** With a path, at that file. */
   | { tab: "changes"; path?: string }
-  | { tab: "file"; path: string }
+  /** With a line, at that line, also when the file is open already. */
+  | { tab: "file"; path: string; line?: number }
   | { tab: "port"; port: number }
   | { tab: "terminal"; terminal: string };
 

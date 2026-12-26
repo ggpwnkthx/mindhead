@@ -40,7 +40,7 @@ const LONG_ANSWER = `The theme works in the page and is kept across reloads. Thi
 ## What changed
 
 - **Colours** are variables in \`src/ui/styles.css\`; the dark ones are under \`:root[data-theme="dark"]\`.
-- The header has a switch, see [the header](src/ui/header.ts).
+- The header has a switch, see [the header](src/ui/header.ts:2) and \`src/ui/styles.css:8\`.
   1. It sets the attribute.
   2. It writes the choice to \`localStorage\`.
 - [x] Contrast checked in both themes

@@ -15,7 +15,7 @@ export type Inline =
   /** `href` leads out of Mindhead. */
   | { type: "link"; href: string; children: Inline[] }
   /** A file of the workspace, by its path in there. */
-  | { type: "file"; path: string; children: Inline[] };
+  | { type: "file"; path: string; line?: number; children: Inline[] };
 
 export type Align = "left" | "center" | "right" | undefined;
 export type Block =
@@ -41,14 +41,16 @@ export function safeHref(raw: string): string | undefined {
   return url && ["http:", "https:", "mailto:"].includes(url.protocol) ? url.href : undefined;
 }
 
-/** A path in the workspace, if that is what this is. `undefined` for anything with a scheme, a place in a page, and what is outside. */
-export function filePath(raw: string): string | undefined {
+/** A path in the workspace and the line in it, if that is what this is. `undefined` for anything with a scheme, a place in a page, and what is outside. */
+export function filePath(raw: string): { path: string; line?: number } | undefined {
   let path = raw.trim();
   try { path = decodeURIComponent(path); } catch { /* a percent sign in its name */ }
-  // "src/a.ts:12" and "src/a.ts#L12" are places in it.
+  // "src/a.ts:12" and "src/a.ts#L12" are places in it. Of "12-20" and "12:5" it is the first number.
+  const at = /#L(\d{1,9})(?!\d).*$|:(\d{1,9})(?:[:-]\d+)*$/.exec(path);
+  const line = Number(at?.[1] ?? at?.[2]) || undefined;
   path = path.replace(/#L\d+.*$|:\d+(?:[:-]\d+)*$/, "").replace(/^\/workspace\//, "").replace(/^\.\//, "");
   if (!path || path.length > 500 || /^[/~#?\\]|[\x00-\x1f\x7f]|^[a-z][a-z\d+.-]*:/i.test(path)) return undefined;
-  return path.split("/").some((part) => part === ".." || part === "") ? undefined : path;
+  return path.split("/").some((part) => part === ".." || part === "") ? undefined : { path, ...(line && { line }) };
 }
 
 // ── Inside a line ────────────────────────────────────────────────────────
@@ -91,10 +93,10 @@ export function parseInline(text: string, depth = 0): Inline[] {
       if (link) {
         const children = parseInline(link.text, depth + 1);
         const href = safeHref(link.target);
-        const path = href ? undefined : filePath(link.target);
+        const file = href ? undefined : filePath(link.target);
         // A picture isn't loaded: that would tell somebody that it was looked at. It becomes a link to it.
         if (href) add({ type: "link", href, children: children.length ? withoutLinks(children) : [{ type: "text", text: href }] });
-        else if (path) add({ type: "file", path, children: children.length ? withoutLinks(children) : [{ type: "text", text: path }] });
+        else if (file) add({ type: "file", ...file, children: children.length ? withoutLinks(children) : [{ type: "text", text: file.path }] });
         // It leads somewhere it shouldn't. What it says is shown, and where it wanted to go.
         else { plain += text.slice(i, link.end); }
         i = link.end;

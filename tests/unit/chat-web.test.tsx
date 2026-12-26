@@ -48,7 +48,7 @@ test("code has its colours, and a button to copy it", () => {
   expect(md("```diff\n-a\n+b\n```")).toContain('class="add"');
   expect(["bash", "Dockerfile", "c++", "src/a.rs", ""].map(nameFor)).toEqual(["x.sh", "Dockerfile", "x.cpp", "src/a.rs", "x."]);
   // A path in backticks opens the file; other code doesn't.
-  expect(md("`src/a.ts:12`")).toContain('title="Open src/a.ts"');
+  expect(md("`src/a.ts:12`")).toContain('title="Open src/a.ts, line 12"');
   expect(md("`a.b` `and/or` `/etc/x.conf`")).not.toContain("<button");
 });
 

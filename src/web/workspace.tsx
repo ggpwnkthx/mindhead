@@ -6,7 +6,7 @@ import type { AppState, PromptTemplate, SearchHit, Step, Workspace } from "../sh
 import { type Next, nextStep, needsOf, type Step as NextStep } from "./attention.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
-import { FileTab, FileTree } from "./files.tsx";
+import { FileTab, FileTree, type Place } from "./files.tsx";
 import { activate, changesTab, fileTab, focused, groupOf, type Layout, open, passageTab, portTab, reconcile, openView, restore, VIEW_KINDS, type ViewKind } from "./layout.ts";
 import { AgentModel } from "./models.tsx";
 import { openTab, openWorkspace, type Shown, useShown } from "./nav.ts";
@@ -89,7 +89,9 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const { blocked, look } = useBlocked(w);
   const [reveal, setReveal] = useState<{ path: string; n: number }>();
   const showChange = (path?: string) => { setLayout((l) => open(l, changesTab, "beside")); if (path) setReveal({ path, n: Date.now() }); };
-  const openFile = (path: string) => setLayout((l) => open(l, fileTab(path), "beside"));
+  // Without a line it stays where it was read, or starts at the top when it is opened anew.
+  const [places, setPlaces] = useState<Record<string, Place>>({});
+  const openFile = (path: string, line?: number) => { setPlaces((all) => ({ ...all, [path]: { path, line } })); setLayout((l) => open(l, fileTab(path), "beside")); };
   const agent = w.terminals.findLast((t) => t.kind === "agent");
   const showView = (kind: ViewKind) => setLayout((l) => openView(l, kind, agent?.id));
 
@@ -100,7 +102,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
     switch (shown.tab) {
       case "agent": { const id = `t:${agent?.id}`; return setLayout((l) => { const g = groupOf(l, id); return g ? activate(l, g.id, id) : l; }); }
       case "changes": return showChange(shown.path);
-      case "file": return openFile(shown.path);
+      case "file": return openFile(shown.path, shown.line);
       case "port": return setLayout((l) => open(l, portTab(shown.port), "beside"));
       case "terminal": return setLayout((l) => { const id = `t:${shown.terminal}`; const g = groupOf(l, id); return g ? activate(l, g.id, id) : l; });
       default: return showView(shown.tab);
@@ -188,7 +190,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
       ) : (
         <div className="ws-body" style={panel ? { gridTemplateColumns: `minmax(0, 1fr) 1px ${panelWidth}px` } : undefined}>
           <div className="ws-main">
-            <Workbench {...{ w, layout, setLayout, diff, reveal, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
+            <Workbench {...{ w, layout, setLayout, diff, reveal, places, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
             <MessageBox w={w} />
           </div>
           {panel && <><Resizer dir="row" label="Resize the side panel" onDrag={(px) => setPrefs({ panelWidth: Math.min(640, Math.max(260, panelWidth - px)) })} /><Panel {...panelProps} /></>}
@@ -323,14 +325,14 @@ const PHONE: Record<View, { label: string; icon: LucideIcon }> = { ...AGENT_VIEW
 
 function Phone({ w, diff, error, reload, viewed, panelProps, asked, reveal: revealed }: { w: Workspace; /** What was asked for from elsewhere. A new object each time. */ asked?: Shown } & Pick<Parameters<typeof ChangesTab>[0], "diff" | "error" | "reload" | "viewed" | "reveal"> & { panelProps: Parameters<typeof Panel>[0] }) {
   const [view, setView] = useState<View>("agent");
-  const [file, setFile] = useState<string>();
+  const [file, setFile] = useState<Place>();
   const [port, setPort] = useState<number>();
   /** Another terminal than the agent's, because somebody was sent there. */
   const [other, setOther] = useState<string>();
   const [reveal, setReveal] = useState(revealed);
   useEffect(() => {
     if (!asked) return;
-    if (asked.tab === "file") { setFile(asked.path); setView("files"); }
+    if (asked.tab === "file") { setFile({ path: asked.path, line: asked.line }); setView("files"); }
     else if (asked.tab === "port") { setPort(asked.port); setView("environment"); }
     else if (asked.tab === "changes") { if (asked.path) setReveal({ path: asked.path, n: Date.now() }); setView("changes"); }
     // There is room for one terminal: the agent's, or the one that was asked for until the agent is wanted again.
@@ -347,8 +349,8 @@ function Phone({ w, diff, error, reload, viewed, panelProps, asked, reveal: reve
         {view === "agent" && (agent ? <TerminalPane key={agent.id} workspace={w.id} terminal={agent.id} shown focus={false} onFocus={() => {}} /> : <Empty title="The agent isn't running" action={<Act run={() => attempt(() => rpc("agent.launch", { id: w.id, resume: true }))}>Continue its conversation</Act>}>Start it here, and it goes on where it was.</Empty>)}
         {Rest && <Guard key={view}><Rest w={w} /></Guard>}
         {view === "tasks" && <PanelBody {...panelProps} tab="tasks" />}
-        {view === "changes" && <ChangesTab w={w} diff={diff} error={error} reload={reload} reveal={reveal} viewed={viewed} openFile={(p) => { setFile(p); setView("files"); }} />}
-        {view === "files" && (file ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setFile(undefined)}>All files</Button><FileTab key={file} w={w} path={file} shown /></> : <div className="panel-body"><FileTree w={w} open={setFile} /></div>)}
+        {view === "changes" && <ChangesTab w={w} diff={diff} error={error} reload={reload} reveal={reveal} viewed={viewed} openFile={(path) => { setFile({ path }); setView("files"); }} />}
+        {view === "files" && (file ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setFile(undefined)}>All files</Button><FileTab key={file.path} w={w} path={file.path} place={file} shown /></> : <div className="panel-body"><FileTree w={w} open={(path) => setFile({ path })} /></div>)}
         {view === "environment" && (port ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setPort(undefined)}>Environment</Button><Guard><Preview w={w} port={port} /></Guard></> : <PanelBody {...panelProps} tab="environment" openPort={setPort} />)}
       </div>
       {view === "agent" && <MessageBox w={w} />}
