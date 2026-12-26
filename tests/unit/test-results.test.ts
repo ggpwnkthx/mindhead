@@ -88,6 +88,43 @@ not ok 1 - inventory
   expect(readTAP("TAP version 13\nBail out! missing environment")?.errored).toBe(true);
 });
 
+test("a TAP suite that fails while its tests pass is a failure of its own", () => {
+  // From Node's runner: one suite whose "after" hook throws, one test that throws after its subtest.
+  const tap = readTAP(fixture("node.suite-failed.tap"));
+  expect(tap?.totals).toEqual({ passed: 4, failed: 2, skipped: 0 });
+  expect(tap?.cases.filter((c) => c.state === "failed")).toMatchObject([
+    { name: "inventory", message: "Teardown left a lock behind", durationMs: 1, location: { file: "/workspace/inventory/inventory.test.js", line: 2 } },
+    { name: "parent", message: "Parent broke after its child", location: { line: 3 } },
+  ]);
+  // In a suite that is in another one it is said once, and a failure that is only noted as still to do isn't one.
+  const nested = (outer: string) => readTAP(`TAP version 13
+# Subtest: outer
+    # Subtest: inner
+        ok 1 - child
+        1..1
+    not ok 1 - inner
+    1..1
+${outer}
+1..1
+`);
+  expect(nested("not ok 1 - outer")?.totals).toEqual({ passed: 1, failed: 1, skipped: 0 });
+  expect(nested("not ok 1 - outer")?.cases[1]).toMatchObject({ suite: "outer", name: "inner", state: "failed" });
+  expect(readTAP("TAP version 13\n# Subtest: a\n    ok 1 - b\n    1..1\nnot ok 1 - a # TODO later\n1..1")?.totals).toEqual({ passed: 1, failed: 0, skipped: 0 });
+});
+
+test("a run that ended with an error is never passed, and counts that don't show why aren't given as the whole truth", async () => {
+  const { cwd, runs, finished } = tracker();
+  writeFileSync(join(cwd, "all-ok"), "TAP version 13\nok 1 - saves\n1..1\n");
+  const failed = finished();
+  runs.start("cat all-ok; exit 1");
+  expect(await failed).toMatchObject({ state: "failed", exitCode: 1, countsKnown: false, totals: { passed: 1, failed: 0 } });
+  writeFileSync(join(cwd, "one-bad"), fixture("node.suite-failed.tap"));
+  // The other way around the failure counts as well: "|| true" doesn't mend a test.
+  const hidden = finished();
+  runs.start("cat one-bad; true");
+  expect(await hidden).toMatchObject({ state: "failed", exitCode: 0, countsKnown: true, totals: { failed: 2 } });
+});
+
 test("reads the Go JSON event stream", () => {
   const failed = readGoJSON(fixture("go.failed.jsonl"));
   expect(failed?.totals).toEqual({ passed: 1, failed: 1, skipped: 1 });
@@ -281,5 +318,31 @@ test("the API returns cached runs and the workspace badge without reaching a sto
     expect((await api["tests.list"]({ id: "w" })).command).toEqual({ command: "bun test", guessed: true });
   } finally {
     app.store.close();
+  }
+});
+
+test("output that is made to be slow to read is read in no time", () => {
+  const nasty = ["\n", "\n ", " ", " ".repeat(8000) + "x\n", "a", "a.", "<", "<a ", '<a "', "<!--", "<![CDATA[", "\x1b[", "\x1b]", "1 ", "# ", "✓ a > ", "FAIL a > b\n", "● x\n", "not ok 1 #  "];
+  const starts = ["", "TAP version 13\nnot ok 1 - x\n  ", "<testsuite><", "<testsuite><testcase ", "Test Suites:\n"];
+  for (const command of ["bun test", "jest", "vitest run", "pytest", "go test", "cargo test", "mocha", "make"]) {
+    for (const unit of nasty) for (const start of starts) {
+      const text = start + unit.repeat(Math.ceil((64 * 1024) / unit.length));
+      const from = performance.now();
+      parseTestOutput(text, command, start.startsWith("<") ? text : undefined);
+      // Some milliseconds. What it is here for took many seconds.
+      const ms = performance.now() - from;
+      if (ms > 500) throw new Error(`${command}, ${JSON.stringify(start + unit.slice(0, 20))}: ${Math.round(ms)} ms`);
+    }
+  }
+}, 60_000);
+
+test("a report that is a pipe, a link or too large is left alone", async () => {
+  for (const make of ["mkfifo report.xml", "ln -s /etc/passwd report.xml", "head -c 3000000 /dev/zero > report.xml"]) {
+    const { cwd, runs, finished } = tracker();
+    // "bun test" gets its report written to a path of ours, which the tests can reach.
+    writeFileSync(join(cwd, "bun"), `#!/bin/bash\nfor a; do case "$a" in --reporter-outfile=*) f="\${a#*=}";; esac; done\n${make.replace("report.xml", '"$f"')}\necho 'bun test v1.4.5'; echo '(pass) saves'\n`, { mode: 0o755 });
+    const done = finished();
+    runs.start("bun test", false, { ...process.env, PATH: `${cwd}:${process.env.PATH}` });
+    expect(await done).toMatchObject({ state: "passed", totals: { passed: 1 } });
   }
 });

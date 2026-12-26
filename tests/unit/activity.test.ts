@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, truncateSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ActivityReader, Session } from "../../src/guest/activity.ts";
+import { findFiles, findFilesNow, WALK } from "../../src/guest/files.ts";
 import { merge, transcript } from "../../src/core/activity.ts";
 import { Controller } from "../../src/core/controller.ts";
 import { createApi } from "../../src/server/api.ts";
@@ -24,7 +26,7 @@ function sample(dir: string, data: string) {
 }
 afterEach(() => { for (const home of homes.splice(0)) rmSync(home, { recursive: true }); });
 
-test("Claude parallel tools, turn duration, thinking stays private, partial records", () => {
+test("Claude parallel tools, turn duration, thinking stays private, partial records", async () => {
   const line = claude(100, "assistant", [
     { type: "thinking", thinking: "private" }, { type: "text", text: "Checking." },
     { type: "tool_use", id: "toolu_1", name: "Read", input: { file_path: "src/a" } },
@@ -32,28 +34,28 @@ test("Claude parallel tools, turn duration, thinking stays private, partial reco
   ]);
   const { file, reader } = sample(".claude/projects/-workspace", "not json\n" + claude(0, "user", "fix") + line);
   const p = { harness: "claude" };
-  const first = reader.list(p);
+  const first = await reader.list(p);
   expect(first.events.map(e => e.kind)).toEqual(["turn-start", "person", "agent", "tool", "tool"]);
   const edit = first.events.at(-1)!;
   expect(edit).toMatchObject({ tool: "edit", added: 2, removed: 1, diff: "-a\n+b\n+c" });
-  expect(reader.list({ ...p, cursor: first.cursor }).events).toEqual([]);
+  expect((await reader.list({ ...p, cursor: first.cursor })).events).toEqual([]);
   const answer = claude(200, "user", [{ type: "tool_result", tool_use_id: "toolu_2", content: "done" }]);
   appendFileSync(file, answer.slice(0, 50));
-  expect(reader.list({ ...p, cursor: first.cursor }).events).toEqual([]);
+  expect((await reader.list({ ...p, cursor: first.cursor })).events).toEqual([]);
   appendFileSync(file, answer.slice(50) + claude(450, "user", [{ type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: [{ type: "text", text: "missing" }] }]) +
     row(800, { type: "system", subtype: "turn_duration", durationMs: 780 }));
-  const next = reader.list({ ...p, cursor: first.cursor });
+  const next = await reader.list({ ...p, cursor: first.cursor });
   expect(next.events).toHaveLength(3);
   expect(next.events[0]).toMatchObject({ tool: "read", title: "src/a", output: "missing", ok: false, ms: 350 });
   expect(next.events[1]).toMatchObject({ id: edit.id, output: "done", ok: true });
   expect(next.events[2]).toMatchObject({ kind: "turn-end", ms: 780 });
-  const opted = reader.list({ ...p, thinking: true });
+  const opted = await reader.list({ ...p, thinking: true });
   expect(opted.events.find(e => e.kind === "thinking")).toMatchObject({ length: 7 });
   expect(JSON.stringify(opted)).not.toContain("private");
   expect(opted.events.find(e => e.kind === "tool" && e.tool === "edit")?.id).toBe(edit.id);
 });
 
-test("Codex rollout: duplicate messages, shell status, custom patch, sessions and paging", () => {
+test("Codex rollout: duplicate messages, shell status, custom patch, sessions and paging", async () => {
   const { file, reader } = sample(".codex/sessions/2025/03/01",
     codex(10, { type: "task_started", turn_id: "1" }, "event_msg") +
     codex(11, { type: "user_message", message: "test" }, "event_msg") +
@@ -66,29 +68,29 @@ test("Codex rollout: duplicate messages, shell status, custom patch, sessions an
     codex(35, { type: "task_complete" }, "event_msg") + '{"cut":');
   writeFileSync(file + ".jsonl", codex(2, { type: "agent_message", message: "Earlier" }, "event_msg"));
   const p = { harness: "codex", limit: 3 };
-  const latest = reader.list(p);
+  const latest = await reader.list(p);
   expect(latest.more).toBe(true);
   expect(latest.events[0]).toMatchObject({ tool: "edit", title: "a.ts", added: 1, removed: 1, ok: true });
   expect(latest.events[2]).toMatchObject({ kind: "turn-end", ms: 25 });
-  const older = reader.list({ ...p, before: latest.events[0]!.id, limit: 5 });
+  const older = await reader.list({ ...p, before: latest.events[0]!.id, limit: 5 });
   expect(older.events.map(e => e.kind)).toEqual(["agent", "turn-start", "person", "tool"]);
   expect(older.events[3]).toMatchObject({ tool: "command", title: "bun test", ok: false, output: expect.stringMatching(/^.{8000}$/s) });
   expect(older.more).toBe(false);
-  expect(reader.list({ harness: "crush" }).coverage).toBe("messages");
+  expect((await reader.list({ harness: "crush" })).coverage).toBe("messages");
 });
 
-test("a sparse 100 MB file, tied timestamps and incremental limits", () => {
+test("a sparse 100 MB file, tied timestamps and incremental limits", async () => {
   const { file, reader } = sample(".claude/projects/p", "");
   truncateSync(file, 100 * 1024 * 1024);
   appendFileSync(file, "\n" + claude(1, "assistant", "one"));
   const p = { harness: "claude", limit: 1 };
-  const first = reader.list(p);
+  const first = await reader.list(p);
   expect(first.events[0]).toMatchObject({ text: "one" });
   appendFileSync(file, claude(1, "assistant", "two") + claude(1, "assistant", "three"));
-  const second = reader.list({ ...p, cursor: first.cursor });
+  const second = await reader.list({ ...p, cursor: first.cursor });
   expect(second.events[0]).toMatchObject({ text: "two" });
   expect(second.more).toBe(true);
-  expect(reader.list({ ...p, cursor: second.cursor }).events[0]).toMatchObject({ text: "three" });
+  expect((await reader.list({ ...p, cursor: second.cursor })).events[0]).toMatchObject({ text: "three" });
 });
 
 test("only bounded transcript fields pass the controller", () => {
@@ -136,12 +138,12 @@ test("demo history spans more than a page", () => {
   expect(page(all, {}, "full").more).toBe(true);
 });
 
-test("older pages can seek across several windows without dropping a message", () => {
+test("older pages can seek across several windows without dropping a message", async () => {
   const content = Array.from({ length: 360 }, (_, i) => claude(i, "assistant", String(i) + " " + "x".repeat(9000))).join("");
   const { reader } = sample(".claude/projects/p", content);
   let before: string | undefined;
   for (let i = 0; i < 6; i++) {
-    const answer = reader.list({ harness: "claude", before, limit: 60 });
+    const answer = await reader.list({ harness: "claude", before, limit: 60 });
     expect(answer.events[0]?.at).toBe(t + 300 - 60 * i);
     expect(answer.events.at(-1)?.at).toBe(t + 359 - 60 * i);
     expect(answer.more).toBe(i < 5);
@@ -149,14 +151,72 @@ test("older pages can seek across several windows without dropping a message", (
   }
 });
 
-test("Pi and Copilot JSONL tools pair by call id", () => {
+test("Pi and Copilot JSONL tools pair by call id", async () => {
   const pi = sample(".pi/agent/sessions/--workspace--", row(1, { type: "message", message: {
     role: "assistant", content: [{ type: "toolCall", id: "1", name: "bash", arguments: { command: "pwd" } }],
   } }) + row(2, { type: "message", message: { role: "toolResult", toolCallId: "1", content: [{ type: "text", text: "/workspace" }] } }));
-  expect(pi.reader.list({ harness: "pi" }).events[0]).toMatchObject({ tool: "command", title: "pwd", output: "/workspace" });
+  expect((await pi.reader.list({ harness: "pi" })).events[0]).toMatchObject({ tool: "command", title: "pwd", output: "/workspace" });
   const copilot = sample(".copilot/session-state/abc", "");
   writeFileSync(join(copilot.home, ".copilot/session-state/abc/events.jsonl"),
     row(11, { type: "tool.execution_start", data: { toolCallId: "2", toolName: "grep", arguments: { pattern: "foo" } } }) +
     row(12, { type: "tool.execution_complete", data: { toolCallId: "2", success: false, error: { message: "missing" } } }));
-  expect(copilot.reader.list({ harness: "copilot" }).events[0]).toMatchObject({ tool: "search", title: "foo", output: "missing", ok: false });
+  expect((await copilot.reader.list({ harness: "copilot" })).events[0]).toMatchObject({ tool: "search", title: "foo", output: "missing", ok: false });
+});
+
+const pi = (ms: number, text: string) => row(ms, { message: { role: "assistant", content: text } });
+const said = async (reader: ActivityReader, harness = "pi") => (await reader.list({ harness })).events.flatMap((e) => "text" in e ? [e.text] : []);
+
+test("a link in the transcripts is not followed, neither in a loop nor out of the folder", async () => {
+  const { home, file, reader } = sample(".pi/agent/sessions/a", pi(1, "mine"));
+  const root = join(home, ".pi/agent/sessions");
+  mkdirSync(join(home, "elsewhere"));
+  writeFileSync(join(home, "elsewhere", "other.jsonl"), pi(2, "not mine"));
+  symlinkSync(root, join(root, "a", "loop"));
+  symlinkSync(join(home, "elsewhere"), join(root, "out"));
+  symlinkSync(join(home, "elsewhere", "other.jsonl"), join(root, "a", "out.jsonl"));
+  expect(await said(reader)).toEqual(["mine"]);
+  // The file itself, after it was seen once.
+  rmSync(file);
+  symlinkSync(join(home, "elsewhere", "other.jsonl"), file);
+  expect(await said(reader)).toEqual([]);
+  // The folder that holds all of them.
+  renameSync(root, root + ".old");
+  symlinkSync(join(home, "elsewhere"), root);
+  expect(await said(reader)).toEqual([]);
+});
+
+test("a pipe that is named like a transcript doesn't hold anything up", async () => {
+  const { file, reader } = sample(".pi/agent/sessions/a", pi(1, "mine"));
+  execFileSync("mkfifo", [file + ".pipe.jsonl"]);
+  expect(await said(reader)).toEqual(["mine"]);
+});
+
+test("a tree is searched only so deep, and only so many of its entries", async () => {
+  const { home, file } = sample(".pi/agent/sessions/a", pi(1, "mine"));
+  const root = join(home, ".pi/agent/sessions");
+  const deep = join(root, ...Array.from({ length: 40 }, () => "d"));
+  mkdirSync(deep, { recursive: true });
+  writeFileSync(join(deep, "deep.jsonl"), pi(2, "deep"));
+  const jsonl = (name: string) => name.endsWith(".jsonl");
+  expect((await findFiles(home, ".pi/agent/sessions", jsonl)).map((f) => f.file)).toEqual([file]);
+  for (let i = 0; i < 60; i++) writeFileSync(join(root, "a", `s${i}.jsonl`), "");
+  expect(await findFiles(home, ".pi/agent/sessions", jsonl, { ...WALK, files: 10 })).toHaveLength(10);
+  expect((await findFiles(home, ".pi/agent/sessions", jsonl, { ...WALK, entries: 20 })).length).toBeLessThan(20);
+  expect(findFilesNow(home, ".pi/agent/sessions", jsonl)).toHaveLength(61);
+});
+
+test("reading a lot of transcripts lets other work go on, and pages asked for at once don't mix", async () => {
+  // Nothing in most of it is worth showing, so it reads further and further back.
+  const { reader } = sample(".claude/projects/p", Array.from({ length: 160_000 }, (_, i) => row(i, { type: "progress", n: i })).join("") + claude(200_000, "assistant", "the end"));
+  let longest = 0, last = performance.now();
+  const beat = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 1);
+  const started = last;
+  const [a, b] = await Promise.all([1, 2].map(() => reader.list({ harness: "claude", limit: 5 })));
+  const took = performance.now() - started;
+  longest = Math.max(longest, performance.now() - last);
+  clearInterval(beat);
+  expect(a!.events).toEqual(b!.events);
+  expect(a!.events).toMatchObject([{ text: "the end" }]);
+  // Relative, since a slow machine is slow at everything.
+  expect(longest).toBeLessThan(took * 0.6);
 });

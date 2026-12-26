@@ -132,9 +132,11 @@ function finish(run: TestRun, completed: Completed, cwd: string): TestRun {
   }));
   const state = completed.stopped ?? (parsed?.errored || (completed.exitCode === undefined && !parsed) ? "errored"
     : parsed?.totals.failed || (completed.exitCode !== undefined && completed.exitCode !== 0) ? "failed" : "passed");
+  // The runner has the last word on whether it failed. "0 failed" next to that would be wrong, so the counts aren't shown.
+  const unexplained = state === "failed" && !parsed?.totals.failed;
   return {
     ...run, state, framework: parsed?.framework ?? run.framework, totals: parsed?.totals ?? emptyTotals(), cases,
-    exitCode: completed.exitCode, countsKnown: !!parsed && !parsed.incomplete,
+    exitCode: completed.exitCode, countsKnown: !!parsed && !parsed.incomplete && !unexplained,
     durationMs: completed.durationMs ?? parsed?.durationMs, message: completed.message,
     output: output.slice(-TEST_OUTPUT_LIMIT), truncated: !!completed.truncated || output.length > TEST_OUTPUT_LIMIT,
   };

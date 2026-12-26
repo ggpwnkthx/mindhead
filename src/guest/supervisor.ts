@@ -330,7 +330,7 @@ export class Supervisor {
   private async search(p: any): Promise<unknown> {
     const query = String(p?.query ?? "").slice(0, 300);
     const limit = Math.min(Math.max(Math.floor(Number(p?.limit)) || 12, 1), 50);
-    const written = inTranscripts(HOME, query, limit);
+    const written = await inTranscripts(HOME, query, limit);
     if (written) return { source: "transcript", ...written };
     const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent");
     return { source: "terminal", ...(agent ? await inTerminal(agent, query, limit) : { hits: [], more: 0 }) };

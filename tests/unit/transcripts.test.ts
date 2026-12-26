@@ -85,9 +85,9 @@ test("only the newest end of a large file is read", () => {
   expect(tail.said.every((s) => Number(s.text.split(" ").at(-1)) > 440)).toBe(true);
 });
 
-test("the transcripts of a home folder, newest first", () => {
+test("the transcripts of a home folder, newest first", async () => {
   const h = home();
-  expect(transcriptFiles(h)).toEqual([]);
+  expect(await transcriptFiles(h)).toEqual([]);
   mkdirSync(join(h, ".claude", "projects", "-workspace", "abc", "subagents"), { recursive: true });
   mkdirSync(join(h, ".codex", "sessions", "2026", "12", "01"), { recursive: true });
   writeFileSync(join(h, ".claude", "projects", "-workspace", "s1.jsonl"), claude);
@@ -98,12 +98,12 @@ test("the transcripts of a home folder, newest first", () => {
   utimesSync(a, new Date(1000), new Date(1000));
   utimesSync(b, new Date(3000), new Date(3000));
   utimesSync(c, new Date(2000), new Date(2000));
-  expect(transcriptFiles(h)).toEqual([{ file: b, kind: "claude" }, { file: c, kind: "codex" }, { file: a, kind: "claude" }]);
+  expect(await transcriptFiles(h)).toEqual([{ file: b, kind: "claude" }, { file: c, kind: "codex" }, { file: a, kind: "claude" }]);
 });
 
-test("what the transcripts say about some words", () => {
+test("what the transcripts say about some words", async () => {
   const h = home();
-  expect(inTranscripts(h, "login", 10)).toBeUndefined();
+  expect(await inTranscripts(h, "login", 10)).toBeUndefined();
   mkdirSync(join(h, ".claude", "projects", "-workspace"), { recursive: true });
   mkdirSync(join(h, ".codex", "sessions"), { recursive: true });
   const a = join(h, ".claude", "projects", "-workspace", "s1.jsonl");
@@ -113,7 +113,7 @@ test("what the transcripts say about some words", () => {
   utimesSync(a, new Date(2000), new Date(2000));
   utimesSync(b, new Date(1000), new Date(1000));
 
-  expect(inTranscripts(h, "redirect", 10)).toEqual({
+  expect(await inTranscripts(h, "redirect", 10)).toEqual({
     hits: [
       { by: "agent", text: "Done: the Safari redirect is fixed and tested.", at: Date.parse(at(8)) },
       { by: "person", text: "Fix the login redirect on Safari", at: Date.parse(at(0)) },
@@ -122,20 +122,20 @@ test("what the transcripts say about some words", () => {
     partial: false,
   });
   // A phrase across two lines of a message, and a word in another harness's file.
-  expect(inTranscripts(h, `"test for it"`, 10)!.hits.map((x) => x.text)).toEqual(["Now add a test for it."]);
-  expect(inTranscripts(h, "GET", 10)!.hits.map((x) => [x.by, x.text])).toEqual([["agent", "Added GET /health."]]);
-  expect(inTranscripts(h, "LOGIN", 1)).toMatchObject({ more: 0, hits: [{ by: "person", text: "Fix the login redirect on Safari" }] });
-  expect(inTranscripts(h, "the", 1)).toMatchObject({ more: 2, hits: [{ by: "agent", text: "Done: the Safari redirect is fixed and tested." }] });
-  expect(inTranscripts(h, "nothing like that", 10)!.hits).toEqual([]);
+  expect((await inTranscripts(h, `"test for it"`, 10))!.hits.map((x) => x.text)).toEqual(["Now add a test for it."]);
+  expect((await inTranscripts(h, "GET", 10))!.hits.map((x) => [x.by, x.text])).toEqual([["agent", "Added GET /health."]]);
+  expect(await inTranscripts(h, "LOGIN", 1)).toMatchObject({ more: 0, hits: [{ by: "person", text: "Fix the login redirect on Safari" }] });
+  expect(await inTranscripts(h, "the", 1)).toMatchObject({ more: 2, hits: [{ by: "agent", text: "Done: the Safari redirect is fixed and tested." }] });
+  expect((await inTranscripts(h, "nothing like that", 10))!.hits).toEqual([]);
   // What comes back is a passage, not the whole of a long message.
   const long = jsonl([{ type: "assistant", message: { content: [{ type: "text", text: `${"filler ".repeat(500)}the needle\n${"more ".repeat(500)}` }] }, timestamp: at(0) }]);
   writeFileSync(a, long);
-  const hit = inTranscripts(h, "needle", 10)!.hits[0]!;
+  const hit = (await inTranscripts(h, "needle", 10))!.hits[0]!;
   expect(hit.text.length).toBeLessThan(1100);
   expect(hit.text).toContain("the needle");
   expect(hit.text.startsWith("…")).toBe(true);
   // Only so much is read of everything together.
-  expect(inTranscripts(h, "needle", 10, 16 * 1024 * 1024, 100)).toMatchObject({ hits: [], partial: true });
+  expect(await inTranscripts(h, "needle", 10, 16 * 1024 * 1024, 100)).toMatchObject({ hits: [], partial: true });
 });
 
 test("where the words are in an agent's terminal", async () => {

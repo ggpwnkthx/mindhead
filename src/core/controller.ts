@@ -2,6 +2,7 @@
 
 import { EventEmitter } from "node:events";
 import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { cut, dataFrom, quoted } from "../shared/quote.ts";
 import { testCommand } from "../shared/tests.ts";
 import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
@@ -540,11 +541,12 @@ export class Controller {
   }
 }
 
+/** The path and the line are from the workspace, and could be written to be read by the agent. Only the person's own words are outside of quotes, see shared/quote.ts. */
 export function reviewPrompt(notes: ReviewNote[], extra?: string): string {
   const parts: string[] = [];
   if (notes.length) {
-    parts.push("I looked at your changes. My notes:");
-    for (const n of notes) parts.push(`${n.path}:${n.line}${n.side === "old" ? " (removed line)" : ""}\n> ${n.code.trim().slice(0, 300)}\n${n.body.trim()}`);
+    parts.push(`I looked at your changes. My notes are below. ${dataFrom("the changes")}`);
+    for (const n of notes) parts.push(`${quoted(`${cut(n.path, 500)}:${n.line}`, 520)}${n.side === "old" ? " (removed line)" : ""}: ${quoted(n.code)}\n${n.body.trim()}`);
   }
   if (extra?.trim()) parts.push(extra.trim());
   return parts.join("\n\n");

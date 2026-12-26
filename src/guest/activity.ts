@@ -1,6 +1,6 @@
-import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { eventId, page, type ActivityEvent, type ActivityQuery, type ToolCall, type ToolKind } from "../shared/activity.ts";
+import { closeSync, lstatSync, readSync } from "node:fs";
+import { eventId, page, type ActivityEvent, type ActivityPage, type ActivityQuery, type ToolCall, type ToolKind } from "../shared/activity.ts";
+import { breaks, findFiles, openFile } from "./files.ts";
 import { claudeLine, codexLine, MAX_FILE, transcriptFiles } from "./transcripts.ts";
 
 const str = (x: unknown) => typeof x === "string" ? x : "";
@@ -176,22 +176,15 @@ export class Session {
 type Query = Omit<ActivityQuery, "id"> & { harness: string };
 const WINDOW = 1024 * 1024;
 
-function files(home: string, harness: string) {
+async function files(home: string, harness: string): Promise<{ file: string; kind: Format }[]> {
   if (harness === "claude" || harness === "codex")
-    return transcriptFiles(home).filter(f => f.kind === harness && !f.file.includes("/subagents/"));
+    return (await transcriptFiles(home)).filter(f => f.kind === harness && !f.file.includes("/subagents/"));
   // Gemini and Qwen have other chat formats. OpenCode and Crush use
   // databases. Leave coverage at messages until we can read those reliably.
   if (harness !== "pi" && harness !== "copilot") return [];
-  const root = join(home, harness === "pi" ? ".pi/agent/sessions" : ".copilot/session-state");
-  const out: { file: string; kind: Format; at: number }[] = [];
-  try {
-    for (const e of readdirSync(root, { recursive: true, withFileTypes: true })) {
-      if (!e.isFile() || (harness === "pi" ? !e.name.endsWith(".jsonl") : e.name !== "events.jsonl")) continue;
-      const file = join(e.parentPath, e.name);
-      out.push({ file, kind: harness, at: statSync(file).mtimeMs });
-    }
-  } catch { /* No sessions yet. */ }
-  return out.sort((a, b) => b.at - a.at);
+  const found = harness === "pi" ? await findFiles(home, ".pi/agent/sessions", name => name.endsWith(".jsonl"))
+    : await findFiles(home, ".copilot/session-state", name => name === "events.jsonl");
+  return found.map(({ file }) => ({ file, kind: harness }));
 }
 
 interface Tail {
@@ -211,19 +204,30 @@ export class ActivityReader {
   // so a checkpoint between two messages doesn't send us back to EOF.
   private positions = new Map<string, { at: number; pos: number }[]>();
 
+  private last: Promise<unknown> = Promise.resolve();
+
   constructor(private home: string) {}
 
-  list(p: Query) {
+  /** One after the other: they share what is parsed, and each stops now and then for the terminals. */
+  list(p: Query): Promise<ActivityPage> {
+    const answer = this.last.then(() => this.look(p));
+    this.last = answer.catch(() => {});
+    return answer;
+  }
+
+  private async look(p: Query): Promise<ActivityPage> {
+    const rest = breaks();
     let budget = MAX_FILE;
     const all: ActivityEvent[] = [];
     let full = false;
     let partial = false;
     const before = typeof p.before === "string" ? p.before.split(":") : [];
-    const sessions = files(this.home, p.harness);
+    const sessions = await files(this.home, p.harness);
     for (const { file, kind } of sessions) {
       if (budget <= 0) { partial = true; break; }
+      await rest();
       try {
-        const { size, ino } = statSync(file);
+        const { size, ino } = lstatSync(file);
         const id = Bun.hash(file).toString(16);
         const thinking = p.thinking === true;
         const cached = this.tails.get(file);
@@ -245,7 +249,7 @@ export class ActivityReader {
             const length = to - tail.next;
             if (length > budget) { partial = true; break; }
             budget -= length;
-            this.read(file, tail, to);
+            await this.read(file, tail, to, rest);
           }
           const matches = page(tail.session.events, p, "full");
           // A sparse tail (often a single large tool output) may have no
@@ -281,17 +285,19 @@ export class ActivityReader {
     return answer;
   }
 
-  private read(file: string, tail: Tail, to: number) {
+  private async read(file: string, tail: Tail, to: number, rest: ReturnType<typeof breaks>) {
     // Include the preceding byte so that a complete first line is kept.
     const from = Math.max(0, tail.next - 1);
     const buffer = Buffer.alloc(to - from);
-    const fd = openSync(file, "r");
+    const { fd, ino } = openFile(file);
     try {
-      if (readSync(fd, buffer, 0, buffer.length, from) !== buffer.length) throw new Error("file changed");
+      if (ino !== tail.ino || readSync(fd, buffer, 0, buffer.length, from) !== buffer.length) throw new Error("file changed");
     } finally { closeSync(fd); }
     let i = tail.next === 0 ? 0 : buffer.indexOf(10) + 1;
     if (!i && tail.next !== 0) { tail.size = to; return; }
     while (i < buffer.length) {
+      const pause = rest();
+      if (pause) await pause;
       const nl = buffer.indexOf(10, i);
       // Retry an unfinished JSON record on the next poll.
       if (nl < 0 && !parse(buffer.toString("utf8", i))) break;
