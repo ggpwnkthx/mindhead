@@ -132,6 +132,7 @@ plan, say in a few words which ones you picked and why.
 mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] [--expect 20m] "<task>"
                                      --expect: how long you think it takes (90s, 20m, 1h30m)
 mindhead ls                          all tasks and where they stand, and other agents here
+mindhead ls --now                    and what each running one is doing right now; costs nothing, unlike reading its terminal
 mindhead show <name>                 a task's text, report and open question, and its workspace. If that
                                      was removed: by whom, why, when, and where its work is saved
 mindhead diff <name>                 what it changed

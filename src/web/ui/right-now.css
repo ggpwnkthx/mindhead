@@ -1,0 +1,3 @@
+.right-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: var(--size-s); color: var(--dim); }
+.right-now h4 { font-size: inherit; font-weight: 500; }
+.right-now ul { display: grid; gap: var(--space-1); list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

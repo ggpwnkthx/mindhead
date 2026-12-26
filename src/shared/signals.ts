@@ -33,6 +33,8 @@ export interface Vitals {
   output?: number;
   /** A command of the agent that hasn't finished yet, the oldest if several. Not one that it put into the background, like a dev server: it doesn't wait for that. */
   command?: { text: string; since: number };
+  /** The harness's own status line while it works, like "Grooving… (1m 8s · ↓ 488 tokens)", and when it was on the screen: a time in it stands still from then on. No signal goes by it. Absent for a harness that has none. */
+  status?: { text: string; at: number };
   /** The finished command it repeated most, of the runs that ended in the last hour. A run counts for the time one typically takes, and for a minute at least: by number alone, a few "git status" would hide three runs of a long test suite. `ms`: how long one run took, typically: the one in the middle, so that a single run that hung or had to build everything first doesn't count for much. `first` and `last`: when the first and the last of them ended. */
   repeats?: { text: string; times: number; ms?: number; first: number; last: number };
   /** The failing output it saw most often in the last hour: a short excerpt, without what differs each time (times, paths of temporary files). */
