@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { ProjectConfig, Task, WorkspaceConfig } from "../../src/shared/types.ts";
 import { crewOf } from "../../src/shared/types.ts";
 import { clockAt, inWords } from "../../src/shared/usage.ts";
@@ -8,6 +8,7 @@ import { turnedAway } from "../../src/core/usage.ts";
 import { draftAfter } from "../../src/guest/terminals.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
+const { board } = await import("../../src/guest/cli.ts");
 const { Controller } = await import("../../src/core/controller.ts");
 
 const project: ProjectConfig = { id: "p00000", name: "shop", source: "/nowhere", defaultBranch: "main", defaults: { host: "local", harness: "claude", nested: false, egress: { mode: "open", allow: [] }, limits: { pids: 100 } }, publish: "ask" };
@@ -17,7 +18,7 @@ const lead: WorkspaceConfig = { id: "w00000", name: "shop-orchestrator", project
 let app: ControllerType;
 beforeEach(() => { app = new Controller(); app.store.projects.put(project); app.store.workspaces.put(lead); });
 afterEach(() => {
-  for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.schedules, app.store.usage]) for (const x of c.all()) c.delete(x.id);
+  for (const c of [app.store.tasks, app.store.removed, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.schedules, app.store.usage]) for (const x of c.all()) c.delete(x.id);
   for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MINIMAX_API_KEY"]) app.secrets.delete("all", name);
   for (const s of app.store.settings.all()) app.store.settings.delete(s.id);
   app.store.close();
@@ -360,6 +361,32 @@ test("a workspace that no task ever pointed at is adopted, but none that is goin
   expect(tasksNow()).toEqual(["api:running:w1", "ill:running:w6", "ui:running:w2"]);
 });
 
+test("an adopted task is marked, and the orchestrator and the log hear of it once", async () => {
+  const o = app.orchestrators;
+  (app.hosts as any).config = () => ({ id: "local", name: "this machine" });
+  // A task has the name already, so the adopted one gets another than its workspace.
+  o.plan(lead, { brief: "x", name: "api" });
+  running("ui", "w22222"); live("w22222", "stopped");
+  worker("w11111", "api", { createdAt: Date.now() - 3 * 3_600_000 }); live("w11111", "running");
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    inner().recover(lead);
+    inner().recover(lead);
+    expect(log.mock.calls).toEqual([["adopted api (w11111): no task pointed at it, is none, made 3h ago, listed as the task api-2"]]);
+  } finally { log.mockRestore(); }
+  expect(task("api-2").adopted).toEqual({ at: expect.any(Number), from: "w11111", because: "no task pointed at it" });
+  expect([task("api").adopted, task("ui").adopted]).toEqual([undefined, undefined]);
+  expect(told()).toEqual(["Mindhead found an agent of yours without a task, api (none, made 3h ago), and lists it as the task api-2. If you didn't plan it, drop it with mindhead rm api-2."]);
+
+  const rows = board((await app.agents.handle(lead.id, "ls", {})) as Parameters<typeof board>[0]).split("\n");
+  expect(rows.find((r) => r.startsWith("api-2"))).toStartWith("api-2 (workspace api) is being worked on (none, adopted)");
+  expect(rows.filter((r) => /adopted|\(workspace/.test(r))).toHaveLength(1);
+  const show = (name: string) => app.agents.handle(lead.id, "show", { name });
+  expect(await show("api-2")).toMatchObject({ workspace: "Its workspace is api (w11111): none, on this machine, made 3h ago.", adopted: "Mindhead adopted it just now, with the workspace w11111: no task pointed at it." });
+  expect(await show("ui")).toMatchObject({ workspace: expect.stringContaining("Its workspace is ui (w22222): stopped, on this machine, made "), adopted: undefined });
+  expect(await show("api")).toMatchObject({ workspace: undefined, adopted: undefined });
+});
+
 test("a task that is started over isn't started until its name is free", async () => {
   const asked = slowRemovals();
   const made = canDispatch();
@@ -455,7 +482,121 @@ test("who removed a task's workspace is said, and nobody is named when it isn't 
   live("w-g", "running");
   await (createApi(app) as any)["workspace.remove"]({ id: "w-g", force: true, by: "mindhead" });
   inner().watch(lead, t);
-  expect(told().at(-1)).toStartWith("A person removed g, with its workspace.");
+  expect(told().at(-1)).toStartWith("A person removed g, with its workspace, by hand.");
+});
+
+/** Removals that work, on a host that takes every command, with the work saved. */
+function canRemove() {
+  const nothing = async () => {};
+  (app.hosts as any).engine = () => ({ remove: nothing, removeVolume: nothing, removeNetwork: nothing });
+  (app.workspaces as any).collect = async (id: string) => ({ ref: `refs/mindhead/${id}/snapshot`, head: "abc", dirty: false });
+  (app.workspaces as any).live.set(lead.id, { ...linked(), agent: { state: "idle", since: 1 } });
+}
+const linked = () => ({ state: "running", agent: { state: "none", since: 0 }, terminals: [], ports: [], link: { hello: { ready: true }, close() {} } });
+/** A running task whose workspace can be reached. */
+function atWork(name: string): Task {
+  const t = running(name, `w-${name}`);
+  (app.workspaces as any).live.set(`w-${name}`, linked());
+  return t;
+}
+const wait = async (id: string) => { for (let i = 0; i < 100 && !app.workspaces.removal(id); i++) await Bun.sleep(1); };
+
+test("every way to remove a workspace says who did it and why, and only a person's is a person's", async () => {
+  canRemove();
+  const { orchestrators: o, agents } = app;
+  const { createApi } = await import("../../src/server/api.ts");
+  const api = createApi(app) as any;
+  const saved = (id: string) => `refs/mindhead/${id}/snapshot`;
+  const ways: [string, object, (t: Task) => unknown][] = [
+    ["retry", { by: "orchestrator", why: "to start it over" }, (t) => o.retry(lead, t, {})],
+    ["again", { by: "mindhead", why: "to start it over", saved: undefined }, (t) => inner().again(t)],
+    ["drop", { by: "orchestrator", why: "when the task was dropped" }, () => agents.handle(lead.id, "rm", { name: "drop" })],
+    ["person-drop", { by: "person", why: "when the task was dropped" }, (t) => o.dropAsPerson(t.id)],
+    ["accept", { by: "orchestrator", why: "once it had accepted its work" }, (t) => o.accept(lead, t, { merge: false })],
+    ["window", { by: "person", why: "by hand" }, (t) => api["workspace.remove"]({ id: t.workspaceId })],
+  ];
+  for (const [name, by, act] of ways) {
+    const t = atWork(name);
+    await act(t);
+    await wait(`w-${name}`);
+    expect(app.workspaces.removal(`w-${name}`)).toEqual({ id: `w-${name}`, name, taskId: t.id, at: expect.any(Number), state: "running", saved: saved(`w-${name}`), ...by } as any);
+    const { removed } = await agents.handle(lead.id, "show", { name }) as { removed: string };
+    expect(removed.startsWith("A person")).toBe((by as { by: string }).by === "person");
+  }
+  // An agent's own, which has no task.
+  worker("w-parent", "parent");
+  worker("w-child", "child", { parentId: "w-parent" });
+  (app.workspaces as any).live.set("w-child", linked());
+  await agents.handle("w-parent", "rm", { name: "child" });
+  expect(app.workspaces.removal("w-child")).toMatchObject({ by: "agent", why: "with mindhead rm", taskId: undefined });
+  app.store.workspaces.delete("w-parent");
+  // The orchestrator with everybody it has.
+  atWork("last");
+  await api["orchestrator.remove"]({ projectId: project.id, agents: true });
+  expect(app.workspaces.removal(lead.id)).toMatchObject({ by: "person", why: "to do without an orchestrator", saved: saved(lead.id) });
+  expect(app.workspaces.removal("w-last")).toMatchObject({ by: "person", why: "with the orchestrator", saved: saved("w-last") });
+});
+
+test("a removal is still known after a restart, and only the last ones are kept", async () => {
+  canRemove();
+  const t = atWork("api");
+  await app.workspaces.remove("w-api", { by: "orchestrator", why: "to start it over" });
+  const again = new Controller();
+  try {
+    expect(again.workspaces.removal("w-api")).toMatchObject({ name: "api", by: "orchestrator", taskId: t.id, saved: "refs/mindhead/w-api/snapshot" });
+    (again.orchestrators as any).watch(lead, t);
+    expect(again.store.messages.all().at(-1)!.text).toBe("The orchestrator removed api, with its workspace, to start it over. Nothing it did is in your branch.");
+  } finally {
+    for (const c of [again.store.messages, again.store.tasks]) for (const x of c.all()) c.delete(x.id);
+    again.store.close();
+  }
+  for (let i = 0; i < 200; i++) app.store.removed.put({ id: `old${i}`, name: "old", by: "person", at: 1, state: "running" });
+  atWork("ui");
+  await app.workspaces.remove("w-ui", { by: "person" });
+  expect(app.store.removed.all()).toHaveLength(200);
+  expect(app.store.removed.all().at(-1)!.id).toBe("w-ui");
+  expect(app.workspaces.removal("w-api")).toBeUndefined();
+});
+
+test("work that was saved by a removal that then failed is still said to be saved", async () => {
+  canRemove();
+  const engine = app.hosts.engine("local") as any;
+  (app.hosts as any).engine = () => ({ ...engine, remove: async () => { throw new Error("no answer"); } });
+  await app.orchestrators.retry(lead, atWork("api"), {});
+  expect(app.workspaces.removal("w-api")).toMatchObject({ saved: "refs/mindhead/w-api/snapshot" });
+});
+
+test("show and the window's state have the removal of the last workspace a task had", async () => {
+  canRemove();
+  const show = async () => await app.agents.handle(lead.id, "show", { name: "api" }) as { note?: string; removed?: string };
+  const t = atWork("api");
+  expect((await show()).removed).toBeUndefined();
+  await app.workspaces.remove("w-api", { by: "person", why: "by hand" });
+  inner().watch(lead, t);
+  const { at } = app.workspaces.removal("w-api")!;
+  // The note says nothing more, so it isn't said twice.
+  expect(await show()).toMatchObject({ note: undefined, removed: `A person removed its workspace by hand (${clockAt(at)}). Its work, uncommitted files included, is kept as refs/mindhead/w-api/snapshot in the project's mirror.` });
+  expect(app.state().removed.map((r) => r.id)).toEqual(["w-api"]);
+  // Started over, it is the newest one that counts, and one that is there wasn't removed.
+  set(t, { workspaceId: undefined, leaving: ["w-api", "w-new"] });
+  expect([(await show()).removed, app.state().removed]).toEqual([undefined, []]);
+  worker("w-new", "api"); live("w-new", "running");
+  await app.workspaces.remove("w-new", { by: "mindhead", why: "to start it over", force: true });
+  expect((await show()).removed).toEndWith("Nothing of its work was saved.");
+});
+
+test("each removal is one line on the server's log", async () => {
+  canRemove();
+  atWork("api");
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await app.workspaces.remove("w-api", { by: "orchestrator", why: "to start it over" });
+    worker("w-ui", "ui"); live("w-ui", "error");
+    await app.workspaces.remove("w-ui", { by: "person", force: true });
+    expect(log.mock.calls.map(([line]) => line)).toEqual(["removed api (w-api): by orchestrator, to start it over, was running, saved refs/mindhead/w-api/snapshot", "removed ui (w-ui): by person, was error, saved nothing"]);
+  } finally {
+    log.mockRestore();
+  }
 });
 
 // ── Choosing by usage ────────────────────────────────────────────────────

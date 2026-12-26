@@ -49,8 +49,8 @@ export function needsOf(app: App, w: Workspace, about = false): Need[] {
   const project = w.role && app.projects.find((p) => p.id === w.projectId);
   if (w.state === "running" && project && crewOf(project).paused === "limit") needs.push({ kind: "paused" });
   for (const item of items) if (item.kind === "ask") needs.push({ kind: "question", item });
-  // A question of its own is what it waits with. Without one, it is something on its screen.
-  if (w.state === "running" && !w.agent.signedOut && w.agent.state === "waiting" && w.agent.asks !== "agent" && !items.some((i) => i.kind === "ask" && i.workspaceId === w.id)) needs.push({ kind: "terminal" });
+  // A question or a request to publish of its own is what it waits with. Without one, it is something on its screen.
+  if (w.state === "running" && !w.agent.signedOut && w.agent.state === "waiting" && w.agent.asks !== "agent" && !items.some((i) => i.kind !== "report" && (i.by ?? i.workspaceId) === w.id)) needs.push({ kind: "terminal" });
   for (const item of items) if (item.kind === "publish") needs.push({ kind: "publish", item });
   const setup = w.state === "running" && w.terminals.find((t) => t.kind === "setup" && t.exitCode);
   if (setup) needs.push({ kind: "setup", terminal: setup });

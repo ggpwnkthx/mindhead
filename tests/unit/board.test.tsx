@@ -4,6 +4,7 @@ import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
 import { statusIn } from "../../src/web/attention.ts";
 import type { Status } from "../../src/web/status.ts";
+import { wordsOn } from "../../src/web/removal.ts";
 import { type Card, cardsOf, COLUMNS, columnOf, movesOf, whyWaiting, workOf } from "../../src/web/views/board-model.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -204,4 +205,28 @@ test("stopping an agent in the middle of a turn is asked about first", () => {
   // Between turns there is nothing to lose.
   for (const agent of ["idle", "exited"] as const) expect(stop("checkout-ui", agent)).toEqual([]);
   expect(calls).toEqual(["workspace.stop w_checkout", "workspace.stop w_checkout"]);
+});
+
+test("a task that Mindhead adopted is marked on the board and in the Tasks tab, with why as the tip", async () => {
+  const says = "Mindhead found an agent of yours without a task, invoices (working, made 3h ago), and lists it as the task invoices.";
+  const mark = `<span class="badge" data-tip="${says}">Adopted</span>`;
+  const html = show();
+  expect(cardOf(html, "invoices")).toContain(mark);
+  expect(html.split(">Adopted<")).toHaveLength(2);
+  const { TasksPanel } = await import("../../src/web/orchestrator.tsx");
+  const tab = renderToStaticMarkup(<TasksPanel w={app.workspaces.find((w) => w.id === "w_lead")!} reloadRepo={() => {}} />);
+  expect(tab.split('<li class="task ').find((row) => row.includes("<b>invoices</b>"))).toContain(mark);
+  expect(tab.split(">Adopted<")).toHaveLength(2);
+  // Its workspace is gone, and with it the state.
+  expect(wordsOn(app.tasks.find((t) => t.name === "invoices")!, { ...app, workspaces: [] }).adopted).toContain("invoices (made 3h ago)");
+});
+
+test("a dropped task says who removed its workspace, and where its work is", () => {
+  const task = app.tasks.find((t) => t.name === "legacy-cleanup")!;
+  const { note, removal } = wordsOn(task, app);
+  expect(note).toBe("cart-service replaced all of it already.");
+  expect(removal).toMatch(/^The orchestrator removed its workspace when the task was dropped \(.+\)\. Its work, uncommitted files included, is kept as refs\/mindhead\/w_legacy\/snapshot in the project's mirror\.$/);
+  // Dropped because its workspace went, the note is the start of the same sentence.
+  expect(wordsOn({ ...task, note: "The orchestrator removed its workspace when the task was dropped" }, app).note).toBeUndefined();
+  expect(wordsOn(app.tasks.find((t) => t.name === "payments")!, app)).toEqual({ note: undefined, removal: undefined });
 });

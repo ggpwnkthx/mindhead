@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { parseArgs } from "node:util";
+import { parseDuration } from "../shared/expect.ts";
 import { Peer } from "../shared/protocol.ts";
 import { guide, SOCKET } from "./supervisor.ts";
 
@@ -48,8 +49,11 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
       --harness <id> --model <m>           what its agent runs on (see mindhead status)
       --host <name>                        where; otherwise where there is room
       --from <branch>                      start from this branch instead of yours
+      --expect <duration>                  how long you think it takes, like 90s, 20m or 1h30m; you're told
+                                           once if its agent runs for longer, and nothing is stopped
   mindhead ls                              all tasks and where they stand
-  mindhead show <name>                     a task's text, report and open question
+  mindhead show <name>                     a task's text, report and open question, its
+                                           workspace, or who removed that and why
   mindhead diff <name>                     what its agent changed
   mindhead read <name> [--lines 80]        its terminal, as text
   mindhead send <name> "<text>"            tell it something, or send its work back
@@ -164,7 +168,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     allowPositionals: true,
     options: {
       harness: { type: "string" }, name: { type: "string" }, from: { type: "string" }, model: { type: "string" },
-      after: { type: "string", multiple: true }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, anyway: { type: "boolean" },
+      after: { type: "string", multiple: true }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, anyway: { type: "boolean" },
       wait: { type: "boolean" }, lines: { type: "string" }, title: { type: "string" }, body: { type: "string" }, help: { type: "boolean", short: "h" },
     },
   });
@@ -187,7 +191,9 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     case "spawn": {
       const after = (values.after ?? []).flatMap((a) => a.split(",")).map((a) => a.trim()).filter(Boolean);
       if (after.length && !leading) throw new Error("--after is for a project's orchestrator");
-      const made = await ask("spawn", { prompt: need("a task"), harness: values.harness, name: values.name, from: values.from ?? "here", model: values.model, after, host: values.host });
+      if (values.expect !== undefined && !leading) throw new Error("--expect is for a project's orchestrator");
+      const expect = values.expect === undefined ? undefined : expected(values.expect);
+      const made = await ask("spawn", { prompt: need("a task"), harness: values.harness, name: values.name, from: values.from ?? "here", model: values.model, after, host: values.host, expect });
       if (made.task) return [`Planned ${made.task}: it ${made.stands}.`, made.dirty && "You have uncommitted changes. It starts from your last commit, so commit what it needs.", made.paused && "Agents are paused by a person, so it starts once they let them go on.", made.note].filter(Boolean).join("\n");
       if (!values.wait) return `Started ${made.name}. Its result comes with: mindhead wait ${made.name}`;
       return dispatch("wait", [made.name]);
@@ -220,13 +226,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       const { ref, commits } = await ask("take", { name: need("a name") });
       return `${commits} commit(s) are here now as ${ref}. Merge them with: git merge ${ref}`;
     }
-    case "show": {
-      const t = await ask("show", { name: need("a name") });
-      return [
-        `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}`, t.note,
-        `\nThe task:\n${t.brief}`, t.report && `\nIts report:\n${t.report}`, ...t.questions.map((q: any) => `\nIts question (${q.id}):\n${q.body}`),
-      ].filter(Boolean).join("\n");
-    }
+    case "show": return details(await ask("show", { name: need("a name") }));
     case "accept": return accept(need("a name"), !values["no-merge"], values.anyway ?? false);
     case "retry": {
       const again = await ask("retry", { name: need("a name"), harness: values.harness, model: values.model, host: values.host });
@@ -270,13 +270,31 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
   throw new Error(`there is no command "${command}"; see mindhead help`);
 }
 
+/** What was given with --expect, in milliseconds. */
+export function expected(text: string): number {
+  try {
+    return parseDuration(text);
+  } catch (err) {
+    throw new Error(`--expect: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
+/** A task as `mindhead show` prints it. */
+export function details(t: any): string {
+  return [
+    `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}${t.expect ? `, ${t.expect}` : ""}`, t.note, t.removed, t.workspace, t.adopted,
+    `\nThe task:\n${t.brief}`, t.report && `\nIts report:\n${t.report}`, ...t.questions.map((q: any) => `\nIts question (${q.id}):\n${q.body}`),
+  ].filter(Boolean).join("\n");
+}
+
 interface Board {
-  tasks: { name: string; stands: string; agent?: string; harness: string; host?: string; brief: string }[];
+  tasks: { name: string; /** Only where it is called something else. */ workspace?: string; adopted?: boolean; stands: string; agent?: string; /** How long it has been running, of how long it was expected to. */ expect?: string; harness: string; host?: string; brief: string }[];
   others: { name: string; branch: string; state: string; brief: string }[];
 }
 
-function board({ tasks, others }: Board): string {
-  const lines = tasks.map((t) => `${t.name.padEnd(20)} ${`${t.stands}${t.agent && t.agent !== "working" ? ` (${t.agent})` : ""}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${t.brief}`);
+export function board({ tasks, others }: Board): string {
+  const marks = (t: Board["tasks"][number]) => [t.agent !== "working" && t.agent, t.expect, t.adopted && "adopted"].filter(Boolean).join(", ");
+  const lines = tasks.map((t) => `${`${t.name}${t.workspace ? ` (workspace ${t.workspace})` : ""}`.padEnd(20)} ${`${t.stands}${marks(t) && ` (${marks(t)})`}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${t.brief}`);
   if (!lines.length) lines.push("No tasks yet.");
   if (others.length) lines.push("", "Not yours, but at work on this project:", ...others.map((w) => `${w.name.padEnd(20)} ${w.state.padEnd(28)} ${w.branch.padEnd(24)} ${w.brief}`));
   return lines.join("\n");

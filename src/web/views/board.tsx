@@ -10,6 +10,7 @@ import { inboxOf } from "../inbox.ts";
 import { Counts } from "../changes.tsx";
 import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
+import { wordsOn } from "../removal.ts";
 import { pathOf, projectPath, workspacePath } from "../route.ts";
 import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
@@ -216,6 +217,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
   const queued = w ? app.queued[w.id] : undefined;
   const line = cut(lineOf(app, c));
   const who = waitsFor(app, c);
+  const adopted = task && wordsOn(task, app).adopted;
   return (
     <li className={`board-card ${moved ? "moved" : ""} ${dragged ? "dragged" : ""}`} data-tone={look.tone} data-card={name}
       draggable={onDrag ? true : undefined}
@@ -233,6 +235,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       <div className="board-badges">
         <StatusBadge look={look}>{archived ? "Archived" : undefined}</StatusBadge>
         {(work === "merged" || work === "published") && <Badge>{work === "merged" ? "Merged" : "Published"}</Badge>}
+        {adopted && <Badge tip={adopted}>Adopted</Badge>}
         {w?.pr && <PullIcon pr={w.pr} />}
         {!!queued?.items.length && <Count n={queued.items.length} label={`${queued.items.length} queued`} hollow={queued.paused} tip={`${plural(queued.items.length, "message")} ${queued.paused ? "waiting, on hold" : "waiting to be sent"}`} />}
       </div>
@@ -257,7 +260,7 @@ function lineOf(app: ReturnType<typeof useApp>, c: Card): string {
   if (w && c.needs[0]) return firstLine(needText(c.needs[0], w));
   if (w?.archivedAt) return firstLine(task?.report) || w.branch;
   if (task?.state === "waiting") return whyWaiting(task, app);
-  if (task?.state === "dropped") return firstLine(task.note) || "Dropped";
+  if (task?.state === "dropped") return firstLine(task.note) || wordsOn(task, app).removal || "Dropped";
   if (task?.state === "done" && c.column === "done") return firstLine(task.report);
   if (task?.state === "review" && c.column === "check") return firstLine(task.report);
   // A workspace that failed says why itself, in the words the table has too.
@@ -278,11 +281,13 @@ function waitsFor(app: ReturnType<typeof useApp>, c: Card): string | undefined {
 
 /** A task that has no agent has no page, so what it says is read here. */
 function TaskText({ task: t }: { task: Task }) {
+  const { note, removal } = wordsOn(t, useApp());
   return (
     <div className="board-more">
       <h4>Task</h4><pre>{cut(t.brief, 4000)}</pre>
       {t.report && <><h4>Report</h4><pre>{cut(t.report, 4000)}</pre></>}
-      {t.note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{cut(t.note, 4000)}</pre></>}
+      {note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{cut(note, 4000)}</pre></>}
+      {removal && <><h4>Its workspace</h4><pre>{removal}</pre></>}
     </div>
   );
 }

@@ -107,6 +107,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ws({ id: "w_payments", name: "payments", projectId: "p_shop", parentId: "w_lead", harness: "codex", prompt: "Take payments with Stripe for the cart's total.", agent: { state: "waiting", asks: "agent", since: ago(11 * MIN), message: "Should refunds be part of this task, or a later one?", turn: { at: ago(25 * MIN) } } }),
     ws({ id: "w_inventory", name: "inventory-sync", projectId: "p_shop", parentId: "w_lead", prompt: "Report which products are out of stock.", agent: idle(18, "Done. syncStock() reports the products that are out of stock; tests pass.") }),
     ws({ id: "w_email", name: "email-receipts", projectId: "p_shop", parentId: "w_lead", harness: "opencode", prompt: "Send a receipt after a paid order.", state: "error", detail: "The setup command couldn't start the container engine: no space left on device", agent: { state: "none", since: ago(40 * MIN) }, changes: undefined, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 1200 }, { id: "repository", label: "Send the repository", state: "done", ms: 3400 }, { id: "containers", label: "Create the containers", state: "failed", ms: 8100 }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Creating mindhead-w_email\nError: writing blob: no space left on device\n" } }),
+    ws({ id: "w_invoices", name: "invoices", projectId: "p_shop", parentId: "w_lead", prompt: "Make a PDF invoice for a paid order.", createdAt: ago(3 * HOUR), agent: working(5) }),
     ws({ id: "w_search_claude", name: "search-claude", projectId: "p_shop", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(9, "Search is in. Every word of the query has to match the name or a tag, and there are tests for it.") }),
     ws({ id: "w_search_codex", name: "search-codex", projectId: "p_shop", harness: "codex", model: "gpt-5.5", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: working(3), version: "0.98.0" }),
     ws({ id: "w_search_opencode", name: "search-opencode", projectId: "p_shop", harness: "opencode", model: "openrouter/qwen3-coder", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(31, "Added a small search() that matches on the product name."), version: "1.4.2" }),
@@ -132,15 +133,17 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     done("api-contract", "Wrote the cart API's types and the endpoints it needs.", 7 * HOUR, { brief: "Define the cart and order API the other tasks build on." }),
     done("db-schema", "Added the orders and order_lines tables with a migration.", 6 * HOUR, { brief: "Add the tables for orders.", harness: "codex" }),
     done("cart-service", "The cart merges equal lines and keeps a total. Tests pass.", 2 * HOUR, { brief: "Implement the cart service against the API contract.", after: ["api-contract", "db-schema"] }),
-    task({ name: "checkout-ui", brief: "Build the checkout form on top of the cart API.", state: "running", after: ["api-contract", "cart-service"], workspaceId: "w_checkout", model: "sonnet", startedAt: ago(40 * MIN) }),
+    task({ name: "checkout-ui", brief: "Build the checkout form on top of the cart API.", state: "running", after: ["api-contract", "cart-service"], workspaceId: "w_checkout", model: "sonnet", startedAt: ago(40 * MIN), expect: 30 * MIN, ran: { ms: 0, since: ago(39 * MIN), told: true } }),
     task({ name: "payments", brief: "Take payments with Stripe for the cart's total.", state: "running", after: ["cart-service"], harness: "codex", workspaceId: "w_payments", startedAt: ago(30 * MIN) }),
     task({ name: "inventory-sync", brief: "Report which products are out of stock.", state: "review", after: ["db-schema"], workspaceId: "w_inventory", startedAt: ago(90 * MIN), report: "Done. syncStock() reports the products that are out of stock; tests pass.", changes: { files: 1, additions: 4, deletions: 0 } }),
     task({ name: "email-receipts", brief: "Send a receipt after a paid order.", state: "failed", after: ["cart-service"], harness: "opencode", workspaceId: "w_email", startedAt: ago(45 * MIN), failures: 2, note: "Its workspace couldn't be made: no space left on device" }),
+    // Another Mindhead planned it, and this one found its workspace.
+    task({ name: "invoices", brief: "Make a PDF invoice for a paid order.", state: "running", workspaceId: "w_invoices", at: ago(3 * HOUR), startedAt: ago(3 * HOUR), adopted: { at: ago(50 * MIN), from: "w_invoices", because: "no task pointed at it" } }),
     task({ name: "e2e-tests", brief: "Test a whole purchase in a browser.", state: "waiting", after: ["checkout-ui", "payments"] }),
     task({ name: "load-test", brief: "Find out how many checkouts a second it takes.", state: "waiting", after: ["e2e-tests"], hostId: "h_build" }),
     task({ name: "translations", brief: "Translate the checkout to German and French.", state: "waiting", after: ["api-contract"], harness: "codex", held: { provider: "OpenAI", until: now + 2 * HOUR } }),
     task({ name: "admin-orders", brief: "A page that lists orders for staff.", state: "waiting", after: ["db-schema"], hostId: "h_build" }),
-    task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
+    task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", workspaceId: "w_legacy", startedAt: ago(6 * HOUR), note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
     ...graphTasks(now),
   ];
 
@@ -203,6 +206,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     models: Object.fromEntries(projects.map((p) => [p.id, choices])),
     inbox,
     tasks,
+    removed: [{ id: "w_legacy", name: "legacy-cleanup", taskId: "t_legacy-cleanup", by: "orchestrator", why: "when the task was dropped", at: ago(5 * HOUR), state: "running", saved: "refs/mindhead/w_legacy/snapshot" }],
     untold: { w_lead: 1 },
     queued: {
       w_search_claude: { ready: true, items: [] },

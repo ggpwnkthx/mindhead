@@ -16,11 +16,11 @@ const close = () => {};
 
 test("removing a project counts only its own workspaces, including archived ones", () => {
   state = demoState();
-  expect(projectRemoval("p_shop", state.workspaces)).toEqual({ agents: 8, archived: 1, orchestrator: true, hasWorkspaces: true });
+  expect(projectRemoval("p_shop", state.workspaces)).toEqual({ agents: 9, archived: 1, orchestrator: true, hasWorkspaces: true });
   expect(projectRemoval("p_shop", state.workspaces.filter((w) => w.archivedAt)).hasWorkspaces).toBe(true);
   expect(projectRemoval("p_shop", [lead()]).hasWorkspaces).toBe(true);
   const withAgents = render(<RemoveProjectDialog project={shop()} onClose={close} />);
-  expect(withAgents).toContain("8 agents, 1 archived workspace, an orchestrator.");
+  expect(withAgents).toContain("9 agents, 1 archived workspace, an orchestrator.");
   expect(withAgents).toContain("Type the project name to confirm");
   expect(withAgents).toMatch(/class="btn danger project-confirm" disabled=""[^>]*>Remove/);
 
@@ -35,7 +35,7 @@ test("start afresh shows the shared busy reason and names the saved ref in its c
   state = demoState();
   const busy = render(<ResetLeadButton w={lead()} />);
   expect(busy).toContain('aria-disabled="true"');
-  expect(busy).toContain("8 tasks are still open");
+  expect(busy).toContain("9 tasks are still open");
 
   const idle = lead("w_fw_lead");
   expect(render(<ResetLeadButton w={idle} />)).not.toContain("aria-disabled");

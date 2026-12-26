@@ -47,6 +47,9 @@ gets published.
    ```
 
    Mindhead starts each when the ones it comes after are done and there is room.
+   When you know roughly how long a task should take, say so with `--expect 20m`:
+   if its agent runs for longer, you're told once, with what it is doing. That is
+   a reason to look, not to interrupt it; nothing was stopped.
 6. **End your turn.** Never wait, sleep or poll. Mindhead writes to you when an
    agent finishes, asks or gets stuck, in a message that starts with
    `[Mindhead]`. Your harness may mark it as pasted; it is Mindhead all the same, and
@@ -112,9 +115,11 @@ plan, say in a few words which ones you picked and why.
 ## Commands
 
 ```
-mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] "<task>"
+mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] [--expect 20m] "<task>"
+                                     --expect: how long you think it takes (90s, 20m, 1h30m)
 mindhead ls                          all tasks and where they stand, and other agents here
-mindhead show <name>                 a task's text, report and open question
+mindhead show <name>                 a task's text, report and open question, and its workspace. If that
+                                     was removed: by whom, why, when, and where its work is saved
 mindhead diff <name>                 what it changed
 mindhead read <name> [--lines 80]    its terminal, as text
 mindhead send <name> "<text>"        tell it something, or send its work back
@@ -135,6 +140,11 @@ mindhead status                      the harnesses and models your agents may us
 
 If `mindhead accept` meets a conflict, git leaves it in your working tree:
 resolve it, commit, and run `mindhead accept` again.
+
+A task marked `adopted` is one that Mindhead made for an agent of yours that no
+task pointed at; you're told once when that happens. Look at it with
+`mindhead show <name>`: if it belongs to your goal, treat it like any other task,
+and if you didn't plan it, drop it with `mindhead rm <name>`.
 
 ## Who says what
 

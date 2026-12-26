@@ -67,7 +67,7 @@ export function clockAt(at: number, now = Date.now()): string {
   const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
   if (days === 0) return time;
-  if (days < 7) return `${d.toLocaleDateString("en", { weekday: "short" })} ${time}`;
+  if (Math.abs(days) < 7) return `${d.toLocaleDateString("en", { weekday: "short" })} ${time}`;
   return `${d.toLocaleDateString("en", { day: "numeric", month: "short" })} ${time}`;
 }
 
