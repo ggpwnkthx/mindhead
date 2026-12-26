@@ -57,8 +57,9 @@ limits what one can carry), and Mindhead uses them from then on.
 ## On a phone, or from another computer
 
 `mindhead serve --listen 0.0.0.0` prints a link that signs in one browser, once;
-Settings makes more. On a phone you get one thing at a time: the agent with a
-message box and the keys a phone lacks, its changes, files, environment.
+Settings, under General, makes more. On a phone you get one thing at a time. An agent has a
+bar at the bottom: its terminal with a message box and the keys a phone lacks, the chat,
+its changes, and under More the timeline, tests, files and environment.
 
 It is plain HTTP, so put it behind Tailscale, a VPN or a TLS proxy. Ports of
 workspaces open on the machine Mindhead runs on, not on the one you look from.

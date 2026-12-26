@@ -4,7 +4,7 @@ A board on your desk, for an agent in any container, on any host. Plug it into t
 machine Mindhead runs on, and switch it on for an agent under Environment, Hardware, or for
 all of a project's agents in its settings.
 
-![An agent on another host that has just talked to a board with esptool. Under Environment, two boards of this machine are switched on for it, each with its address](hardware.png)
+![An agent that has just flashed a board. Under Environment, Hardware, the board of this machine is switched on for it, with its address](hardware.png)
 
 ```sh
 mindhead devices                                    # what is plugged in, and who has it

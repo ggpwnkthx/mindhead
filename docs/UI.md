@@ -53,7 +53,7 @@ newAgent(projectId);                                         // the box for a ne
 follows once its page is ready. On a phone it shows the same thing there. One that isn't
 running has no tabs, only its chat and its test results.
 
-An agent's views are opened with the buttons in its header, the + menu of the tabs and the
+An agent's views are opened with the "…" menu in its header, the + menu of the tabs and the
 palette. There is one tab of each. The chat opens in the place of the agent's terminal, the
 others beside it. Layouts are stored for each workspace; `restore()` in `layout.ts` reads
 them, and leaves out tabs of a kind it doesn't know. A new kind of tab has to be added
@@ -199,7 +199,10 @@ A workspace's status also depends on what this browser has looked at. In a view,
 from `useStatus()`, and a task's from `useTaskLook()`. Whatever waits for a person makes it
 `needs`: [attention.ts](../src/web/attention.ts) knows what does, and `summary()` has the
 sentence for it. Neither is worked out anywhere else, and what answers it is in
-[answers.tsx](../src/web/answers.tsx). Something new gets a function in
+[answers.tsx](../src/web/answers.tsx): `AnswerForm`, `PublishActs` and `GotIt` are the same
+below an agent's header, on Home, in the chat and on a board card. A view that shows a
+question's form calls `answersInChat()` while it is in front, and what would show the same
+form beside it asks `useInChat(workspaceId)` and leaves it out. Something new gets a function in
 `status.ts` and a test in `tests/unit/status.test.ts`, not a new tone.
 
 A dot has its label for screen readers. Give it `quiet` if the same words stand next to it.
@@ -224,8 +227,7 @@ What the text there does, and new text should:
 
 ## Adding a view
 
-The ones that are planned have a file already, with a stub in it. Fill in yours; nothing
-else has to be touched.
+The views and where they are:
 
 | File in `src/web/views/` | Component | Where |
 | --- | --- | --- |
@@ -251,7 +253,17 @@ if (await say.send(text)) setText("");       // sent now or lined up: say.label 
 ```
 
 `say.send` goes through the queue, so nothing is typed over an agent that is at work.
-What a page, a test or a file says goes into such a message only through `quoted()` or
+
+What is typed and not sent is in [drafts.ts](../src/web/drafts.ts), not in the box: a map by
+key (`message <workspaceId>`, `answer <id>`), read with `useDraft(key)`. So it is still
+there after another tab or agent was in front, until a reload. A new box that somebody
+writes more than a word in should use it, and clear it with `clearDraft(key, sent)`, which
+keeps what was added while it was being sent. To put something into an agent's message box
+for the person to go on writing, call `addToMessage(workspaceId, text)`
+([queue.tsx](../src/web/queue.tsx)); it says `false` when no box is in the page, and the box
+has the text once it is shown. The chat's `insertIntoComposer()` opens the chat then.
+
+What a page, a test or a file says goes into a message only through `quoted()` or
 `block()` of [quote.ts](../src/web/quote.ts), with `dataFrom()` said once.
 
 A tool in the toolbar of the preview (picking an element, errors, a screenshot) is a
@@ -302,11 +314,9 @@ For **settings**:
 For **ux-workspace** (workspace, panel, sidebar, home, orchestrator, queue, timers, changes,
 files, checkpoints, ports, repo-view, search, terminal):
 
-- The header of an agent is full: three views, Open, Review, Publish, search, more, panel.
 - Changes are a tab, a panel tab and the Review button; files a tab and a panel tab.
 - "Needs you" is on Home, in the sidebar and in banners, each in its own way.
 - A sidebar row has up to seven things in it. `.ws`, `.task-row`, `.file-row`, `.commit-row`,
   `.box-row`, `.net-row` and `.port-row` are rows of their own that could be `ListRow`.
-- Home has no `Header`; `.home` is close to `Page`.
-- `.failure pre`, `.lost` and toasts are notices of their own. `.muted.none` in the sidebar
-  is a `Hint`.
+- `.lost` and toasts are notices of their own. `.side-list .none` in the sidebar is close
+  to a `Hint`.
