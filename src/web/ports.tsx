@@ -3,8 +3,9 @@
 import { Copy, Database, Ellipsis, Globe } from "lucide-react";
 import type { ListeningPort, Workspace } from "../shared/types.ts";
 import { address, notWeb, ownPort } from "../shared/ports.ts";
+import { openTab } from "./nav.ts";
 import { attempt, current, rpc, toast, titleOf, useApp } from "./store.ts";
-import { Button, copy, Hint, IconButton, type Item, Menu } from "./ui.tsx";
+import { Button, copy, Hint, IconButton, type Item, Menu, Pick } from "./ui.tsx";
 import "./ports.css";
 
 /** Whether this browser is on the machine Mindhead runs on, which is where ports open. */
@@ -65,12 +66,38 @@ function useMore(w: Workspace, preview: (port: number) => void): (port: number) 
   };
 }
 
+/** What listens in the workspace, and what is open on this machine though nothing listens now: it stays in view while its server restarts. */
+export function usePorts(w: Workspace): (ListeningPort & { quiet?: boolean })[] {
+  const forwards = useApp().forwards.filter((f) => f.workspaceId === w.id);
+  const quiet = forwards.filter((f) => !w.ports.some((p) => p.port === f.port)).map((f) => ({ port: f.port, loopback: true, quiet: true }));
+  return [...w.ports, ...quiet].sort((a, b) => a.port - b.port);
+}
+
+/** Above the page of one port: which one it is, the way to the others, and what else can be done with it. */
+export function PortPick({ w, port }: { w: Workspace; port: number }) {
+  const all = usePorts(w);
+  const more = useMore(w, () => {});
+  const here = all.find((p) => p.port === port);
+  const name = here && !here.quiet ? portName(w, here) : "";
+  const items: Item[] = [
+    { title: "Ports" },
+    ...all.map((p): Item => ({
+      label: `${p.port} ${p.quiet ? "" : portName(w, p)}`.trim(),
+      note: notWeb(p.port) ? "Connect: copies its address" : p.quiet ? "Nothing listens now" : undefined,
+      icon: notWeb(p.port) ? Database : Globe,
+      checked: p.port === port,
+      run: () => (notWeb(p.port) ? void copyAddress(w.id, p.port) : openTab(w.id, { tab: "port", port: p.port })),
+    })),
+    "line",
+    ...more(port).filter((i) => i === "line" || !("label" in i) || i.label !== "Preview"),
+  ];
+  return <Menu items={items} trigger={(m) => <Pick aria-label={`Port ${port}${name && `, ${name}`}`} {...m}><b>{port}</b> {name}</Pick>} />;
+}
+
 export function Ports({ w, preview }: { w: Workspace; preview(port: number): void }) {
   const forwards = useApp().forwards.filter((f) => f.workspaceId === w.id);
   const more = useMore(w, preview);
-  // One that is open stays in view while its server restarts.
-  const quiet = forwards.filter((f) => !w.ports.some((p) => p.port === f.port)).map((f): ListeningPort & { quiet: true } => ({ port: f.port, loopback: true, quiet: true }));
-  const all: (ListeningPort & { quiet?: boolean })[] = [...w.ports, ...quiet].sort((a, b) => a.port - b.port);
+  const all = usePorts(w);
   if (!all.length) return <Hint>A dev server, a database or a published container port shows up here, and you can open it on your own machine.</Hint>;
   return (
     <>

@@ -1,3 +1,5 @@
+/* A column that is read from top to bottom: what is at the right of a row stays near its name. */
+.agent-environment > .section { max-width: 900px; margin-inline: auto; }
 .num { font-variant-numeric: tabular-nums; text-align: right; font-size: var(--size-s); }
 .audit summary { padding: 4px 14px; font-size: var(--size-s); }
 .audit h4 { padding: 8px 14px 3px; }

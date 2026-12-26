@@ -58,7 +58,7 @@ export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabPro
   const host = app.hosts.find((h) => h.id === w.hostId);
   const mine = app.devices.filter((d) => d.workspaces.includes(w.id) || d.projects.includes(w.projectId)).length;
   return (
-    <div className="panel-body">
+    <div className="panel-body agent-environment">
       {narrow && app.harnesses.find((h) => h.id === w.harness)?.switches && <Section title="Model"><div className="pad"><AgentModel w={w} trigger={(model, p) => <Pick {...p}>{model}</Pick>} /></div></Section>}
 
       <Section title="Network" side={blocked.length ? <StatusBadge look={{ tone: "needs", label: `${blocked.length} blocked` }} /> : <span className="muted">{networkName(w.egress.mode)}</span>}>

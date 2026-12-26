@@ -105,7 +105,7 @@ const none = async () => {};
 function show(runs: TestRun[], over: Partial<Parameters<typeof TestsView>[0]> = {}): string {
   return renderToStaticMarkup(<TestsView
     w={workspace()} runs={runs} full={Object.fromEntries(runs.filter((r) => r.state !== "running").map((r) => [r.id, r]))} command={{ command: "bun test", guessed: false }}
-    onPick={() => {}} say={{ now: true, send: async () => true }} run={none} cancel={none} save={none} start={none} open={() => {}} {...over}
+    onPick={() => {}} say={{ now: true, send: async () => true }} run={none} cancel={none} save={none} open={() => {}} {...over}
   />).replace(/<svg.*?<\/svg>/gs, "");
 }
 
@@ -169,10 +169,10 @@ test("a run that couldn't run or was cancelled says so", () => {
   expect(show([run("r1", 1, [], { state: "cancelled", countsKnown: false })])).toContain("Cancelled");
 });
 
-test("a stopped workspace keeps its results, and offers to start", () => {
+test("a stopped workspace keeps its results, and leaves starting to the header", () => {
   const html = show([run("r1", 1, [t("x")])], { w: workspace("stopped") });
   expect(html).toContain("The workspace is stopped.");
-  expect(html).toContain(">Start</button>");
+  expect(html).not.toContain(">Start</button>");
   expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Run again/);
-  expect(show([], { w: workspace("unreachable") })).not.toContain(">Start</button>");
+  expect(show([], { w: workspace("unreachable") })).toContain("can&#x27;t be reached");
 });
