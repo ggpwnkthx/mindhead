@@ -22,7 +22,7 @@ Mindhead*, or *nothing known*.
 
 | Service | Asked with | What it says | Where that is from |
 | --- | --- | --- | --- |
-| Anthropic | the Claude account | 5-hour limit, weekly limits (all models, Opus, Sonnet, other apps), extra usage | the address Claude Code's `/usage` reads |
+| Anthropic | the Claude account | 5-hour limit, weekly limits (all models, Opus, Sonnet, other apps), extra usage; with a `claude setup-token` login the 5-hour and the weekly limit, and extra usage where it is on | the address Claude Code's `/usage` reads, or else what comes with the answer to a message (see below) |
 | OpenAI | the ChatGPT account | 5-hour and weekly limits, further limits by model, a spending limit, credits | the address Codex's `/status` reads |
 | GitHub | the GitHub login, or the token for Copilot CLI | premium requests used of the month's quota | the address GitHub's own programs read |
 | OpenRouter | API key | credits used of the credits bought | its API documentation |
@@ -34,6 +34,17 @@ Mindhead*, or *nothing known*.
 An API key for Anthropic or OpenAI has no plan to ask about, and the other
 services in the list have no such address that is documented. There Mindhead
 goes by what it sees.
+
+**With a login made by `claude setup-token`**, which is the one Mindhead offers,
+Anthropic's usage address refuses to tell: such a login may only send messages.
+Mindhead then sends the smallest message there is, one word to the cheapest
+model (Haiku) with an answer of at most one token, and reads the limits from the
+headers of the answer. That is how Claude Code itself learns them. It is sent as
+often as any service is asked: every five minutes while something runs on
+Anthropic, and on "Look now". It counts toward the plan like any message, which
+is next to nothing, but it can also start a new 5-hour window when none is
+running. The usage address is tried again once a day, when the login changes,
+and after Mindhead was restarted.
 
 Mindhead uses the login as it is. It reads the token, sends it to the service it
 belongs to, and never renews or changes a login. The part that renews a ChatGPT

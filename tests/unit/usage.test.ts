@@ -72,7 +72,7 @@ const SPENT: Record<string, () => unknown> = {
 
 let app: ControllerType;
 let server: ReturnType<typeof Bun.serve>;
-let answer: (path: string, req: Request) => Response;
+let answer: (path: string, req: Request) => Response | Promise<Response>;
 const asked: { path: string; auth: string | null; beta: string | null; account: string | null }[] = [];
 /** Half a minute later, so that "look now" asks again. */
 const later = () => (app.usage as any).asked.clear();
@@ -203,7 +203,7 @@ test("a service that doesn't tell leaves it at that, and what was known stays", 
 
   // A login that isn't accepted is told from one that can't be reached.
   later();
-  answer = (path) => (path === "/anthropic" ? new Response("", { status: 401 }) : Response.json((SAYS[path] ?? (() => ({})))()));
+  answer = (path) => (path === "/anthropic" ? new Response("", { status: 401 }) : path === "/anthropic-messages" ? new Response("", { status: 401 }) : Response.json((SAYS[path] ?? (() => ({})))()));
   await app.usage.refresh("anthropic");
   expect(usage("anthropic").problem).toBe("Anthropic doesn't accept the login");
 
@@ -217,6 +217,108 @@ test("a service that doesn't tell leaves it at that, and what was known stays", 
   const again = new Controller();
   expect(again.usage.all().find((u) => u.provider === "openai")).toMatchObject({ windows: before.windows, source: "service", problem: "OpenAI answered 500" });
   again.store.close();
+});
+
+/** What Anthropic says beside a message, as Claude Code reads it. */
+const beside = (more: Record<string, string> = {}) => Object.fromEntries(Object.entries({
+  status: "allowed", reset: String(inSeconds(7200)), "representative-claim": "five_hour",
+  "5h-status": "allowed", "5h-utilization": "0.29", "5h-reset": String(inSeconds(7200)),
+  "7d-status": "allowed", "7d-utilization": "0.07", "7d-reset": String(inSeconds(259200)),
+  "overage-status": "rejected", "overage-disabled-reason": "org_level_disabled",
+  ...more,
+}).map(([k, v]) => [`anthropic-ratelimit-unified-${k}`, v]));
+
+/** A setup-token login: the usage address refuses it, and a message is answered like this. */
+const setupToken = (status: number, headers: Record<string, string>) => {
+  answer = (path) => (path === "/anthropic" ? new Response("", { status: 403 }) : Response.json({}, { status, headers }));
+};
+const askedAt = () => asked.map((a) => a.path);
+
+test("Anthropic's usage address is all that is asked when it tells", async () => {
+  signedIn();
+  await app.usage.refresh("anthropic");
+  later();
+  await app.usage.refresh("anthropic");
+  expect(askedAt()).toEqual(["/anthropic", "/anthropic"]);
+  expect(usage("anthropic").windows).toHaveLength(4);
+});
+
+test("a login that may only send messages is read off the smallest one", async () => {
+  setSystemTime(T0);
+  signedIn();
+  let sent: unknown, version: unknown;
+  answer = async (path, req) => {
+    if (path === "/anthropic") return new Response("", { status: 403 });
+    version = req.headers.get("anthropic-version");
+    sent = await req.json();
+    return Response.json({}, { headers: beside() });
+  };
+  await app.usage.refresh("anthropic");
+  expect(usage("anthropic")).toEqual({
+    provider: "anthropic", source: "service", at: T0, inUse: false,
+    windows: [{ label: "5-hour limit", usedPercent: 29, resetsAt: inSeconds(7200) * 1000 }, { label: "Weekly limit", usedPercent: 7, resetsAt: inSeconds(259200) * 1000 }],
+  });
+  expect(asked.map((a) => [a.path, a.auth, a.beta])).toEqual([["/anthropic", "Bearer sk-ant-oat01-account", "oauth-2025-04-20"], ["/anthropic-messages", "Bearer sk-ant-oat01-account", "oauth-2025-04-20"]]);
+  expect(version).toBe("2023-06-01");
+  expect(sent).toEqual({ model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "quota" }] });
+  expect(app.store.usage.get("anthropic")!.nextAt).toBe(T0 + 5 * MINUTE);
+
+  // The usage address isn't asked again only to refuse it: not until a day later, and not for another login.
+  asked.length = 0;
+  later();
+  await app.usage.refresh("anthropic");
+  expect(askedAt()).toEqual(["/anthropic-messages"]);
+  setSystemTime(T0 + 24 * HOUR);
+  await app.usage.refresh("anthropic");
+  expect(askedAt()).toEqual(["/anthropic-messages", "/anthropic", "/anthropic-messages"]);
+  app.logins.store.put({ ...app.logins.store.get("anthropic")!, token: "sk-ant-oat01-another" });
+  later();
+  await app.usage.refresh("anthropic");
+  expect(asked.slice(3).map((a) => [a.path, a.auth])).toEqual([["/anthropic", "Bearer sk-ant-oat01-another"], ["/anthropic-messages", "Bearer sk-ant-oat01-another"]]);
+});
+
+test("a message that is turned away for the limit says until when", async () => {
+  signedIn();
+  setupToken(429, beside({ status: "rejected", reset: String(inSeconds(259200)), "representative-claim": "seven_day", "5h-utilization": "1", "7d-utilization": "1.02", "7d-status": "rejected" }));
+  await app.usage.refresh("anthropic");
+  // Both are used up, and the service says which one counts.
+  expect(usage("anthropic")).toMatchObject({ source: "service", limited: true, limitedBy: "service", limitedUntil: inSeconds(259200) * 1000, windows: [{ usedPercent: 100 }, { usedPercent: 102 }] });
+  expect(usage("anthropic").problem).toBeUndefined();
+
+  // A window that is full is a limit too.
+  later();
+  setupToken(200, beside({ "5h-utilization": "1" }));
+  await app.usage.refresh("anthropic");
+  expect(usage("anthropic")).toMatchObject({ limited: true, limitedUntil: inSeconds(7200) * 1000 });
+
+  // With extra usage paying, nothing is turned away.
+  const extra = beside({ status: "rejected", "5h-utilization": "1", "overage-status": "allowed", "overage-utilization": "0.4", "overage-reset": String(inSeconds(864000)) });
+  delete extra["anthropic-ratelimit-unified-overage-disabled-reason"];
+  later();
+  setupToken(200, extra);
+  await app.usage.refresh("anthropic");
+  expect(usage("anthropic").limited).toBeUndefined();
+  expect(usage("anthropic").windows[2]).toEqual({ label: "Extra usage", usedPercent: 40, resetsAt: inSeconds(864000) * 1000 });
+});
+
+test("when Anthropic refuses the message as well, that is said, and what was known stays", async () => {
+  signedIn();
+  setupToken(200, beside());
+  await app.usage.refresh("anthropic");
+  const before = usage("anthropic");
+  const waits = () => Math.round((app.store.usage.get("anthropic")!.nextAt - Date.now()) / MINUTE);
+  for (const [status, problem] of [[401, "Anthropic doesn't accept the login"], [403, "Anthropic doesn't accept the login"], [500, "Anthropic answered 500"], [429, "Anthropic answered 429"], [200, "Anthropic doesn't tell this login"]] as const) {
+    later();
+    setupToken(status, {});
+    await app.usage.refresh("anthropic");
+    expect(usage("anthropic")).toEqual({ ...before, problem });
+    expect(waits()).toBe(60);
+  }
+  // And it is over when it answers again.
+  later();
+  setupToken(200, beside());
+  await app.usage.refresh("anthropic");
+  expect([usage("anthropic").problem, waits()]).toEqual([undefined, 5]);
 });
 
 test("a login that is for git only isn't asked about, and a key still is", async () => {
