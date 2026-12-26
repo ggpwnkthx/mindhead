@@ -24,6 +24,7 @@ import { Checkpoints } from "./checkpoints.ts";
 import { Limits } from "./limits.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
+import { ActivityReader } from "./activity.ts";
 import { inTerminal, inTranscripts } from "./search.ts";
 import { listeningPorts, others } from "./watchers.ts";
 
@@ -81,6 +82,7 @@ export class Supervisor {
   private ports = "";
   private readonly changes = new Changes((summary) => this.broadcast("changes", summary));
   private readonly checkpoints = new Checkpoints();
+  private readonly activity = new ActivityReader(HOME);
   /** Which harness the agent terminal runs. */
   private harness: "claude" | "codex" | "generic" = "generic";
   /** A turn is open from the moment a prompt is given until the agent is done with it. */
@@ -279,6 +281,8 @@ export class Supervisor {
       case "login.look": return this.logins.look(p.files);
       case "login.changed": return this.logins.changed(this.started);
       case "others": return this.others();
+      case "activity.checkpoints": return this.checkpoints.list().then(all => all.slice(0, 100));
+      case "activity.list": return this.activity.list(p);
       case "search": return this.search(p);
       case "agent.tell": return { taken: await this.tell(String(p.text)) };
       case "fs.list": return listFolder(String(p.path));

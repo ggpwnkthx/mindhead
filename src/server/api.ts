@@ -2,6 +2,8 @@
 
 import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
+import { Activity } from "../core/activity.ts";
+import type { ActivityQuery } from "../shared/activity.ts";
 import type { CreateParams } from "../core/workspaces.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
@@ -9,6 +11,7 @@ import * as untrusted from "../core/untrusted.ts";
 
 export function createApi(app: Controller) {
   const ws = app.workspaces;
+  const activity = new Activity(app);
   return {
     "state": () => app.state(),
 
@@ -55,6 +58,7 @@ export function createApi(app: Controller) {
     "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
     "agent.say": (p: { id: string; text: string }) => app.queue.say(p.id, p.text),
     "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
+    "activity.list": (p: ActivityQuery) => activity.list(p),
     "search": (p: { query: string; projectId?: string; workspaceId?: string }) => app.search.find(p),
 
     "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
@@ -78,10 +82,10 @@ export function createApi(app: Controller) {
     "repo.restore": (p: { id: string; path: string; hunk: HunkRef; undo?: boolean }) => ws.link(p.id).call("repo.restore", { path: p.path, hunk: p.hunk, undo: p.undo }),
 
     "checkpoint.list": (p: { id: string }) => app.checkpoints.list(p.id),
-    "checkpoint.take": (p: { id: string; label?: string }) => app.checkpoints.take(p.id, p.label),
+    "checkpoint.take": (p: { id: string; label?: string }) => activity.take(p.id, p.label),
     "checkpoint.diff": (p: { id: string; n: number; to?: number }) => app.checkpoints.diff(p.id, p.n, p.to),
     "checkpoint.plan": (p: { id: string; n: number }) => app.checkpoints.plan(p.id, p.n),
-    "checkpoint.restore": (p: { id: string; n: number; branch?: boolean; tell?: boolean; anyway?: boolean }) => app.checkpoints.restore(p.id, p),
+    "checkpoint.restore": (p: { id: string; n: number; branch?: boolean; tell?: boolean; anyway?: boolean }) => activity.restore(p),
 
     "file.list": (p: { id: string; path: string }) => ws.link(p.id).call<{ name: string; dir: boolean; size: number }[]>("fs.list", { path: p.path }),
     "file.read": (p: { id: string; path: string }) => ws.link(p.id).call<{ data: string; size: number }>("fs.read", { path: p.path }),
