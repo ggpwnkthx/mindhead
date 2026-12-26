@@ -1,5 +1,6 @@
 import { standIn } from "./fake-store.ts";
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { Workspace } from "../../src/shared/types.ts";
 import type { PickedElement, PreviewControls, PreviewError } from "../../src/web/preview-bridge.ts";
 
@@ -20,8 +21,6 @@ standIn({
 const bridge = { ...(await import("../../src/web/preview-bridge.ts")) };
 mock.module("../../src/web/preview-bridge.ts", () => ({ ...bridge, usePreviewBridge: () => page }));
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { Preview } = await import("../../src/web/views/preview.tsx");
 const { ErrorsPanel } = await import("../../src/web/views/preview/errors-panel.tsx");
 const { PickTray } = await import("../../src/web/views/preview/picks.tsx");

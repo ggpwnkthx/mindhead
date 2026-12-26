@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import { standIn } from "./fake-store.ts";
 
 const app = demoState();
 standIn({ useApp: () => app });
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { AgentChanges } = await import("../../src/web/agent/changes.tsx");
 const { parseDiff } = await import("../../src/web/diff.ts");
 

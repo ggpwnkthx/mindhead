@@ -1,11 +1,11 @@
 import { standIn } from "./fake-store.ts";
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { comparisonFixture } from "../../src/demo/compare.ts";
 import { unified } from "../../src/demo/diff.ts";
 import { WORK } from "../../src/demo/code.ts";
 import { against, patches, suggestions, union } from "../../src/web/views/compare/data.ts";
-import { workspaceStatus } from "../../src/web/status.ts";
-import { plural } from "../../src/web/format.ts";
+import { parseRoute } from "../../src/web/route.ts";
 
 const { state, search } = comparisonFixture();
 const agents = state.workspaces.filter(w => w.projectId === "p_shop" && !w.archivedAt);
@@ -54,50 +54,34 @@ test("refuse unknown, binary, partial, deleted, renamed and differently based re
   expect(typeof against(patch("a\n", "old\n"), patch("b\n", "different\n"))).toBe("string");
 });
 
-import { parseRoute } from "../../src/web/route.ts";
-let address: string | undefined;
-standIn({ useApp: () => state, useRoute: () => parseRoute(address ?? globalThis.location?.hash ?? "#/p/p_shop/compare") });
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = await import(server) as typeof import("react-dom/server");
+let address = "";
+standIn({ useApp: () => state, useRoute: () => parseRoute(address) });
 const { Compare, replaceAgent } = await import("../../src/web/views/compare.tsx");
+
+/** The page at an address with these agents in it. */
+function linked(...ids: string[]) {
+  address = ["#/p/p_shop/compare", ...ids].join("/");
+  return renderToStaticMarkup(<Compare projectId="p_shop" />);
+}
 
 test("the linked comparison renders the demo, including only known tests and independent failures", () => {
   search[1]!.agent.message = "<img onerror=bad>" + "x".repeat(5000);
   search[2]!.base = "different";
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "location");
-  const hash = "#/p/p_shop/compare/" + [...search.map(w => w.id), "w_email"].join("/");
-  Object.defineProperty(globalThis, "location", { configurable: true, value: { hash } });
-  try {
-    const html = renderToStaticMarkup(<Compare projectId="p_shop" />);
-    for (const w of search) expect(html).toContain(w.name);
-    expect(html).toContain("8 passed");
-    expect(html).toContain("different bases");
-    expect(html).toContain("&lt;img onerror=bad&gt;");
-    expect(html).not.toContain("x".repeat(4001));
-    expect(html).toContain("Reading changes");
-    expect(html).toContain("Live changes are unavailable");
-    expect(html).toContain("Keep this one");
-  } finally {
-    if (previous) Object.defineProperty(globalThis, "location", previous);
-    else Reflect.deleteProperty(globalThis, "location");
-  }
+  const html = linked(...search.map(w => w.id), "w_email");
+  for (const w of search) expect(html).toContain(w.name);
+  for (const text of ["8 passed", "different bases", "&lt;img onerror=bad&gt;", "Reading changes", "Live changes are unavailable", "Keep this one"]) expect(html).toContain(text);
+  expect(html).not.toContain("x".repeat(4001));
 });
 
 test("Compare starts with attempts at the same prompt", () => {
-  const html = renderToStaticMarkup(<Compare projectId="p_shop" />);
+  const html = linked();
   const heading = html.split("<thead>")[1]!.split("</thead>")[0]!;
   for (const w of search) expect(heading).toContain(w.name);
   expect(heading).not.toContain("checkout-ui");
 });
 
-function linked(ids: string) {
-  address = "#/p/p_shop/compare/" + ids;
-  try { return renderToStaticMarkup(<Compare projectId="p_shop" />); }
-  finally { address = undefined; }
-}
-
 test("an incomplete comparison keeps the survivor without offering actions on substitutes", () => {
-  const html = linked("w_banner/w_checkout/w_gone");
+  const html = linked("w_banner", "w_checkout", "w_gone");
   expect(html).toContain("sale-banner");
   expect(html).toContain("archived");
   expect(html).toContain("w_gone");
@@ -108,7 +92,7 @@ test("an incomplete comparison keeps the survivor without offering actions on su
 });
 
 test("the first four are compared and the rest accounted for", () => {
-  const html = linked("w_checkout/w_payments/w_inventory/w_dark/w_email");
+  const html = linked("w_checkout", "w_payments", "w_inventory", "w_dark", "w_email");
   expect(html).toContain("1 agent left out");
   expect(html.match(/Keep this one/g)).toHaveLength(4);
   expect(html.split("<thead>")[1]!.split("</thead>")[0]).not.toContain("email-receipts");

@@ -1,12 +1,10 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
 import { standIn } from "./fake-store.ts";
 
 const stored: Record<string, unknown> = {};
 standIn({ useStored: (key: string, fallback: unknown) => [stored[key] ?? fallback, (value: unknown) => { stored[key] = value; }] });
-// The copy of React that the page's own files use, so that hooks work outside a browser.
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { nextOrder, sorted, Table, withPicked } = await import("../../src/web/ui/table.tsx");
 type Column<T> = import("../../src/web/ui/table.tsx").Column<T>;
 

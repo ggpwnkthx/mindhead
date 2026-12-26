@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { timelineFixture } from "../../src/demo/timeline.ts";
 import { eventId, page, type ActivityEvent } from "../../src/shared/activity.ts";
-import { EventRow } from "../../src/web/views/timeline/event.tsx";
 import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry } from "../../src/web/views/timeline/model.ts";
+import { standIn } from "./fake-store.ts";
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
+standIn();
+const { EventRow } = await import("../../src/web/views/timeline/event.tsx");
+
 const events = timelineFixture("checkout-ui", 2_000_000);
 const turns = groupTurns(events);
 
