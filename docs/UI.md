@@ -44,12 +44,14 @@ at the bottom, with the less needed ones under More.
 openProject(projectId, "board");
 openWorkspace(workspaceId);
 openTab(workspaceId, { tab: "chat" });                       // also "timeline", "tests", "agent"
-openTab(workspaceId, { tab: "changes", path: "src/a.ts" });  // also file, port, terminal
+openTab(workspaceId, { tab: "changes", path: "src/a.ts" });  // also port, terminal
+openTab(workspaceId, { tab: "file", path: "src/a.ts", line: 12 });
 newAgent(projectId);                                         // the box for a new agent
 ```
 
 `openTab` works from anywhere. If the workspace isn't open yet, it opens, and the tab
-follows once its page is ready. On a phone it shows the same thing there.
+follows once its page is ready. On a phone it shows the same thing there. One that isn't
+running has no tabs, only its chat.
 
 An agent's views are opened with the buttons in its header, the + menu of the tabs and the
 palette. There is one tab of each. The chat opens in the place of the agent's terminal, the
@@ -194,7 +196,10 @@ One function for each kind of thing, in [status.ts](../src/web/status.ts). Each 
 | Pull request | `pullLook(pr)` | open → `ready`; merged → `done`; closed → `stopped`; drawn by `PullIcon` |
 
 A workspace's status also depends on what this browser has looked at. In a view, take it
-from `useStatus()`, and a task's from `useTaskLook()`. Something new gets a function in
+from `useStatus()`, and a task's from `useTaskLook()`. Whatever waits for a person makes it
+`needs`: [attention.ts](../src/web/attention.ts) knows what does, and `summary()` has the
+sentence for it. Neither is worked out anywhere else, and what answers it is in
+[answers.tsx](../src/web/answers.tsx). Something new gets a function in
 `status.ts` and a test in `tests/unit/status.test.ts`, not a new tone.
 
 A dot has its label for screen readers. Give it `quiet` if the same words stand next to it.
@@ -213,7 +218,8 @@ What the text there does, and new text should:
 - "Remove" for what is gone from Mindhead, "Delete" for a secret or file, "Archive" to put away.
 - Short times are `ago()`: "5m", "2h". Numbers with words are `plural(2, "agent")`.
 - An icon without words has a `label`, which is also its tooltip. Shortcuts are written with
-  `keyName()`.
+  `keyName()`, the few with Ctrl alone with `ctrlName()`. A key that only works inside of one
+  view is written as it is, in a `Kbd`.
 - Comments in the code say why, in the same plain words.
 
 ## Adding a view
@@ -245,6 +251,8 @@ if (await say.send(text)) setText("");       // sent now or lined up: say.label 
 ```
 
 `say.send` goes through the queue, so nothing is typed over an agent that is at work.
+What a page, a test or a file says goes into such a message only through `quoted()` or
+`block()` of [quote.ts](../src/web/quote.ts), with `dataFrom()` said once.
 
 A tool in the toolbar of the preview (picking an element, errors, a screenshot) is a
 component in a file of its own that takes `ToolProps`. Import it in `preview.tsx` and add
@@ -299,7 +307,6 @@ files, checkpoints, ports, repo-view, search, terminal):
 - "Needs you" is on Home, in the sidebar and in banners, each in its own way.
 - A sidebar row has up to seven things in it. `.ws`, `.task-row`, `.file-row`, `.commit-row`,
   `.box-row`, `.net-row` and `.port-row` are rows of their own that could be `ListRow`.
-- An agent that asked to publish shows as ready: its status doesn't know about the inbox.
 - Home has no `Header`; `.home` is close to `Page`.
 - `.failure pre`, `.lost` and toasts are notices of their own. `.muted.none` in the sidebar
   is a `Hint`.
