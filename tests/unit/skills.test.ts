@@ -10,7 +10,7 @@ import { Skills as Central, checkSkillPath } from "../../src/core/skills.ts";
 import { Store } from "../../src/core/store.ts";
 import { Workspaces } from "../../src/core/workspaces.ts";
 import { Skills } from "../../src/guest/skills.ts";
-import { MAX_FRAME, Peer } from "../../src/shared/protocol.ts";
+import { Peer } from "../../src/shared/protocol.ts";
 import { type GivenSkill, missingLine } from "../../src/shared/skills.ts";
 import type { TerminalInfo, WorkspaceConfig } from "../../src/shared/types.ts";
 
@@ -42,15 +42,15 @@ function send(guest: Skills, by: string, skills: GivenSkill[]) {
   return { need, skipped: skipped.sort() };
 }
 afterAll(() => { store.close(); rmSync(home, { recursive: true, force: true }); });
-afterEach(() => {
+afterEach(async () => {
+  await Promise.allSettled(central["giving"].values());
   store.skills.deleteWhere(() => true);
   store.workspaces.deleteWhere(() => true);
   central.forgetWorkspace("a");
   central.forgetWorkspace("b");
   sent.length = 0;
   answer = () => ({ need: [], skipped: [] });
-  rmSync(home, { recursive: true, force: true });
-  mkdirSync(home);
+  for (const entry of readdirSync(home)) rmSync(join(home, entry), { recursive: true });
 });
 
 test("a skill has its own name and only files under that name", () => {
@@ -84,15 +84,15 @@ test("limits count files and their decoded bytes", () => {
 test("each change goes to running workspaces, and a replacement keeps the project list", async () => {
   // Each change is delivered in the background. The plan names every skill the workspace should
   // have; what it asks for is sent after that.
-  const settle = () => Bun.sleep(0);
+  const delivered = () => central["giving"].get("a");
   const planned = () => sent.at(-1)!.skills!.map((s) => s.id).sort();
   expect(() => central.put({ files, projects: ["c"] })).toThrow("project");
   central.put({ files, projects: ["b"] });
-  await settle();
+  await delivered();
   expect(sent.at(-1)).toEqual({ to: "a", method: "skill.plan", by: "here", skills: [] });
   central.put({ files, name: "always" });
   central.put({ files, name: "never", projects: [] });
-  await settle();
+  await delivered();
   expect(planned()).toEqual(["always"]);
   expect(sent.every((r) => r.to === "a")).toBe(true);
   await central.give("b");
@@ -101,49 +101,52 @@ test("each change goes to running workspaces, and a replacement keeps the projec
   const rev = sent.at(-1)!.skills!.find((s) => s.id === "notes")!.rev;
   expect(central.put({ files: { ...files, run: b64("go") }, exec: ["run"] }).projects).toEqual(["b"]);
   central.update("notes", { projects: ["a"] });
-  await settle();
+  await delivered();
   expect(planned()).toEqual(["always", "notes"]);
   expect(sent.at(-1)!.skills!.find((s) => s.id === "notes")!.rev).not.toBe(rev);
   expect(central.get("notes").exec).toEqual(["run"]);
   central.forgetProject("a");
   expect(central.get("notes").projects).toEqual([]);
-  await settle();
+  await delivered();
   expect(planned()).toEqual(["always"]);
   central.remove("always");
-  await settle();
+  await delivered();
   expect(planned()).toEqual([]);
   expect(central.all().map((s) => s.id)).toEqual(["never", "notes"]);
 });
 
 test("more skills than fit in one frame reach the workspace, one request each", async () => {
-  const guest = new Skills(home, dir), frames: number[] = [];
+  const guest = new Skills(home, dir);
+  const big = b64("x".repeat(600));
+  for (const name of ["one", "two"]) central.put({ name, files: { ...files, "a.bin": big }, projects: ["b"] });
+  await central["giving"].get("a");
   let here!: Peer;
-  const there = new Peer((data) => here.feed(data), { onRequest: (method, p) => (method === "skill.plan" ? guest.plan(p.by, p.skills) : guest.put(p.by, p.skill)) });
-  here = new Peer((data) => { frames.push(data.length); there.feed(data); }, {});
+  const there = new Peer((data) => here.feed(data), { onRequest: toGuest(guest) });
+  here = new Peer((data) => {
+    // Enforce a smaller budget on the wire so a combined request would fail.
+    if (data.length > 1200) throw new Error("test frame limit");
+    there.feed(data);
+  }, {});
   answer = (method, p) => here.call(method, p);
-  // Seven skills of 4 MB: 28 MB in all, which is over the 32 MiB a frame may carry once it is base64.
-  const size = 1024 * 1024 - 4096, big = b64("x".repeat(size));
-  const ids = Array.from({ length: 7 }, (_, i) => `big-${i}`);
-  for (const id of ids) central.put({ files: { "SKILL.md": b64(`---\nname: ${id}\ndescription: A big one.\n---\n`), "a.bin": big, "b.bin": big, "c.bin": big, "d.bin": big }, projects: ["a"] });
-  await central.give("a");
-  expect(sent.filter((r) => r.method === "skill.put").map((r) => r.skill!.id)).toEqual(ids);
-  expect(Math.max(...frames)).toBeLessThan(MAX_FRAME);
-  for (const id of ids) expect(statSync(join(home, dir, id, "d.bin")).size).toBe(size);
-}, 60_000);
+  await central.give("b");
+  expect(sent.filter((r) => r.to === "b" && r.method === "skill.put").map((r) => r.skill!.id)).toEqual(["one", "two"]);
+  for (const id of ["one", "two"]) expect(readFileSync(join(home, dir, id, "a.bin"), "base64")).toBe(big);
+});
 
 test("one delivery to a workspace is finished before the next one looks at the library", async () => {
   const guest = new Skills(home, dir), path = join(home, dir, "notes");
-  let open!: () => void;
-  const slow = new Promise<void>((done) => { open = done; });
+  const started = Promise.withResolvers<void>();
+  const slow = Promise.withResolvers<void>();
   answer = async (method, p) => {
     if (method === "skill.plan") return guest.plan(p.by, p.skills);
-    await slow;
+    started.resolve();
+    await slow.promise;
     return guest.put(p.by, p.skill);
   };
   central.put({ files }); // The first delivery: a plan, then a put that waits.
-  while (sent.length < 2) await Bun.sleep(1);
+  await started.promise;
   central.remove("notes"); // The second one is queued behind it, and must not plan before the first put is done.
-  open();
+  slow.resolve();
   await central.give("a"); // A third, behind the second: it returns when all three are.
   expect(sent.map((r) => r.method)).toEqual(["skill.plan", "skill.put", "skill.plan", "skill.plan"]);
   expect(existsSync(path)).toBe(false);
@@ -162,7 +165,7 @@ test("what a workspace didn't take is kept on the skill, and goes when it takes 
   const own = "move the workspace's own notes out of the skills folder";
   expect(central.get("notes").missing).toEqual([{ workspaceId: "a", why: own }]);
   expect(central.all()[0]).toMatchObject({ id: "notes", missing: [{ workspaceId: "a", why: own }] });
-  expect(missingLine("feature-x", "move the workspace's own review-changes out of the skills folder")).toBe("feature-x hasn't got it: move the workspace's own review-changes out of the skills folder");
+  expect(missingLine("feature-x", own)).toBe(`feature-x hasn't got it: ${own}`);
 
   // A delivery that fails says so for everything the workspace should have.
   answer = fails(closed);

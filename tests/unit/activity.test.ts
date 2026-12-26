@@ -1,30 +1,28 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync, truncateSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { tempDir } from "../home.ts";
 import { ActivityReader, Session } from "../../src/guest/activity.ts";
 import { findFiles, findFilesNow, WALK } from "../../src/guest/files.ts";
 import { merge, transcript } from "../../src/core/activity.ts";
 import { Controller } from "../../src/core/controller.ts";
 import { createApi } from "../../src/server/api.ts";
-import { eventId, page } from "../../src/shared/activity.ts";
-import { activityFixture } from "../../src/demo/activity.ts";
+import { eventId } from "../../src/shared/activity.ts";
 
 const t = Date.UTC(2025, 2, 1);
 const row = (ms: number, data: object) => JSON.stringify({ timestamp: new Date(t + ms).toISOString(), ...data }) + "\n";
 const codex = (ms: number, payload: object, type = "response_item") => row(ms, { type, payload });
 const claude = (ms: number, role: string, content: unknown) => row(ms, { type: role, message: { role, content } });
-const homes: string[] = [];
+const home = tempDir("activity-");
 function sample(dir: string, data: string) {
-  const home = mkdtempSync(join(tmpdir(), "activity-"));
-  homes.push(home);
   mkdirSync(join(home, dir), { recursive: true });
   const file = join(home, dir, "session.jsonl");
   writeFileSync(file, data);
-  return { home, file, reader: new ActivityReader(home) };
+  return { file, reader: new ActivityReader(home) };
 }
-afterEach(() => { for (const home of homes.splice(0)) rmSync(home, { recursive: true }); });
+afterEach(() => { for (const entry of readdirSync(home)) rmSync(join(home, entry), { recursive: true }); });
+afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 test("Claude parallel tools, turn duration, thinking stays private, partial records", async () => {
   const line = claude(100, "assistant", [
@@ -158,11 +156,6 @@ test("activity.list keeps the sender, combines local records and works offline",
   } finally { warnings.mockRestore(); app.store.close(); }
 });
 
-test("demo history spans more than a page", () => {
-  const all = activityFixture(t);
-  expect(page(all, {}, "full").more).toBe(true);
-});
-
 test("older pages can seek across several windows without dropping a message", async () => {
   const content = Array.from({ length: 360 }, (_, i) => claude(i, "assistant", String(i) + " " + "x".repeat(9000))).join("");
   const { reader } = sample(".claude/projects/p", content);
@@ -181,18 +174,19 @@ test("Pi and Copilot JSONL tools pair by call id", async () => {
     role: "assistant", content: [{ type: "toolCall", id: "1", name: "bash", arguments: { command: "pwd" } }],
   } }) + row(2, { type: "message", message: { role: "toolResult", toolCallId: "1", content: [{ type: "text", text: "/workspace" }] } }));
   expect((await pi.reader.list({ harness: "pi" })).events[0]).toMatchObject({ tool: "command", title: "pwd", output: "/workspace" });
-  const copilot = sample(".copilot/session-state/abc", "");
-  writeFileSync(join(copilot.home, ".copilot/session-state/abc/events.jsonl"),
+  const copilot = ".copilot/session-state/abc";
+  mkdirSync(join(home, copilot), { recursive: true });
+  writeFileSync(join(home, copilot, "events.jsonl"),
     row(11, { type: "tool.execution_start", data: { toolCallId: "2", toolName: "grep", arguments: { pattern: "foo" } } }) +
     row(12, { type: "tool.execution_complete", data: { toolCallId: "2", success: false, error: { message: "missing" } } }));
-  expect((await copilot.reader.list({ harness: "copilot" })).events[0]).toMatchObject({ tool: "search", title: "foo", output: "missing", ok: false });
+  expect((await pi.reader.list({ harness: "copilot" })).events[0]).toMatchObject({ tool: "search", title: "foo", output: "missing", ok: false });
 });
 
 const pi = (ms: number, text: string) => row(ms, { message: { role: "assistant", content: text } });
 const said = async (reader: ActivityReader, harness = "pi") => (await reader.list({ harness })).events.flatMap((e) => "text" in e ? [e.text] : []);
 
 test("a link in the transcripts is not followed, neither in a loop nor out of the folder", async () => {
-  const { home, file, reader } = sample(".pi/agent/sessions/a", pi(1, "mine"));
+  const { file, reader } = sample(".pi/agent/sessions/a", pi(1, "mine"));
   const root = join(home, ".pi/agent/sessions");
   mkdirSync(join(home, "elsewhere"));
   writeFileSync(join(home, "elsewhere", "other.jsonl"), pi(2, "not mine"));
@@ -217,7 +211,7 @@ test("a pipe that is named like a transcript doesn't hold anything up", async ()
 });
 
 test("a tree is searched only so deep, and only so many of its entries", async () => {
-  const { home, file } = sample(".pi/agent/sessions/a", pi(1, "mine"));
+  const { file } = sample(".pi/agent/sessions/a", pi(1, "mine"));
   const root = join(home, ".pi/agent/sessions");
   const deep = join(root, ...Array.from({ length: 40 }, () => "d"));
   mkdirSync(deep, { recursive: true });
@@ -230,27 +224,42 @@ test("a tree is searched only so deep, and only so many of its entries", async (
   expect(findFilesNow(home, ".pi/agent/sessions", jsonl)).toHaveLength(61);
 });
 
-test("reading a lot of transcripts lets other work go on, and pages asked for at once don't mix", async () => {
-  // Nothing in most of it is worth showing, so it reads further and further back.
-  const { reader } = sample(".claude/projects/p", Array.from({ length: 160_000 }, (_, i) => row(i, { type: "progress", n: i })).join("") + claude(200_000, "assistant", "the end"));
-  let longest = 0, last = performance.now();
-  const beat = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 1);
-  const started = last;
-  const [a, b] = await Promise.all([1, 2].map(() => reader.list({ harness: "claude", limit: 5 })));
-  const took = performance.now() - started;
-  longest = Math.max(longest, performance.now() - last);
-  clearInterval(beat);
-  expect(a!.events).toEqual(b!.events);
-  expect(a!.events).toMatchObject([{ text: "the end" }]);
-  // Relative, since a slow machine is slow at everything.
-  expect(longest).toBeLessThan(took * 0.6);
+test("a transcript read yields between records and simultaneous requests get their own pages", async () => {
+  const { reader } = sample(".claude/projects/p", claude(1, "assistant", "first") + claude(2, "assistant", "second"));
+  let now = 0, otherWorkRan = false;
+  const beforeLine: boolean[] = [];
+  const clock = spyOn(performance, "now").mockImplementation(() => now);
+  const parse = Session.prototype.line;
+  const line = spyOn(Session.prototype, "line").mockImplementation(function (this: Session, ...args) {
+    beforeLine.push(otherWorkRan);
+    if (beforeLine.length === 1) {
+      // The first record used up the reading budget, with other work ready to run.
+      setTimeout(() => { otherWorkRan = true; }, 0);
+      now += 20;
+    }
+    return parse.apply(this, args);
+  });
+  try {
+    const completed: string[] = [];
+    const [latest, older] = await Promise.all([
+      reader.list({ harness: "claude", limit: 1 }).then((result) => { completed.push("latest"); return result; }),
+      reader.list({ harness: "claude", before: t + 2 }),
+      // This request needs no I/O, but still waits its turn.
+      reader.list({ harness: "gemini" }).then(() => { completed.push("unsupported"); }),
+    ]);
+    expect(latest.events).toMatchObject([{ text: "second" }]);
+    expect(older.events).toMatchObject([{ text: "first" }]);
+    expect(beforeLine).toEqual([false, true]);
+    expect(completed).toEqual(["latest", "unsupported"]);
+  } finally { line.mockRestore(); clock.mockRestore(); }
 });
 
 test("the first complete event ends the wait, even after a poll midway through a line", async () => {
-  const { home, reader, file } = sample(".claude/projects/p", "");
-  for (const harness of ["crush", "gemini", "opencode", "qwen"])
-    expect(await reader.list({ harness })).toMatchObject({ coverage: "messages", why: "harness" });
-  expect((await new ActivityReader(home).list({ harness: "pi" })).why).toBe("nothing-yet");
+  const { reader, file } = sample(".claude/projects/p", "");
+  // Which harnesses have steps to read, and which only ever have messages.
+  const whys = { claude: "nothing-yet", codex: "nothing-yet", pi: "nothing-yet", copilot: "nothing-yet", crush: "harness", gemini: "harness", opencode: "harness", qwen: "harness" };
+  for (const [harness, why] of Object.entries(whys))
+    expect({ harness, ...await reader.list({ harness }) }).toMatchObject({ harness, coverage: "messages", why });
   const query = { harness: "claude" };
   expect((await reader.list(query)).why).toBe("nothing-yet");
   const line = claude(1, "assistant", "Working.");

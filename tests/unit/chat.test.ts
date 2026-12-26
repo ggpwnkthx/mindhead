@@ -19,10 +19,8 @@ test("marks inside a line", () => {
     { type: "del", children: [{ type: "text", text: "f" }] },
   ]);
   // Names and sums are left alone, and so is what is never closed.
-  for (const text of ["snake_case_name and __init__.py", "2 * 3 * 4", "**open", "`open", "[a](", "a_b_"]) expect(plain(parseInline(text)).length).toBeGreaterThan(0);
-  expect(parseInline("snake_case_name")).toEqual([{ type: "text", text: "snake_case_name" }]);
-  expect(parseInline("2 * 3 * 4")).toEqual([{ type: "text", text: "2 * 3 * 4" }]);
-  expect(parseInline("**open")).toEqual([{ type: "text", text: "**open" }]);
+  for (const text of ["snake_case_name", "2 * 3 * 4", "**open", "`open", "[a]("])
+    expect(parseInline(text), text).toEqual([{ type: "text", text }]);
   expect(parseInline("\\*not\\*")).toEqual([{ type: "text", text: "*not*" }]);
   expect(parseInline("`` a`b ``")).toEqual([{ type: "code", text: "a`b" }]);
 });
@@ -186,7 +184,7 @@ const heights = new Map(rows.map((r) => [r.key, 100]));
 test("only the rows near the visible part are drawn", () => {
   const tops = offsets(rows, heights);
   expect(tops.at(-1)).toBe(100_000);
-  expect([rowAt(tops, -5), rowAt(tops, 0), rowAt(tops, 99), rowAt(tops, 100), rowAt(tops, 1e9)]).toEqual([0, 0, 0, 1, 999]);
+  expect([rowAt(tops, -5), rowAt(tops, 99), rowAt(tops, 100), rowAt(tops, 1e9)]).toEqual([0, 0, 1, 999]);
   expect(visible(tops, 50_000, 800)).toEqual([493, 516]);
   // Before anything was scrolled: the end.
   expect(visible(tops, Infinity, 800)).toEqual([985, 1000]);

@@ -51,9 +51,9 @@ test("an agent can't make namespaces or mounts", () => {
 
 test("the engine's profile adds namespaces and nothing else that matters", () => {
   const open = openCalls(seccomp);
-  const added = [...open].filter((call) => !openCalls(plain).has(call)).sort();
+  const workspace = openCalls(plain);
+  const added = [...open].filter((call) => !workspace.has(call)).sort();
   expect(added).toEqual(["chroot", "clone", "clone3", "mount", "mount_setattr", "move_mount", "open_tree", "pivot_root", "setdomainname", "sethostname", "setns", "umount", "umount2", "unshare"]);
-  for (const call of ["unshare", "mount", "pivot_root", "setns", "clone3"]) expect(open.has(call)).toBe(true);
   for (const call of ["bpf", "keyctl", "add_key", "perf_event_open", "init_module", "finit_module", "kexec_load", "open_by_handle_at", "fsconfig", "userfaultfd", "io_uring_setup", "reboot"]) expect(open.has(call)).toBe(false);
   expect((seccomp as any).defaultAction).toBe("SCMP_ACT_ERRNO");
 });

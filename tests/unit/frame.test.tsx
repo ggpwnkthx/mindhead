@@ -1,6 +1,7 @@
 /** The window around the pages: its keys, its rows and its box to start agents, without a browser. */
 
 import { afterEach, expect, test } from "bun:test";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import type { ReactElement, ReactNode } from "react";
 import { demoState } from "../../src/demo/state.ts";
 import { inboxOf } from "../../src/web/inbox.ts";
@@ -16,8 +17,6 @@ standIn({
   rpc: async (method: string, p: { harness?: string }) => { calls.push({ method, harness: p.harness }); return { id: `w_${calls.length}` }; },
 });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup: render } = (await import(server)) as typeof import("react-dom/server");
 const { StartBox } = await import("../../src/web/start.tsx");
 const { PhoneBar } = await import("../../src/web/shell/nav.tsx");
 const { AskBar } = await import("../../src/web/agent/ask-bar.tsx");
@@ -43,6 +42,9 @@ function drawn(component: () => ReactNode): ReactElement<Props>[] {
 const page = globalThis.document;
 afterEach(() => { globalThis.document = page; state = demoState(); picks = {}; narrow = false; calls.length = 0; });
 
+/** The server's stand-in answers at once, so by the next task a press has done all that it does. */
+const settled = () => new Promise((done) => setImmediate(done));
+
 /** One key press as React hands it on: to the field, and then to the box around it. */
 async function pressInTask(key: { ctrlKey?: boolean }) {
   const all = drawn(() => StartBox({ project: "p_shop" }));
@@ -52,7 +54,7 @@ async function pressInTask(key: { ctrlKey?: boolean }) {
   const field = all.find((e) => e.type === "textarea")!;
   const box = all.find((e) => e.props.className === "start-box")!;
   for (const el of [field, box]) (el.props.onKeyDown as (e: unknown) => void)(event);
-  await Bun.sleep(5);
+  await settled();
 }
 
 test("one key press starts one agent for each harness", async () => {
@@ -68,7 +70,7 @@ test("one key press starts one agent for each harness", async () => {
 test("a second press while the first is under way does nothing", async () => {
   const start = drawn(() => StartBox({ project: "p_shop" })).find((e) => e.type === Button && e.props.kind === "primary")!;
   for (let i = 0; i < 2; i++) (start.props.onClick as () => void)();
-  await Bun.sleep(5);
+  await settled();
   expect(calls).toHaveLength(1);
 });
 

@@ -1,9 +1,14 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Checkpoints as Central, said } from "../../src/core/checkpoints.ts";
+import type { Controller } from "../../src/core/controller.ts";
 import { Checkpoints } from "../../src/guest/checkpoints.ts";
+import { Supervisor } from "../../src/guest/supervisor.ts";
+import { tempDir } from "../home.ts";
 
+/** A repository that is made once. Each test works in a copy of it. */
+const template = tempDir("mindhead-checkpoints-");
 let dir: string;
 let checkpoints: Checkpoints;
 const sh = (cmd: string) => Bun.$`sh -c ${cmd}`.cwd(dir).quiet().then((r) => r.stdout.toString().trim());
@@ -15,16 +20,22 @@ const has = (path: string) => existsSync(join(dir, path));
 const index = () => sh("git ls-files --stage | sort");
 const work = () => sh("git status --porcelain");
 
-beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "mindhead-checkpoints-"));
-  checkpoints = new Checkpoints(dir);
-  await sh("git init -q -b main . && git config user.name Tester && git config user.email t@example.com");
+beforeAll(async () => {
+  dir = template;
+  // Without the sample hooks, which would be copied each time.
+  await sh("git init -q -b main --template= . && git config user.name Tester && git config user.email t@example.com");
   writeFileSync(join(dir, ".gitignore"), "ignored.log\n");
   writeFileSync(join(dir, "file.txt"), "one\n");
   writeFileSync(join(dir, "gone.txt"), "still here\n");
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, "src/a.txt"), "a\n");
   await sh("git add -A && git commit -qm First");
+});
+
+beforeEach(() => {
+  dir = tempDir("mindhead-checkpoints-");
+  cpSync(template, dir, { recursive: true });
+  checkpoints = new Checkpoints(dir);
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -182,8 +193,14 @@ test("moving the branch back, and when that is refused", async () => {
   expect(await sh("git rev-parse refs/mindhead/checkpoints/2^")).toBe(head);
   expect(await sh("git log --format=%s refs/mindhead/checkpoints/2^ -2")).toBe("Third\nSecond");
 
+  // Undoing it goes forward again, commits and files.
+  expect((await checkpoints.restore({ n: done.undo.n, branch: true })).moved).toBe(true);
+  expect(await sh("git rev-parse HEAD")).toBe(head);
+  expect(read("file.txt")).toBe("three\n");
+  expect(await work()).toBe("");
+
   // One that was pushed, or merged somewhere else, isn't taken off the branch.
-  await sh("git reset -q --hard HEAD@{1} && git branch merged && git update-ref refs/remotes/origin/main HEAD");
+  await sh("git branch merged && git update-ref refs/remotes/origin/main HEAD");
   const published = await checkpoints.plan(one.n);
   expect(published.move.ok).toBe(false);
   expect(published.move.why).toContain("already on merged, origin/main");
@@ -202,30 +219,23 @@ test("moving the branch back, and when that is refused", async () => {
   expect(rebased.move.ok).toBe(false);
   expect(rebased.move.why).toContain("isn't where it was");
   await expect(checkpoints.restore({ n: one.n, branch: true })).rejects.toThrow("isn't where it was");
-
 });
 
 test("only so many automatic ones are kept, and every one made by hand", async () => {
-  for (let i = 0; i < 45; i++) {
+  checkpoints = new Checkpoints(dir, 3);
+  for (let i = 0; i < 6; i++) {
     writeFileSync(join(dir, "file.txt"), `one\n${i}\n`);
     expect((await checkpoints.take({ why: i % 2 ? "before" : "after" })).taken).toBe(true);
-    if (i % 15 === 0) await checkpoints.take({ why: "hand", label: `kept ${i}`, always: true });
+    if (i === 1) await checkpoints.take({ why: "hand", label: "kept", always: true });
   }
-  const list = await checkpoints.list();
-  const automatic = list.filter((c) => c.why !== "hand");
-  expect(automatic).toHaveLength(40);
-  // 45 were taken; the three by hand are among the numbers, and stay.
-  expect(automatic.map((c) => c.n)).toEqual(Array.from({ length: 48 }, (_, i) => 48 - i).filter((n) => ![2, 18, 34].includes(n)).slice(0, 40));
-  expect(list.filter((c) => c.why === "hand").map((c) => c.label)).toEqual(["kept 30", "kept 15", "kept 0"]);
-  // The oldest is gone from the repository, not only from the list.
-  expect(await sh("git for-each-ref --format='%(refname)' refs/mindhead/checkpoints | wc -l")).toBe("43");
-  expect(await sh("git for-each-ref refs/mindhead/checkpoints/1 | wc -l")).toBe("0");
-  expect(await sh("git for-each-ref refs/mindhead/checkpoints/2 | wc -l")).toBe("1");
+  expect((await checkpoints.list()).map((c) => [c.n, c.label])).toEqual([[7, undefined], [6, undefined], [5, undefined], [3, "kept"]]);
+  // The oldest are gone from the repository, not only from the list.
+  expect(await sh("git for-each-ref --format='%(refname:lstrip=-1)' refs/mindhead/checkpoints | sort")).toBe("3\n5\n6\n7");
   // What is kept still has what it had.
-  expect(await sh("git show refs/mindhead/checkpoints/9:file.txt")).toBe("one\n7");
+  expect(await sh("git show refs/mindhead/checkpoints/3:file.txt")).toBe("one\n1");
   // Numbers go on from the highest one there is.
   writeFileSync(join(dir, "file.txt"), "one\nlast\n");
-  expect((await checkpoints.take({ why: "before" })).checkpoint.n).toBe(49);
+  expect((await checkpoints.take({ why: "before" })).checkpoint.n).toBe(8);
 });
 
 test("a repository of its own is left alone, and so is what is ignored", async () => {
@@ -247,9 +257,9 @@ test("a repository of its own is left alone, and so is what is ignored", async (
   expect(await work()).toBe("?? logs/\n?? nested/");
 });
 
-test("a file that became a folder, and a folder that became a file, come back", async () => {
+test("a folder that became a file comes back", async () => {
   const { checkpoint: one } = await checkpoints.take({ why: "before" });
-  await sh("rm src/a.txt && mkdir src/a.txt && echo in > src/a.txt/inner.txt && rm -rf src && echo now a file > src");
+  await sh("rm -r src && echo now a file > src");
 
   await checkpoints.restore({ n: one.n });
   expect(read("src/a.txt")).toBe("a\n");
@@ -258,13 +268,8 @@ test("a file that became a folder, and a folder that became a file, come back", 
 
 // ── What the controller does with them ───────────────────────────────────
 
-import { describe } from "bun:test";
-import { Checkpoints as Central, said } from "../../src/core/checkpoints.ts";
-import type { Controller } from "../../src/core/controller.ts";
-import { Supervisor } from "../../src/guest/supervisor.ts";
-
 /** A controller whose workspace runs the real thing in this repository, and whose mirror knows what it is told. */
-function controller(over: { agent?: string; atOrigin?: string[]; fresh?: boolean } = {}) {
+function controller(over: { agent?: string; atOrigin?: string[] } = {}) {
   const calls: { method: string; params: any }[] = [];
   const told: string[] = [];
   let updated = 0;

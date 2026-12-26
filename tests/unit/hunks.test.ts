@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterAll, expect, test } from "bun:test";
+import { chmodSync, existsSync, rmSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tempDir } from "../home.ts";
 import { join } from "node:path";
 import { hunkPatch, hunkRef, inside, restore, type HunkRef } from "../../src/guest/hunks.ts";
 import { applyPatch, diffBytes } from "../../src/guest/repo.ts";
@@ -11,7 +11,7 @@ import { parseDiff } from "../../src/web/diff.ts";
  * changes that may be committed, staged, or only in the files.
  */
 async function repo() {
-  const dir = mkdtempSync(join(tmpdir(), "mindhead-hunks-"));
+  const dir = tempDir("mindhead-hunks-");
   const git = async (...args: string[]) => (await Bun.$`git -C ${dir} -c user.name=t -c user.email=t@t ${args}`.quiet().text()).trim();
   await git("init", "-q", "-b", "main");
   const write = (path: string, content: string | Uint8Array, mode?: number) => {
@@ -19,22 +19,48 @@ async function repo() {
     if (mode) chmodSync(join(dir, path), mode);
   };
   const read = (path: string) => readFileSync(join(dir, path));
-  /** Everything the branch started with, as a commit. */
-  const start = async () => { await git("add", "-A"); await git("commit", "-qm", "start"); await git("update-ref", "refs/mindhead/base", "HEAD"); };
   // The repository as the supervisor hands it to restoring, on this one instead of the workspace's.
   const tree = { diff: () => diffBytes({ cwd: dir }), apply: (patch: Uint8Array, reverse: boolean) => applyPatch(patch, reverse, dir) };
   /** The hunks as the window reads them, named the way it names them. */
   const hunks = async (path: string): Promise<HunkRef[]> => parseDiff(new TextDecoder().decode(await tree.diff())).filter((f) => f.path === path).flatMap((f) => f.hunks.map(hunkRef));
-  return { dir, git, write, read, start, tree, hunks };
+  return { dir, git, write, read, tree, hunks };
 }
 
 const lines = (n: number, mark = "line") => Array.from({ length: n }, (_, i) => `${mark} ${i + 1}`).join("\n") + "\n";
 const swap = (text: string, from: string, to: string) => text.replace(from, to);
 
+const names: [string, string][] = [["old name.txt", "new name.txt"], ['o"ld.txt', 'n"ew.txt'], ["o\tld.txt", "n\tew.txt"], ["ünï old.txt", "ünï new.txt"]];
+const r = await repo();
+afterAll(() => rmSync(r.dir, { recursive: true, force: true }));
+r.write("a.txt", lines(30));
+r.write("normalised.txt", "one\ntwo\nthree\n");
+r.write("plain.txt", "one\n");
+r.write("colour.txt", lines(10));
+for (const [old] of names) r.write(old, "x\ny\nz\n");
+r.write("gained.txt", "one\ntwo\nthree");
+r.write("lost.txt", "one\ntwo\nthree\n");
+r.write("crlf.txt", "one\r\ntwo\r\nthree\r\n");
+r.write("kept.txt", "k\n");
+r.write("gone.sh", "#!/bin/sh\n# a file of its own, nothing like the one that comes\n", 0o755);
+r.write("tool.sh", "one\ntwo\nthree\n");
+r.write('q"uote.txt', "one\ntwo\nthree\n");
+r.write("t\tab.txt", "one\ntwo\nthree\n");
+r.write("ünï.txt", "one\ntwo\nthree\n");
+r.write("latin.txt", "one\ntwo\nthree\n");
+r.write("pic.bin", new Uint8Array([0, 1, 2, 3, 0, 255, 7]));
+await r.git("add", "-A");
+await r.git("commit", "-qm", "start");
+await r.git("update-ref", "refs/mindhead/base", "HEAD");
+
+async function reset() {
+  // Undo history belongs to the tree object.
+  r.tree = { ...r.tree };
+  await r.git("reset", "--hard", "refs/mindhead/base");
+  await r.git("clean", "-fd");
+}
+
 test("a hunk is put back and the rest of the file stays as the agent left it", async () => {
-  const r = await repo();
-  r.write("a.txt", lines(30));
-  await r.start();
+  await reset();
   r.write("a.txt", swap(swap(lines(30), "line 2\n", "LINE 2\n"), "line 28\n", "LINE 28\n"));
   const [first, second] = await r.hunks("a.txt");
   expect(first!.header).toBe("@@ -1,6 +1,6 @@");
@@ -57,9 +83,7 @@ test("a hunk is put back and the rest of the file stays as the agent left it", a
 });
 
 test("the diff is of the base against the working tree, commits and uncommitted together", async () => {
-  const r = await repo();
-  r.write("a.txt", lines(30));
-  await r.start();
+  await reset();
   r.write("a.txt", swap(lines(30), "line 2\n", "COMMITTED\n"));
   await r.git("add", "-A");
   await r.git("commit", "-qm", "the agent's work");
@@ -79,9 +103,7 @@ test("the diff is of the base against the working tree, commits and uncommitted 
 });
 
 test("a file that changed since it was looked at is left alone, and said so", async () => {
-  const r = await repo();
-  r.write("a.txt", lines(30));
-  await r.start();
+  await reset();
   r.write("a.txt", swap(swap(lines(30), "line 2\n", "LINE 2\n"), "line 28\n", "LINE 28\n"));
   const [first, second] = await r.hunks("a.txt");
 
@@ -98,9 +120,7 @@ test("a file that changed since it was looked at is left alone, and said so", as
 });
 
 test("taking back a restore brings the change back", async () => {
-  const r = await repo();
-  r.write("a.txt", lines(30));
-  await r.start();
+  await reset();
   const changed = swap(swap(lines(30), "line 2\n", "LINE 2\n"), "line 28\n", "LINE 28\n");
   r.write("a.txt", changed);
   const [first, second] = await r.hunks("a.txt");
@@ -118,10 +138,7 @@ test("taking back a restore brings the change back", async () => {
 });
 
 test("a renamed file keeps its name", async () => {
-  const r = await repo();
-  const names: [string, string][] = [["old name.txt", "new name.txt"], ['o"ld.txt', 'n"ew.txt'], ["o\tld.txt", "n\tew.txt"], ["ünï old.txt", "ünï new.txt"]];
-  for (const [old] of names) r.write(old, "x\ny\nz\n");
-  await r.start();
+  await reset();
   for (const [old, fresh] of names) {
     await r.git("mv", old, fresh);
     r.write(fresh, "x\nY\nz\n");
@@ -132,20 +149,18 @@ test("a renamed file keeps its name", async () => {
 
     expect(existsSync(join(r.dir, old))).toBe(false);
     expect(r.read(fresh).toString()).toBe("x\ny\nz\n");
-    // Still a rename, as far as git is concerned.
-    const listed = (await r.git("ls-files", "-z")).split("\0");
+  }
+  // Still renames, as far as git is concerned.
+  const listed = (await r.git("ls-files", "-z")).split("\0");
+  for (const [old, fresh] of names) {
     expect(listed).toContain(fresh);
     expect(listed).not.toContain(old);
-    expect((await r.git("status", "--porcelain")).split("\n").every((line) => line.startsWith("R "))).toBe(true);
   }
+  expect((await r.git("status", "--porcelain")).split("\n").every((line) => line.startsWith("R "))).toBe(true);
 });
 
 test("files without a newline at the end, and with CRLF", async () => {
-  const r = await repo();
-  r.write("gained.txt", "one\ntwo\nthree");
-  r.write("lost.txt", "one\ntwo\nthree\n");
-  r.write("crlf.txt", "one\r\ntwo\r\nthree\r\n");
-  await r.start();
+  await reset();
   r.write("gained.txt", "one\ntwo\nthree\n");
   r.write("lost.txt", "one\ntwo\nthree");
   r.write("crlf.txt", "one\r\nTWO\r\nthree\r\n");
@@ -159,24 +174,23 @@ test("files without a newline at the end, and with CRLF", async () => {
 });
 
 test("CRLF that git normalises on its own", async () => {
-  const r = await repo();
+  await reset();
   await r.git("config", "core.autocrlf", "true");
-  r.write("a.txt", "one\r\ntwo\r\nthree\r\n");
-  await r.start();
-  r.write("a.txt", "one\r\nTWO\r\nthree\r\n");
-  const [hunk] = await r.hunks("a.txt");
-  // What git shows has no carriage returns in it.
-  expect(new TextDecoder().decode(await r.tree.diff())).not.toContain("\r");
+  try {
+    r.write("normalised.txt", "one\r\nTWO\r\nthree\r\n");
+    const [hunk] = await r.hunks("normalised.txt");
+    // What git shows has no carriage returns in it.
+    expect(new TextDecoder().decode(await r.tree.diff())).not.toContain("\r");
 
-  await restore(r.tree, { path: "a.txt", hunk: hunk! });
-  expect(r.read("a.txt").toString()).toBe("one\r\ntwo\r\nthree\r\n");
+    await restore(r.tree, { path: "normalised.txt", hunk: hunk! });
+    expect(r.read("normalised.txt").toString()).toBe("one\r\ntwo\r\nthree\r\n");
+  } finally {
+    await r.git("config", "--unset", "core.autocrlf");
+  }
 });
 
 test("the only hunk of an added file takes the file away, of a deleted file brings it back", async () => {
-  const r = await repo();
-  r.write("kept.txt", "k\n");
-  r.write("gone.sh", "#!/bin/sh\n# a file of its own, nothing like the one that comes\n", 0o755);
-  await r.start();
+  await reset();
   r.write("added.sh", "#!/bin/sh\necho new\n", 0o755);
   r.write("staged.txt", "staged\n");
   await r.git("add", "staged.txt");
@@ -201,9 +215,7 @@ test("the only hunk of an added file takes the file away, of a deleted file brin
 });
 
 test("a mode that changed stays as it is", async () => {
-  const r = await repo();
-  r.write("tool.sh", "one\ntwo\nthree\n");
-  await r.start();
+  await reset();
   r.write("tool.sh", "one\nTWO\nthree\n", 0o755);
   const [hunk] = await r.hunks("tool.sh");
   expect(new TextDecoder().decode(await r.tree.diff())).toContain("old mode 100644");
@@ -214,12 +226,7 @@ test("a mode that changed stays as it is", async () => {
 });
 
 test("names and bytes that are not text", async () => {
-  const r = await repo();
-  r.write('q"uote.txt', "one\ntwo\nthree\n");
-  r.write("t\tab.txt", "one\ntwo\nthree\n");
-  r.write("ünï.txt", "one\ntwo\nthree\n");
-  r.write("latin.txt", "one\ntwo\nthree\n");
-  await r.start();
+  await reset();
   const paths = ['q"uote.txt', "t\tab.txt", "ünï.txt", "latin.txt"];
   for (const path of paths) r.write(path, "one\nTWO\nthree\n");
   // A byte that is no character, in the line that is there now. The window reads it as a replacement character.
@@ -234,9 +241,7 @@ test("names and bytes that are not text", async () => {
 });
 
 test("a binary file has no hunks to put back", async () => {
-  const r = await repo();
-  r.write("pic.bin", new Uint8Array([0, 1, 2, 3, 0, 255, 7]));
-  await r.start();
+  await reset();
   r.write("pic.bin", new Uint8Array([0, 1, 2, 9, 0, 255, 7]));
   expect(await r.hunks("pic.bin")).toEqual([]);
   await expect(restore(r.tree, { path: "pic.bin", hunk: { header: "@@ -1,7 +1,7 @@", hash: "x" } })).rejects.toThrow("isn't in the file any more");
@@ -244,15 +249,13 @@ test("a binary file has no hunks to put back", async () => {
 });
 
 test("only files of the workspace", async () => {
-  const r = await repo();
-  r.write("a.txt", "one\n");
-  await r.start();
-  r.write("a.txt", "two\n");
-  const [hunk] = await r.hunks("a.txt");
-  expect(["../a.txt", "/etc/passwd", ".git/config", "a/.git/x", "", "a\0b", "..", undefined].map(inside)).toEqual([false, false, false, false, false, false, false, false]);
-  expect(["a.txt", "src/a b/c.txt", ".github/x", "a..b", "..."].map(inside)).toEqual([true, true, true, true, true]);
-  await expect(restore(r.tree, { path: "../a.txt", hunk: hunk! })).rejects.toThrow("only files in the workspace");
-  expect(r.read("a.txt").toString()).toBe("two\n");
+  await reset();
+  r.write("plain.txt", "two\n");
+  const [hunk] = await r.hunks("plain.txt");
+  expect(["../plain.txt", "/etc/passwd", ".git/config", "a/.git/x", "", "a\0b", "..", undefined].map(inside)).toEqual([false, false, false, false, false, false, false, false]);
+  expect(["plain.txt", "src/a b/c.txt", ".github/x", "a..b", "..."].map(inside)).toEqual([true, true, true, true, true]);
+  await expect(restore(r.tree, { path: "../plain.txt", hunk: hunk! })).rejects.toThrow("only files in the workspace");
+  expect(r.read("plain.txt").toString()).toBe("two\n");
 });
 
 // ── Without a repository ─────────────────────────────────────────────────
@@ -305,7 +308,7 @@ test("a patch is made of one hunk alone, as git wrote it", () => {
 
 test("two hunks that say the same: the one where it was seen", () => {
   const same = (at: number) => `@@ -${at},3 +${at},3 @@\n x\n-y\n+Y\n z\n`;
-  const diff = new TextEncoder().encode(`diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n${same(1)}@@ -20,3 +20,3 @@\n${same(20).split("\n").slice(1).join("\n")}`);
+  const diff = new TextEncoder().encode(`diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n${same(1)}${same(20)}`);
   const [first, second] = parseDiff(new TextDecoder().decode(diff)).flatMap((f) => f.hunks.map(hunkRef));
   expect(first!.hash).toBe(second!.hash);
   const head = (patch: Uint8Array | undefined) => new TextDecoder().decode(patch).split("\n")[3];
@@ -317,7 +320,7 @@ test("two hunks that say the same: the one where it was seen", () => {
 
 test("a hunk is named by where it is and what it says", () => {
   const hunk = { header: "fn main()", lines: [{ kind: "context" as const, text: "a", old: 4, new: 4 }, { kind: "del" as const, text: "b", old: 5 }, { kind: "add" as const, text: "c", new: 5 }, { kind: "add" as const, text: "d", new: 6 }] };
-  expect(hunkRef(hunk)).toEqual({ header: "@@ -4,2 +4,3 @@ fn main()", hash: hunkRef(hunk).hash });
+  expect(hunkRef(hunk).header).toBe("@@ -4,2 +4,3 @@ fn main()");
   // Context is part of what it says, and so is the order of the lines.
   expect(hunkRef(hunk).hash).not.toBe(hunkRef({ ...hunk, lines: [hunk.lines[0]!, hunk.lines[2]!, hunk.lines[1]!, hunk.lines[3]!] }).hash);
   expect(hunkRef(hunk).hash).not.toBe(hunkRef({ ...hunk, lines: [hunk.lines[0]!, { ...hunk.lines[1]!, kind: "add" }, hunk.lines[2]!, hunk.lines[3]!] }).hash);
@@ -326,10 +329,8 @@ test("a hunk is named by where it is and what it says", () => {
 
 test("the diff is made plain before the window or the CLI gets it, and a hunk is still the same hunk", async () => {
   const { createApi } = await import("../../src/server/api.ts");
-  const r = await repo();
-  r.write("a.txt", lines(10));
-  await r.start();
-  r.write("a.txt", swap(lines(10), "line 2\n", "LINE 2\x1b[31m\r\n"));
+  await reset();
+  r.write("colour.txt", swap(lines(10), "line 2\n", "LINE 2\x1b[31m\r\n"));
   let answer: unknown = { text: new TextDecoder().decode(await r.tree.diff()), truncated: false };
   const api = createApi({ workspaces: { link: () => ({ call: async () => answer }) } } as unknown as Parameters<typeof createApi>[0]);
   const { text, truncated } = await api["repo.diff"]({ id: "w" });
@@ -339,6 +340,6 @@ test("the diff is made plain before the window or the CLI gets it, and a hunk is
   expect(await api["repo.diff"]({ id: "w" })).toEqual({ text: "", truncated: false });
   // The window names the hunk from what it was shown, and the workspace finds that name in what it has.
   const [hunk] = parseDiff(text).flatMap((f) => f.hunks.map(hunkRef));
-  await restore(r.tree, { path: "a.txt", hunk: hunk! });
-  expect(r.read("a.txt").toString()).toBe(lines(10));
+  await restore(r.tree, { path: "colour.txt", hunk: hunk! });
+  expect(r.read("colour.txt").toString()).toBe(lines(10));
 });

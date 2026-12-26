@@ -4,10 +4,13 @@ import { dataFrom } from "../../src/web/quote.ts";
 import { cropPixels, exportSize } from "../../src/web/views/preview/shot-export.ts";
 import { pagePoint, shotMessage } from "../../src/web/views/preview/shot-message.ts";
 import {
-  actualPoints, addShape, commit, emptyHistory, hitTest, mark, markers, MAX_MARKERS, move, redo, removeShape,
+  actualPoints, addShape, commit, emptyHistory, hitTest, INKS, mark, markers, MAX_MARKERS, move, redo, removeShape,
   replaceShape, resize, undo, type Drawing, type Marker, type Shape,
 } from "../../src/web/views/preview/shot-model.ts";
-import { ShotToolbar, TOOLS } from "../../src/web/views/preview/shot-toolbar.tsx";
+import { standIn } from "./fake-store.ts";
+
+standIn();
+const { ShotToolbar, TOOLS } = await import("../../src/web/views/preview/shot-toolbar.tsx");
 
 const base = { id: "shape", ink: "#ffdf54" } as const;
 
@@ -115,13 +118,17 @@ describe("the message to the agent", () => {
   });
 });
 
-test("toolbar renders named buttons, their current selection and available history", () => {
+test("the toolbar says which tool is picked, and offers only the history there is", () => {
   const noop = () => {};
   const markup = renderToStaticMarkup(<ShotToolbar tool="arrow" ink={base.ink} zoom={100} canUndo canRedo={false}
     canDelete={false} pick={noop} color={noop} magnify={noop} undo={noop} redo={noop} remove={noop} />);
-  for (const tool of Object.values(TOOLS)) expect(markup).toContain(`aria-label="${tool.label}"`);
-  expect(markup).toContain('aria-label="Arrow" data-tip="Arrow  A" aria-pressed="true"');
-  expect(markup).toContain('aria-label="Redo" data-tip="Redo" disabled=""');
-  expect(markup).toContain('aria-label="Annotation colours"');
-  expect(markup).toContain('aria-label="Zoom in"');
+  const button = (label: string) => markup.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))![0];
+  expect([button("Arrow"), button("Rectangle")].map((b) => b.includes('aria-pressed="true"'))).toEqual([true, false]);
+  expect([button("Undo"), button("Redo")].map((b) => b.includes("disabled"))).toEqual([false, true]);
+  // A screen reader finds each control by its name.
+  const names = [...Object.values(TOOLS), ...INKS].map((c) => c.label);
+  for (const name of [...names, "Zoom out", "Zoom 100 percent of fit. Reset zoom", "Zoom in"]) {
+    expect(name).toBeTruthy();
+    expect(markup).toContain(`aria-label="${name}"`);
+  }
 });

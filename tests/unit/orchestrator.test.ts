@@ -17,7 +17,7 @@ const lead: WorkspaceConfig = { id: "w00000", name: "shop-orchestrator", project
 let app: ControllerType;
 beforeEach(() => { app = new Controller(); app.store.projects.put(project); app.store.workspaces.put(lead); });
 afterEach(() => {
-  for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.usage]) for (const x of c.all()) c.delete(x.id);
+  for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.schedules, app.store.usage]) for (const x of c.all()) c.delete(x.id);
   for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MINIMAX_API_KEY"]) app.secrets.delete("all", name);
   for (const s of app.store.settings.all()) app.store.settings.delete(s.id);
   app.store.close();
@@ -100,7 +100,6 @@ test("whether somebody is typing", () => {
 });
 
 test("what 0.7 kept under a harness of its own is carried over, and nobody ends up at another service", () => {
-  const app = new Controller();
   const project = (id: string, defaults: object, orchestrator?: object) => app.store.projects.put({ id, name: id, source: "/tmp/x", defaultBranch: "main", publish: "ask", defaults: { host: "local", nested: false, egress: { mode: "open", allow: [] }, limits: {}, ...defaults }, orchestrator } as any);
   project("a", { harness: "claude-minimax" }, { harness: "codex-minimax", harnesses: ["claude-zai", "claude", "codex"] });
   project("b", { harness: "claude" }, { harnesses: ["claude", "claude-minimax"] });
@@ -119,12 +118,9 @@ test("what 0.7 kept under a harness of its own is carried over, and nobody ends 
   const after = JSON.stringify(app.store.projects.all());
   (app as any).carryOver();
   expect(JSON.stringify(app.store.projects.all())).toBe(after);
-  app.store.schedules.delete("s");
-  app.store.close();
 });
 
 test("the model of a crew, and of a project", () => {
-  const app = new Controller();
   app.secrets.set("all", "MINIMAX_API_KEY", "mm");
   app.secrets.set("all", "ANTHROPIC_API_KEY", "ant");
   app.store.projects.put({ id: "m1", name: "m1", source: "/tmp/x", defaultBranch: "main", publish: "ask", defaults: { host: "local", harness: "claude", nested: false, egress: { mode: "open", allow: [] }, limits: {} } } as any);
@@ -140,8 +136,6 @@ test("the model of a crew, and of a project", () => {
   expect(crew({ harness: "codex" }).model).toBeUndefined();
   expect(app.updateProject("m1", { defaults: { model: "minimax" } as any }).defaults.model).toBe("minimax/MiniMax-M4");
   expect(app.updateProject("m1", { defaults: { harness: "opencode" } as any }).defaults.model).toBeUndefined();
-  for (const name of ["MINIMAX_API_KEY", "ANTHROPIC_API_KEY"]) app.secrets.delete("all", name);
-  app.store.close();
 });
 
 /** An orchestrator that is idle since then, as far as Mindhead can see. */
@@ -170,7 +164,7 @@ test("after each task it hears what is left, and after the last one what comes n
 
 test("what it leaves lying is brought up once", () => {
   const { orchestrators: o } = app;
-  const [a, b, c] = ["api", "ui", "docs"].map((name) => o.plan(lead, { brief: "x", name }));
+  const [a, b] = ["api", "ui", "docs"].map((name) => o.plan(lead, { brief: "x", name }));
   set(a!, { state: "review" });
   // It has only just ended its turn, or is at something, or a person paused it.
   idleSince(Date.now()); remind();
@@ -207,7 +201,6 @@ test("what it leaves lying is brought up once", () => {
   expect(told()[0]).toContain("- api has stopped without a report");
   expect(told()[0]).toContain("- ui waits for your answer to its question");
   expect(told()[0]).not.toContain("docs");
-  void c;
 });
 
 test("all is merged, and nobody told the person", () => {
@@ -230,29 +223,27 @@ test("all is merged, and nobody told the person", () => {
 });
 
 test("an agent that was archived while its host was away doesn't keep its orchestrator from being archived", async () => {
-  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
-  app.store.workspaces.put(worker);
+  const api = worker("w11111", "api");
   // Its host can't be reached, so it is archived as it was seen last: unreachable.
-  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  for (const id of [lead.id, api.id]) live(id, "unreachable");
   (app.hosts as any).engine = () => { throw new Error("its host is away"); };
-  await app.workspaces.archive(worker.id);
-  expect(app.workspaces.get(worker.id)).toMatchObject({ state: "unreachable", archivedAt: expect.any(Number) });
+  await app.workspaces.archive(api.id);
+  expect(app.workspaces.get(api.id)).toMatchObject({ state: "unreachable", archivedAt: expect.any(Number) });
   expect(app.orchestrators.runningUnder(lead)).toEqual([]);
   await app.workspaces.archive(lead.id);
   expect(app.store.workspaces.get(lead.id)!.archivedAt).toEqual(expect.any(Number));
 });
 
 test("archiving settles the question an agent left with its orchestrator, and tells it once", async () => {
-  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
-  app.store.workspaces.put(worker);
-  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  const { id } = worker("w11111", "api");
+  for (const each of [lead.id, id]) live(each, "unreachable");
   (app.workspaces as any).get = (id: string) => ({ ...app.store.workspaces.get(id), state: "unreachable", agent: { state: "idle", since: Date.now() - 100_000 } });
   const api = app.orchestrators.plan(lead, { brief: "a", name: "api" });
-  set(api, { state: "running", workspaceId: worker.id });
-  app.store.inbox.put({ id: "q1", workspaceId: worker.id, kind: "ask", body: "Cents or a string?", at: 1, to: lead.id });
-  app.store.inbox.put({ id: "q2", workspaceId: worker.id, kind: "ask", body: "And the rest?", at: 2, to: "user" });
+  set(api, { state: "running", workspaceId: id });
+  app.store.inbox.put({ id: "q1", workspaceId: id, kind: "ask", body: "Cents or a string?", at: 1, to: lead.id });
+  app.store.inbox.put({ id: "q2", workspaceId: id, kind: "ask", body: "And the rest?", at: 2, to: "user" });
   (app.hosts as any).engine = () => { throw new Error("its host is away"); };
-  await app.workspaces.archive(worker.id);
+  await app.workspaces.archive(id);
   // The orchestrator's question is closed as archived, and it is told once. The person's is the person's to answer.
   expect(app.store.inbox.all().map((i) => [i.id, i.answer, i.answeredAt !== undefined])).toEqual([["q1", "archived", true], ["q2", undefined, false]]);
   expect(told()).toEqual(["api was archived by a person, so its question needs no answer:\n> Cents or a string?"]);
@@ -320,15 +311,6 @@ test("retry: the old workspace is not adopted while its removal is queued, and t
   expect(app.orchestrators.stands(await answer)).toBe("waits for room");
 });
 
-test("again: the old workspace is not adopted after a first failed start", () => {
-  const asked = slowRemovals();
-  const t = running("agent-page", "w22222");
-  expect(inner().again(t)).toBe(true);
-  inner().recover(lead);
-  expect(tasksNow()).toEqual(["agent-page:waiting:-"]);
-  expect(asked.map((a) => a.opts)).toEqual([{ by: "mindhead", why: "to start it over", force: true }]);
-});
-
 test("a task that is dropped while its removal runs stays dropped", async () => {
   const asked = slowRemovals();
   const answer = app.orchestrators.retry(lead, running("changes", "w11111"), {});
@@ -383,7 +365,9 @@ test("a task that is started over isn't started until its name is free", async (
   const made = canDispatch();
   const t = running("changes", "w11111");
   live("w11111", "error");
-  inner().again(t);
+  // Mindhead's own second try, after a first start that failed: nothing in there is worth keeping.
+  expect(inner().again(t)).toBe(true);
+  expect(asked.map((a) => a.opts)).toEqual([{ by: "mindhead", why: "to start it over", force: true }]);
   app.orchestrators.plan(lead, { brief: "x", name: "other" });
   const tick = () => inner().tick(project.id);
   await tick(); await tick();
@@ -640,7 +624,6 @@ test("an agent that is turned away is told of once, with what else has room and 
   expect(told()).toEqual([first, `api was turned away by Anthropic until ${clockAt(Date.now() + 15 * MINUTE)}:\n> Error: 429 Too Many Requests\n${room}`]);
 }, 30_000);
 
-
 test("a start that Mindhead's end cut off doesn't leave the task without anybody, or give it a second one", () => {
   const o = app.orchestrators as any;
   const made = o.plan(lead, { brief: "Build it", name: "docs" });
@@ -650,5 +633,5 @@ test("a start that Mindhead's end cut off doesn't leave the task without anybody
   app.store.workspaces.put({ ...lead, id: "w44444", name: "docs", role: undefined, parentId: lead.id, prompt: brief });
   o.reclaim(lead);
   o.recover(lead);
-  expect(app.store.tasks.all().map((t) => `${t.name}:${t.state}:${t.workspaceId ?? "-"}`).sort()).toEqual(["docs:running:w44444", "tests:waiting:-"]);
+  expect(tasksNow()).toEqual(["docs:running:w44444", "tests:waiting:-"]);
 });

@@ -1,6 +1,6 @@
 /** A small git host that behaves like Gitea: one private repository, one token. */
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,14 +14,12 @@ export function startForge() {
   git("clone", "-q", "--bare", join(root, "work"), join(root, "ada/shop.git"));
   git("-C", join(root, "ada/shop.git"), "config", "http.receivepack", "true");
   const pulls: { number: number; title: string; head: { ref: string; sha: string }; state: string; html_url: string; body: string }[] = [];
-  const asked: string[] = [];
 
   const server: Bun.Server<undefined> = Bun.serve({
     port: 0, hostname: "127.0.0.1",
     async fetch(req): Promise<Response> {
       const url = new URL(req.url);
       const auth = req.headers.get("authorization") ?? "";
-      asked.push(`${req.method} ${url.pathname}`);
       if (url.pathname.startsWith("/api/v1/")) {
         const path = url.pathname.slice("/api/v1/".length);
         if (path === "version") return Response.json({ version: "1.26.0" });
@@ -58,5 +56,5 @@ export function startForge() {
       return new Response(out.subarray(end + 4), { status, headers });
     },
   });
-  return { url: server.url.origin, repo: `${server.url.origin}/ada/shop.git`, pulls, asked, dir: join(root, "ada/shop.git"), git, stop: () => server.stop(true) };
+  return { url: server.url.origin, repo: `${server.url.origin}/ada/shop.git`, pulls, dir: join(root, "ada/shop.git"), git, stop: async () => { await server.stop(true); rmSync(root, { recursive: true, force: true }); } };
 }

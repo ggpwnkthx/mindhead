@@ -31,8 +31,9 @@ async function inFront(server: { port: number }, windows = [MINE]) {
 async function raw(...pieces: (string | Uint8Array)[]) {
   const got: string[] = [];
   const server = createServer((socket) => {
+    socket.setNoDelay(true);
     socket.on("error", () => {});
-    socket.on("data", async (d) => { got.push(String(d)); for (const p of pieces) { socket.write(p); await Bun.sleep(5); } socket.end(); });
+    socket.on("data", async (d) => { got.push(String(d)); for (const p of pieces) { socket.write(p); await Bun.sleep(1); } socket.end(); });
   });
   const port = await listen(server);
   closing.push(() => server.close());
@@ -138,9 +139,9 @@ test("many requests on one connection, with bodies both ways", async () => {
   let all = "";
   s.on("data", (d) => { all += d; });
   // All at once: the answers have to come in turn.
-  s.write(`GET / HTTP/1.1\r\nHost: x\r\n\r\nPOST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\nGET ${PREVIEW_SCRIPT} HTTP/1.1\r\nHost: x\r\n\r\nHEAD / HTTP/1.1\r\nHost: x\r\n\r\nPOST / HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\nab`);
-  for (let i = 0; i < 400 && all.split("HTTP/1.1 200").length < 6; i++) await Bun.sleep(5);
-  await Bun.sleep(20);
+  s.write(`GET / HTTP/1.1\r\nHost: x\r\n\r\nPOST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\nGET ${PREVIEW_SCRIPT} HTTP/1.1\r\nHost: x\r\n\r\nHEAD / HTTP/1.1\r\nHost: x\r\n\r\nPOST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 2\r\n\r\nab`);
+  // The last one ends the connection, so what has come by then is all there is.
+  await new Promise((done) => s.on("close", done));
   const answers = all.split("HTTP/1.1 200").slice(1);
   expect(answers).toHaveLength(5);
   expect(times(answers[0]!)).toBe(1);
@@ -150,14 +151,15 @@ test("many requests on one connection, with bodies both ways", async () => {
 });
 
 test("a large answer waits for who reads it, and isn't kept in memory", async () => {
+  // 40 MB in all. While nobody reads, what is under way is in the system's buffers and ours.
+  const all = 160;
   let sent = 0;
-  let over = false;
   const block = Buffer.alloc(256 * 1024, 7);
   const server = createServer((socket) => {
     socket.on("error", () => {});
     socket.once("data", () => {
       socket.write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\n\r\n");
-      const go = () => { while (sent < 400) { sent++; if (!socket.write(Buffer.concat([Buffer.from(`${block.length.toString(16)}\r\n`), block, Buffer.from("\r\n")]))) return void socket.once("drain", go); } over = true; socket.write("0\r\n\r\n"); };
+      const go = () => { while (sent < all) { sent++; if (!socket.write(Buffer.concat([Buffer.from(`${block.length.toString(16)}\r\n`), block, Buffer.from("\r\n")]))) return void socket.once("drain", go); } socket.write("0\r\n\r\n"); };
       go();
     });
   });
@@ -166,16 +168,15 @@ test("a large answer waits for who reads it, and isn't kept in memory", async ()
   const s = connect(port, "127.0.0.1", () => s.write("GET /big HTTP/1.1\r\nHost: x\r\n\r\n"));
   s.pause();
   closing.push(() => s.destroy());
-  await Bun.sleep(300);
-  // 100 MB in all. What is under way is in the system's buffers and ours.
-  expect(sent).toBeGreaterThan(0);
+  // Until the server got to send something, and then nothing more for a while.
+  for (let quiet = 0, before = 0; quiet < 50; before = sent) { await Bun.sleep(1); quiet = sent && sent === before ? quiet + 1 : 0; }
   expect(sent).toBeLessThan(120);
   let size = 0;
-  s.on("data", (d: Buffer) => { size += d.length; });
-  s.resume();
-  for (let i = 0; i < 2000 && size < 400 * block.length; i++) await Bun.sleep(5);
-  expect(over).toBe(true);
-  expect(size).toBeGreaterThan(400 * block.length);
+  await new Promise<void>((done) => {
+    s.on("data", (d: Buffer) => { size += d.length; if (d.subarray(-5).equals(Buffer.from("0\r\n\r\n"))) done(); });
+    s.resume();
+  });
+  expect(size).toBeGreaterThan(all * block.length);
 }, 20_000);
 
 test("events come one by one, and the server hears when nobody listens any more", async () => {

@@ -1,6 +1,7 @@
 /** A project's Issues tab: what it lists, who it says is at one, and what it does with other people's words. */
 
 import { afterEach, expect, test } from "bun:test";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import { demoIssues } from "../../src/demo/issues.ts";
 import { demoState } from "../../src/demo/state.ts";
 import type { Task } from "../../src/shared/types.ts";
@@ -19,8 +20,6 @@ standIn({
   rpc: async (method: string) => { calls.push(method); return answer(); },
 });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup: render } = (await import(server)) as typeof import("react-dom/server");
 const { findIssues, issuesOf, names, readIssues, workersOf } = await import("../../src/web/issues.ts");
 const { ProjectIssues } = await import("../../src/web/pages/project-issues.tsx");
 

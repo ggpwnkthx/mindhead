@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseBytes, tar, versionAtLeast } from "../../src/engine/engine.ts";
 import { nesting } from "../../src/engine/probe.ts";
@@ -15,13 +14,14 @@ import { parseRemote } from "../../src/core/forges.ts";
 import { reviewPrompt } from "../../src/core/controller.ts";
 import { dataFrom } from "../../src/shared/quote.ts";
 import type { ReviewNote } from "../../src/shared/types.ts";
+import { tempDir } from "../home.ts";
 import { unquoted } from "./unquoted.ts";
 import { nextRun } from "../../src/core/schedules.ts";
 import { Secrets } from "../../src/core/store.ts";
 import * as untrusted from "../../src/core/untrusted.ts";
 import { parseDiff } from "../../src/web/diff.ts";
 
-const temp = () => mkdtempSync(join(tmpdir(), "mindhead-test-"));
+const temp = () => tempDir("mindhead-misc-");
 
 test("a shell on the other side sees the words it should", async () => {
   const words = ["plain", "two words", "it's", 'a "b"', "$(touch /tmp/x)", "`id`", "a;b", "", "-n", "new\nline", "\\", "*"];
@@ -222,25 +222,28 @@ test("sizes as either engine writes them", () => {
 });
 
 test("a workspace can't put just anything in its commits or its sign-in state", () => {
-  expect(untrusted.commits([{ id: "abc", subject: "Fix\u001b[31m it", at: 5 }, "nonsense", { id: 7 }]).length).toBeLessThanOrEqual(2);
+  expect(untrusted.commits([{ id: "abc", subject: "Fix\u001b[31m it", at: 5 }, "nonsense", { id: 7 }])).toEqual([{ id: "abc", subject: "Fix[31m it", at: 5 }, { id: "", subject: "", at: 0 }]);
   expect(untrusted.commits("no")).toEqual([]);
-  expect(untrusted.commits(Array.from({ length: 5000 }, () => ({ id: "a", subject: "x".repeat(9999), at: 1 }))).every((c) => c.subject.length <= 300)).toBe(true);
+  const many = untrusted.commits(Array.from({ length: 5000 }, () => ({ id: "a", subject: "x".repeat(9999), at: 1 })));
+  expect([many.length, many[0]!.subject.length]).toEqual([200, 300]);
   expect(untrusted.agentStatus({ state: "idle", signedOut: "yes" }).signedOut).toBeUndefined();
   expect(untrusted.agentStatus({ state: "idle", signedOut: true }).signedOut).toBe(true);
 });
 
 test("a command that is given up on doesn't hold anybody, whatever it leaves behind", async () => {
   const begun = Date.now();
-  // The child keeps the output open long after its parent is gone.
-  const orphan = ["sh", "-c", "echo started; sleep 20 & exec sleep 20"];
-  const late = await run(orphan, { timeoutMs: 150, graceMs: 50, allowFailure: true });
+  const [late, silent, failed] = await Promise.all([
+    // The child keeps the output open long after its parent is gone.
+    run(["sh", "-c", "echo started; sleep 10 & exec sleep 10"], { timeoutMs: 150, graceMs: 50, allowFailure: true }),
+    // What it says goes on for longer than it is waited for, so each line starts the wait anew; and then nothing.
+    run(["sh", "-c", "for i in 1 2 3 4; do echo $i; sleep 0.15; done; sleep 10"], { idleMs: 350, idleCheckMs: 25, graceMs: 50, allowFailure: true }),
+    run(["sh", "-c", "echo out; echo err >&2; exit 3"], { allowFailure: true }),
+  ]);
   expect(late).toMatchObject({ code: 124, stdout: "started\n", stderr: "timed out after 0.15s" });
-  // It says three things over a longer time than it is waited for, so each of them starts the wait anew; and then nothing.
-  const silent = await run(["sh", "-c", "for i in 1 2 3; do echo $i; sleep 0.2; done; sleep 20"], { idleMs: 400, idleCheckMs: 25, graceMs: 50, allowFailure: true });
-  expect(silent).toMatchObject({ code: 124, stdout: "1\n2\n3\n", stderr: "nothing happened for 0.4s" });
-  expect(Date.now() - begun).toBeLessThan(9000);
-  expect((await run(["sh", "-c", "echo out; echo err >&2; exit 3"], { allowFailure: true }))).toEqual({ code: 3, stdout: "out\n", stderr: "err\n" });
-}, 15_000);
+  expect(silent).toMatchObject({ code: 124, stdout: "1\n2\n3\n4\n", stderr: "nothing happened for 0.35s" });
+  expect(Date.now() - begun).toBeLessThan(4000);
+  expect(failed).toEqual({ code: 3, stdout: "out\n", stderr: "err\n" });
+});
 
 test("what else runs in a container, besides Mindhead and the harness", () => {
   const p = (pid: number, parent: number, line: string) => ({ pid, parent, argv: line.split(" ") });

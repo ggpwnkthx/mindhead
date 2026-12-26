@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { demoState } from "../../src/demo/state.ts";
-import type { AppState, LoginInfo, Workspace } from "../../src/shared/types.ts";
-import { auditLook, checkLook, deviceLook, hostLook, loginLook, type Look, openTasks, pullLook, stepLook, taskLook, terminalLook, testLook, TONES, usageLook, workspaceLook, workspaceStatus } from "../../src/web/status.ts";
+import type { AppState, Host, LoginInfo, ProviderUsage, Task, Workspace } from "../../src/shared/types.ts";
+import { activityLook, auditLook, checkLook, deviceLook, hostLook, loginLook, openTasks, previewLook, pullLook, stepLook, taskLook, terminalLook, testLook, TONES, usageLook, type Status, workspaceLook, workspaceStatus } from "../../src/web/status.ts";
 
 const app = { projects: [{ id: "p", name: "p", defaults: { harness: "claude", host: "local" } }], tasks: [], workspaces: [] } as unknown as AppState;
 const ws = (over: object = {}, agent: object = {}) => ({ id: "w", projectId: "p", state: "running", agent: { state: "idle", since: 100, ...agent }, ...over }) as unknown as Workspace;
@@ -45,6 +44,19 @@ test("a task looks like its agent while that is at it, and only then", () => {
   expect(["waiting", "failed", "done", "dropped"].map((state) => taskLook({ state } as Parameters<typeof taskLook>[0]).tone)).toEqual(["next", "failed", "done", "stopped"]);
 });
 
+test("every state of a task, a workspace and a host has a tone and words for it", () => {
+  // Typed by the states, so that a new one has to be listed here.
+  const tasks: Record<Task["state"], true> = { waiting: true, running: true, review: true, failed: true, done: true, dropped: true };
+  const workspaces: Record<Status, true> = { building: true, working: true, waiting: true, held: true, done: true, ready: true, stopped: true, failed: true, lost: true };
+  const hosts: Record<Host["state"], true> = { online: true, connecting: true, offline: true };
+  const looks = [
+    ...(Object.keys(tasks) as Task["state"][]).map((state) => taskLook({ state })),
+    ...(Object.keys(workspaces) as Status[]).map(workspaceLook),
+    ...(Object.keys(hosts) as Host["state"][]).map((state) => hostLook({ state })),
+  ];
+  for (const l of looks) { expect(TONES).toContain(l.tone); expect(l.label).toBeTruthy(); }
+});
+
 test("a result that isn't known is said to be so, whatever its name is", () => {
   expect(["passed", "failed", "running", "skipped", "pending"].map((r) => testLook(r).tone)).toEqual(["done", "failed", "working", "stopped", "next"]);
   expect([testLook("errored"), testLook("cancelled")]).toEqual([{ tone: "failed", label: "Couldn't run" }, { tone: "stopped", label: "Cancelled" }]);
@@ -72,16 +84,11 @@ test("a login that has to be renewed by hand needs you, before it has run out", 
   expect(loginLook(login({ signedIn: false, key: "KEY" })).tone).toBe("ready");
 });
 
-test("everything in the demo has a known tone and words for it", () => {
-  const state = demoState();
-  const looks: Look[] = [
-    ...state.workspaces.map((w) => workspaceLook(workspaceStatus(w, 0, state))), ...state.tasks.map((t) => taskLook(t)), ...state.hosts.map(hostLook),
-    ...state.logins.map(loginLook), ...state.usage.map(usageLook), ...state.devices.map(deviceLook),
-  ];
-  for (const l of looks) { expect(TONES).toContain(l.tone); expect(l.label).toBeTruthy(); }
+test("a service that is nearly used up needs you, and one that turns requests away has failed", () => {
+  const usage = (over: Partial<ProviderUsage>) => usageLook({ provider: "openai", windows: [], source: "service", ...over } as ProviderUsage).tone;
+  expect([usage({ limited: true }), usage({ windows: [{ label: "5 hours", usedPercent: 99 }] }), usage({ windows: [{ label: "5 hours", usedPercent: 5 }] }), usage({})]).toEqual(["failed", "needs", "ready", "unknown"]);
 });
 
-import { previewLook } from "../../src/web/status.ts";
 test("a page in the preview looks like the worst of its errors, and can't be told without the tools", () => {
   expect(previewLook("error")).toEqual({ tone: "failed", label: "Error" });
   expect(previewLook("warning")).toEqual({ tone: "needs", label: "Warning" });
@@ -89,8 +96,7 @@ test("a page in the preview looks like the worst of its errors, and can't be tol
   expect(previewLook(undefined).tone).toBe("unknown");
 });
 
-test("activity looks distinguish a running call from an unrecorded outcome", async () => {
-  const { activityLook } = await import("../../src/web/status.ts");
+test("activity looks distinguish a running call from an unrecorded outcome", () => {
   const tool = { id: "e", at: 1, kind: "tool", tool: "command", title: "bun test", name: "Bash", input: "" } as const;
   expect(activityLook(tool, true)).toEqual(workspaceLook("working"));
   expect(activityLook(tool)?.tone).toBe("unknown");

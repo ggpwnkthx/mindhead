@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { standIn } from "./fake-store.ts";
@@ -6,8 +7,6 @@ import { standIn } from "./fake-store.ts";
 let state: AppState = demoState();
 standIn({ useApp: () => state });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { AgentRows, CrewRows, startWords } = await import("../../src/web/agent-settings.tsx");
 const { startOf } = await import("../../src/web/levels.ts");
 

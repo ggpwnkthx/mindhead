@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { standIn } from "./fake-store.ts";
@@ -8,8 +9,6 @@ let narrow = false;
 let picks: Record<string, unknown> = {};
 standIn({ useApp: () => state, useNarrow: () => narrow, usePrefs: () => ({ picks }), useRoute: () => ({ page: "overview" }), progress: () => "", bytes: String, since: () => "" });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { Overview } = await import("../../src/web/pages/overview.tsx");
 const { StartBox } = await import("../../src/web/start.tsx");
 const { Nav } = await import("../../src/web/shell/nav.tsx");

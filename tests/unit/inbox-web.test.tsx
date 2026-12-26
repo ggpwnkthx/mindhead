@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import { nextInQueue } from "../../src/web/attention.ts";
 import { setDraft } from "../../src/web/drafts.ts";
@@ -9,8 +10,6 @@ let state = demoState();
 let narrow = false;
 standIn({ useApp: () => state, useNarrow: () => narrow });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup: render } = (await import(server)) as typeof import("react-dom/server");
 const { InboxPage } = await import("../../src/web/pages/inbox.tsx");
 const { AskBar } = await import("../../src/web/agent/ask-bar.tsx");
 const { EntryView } = await import("../../src/web/needs.tsx");

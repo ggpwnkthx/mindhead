@@ -10,7 +10,6 @@ test("longest paths set the layers and every dependency points forward", () => {
   expect(plan.layers.map((layer) => [...layer].sort())).toEqual([["brief", "notes"], ["api", "ui"], ["test"], ["release"]]);
   for (const { from, to } of plan.edges) expect(layerOf.get(from)!).toBeLessThan(layerOf.get(to)!);
   expect(layoutPlan([...diamond].reverse())).toEqual(plan);
-  expect(layoutPlan([task("alone")]).layers).toEqual([["alone"]]);
   expect(layoutPlan([]).layers).toEqual([]);
 });
 

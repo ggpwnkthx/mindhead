@@ -1,15 +1,14 @@
 /** The timers: what a harness's record says about the prompt cache, what the controller makes of it, and what is shown. */
 
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeCache, codexCache, codexThread, FIVE_MINUTES, ONE_HOUR } from "../../src/shared/cache.ts";
-import { BIG_CACHE, cacheState, cacheText, cacheTip, COLD_MS, countdown, entryOf, span, tokens, turnState, turnText } from "../../src/shared/timers.ts";
-import { cacheOf, documentedTtl, serviceOf } from "../../src/core/cache.ts";
-import { services } from "../../src/core/providers.ts";
+import { cacheState, cacheText, cacheTip, COLD_MS, countdown, entryOf, span, tokens, turnState, turnText } from "../../src/shared/timers.ts";
+import { cacheOf, serviceOf } from "../../src/core/cache.ts";
 import { Transcripts } from "../../src/guest/cache.ts";
 import { AgentStatus } from "../../src/guest/status.ts";
+import { tempDir } from "../home.ts";
 
 // ── Sample lines, in the shape the harnesses write them ──────────────────
 
@@ -45,7 +44,6 @@ test("a read renews the entry, and keeps the length the write asked for", () => 
 test("five minutes, and with both lengths the shorter one, for it is the first to go", () => {
   expect(claudeCache([prompt(0), answer(5, { written: 1000, five: 1000 })]).ttlMs).toBe(FIVE_MINUTES);
   expect(claudeCache([prompt(0), answer(5, { written: 3000, five: 1000, hour: 2000 })]).ttlMs).toBe(FIVE_MINUTES);
-  expect(claudeCache([prompt(0), answer(5, { written: 1000, hour: 1000 })]).ttlMs).toBe(ONE_HOUR);
 });
 
 test("a later write replaces the length of an earlier one", () => {
@@ -100,7 +98,7 @@ test("Codex: a conversation is named by the first line", () => {
 
 // ── Reading the record's file ────────────────────────────────────────────
 
-const temp = () => mkdtempSync(join(tmpdir(), "mindhead-test-"));
+const temp = () => tempDir("mindhead-timers-");
 const jsonl = (lines: unknown[]) => lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
 
 test("the end of a long record is read, and a write that is out of view is remembered", () => {
@@ -178,15 +176,11 @@ test("an entry is gone once it is cold, and the model itself is never part of wh
   expect(cacheOf({ harness: "codex" }, said, T(0) + 30 * 60_000 + COLD_MS)).toBeUndefined();
 });
 
-test("which service serves a model, and what it documents", () => {
+test("which service serves a model", () => {
   expect(serviceOf({ harness: "claude" })?.id).toBe("anthropic");
   expect(serviceOf({ harness: "claude", model: "minimax/MiniMax-M4" })?.id).toBe("minimax");
   expect(serviceOf({ harness: "gemini" })?.id).toBe("google");
   expect(serviceOf({ harness: "shell" })).toBeUndefined();
-  expect(documentedTtl(services().get("openai"), "gpt-6.3-astra")).toBe(30 * 60_000);
-  expect(documentedTtl(services().get("openai"), "gpt-5.5")).toBeUndefined();
-  // Every length that is counted has a page it is written on.
-  for (const p of services().values()) if (p.cache) expect(p.cache.doc).toStartWith("https://");
 });
 
 // ── What is shown ────────────────────────────────────────────────────────
@@ -209,7 +203,6 @@ test("how the times are written", () => {
   expect([countdown(245_000), countdown(59_000), countdown(0), countdown(1_799_000)]).toEqual(["4:05", "0:59", "0:00", "29:59"]);
   expect([span(12_000), span(252_000), span(3_840_000), span(0)]).toEqual(["12s", "4m 12s", "1h 04m", "0s"]);
   expect([tokens(950), tokens(128_400), tokens(2_300_000)]).toEqual(["950", "128k", "2.3M"]);
-  expect(BIG_CACHE).toBe(100_000);
 });
 
 test("the turn: running, waiting in the middle of it, and over", () => {

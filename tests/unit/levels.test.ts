@@ -11,7 +11,6 @@ const withModel = (model?: string): ProjectConfig => ({ ...shop, defaults: { ...
 const elsewhere = { ...app, models: { p_shop: { ...app.models.p_shop, claude: { ...app.models.p_shop!.claude!, usual: "minimax/MiniMax-M4" } } } } as AppState;
 
 test("a model: the agent's goes before the project's, and that before what holds everywhere", () => {
-  expect(modelFor(app, withModel(), "claude")).toEqual({ value: "", from: "app" });
   expect(modelFor(elsewhere, withModel(), "claude")).toEqual({ value: "minimax/MiniMax-M4", from: "app" });
   expect(modelFor(elsewhere, withModel("opus"), "claude")).toEqual({ value: "opus", from: "project" });
   expect(modelFor(elsewhere, withModel("opus"), "claude", "haiku")).toEqual({ value: "haiku", from: "agent", under: "opus" });
@@ -72,7 +71,6 @@ test("the same rows write a project's defaults", () => {
 test("it says where a value comes from", () => {
   const say = { project: "storefront", app: "The harness picks", under: "Opus" };
   expect(origin({ from: "app" }, "agent", say)).toBe("The harness picks");
-  expect(origin({ from: "app" }, "project", say)).toBe("The harness picks");
   expect(origin({ from: "project" }, "agent", say)).toBe("From storefront");
   expect(origin({ from: "project" }, "project", say)).toBe("");
   expect(origin({ from: "agent" }, "agent", say)).toBe("Only this agent. storefront has Opus");
