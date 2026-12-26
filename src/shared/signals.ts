@@ -27,7 +27,7 @@ export interface Vitals {
   output?: number;
   /** A command of the agent that hasn't finished yet, the oldest if several. Not one that it put into the background, like a dev server: it doesn't wait for that. */
   command?: { text: string; since: number };
-  /** The finished command it ran most often, of the runs that ended in the last hour. `ms`: how long one run took, typically. `first` and `last`: when the first and the last of them ended. */
+  /** The finished command it repeated most, of the runs that ended in the last hour. A run counts for the time it took, and for a minute at least: by number alone, a few "git status" would hide three runs of a long test suite. `ms`: how long one run took, typically. `first` and `last`: when the first and the last of them ended. */
   repeats?: { text: string; times: number; ms?: number; first: number; last: number };
   /** The failing output it saw most often in the last hour: a short excerpt, without what differs each time (times, paths of temporary files). */
   errors?: { text: string; times: number; first: number; last: number };

@@ -186,6 +186,14 @@ countdown that is wrong in the direction of "still warm" costs a person a whole
 context. The window counts down by itself from the moment the entry arrives;
 Mindhead only says when it has gone cold, and when it is gone.
 
+**The supervisor says what it saw, the controller what that means.** Whether an agent gets
+anywhere is told by its vitals ([guest/vitals.ts](../src/guest/vitals.ts)): the last output,
+the command it is on, what it repeats, and the tokens since the diff last changed, from its
+terminal and the harness's record. They are facts with times on the workspace's own clock,
+sent when something in them is new. Thresholds are in
+[shared/signals.ts](../src/shared/signals.ts), so that time can go on, and a threshold change,
+without the workspace.
+
 ## Where things are
 
 | | |
@@ -225,6 +233,7 @@ Mindhead only says when it has gone cold, and when it is gone.
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
 | Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |
 | What an agent did, as chat and timeline | [shared/activity.ts](../src/shared/activity.ts), [core/activity.ts](../src/core/activity.ts), [guest/activity.ts](../src/guest/activity.ts), [web/views/chat.tsx](../src/web/views/chat.tsx), [web/views/timeline.tsx](../src/web/views/timeline.tsx) |
+| What a running agent was seen doing, and the signals made of it | [guest/vitals.ts](../src/guest/vitals.ts), [shared/signals.ts](../src/shared/signals.ts) |
 | Test runs | [shared/tests.ts](../src/shared/tests.ts), [guest/tests.ts](../src/guest/tests.ts), reading results [guest/test-results.ts](../src/guest/test-results.ts), [web/views/tests.tsx](../src/web/views/tests.tsx) |
 | Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx) |
 | The preview's view: picking, errors, screenshots | [web/views/preview.tsx](../src/web/views/preview.tsx), [web/views/preview](../src/web/views/preview) |
