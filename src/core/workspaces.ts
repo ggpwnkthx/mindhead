@@ -33,7 +33,7 @@ import { LABELS, Progress } from "./progress.ts";
 import { providers } from "./providers.ts";
 import { newId, shortHash, slug, suggestName, unique } from "./names.ts";
 import { checkBranch, identity, isSource } from "./repos.ts";
-import { explain, FailedStarts, lastLines, took, type Wait, WaitError } from "./starts.ts";
+import { explain, FailedStarts, took, type Wait, WaitError } from "./starts.ts";
 import { changes as changesOf, commitId, engineAnswer, plain } from "./untrusted.ts";
 
 const OUT_NETWORK = "mindhead-out";
@@ -101,7 +101,7 @@ export class Workspaces {
   idleMs = 60_000;
   /** For this long, a harness that was told to go on may still end because it has nothing to go on with. */
   resumeMs = 8000;
-  /** The setup command has this long. */
+  /** The agent waits this long for the setup command, and then starts beside it. */
   setupMs = 15 * 60_000;
   /** For this long the host is asked about a start that failed. */
   explainMs = 8000;
@@ -414,7 +414,7 @@ export class Workspaces {
         // From here on there is something to look at.
         begin("setup");
         this.update(id, { state: "running" });
-        await this.wait(engine, config, signal, { step: "setup", what: "the setup command didn't end", container: n.main }, () => this.runSetup(id, project.setup!, signal));
+        await this.wait(engine, config, signal, { step: "setup", what: "the setup command couldn't be run", container: n.main }, () => this.runSetup(id, project.setup!, signal, say));
       }
       // Beside the setup: what a person wants run whenever a workspace of this project starts. The agent doesn't wait for it.
       signal.throwIfAborted();
@@ -1007,7 +1007,7 @@ export class Workspaces {
     return terminal;
   }
 
-  private async runSetup(id: string, script: string, signal: AbortSignal): Promise<void> {
+  private async runSetup(id: string, script: string, signal: AbortSignal, say: (line: string) => void): Promise<void> {
     const config = this.config(id);
     const terminal = await this.link(id).call<TerminalInfo>("term.open", { id: `setup-${newId()}`, kind: "setup", title: "Setup", argv: ["bash", "-lc", script], env: this.app.secrets.forWorkspace(config.projectId, []) });
     const deadline = this.now() + this.setupMs;
@@ -1017,11 +1017,7 @@ export class Workspaces {
       if (this.now() >= deadline) break;
       await Bun.sleep(300);
     }
-    if (signal.aborted) return;
-    // What it says is in its terminal, not in the container's output.
-    let screen = "";
-    try { screen = lastLines(String(await this.link(id).call("term.read", { id: terminal.id, lines: 40 }, 5000) ?? "")); } catch { /* it may be out of reach */ }
-    throw new WaitError(`the setup command didn't end: still running after ${took(this.setupMs)}`, { facts: [screen ? `The command's last output:\n${screen}` : "The command's output is empty or couldn't be read."] });
+    if (!signal.aborted) say(`The setup command is still running after ${took(this.setupMs)}; the agent starts beside it.`);
   }
 
   /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. */

@@ -157,16 +157,28 @@ test("an isolation check that fails is still said first, with the container it i
   expect(said).toContain(`Container ${box} is running.`);
 });
 
-test("a setup command that doesn't end fails the start, with what it said", async () => {
+test("a setup command that doesn't end fails nothing: the log says so, and the agent starts beside it", async () => {
   app.store.projects.put({ ...project, setup: "make" });
-  app.workspaces.setupMs = 15 * 60_000;
-  calls["term.open"] = (p) => { live().terminals = [{ id: p.id, kind: p.kind, running: true }]; setTimeout(() => { clock += 15 * 60_000; }, 5); return live().terminals[0]; };
-  calls["term.read"] = () => "Compiling 3 of 9000\n";
-  const said = await fails();
-  expect(said).toStartWith("the setup command didn't end: still running after 15 min\nStep: Run the setup command. Waited: 15 min.\n");
-  expect(said).toContain("The command's last output:\nCompiling 3 of 9000\n");
-  // It counts as starting until then, although its state is "running".
-  expect(said).toContain("3 workspaces starting, with this one");
+  calls["term.open"] = (p) => {
+    live().terminals = [...live().terminals, { id: p.id, kind: p.kind, running: true }];
+    // It counts as starting until then, although its state is "running".
+    if (p.kind === "setup") { expect(host().starting).toBe(3); setTimeout(() => { clock += app.workspaces.setupMs; }, 5); }
+    return live().terminals.at(-1);
+  };
+  const logs = new Set<string>();
+  const update = ws().update.bind(ws());
+  ws().update = (id: string, patch: any) => { if (patch.progress) logs.add(patch.progress.log); update(id, patch); };
+  await app.workspaces.start(config.id);
+  expect([...logs].at(-1)).toEndWith("The setup command is still running after 15 min; the agent starts beside it.\n");
+  expect(live().terminals.map((t: any) => [t.kind, t.running])).toEqual([["setup", true], ["agent", true]]);
+  expect(app.workspaces.get(config.id).state).toBe("running");
+  expect(host()).toMatchObject({ starting: 2, startsFailed: 0 });
+});
+
+test("a setup command that can't be run at all still fails the start", async () => {
+  app.store.projects.put({ ...project, setup: "make" });
+  calls["term.open"] = () => { throw new Error("term.open timed out after 60s"); };
+  expect(await fails()).toStartWith("the setup command couldn't be run: term.open timed out after 60s\nStep: Run the setup command.");
   expect(failedStep()).toBe("setup");
 });
 
