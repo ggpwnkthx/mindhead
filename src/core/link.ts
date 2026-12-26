@@ -10,6 +10,7 @@ import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { FROM_THERE, Kind, Peer, PROTOCOL_VERSION, type Frame } from "../shared/protocol.ts";
 import { Share, Tunnel } from "../shared/tunnel.ts";
+import { TEST_HISTORY, testRunFrom, type TestRun } from "../shared/tests.ts";
 import type { ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
 import type { Engine } from "../engine/engine.ts";
 import * as untrusted from "./untrusted.ts";
@@ -23,6 +24,7 @@ export interface Hello {
   ports: ListeningPort[];
   ready: boolean;
   changes?: Workspace["changes"];
+  testRuns?: TestRun[];
   kernel: Record<string, string>;
   /** Its end of a tunnel confirms what it gets. */
   confirms: boolean;
@@ -39,6 +41,7 @@ export interface LinkEvents {
   terminals(list: TerminalInfo[]): void;
   ports(list: ListeningPort[]): void;
   changes(summary: NonNullable<Workspace["changes"]>): void;
+  tests?(run: TestRun): void;
   /** The agent ended a turn; these are its last words. */
   turn?(text: string): void;
   /** Claude Code told how much of its plan is used. Unchecked: Usage takes only the numbers. */
@@ -205,6 +208,7 @@ export class Link {
     const argv = this.engine.execArgv(this.container, ["/opt/mindhead/bin/mindhead", "connect"], { session: this.session });
     const proc = Bun.spawn(argv, { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     this.proc = proc;
+    const earlyTests: TestRun[] = [];
     const peer = new Peer(
       (data) => {
         // It may have ended just now, with somebody still in the middle of something.
@@ -219,7 +223,16 @@ export class Link {
           if (!method.startsWith("agent.")) throw new Error(`unknown request ${method}`);
           return this.events.request(method.slice("agent.".length), params);
         },
-        onEvent: (event, data) => this.event(event, data),
+        onEvent: (event, data) => {
+          // A completion can share the stdio chunk containing the hello response.
+          if (event === "tests" && this.peer !== peer) {
+            const run = testRunFrom(data);
+            if (run) {
+              earlyTests.push(run);
+              if (earlyTests.length > TEST_HISTORY) earlyTests.shift();
+            }
+          } else this.event(event, data);
+        },
         onBinary: (frame) => this.binary(frame),
       },
     );
@@ -241,6 +254,7 @@ export class Link {
           terminals: untrusted.terminals(raw.terminals),
           ports: untrusted.ports(raw.ports),
           changes: untrusted.changes(raw.changes),
+          testRuns: untrusted.testRuns(raw.testRuns),
           kernel: untrusted.kernel(raw.kernel),
           confirms: raw.confirms === true,
           devices: raw.devices === true,
@@ -251,6 +265,7 @@ export class Link {
         this.attempts = 0;
         this.ready.resolve();
         this.events.up(hello);
+        for (const run of earlyTests.splice(0)) this.events.tests?.(run);
         for (const id of this.clients.keys()) void this.subscribe(id);
       })
       .catch((err) => {
@@ -297,6 +312,11 @@ export class Link {
       case "changes": {
         const summary = untrusted.changes(data);
         return summary && this.events.changes(summary);
+      }
+      case "tests": {
+        const run = testRunFrom(data);
+        if (run) this.events.tests?.(run);
+        return;
       }
       case "limits": return this.events.limits?.(data);
       case "turn": return this.events.turn?.(untrusted.plain(data?.text, 4000));

@@ -1,0 +1,11 @@
+
+ RUN  v5.1.2 /workspace/inventory
+
+ ✓ vitest.test.js > adds a line item 1ms
+ ✓ vitest.test.js > rejects a duplicate 0ms
+ ↓ vitest.test.js > waits for inventory
+
+ Test Files  1 passed (1)
+      Tests  2 passed | 1 skipped (3)
+   Start at  04:12:44
+   Duration  169ms (transform 65%, import 22%, worker 7%, tests 5%)

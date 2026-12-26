@@ -1,0 +1,6 @@
+{"ImportPath":"example.com/inventory [example.com/inventory.test]","Action":"build-output","Output":"# example.com/inventory [example.com/inventory.test]\n"}
+{"ImportPath":"example.com/inventory [example.com/inventory.test]","Action":"build-output","Output":"./inventory_test.go:9:9: undefined: missingInventory\n"}
+{"ImportPath":"example.com/inventory [example.com/inventory.test]","Action":"build-fail"}
+{"Time":"2026-12-26T04:13:02.129638802Z","Action":"start","Package":"example.com/inventory"}
+{"Time":"2026-12-26T04:13:02.129732293Z","Action":"output","Package":"example.com/inventory","Output":"FAIL\texample.com/inventory [build failed]\n"}
+{"Time":"2026-12-26T04:13:02.12974127Z","Action":"fail","Package":"example.com/inventory","Elapsed":0,"FailedBuild":"example.com/inventory [example.com/inventory.test]"}

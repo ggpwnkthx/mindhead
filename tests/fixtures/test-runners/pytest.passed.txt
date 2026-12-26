@@ -1,0 +1,11 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- /workspace/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /workspace/inventory
+collecting ... collected 3 items
+
+test_inventory.py::test_adds_item PASSED                                 [ 33%]
+test_inventory.py::test_rejects_duplicate PASSED                         [ 66%]
+test_inventory.py::test_waits_for_inventory SKIPPED (waits for inven...) [100%]
+
+========================= 2 passed, 1 skipped in 0.01s =========================

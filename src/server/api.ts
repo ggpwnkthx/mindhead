@@ -77,6 +77,11 @@ export function createApi(app: Controller) {
     "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),
     "repo.restore": (p: { id: string; path: string; hunk: HunkRef; undo?: boolean }) => ws.link(p.id).call("repo.restore", { path: p.path, hunk: p.hunk, undo: p.undo }),
 
+    "tests.list": (p: { id: string }) => ws.listTests(p.id),
+    "tests.run": (p: { id: string; command?: string }) => ws.runTests(p.id, p.command),
+    "tests.cancel": (p: { id: string; run: string }) => ws.cancelTest(p.id, p.run),
+    "tests.get": (p: { id: string; run: string }) => ws.getTest(p.id, p.run),
+
     "checkpoint.list": (p: { id: string }) => app.checkpoints.list(p.id),
     "checkpoint.take": (p: { id: string; label?: string }) => app.checkpoints.take(p.id, p.label),
     "checkpoint.diff": (p: { id: string; n: number; to?: number }) => app.checkpoints.diff(p.id, p.n, p.to),

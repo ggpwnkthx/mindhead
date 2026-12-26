@@ -1,0 +1,21 @@
+bun test v1.4.5 (a7733435c)
+
+bun.test.js:
+
+# Unhandled error between tests
+-------------------------------
+1 | import {test} from "bun:test";
+2 | test("adds a line item", () => { if (1 + 1 !== 2) throw new Error("Wrong total"); });
+3 | test("rejects a duplicate", () => { throw new Error("Expected duplicate to be rejected"); });
+4 | test.skip("waits for inventory", () => {});
+5 | throw new Error("Could not load inventory");
+              ^
+error: Could not load inventory
+      at /workspace/inventory/bun.test.js:5:11
+-------------------------------
+
+
+ 0 pass
+ 1 fail
+ 1 error
+Ran 1 test across 1 file. [3.00ms]

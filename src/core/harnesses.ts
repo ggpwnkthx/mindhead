@@ -22,7 +22,8 @@ export const CLAUDE_SETTINGS = {
   hooks: {
     UserPromptSubmit: hook(),
     PreToolUse: hook("AskUserQuestion|ExitPlanMode"),
-    PostToolUse: hook("AskUserQuestion|ExitPlanMode"),
+    PostToolUse: hook("AskUserQuestion|ExitPlanMode|Bash"),
+    PostToolUseFailure: hook("Bash"),
     Notification: hook(),
     Stop: hook(),
     StopFailure: hook(),

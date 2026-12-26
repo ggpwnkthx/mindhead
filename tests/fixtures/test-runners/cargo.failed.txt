@@ -1,0 +1,24 @@
+   Compiling inventory v0.1.0 (/workspace/inventory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/debug/deps/inventory-00055a57579da04f)
+
+running 3 tests
+test waits_for_inventory ... ignored, waiting for inventory
+test adds_item ... ok
+test rejects_duplicate ... FAILED
+
+failures:
+
+---- rejects_duplicate stdout ----
+
+thread 'rejects_duplicate' (266) panicked at src/lib.rs:4:26:
+Expected duplicate to be rejected
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    rejects_duplicate
+
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
