@@ -17,6 +17,7 @@ import { doing, since } from "../shared/adopted.ts";
 import { attemptLines, reasonLines } from "../shared/attempts.ts";
 import { expectLine, expectShort } from "../shared/expect.ts";
 import { noteBeside, removalLine } from "../shared/removals.ts";
+import { signalsOf, tripped } from "../shared/signals.ts";
 import { usageLine } from "../shared/usage.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
@@ -140,10 +141,11 @@ export class AgentApi {
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
         const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id && !w.archivedAt);
+        const all = orchestrators.tasks(projectId);
         return {
-          tasks: orchestrators.tasks(projectId).map((t) => {
+          tasks: all.map((t) => {
             const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
-            return { name: t.name, workspace: w && w.name !== t.name ? w.name : undefined, adopted: !!t.adopted, stands: orchestrators.stands(t), agent: w && t.state === "running" ? doing(w) : undefined, expect: expectShort(t), harness: t.harness, host: w && hosts.get(w.hostId), brief: t.brief.split("\n")[0]!.slice(0, 80) };
+            return { name: t.name, workspace: w && w.name !== t.name ? w.name : undefined, adopted: !!t.adopted, stands: orchestrators.stands(t), agent: w && t.state === "running" ? doing(w) : undefined, expect: expectShort(t), signals: tripped(signalsOf(t, w, all)).length || undefined, harness: t.harness, host: w && hosts.get(w.hostId), brief: t.brief.split("\n")[0]!.slice(0, 80) };
           }),
           others: others.map((w) => ({ name: w.name, branch: w.branch, state: w.state === "running" ? w.agent.state : w.state, brief: (w.prompt ?? "").split("\n")[0]!.slice(0, 80) })),
         };
@@ -154,8 +156,12 @@ export class AgentApi {
         const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
         const open = store.inbox.all().filter((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined);
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
+        // Empty says that nothing stands out, which only holds where the supervisor has said what it saw.
+        // A line with a command or an error in it has the workspace's words, so it is quoted like the rest of them.
+        const lines = tripped(signalsOf(t, w, orchestrators.tasks(projectId))).map((s) => (s.evidence.command || s.evidence.error ? quote(s.text) : s.text));
+        const signals = lines.length || (t.state === "running" && w?.state === "running" && w.vitals) ? lines : undefined;
         const attempts = attemptLines(t, (id) => hosts.get(id)).map(({ line, more }) => (more && more !== reasonLines(t.note ?? "")[1] ? `${line}\n${quote(more, 1500)}` : line));
-        return { attempts, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, expect: expectLine(t), note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
+        return { attempts, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, expect: expectLine(t), signals, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
           workspace: w && `Its workspace is ${w.name} (${w.id}): ${doing(w)}, on ${this.app.hosts.config(w.hostId).name}, made ${since(w.createdAt)}.`,
           adopted: t.adopted && `Mindhead adopted it ${since(t.adopted.at)}, with the workspace ${t.adopted.from}: ${t.adopted.because}.`,
           brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
