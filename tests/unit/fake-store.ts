@@ -24,7 +24,7 @@ export function standIn(own: Record<string, unknown> & { useApp?: () => unknown 
     ...Object.fromEntries(NAMES.map((n) => [n, () => {}])),
     ago, plural,
     current: state,
-    useSeen: () => ({}), usePrefs: () => ({}), useToasts: () => [], useRoute: () => ({ page: "home" }), useNarrow: () => false,
+    useSeen: () => ({}), usePrefs: () => ({}), useToasts: () => [], useRoute: () => ({ page: "overview" }), useVisits: () => 0, useNarrow: () => false, useAtLeast: () => true,
     loadStored: (_key: string, fallback: unknown) => fallback, saveStored: () => {},
     useStored: (_key: string, fallback: unknown) => [fallback, () => {}],
     message: String,

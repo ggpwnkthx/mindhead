@@ -4,7 +4,8 @@ import { Bot, Sparkles, User } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { SKIPPED } from "../shared/search.ts";
 import type { SearchHit, SearchResults, Workspace } from "../shared/types.ts";
-import { ago, fullTitle, go, message, rpc, useApp, useClock } from "./store.ts";
+import { order } from "./orders.ts";
+import { ago, fullTitle, message, rpc, useApp, useClock } from "./store.ts";
 import { Hint, Segmented, Spinner } from "./ui.tsx";
 import "./search.css";
 
@@ -58,7 +59,7 @@ export function ConversationSearch({ here, initial = "", workspaceId, onClose }:
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const title = (id: string) => { const w = app.workspaces.find((x) => x.id === id); return w ? fullTitle(w) : "An agent that is gone"; };
-  const pick = (hit: SearchHit | undefined) => { if (!hit) return; onClose(); setTimeout(() => openHit(hit)); };
+  const pick = (hit: SearchHit | undefined) => { if (!hit) return; onClose(); setTimeout(() => order(hit.workspaceId, { do: "show", hit })); };
   // Those without a hit of their own are told about together, at the end.
   const left = shown?.skipped.filter((s) => !groups.some((g) => g.id === s.workspaceId)) ?? [];
 
@@ -129,32 +130,3 @@ export function PassageTab({ hit }: { hit: SearchHit }) {
     </div>
   );
 }
-
-// ── What a workspace does with a hit that was picked ─────────────────────
-
-/** A hit for a workspace that isn't open yet; it is shown as soon as it is. */
-let pending: SearchHit | undefined;
-const waiting = new Map<string, (hit: SearchHit) => void>();
-
-/** Open the workspace of a hit, and show the hit in it. */
-export function openHit(hit: SearchHit): void {
-  go(`/w/${hit.workspaceId}`);
-  const act = waiting.get(hit.workspaceId);
-  if (act) act(hit);
-  else pending = hit;
-}
-
-/** In the view of a workspace: act on the hit that was picked for it, now or when it opens. */
-export function useWanted(workspaceId: string, act: (hit: SearchHit) => void): void {
-  const latest = useRef(act);
-  latest.current = act;
-  useEffect(() => {
-    const fn = (hit: SearchHit) => latest.current(hit);
-    waiting.set(workspaceId, fn);
-    const hit = pending;
-    pending = undefined;
-    if (hit?.workspaceId === workspaceId) fn(hit);
-    return () => { if (waiting.get(workspaceId) === fn) waiting.delete(workspaceId); };
-  }, [workspaceId]);
-}
-

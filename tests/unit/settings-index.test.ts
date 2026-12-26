@@ -26,7 +26,7 @@ test("a setting is found by its name first, and by what else it is known as", ()
 });
 
 test("every setting has one home: a page that is there, and a place on it that is there", () => {
-  const src = ["settings", "agent-settings", "logins", "snippets"].map((f) => readFileSync(join(import.meta.dir, `../../src/web/${f}.tsx`), "utf8")).join("\n");
+  const src = ["settings", "pages/project-settings", "agent-settings", "logins", "snippets"].map((f) => readFileSync(join(import.meta.dir, `../../src/web/${f}.tsx`), "utf8")).join("\n");
   const pages = new Set<string>(PAGES.flatMap((g) => g.pages.map((p) => p.to)));
   for (const s of [...SETTINGS, ...PROJECT_SETTINGS]) {
     const [page, spot] = s.to.split("/");

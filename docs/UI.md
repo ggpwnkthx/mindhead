@@ -1,5 +1,12 @@
 # Working on the window
 
+> **This still describes the old frame.** The window was rebuilt after
+> [REBUILD.md](REBUILD.md): the sidebar, the splits, the panel at the side and
+> the status line are gone, and `layout.ts`, `workbench.tsx`, `workspace.tsx`,
+> `panel.tsx` and `sidebar.tsx` with them. Where the two differ, REBUILD.md is
+> right. The rules here for looks, words, states and keys still hold. Task 8 of
+> it writes this document anew.
+
 How [src/web](../src/web) is put together, for whoever adds to it. What it does for a
 person is in [INTERFACE.md](INTERFACE.md).
 

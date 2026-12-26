@@ -6,12 +6,12 @@ import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../sh
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { BranchLine } from "./repo-view.tsx";
-import { PROJECT_VIEWS, projectPath } from "./route.ts";
+import { projectPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { taskLook } from "./status.ts";
 import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen, statusOf, summary } from "./store.ts";
 import { Act, Hint, IconButton, type Item, Menu, Pick, Section, StatusDot, Toolbar } from "./ui.tsx";
-import { PROJECT_PAGES } from "./views.ts";
+import { PROJECT_TAB } from "./views.ts";
 import "./orchestrator.css";
 
 /** Picks any number of things, but at least one. The first one picked comes first. */
@@ -37,7 +37,7 @@ export function useCrew(projectId: string): { crew: Crew; harnesses: { value: st
   };
 }
 
-// ── The list beside its terminal ─────────────────────────────────────────
+// ── Its tasks ────────────────────────────────────────────────────────────
 
 export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?: Commit[]; reloadRepo(): void }) {
   useClock();
@@ -54,12 +54,12 @@ export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?:
     <>
       <BranchLine w={w} commits={commits} reload={reloadRepo} />
       <Toolbar>
-        {PROJECT_VIEWS.filter((v) => v === "board" || v === "graph").map((v) => { const { icon: Icon, label, note } = PROJECT_PAGES[v]; return <a key={v} className="btn ghost" href={`#${projectPath(w.projectId, v)}`} data-tip={note}><Icon />{label}</a>; })}
+        {(["board", "graph"] as const).map((v) => { const { icon: Icon, label, note } = PROJECT_TAB[v]; return <a key={v} className="btn ghost" href={`#${projectPath(w.projectId, v)}`} data-tip={note}><Icon />{label}</a>; })}
         <span className="grow" />
         <Act kind="ghost" icon={paused ? Play : Pause} data-tip={paused ? "Let it start agents again" : "Nothing new starts until you let it go on"} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
         <IconButton icon={Settings} label={`What it may use: ${plural(crew.atOnce, "agent")} at once, and which ones`} onClick={() => go(settingPath(w.projectId, "orchestrator").slice(1))} />
       </Toolbar>
-      {!tasks.length && <Hint>No tasks yet. Tell it what you want to get done, in the box below its terminal. It splits that into tasks, and they show up here.</Hint>}
+      {!tasks.length && <Hint>No tasks yet. Tell it what you want to get done, in the box below its conversation. It splits that into tasks, and they show up here.</Hint>}
       {now.length > 0 && <Section title="At work" side={<span className="muted">{now.length}</span>}><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
       {next.length > 0 && <Section title="Next" side={<span className="muted">{next.length}</span>}><ul className="tasks">{next.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
       {past.length > 0 && <Section title="Finished" side={<span className="muted">{past.length}</span>} folded={past.length > 8}><ul className="tasks past">{past.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}

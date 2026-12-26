@@ -1,15 +1,15 @@
-/** The box under an agent's terminal: what is lined up for it, and what to say next. */
+/** The box under a conversation: what is lined up for it, and what to say next. */
 
 import { ArrowDown, ArrowUp, GripVertical, ListPlus, Pause, Play, Send, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type RefObject } from "react";
-import { fill } from "../shared/snippets.ts";
-import type { QueuedMessage, Workspace } from "../shared/types.ts";
-import { clearDraft, draftOf, setDraft, useDraft, withInserted } from "./drafts.ts";
-import { knownIn, TemplatePick, useBlanks } from "./snippets.tsx";
-import { useSay } from "./say.ts";
-import { attempt, plural, rpc, useApp } from "./store.ts";
-import { Button, IconButton } from "./ui.tsx";
-import "./queue.css";
+import { fill } from "../../shared/snippets.ts";
+import type { QueuedMessage, Workspace } from "../../shared/types.ts";
+import { clearDraft, draftOf, setDraft, useDraft, withInserted } from "../drafts.ts";
+import { knownIn, TemplatePick, useBlanks } from "../snippets.tsx";
+import { useSay } from "../say.ts";
+import { attempt, plural, rpc, useApp } from "../store.ts";
+import { Button, IconButton } from "../ui.tsx";
+import "./composer.css";
 
 const draftKey = (workspaceId: string) => `message ${workspaceId}`;
 
@@ -49,7 +49,7 @@ function useGrowing(area: RefObject<HTMLTextAreaElement | null>, text: string): 
   }, []);
 }
 
-export function MessageBox({ w }: { w: Workspace }) {
+export function Composer({ w }: { w: Workspace }) {
   const app = useApp();
   const q = app.queued[w.id];
   const items = q?.items ?? [];

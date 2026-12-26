@@ -1,11 +1,10 @@
-/** How much of each plan or key is used up: in the sidebar's foot, and on the logins page. */
+/** How much of each plan or key is used up: on a page of its own, on Overview once there is something to watch, and on the logins page. */
 
-import { useState } from "react";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
 import { byNeed, fullest, inWords, isLimited, levelOf, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
 import { usageLook } from "./status.ts";
-import { ago, attempt, go, rpc, useApp, useClock } from "./store.ts";
-import { Act, Button, Dialog, StatusBadge, StatusSign } from "./ui.tsx";
+import { ago, attempt, rpc, useApp, useClock } from "./store.ts";
+import { Act, ListRow, PageHead, StatusBadge } from "./ui.tsx";
 import "./usage.css";
 
 const nameOf = (app: AppState, id: string) => app.logins.find((l) => l.id === id)?.name ?? id;
@@ -48,51 +47,14 @@ function Meter({ w, limited }: { w: UsageWindow; limited?: boolean }) {
   );
 }
 
-/** The fullest window of every service in use, always in view. */
-export function UsageFoot() {
-  const app = useApp();
-  useClock();
-  const [open, setOpen] = useState(false);
-  const list = app.usage.filter((u) => u.inUse && (u.windows.length > 0 || isLimited(u))).sort(byNeed);
-  if (!list.length) return null;
-  return (
-    <>
-      <div className="use-list">
-        {list.slice(0, 4).map((u) => {
-          const level = levelOf(u);
-          const full = fullest(u);
-          const used = full ? share(full) : undefined;
-          const what = level === "limited" ? "limited" : used !== undefined ? `${Math.round(used)}%` : full ? windowText(full) : "";
-          // Kept short: a tooltip is placed over the middle of what it is about.
-          const tip = [
-            nameOf(app, u.provider),
-            ...u.windows.map((w) => `${w.label} ${windowText(w)}${w.resetsAt && w.resetsAt > Date.now() ? ` · ${inWords(w.resetsAt - Date.now())}` : ""}`),
-            ...(isLimited(u) ? [`Turning requests away${u.limitedUntil ? ` for ${inWords(u.limitedUntil - Date.now())}` : ""}`] : []),
-            ...(u.source === "unknown" ? [] : [`${SOURCE[u.source]}, ${lastKnown(u)}`]),
-          ].join("\n");
-          return (
-            <button key={u.provider} type="button" className={`use ${used === undefined ? "plain" : ""}`} data-tone={level === "near" || level === "limited" ? usageLook(u).tone : undefined} data-tip={tip} aria-label={`${nameOf(app, u.provider)}: ${level === "limited" ? "turning requests away" : full ? `${full.label}, ${windowText(full)}` : "nothing known"}`} onClick={() => setOpen(true)}>
-              <span className="use-name">{(level === "near" || level === "limited") && <StatusSign tone={usageLook(u).tone} size={11} />}{nameOf(app, u.provider)}</span>
-              {used !== undefined && <Bar w={full} limited={level === "limited"} />}
-              <span className="use-value">{what}</span>
-            </button>
-          );
-        })}
-        {list.length > 4 && <button type="button" className="use plain" onClick={() => setOpen(true)}><span className="use-name">{list.length - 4} more</span></button>}
-      </div>
-      {open && <UsageDialog onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
 /** Everything that is known, with a way to ask again. */
-export function UsageDialog({ onClose }: { onClose(): void }) {
+export function Usage() {
   const app = useApp();
   useClock();
   const list = [...app.usage].sort(byNeed);
   return (
-    <Dialog size="wide" title="Usage" onClose={onClose} footer={<><Button kind="ghost" onClick={() => { onClose(); go("/settings/logins"); }}>Logins</Button><Act kind="primary" run={() => attempt(() => rpc("usage.refresh"), "Asked every service that can tell")}>Look now</Act></>}>
-      <p>How much of each plan or key is used up. Mindhead asks a service every few minutes while something runs on it. What Claude's plan has used, Claude Code tells with its answers. Where a service tells nothing, Mindhead goes by what agents run into.</p>
+    <>
+      <PageHead title="Usage" actions={<div className="row"><a className="btn ghost" href="#/settings/logins">Logins</a><Act run={() => attempt(() => rpc("usage.refresh"), "Asked every service that can tell")}>Look now</Act></div>}>How much of each plan or key is used up. Mindhead asks a service every few minutes while something runs on it. What Claude's plan has used, Claude Code tells with its answers. Where a service tells nothing, Mindhead goes by what agents run into.</PageHead>
       {!list.length && <p className="muted">Nothing is known yet.</p>}
       {list.map((u) => (
         <section key={u.provider} className="usage">
@@ -105,8 +67,18 @@ export function UsageDialog({ onClose }: { onClose(): void }) {
           {!u.inUse && <small>Nothing runs on it now.</small>}
         </section>
       ))}
-    </Dialog>
+    </>
   );
+}
+
+/** Only the plans to keep an eye on: nearly used up, or turning requests away. */
+export function UsageWatch() {
+  const app = useApp();
+  useClock();
+  return app.usage.filter((u) => u.inUse && ["near", "limited"].includes(levelOf(u))).sort(byNeed).map((u) => {
+    const full = fullest(u);
+    return <ListRow key={u.provider} href="#/usage" look={usageLook(u)} title={nameOf(app, u.provider)} note={isLimited(u) ? limitedLine(u) : full && `${full.label}: ${windowText(full)}`} />;
+  });
 }
 
 /** What is known about one provider, for its card on the logins page. Nothing when there is nothing to say. */

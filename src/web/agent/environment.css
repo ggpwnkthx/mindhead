@@ -1,0 +1,10 @@
+.num { font-variant-numeric: tabular-nums; text-align: right; font-size: var(--size-s); }
+.audit summary { padding: 4px 14px; font-size: var(--size-s); }
+.audit h4 { padding: 8px 14px 3px; }
+.audit li { display: flex; gap: 8px; padding: 2px 14px; color: var(--dim); font-size: var(--size-s); }
+.audit li .status { height: 18px; }
+.audit li .sign { width: 12px; height: 12px; }
+.facts { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 5px 10px; padding: 2px 12px 4px 14px; }
+.facts dt { color: var(--faint); }
+.facts dd { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; min-height: 22px; }
+.facts a svg { width: 12px; height: 12px; margin-left: 4px; }

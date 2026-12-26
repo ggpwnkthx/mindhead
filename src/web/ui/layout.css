@@ -1,7 +1,7 @@
 .level { display: flex; flex-direction: column; background: var(--frame); height: 100%; overflow: hidden; }
 .level-body { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .level-body > * { flex: 1; min-height: 0; }
-.level-body > .tab-row { flex: none; }
+.level-body > :is(.tab-row, .phone-bar) { flex: none; }
 .level-body > .level-view { position: relative; overflow: hidden; background: var(--work); }
 .head { display: flex; align-items: center; gap: 8px; height: var(--bar); padding: 0 8px 0 14px; flex: none; }
 .head-up { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 2 auto; min-width: 40px; }
@@ -57,6 +57,17 @@ svg.head-sep { width: 13px; height: 13px; margin: 0 -4px; color: var(--faint); }
 .section-title .muted { font-size: var(--size-s); }
 .section-title .btn { padding: 0 5px; }
 .rows > li { min-width: 0; }
+/* A column of sections. Rows in here have its edge for theirs, and what there is to say about one goes below its name: beside it there is no room. */
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 20px; }
+.panel-body .list > li + li { border-top: 0; }
+.panel-body .list-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 0 9px; min-height: 30px; padding: 3px 12px 3px 14px; }
+.panel-body .list-row > svg { width: 14px; height: 14px; }
+.panel-body .list-row > b { max-width: none; }
+.panel-body .list-note { grid-column: 2 / -1; grid-row: 2; white-space: normal; color: var(--faint); font-size: var(--size-s); }
+.panel-body .list-note:empty { display: none; }
+.panel-body .list-row .btn { height: 24px; padding: 0 8px; }
+.panel-body .hint.small { font-size: var(--size-s); padding-top: 0; }
+.panel-body .section > .hint:first-of-type { padding-top: 0; }
 summary { cursor: pointer; color: var(--dim); }
 .lead { color: var(--dim); margin-top: -8px; max-width: 72ch; }
 .card { border: 1px solid var(--line); border-radius: var(--radius-l); padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }

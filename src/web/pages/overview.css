@@ -1,0 +1,10 @@
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.tiles > a { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-m); color: var(--dim); }
+.tiles > a:hover { background: var(--hover); text-decoration: none; }
+.tiles b { color: var(--text); font-size: var(--size-l); font-variant-numeric: tabular-nums; }
+/* Mostly there is nothing to watch. */
+.watching:not(:has(li)) { display: none; }
+
+@media (max-width: 760px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

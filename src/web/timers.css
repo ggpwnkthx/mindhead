@@ -2,4 +2,4 @@
 .cache { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cache.soon { color: var(--amber); }
 .cache.cold { color: var(--faint); }
-.statusbar > .timer { display: flex; align-items: center; height: 100%; padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fact-line > .timer { display: flex; align-items: center; height: 100%; padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }

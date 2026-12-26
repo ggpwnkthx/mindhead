@@ -1,5 +1,5 @@
 /**
- * What waits for a person, and what to do next with an agent. The sidebar, Home,
+ * What waits for a person, and what to do next with an agent. The navigation, Overview,
  * a project's page and its views, an agent's page and the shortcut that goes to
  * the next one all ask here, so that they agree. In a component that is
  * statusOf() and summary() of the store, and useStatus() in a view. Nothing of React or the browser, so that it can be tested.

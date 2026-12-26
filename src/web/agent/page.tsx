@@ -1,0 +1,180 @@
+/** One agent: what it is, what it needs, and its tabs, which are always in the same place. */
+
+import { Archive, ArchiveRestore, Bot, CirclePlay, Ellipsis, GitBranch, PanelLeft, Play, RefreshCw, Server, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { PromptTemplate, SearchHit, Workspace } from "../../shared/types.ts";
+import { NET_ICON, networkName } from "../agent-settings.tsx";
+import { canOnlyRead, type Next, nextStep, type Step } from "../attention.ts";
+import { AgentModel } from "../models.tsx";
+import { openTab, useVisit } from "../nav.ts";
+import { type Order, useOrders } from "../orders.ts";
+import { archive, unarchive } from "../organize.tsx";
+import { branchOf, branchStatus } from "../repo.ts";
+import { AGENT_TABS, type AgentTab, projectPath, type Route, workspacePath } from "../route.ts";
+import { ConversationSearch, PassageTab } from "../search.tsx";
+import { PhoneBar } from "../shell/nav.tsx";
+import { SendTemplate } from "../snippets.tsx";
+import { auditLook, pullLook, workspaceLook } from "../status.ts";
+import { attempt, go, markSeen, progress, rpc, setPrefs, since, statusOf, titleOf, toast, useApp, useAtLeast, useNarrow, usePrefs, useSeen } from "../store.ts";
+import { Timers } from "../timers.tsx";
+import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, keyName, Menu, PullIcon, Resizer, StatusSign, Tabs } from "../ui.tsx";
+import { AGENT_TAB } from "../views.ts";
+import { AskBar } from "./ask-bar.tsx";
+import { Conversation } from "./conversation.tsx";
+import { useBlocked } from "./environment.tsx";
+import { type TabProps, useRepo } from "./kit.ts";
+import { useAgentMenu } from "./menu.tsx";
+import { startShell } from "./shell.tsx";
+import "./page.css";
+
+/** From this width on there is room for the conversation beside another tab, and from the second it is there at first. */
+const ROOM = 1100;
+const MUCH_ROOM = 1440;
+
+export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { page: "workspace" }> }) {
+  const app = useApp();
+  const narrow = useNarrow();
+  const seen = useSeen();
+  const prefs = usePrefs();
+  const visit = useVisit();
+  const repo = useRepo(w);
+  const blocked = useBlocked(w);
+  const menu = useAgentMenu();
+  const page = useRef<HTMLElement>(null);
+  const status = statusOf(w, seen[w.id]);
+  const running = w.state === "running";
+  // Only an orchestrator has tasks. For another one that address is the first tab.
+  const tabs = AGENT_TABS.filter((t) => t !== "tasks" || w.role);
+  const tab: AgentTab = tabs.includes(route.tab) ? route.tab : "conversation";
+  const room = useAtLeast(ROOM);
+  const much = useAtLeast(MUCH_ROOM);
+  const beside = prefs.beside ?? much;
+  const both = room && beside && tab !== "conversation";
+
+  // Looked at means looked at: with the window in front.
+  useEffect(() => {
+    const look = () => { if (document.hasFocus()) markSeen(w.id); };
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [w.id, w.agent.since, w.agent.state]);
+
+  // The keyboard goes to the answer, which takes it by itself, or else to the message, or to the terminal. On a phone nothing takes it.
+  useEffect(() => {
+    if (narrow) return;
+    const timer = setTimeout(() => {
+      const now = document.activeElement;
+      if (now && now !== document.body && !now.closest('[data-part="nav"]')) return;
+      (page.current?.querySelector<HTMLElement>(".say textarea") ?? page.current?.querySelector<HTMLElement>(".xterm-helper-textarea, .tab-row a"))?.focus();
+    });
+    return () => clearTimeout(timer);
+  }, [w.id]);
+
+  const [finding, setFinding] = useState(false);
+  const [sending, setSending] = useState<PromptTemplate>();
+  const [passage, setPassage] = useState<SearchHit>();
+  const led = useRef<SearchHit>(undefined);
+  /** On the terminal it was said on, if that is still there: its pane takes the order as soon as it can. On its own otherwise. */
+  const show = (hit: SearchHit): boolean => {
+    const t = running && w.terminals.find((x) => x.id === hit.find?.terminal);
+    if (!t) { setPassage(hit); return true; }
+    if (led.current !== hit) { led.current = hit; openTab(w.id, t === w.terminals.findLast((x) => x.kind === "agent") ? { tab: "agent" } : { tab: "terminal", terminal: t.id }); }
+    return false;
+  };
+  useOrders(w.id, (o: Order) => {
+    switch (o.do) {
+      case "publish": case "rename": case "update": case "stop": case "remove": menu.ask(o.do, w); return true;
+      case "find": setFinding(true); return true;
+      case "template": setSending(app.templates.find((t) => t.id === o.template)); return true;
+      case "show": return show(o.hit);
+      // The bar takes "answer", and the shells take "command".
+      default: return false;
+    }
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mine = (run: () => void) => { e.preventDefault(); (e as KeyboardEvent & { mindhead?: boolean }).mindhead = true; run(); };
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.code === "Backquote" && running) return mine(() => (w.terminals.some((t) => t.kind === "shell") ? go(workspacePath(w.id, "shell")) : void startShell(w)));
+      if (!isMod(e)) return;
+      if (e.code === "KeyG") mine(() => go(workspacePath(w.id, tab === "changes" ? "conversation" : "changes")));
+      else if (e.code === "Backslash" && room) mine(() => setPrefs({ beside: !beside }));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
+  const next = nextStep(app, w, status, { reviewed: !!repo.diff?.files.length && repo.diff.files.every(repo.viewed.has), unpublished: repo.unpublished });
+  const step = next && LIFE[next.step];
+  const props: TabProps = { w, rest: tab === route.tab ? route.rest : [], visit, repo, blocked };
+  const about = AGENT_TAB[tab];
+  const items = tabs.map((value) => { const { label, icon, count } = AGENT_TAB[value]; const c = count?.(props); return { value, label, icon, count: c?.n, tone: c?.tone, href: `#${workspacePath(w.id, value)}` }; });
+  const { View } = about;
+  return (
+    <main className="level agent" ref={page}>
+      <Header
+        back={narrow ? { href: "#/agents", label: "All agents" } : undefined} up={{ href: "#/agents", label: "Agents" }}
+        look={w.archivedAt ? { tone: "stopped", label: "Archived" } : workspaceLook(status)} title={titleOf(w)} tip={w.prompt}
+        note={w.archivedAt ? "Archived" : running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : workspaceLook(status).label}
+      >
+        {step && <NextButton w={w} next={next} icon={step} />}
+        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={menu.items(w)} />
+      </Header>
+      {!narrow && <Facts w={w} blocked={blocked.list.length} />}
+      <AskBar w={w} />
+      {!narrow && (
+        <div className="agent-tabs">
+          <Tabs label={`Of ${titleOf(w)}`} value={tab} items={items.map(({ icon: _, ...t }) => t)} />
+          {room && tab !== "conversation" && <IconButton icon={PanelLeft} label="The conversation beside it" keys={keyName("\\")} active={beside} onClick={() => setPrefs({ beside: !beside })} />}
+        </div>
+      )}
+      <div className="agent-body" style={both ? { gridTemplateColumns: `min(${prefs.besideWidth}px, 60%) 1px minmax(0, 1fr)` } : undefined}>
+        {/* The same one, whether it has the page for itself or not, so that it stays as it was read. */}
+        {(both || tab === "conversation") && <section key="conversation" aria-label="Conversation"><Guard><Conversation w={w} /></Guard></section>}
+        {both && <Resizer key="line" dir="row" label="Resize the conversation" onDrag={(px) => setPrefs({ besideWidth: Math.min(900, Math.max(340, prefs.besideWidth + px)) })} />}
+        {tab !== "conversation" && <section key={tab} aria-label={about.label} data-part="content">
+          {running || (about.away && (canOnlyRead(w) || tab === "tasks")) ? <Guard><View {...props} /></Guard> : <Empty icon={about.icon} title={about.label}>{w.state === "creating" ? "This shows up once it runs." : "Start it to see this."}</Empty>}
+        </section>}
+      </div>
+      {narrow && <PhoneBar label="Of this agent" here={tab} items={items} />}
+      {menu.dialog}
+      {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
+      {passage && <Dialog title="What was said" onClose={() => setPassage(undefined)}><PassageTab hit={passage} /></Dialog>}
+      {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
+    </main>
+  );
+}
+
+/** What the header offers: only what comes next in the life of the agent itself. Answering is in the bar, and the work is under Changes. */
+const LIFE: Partial<Record<Step, LucideIcon>> = { bringBack: ArchiveRestore, start: CirclePlay, retry: RefreshCw, resume: Play, host: Server, pull: GitBranch, archive: Archive };
+
+function NextButton({ w, next: { step, label, quiet }, icon }: { w: Workspace; next: Next; icon: LucideIcon }) {
+  const forge = useApp().forges[w.projectId];
+  if (step === "pull" && w.pr) return <Button onClick={() => window.open(w.pr!.url, "_blank", "noreferrer")} data-tip={`Open the ${forge?.pr ?? "pull request"} on ${forge?.name ?? "its page"}. It is ${pullLook(w.pr).label.toLowerCase()}`}><PullIcon pr={w.pr} />{label}</Button>;
+  if (step === "host") return <a className="btn" href="#/hosts"><Server />{label}</a>;
+  const run = () => step === "bringBack" ? unarchive(w) : step === "archive" ? archive(w) : step === "resume" ? attempt(() => rpc("agent.launch", { id: w.id, resume: true })) : attempt(() => rpc("workspace.start", { id: w.id }));
+  return <Act kind={quiet ? "plain" : "primary"} icon={icon} run={run}>{label}</Act>;
+}
+
+/** Where it runs and with what, in one line. Each leads to where it can be changed. */
+function Facts({ w, blocked }: { w: Workspace; blocked: number }) {
+  const app = useApp();
+  const host = app.hosts.find((h) => h.id === w.hostId);
+  const project = app.projects.find((p) => p.id === w.projectId);
+  const harness = app.harnesses.find((h) => h.id === w.harness)?.name;
+  const env = `#${workspacePath(w.id, "environment")}`;
+  const branch = branchOf(w);
+  const ref = branch || w.changes?.head;
+  const NetIcon = NET_ICON[w.egress.mode];
+  return (
+    <div className="fact-line" data-part="facts">
+      {project && <a href={`#${projectPath(project.id)}`}>{project.name}</a>}
+      <a href={env} data-tip={host?.facts ? `${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}` : undefined}><Server />{host?.name}</a>
+      <button type="button" disabled={!ref} onClick={() => { if (ref) { void copy(ref); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch />{branchStatus(w).branch}</button>
+      <AgentModel w={w} trigger={(model, p) => <button type="button" data-tip={`${w.version ? `${harness} ${w.version}. ` : ""}Started with this model. Click to switch`} {...p}><Bot />{harness}, {model === "Default model" ? "default model" : model}</button>} />
+      <a href={env}><NetIcon />{networkName(w.egress.mode)}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</a>
+      {w.audit && <a href={env} className={w.audit.ok ? "" : "bad"}><StatusSign tone={auditLook(w.audit).tone} size={12} />{auditLook(w.audit).label}</a>}
+      <Timers w={w} />
+    </div>
+  );
+}
