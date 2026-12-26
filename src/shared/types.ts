@@ -630,6 +630,8 @@ export interface RepoStatus {
   ahead: number;
   dirty: boolean;
   files: ChangedFile[];
+  /** As in `RepoSummary`. */
+  rev?: string;
 }
 
 // ── Orchestration ────────────────────────────────────────────────────────

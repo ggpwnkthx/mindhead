@@ -51,7 +51,9 @@ don't go round in circles.
 You stay in charge of what matters:
 
 - **Publishing** is asked of you, as one branch for the whole goal, unless the
-  project lets agents publish.
+  project lets agents publish. The next goal gets a branch of its own. Mindhead looks at
+  the origin every two minutes while the orchestrator runs, so it knows by itself when the
+  branch or its pull request was merged there.
 - **What it may use** is in the project's settings: harnesses, the models each of them
   may use, hosts, and how many agents at once. With no models picked for a harness, its
   agents may use any that there is a login for, as they always could. `mindhead status`

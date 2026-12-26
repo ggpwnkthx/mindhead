@@ -68,6 +68,8 @@ export function createApi(app: Controller) {
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
 
+    /** Everything the window shows about a workspace's branch, asked anew: what is in it, what the origin has, how its pull request is. */
+    "repo.refresh": (p: { id: string }) => app.origins.look(p.id),
     "repo.status": (p: { id: string }) => ws.link(p.id).call<RepoStatus>("repo.status"),
     "repo.diff": async (p: { id: string; path?: string }) => untrusted.diff(await ws.link(p.id).call("repo.diff", { path: p.path })),
     "repo.log": async (p: { id: string }) => untrusted.commits(await ws.link(p.id).call("repo.log")),

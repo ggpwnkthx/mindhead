@@ -21,6 +21,7 @@ import type { Link } from "./link.ts";
 import { Messenger, quote } from "./messenger.ts";
 import { carriedOver, oneAtATime, reaches } from "./models.ts";
 import { isOpen, Orchestrators } from "./orchestrators.ts";
+import { Origins } from "./origins.ts";
 import { Queue } from "./queue.ts";
 import { services } from "./providers.ts";
 import { ConversationSearch } from "./search.ts";
@@ -56,6 +57,7 @@ export class Controller {
   readonly messenger = new Messenger(this);
   readonly queue = new Queue(this);
   readonly orchestrators = new Orchestrators(this);
+  readonly origins = new Origins(this);
   readonly search = new ConversationSearch(this);
   private readonly events = new EventEmitter().setMaxListeners(0);
   private readonly mirrors = new Map<string, Mirror>();
@@ -71,6 +73,7 @@ export class Controller {
     this.orchestrators.start();
     this.messenger.start();
     this.queue.start();
+    this.origins.start();
     this.logins.start();
     this.usage.start();
     this.forwards.start();
@@ -90,6 +93,7 @@ export class Controller {
     this.usage.stop();
     this.messenger.stop();
     this.queue.stop();
+    this.origins.stop();
     this.orchestrators.stop();
     this.hosts.stop();
     this.schedules.stop();
@@ -372,22 +376,23 @@ export class Controller {
     const { ref: latest, dirty } = await this.workspaces.collect(id);
     const ref = p.commit ?? latest;
     // What was merged meanwhile isn't new any more.
-    await mirror.update();
+    await this.origins.update(project);
     if ((await mirror.count(w.base, ref, project.defaultBranch)) === 0) throw new Error("there are no commits to publish yet");
     // An orchestrator works on one thing after another, and each gets a branch of its own.
     const branch = p.branch || (w.role ? await this.branchFor(w, ref, p.title) : w.branch);
     const key = w.role ? `${id}/${branch}` : id;
     if (branch === project.defaultBranch) throw new Error(`Mindhead doesn't push to ${project.defaultBranch} itself; pick another branch`);
-    const { page } = await mirror.publish(ref, branch, { force: p.force });
+    // Somebody may have merged or closed it there, and then what is pushed now isn't part of it.
+    if (this.store.prs.get(key)?.state === "OPEN") await this.askPr(id, key).catch(() => {});
+    const existing = this.store.prs.get(key);
+    const head = await mirror.resolve(ref);
+    const { page } = await mirror.publish(head, branch, { force: p.force });
+    await this.origins.pushed(id, { branch, head }, existing && existing.state !== "OPEN" ? existing.number : undefined);
     const left = dirty ? " Uncommitted changes were left out." : "";
     const info = await this.forgeInfo(project);
     if (!info?.api || p.pr === false) return { message: `Pushed to ${branch}.${page && p.pr !== false ? ` To open a ${info?.pr ?? "pull request"}: ${page}` : ""}${left}`, url: p.pr === false ? undefined : page };
 
-    if (w.role) this.store.settings.put({ id: `published:${id}`, value: JSON.stringify({ branch, head: await mirror.resolve(ref) }) });
-    const existing = this.store.prs.get(key);
-    // Somebody may have closed it there.
-    const state = existing?.state === "OPEN" ? await this.forge(project).then((f) => forges.prStatus(f, existing.number)).then((s) => s.state, () => existing.state) : undefined;
-    if (existing && state === "OPEN") return { message: `Pushed to ${branch}; ${existing.url} is up to date.${left}`, url: existing.url };
+    if (existing?.state === "OPEN") return { message: `Pushed to ${branch}; ${existing.url} is up to date.${left}`, url: existing.url };
     const commits = (await mirror.log(w.base, ref, project.defaultBranch)).split("\x1e").map((c) => c.trim()).filter(Boolean);
     const title = p.title || (commits.length === 1 ? commits[0]!.split("\n")[0]! : w.issue?.title || w.name.replaceAll("-", " "));
     const body = p.body || [commits.map((c) => `- ${c.split("\n")[0]}`).join("\n"), w.issue ? `Closes #${w.issue.number}` : ""].filter(Boolean).join("\n\n");
@@ -405,7 +410,7 @@ export class Controller {
   private async branchFor(w: WorkspaceConfig, ref: string, title?: string): Promise<string> {
     const project = this.project(w.projectId);
     const mirror = this.mirror(project);
-    const last = JSON.parse(this.store.settings.get(`published:${w.id}`)?.value ?? "null") as { branch: string; head: string } | null;
+    const last = this.origins.published(w.id);
     if (last && (await mirror.isAncestor(last.head, ref)) && !(await mirror.isAncestor(last.head, project.defaultBranch))) return last.branch;
     const subject = (await mirror.log(w.base, ref, project.defaultBranch)).split("\x1e").map((c) => c.trim().split("\n")[0]!).filter(Boolean).at(-1);
     const known = await mirror.branches();
@@ -468,13 +473,25 @@ export class Controller {
   }
 
   async refreshPr(id: string): Promise<{ status: forges.PrStatus; feedback: string }> {
-    const pr = this.store.prs.get(id);
+    const status = await this.askPr(id);
+    return { status, feedback: forges.feedbackPrompt(status, this.forges.get(this.workspaces.config(id).projectId)?.pr) };
+  }
+
+  /** Asks the git host how a workspace's pull request is, and remembers that: the one of what it published last, unless another is meant. */
+  async askPr(id: string, key?: string): Promise<forges.PrStatus> {
+    const w = this.workspaces.config(id);
+    const pr = key ? this.store.prs.get(key) : this.origins.pr(w);
     if (!pr) throw new Error("this workspace has no pull request");
-    const project = this.project(this.workspaces.config(id).projectId);
-    const status = await forges.prStatus(await this.forge(project), pr.number);
-    this.store.prs.put({ ...pr, state: status.state });
-    this.changed();
-    return { status, feedback: forges.feedbackPrompt(status, this.forges.get(project.id)?.pr) };
+    const status = await forges.prStatus(await this.forge(this.project(w.projectId)), pr.number);
+    let news = false;
+    // An orchestrator's is there twice: for its branch, and as the last one opened.
+    for (const same of this.store.prs.all()) {
+      if ((same.id !== id && !same.id.startsWith(`${id}/`)) || same.number !== pr.number || same.state === status.state) continue;
+      this.store.prs.put({ ...same, state: status.state });
+      news = true;
+    }
+    if (news) this.changed();
+    return status;
   }
 
   // ── Images ─────────────────────────────────────────────────────────────
