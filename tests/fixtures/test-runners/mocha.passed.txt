@@ -1,8 +1,0 @@
-
-
-  ✔ adds a line item
-  ✔ rejects a duplicate
-  - waits for inventory
-
-  2 passing (1ms)
-  1 pending

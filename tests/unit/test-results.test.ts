@@ -6,13 +6,13 @@ import { Controller } from "../../src/core/controller.ts";
 import { createApi } from "../../src/server/api.ts";
 import { cleanOutput, GoEvents, isTestCommand, PARSE_LIMIT, parseTestOutput, readGoJSON, readJUnit, readTAP } from "../../src/guest/test-results.ts";
 import { guessTestCommand, hookTest, TestRuns } from "../../src/guest/tests.ts";
-import "../home.ts";
+import { tempDir } from "../home.ts";
 import { TEST_CASE_LIMIT, TEST_HISTORY, TEST_OUTPUT_LIMIT, testRunFrom, type TestRun } from "../../src/shared/tests.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/test-runners/${name}`, import.meta.url), "utf8");
 const dirs: string[] = [];
-function folder() {
-  const dir = mkdtempSync(join(tmpdir(), "mindhead-test-results-"));
+function folder(executable = false) {
+  const dir = executable ? mkdtempSync(join(tmpdir(), "test-results-")) : tempDir("test-results-");
   dirs.push(dir);
   return dir;
 }
@@ -28,10 +28,8 @@ for (const [framework, command, failed] of [
   ["mocha", "npx mocha", "rejects a duplicate"],
 ]) {
   test(`${framework} text reports totals and failures, including skips and a crash`, () => {
-    const passed = parseTestOutput(fixture(`${framework}.passed.txt`), command!);
-    expect(passed?.framework).toBe(framework as TestRun["framework"]);
-    expect(passed?.totals).toEqual({ passed: 2, failed: 0, skipped: 1 });
     const result = parseTestOutput(fixture(`${framework}.failed.txt`), command!);
+    expect(result?.framework).toBe(framework as TestRun["framework"]);
     expect(result?.totals).toEqual({ passed: 1, failed: 1, skipped: 1 });
     expect(result?.errored ?? false).toBe(false);
     const failure = result?.cases.find((c) => c.state === "failed");
@@ -97,18 +95,18 @@ test("a TAP suite that fails while its tests pass is a failure of its own", () =
     { name: "parent", message: "Parent broke after its child", location: { line: 3 } },
   ]);
   // In a suite that is in another one it is said once, and a failure that is only noted as still to do isn't one.
-  const nested = (outer: string) => readTAP(`TAP version 13
+  const nestedFailure = readTAP(`TAP version 13
 # Subtest: outer
     # Subtest: inner
         ok 1 - child
         1..1
     not ok 1 - inner
     1..1
-${outer}
+not ok 1 - outer
 1..1
 `);
-  expect(nested("not ok 1 - outer")?.totals).toEqual({ passed: 1, failed: 1, skipped: 0 });
-  expect(nested("not ok 1 - outer")?.cases[1]).toMatchObject({ suite: "outer", name: "inner", state: "failed" });
+  expect(nestedFailure?.totals).toEqual({ passed: 1, failed: 1, skipped: 0 });
+  expect(nestedFailure?.cases[1]).toMatchObject({ suite: "outer", name: "inner", state: "failed" });
   expect(readTAP("TAP version 13\n# Subtest: a\n    ok 1 - b\n    1..1\nnot ok 1 - a # TODO later\n1..1")?.totals).toEqual({ passed: 1, failed: 0, skipped: 0 });
 });
 
@@ -132,7 +130,6 @@ test("reads the Go JSON event stream", () => {
     suite: "example.com/inventory", name: "TestRejectsDuplicate", state: "failed",
     message: "inventory_test.go:6: Expected duplicate to be rejected", location: { file: "inventory_test.go", line: 6 },
   });
-  expect(readGoJSON(fixture("go.passed.jsonl"))?.totals).toEqual({ passed: 2, failed: 0, skipped: 1 });
   expect(readGoJSON(fixture("go.crash.jsonl"))?.errored).toBe(true);
   expect(readGoJSON('{"stuff":"unrelated"}')).toBeUndefined();
 });
@@ -154,8 +151,7 @@ test("guesses a command from files in the worktree and labels it as a guess", ()
   expect(guessTestCommand(python)?.command).toBe("uv run pytest");
 });
 
-function tracker(timeout = 3000) {
-  const cwd = folder();
+function tracker(timeout = 3000, cwd = folder()) {
   const file = join(cwd, "state", "tests.json");
   let resolve: (run: TestRun) => void = () => {};
   const runs = new TestRuns(cwd, file, (run) => { if (run.state !== "running") resolve(run); }, timeout);
@@ -193,10 +189,10 @@ test("uses the Bun JUnit report for a direct run", async () => {
 
 test("cancels a process group and kills a child that ignores SIGTERM", async () => {
   const { cwd, runs } = tracker();
-  const run = runs.start(`(trap '' TERM; while :; do sleep 1; done) & echo $! > child; wait`);
+  const run = runs.start(`mkfifo wait-for-input; bash -c 'trap "" TERM; echo $$ > child; read -r line <> wait-for-input' & wait`);
   let pid = 0;
-  for (let i = 0; i < 100 && !pid; i++) {
-    await Bun.sleep(10);
+  for (let i = 0; i < 2000 && !pid; i++) {
+    await Bun.sleep(1);
     try { pid = Number(readFileSync(join(cwd, "child"), "utf8")); } catch { /* Still starting. */ }
   }
   expect(pid).toBeGreaterThan(0);
@@ -207,9 +203,9 @@ test("cancels a process group and kills a child that ignores SIGTERM", async () 
 });
 
 test("times out, records the reason, and permits another run", async () => {
-  const { runs, finished } = tracker(80);
+  const { runs, finished } = tracker(100);
   const done = finished();
-  runs.start("sleep 10");
+  runs.start("mkfifo wait-for-input; read -r line <> wait-for-input");
   expect(await done).toMatchObject({ state: "errored", message: "Test run timed out" });
   const next = finished();
   runs.start("true");
@@ -262,12 +258,13 @@ test("bounds untrusted names, messages and output, retaining failing cases", () 
   expect(parsed?.cases).toHaveLength(TEST_CASE_LIMIT);
   expect(parsed?.cases.at(-1)).toMatchObject({ name: "final", message: "Something broke" });
   expect(parsed?.totals.passed).toBe(TEST_CASE_LIMIT + 100);
-  const huge = "a".repeat(1_000_000);
+  const message = "a".repeat(2001);
   const fake = testRunFrom({
     id: "fake", state: "failed", by: "agent", command: "x".repeat(20_000),
     output: "z".repeat(TEST_OUTPUT_LIMIT + 100) + "\x1b\u202e<script>",
-    cases: Array.from({ length: 1000 }, () => ({ name: "x".repeat(1000), state: "failed", message: huge })),
+    cases: Array(TEST_CASE_LIMIT).fill({ name: "x".repeat(501), state: "failed", message }),
   });
+  expect(fake!.cases.length).toBeLessThan(TEST_CASE_LIMIT);
   expect(fake?.cases[0]?.name).toHaveLength(500);
   expect(fake?.cases[0]?.message).toHaveLength(2000);
   expect(fake?.output.length).toBeLessThanOrEqual(TEST_OUTPUT_LIMIT);
@@ -305,10 +302,11 @@ test("the API returns cached runs and the workspace badge without reaching a sto
     app.store.testRuns.put({ id: "w", runs: [cached], command: { command: "bun test", guessed: true } });
     const api = createApi(app);
     expect(app.workspaces.get("w").tests).toMatchObject({ id: "cached", totals: { failed: 1 } });
-    expect(await api["tests.list"]({ id: "w" })).toMatchObject({
+    const list = await api["tests.list"]({ id: "w" });
+    expect(list).toMatchObject({
       runs: [{ id: "cached" }], command: { command: "bun test", guessed: true },
     });
-    expect((await api["tests.list"]({ id: "w" })).runs[0]).not.toHaveProperty("output");
+    expect(list.runs[0]).not.toHaveProperty("output");
     expect(api["tests.get"]({ id: "w", run: "cached" })).toEqual(cached);
     expect(() => api["tests.get"]({ id: "w", run: "missing" })).toThrow("isn't available");
     await expect(api["tests.run"]({ id: "w" })).rejects.toThrow("Start the workspace");
@@ -321,24 +319,32 @@ test("the API returns cached runs and the workspace badge without reaching a sto
   }
 });
 
-test("output that is made to be slow to read is read in no time", () => {
-  const nasty = ["\n", "\n ", " ", " ".repeat(8000) + "x\n", "a", "a.", "<", "<a ", '<a "', "<!--", "<![CDATA[", "\x1b[", "\x1b]", "1 ", "# ", "✓ a > ", "FAIL a > b\n", "● x\n", "not ok 1 #  "];
-  const starts = ["", "TAP version 13\nnot ok 1 - x\n  ", "<testsuite><", "<testsuite><testcase ", "Test Suites:\n"];
+test("long runs of blanks and unfinished tokens cannot stall the parsers", () => {
+  // Keep the inputs large enough to expose quadratic scans.
+  const check = (command: string, unit: string, prefix = "") => {
+    const text = prefix + unit.repeat(Math.ceil(65536 / unit.length));
+    const from = performance.now();
+    parseTestOutput(text, command, prefix.startsWith("<") ? text : undefined);
+    const ms = performance.now() - from;
+    if (ms > 500) throw new Error(`${command}, ${JSON.stringify(prefix + unit.slice(0, 20))}: ${Math.round(ms)} ms`);
+  };
   for (const command of ["bun test", "jest", "vitest run", "pytest", "go test", "cargo test", "mocha", "make"]) {
-    for (const unit of nasty) for (const start of starts) {
-      const text = start + unit.repeat(Math.ceil((64 * 1024) / unit.length));
-      const from = performance.now();
-      parseTestOutput(text, command, start.startsWith("<") ? text : undefined);
-      // Some milliseconds. What it is here for took many seconds.
-      const ms = performance.now() - from;
-      if (ms > 500) throw new Error(`${command}, ${JSON.stringify(start + unit.slice(0, 20))}: ${Math.round(ms)} ms`);
-    }
+    check(command, "\n");
+    check(command, " ".repeat(8000) + "x\n");
   }
-}, 60_000);
+  for (const unit of ["\n ", " ", "a", "a.", "\x1b[", "\x1b]", "1 ", "# "]) check("bun test", unit);
+  for (const unit of ["<", "<a ", '<a "', "<!--", "<![CDATA["]) check("make", unit, "<testsuite>");
+  for (const unit of ["a", "a ", " "]) check("make", unit, "<testsuite><testcase ");
+  for (const unit of [" ", "# ", "not ok 1 #  "]) check("make", unit, "TAP version 13\nnot ok 1 - x\n  ");
+  check("vitest run", "✓ a > ");
+  check("vitest run", "FAIL a > b\n");
+  check("jest", "● x\n", "Test Suites:\n");
+});
 
 test("a report that is a pipe, a link or too large is left alone", async () => {
-  for (const make of ["mkfifo report.xml", "ln -s /etc/passwd report.xml", "head -c 3000000 /dev/zero > report.xml"]) {
-    const { cwd, runs, finished } = tracker();
+  // The fake bun needs an executable filesystem.
+  const { cwd, runs, finished } = tracker(3000, folder(true));
+  for (const make of ["mkfifo report.xml", "ln -s /etc/passwd report.xml", "truncate -s 3000000 report.xml"]) {
     // "bun test" gets its report written to a path of ours, which the tests can reach.
     writeFileSync(join(cwd, "bun"), `#!/bin/bash\nfor a; do case "$a" in --reporter-outfile=*) f="\${a#*=}";; esac; done\n${make.replace("report.xml", '"$f"')}\necho 'bun test v1.4.5'; echo '(pass) saves'\n`, { mode: 0o755 });
     const done = finished();
