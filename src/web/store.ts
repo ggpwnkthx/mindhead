@@ -256,7 +256,7 @@ export async function attempt<T>(job: () => Promise<T>, done?: string | ((r: T) 
 }
 
 /** What to say once something was sent: it is typed at once, except into an agent that is still starting. */
-export const sentWords = (words: string) => (how: SentHow): string => (how === "later" ? "It is still starting; it gets this after its task" : words);
+export const sentWords = (words: string) => (how: SentHow): string => (how === "later" ? "It is still starting; it gets this after its task" : how === "started" ? "It wasn't running; started it with this" : words);
 
 // ── What to make of a workspace ──────────────────────────────────────────
 
