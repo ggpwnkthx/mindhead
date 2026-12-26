@@ -130,7 +130,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead skill repo rm <owner/repo>
   mindhead skill add <owner/repo/name> [--name n] [--project p]   copy into your library
   mindhead skill show <name | owner/repo/name>                its SKILL.md, and what else is in it
-  mindhead skill share <name> [--project p | --off]   who gets it; --off for nobody, --project p --off for one less
+  mindhead skill share <name> [--project p | --off]   who gets it by itself; --off for nobody, --project p --off for one less
   mindhead skill rm <name>
   mindhead harness                          what there is, in which version, and what each is good for
   mindhead harness update [id]              look for newer versions now, and not only at the next start
@@ -1043,7 +1043,7 @@ async function skill([what, target, id]: string[]): Promise<void> {
   /** Workspaces that should have a skill but didn't take it, one line each. */
   const missing = (k: Pick<SkillInfo, "missing">) => (k.missing ?? []).map((m) => missingLine(s.workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why));
   const sayMissing = (k: Pick<SkillInfo, "missing">) => { for (const line of missing(k)) console.log(line); };
-  const has = (id: string, projects: SkillInfo["projects"]) => (projects === "all" || projects.length ? `Agents in ${who(projects)} have ${id} now, in all harnesses.${running}` : `No agent has ${id} now; it is kept for when one should.`);
+  const has = (id: string, projects: SkillInfo["projects"]) => (projects === "all" || projects.length ? `Agents in ${who(projects)} have ${id} now, in all harnesses.${running}` : `No agent gets ${id} by itself now. An orchestrator can still give it to a task.`);
   if (what === "repo") {
     if (target === "ls") {
       if (!s.skillRepos.length) return console.log("Add a repository with mindhead skill repo add <owner/repo>");
@@ -1123,7 +1123,7 @@ async function skill([what, target, id]: string[]): Promise<void> {
     const projects = flags.off ? (p ? list.filter((id) => id !== p.id) : []) : p ? [...new Set([...list, p.id])] : "all";
     await call("skill.update", { id: k.id, projects });
     if (!flags.off) return console.log(has(k.id, projects));
-    return console.log(p ? `Agents in ${p.name} don't have ${k.id} any more.${projects.length ? ` ${who(projects)} still do.` : ""}${running}` : `No agent has ${k.id} any more.${running}`);
+    return console.log(p ? `Agents in ${p.name} don't get ${k.id} by themselves any more.${projects.length ? ` ${who(projects)} still do.` : ""}${running}` : `No agent gets ${k.id} by itself any more.${running && " Running ones lost it."} An orchestrator can still give it to a task, and agents that have it that way keep it.`);
   }
   if (what === "rm" && target) {
     const { id } = await named(target);

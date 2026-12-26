@@ -110,6 +110,14 @@ the agents, or while its work is being reviewed. A task that is started over kee
 expected, and its time starts at zero. `mindhead show` and `mindhead ls` say both, and so do the task's details
 in the Tasks tab.
 
+### Skills for a task
+
+The orchestrator can give skills from your [library](SKILLS.md#a-skill-for-one-task) to a single
+task: `mindhead spawn --skill webapp-testing`. `mindhead skill ls` shows it what there is. The task's
+agent has them before its first turn, and the project's other agents don't get them. They are fixed
+once the agent starts. `mindhead retry` starts a new one, which keeps them unless `--skill` names
+others or `--no-skills` drops them. If one can't be delivered, or you delete it, the orchestrator is told.
+
 ### What an agent is doing right now
 
 Nobody has to ask the orchestrator for that, and no model is called for it. For a running task

@@ -106,6 +106,8 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
       {open && (
         <div className="task-more">
           <p className="muted">{[`${harness}${t.model ? ` (${t.model})` : ""}`, w && `on ${app.hosts.find((h) => h.id === w.hostId)?.name}`, t.after.length > 0 && `after ${t.after.join(", ")}`, expectLine(t)].filter(Boolean).join(", ")}</p>
+          {!!t.skills?.length && <p className="muted">Skills for this task: {t.skills.join(", ")}</p>}
+          {Object.entries(t.lacking ?? {}).map(([id, why]) => <p key={id} className="warn">Its agent hasn't got {id}: {why}</p>)}
           {adopted && <p className="muted">{adopted}</p>}
           {t.state === "running" && <RightNow w={w} />}
           {signals.length > 0 && <><h4>Signals</h4><SignalList lines={signals} /></>}

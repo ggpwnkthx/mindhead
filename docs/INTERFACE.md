@@ -191,7 +191,7 @@ as in the Inbox. It is there whichever tab you are on.
 | [Preview](#previews) | the ports, and the pages the agent built |
 | [Files](#files-and-shells) | everything in its workspace |
 | [Shell](#files-and-shells) | terminals of your own in there |
-| Environment | the network, the isolation checks, containers and what they use, [hardware](HARDWARE.md), and details |
+| Environment | the network, the isolation checks, containers and what they use, its [skills](SKILLS.md), [hardware](HARDWARE.md), and details |
 
 A number on a tab says what is in it: changed files, failed tests, addresses the network
 turned away.

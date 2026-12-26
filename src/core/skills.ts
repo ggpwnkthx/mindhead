@@ -1,5 +1,5 @@
 import { checkSkillName, checkSkillPath, type GivenSkill } from "../shared/skills.ts";
-import type { SkillInfo } from "../shared/types.ts";
+import type { SkillInfo, WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
 import { shortHash } from "./names.ts";
@@ -52,8 +52,16 @@ export function checkSkill(p: { name?: string; files: Record<string, string>; ex
   return { id, description, license, files, exec, rev: shortHash(JSON.stringify([files, exec])) };
 }
 
+/** A list of skills from outside, by their ids. Whether there are such skills is for `wanted` to say. */
+export function skillList(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !id.trim() || id.length > 200)) throw new Error("name the skills as a list");
+  return value;
+}
+
 export class Skills {
   private readonly giving = new Map<string, Promise<void>>();
+  /** What the last delivery to each workspace found. Without an entry there was none since Mindhead started. */
   private readonly problems = new Map<string, Map<string, string>>();
 
   constructor(private readonly app: Controller) {}
@@ -117,6 +125,39 @@ export class Skills {
     this.giving.delete(id);
   }
 
+  /** The library as an orchestrator sees it, to pick from for its tasks. */
+  library(): { name: string; description: string; runs: boolean }[] {
+    return this.app.store.skills.all().map((s) => ({ name: s.id, description: s.description, runs: s.exec.length > 0 })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** The skills an orchestrator picks for a task, always in the same order. What can't work is refused now, while it can still pick another. */
+  wanted(names: string[], harnessId: string): string[] | undefined {
+    const ids = [...new Set(names)].sort();
+    if (!ids.length) return undefined;
+    const unknown = ids.filter((id) => !this.app.store.skills.get(id));
+    if (unknown.length) throw new Error(`there is no skill ${unknown.map((id) => `"${id}"`).join(" or ")} in the library; see mindhead skill ls`);
+    const h = harness(harnessId);
+    if (!h.skills) throw new Error(`${h.name} has no skills folder, so its agent can't get ${ids.join(", ")}; pick another harness, or leave the skills out`);
+    return ids;
+  }
+
+  /**
+   * Everything a workspace gets, and the only place that decides it: what is
+   * shared with its project, and what is on its own list. It goes out as one
+   * plan, because a workspace drops whatever a plan leaves out.
+   */
+  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills">): GivenSkill[] {
+    return this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
+  }
+
+  /** Which skills on its own list a workspace hasn't got, and why. Undefined while that isn't known. */
+  undelivered(id: string): Record<string, string> | undefined {
+    const errors = this.problems.get(id);
+    if (!errors || this.giving.has(id)) return undefined;
+    const own = this.app.store.workspaces.get(id)?.skills ?? [];
+    return Object.fromEntries(own.flatMap((skill) => (errors.has(skill) ? [[skill, errors.get(skill)!]] : [])));
+  }
+
   /** Finish one delivery before taking the next snapshot of the library. */
   give(id: string): Promise<void> {
     const send = () => this.send(id);
@@ -130,9 +171,9 @@ export class Skills {
 
   private async send(id: string) {
     const w = this.app.workspaces.config(id);
-    if (!harness(w.harness).skills) return this.note(id, new Map());
-    const skills = this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId));
-    const errors = new Map<string, string>();
+    const h = harness(w.harness), skills = this.skillsFor(w), own = w.skills ?? [];
+    if (!h.skills) return this.note(id, new Map(own.map((name) => [name, `${h.name} has no skills folder`])));
+    const errors = new Map(own.filter((name) => !skills.some((s) => s.id === name)).map((name) => [name, "it isn't in the library any more"]));
     try {
       // What is asked for goes one skill per request: a frame has a size limit, and the library has no limit.
       const link = this.app.workspaces.link(id), by = this.app.logins.store.by;
@@ -151,8 +192,10 @@ export class Skills {
 
   /** What this delivery found is what the cards and the command line show, until the next one says otherwise. */
   private note(id: string, errors: Map<string, string>): void {
-    for (const name of errors.keys()) if (!this.app.store.skills.get(name)) errors.delete(name);
-    if (errors.size && this.app.store.workspaces.get(id)) this.problems.set(id, errors);
+    const w = this.app.store.workspaces.get(id);
+    // One that was deleted is nobody's problem, except where a workspace's own list still names it.
+    for (const name of errors.keys()) if (!this.app.store.skills.get(name) && !w?.skills?.includes(name)) errors.delete(name);
+    if (w) this.problems.set(id, errors);
     else this.problems.delete(id);
     this.app.changed();
   }

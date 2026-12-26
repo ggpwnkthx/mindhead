@@ -33,6 +33,7 @@ import { STARTS } from "./orchestrators.ts";
 import { services } from "./providers.ts";
 import { VERSION } from "../version.ts";
 import { checkBranch } from "./repos.ts";
+import { skillList } from "./skills.ts";
 
 const MAX_CHILDREN = 8;
 const MAX_DEPTH = 3;
@@ -46,6 +47,8 @@ function text(value: unknown, what: string, max = 100_000): string {
   if (value.length > max) throw new Error(`${what} is too long`);
   return value;
 }
+
+const NO_SKILLS = "only the project's orchestrator gives skills to the agents it starts, and you aren't it. Say what the agent needs to know in its task";
 
 const optional = (value: unknown, what: string, max = 200) => (value === undefined || value === null || value === "" ? undefined : text(value, what, max));
 
@@ -119,6 +122,7 @@ export class AgentApi {
       case "publish": return this.publish(caller, p);
       case "devices": return this.app.devices.of(caller.id);
       case "sync": return this.app.workspaces.sync(caller.id);
+      case "skills": throw new Error("only the project's orchestrator picks skills, and you aren't it. You have those that a person or the orchestrator gave you");
       case "show":
       case "accept":
       case "retry": throw new Error(`"mindhead ${command}" is for a project's orchestrator, and you aren't it`);
@@ -140,10 +144,11 @@ export class AgentApi {
         const made = orchestrators.plan(caller, {
           brief: text(p.prompt, "the task"), name: optional(p.name, "the name"), after: list, harness: optional(p.harness, "the harness"),
           model: optional(p.model, "the model"), host: optional(p.host, "the host"), from: !p.from || p.from === "here" ? undefined : text(p.from, "the branch", 200),
-          expect: p.expect === undefined || p.expect === null ? undefined : Number(p.expect),
+          expect: p.expect === undefined || p.expect === null ? undefined : Number(p.expect), skills: skillList(p.skills),
         });
-        return { task: made.name, stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: orchestrators.advice(made, !!(p.model || p.harness)) };
+        return { task: made.name, skills: made.skills, stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: orchestrators.advice(made, !!(p.model || p.harness)) };
       }
+      case "skills": return this.app.skills.library();
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
         const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id && !w.archivedAt);
@@ -169,7 +174,7 @@ export class AgentApi {
         const attempts = attemptLines(t, (id) => hosts.get(id)).map(({ line, more }) => (more && more !== reasonLines(t.note ?? "")[1] ? `${line}\n${quote(more, 1500)}` : line));
         // A line for each entry, and each entry is on one line.
         const history = p.history === true ? historyLines(t, { hostName: (id) => hosts.get(id), now: Date.now() }).map((line, i) => (fromWorkspace(t.history![i]!) ? quote(line) : line)) : undefined;
-        return { attempts, history, entries: t.history?.length ?? 0, task: t.name, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, expect: expectLine(t), now: t.state === "running" ? rightNow(w) : undefined, signals, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
+        return { attempts, history, entries: t.history?.length ?? 0, task: t.name, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, skills: t.skills, lacking: t.lacking && Object.entries(t.lacking).map(([id, why]) => quote(`${id}: ${why}`)), expect: expectLine(t), now: t.state === "running" ? rightNow(w) : undefined, signals, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
           workspace: w && `Its workspace is ${w.name} (${w.id}): ${doing(w)}, on ${this.app.hosts.config(w.hostId).name}, made ${since(w.createdAt)}.`,
           adopted: t.adopted && `Mindhead adopted it ${since(t.adopted.at)}, with the workspace ${t.adopted.from}: ${t.adopted.because}.`,
           brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
@@ -183,8 +188,8 @@ export class AgentApi {
       case "retry": {
         const t = task();
         const later = !!t.workspaceId && workspaces.lingers(t.workspaceId);
-        const next = await orchestrators.retry(caller, t, { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host") });
-        return { ...(later ? { later } : {}), stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
+        const next = await orchestrators.retry(caller, t, { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host"), skills: skillList(p.skills) });
+        return { skills: next.skills, ...(later ? { later } : {}), stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
       }
       case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(({ later }) => ({ ...(later ? { later } : {}), left: orchestrators.left(projectId) }));
       case "wait": throw new Error("you don't have to wait: end your turn, and Mindhead tells you when something happens");
@@ -283,6 +288,7 @@ export class AgentApi {
 
   private async spawn(caller: WorkspaceConfig, p: any) {
     const prompt = text(p.prompt, "the task");
+    if (p.skills !== undefined && p.skills !== null) throw new Error(NO_SKILLS);
     if (caller.parentId && this.app.store.workspaces.get(caller.parentId)?.role) throw new Error("the project's orchestrator decides which agents are started. Do this yourself, or tell it with mindhead ask or mindhead report that the task should be split");
     if (this.children(caller).filter((c) => !c.archivedAt).length >= MAX_CHILDREN) throw new Error(`you have ${MAX_CHILDREN} workspaces already; remove one with "mindhead rm" first`);
     let depth = 1;

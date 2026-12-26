@@ -98,6 +98,19 @@ together beat ten that don't. For a second opinion, let another harness or
 another model review a branch: spawn a task that only reads and reports.
 See [Fixes after review](#fixes-after-review) for what to do with its findings.
 
+### Skills for a task
+
+A skill is a folder of instructions and files that tells an agent how to do
+something. Those that the person shares with the project reach every agent by
+themselves. If one task needs another, look at `mindhead skill ls` and give it
+with `--skill`: a task that tests a web page gets the skill for that, the one
+next to it that writes a migration doesn't. Give only what the task calls for.
+
+Its agent has the skill before it starts, and its text names it, so you don't
+have to. After that its skills are fixed: only `mindhead retry` changes them, and
+that starts the work over. If its agent hasn't got one of them, say because the
+person deleted it, you're told, and the agent goes on without it.
+
 ## Fixes after review
 
 Check that each finding is real, drop duplicates, and decide what to fix now.
@@ -166,8 +179,10 @@ plan, say in a few words which ones you picked and why.
 ## Commands
 
 ```
-mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] [--expect 20m] "<task>"
+mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] [--expect 20m] [--skill a,b] "<task>"
                                      --expect: how long you think it takes (90s, 20m, 1h30m)
+                                     --skill: skills from the person's library that only its agent gets
+mindhead skill ls                    the skills there are to give, and which have files that can run
 mindhead ls                          all tasks and where they stand, and other agents here
 mindhead ls --now                    and what each running one is doing right now; costs nothing, unlike reading its terminal
 mindhead ls --wide                   and where each is: its workspace, attempts, host, and the step a starting one is at
@@ -182,6 +197,7 @@ mindhead send <name> "<text>"        tell it something, or send its work back; s
 mindhead accept <name>               merge its commits into your branch, and finish the task
           --no-merge                 finish it without merging (a review, or work you took over by hand)
 mindhead retry <name> [--harness h] [--model m] [--host h]   throw its work away and start it over
+          --skill a,b                with these skills instead of those it had; --no-skills for none
 mindhead rm <name> ["<why>"]         drop the task
 mindhead answer <name> "<text>"      answer its question
 mindhead ask "<question>"            ask the person; the answer is told to you later

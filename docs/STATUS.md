@@ -162,6 +162,15 @@ Shared skills were tried with a stand-in harness in real containers: delivery, a
 running update and removal, a workspace's own folder, and a restart. No real harness
 was seen loading a shared skill, and the window's Skills page was not tried in a browser.
 
+Skills for one task were tried the same way, with an orchestrator whose agents are a script: the
+skill was there before the first turn and not in the workspace next to it, a change and a
+deletion reached the running agent, it outlasted a restart of Mindhead and of the workspace, and
+the orchestrator was told of the deletion. That ran in a workspace whose Podman is a remote client,
+with a local shim that is not part of the repository. The Tasks and Environment tabs were looked at
+in headless Chromium with the demo's data. Not tried: a real Claude Code or Codex that loads such a
+skill or decides to give one, and a remote host. A workspace's own folder in the way, `mindhead retry`
+and adoption by another Mindhead have only unit tests.
+
 Putting single hunks back was tried on temporary git repositories: a hunk of a file
 with several, committed and uncommitted changes together, renames, files without a
 newline at the end, CRLF (also with `core.autocrlf`), added and deleted files with

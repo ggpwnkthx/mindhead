@@ -14,7 +14,7 @@ type Scope = SkillInfo["projects"];
 type LoadedSkill = Awaited<ReturnType<typeof rpc<"skill.get">>>;
 type Edit = { draft: ReturnType<typeof parseSkill>; skill: LoadedSkill; files: SkillFile[] };
 
-const NOBODY = { note: "Keep it without giving it to any agent" };
+const NOBODY = { note: "No agent gets it by itself; an orchestrator can give it to a task" };
 
 export function Skills() {
   const { skills } = useApp();
@@ -64,7 +64,7 @@ function SkillCard({ skill: s }: { skill: SkillInfo }) {
       {s.source && <small>Copied from {s.source.repository} at <code>{s.source.commit}</code> in {s.source.path}</small>}
       {s.missing?.map((m) => <small key={m.workspaceId} className="warn"><CircleAlert />{missingLine(workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why)}</small>)}
       <Rare title={plural(s.files.length, "file")} onToggle={show}><ul className="rows">{s.files.map((f) => <li key={f.path} className="row"><code className="grow">{f.path}</code>{runnable?.includes(f.path) && <small className="muted">can be run</small>}<small className="muted">{sizeText(f.size)}</small></li>)}</ul></Rare>
-      <Row label="For" note={scope !== "all" && !scope.length ? "No agents get this skill." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>
+      <Row label="For" note={scope !== "all" && !scope.length ? "No agent gets this skill by itself. An orchestrator can give it to a task." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>
       {removing && <Confirm title={`Remove ${s.id}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("skill.delete", { id: s.id }), "Skill removed")).ok}><p>Mindhead deletes the skill and its files. Agents that are already running lose it too.</p></Confirm>}
     </section>
   );

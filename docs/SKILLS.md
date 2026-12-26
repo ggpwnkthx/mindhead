@@ -12,7 +12,7 @@ mindhead skill add ./review-changes              # or name its SKILL.md
 mindhead skill add ./review-changes --project shop
 mindhead skill show review-changes
 mindhead skill share review-changes --project shop
-mindhead skill share review-changes --off        # keep it, but give it to nobody
+mindhead skill share review-changes --off        # keep it, but give it to nobody by itself
 mindhead skill share review-changes               # every project again
 mindhead skill rm review-changes
 ```
@@ -21,6 +21,9 @@ mindhead skill rm review-changes
   Both are picked on the skill, in Settings > Skills; a project's settings list what
   its agents get. Every harness gets the skills for its project, where it
   looks for them. Changes go to running agents at once, too.
+- **For one task.** An orchestrator can give any skill in the library to a single task,
+  also one that is shared with other projects or with nobody. See
+  [below](#a-skill-for-one-task).
 - **Their own skills.** A folder an agent made in its workspace is left alone, even
   if a shared skill has the same name. Only a folder that is an exact copy of the
   shared skill is taken for it, and then only if the workspace has lost its record
@@ -33,6 +36,36 @@ mindhead skill rm review-changes
   with a letter or digit; `mindhead` is reserved. Up to 200 files, 1 MB per file and
   4 MB in all. Links inside a folder aren't imported. An import from a folder loses
   executable permissions; they can be set afterwards under Edit.
+
+## A skill for one task
+
+The project's orchestrator knows what each task needs. It sees the library with
+`mindhead skill ls`: each skill's name and description, and whether it has files that
+can run. It gives one or more to a task when it plans it, without asking you:
+
+```sh
+mindhead spawn --name ui-tests --skill webapp-testing "Test the checkout page ... Done when ..."
+mindhead retry ui-tests                        # starts it over with the same skills
+mindhead retry ui-tests --skill review-changes # with this one instead
+mindhead retry ui-tests --no-skills            # with none
+```
+
+- **Only that agent gets it,** together with the skills shared with the project, and
+  before its first turn. Its task names the skill.
+- **Fixed once the agent starts.** The orchestrator can't give a skill to an agent that
+  is running. Agents that start others can't give any.
+- **Refused at planning:** a skill that isn't in the library, and a harness that has no
+  skills folder.
+- **Your changes still reach it.** If you change a skill, the running agent has the new
+  one at once, and if you delete it, the agent loses it. Taking the skill from the
+  project with `share --off` doesn't take it from the task.
+- **When it can't be delivered,** because it was deleted, the workspace has a folder of
+  its own with that name, or something went wrong, Mindhead tells the orchestrator, once for each
+  reason. The agent goes on without it.
+
+The skills are kept with the task and with its workspace, so they are still there after a
+restart of either. `mindhead show` names them, and so do the task's details in the Tasks tab
+and the workspace's Environment tab, which lists the project's too.
 
 The skill that explains `mindhead` inside a workspace to an agent is in
 [ORCHESTRATION.md](ORCHESTRATION.md).

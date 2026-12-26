@@ -39,11 +39,13 @@ const TOLD: Record<Extract<TaskEvent, { what: "told" }>["detail"]["about"], stri
   held: "it waits for a service that turns requests away",
   lost: "it waits for a task that was dropped",
   "not-removed": "its last workspace couldn't be removed",
+  skills: "its agent hasn't got a skill it was given",
 };
 
 const quotes = (text: string | undefined) => (text ? `: "${beginning(text)}"` : "");
 const because = (why: string | undefined) => (why ? `: ${reasonOf(why)}` : "");
 const runs = (d: { harness: string; model?: string }) => [d.harness, d.model].filter(Boolean).join(" ");
+const skills = (ids: string[] | undefined) => (ids?.length ? `, with the skill${ids.length === 1 ? "" : "s"} ${ids.join(", ")}` : "");
 const place = (d: { workspaceId: string; workspaceName: string }) => `workspace ${d.workspaceName} (${d.workspaceId})`;
 /** As a clock shows it, with the seconds: "14:02:11", "Thu 14:02:11". */
 const clock = (at: number, now: number) => `${clockAt(at, now)}:${String(new Date(at).getSeconds()).padStart(2, "0")}`;
@@ -54,7 +56,7 @@ function words(e: TaskEvent, { hostName, now }: Look): string {
   const by = `by ${WHO[e.by]}`;
   const host = (id: string) => hostName(id) ?? id;
   switch (e.what) {
-    case "planned": return `planned ${by}: ${runs(e.detail)}${e.detail.hostId ? `, for ${host(e.detail.hostId)}` : ""}${e.detail.after?.length ? `, after ${e.detail.after.join(" and ")}` : ""}`;
+    case "planned": return `planned ${by}: ${runs(e.detail)}${e.detail.hostId ? `, for ${host(e.detail.hostId)}` : ""}${e.detail.after?.length ? `, after ${e.detail.after.join(" and ")}` : ""}${skills(e.detail.skills)}`;
     case "started": {
       const { workspaceId, workspaceName, hostId, reclaimed } = e.detail;
       const where = workspaceId && workspaceName ? `: ${place({ workspaceId, workspaceName })} on ${host(hostId)}` : ` on ${host(hostId)}, without getting as far as a workspace`;
@@ -79,7 +81,7 @@ function words(e: TaskEvent, { hostName, now }: Look): string {
     case "stopped": return `${STOPPED[e.detail.how]}${quotes(e.detail.text)}`;
     case "told": return `told the orchestrator: ${TOLD[e.detail.about]}${e.detail.signals?.length ? ` (${e.detail.signals.join(", ")})` : ""}${because(e.detail.reason)}`;
     case "adopted": return `adopted ${by}: ${place(e.detail)} on ${host(e.detail.hostId)}, ${runs(e.detail)}, because ${e.detail.because}`;
-    case "retried": return `retried ${by}: ${runs(e.detail)}${e.detail.hostId ? `, for ${host(e.detail.hostId)}` : ""}`;
+    case "retried": return `retried ${by}: ${runs(e.detail)}${e.detail.hostId ? `, for ${host(e.detail.hostId)}` : ""}${skills(e.detail.skills)}`;
     case "dropped": return `dropped ${by}${because(e.detail.reason)}`;
     case "accepted": {
       const c = e.detail.changes;
