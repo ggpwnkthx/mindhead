@@ -969,7 +969,8 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
         await heard("waits for the person to approve acme/skills/web-check");
         // The other one goes on, and this one has no workspace.
         await heard("> has none");
-        expect(app.orchestrators.task(projectId, "taught")).toMatchObject({ state: "waiting", workspaceId: undefined });
+        expect(app.orchestrators.task(projectId, "taught").state).toBe("waiting");
+        expect(app.orchestrators.task(projectId, "taught").workspaceId).toBeUndefined();
         expect(open()).toHaveLength(1);
         // Changed before anybody decided, and Mindhead is started again meanwhile.
         const approved = await sh(source, "cat skills/web-check/SKILL.md skills/web-check/bin/run | sha256sum | cut -c1-16");
@@ -988,7 +989,8 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
         await until("the new content is asked about", () => open().length === 1);
         app.publicSkills.answer(open()[0]!.id, false, "Not this one.");
         await heard("again can't start: the person refused acme/skills/web-check for this project: Not this one.");
-        expect(app.orchestrators.task(projectId, "again")).toMatchObject({ state: "failed", workspaceId: undefined });
+        expect(app.orchestrators.task(projectId, "again").state).toBe("failed");
+        expect(app.orchestrators.task(projectId, "again").workspaceId).toBeUndefined();
       } finally {
         if (app.store.skillRepos.get("acme/skills")) app.skillRepos.remove("acme/skills");
         await app.orchestrators.remove(projectId, { agents: true, force: true });
