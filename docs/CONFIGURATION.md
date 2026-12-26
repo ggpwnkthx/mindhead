@@ -65,6 +65,14 @@ One that can work with an account Mindhead has already says where it wants it:
 "accounts": { "openai": { "file": ".continue/auth.json", "at": "openai", "value": { "token": "$access", "expires": "$expires_ms" } } }
 ```
 
+One that can answer a single question and end can [assess public skills](SKILLS.md#assessment). It gets the
+question on its standard input, and all it prints on its standard output is the answer. Leave it no tools,
+and name only the hosts of its models: nothing else can be reached from there.
+
+```json
+"answer": { "args": ["-p", "--readonly"], "hosts": ["api.anthropic.com"] }
+```
+
 `install` instead of `npm` is shell that puts a program into `$PREFIX/bin`. Mindhead can't tell
 when there is something newer then; `mindhead harness update <id>` installs it anew. The
 fields are described in [types.ts](../src/shared/types.ts), under `Harness`.
