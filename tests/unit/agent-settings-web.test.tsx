@@ -30,7 +30,7 @@ test("app < project < agent: each row says which one it has its value from", () 
   shop().defaults.model = "opus";
   expect(text(rows("project"))).not.toContain("Nobody picked one");
   const inherited = rows("agent");
-  expect(inherited).toContain('href="#/settings/projects/p_shop/model"');
+  expect(inherited).toContain('href="#/p/p_shop/settings/model"');
   expect(text(inherited)).toContain("Model From storefront");
   expect(text(inherited)).not.toContain("Only this agent");
   const own = text(rows("agent", { models: { claude: "haiku" } }));

@@ -1,5 +1,7 @@
 /** Where each setting is: the one list that the navigation and its search go by. Plain data, for the tests. */
 
+import { pathOf } from "./route.ts";
+
 export interface Setting {
   label: string;
   /** Its page, and where on it. "p" stands for a project's id. */
@@ -8,13 +10,22 @@ export interface Setting {
   words?: string;
 }
 
-export const PAGES = [
-  { title: "Mindhead", pages: [{ to: "general", label: "General" }, { to: "shortcuts", label: "Shortcuts" }] },
-  { title: "For every agent", pages: [{ to: "logins", label: "Logins and keys" }, { to: "skills", label: "Skills" }, { to: "snippets", label: "Templates" }, { to: "hosts", label: "Hosts" }, { to: "harnesses", label: "Harnesses" }, { to: "schedules", label: "Schedules" }] },
-] as const;
+export const PAGES: readonly { title: string; pages: readonly { to: string; label: string }[] }[] = [
+  { title: "Mindhead", pages: [
+    { to: "general", label: "General" },
+    { to: "logins", label: "Logins and keys" },
+    { to: "harnesses", label: "Harnesses" },
+    { to: "skills", label: "Skills" },
+    { to: "snippets", label: "Templates" },
+    { to: "schedules", label: "Schedules" },
+  ] },
+];
 
 /** What was a page of its own once. Its address still leads to where that is now. */
-const MOVED: Record<string, { section: string; spot: string }> = { keys: { section: "logins", spot: "variables" } };
+const MOVED: Record<string, { section: string; spot: string }> = {
+  keys: { section: "logins", spot: "variables" },
+  shortcuts: { section: "general", spot: "shortcuts" },
+};
 
 export const SETTINGS: readonly Setting[] = [
   { label: "Theme", to: "general/theme", words: "dark light colours appearance" },
@@ -23,8 +34,8 @@ export const SETTINGS: readonly Setting[] = [
   { label: "Prompt cache countdown", to: "general/cache", words: "timer cold context" },
   { label: "Notifications", to: "general/notifications", words: "alerts sound background" },
   { label: "Another browser, or a phone", to: "general/link", words: "sign in link mobile" },
-  { label: "Keyboard shortcuts", to: "shortcuts", words: "keys hotkeys" },
-  { label: "Sign in to a service", to: "logins", words: "login account subscription api key token anthropic claude openai chatgpt codex google gemini copilot provider usage" },
+  { label: "Keyboard shortcuts", to: "general/shortcuts", words: "keys hotkeys" },
+  { label: "Sign in to a service", to: "logins", words: "login account subscription api key token anthropic claude openai chatgpt codex google gemini copilot provider" },
   { label: "Git hosts", to: "logins/git", words: "github gitlab bitbucket gitea forgejo codeberg login token repositories" },
   { label: "Keys and variables", to: "logins/variables", words: "api key secret environment env token" },
   { label: "Skills", to: "skills", words: "instructions files skill.md" },
@@ -32,6 +43,7 @@ export const SETTINGS: readonly Setting[] = [
   { label: "Terminal commands", to: "snippets/commands", words: "saved shell snippets run by itself" },
   { label: "Hosts", to: "hosts", words: "machines ssh server podman docker engine images clean up" },
   { label: "Logins may be used here", to: "hosts", words: "trust host" },
+  { label: "Usage", to: "usage", words: "quota limits plan subscription credit requests" },
   { label: "Harnesses", to: "harnesses", words: "versions update claude code codex opencode gemini models prices" },
   { label: "Schedules", to: "schedules", words: "cron repeat every day automatic" },
   { label: "Add a project", to: "projects/new", words: "repository clone new" },
@@ -67,32 +79,38 @@ export const PROJECT_SETTINGS: readonly Setting[] = [
 
 export interface Found { label: string; where: string; href: string }
 
-const pageOf = (to: string) => PAGES.flatMap((g) => [...g.pages]).find((p) => p.to === to.split("/")[0])?.label ?? "Projects";
+const pageOf = (to: string) => {
+  if (to === "hosts" || to === "usage") return "Hosts and usage";
+  return PAGES.flatMap((g) => [...g.pages]).find((p) => p.to === to.split("/")[0])?.label ?? "Projects";
+};
+
+const hrefOf = (to: string) => (to === "hosts" || to === "usage" ? `#/${to}` : `#/settings/${to}`);
 
 /** Every word has to be there. What it is called counts for more than what else it is known by. `here` is the project one is looking at. */
 export function findSettings(query: string, projects: readonly { id: string; name: string }[], here?: string): Found[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const all = [
-    ...SETTINGS.map((s) => ({ ...s, where: pageOf(s.to), path: s.to, mine: false })),
-    ...projects.flatMap((p) => PROJECT_SETTINGS.map((s) => ({ ...s, where: p.name, path: `projects/${p.id}${s.to.slice(1)}`, mine: p.id === here }))),
-    ...projects.map((p) => ({ label: p.name, words: "project settings", where: "Projects", path: `projects/${p.id}`, mine: p.id === here })),
+    ...SETTINGS.map((s) => ({ ...s, where: pageOf(s.to), href: hrefOf(s.to), mine: false })),
+    ...projects.flatMap((p) => PROJECT_SETTINGS.map((s) => ({ ...s, where: p.name, href: settingPath(p.id, s.to.slice(2)), mine: p.id === here }))),
+    ...projects.map((p) => ({ label: p.name, words: "project settings", where: "Projects", href: settingPath(p.id, ""), mine: p.id === here })),
   ];
   const rank = (s: (typeof all)[number]) => {
     const label = s.label.toLowerCase();
     if (!words.every((w) => `${label} ${s.words ?? ""} ${s.where}`.toLowerCase().includes(w))) return 0;
     return (label.startsWith(words[0]!) ? 4 : words.some((w) => label.includes(w)) ? 2 : 1) + (s.mine ? 0.5 : 0);
   };
-  return all.map((s) => ({ s, n: rank(s) })).filter(({ n }) => n > 0).sort((a, b) => b.n - a.n).map(({ s }) => ({ label: s.label, where: s.where, href: `#/settings/${s.path}` }));
+  return all.map((s) => ({ s, n: rank(s) })).filter(({ n }) => n > 0).sort((a, b) => b.n - a.n).map(({ s }) => ({ label: s.label, where: s.where, href: s.href }));
 }
 
 /** An address under #/settings: which page, whose, and where on it. One that means nothing is General. */
 export function settingsAt(hash: string): { section: string; item?: string; spot?: string } {
   const [, , section = "", a, b] = hash.split("/");
   if (section === "projects") return { section, item: a || "new", spot: b || undefined };
+  if (section === "hosts") return { section, spot: undefined };
   if (Object.hasOwn(MOVED, section)) return { ...MOVED[section]! };
   const known = PAGES.some((g) => g.pages.some((p) => p.to === section));
   return { section: known ? section : "general", spot: (known && a) || undefined };
 }
 
-export const settingPath = (project: string, spot: string) => `#/settings/projects/${project}/${spot}`;
+export const settingPath = (project: string, spot: string) => `#${pathOf({ page: "project", id: project, tab: "settings", rest: spot ? [spot] : [] })}`;

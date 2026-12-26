@@ -9,14 +9,15 @@ import { useSpot } from "../settings.tsx";
 import { skillsOf } from "../skills.tsx";
 import { attempt, go, plural, rpc, useApp, useRoute } from "../store.ts";
 import { Button, Choice, Confirm, Group, Page, PageHead } from "../ui.tsx";
+import "./project-settings.css";
 
 /** What is said here holds for every new agent of the project. The common things come first. */
 export function ProjectSettings({ projectId }: { projectId: string }) {
   const p = useApp().projects.find((x) => x.id === projectId);
   const route = useRoute();
   const page = useRef<HTMLDivElement>(null);
-  useSpot(route.page === "project" ? route.rest[0] : undefined, page);
-  return p && <div className="level-view" ref={page}><Page><Rows project={p} /></Page></div>;
+  useSpot(route.page === "project" ? route.rest[0] : undefined, page, projectId);
+  return p && <div className="level-view project-settings" ref={page}><Page><Rows key={p.id} project={p} /></Page></div>;
 }
 
 function Rows({ project: p }: { project: ProjectConfig }) {
@@ -46,7 +47,7 @@ function Rows({ project: p }: { project: ProjectConfig }) {
       </Group>
       <Group title="What its agents get">
         <Setting spot="skills" label="Skills" note={skillsOf(app.skills, p.id).join(", ") || "None"}><a className="btn" href="#/settings/skills">Choose under Skills</a></Setting>
-        {app.devices.length > 0 && <Setting spot="hardware" label="Hardware" note="Boards on this machine that every agent of the project can use, one at a time"><ProjectDevices projectId={p.id} name={p.name} /></Setting>}
+        <Setting spot="hardware" label="Hardware" note={app.devices.length ? "Boards on this machine that every agent of the project can use, one at a time" : "Connect a board to this machine to give the project access."}>{app.devices.length > 0 && <ProjectDevices projectId={p.id} name={p.name} />}</Setting>
         <Setting spot="publish" label="When an agent wants to publish"><Choice label="When an agent wants to publish" value={p.publish} onChange={(publish) => save({ publish })} options={[{ value: "ask", label: "Ask me" }, { value: "allow", label: "Let it", note: "It can push its branch and open a pull request" }, { value: "deny", label: "Refuse" }]} /></Setting>
       </Group>
       <Group title="Orchestrator">

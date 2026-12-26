@@ -1,14 +1,14 @@
 /** How much of each plan or key is used up: on a page of its own, on Overview once there is something to watch, and on the logins page. */
 
+import { plain } from "../core/untrusted.ts";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
 import { byNeed, fullest, inWords, isLimited, levelOf, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
 import { usageLook } from "./status.ts";
-import { ago, attempt, rpc, useApp, useClock } from "./store.ts";
-import { Act, ListRow, PageHead, StatusBadge } from "./ui.tsx";
+import { ago, useApp, useClock } from "./store.ts";
+import { Hint, ListRow, StatusBadge, StatusDot } from "./ui.tsx";
 import "./usage.css";
 
-const nameOf = (app: AppState, id: string) => app.logins.find((l) => l.id === id)?.name ?? id;
-const width = (used: number) => `${Math.min(100, Math.max(0, used))}%`;
+const nameOf = (app: AppState, id: string) => plain(app.logins.find((l) => l.id === id)?.name ?? id, 120);
 
 /** When a window starts over, in words. */
 function resets(at: number): string {
@@ -24,49 +24,60 @@ const lastKnown = (u: ProviderUsage) => (u.at ? (ago(u.at) === "now" ? "just now
 function limitedLine(u: ProviderUsage): string {
   const left = u.limitedUntil ? u.limitedUntil - Date.now() : 0;
   const until = !u.limitedUntil ? "" : left < 86_400_000 ? ` until ${new Date(u.limitedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ` for ${inWords(left)}`;
-  return `Turning requests away${until}, ${u.limitedBy === "seen" ? `as Mindhead saw on an agent's screen${u.why ? `: “${u.why}”` : ""}` : limitedSays(u)}`;
+  return `Turning requests away${until}, ${u.limitedBy === "seen" ? `as Mindhead saw on an agent's screen${u.why ? `: “${plain(u.why, 500)}”` : ""}` : limitedSays(u)}`;
 }
 
 const Limited = ({ u }: { u: ProviderUsage }) => <small className="limited"><StatusBadge look={usageLook(u)} />{limitedLine(u)}</small>;
 
-function Bar({ w, limited }: { w?: UsageWindow; limited?: boolean }) {
-  const used = w ? share(w) : undefined;
+function Bar({ w, limited }: { w: UsageWindow; limited?: boolean }) {
+  const used = share(w);
+  if (used === undefined || !Number.isFinite(used)) return null;
+  const value = Math.min(100, Math.max(0, used));
   // Red is for a service that turns requests away; a window that is merely full is still amber.
-  const tone = used === undefined || used < NEAR ? undefined : used >= 100 && limited ? "failed" : "needs";
-  return <span className="meter-bar" data-tone={tone} role={w ? "meter" : undefined} aria-label={w ? `${w.label}: ${windowText(w)}` : undefined} aria-valuenow={used === undefined ? undefined : Math.round(used)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: width(used ?? 0) }} /></span>;
+  const tone = used < NEAR ? undefined : used >= 100 && limited ? "failed" : "needs";
+  return <span className="meter-bar" data-tone={tone} role="meter" aria-label={plain(w.label, 120)} aria-valuetext={plain(windowText(w), 120)} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${value}%` }} /></span>;
 }
 
 function Meter({ w, limited }: { w: UsageWindow; limited?: boolean }) {
   return (
     <div className="meter">
-      <span className="meter-name">{w.label}</span>
+      <span className="meter-name">{plain(w.label, 120)}</span>
       <Bar w={w} limited={limited} />
-      <span className="meter-value">{windowText(w)}</span>
+      <span className="meter-value">{plain(windowText(w), 120)}</span>
       <span className="meter-resets">{w.resetsAt ? resets(w.resetsAt) : ""}</span>
     </div>
   );
 }
 
-/** Everything that is known, with a way to ask again. */
+/** Everything that is known about each provider. */
 export function Usage() {
   const app = useApp();
   useClock();
   const list = [...app.usage].sort(byNeed);
   return (
     <>
-      <PageHead title="Usage" actions={<div className="row"><a className="btn ghost" href="#/settings/logins">Logins</a><Act run={() => attempt(() => rpc("usage.refresh"), "Asked every service that can tell")}>Look now</Act></div>}>How much of each plan or key is used up. Mindhead asks a service every few minutes while something runs on it. What Claude's plan has used, Claude Code tells with its answers. Where a service tells nothing, Mindhead goes by what agents run into.</PageHead>
-      {!list.length && <p className="muted">Nothing is known yet.</p>}
-      {list.map((u) => (
-        <section key={u.provider} className="usage">
-          <b>{nameOf(app, u.provider)}</b>
-          {isLimited(u) && <Limited u={u} />}
-          {u.windows.map((w) => <Meter key={w.label} w={w} limited={isLimited(u)} />)}
-          {u.source !== "unknown" && <small>{SOURCE[u.source]}{lastKnown(u) && `, ${lastKnown(u)}`}</small>}
-          {u.problem && <small>{u.problem}.</small>}
-          {u.source === "unknown" && !u.problem && <small>Nothing known.</small>}
-          {!u.inUse && <small>Nothing runs on it now.</small>}
-        </section>
-      ))}
+      {list.length ? <div className="usage-list">
+        {list.map((u) => {
+          const look = usageLook(u);
+          const limited = isLimited(u);
+          return <section key={u.provider} className="usage">
+            <header className="usage-heading">
+              <h2>{nameOf(app, u.provider)}</h2>
+              {look.tone === "ready" || look.tone === "unknown" ? <StatusDot look={look} /> : <StatusBadge look={look} />}
+            </header>
+            {u.windows.map((w) => <Meter key={w.label} w={w} limited={limited} />)}
+            {limited && <small>{limitedLine(u)}</small>}
+            {u.source !== "unknown" && <small>{SOURCE[u.source]}{lastKnown(u) && `, ${lastKnown(u)}`}</small>}
+            {u.problem && <small>{plain(u.problem, 500)}</small>}
+            {u.source === "unknown" && !u.problem && <small>Nothing known.</small>}
+            {!u.inUse && <small>Nothing runs on it now.</small>}
+          </section>;
+        })}
+      </div> : <Hint>Usage appears here when a service reports it or an agent reaches a limit.</Hint>}
+      <footer className="usage-about">
+        <p>Mindhead asks each service every few minutes while an agent uses it. Claude Code reports its plan usage with its answers. For services that don’t report usage, Mindhead shows limits agents run into.</p>
+        <a href="#/settings/logins">Logins and keys</a>
+      </footer>
     </>
   );
 }
@@ -77,7 +88,7 @@ export function UsageWatch() {
   useClock();
   return app.usage.filter((u) => u.inUse && ["near", "limited"].includes(levelOf(u))).sort(byNeed).map((u) => {
     const full = fullest(u);
-    return <ListRow key={u.provider} href="#/usage" look={usageLook(u)} title={nameOf(app, u.provider)} note={isLimited(u) ? limitedLine(u) : full && `${full.label}: ${windowText(full)}`} />;
+    return <ListRow key={u.provider} href="#/usage" look={usageLook(u)} title={nameOf(app, u.provider)} note={isLimited(u) ? limitedLine(u) : full && plain(`${full.label}: ${windowText(full)}`, 200)} />;
   });
 }
 
@@ -91,7 +102,7 @@ export function UsageMeters({ id }: { id: string }) {
     <div className="usage">
       {isLimited(u) && <Limited u={u} />}
       {u.windows.map((w) => <Meter key={w.label} w={w} limited={isLimited(u)} />)}
-      {u.problem && <small>{u.problem}.</small>}
+      {u.problem && <small>{plain(u.problem, 500)}</small>}
       {u.source !== "unknown" && <small>{SOURCE[u.source]}{lastKnown(u) && `, ${lastKnown(u)}`}</small>}
     </div>
   );
