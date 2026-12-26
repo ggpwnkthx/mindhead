@@ -184,9 +184,12 @@ test("archiving keeps what was lined up, pauses it, and forgets the turn that wa
 
 test("Mindhead's news and the person's queue: one thing at a time, whoever waited longest first", async () => {
   const { messenger, queue } = app;
+  // What waits, and since when. All of it is written within the same millisecond, so each age is said here.
+  const queueAt = (text: string, at: number) => app.store.queued.put({ ...queue.add(config.id, text), at });
+  const newsAt = (text: string, at: number) => { messenger.tell(config.id, text); app.store.messages.all().forEach((m) => app.store.messages.put({ ...m, at })); };
   // The person's message is older than the news: it goes first, and the news waits for its turn.
-  queue.add(config.id, "first");
-  messenger.tell(config.id, "an agent finished");
+  queueAt("first", 1);
+  newsAt("an agent finished", 2);
   await flush();
   await news();
   expect(typed).toEqual(["first"]);
@@ -197,7 +200,7 @@ test("Mindhead's news and the person's queue: one thing at a time, whoever waite
   await news();
   expect(typed).toEqual(["first"]);
   // The turn ends. Now the news has waited longer than the person's next message.
-  queue.add(config.id, "second");
+  queueAt("second", 3);
   idle(10_000);
   await flush();
   expect(typed).toEqual(["first"]);
@@ -218,9 +221,8 @@ test("Mindhead's news and the person's queue: one thing at a time, whoever waite
 
   // News that is older goes first, and the person's message waits for it. (The messenger pauses after a delivery; not here.)
   (app.messenger as any).resting.clear();
-  messenger.tell(config.id, "older news");
-  app.store.messages.all().forEach((m) => app.store.messages.put({ ...m, at: 1 }));
-  queue.add(config.id, "third");
+  newsAt("older news", 0);
+  queueAt("third", 4);
   await flush();
   await news();
   expect(typed.slice(-1)).toEqual(["[Mindhead] older news"]);
