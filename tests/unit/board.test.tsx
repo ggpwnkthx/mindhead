@@ -115,7 +115,7 @@ mock.module("../../src/web/store.ts", () => ({
   statusOf: (w: Workspace) => workspaceStatus(w, undefined, state),
   summary: (w: Workspace) => w.agent.message ?? w.detail ?? "",
 }));
-mock.module("../../src/web/timers.tsx", () => ({ TurnTimer: () => null, CacheTimer: () => null, Timers: () => null }));
+mock.module("../../src/web/timers.tsx", () => ({ TurnTimer: () => null, CacheTimer: () => null, Timers: () => null, StateTime: () => null, CacheAlerts: () => null, useTimerTip: () => () => [] }));
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");

@@ -1,3 +1,4 @@
+import { fakeStore } from "./fake-store.ts";
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { Workspace } from "../../src/shared/types.ts";
 import type { PickedElement, PreviewControls, PreviewError } from "../../src/web/preview-bridge.ts";
@@ -8,7 +9,7 @@ let stored: Record<string, unknown>;
 let page: PreviewControls;
 let hostname = "localhost";
 Object.defineProperty(globalThis, "location", { value: { get hostname() { return hostname; } }, configurable: true });
-mock.module("../../src/web/store.ts", () => ({
+mock.module("../../src/web/store.ts", () => fakeStore({
   useApp: () => state, current: () => state,
   loadStored: (key: string, fallback: unknown) => stored[key] ?? fallback, saveStored: () => {},
   useStored: (key: string, fallback: unknown) => [stored[key] ?? fallback, () => {}],

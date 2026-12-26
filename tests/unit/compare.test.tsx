@@ -1,3 +1,4 @@
+import { fakeStore } from "./fake-store.ts";
 import { expect, mock, test } from "bun:test";
 import { comparisonFixture } from "../../src/demo/compare.ts";
 import { unified } from "../../src/demo/diff.ts";
@@ -53,7 +54,7 @@ test("refuse unknown, binary, partial, deleted, renamed and differently based re
   expect(typeof against(patch("a\n", "old\n"), patch("b\n", "different\n"))).toBe("string");
 });
 
-mock.module("../../src/web/store.ts", () => ({
+mock.module("../../src/web/store.ts", () => fakeStore({
   ago: () => {},
   attempt: () => {},
   message: () => {},

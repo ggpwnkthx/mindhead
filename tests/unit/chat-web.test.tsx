@@ -1,3 +1,4 @@
+import { fakeStore } from "./fake-store.ts";
 import { expect, mock, test } from "bun:test";
 import type { ActivityEvent } from "../../src/shared/activity.ts";
 import type { InboxItem, Workspace } from "../../src/shared/types.ts";
@@ -6,7 +7,7 @@ import type { InboxItem, Workspace } from "../../src/shared/types.ts";
 let inbox: Partial<InboxItem>[] = [];
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const lead = { ...w, id: "w0", name: "lead", role: "orchestrator" } as Workspace;
-mock.module("../../src/web/store.ts", () => ({
+mock.module("../../src/web/store.ts", () => fakeStore({
   useApp: () => ({ inbox, workspaces: [lead, w], templates: [], commands: [], projects: [], queued: {}, forwards: [] }),
   current: () => ({ workspaces: [w], forwards: [] }),
   attempt: async (job: () => Promise<unknown>) => { await job(); return { ok: true }; },
