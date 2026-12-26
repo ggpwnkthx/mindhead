@@ -1,0 +1,30 @@
+.field { display: block; }
+.field > span { display: block; font-weight: 500; margin-bottom: 4px; }
+.field > small { display: block; color: var(--faint); margin-top: 4px; }
+.check { display: flex; align-items: center; gap: 8px; }
+.inline-add { display: flex; gap: 4px; align-items: center; padding: 4px 10px 4px 14px; }
+.set { border-top: 1px solid var(--line); }
+.set > h2 { padding: 18px 0 4px; }
+.set-row { display: flex; align-items: center; gap: 20px; min-height: 46px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.set-row:last-child { border-bottom: 0; }
+.set-row > div:first-child { flex: 1; min-width: 0; }
+.set-row b { display: block; font-weight: 400; }
+.set-row b:has(.status) { display: flex; align-items: center; gap: 7px; }
+.set-row small { display: block; color: var(--faint); }
+.set-control { flex: none; display: flex; justify-content: flex-end; min-width: 0; }
+.set-control:has(> input, > textarea) { width: 300px; }
+.set-control .pick { color: var(--text); border-color: var(--line-strong); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+details > .grid { margin-top: 10px; }
+.set-row small.warn { color: var(--amber); }
+.set-row small a { color: inherit; }
+.set-control { align-items: center; gap: 6px; }
+.field > .row > input { flex: 1; min-width: 0; }
+select.inline { width: auto; }
+.field > .pick { justify-self: start; border-color: var(--line-strong); color: var(--text); }
+
+@media (max-width: 760px) {
+  .set-row { flex-wrap: wrap; gap: 8px; }
+  .set-control:has(> input, > textarea) { width: 100%; }
+  .grid { grid-template-columns: 1fr; }
+}

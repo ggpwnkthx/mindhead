@@ -39,7 +39,8 @@ const project = (p: Pick<ProjectConfig, "id" | "name" | "source"> & Partial<Omit
   defaults: { host: "local", harness: "claude", nested: false, egress: { mode: "public", allow: [] }, limits: { pids: 4096 }, ...p.defaults },
 });
 
-export const terminal = (workspace: string, kind: TerminalInfo["kind"], n = 1, title?: string): TerminalInfo => ({ id: `${workspace}-${kind}${n > 1 ? n : ""}`, n, title: title ?? (kind === "agent" ? "Agent" : kind === "setup" ? "Setup" : "Shell"), kind, cols: 100, rows: 30, running: true });
+/** Named as the real ones are: the window knows the agent's terminal by the start of its id. */
+export const terminal = (workspace: string, kind: TerminalInfo["kind"], n = 1, title?: string): TerminalInfo => ({ id: `${kind}-${workspace}${n > 1 ? `-${n}` : ""}`, n, title: title ?? (kind === "agent" ? "Agent" : kind === "setup" ? "Setup" : "Shell"), kind, cols: 100, rows: 30, running: true });
 
 const CHECKS = [["user", "Runs without root", "uid 1000"], ["caps", "Has no extra privileges", "no capabilities"], ["mounts", "Sees nothing of the host's files", "volumes only"], ["seccomp", "System calls are filtered", "default profile"], ["network", "Can't reach other workspaces", "a network of its own"]] as const;
 

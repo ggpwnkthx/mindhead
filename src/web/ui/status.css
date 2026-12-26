@@ -1,0 +1,19 @@
+/* A tone's colour, for the signs and for whatever else is about the same thing: anything with data-tone has it in --tone. */
+[data-tone] { --tone: var(--faint); }
+[data-tone="working"], [data-tone="held"] { --tone: var(--blue); }
+[data-tone="needs"] { --tone: var(--amber); }
+[data-tone="done"], [data-tone="ready"] { --tone: var(--green); }
+[data-tone="failed"] { --tone: var(--red); }
+
+.sign { display: block; flex: none; color: var(--tone); overflow: visible; }
+.sign .line { fill: none; stroke: currentColor; stroke-linecap: round; }
+.sign .full { fill: currentColor; }
+.sign .halo { fill: var(--amber-bg); }
+.sign .cut { fill: none; stroke: var(--on-tone); stroke-linecap: round; stroke-linejoin: round; }
+.sign .rest { opacity: .3; }
+.sign .turn { transform-origin: 7px 7px; animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sign .turn { animation: none; } }
+.status { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: none; }
+svg.pull { color: var(--tone); }
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 var(--space-2) 0 6px; border: 1px solid var(--line); border-radius: var(--radius-l); color: var(--dim); font-size: var(--size-s); font-weight: 400; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.badge:not(:has(.sign)) { padding-left: var(--space-2); }

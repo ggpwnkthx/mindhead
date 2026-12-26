@@ -1,20 +1,21 @@
 /** A project's orchestrator: what it may use, and the tasks it has its agents at. */
 
-import { ArrowRight, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Eye, Pause, Play, Settings, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, Pause, Play, Settings, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { BranchLine } from "./repo-view.tsx";
-import { Section } from "./panel.tsx";
+import { taskLook, workspaceLook } from "./status.ts";
 import { ago, attempt, firstLine, go, plural, rpc, statusOf, summary, useApp, useClock, useSeen } from "./store.ts";
-import { Act, Button, Choice, IconButton, type Item, Menu, StatusDot } from "./ui.tsx";
+import { Act, Banner, Button, Choice, Hint, IconButton, type Item, Menu, Pick, Section, StatusDot } from "./ui.tsx";
+import "./orchestrator.css";
 
 /** Picks any number of things, but at least one. The first one picked comes first. */
 export function Several({ label, prefix = "", icon: Icon, value, options, onChange }: { label: string; prefix?: string; icon?: LucideIcon; value: string[]; options: { value: string; label: string; note?: string }[]; onChange(value: string[]): void }) {
   const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v);
   return (
-    <Menu sticky trigger={(p) => <button type="button" className="pick" aria-label={`${label}: ${names.join(", ")}`} data-tip={label} {...p}>{Icon && <Icon />}<span>{prefix}{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]}</span><ChevronDown className="chev" /></button>} items={[
+    <Menu sticky trigger={(p) => <Pick icon={Icon} aria-label={`${label}: ${names.join(", ")}`} data-tip={label} {...p}>{prefix}{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]}</Pick>} items={[
       { title: label },
       ...options.map((o): Item => ({ label: o.label, note: o.note, checked: value.includes(o.value), run: () => onChange(value.includes(o.value) ? (value.length > 1 ? value.filter((v) => v !== o.value) : value) : [...value, o.value]) })),
     ]} />
@@ -55,16 +56,14 @@ export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?:
         <Act kind="ghost" icon={paused ? Play : Pause} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
         <IconButton icon={Settings} label="What it may use" onClick={() => go(`/settings/projects/${w.projectId}`)} />
       </div>
-      {!tasks.length && <p className="muted pad">What it plans shows up here. Tell it what you want in its terminal.</p>}
+      {!tasks.length && <Hint>What it plans shows up here. Tell it what you want in its terminal.</Hint>}
       {now.length > 0 && <Section title="At work"><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
       {next.length > 0 && <Section title="Next"><ul className="tasks">{next.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
       {past.length > 0 && <Section title={`Finished, ${past.length}`} folded={past.length > 8}><ul className="tasks past">{past.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
-      {untold > 0 && !paused && <p className="muted pad small">{plural(untold, "message")} for it. It gets them when it has finished its turn and nobody is typing in its terminal.</p>}
+      {untold > 0 && !paused && <Hint small>{plural(untold, "message")} for it. It gets them when it has finished its turn and nobody is typing in its terminal.</Hint>}
     </>
   );
 }
-
-const ICONS: Partial<Record<Task["state"], [LucideIcon, string]>> = { waiting: [CircleDashed, ""], review: [Eye, "blue"], failed: [CircleAlert, "red"], done: [CircleCheck, "green"], dropped: [CircleSlash, ""], running: [CircleDashed, "blue"] };
 
 function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: boolean }) {
   const app = useApp();
@@ -72,7 +71,6 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const [open, setOpen] = useState(false);
   const w = app.workspaces.find((x) => x.id === t.workspaceId);
   const status = w && statusOf(w, seen[w.id]);
-  const [Icon, tone] = ICONS[t.state]!;
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
   const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
     : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
@@ -85,7 +83,7 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
     <li className={`task ${t.state} ${status ?? ""}`}>
       <div className="task-row">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {t.state === "running" && status ? <StatusDot status={status} /> : <Icon className={`task-icon ${tone}`} />}
+          <StatusDot look={taskLook(t, status)} />
           <b>{t.name}</b>
           <span className="task-meta">{!!changes?.files && <Counts add={changes.additions} del={changes.deletions} />}<time>{t.state === "waiting" ? "" : ago(t.endedAt ?? t.startedAt ?? t.at)}</time></span>
           <span className="task-line">{line}</span>
@@ -112,10 +110,9 @@ export function PausedBanner({ w }: { w: Workspace }) {
   if (!w.role || !crew.paused) return null;
   const limit = crew.paused === "limit";
   return (
-    <div className={`banner ${limit ? "wait" : ""}`}><Pause />
+    <Banner tone={limit ? "needs" : undefined} icon={Pause} actions={<Act kind={limit ? "primary" : "plain"} icon={Play} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: false }))}>Go on</Act>}>
       <p>{limit ? <><b>Mindhead paused it after 30 new agents.</b><span>Have a look at what it's doing, then let it go on. The count starts again from there.</span></> : <>Paused. Agents that are at work finish; nothing new starts, and it isn't told anything until you let it go on.</>}</p>
-      <Act kind={limit ? "primary" : "plain"} icon={Play} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: false }))}>Go on</Act>
-    </div>
+    </Banner>
   );
 }
 
@@ -129,11 +126,9 @@ export function AskedOrchestrator({ w }: { w: Workspace }) {
   const who = app.workspaces.find((x) => x.id === item.to);
   const send = async () => { if ((await attempt(() => rpc("inbox.answer", { id: item.id, answer: text }), "Answered")).ok) { setAnswering(false); setText(""); } };
   return (
-    <div className="banner"><ChevronRight />
-      <div className="grow"><p><b>It asked {who?.role ? "the orchestrator" : (who?.name ?? "another agent")}</b><span>{item.body}</span></p>
+    <Banner look={workspaceLook("held")} actions={!answering && <Button onClick={() => setAnswering(true)}>Answer it yourself</Button>}>
+      <p><b>It asked {who?.role ? "the orchestrator" : (who?.name ?? "another agent")}</b><span>{item.body}</span></p>
         {answering && <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send(); }}><input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" aria-label="Your answer" /><Act kind="primary" icon={Check} disabled={!text.trim()} run={send}>Answer</Act></form>}
-      </div>
-      {!answering && <Button onClick={() => setAnswering(true)}>Answer it yourself</Button>}
-    </div>
+    </Banner>
   );
 }

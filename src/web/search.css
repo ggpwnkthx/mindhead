@@ -1,0 +1,19 @@
+.menu-items.talk.stale { opacity: .55; }
+.menu-items.talk { max-height: 56vh; }
+.menu-items.talk h4 { display: flex; justify-content: space-between; gap: 10px; }
+.menu-items.talk h4 time { font-weight: 400; }
+.menu-items.talk button { align-items: flex-start; }
+.menu-items.talk button > span:not(.status) { display: block; }
+.menu-items.talk button > svg { margin-top: 2px; }
+.menu-items.talk button b { display: inline; font-weight: 500; }
+.menu-items.talk button small { display: inline; margin-left: 8px; }
+.menu-items.talk button p { color: var(--dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.menu-items.talk p.bad { color: var(--red); }
+.menu-items.talk .talk-note { padding: 3px 9px 5px; font-size: var(--size-s); }
+.menu-items.talk .talk-note b { display: block; font-weight: 500; }
+.talk-scope { display: flex; align-items: center; gap: 8px; padding: 7px 12px 2px; color: var(--faint); font-size: var(--size-s); }
+.talk mark, .passage mark { background: color-mix(in srgb, var(--blue) 28%, transparent); color: inherit; border-radius: 2px; }
+.passage { height: 100%; overflow: auto; background: var(--work); }
+.passage header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; color: var(--dim); }
+.passage header time { margin-left: auto; color: var(--faint); }
+.passage-text { padding: 8px 14px 18px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 90ch; }

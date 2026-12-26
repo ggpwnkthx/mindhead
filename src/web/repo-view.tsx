@@ -4,6 +4,7 @@ import type { Commit, Workspace } from "../shared/types.ts";
 import { branchStatus, revOf } from "./repo.ts";
 import { ago, attempt, message, rpc, useClock } from "./store.ts";
 import { Act } from "./ui.tsx";
+import "./repo-view.css";
 
 /** Read again after a revision, a restart, or a return to the window. */
 export function useRepoRead<T>(w: Workspace | undefined, read: (id: string) => Promise<T>) {

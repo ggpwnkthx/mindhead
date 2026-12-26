@@ -1,6 +1,6 @@
 /** The box a task goes into. Everything else has a default, and shows what it is. */
 
-import { Bot, Box, ChevronDown, CircleDot, Ellipsis, FolderGit2, GitBranch, Globe, Lock, Server, ShieldHalf, X } from "lucide-react";
+import { Bot, Box, CircleDot, Ellipsis, FolderGit2, GitBranch, Globe, Lock, Server, ShieldHalf, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fill } from "../shared/snippets.ts";
 import type { Crew, EgressMode } from "../shared/types.ts";
@@ -10,7 +10,8 @@ import { ModelPick, type Picked } from "./models.tsx";
 import { blanksLeft, SaveTemplate, TemplatePick, useBlanks } from "./snippets.tsx";
 import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
 import { attempt, go, plural, rpc, setPrefs, toast, useApp, usePrefs } from "./store.ts";
-import { Button, Choice, Dialog, Field, type Item, keyName, Menu, Segmented, isMod } from "./ui.tsx";
+import { Button, Choice, Dialog, Field, isMod, type Item, keyName, Menu, Notice, Pick, Segmented } from "./ui.tsx";
+import "./start.css";
 
 export const NETWORKS: { value: EgressMode; label: string; note: string }[] = [
   { value: "open", label: "Open network", note: "The internet, and whatever the host can reach" },
@@ -120,14 +121,14 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
           <Several label="Its agents run on" icon={Server} value={team.hosts} options={hosts} onChange={(hosts) => setOwnCrew({ ...ownCrew, hosts })} />
           <Choice label="Agents at the same time" value={String(team.atOnce)} onChange={(v) => setOwnCrew({ ...ownCrew, atOnce: Number(v) })} options={AT_ONCE} />
         </> : <>
-        <Menu sticky onOpen={() => {}} trigger={(p) => <button type="button" className="pick strong" {...p}><span>{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]}</span><ChevronDown className="chev" /></button>} items={[
+        <Menu sticky onOpen={() => {}} trigger={(p) => <Pick className="strong" {...p}>{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]}</Pick>} items={[
           { title: "Pick one, or several to compare" },
           ...app.harnesses.map((h): Item => ({ label: h.name, note: loginNote(app, h.id, project.id), checked: harnesses.includes(h.id), run: () => patch({ harnesses: harnesses.includes(h.id) ? (harnesses.length > 1 ? harnesses.filter((x) => x !== h.id) : harnesses) : [...harnesses, h.id] }) })),
         ]} />
         <ModelPick projectId={project.id} harnesses={harnesses} value={models} onChange={(harness, model) => patch({ models: { ...models, [harness]: model } })} />
         <Choice label="Host" icon={Server} value={hostId ?? ""} onChange={(hostId) => patch({ hostId })} options={app.hosts.map((h) => ({ value: h.id, label: h.name, note: h.state === "online" ? `${h.facts!.engine === "podman" ? "Podman" : "Docker"}, ${h.facts!.cpus} CPUs` : h.state === "connecting" ? "Connecting" : "Offline", disabled: h.state !== "online" }))} />
-        <Menu search="Find a branch" onOpen={() => rpc("project.branches", { id: project.id }).then(setBranches, () => {})} trigger={(p) => <button type="button" className="pick" aria-label="Start from" data-tip="Start from" {...p}><GitBranch /><span>{own.base || project.defaultBranch}</span><ChevronDown className="chev" /></button>} items={branches.map((b) => ({ label: b, checked: b === (own.base || project.defaultBranch), run: () => patch({ base: b === project.defaultBranch ? undefined : b }) }))} empty="No such branch" />
-        <Menu trigger={(p) => <button type="button" className="pick" aria-label="Network" data-tip="Network" {...p}><NetIcon /><span>{NETWORKS.find((n) => n.value === network)!.label}</span><ChevronDown className="chev" /></button>} items={[
+        <Menu search="Find a branch" onOpen={() => rpc("project.branches", { id: project.id }).then(setBranches, () => {})} trigger={(p) => <Pick icon={GitBranch} aria-label="Start from" data-tip="Start from" {...p}>{own.base || project.defaultBranch}</Pick>} items={branches.map((b) => ({ label: b, checked: b === (own.base || project.defaultBranch), run: () => patch({ base: b === project.defaultBranch ? undefined : b }) }))} empty="No such branch" />
+        <Menu trigger={(p) => <Pick icon={NetIcon} aria-label="Network" data-tip="Network" {...p}>{NETWORKS.find((n) => n.value === network)!.label}</Pick>} items={[
           ...NETWORKS.map((n): Item => ({ label: n.label, note: n.note, checked: n.value === network, run: () => { patch({ mode: n.value }); if (n.value === "allowlist") setListing(true); } })),
           ...(network === "allowlist" ? (["line", { label: "Edit the list", run: () => setListing(true) }] satisfies Item[]) : []),
         ]} />
@@ -138,7 +139,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
         {!leading && <button type="button" className={`pick ${own.name ? "on" : ""}`} aria-label="Name" data-tip="Name" onClick={() => setMore(true)}><Ellipsis /></button>}
         <Button kind="primary" busy={busy} disabled={!hostId || !!lack} data-tip={lack} onClick={() => void start()} keys={text.includes("\n") ? keyName("Enter") : text.trim() ? "Enter" : undefined}>{leading ? (lead && text.trim() ? "Send" : lead ? "Open" : "Start") : harnesses.length > 1 ? `Start ${harnesses.length} agents` : "Start"}</Button>
       </div>
-      {!hostId && <p className="notice bad">No host is online. <a href="#/settings/hosts">Look at the hosts</a></p>}
+      {!hostId && <Notice tone="failed">No host is online. <a href="#/settings/hosts">Look at the hosts</a></Notice>}
       {saving && <SaveTemplate body={text} onClose={() => setSaving(false)} />}
       {more && <Dialog title="Name" onClose={() => setMore(false)} footer={<Button kind="primary" onClick={() => setMore(false)}>Done</Button>}>
         <Field label="Name" hint="The branch is named after it. Left empty, it comes from the task."><input autoFocus value={own.name ?? ""} onChange={(e) => patch({ name: e.target.value })} placeholder="orders-pagination" /></Field>

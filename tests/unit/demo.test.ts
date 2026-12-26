@@ -141,7 +141,7 @@ const PARAMS: Record<string, unknown> = {
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
   "skill.delete": { id: "release-notes" }, "skill.get": { id: "stripe-testing" }, "skill.put": { name: "x", files: { "SKILL.md": "" } }, "skill.update": { id: "release-notes", projects: [] },
   "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },
-  "terminal.close": { id: "w_checkout", terminal: "w_checkout-shell2" }, "terminal.shell": { id: "w_dark" },
+  "terminal.close": { id: "w_checkout", terminal: "shell-w_checkout-2" }, "terminal.shell": { id: "w_dark" },
   "workspace.allow": { id: "w_dark", allow: [] }, "workspace.archive": { id: "w_dark" }, "workspace.audit": { id: "w_dark" }, "workspace.blocked": { id: "w_dark" }, "workspace.create": { projectId: "p_shop" }, "workspace.fromIssue": { projectId: "p_shop", number: 42 },
   "workspace.model": { id: "w_dark", model: "opus" }, "workspace.others": { id: "w_dark" }, "workspace.pin": { id: "w_dark" }, "workspace.pr": { id: "w_metrics" }, "workspace.publish": { id: "w_dark" }, "workspace.remove": { id: "w_dark" }, "workspace.rename": { id: "w_dark", name: "x" },
   "workspace.renew": { id: "w_dark" }, "workspace.start": { id: "w_flaky" }, "workspace.stop": { id: "w_dark" }, "workspace.usage": { id: "w_dark" },
@@ -151,7 +151,7 @@ const web = join(import.meta.dir, "../../src/web");
 
 async function calledByTheWindow(): Promise<string[]> {
   const found = new Set<string>();
-  for (const file of readdirSync(web).filter((f) => /\.tsx?$/.test(f))) {
+  for (const file of readdirSync(web, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f))) {
     for (const [, method] of (await Bun.file(join(web, file)).text()).matchAll(/\brpc(?:<[^>]*>)?\(\s*"([\w.]+)"/g)) found.add(method!);
   }
   return [...found];
@@ -220,7 +220,7 @@ test("demo mode needs no token, and leaves the configuration alone", async () =>
   const events = new WebSocket(`${origin.replace("http", "ws")}/ws/events`, ["mindhead", "demo"]);
   expect((JSON.parse(await said(events)) as { state: AppState }).state.projects).toHaveLength(3);
   events.close();
-  const terminal = new WebSocket(`${origin.replace("http", "ws")}/ws/terminal?workspace=w_dark&terminal=w_dark-agent`, ["mindhead", "demo"]);
+  const terminal = new WebSocket(`${origin.replace("http", "ws")}/ws/terminal?workspace=w_dark&terminal=agent-w_dark`, ["mindhead", "demo"]);
   expect(JSON.parse(await said(terminal))).toMatchObject({ type: "reset", cols: 100 });
   terminal.close();
 

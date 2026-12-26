@@ -1,13 +1,19 @@
 # The window
 
-On the left are your agents, by project. Amber means one needs you: a question,
-a request to publish, a sign-in. A filled green dot means it finished since you
-last looked. Pinned ones stay above the projects; the ones you archived wait at
-the foot of the list. See [WORKSPACES.md](WORKSPACES.md#pinning-and-archiving).
+On the left are your agents, by project. An amber ! means one needs you: a question,
+a request to publish, a sign-in. A green tick means it finished since you last looked.
+A turning ring is at work, a ring with two bars waits for another agent, an open green
+ring is ready for more, a grey square is stopped, a red cross has failed, and a ? can't
+be reached. The same signs mean the same wherever you see them. Pinned ones stay above
+the projects; the ones you archived wait at the foot of the list. See
+[WORKSPACES.md](WORKSPACES.md#pinning-and-archiving).
 
-In the middle are tabs: the agent, shells, changes, files, previews. Drag one to
-an edge to split, or use the button at the end of the tabs. Every workspace
-remembers its layout.
+Click a project's name for its page: its agents, a board and a graph of the tasks, and
+a comparison of agents that had the same one. The arrow before the name folds its list.
+
+In the middle are tabs: the agent, shells, changes, files, previews. Chat, Timeline and
+Tests at the top open one each; they are in the + menu, too. Drag one to an edge to split, or use the button at the end of
+the tabs. Every workspace remembers its layout.
 
 On the right are the changed files and commits, the file tree, and the
 environment: containers and what they use, the isolation checks, the network and

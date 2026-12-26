@@ -4,6 +4,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { type AppState, crewOf, type Task, type Workspace } from "../shared/types.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { ago } from "./format.ts";
+import { parseRoute, type Route } from "./route.ts";
+import { openTasks, type Status, workspaceLook, workspaceStatus } from "./status.ts";
 export { ago, plural } from "./format.ts";
 
 // ── What this browser remembers ──────────────────────────────────────────
@@ -187,16 +189,11 @@ function announce(a: { workspaceId: string; name: string; state: string; message
 
 // ── Where we are ─────────────────────────────────────────────────────────
 
-export type Route = { page: "home" } | { page: "settings"; section: string; item?: string } | { page: "workspace"; id: string };
+export type { Route } from "./route.ts";
 const route = new Cell(location.hash);
 window.addEventListener("hashchange", () => route.set(location.hash));
 
-export function useRoute(): Route {
-  const [, page, a, b] = useCell(route).split("/");
-  if (page === "w" && a) return { page: "workspace", id: a };
-  if (page === "settings") return { page: "settings", section: a || "general", item: b };
-  return { page: "home" };
-}
+export const useRoute = (): Route => parseRoute(useCell(route));
 
 export const go = (to: string) => { location.hash = `#${to}`; };
 
@@ -243,39 +240,12 @@ export async function attempt<T>(job: () => Promise<T>, done?: string | ((r: T) 
 
 // ── What to make of a workspace ──────────────────────────────────────────
 
-/** Waiting is for a person. Held is for another agent, and nobody else has to do anything about it. */
-export type Status = "building" | "working" | "waiting" | "held" | "done" | "ready" | "stopped" | "failed" | "lost";
-
-export function statusOf(w: Workspace, seenAt: number | undefined): Status {
-  if (w.state === "creating" || w.state === "removing") return "building";
-  if (w.state === "error") return "failed";
-  if (w.state === "unreachable") return "lost";
-  if (w.state === "stopped") return "stopped";
-  if (w.agent.signedOut) return "waiting";
-  const app = store.get().state;
-  if (w.role && app && crewOf(app.projects.find((p) => p.id === w.projectId)!).paused === "limit") return "waiting";
-  switch (w.agent.state) {
-    case "starting":
-    case "working": return "working";
-    case "waiting": return w.agent.asks === "agent" ? "held" : "waiting";
-    case "exited":
-    case "none": return "stopped";
-  }
-  // Its turns end while its agents go on. It's done when nothing is left.
-  if (w.role) { const open = openTasks(w.projectId); if (open.length) return open.some((t) => t.state === "running") ? "working" : "ready"; }
-  // Somebody else is waiting for this one.
-  if (w.parentId && app?.workspaces.some((x) => x.id === w.parentId)) return "ready";
-  // Finished since anybody looked, and not just sitting at its first prompt.
-  return w.agent.message && w.agent.since > (seenAt ?? 0) ? "done" : "ready";
-}
-
-export const LABEL: Record<Status, string> = { building: "Setting up", working: "Working", waiting: "Needs you", held: "Waiting for another agent", done: "Done", ready: "Ready", stopped: "Stopped", failed: "Failed", lost: "Can't be reached" };
-
-const openTasks = (projectId: string): Task[] => (store.get().state?.tasks ?? []).filter((t) => t.projectId === projectId && t.state !== "done" && t.state !== "dropped");
+export type { Status } from "./status.ts";
+export const statusOf = (w: Workspace, seenAt: number | undefined): Status => workspaceStatus(w, seenAt, store.get().state);
 
 /** "3 at work, 1 to check, 2 next", or nothing when there is nothing left to do. */
 export function progress(projectId: string): string {
-  const open = openTasks(projectId);
+  const open = openTasks(store.get().state?.tasks ?? [], projectId);
   const count = (...states: Task["state"][]) => open.filter((t) => states.includes(t.state)).length;
   return [[count("running"), "at work"], [count("review"), "to check"], [count("failed"), "failed"], [count("waiting"), "next"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ");
 }
@@ -287,7 +257,7 @@ export const fullTitle = (w: Workspace) => (w.role ? `Orchestrator of ${store.ge
 /** The one sentence that says the most about it. */
 export function summary(w: Workspace, status: Status): string {
   if (status === "building") return w.state === "removing" ? "Removing" : (w.progress?.steps.find((s) => s.state === "doing")?.label ?? "Setting up");
-  if (status === "failed" || status === "lost") return firstLine(w.detail) || LABEL[status];
+  if (status === "failed" || status === "lost") return firstLine(w.detail) || workspaceLook(status).label;
   if (w.agent.signedOut && w.state === "running") return "Not signed in";
   if (w.role && w.agent.state !== "waiting") {
     if (status === "waiting") return "Paused after many new agents";
@@ -306,8 +276,8 @@ export const firstLine = (text: string | undefined) => (text ?? "").trim().split
 /** "Working for 5m", "Ready, 5m ago". */
 export function since(status: Status, at: number): string {
   const time = ago(at);
-  if (time === "now") return LABEL[status];
-  return status === "working" ? `Working for ${time}` : `${LABEL[status]}, ${time} ago`;
+  if (time === "now") return workspaceLook(status).label;
+  return status === "working" ? `Working for ${time}` : `${workspaceLook(status).label}, ${time} ago`;
 }
 
 export function bytes(n: number): string {

@@ -13,7 +13,8 @@ import { languageFor } from "./code.ts";
 import { revOf } from "./repo.ts";
 import { attempt, message, rpc } from "./store.ts";
 import { toBase64 } from "./base64.ts";
-import { Act, IconButton, Spinner } from "./ui.tsx";
+import { Act, Empty, IconButton, Loading, Spinner, Toolbar } from "./ui.tsx";
+import "./files.css";
 
 type Entry = { name: string; dir: boolean; size: number };
 
@@ -114,9 +115,9 @@ export function FileTab({ w, path, shown }: { w: Workspace; path: string; shown:
   };
   return (
     <div className="file-tab" hidden={!shown}>
-      <div className="toolbar"><span className="grow crumbs">{path.split("/").map((part, i, all) => <span key={i}>{part}{i < all.length - 1 && <ChevronRight />}</span>)}</span>{dirty && <Act kind="primary" run={() => save.current()}>Save</Act>}</div>
-      {!content && <div className="fill center"><Spinner /></div>}
-      {content?.error && <div className="fill center"><p className="muted">{content.error}</p></div>}
+      <Toolbar><span className="grow crumbs">{path.split("/").map((part, i, all) => <span key={i}>{part}{i < all.length - 1 && <ChevronRight />}</span>)}</span>{dirty && <Act kind="primary" run={() => save.current()}>Save</Act>}</Toolbar>
+      {!content && <Loading />}
+      {content?.error && <Empty>{content.error}</Empty>}
       {content?.image && <div className="fill center picture"><img src={content.image} alt={path} /></div>}
       {content?.text !== undefined && <div className="editor" ref={holder} />}
     </div>

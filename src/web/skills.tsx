@@ -1,11 +1,12 @@
-import { BookOpen, ChevronDown, CircleAlert, FilePlus2, FolderGit2, Plus, SquarePen, Trash2 } from "lucide-react";
+import { BookOpen, CircleAlert, FilePlus2, FolderGit2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { checkSkillName, missingLine } from "../shared/skills.ts";
 import type { SkillInfo } from "../shared/types.ts";
 import { fromBase64, toBase64 } from "./base64.ts";
 import { addSkillFiles, changeSkillFile, composeSkill, fileText, folderSkill, keepLineEnds, parseSkill, removeSkillFile, setSkillProject, sizeOf, sizeText, SKILL_MD, type SkillFile, skillFileProblems, skillFiles, skillName, skillPut, skillTotals, textData } from "./skills-data.ts";
 import { attempt, message, plural, rpc, useApp } from "./store.ts";
-import { Act, Button, Confirm, Field, IconButton, type Item, Menu, Row, Segmented, Switch } from "./ui.tsx";
+import { Act, Button, Confirm, Field, IconButton, type Item, Menu, PageHead, Pick, Row, Segmented, Switch } from "./ui.tsx";
+import "./skills.css";
 
 type Scope = SkillInfo["projects"];
 type LoadedSkill = Awaited<ReturnType<typeof rpc<"skill.get">>>;
@@ -16,8 +17,7 @@ export function Skills() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <header><h1>Skills</h1>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a skill</Button>}</header>
-      <p className="lead">A skill is instructions and files an agent loads when a task calls for them. Every harness gets the skills shared with its project, even for agents that are already running.</p>
+      <PageHead title="Skills" actions={!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a skill</Button>}>A skill is instructions and files an agent loads when a task calls for them. Every harness gets the skills shared with its project, even for agents that are already running.</PageHead>
       {adding && <SkillForm onClose={() => setAdding(false)} />}
       {!adding && !skills.length && <p className="muted">No skills yet. Write one here or bring a folder with a SKILL.md file.</p>}
       {skills.map((s) => <SkillCard key={s.id} skill={s} />)}
@@ -71,7 +71,7 @@ function SkillProjects({ label, value, onChange, busy }: { label: string; value:
   const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.name);
   const shown = value === "all" ? "Every project" : names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "No project";
   return (
-    <Menu sticky align="end" trigger={(p) => <button type="button" className="pick" aria-label={`${label}: ${shown}`} {...p}><FolderGit2 /><span>{shown}</span><ChevronDown className="chev" /></button>} items={[
+    <Menu sticky align="end" trigger={(p) => <Pick icon={FolderGit2} aria-label={`${label}: ${shown}`} {...p}>{shown}</Pick>} items={[
       { label: "Every project", checked: value === "all", disabled: busy, run: () => { if (value !== "all") onChange("all"); } },
       { label: "No project", note: "Keep it without giving it to any agent", checked: value !== "all" && !ids.length, disabled: busy, run: () => { if (value === "all" || ids.length) onChange([]); } },
       ...(projects.length ? ["line" as const, ...projects.map((p): Item => ({ label: p.name, checked: ids.includes(p.id), disabled: busy, run: () => onChange(setSkillProject(ids, p.id, !ids.includes(p.id))) }))] : []),
@@ -207,6 +207,6 @@ export function ProjectSkills({ projectId }: { projectId: string }) {
     <Menu sticky align="end" items={skills.map((s): Item => ({
       label: s.id, note: s.projects === "all" ? "For every project" : undefined, checked: has(s), disabled: s.projects === "all",
       run: () => void attempt(() => rpc("skill.update", { id: s.id, projects: setSkillProject(s.projects, projectId, !has(s)) })),
-    }))} trigger={(p) => <button type="button" className="pick" aria-label={`Skills: ${names.join(", ") || "None"}`} {...p}><BookOpen /><span>{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "None"}</span><ChevronDown className="chev" /></button>} />
+    }))} trigger={(p) => <Pick icon={BookOpen} aria-label={`Skills: ${names.join(", ") || "None"}`} {...p}>{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "None"}</Pick>} />
   );
 }

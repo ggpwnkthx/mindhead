@@ -197,7 +197,9 @@ Mindhead only says when it has gone cold, and when it is gone.
 | Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |
 | Putting single hunks back | [guest/hunks.ts](../src/guest/hunks.ts) |
 | Checkpoints of a workspace's code | [core/checkpoints.ts](../src/core/checkpoints.ts), in a workspace [guest/checkpoints.ts](../src/guest/checkpoints.ts), their timeline [web/checkpoints.tsx](../src/web/checkpoints.tsx) |
-| Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx) |
+| A project's page, its views and those of an agent | [web/project.tsx](../src/web/project.tsx), [web/views.ts](../src/web/views.ts), [web/views](../src/web/views); going there [web/route.ts](../src/web/route.ts), [web/nav.ts](../src/web/nav.ts) |
+| What state something is in, and its sign | [web/status.ts](../src/web/status.ts), drawn in [web/ui/status.tsx](../src/web/ui/status.tsx) |
+| Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx), how to use them [UI.md](UI.md) |
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
 | Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |

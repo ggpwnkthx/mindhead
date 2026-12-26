@@ -1,0 +1,5 @@
+.port-tab { height: 100%; display: flex; flex-direction: column; }
+.port-tab iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+.address { display: flex; align-items: center; flex: 1; height: 26px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--field); padding-left: 9px; color: var(--faint); }
+.address input { border: 0; background: none; padding: 0; height: 100%; }
+.address input:focus { outline: 0; }

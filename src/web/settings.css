@@ -1,0 +1,45 @@
+.settings { display: grid; grid-template-columns: 200px minmax(0, 1fr); background: var(--work); height: 100%; }
+.settings > nav { border-right: 1px solid var(--line); padding: 14px 8px; overflow: auto; }
+.settings > nav h1 { padding: 0 9px 10px; }
+.settings > nav h2 { padding: 16px 9px 4px; font-size: var(--size-s); font-weight: 500; color: var(--faint); }
+.settings > nav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border-radius: var(--radius-s); color: var(--dim); text-decoration: none; overflow: hidden; white-space: nowrap; }
+.settings > nav a:hover { background: var(--hover); }
+.settings > nav a[aria-current] { background: var(--select); color: var(--text); }
+.settings-body { overflow: auto; }
+.settings-in { max-width: 700px; margin: 0 auto; padding: 26px 32px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.settings-in > header { display: flex; justify-content: space-between; align-items: center; }
+/* One line for each harness, so that several of them fit beside the label. */
+.model-picks { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.harness { border-top: 1px solid var(--line); padding: 16px 0 14px; display: grid; gap: 6px; }
+.harness h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.harness h2 .muted, .harness h2 .spin { font-size: var(--size-s); font-weight: 400; }
+.harness p { max-width: 76ch; }
+.harness > p:not(.notice, .muted) { color: var(--dim); }
+.harness dl { display: grid; margin-top: 6px; }
+.harness dl > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 2px 20px; padding: 7px 0; border-top: 1px solid var(--line); }
+.harness dt { overflow-wrap: anywhere; }
+.harness dt small { display: block; color: var(--faint); }
+.harness dd { color: var(--dim); max-width: 66ch; }
+.checks { display: grid; gap: 4px; }
+.checks li { display: flex; gap: 8px; color: var(--dim); }
+.checks svg { margin-top: 3px; }
+.repos { border: 1px solid var(--line); border-radius: var(--radius-m); }
+.repos li { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; }
+.repos li + li { border-top: 1px solid var(--line); }
+.repos svg { width: 15px; height: 15px; color: var(--faint); flex: none; }
+.repos span { flex: 1; min-width: 0; }
+.repos b, .repos small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repos b { font-weight: 400; }
+.repos small { color: var(--faint); }
+.found { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); }
+.found small { color: var(--faint); }
+
+@media (max-width: 760px) {
+  .settings { display: block; overflow: auto; }
+  .settings > nav { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px; }
+  .settings > nav h2 { display: none; }
+  .settings > nav a { height: 36px; flex: none; overflow: visible; }
+  .settings-body { overflow: visible; }
+  .settings-in { padding: 18px 14px 60px; }
+  .harness dl > div { grid-template-columns: minmax(0, 1fr); }
+}

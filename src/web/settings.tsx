@@ -1,6 +1,6 @@
 /** Settings. What can be saved at once is saved at once. */
 
-import { Bell, BookOpen, Bot, CalendarClock, Check, ChevronLeft, CircleAlert, Copy, FolderGit2, IdCard, KeyRound, Keyboard, NotebookPen, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, BookOpen, Bot, CalendarClock, ChevronLeft, Copy, FolderGit2, IdCard, KeyRound, Keyboard, NotebookPen, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { newest, type Host, type ProjectConfig, type Schedule } from "../shared/types.ts";
 import { AllowedModels } from "./allowed.tsx";
@@ -11,8 +11,10 @@ import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
 import { ProjectSkills, Skills } from "./skills.tsx";
 import { Snippets } from "./snippets.tsx";
 import { NETWORKS } from "./start.tsx";
+import { hostLook } from "./status.ts";
 import { ago, attempt, bytes, go, plural, rpc, setPrefs, signInLink, titleOf, toast, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
-import { Act, Button, Choice, Confirm, copy, Field, IconButton, keyName, Row, Segmented, Spinner, Switch } from "./ui.tsx";
+import { Act, Button, Choice, Confirm, copy, Field, Group, IconButton, keyName, Notice, PageHead, Row, Segmented, Spinner, StatusBadge, StatusDot, StatusSign, Switch } from "./ui.tsx";
+import "./settings.css";
 
 export function SettingsView({ section, item }: { section: string; item?: string }) {
   const app = useApp();
@@ -66,7 +68,7 @@ function General() {
         <Row label="Turn timer" note="Beside each agent: how long its turn has been running, and afterwards how long it took"><Switch label="Turn timer" on={prefs.turnTimer} onChange={(turnTimer) => setPrefs({ turnTimer })} /></Row>
         <Row label="Prompt cache countdown" note="Beside each agent that isn't working: how long its service keeps its context. After that the next message sends the whole context again, and pays for all of it. An estimate."><Switch label="Prompt cache countdown" on={prefs.cacheTimer} onChange={(cacheTimer) => setPrefs({ cacheTimer })} /></Row>
         <Row label="Notifications" note={!supported ? "This browser has none" : permission === "denied" ? "Blocked in the browser's settings for this address" : "When an agent needs you or is done, and this window is in the background"}>
-          {permission === "granted" ? <span className="ok"><Check />On</span> : <Button icon={Bell} disabled={!supported || permission === "denied"} onClick={() => void Notification.requestPermission().then(setPermission)}>Turn on</Button>}
+          {permission === "granted" ? <StatusBadge look={{ tone: "ready", label: "On" }} /> : <Button icon={Bell} disabled={!supported || permission === "denied"} onClick={() => void Notification.requestPermission().then(setPermission)}>Turn on</Button>}
         </Row>
         <Row label="Another browser, or a phone" note={here ? <>Only on this machine now. For others, start Mindhead with <code>mindhead serve --listen 0.0.0.0</code></> : "A link that signs one in. It works once, within ten minutes"}>
           <Act run={async () => { const r = await attempt(signInLink); if (r.ok) setLink(r.value); }}>Make a link</Act>
@@ -89,8 +91,7 @@ function Hosts() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <header><h1>Hosts</h1>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a host</Button>}</header>
-      <p className="lead">Machines agents run on. One needs an SSH server and Podman or Docker; Mindhead installs nothing else there and opens no port.</p>
+      <PageHead title="Hosts" actions={!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a host</Button>}>Machines agents run on. One needs an SSH server and Podman or Docker; Mindhead installs nothing else there and opens no port.</PageHead>
       {adding && <NewHost onDone={() => setAdding(false)} />}
       {hosts.map((h) => <HostCard key={h.id} host={h} />)}
     </>
@@ -131,14 +132,14 @@ function HostCard({ host: h }: { host: Host }) {
   ] : [];
   return (
     <section className="card host">
-      <header><span className={`status ${h.state === "online" ? "ready" : h.state === "offline" ? "failed" : "stopped"}`} /><h2>{h.name}</h2><span className="muted grow">{h.ssh ? `${h.ssh.target}${h.ssh.port ? `:${h.ssh.port}` : ""}` : "Where Mindhead runs"}</span>
+      <header><StatusDot look={hostLook(h)} /><h2>{h.name}</h2><span className="muted grow">{h.ssh ? `${h.ssh.target}${h.ssh.port ? `:${h.ssh.port}` : ""}` : "Where Mindhead runs"}</span>
         <Act kind="ghost" icon={RefreshCw} run={() => attempt(() => rpc("host.probe", { id: h.id }))}>Check</Act>
         {h.ssh && <IconButton icon={Trash2} label="Remove this host" onClick={() => setRemoving(true)} />}
       </header>
       {h.state === "offline" && h.error && <pre>{h.error}</pre>}
       {f && <>
         <p>{f.engine === "podman" ? "Podman" : "Docker"} {f.engineVersion}{f.rootless ? ", rootless" : ""}. {f.os}, {f.cpus} CPUs, {bytes(f.memoryBytes)}.</p>
-        <ul className="checks">{checks.map(([ok, text]) => <li key={text} className={ok ? "" : "bad"}>{ok ? <Check /> : <CircleAlert />}{text}</li>)}</ul>
+        <ul className="checks">{checks.map(([ok, text]) => <li key={text}><StatusSign tone={ok ? "done" : "needs"} />{text}</li>)}</ul>
         <Row label="Logins may be used here" note={h.ssh ? "Agents here get the logins they need. Whoever is root on this machine could read them" : "Agents here get the logins they need"}><Switch label="Logins may be used here" on={h.logins !== false} onChange={(logins) => void attempt(() => rpc("host.update", { id: h.id, logins }), logins ? "Its agents get their logins" : "Taken away from its agents")} /></Row>
         <div className="row"><span className="muted grow">Try it for real with <code>mindhead doctor --deep "{h.name}"</code></span><Act kind="ghost" run={() => attempt(() => rpc("host.prune", { id: h.id }), (gone) => (gone.length ? `Removed ${gone.length} outdated images` : "No outdated images"))}>Clean up images</Act></div>
       </>}
@@ -161,8 +162,8 @@ function Harnesses() {
     <>
       <header><h1>Harnesses</h1><Act icon={RefreshCw} run={() => attempt(() => rpc("harness.update", {}), "Looked for newer versions")}>Check now</Act></header>
       <p className="lead">The programs your agents are. At each start, Mindhead gets the newest version of each, and today's facts about the models you have a login or a key for. An orchestrator reads what is written here when it decides who does what.</p>
-      {versions.problem && <p className="notice">The last look for newer versions failed: {versions.problem}</p>}
-      {about.problem && <p className="notice">The facts about models are {about.at ? `from ${when(about.at)}` : "as they came with Mindhead"}: {about.problem}</p>}
+      {versions.problem && <Notice>The last look for newer versions failed: {versions.problem}</Notice>}
+      {about.problem && <Notice>The facts about models are {about.at ? `from ${when(about.at)}` : "as they came with Mindhead"}: {about.problem}</Notice>}
       {app.harnesses.filter((h) => h.about).map((h) => {
         const models = [...new Map(app.projects.flatMap((p) => app.models[p.id]?.[h.id]?.list ?? []).map((m) => [m.id, m])).values()];
         const old = app.workspaces.filter((w) => w.harness === h.id && w.state === "running" && h.version && w.version !== newest(h, w.hostId));
@@ -170,7 +171,7 @@ function Harnesses() {
           <section key={h.id} className="harness">
             <h2>{h.name}<span className="muted">{h.version}</span>{h.updating && <Spinner>Installing on {h.updating.map(host).join(", ")}</Spinner>}</h2>
             <p>{h.about}</p>
-            {h.stuck?.map((s) => <p key={s.hostId} className="notice">It couldn't be installed on {host(s.hostId)}, so agents there get {s.version}: {s.why.split("\n")[0]}</p>)}
+            {h.stuck?.map((s) => <Notice key={s.hostId}>It couldn't be installed on {host(s.hostId)}, so agents there get {s.version}: {s.why.split("\n")[0]}</Notice>)}
             {old.length > 0 && !h.updating && <p className="muted">Still on an older version until their next start: {old.map((w, i) => <span key={w.id}>{i ? ", " : ""}<a href={`#/w/${w.id}`}>{titleOf(w)}</a></span>)}</p>}
             {models.length > 0 && <details><summary>{plural(models.length, "model")}</summary><dl>{models.map((m) => <div key={m.id}><dt>{m.name}{m.of !== h.name && <small>{m.of}</small>}</dt><dd>{aboutModel(app, h.id, m.id) ?? "Mindhead knows nothing about this one."}</dd></div>)}</dl></details>}
           </section>
@@ -186,8 +187,7 @@ function Harnesses() {
 function NewProject() {
   return (
     <>
-      <h1>Add a project</h1>
-      <p className="lead">A git URL, or a folder on the machine Mindhead runs on. Agents work on copies of it.</p>
+      <PageHead title="Add a project">A git URL, or a folder on the machine Mindhead runs on. Agents work on copies of it.</PageHead>
       <AddProject onAdded={(p) => go(`/settings/projects/${p.id}`)} />
     </>
   );
@@ -228,8 +228,7 @@ function Project({ project: p }: { project: ProjectConfig }) {
     <>
       <h1>{p.name}</h1>
       <p className="lead"><code>{p.source}</code></p>
-      <section className="set">
-        <h2>Workspace</h2>
+      <Group title="Workspace">
         <Row label="Setup command" note="Runs in every new workspace before the agent starts"><Text label="Setup command" mono value={p.setup ?? ""} onSave={(v) => save({ setup: v || undefined })} placeholder="bun install" /></Row>
         <Row label="Image" note="One with your toolchain. It needs glibc, so not Alpine"><Text label="Image" mono value={p.image ?? ""} onSave={(v) => save({ image: v || undefined })} placeholder="Mindhead's own, with Node, Bun, Python and C" /></Row>
         <Row label="Main branch"><Text label="Main branch" mono value={p.defaultBranch} onSave={(v) => v && save({ defaultBranch: v })} /></Row>
@@ -238,18 +237,16 @@ function Project({ project: p }: { project: ProjectConfig }) {
         <Row label="Skills" note="Instructions and files this project's agents get"><ProjectSkills projectId={p.id} /></Row>
         <Row label="Memory limit" note="In MB, for everything in the workspace together"><Text label="Memory limit" number value={d.limits.memoryMb ? String(d.limits.memoryMb) : ""} onSave={(v) => defaults({ limits: { ...d.limits, memoryMb: Number(v) || undefined } })} placeholder="None" /></Row>
         <Row label="CPU limit"><Text label="CPU limit" number value={d.limits.cpus ? String(d.limits.cpus) : ""} onSave={(v) => defaults({ limits: { ...d.limits, cpus: Number(v) || undefined } })} placeholder="None" /></Row>
-      </section>
-      <section className="set">
-        <h2>New agents start with</h2>
+      </Group>
+      <Group title="New agents start with">
         <Row label="Harness"><Choice label="Harness" value={d.harness} onChange={(harness) => defaults({ harness })} options={app.harnesses.map((h) => ({ value: h.id, label: h.name }))} /></Row>
         <Row label="Model"><ModelPick projectId={p.id} harnesses={[d.harness]} value={{ [d.harness]: d.model }} onChange={(_, model) => defaults({ model })} /></Row>
         <Row label="Host"><Choice label="Host" value={d.host} onChange={(host) => defaults({ host })} options={app.hosts.map((h) => ({ value: h.id, label: h.name }))} /></Row>
         <Row label="Network"><Choice label="Network" value={d.egress.mode} onChange={(mode) => defaults({ egress: { ...d.egress, mode } })} options={NETWORKS} /></Row>
         {d.egress.mode === "allowlist" && <Row label="Allowed hosts" note="One per line"><Text label="Allowed hosts" mono rows={4} value={d.egress.allow.join("\n")} onSave={(v) => defaults({ egress: { mode: "allowlist", allow: v.split(/[\s,]+/).filter(Boolean) } })} placeholder="api.example.com" /></Row>}
         <Row label="Containers" note="They can run docker, podman and compose"><Switch label="Containers" on={d.nested} onChange={(nested) => defaults({ nested })} /></Row>
-      </section>
-      <section className="set">
-        <h2>Orchestrator</h2>
+      </Group>
+      <Group title="Orchestrator">
         <Row label={lead ? "Running" : "Not started"} note="One agent that plans the work and has others do it side by side. They get the network and containers from above"><Button onClick={() => (lead ? go(`/w/${lead.id}`) : void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)))}>{lead ? "Open" : "Start"}</Button></Row>
         <Row label="It runs on" note={lead ? "From the next one on" : undefined}><Choice label="It runs on" value={crew.harness} onChange={(harness) => void saveCrew({ harness })} options={harnesses} /></Row>
         <Row label="Its model" note={lead ? "From the next one on" : undefined}><ModelPick label="Its model" projectId={p.id} harnesses={[crew.harness]} value={{ [crew.harness]: crew.model }} onChange={(_, model) => void saveCrew({ model })} /></Row>
@@ -258,11 +255,10 @@ function Project({ project: p }: { project: ProjectConfig }) {
         <Row label="Only these models" note="None picked: any that there is a login for"><div className="model-picks"><AllowedModels projectId={p.id} harnesses={crew.harnesses} value={crew.allowedModels ?? {}} onChange={(allowedModels) => void saveCrew({ allowedModels })} /></div></Row>
         <Row label="Its agents run on" note="With several, each goes where there is most room"><Several label="Its agents run on" value={crew.hosts} options={hosts} onChange={(hosts) => void saveCrew({ hosts })} /></Row>
         <Row label="At the same time" note="The others wait for their turn"><Choice label="Agents at the same time" value={String(crew.atOnce)} onChange={(v) => void saveCrew({ atOnce: Number(v) })} options={AT_ONCE} /></Row>
-      </section>
-      <section className="set">
-        <h2>Publishing</h2>
+      </Group>
+      <Group title="Publishing">
         <Row label="When an agent wants to publish"><Choice label="When an agent wants to publish" value={p.publish} onChange={(publish) => save({ publish })} options={[{ value: "ask", label: "Ask me" }, { value: "allow", label: "Let it", note: "It can push its branch and open a pull request" }, { value: "deny", label: "Refuse" }]} /></Row>
-      </section>
+      </Group>
       <section className="set"><Row label="Remove this project" note="Its agents have to be removed first"><Button kind="danger" onClick={() => setRemoving(true)}>Remove</Button></Row></section>
       {removing && <Confirm title={`Remove ${p.name}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => { const r = await attempt(() => rpc("project.remove", { id: p.id })); if (r.ok) go("/settings/general"); return r.ok; }}><p>Mindhead forgets its settings and schedules. The repository isn't touched.</p></Confirm>}
     </>
@@ -281,8 +277,7 @@ function Keys() {
   const store = async () => { if ((await attempt(() => rpc("secret.set", { name: name.trim(), value, scope }), "Stored. Agents started from now on get it.")).ok) { setName(""); setValue(""); } };
   return (
     <>
-      <h1>Keys</h1>
-      <p className="lead">Environment variables for your agents: keys for one project only, and whatever else their work needs. Keys for models in every project are easier to keep under <a href="#/settings/logins">Logins</a>. A key for one project goes before those. An agent can read what it gets.</p>
+      <PageHead title="Keys">Environment variables for your agents: keys for one project only, and whatever else their work needs. Keys for models in every project are easier to keep under <a href="#/settings/logins">Logins</a>. A key for one project goes before those. An agent can read what it gets.</PageHead>
       {app.secrets.length > 0 && <section className="set">{app.secrets.map((s) => <Row key={s.scope + s.name} label={s.name} note={s.scope === "all" ? users(s.name) || "No harness reads this one" : `Every agent in ${app.projects.find((p) => p.id === s.scope)?.name ?? "a removed project"}`}><IconButton icon={Trash2} label={`Delete ${s.name}`} onClick={() => void attempt(() => rpc("secret.delete", s), "Deleted")} /></Row>)}</section>}
       <section className="card">
         <div className="grid">
@@ -309,8 +304,7 @@ function Schedules() {
   const label = (s: Schedule) => TIMES.find((t) => t.value === s.cron)?.label ?? s.cron;
   return (
     <>
-      <header><h1>Schedules</h1>{!adding && app.projects.length > 0 && <Button icon={Plus} onClick={() => setAdding(true)}>Add a schedule</Button>}</header>
-      <p className="lead">Each run is a new agent with the same task. Mindhead has to be running then; a missed run is made up for once.</p>
+      <PageHead title="Schedules" actions={!adding && app.projects.length > 0 && <Button icon={Plus} onClick={() => setAdding(true)}>Add a schedule</Button>}>Each run is a new agent with the same task. Mindhead has to be running then; a missed run is made up for once.</PageHead>
       {adding && <section className="card">
         <Field label="Task"><textarea autoFocus rows={4} value={v.prompt} onChange={(e) => set({ prompt: e.target.value })} placeholder="Update the dependencies, run the tests, and publish if they pass" /></Field>
         <div className="grid">

@@ -1,3 +1,5 @@
+// First, so that what a component says about its own look comes after what all of them share.
+import { Act, Empty, isMod, Loading, Notice, Resizer, Spinner, Tooltips } from "./ui.tsx";
 import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-ext-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
@@ -9,18 +11,19 @@ import { Home } from "./home.tsx";
 import { inProject, pinnedFirst } from "./organize.ts";
 import { archive } from "./organize.tsx";
 import { Palette } from "./palette.tsx";
+import { ProjectPage } from "./project.tsx";
 import { SettingsView } from "./settings.tsx";
 import { Sidebar, tree } from "./sidebar.tsx";
 import { StartDialog } from "./start.tsx";
 import { CacheAlerts } from "./timers.tsx";
 import { attempt, dismiss, fullTitle, go, setPrefs, signIn, start, statusOf, useApp, useNarrow, usePrefs, useRoute, useSeen, useStore, useToasts } from "./store.ts";
-import { Act, isMod, Resizer, Spinner, Tooltips } from "./ui.tsx";
 import { WorkspaceView } from "./workspace.tsx";
+import "./shell.css";
 
 function App() {
   const { connection, state, denied } = useStore();
   if (connection === "denied") return <Denied why={denied} />;
-  if (!state) return <div className="fill center"><Spinner>Connecting to Mindhead</Spinner></div>;
+  if (!state) return <Loading>Connecting to Mindhead</Loading>;
   return <Shell lost={connection === "lost"} />;
 }
 
@@ -29,7 +32,7 @@ function Denied({ why }: { why?: string }) {
   return (
     <div className="fill center"><form className="denied" onSubmit={(e) => { e.preventDefault(); void attempt(() => signIn(link)); }}>
       <h1>Sign in to Mindhead</h1>
-      {why && <p className="notice bad">{why}</p>}
+      {why && <Notice tone="failed">{why}</Notice>}
       <p>Run <code>mindhead</code> on the machine it runs on. It opens a window that is signed in, and prints a link for other browsers.</p>
       <div className="row"><input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste the link here" aria-label="Sign-in link" /><Act kind="primary" disabled={!link.trim()} run={() => attempt(() => signIn(link))}>Sign in</Act></div>
     </form></div>
@@ -45,6 +48,7 @@ function Shell({ lost }: { lost: boolean }) {
   const [creating, setCreating] = useState<{ project?: string }>();
   const [finding, setFinding] = useState(false);
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
+  const project = app.projects.find((p) => p.id === (route.page === "project" ? route.id : here?.projectId));
   const onNew = (project?: string) => { if (app.projects.length) setCreating({ project }); else go("/"); };
   const waiting = app.workspaces.filter((w) => !w.archivedAt && ["waiting", "failed"].includes(statusOf(w, seen[w.id])));
 
@@ -56,7 +60,7 @@ function Shell({ lost }: { lost: boolean }) {
       const jump = (id: string | undefined) => id && go(`/w/${id}`);
       const run = {
         KeyK: () => setFinding((f) => !f),
-        KeyJ: () => onNew(here?.projectId),
+        KeyJ: () => onNew(project?.id),
         Period: () => jump(waiting[(waiting.findIndex((w) => w.id === here?.id) + 1) % waiting.length]?.id),
         KeyE: () => { if (here && !here.archivedAt) void archive(here); },
         ArrowDown: () => jump(list[(at + 1) % list.length]),
@@ -72,21 +76,29 @@ function Shell({ lost }: { lost: boolean }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
-  useEffect(() => { document.title = `${waiting.length ? `(${waiting.length}) ` : ""}${here ? fullTitle(here) : "Mindhead"}`; }, [waiting.length, here?.name]);
+  // Views ask for it, since the dialog is here.
+  useEffect(() => {
+    const onAsk = (e: Event) => onNew((e as CustomEvent<string | undefined>).detail);
+    window.addEventListener("mindhead:new", onAsk);
+    return () => window.removeEventListener("mindhead:new", onAsk);
+  });
+  const title = here ? fullTitle(here) : route.page === "project" && project ? project.name : "Mindhead";
+  useEffect(() => { document.title = `${waiting.length ? `(${waiting.length}) ` : ""}${title}`; }, [waiting.length, title]);
 
   const page = route.page === "settings" ? <SettingsView section={route.section} item={route.item} />
     : route.page === "home" ? <Home />
+    : route.page === "project" && project ? <ProjectPage key={project.id} project={project} view={route.view} />
     : here ? <WorkspaceView key={here.id} w={here} />
-    : <main className="fill center"><div className="nothing"><h3>That one is gone</h3><p>It was removed. <a href="#/">See the others</a></p></div></main>;
+    : <main className="fill"><Empty title="That one is gone"><p>It was removed. <a href="#/">See the others</a></p></Empty></main>;
   return (
     <>
       <div className={`shell ${narrow ? `narrow ${route.page}` : ""}`} style={narrow ? undefined : { gridTemplateColumns: `${sidebarWidth}px 1px minmax(0, 1fr)` }}>
-        {(!narrow || route.page === "home") && <Sidebar here={here?.id} onNew={onNew} onFind={() => setFinding(true)} />}
+        {(!narrow || route.page === "home") && <Sidebar here={here?.id} project={route.page === "project" ? route.id : undefined} onNew={onNew} onFind={() => setFinding(true)} />}
         {!narrow && <Resizer dir="row" label="Resize the list" onDrag={(px) => setPrefs({ sidebarWidth: Math.min(420, Math.max(210, sidebarWidth + px)) })} />}
         {(!narrow || route.page !== "home" || !app.projects.length) && page}
       </div>
       {creating && <StartDialog {...creating} onClose={() => setCreating(undefined)} />}
-      {finding && <Palette here={here} onNew={onNew} onClose={() => setFinding(false)} />}
+      {finding && <Palette here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
       <Toasts />
       <CacheAlerts />
