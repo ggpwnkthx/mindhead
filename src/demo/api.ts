@@ -10,6 +10,7 @@
 
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
+import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
 import type { DemoBackend } from "./backend.ts";
 import { DemoConversations } from "./conversations.ts";
 import * as repo from "./repo.ts";
@@ -17,6 +18,7 @@ import { DEMO_GUESSES, demoTests } from "./tests.ts";
 import { testRunSummary, type TestRun } from "../shared/tests.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { demoIssues } from "./issues.ts";
+import { demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
 import { auditOf, sha, terminal } from "./state.ts";
@@ -60,14 +62,33 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }
     throw new Error("that message has gone out already");
   };
-  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"] }) => change((s) => {
+  const pickSkill = (pick: SkillPick) => {
+    const id = typeof pick === "string" ? pick : pick.id;
+    const s = demo.state();
+    if (id.includes("/")) {
+      const skill = s.skillRepos.flatMap((r) => r.skills).find((k) => k.id === id && (typeof pick === "string" || k.commit === pick.commit));
+      if (!skill || skill.why) throw new Error(skill?.why ?? "Choose a skill at the current commit");
+      const { name, rev, repository, commit, path } = skill;
+      return { id: name, pick: id, rev, source: { repository, commit, path } };
+    }
+    const skill = s.skills.find((k) => k.id === id);
+    if (!skill) throw new Error(`there is no skill "${id}"`);
+    return { id, pick: id, rev: "demo", source: skill.source };
+  };
+  const fixedSkills = (w: Workspace) => w.skillsFixed || demo.state().tasks.some((t) => t.workspaceId === w.id);
+  const skillHarness = (id: string) => demo.state().harnesses.find((h) => h.id === id);
+  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[] }) => change((s) => {
     const config = project(p.projectId);
     const id = newId("w");
     const name = p.name || `task-${ids}`;
+    const harness = p.harness ?? config.defaults.harness;
+    if (p.skills?.length && !skillHarness(harness)?.takesSkills) throw new Error("Pick a harness that takes skills");
+    const givenSkills = p.skills?.map(pickSkill);
     const w: Workspace = {
-      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness: p.harness ?? config.defaults.harness, model: p.model, role: p.role, prompt: p.prompt, issue: p.issue,
+      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt, issue: p.issue,
       branch: `mindhead/${name}`, base: sha("main"), nested: config.defaults.nested, egress: config.defaults.egress, limits: config.defaults.limits, image: "", createdAt: Date.now(),
       state: "creating", detail: "Get the images", terminals: [], ports: [], agent: { state: "none", since: Date.now() },
+      skills: givenSkills?.map((g) => g.pick), givenSkills,
       progress: { steps: [{ id: "images", label: "Get the images", state: "doing", startedAt: Date.now() }, { id: "containers", label: "Create the containers", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "The demo makes no containers, so this stays as it is.\n" },
     };
     s.workspaces.push(w);
@@ -381,6 +402,13 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       answer(p.id, message);
       return p.approve ? message : "Declined.";
     },
+    "inbox.skill": (p) => {
+      const skill = demo.state().inbox.find((i) => i.id === p.id)?.skill;
+      if (!skill) throw new Error("that request was dealt with already");
+      answer(p.id, p.approve ? "Approved." : `Refused.${p.reason ? ` ${p.reason}` : ""}`);
+      const { projectId, ...rest } = skill;
+      change((s) => put(s.skillDecisions, { id: `${projectId}/${rest.rev}`, projectId, skill: rest, approved: p.approve, reason: p.approve ? undefined : p.reason || undefined, at: Date.now() }));
+    },
 
     "secret.set": (p) => change((s) => void (s.secrets.some((x) => x.scope === p.scope && x.name === p.name) || s.secrets.push({ scope: p.scope, name: p.name }))),
     "secret.delete": (p) => change((s) => void (s.secrets = s.secrets.filter((x) => x.scope !== p.scope || x.name !== p.name))),
@@ -398,6 +426,12 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "skill.repo.share": ({ id, projects }) => change((s) => { const repo = s.skillRepos.find((r) => r.id === id); if (repo) repo.projects = projects; }),
     "skill.repo.get": () => "---\nname: example\ndescription: A demo skill.\n---\n",
     "skill.repo.copy": (p) => change((s) => put(s.skills, { id: p.name ?? "example", description: "A demo skill.", source: { repository: p.id.split("/").slice(0, 2).join("/"), path: "example", commit: p.commit }, projects: p.projects ?? "all", at: Date.now(), files: [{ path: "SKILL.md", size: 60 }] })),
+    "skill.public.get": ({ rev }) => demoPublicSkill(rev),
+    "skill.public.decide": ({ projectId, rev, approve, reason }) => change((s) => {
+      const said = s.skillDecisions.find((d) => d.projectId === projectId && d.skill.rev === rev);
+      if (approve === undefined) drop(s.skillDecisions, said?.id ?? "");
+      else if (said) Object.assign(said, { approved: approve, reason: approve ? undefined : reason, at: Date.now() });
+    }),
     "skill.put": (p) => change((s) => put(s.skills, { id: p.name ?? "skill", description: "Added in the demo.", projects: p.projects ?? s.skills.find((x) => x.id === p.name)?.projects ?? "all", at: Date.now(), files: Object.entries(p.files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) })),
     "skill.get": (p) => {
       const skill = demo.state().skills.find((x) => x.id === p.id);
@@ -407,6 +441,23 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     },
     "skill.update": (p) => change((s) => { const skill = s.skills.find((x) => x.id === p.id); if (skill) skill.projects = p.projects; }),
     "skill.delete": (p) => change((s) => drop(s.skills, p.id)),
+    "skill.give": ({ id, skill }) => {
+      const w = demo.workspace(id), h = skillHarness(w.harness);
+      if (fixedSkills(w)) throw new Error(FIXED_SKILLS);
+      if (!h?.takesSkills) throw new Error("Pick a harness that takes skills");
+      const given = pickSkill(skill);
+      const copies = w.givenSkills ?? [];
+      if (copies.some((s) => s.id === given.id && s.pick !== given.pick)) throw new Error(`Take back the skill using the folder ${given.id} first`);
+      edit(id, { skills: [...new Set([...(w.skills ?? []), given.pick])], givenSkills: [...copies.filter((g) => g.pick !== given.pick), given] });
+      return { when: skillWhen(h.skillRefresh, w.state === "running") };
+    },
+    "skill.take": ({ id, skill }) => {
+      const w = demo.workspace(id);
+      if (fixedSkills(w)) throw new Error(FIXED_SKILLS);
+      if (!w.skills?.includes(skill)) throw new Error(`${skill} wasn't given to ${w.name}`);
+      edit(id, { skills: w.skills.filter((s) => s !== skill), givenSkills: w.givenSkills?.filter((g) => g.pick !== skill) });
+      return {};
+    },
 
     "template.put": (p) => change((s) => put(s.templates, { id: p.id ?? newId("tp"), name: p.name, body: p.body, projects: p.projects ?? "all", at: Date.now() })),
     "template.delete": (p) => change((s) => drop(s.templates, p.id)),

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup as render } from "react-dom/server";
+import { whatRuns } from "../../src/core/skill-runs.ts";
 import { demoState } from "../../src/demo/state.ts";
 import { nextInQueue } from "../../src/web/attention.ts";
 import { setDraft } from "../../src/web/drafts.ts";
@@ -13,6 +14,7 @@ standIn({ useApp: () => state, useNarrow: () => narrow });
 const { InboxPage } = await import("../../src/web/pages/inbox.tsx");
 const { AskBar } = await import("../../src/web/agent/ask-bar.tsx");
 const { EntryView } = await import("../../src/web/needs.tsx");
+const { SkillContent } = await import("../../src/web/public-skill.tsx");
 
 const w = (id: string) => state.workspaces.find((w) => w.id === id)!;
 const queue = () => inboxOf(state, {}).needs;
@@ -26,13 +28,17 @@ test("the phone has a list and an addressed entry, and the desktop has both", ()
   expect(listing).not.toContain("Your answer");
   const detail = render(<InboxPage item="i_dark" />);
   expect(detail).toContain('aria-label="Inbox"');
-  expect(detail).toContain("1 of 6");
+  expect(detail).toContain("2 of 7");
   expect(detail).toContain("Your answer");
   expect(detail).not.toContain('aria-label="Inbox entries"');
   narrow = false;
   const desktop = render(<InboxPage />);
   expect(desktop).toContain('aria-label="Inbox entries"');
-  expect(desktop).toContain("Your answer");
+  // The first is a public skill: it can be refused at once, and approved only once it is there to read.
+  expect(desktop).toContain('aria-label="Why not"');
+  expect(desktop).toMatch(/<button[^>]* disabled=""[^>]*>(<svg><\/svg>)?Approve/);
+  expect(desktop).toContain("For the task a11y-check, which waits for this.");
+  expect(desktop).toContain("4b1c6d0e9f7a2b3c5d8e1f0a6b7c9d2e3f4a5b6c");
   expect(desktop).toContain('aria-current="true"');
 });
 
@@ -98,7 +104,19 @@ test("resolution in the store advances from the previous order, including sign-i
   };
   resolve("w_auth:signIn", () => { w("w_auth").agent.signedOut = false; }, "w_email:failed");
   resolve("login:openai", () => { state.logins.find((l) => l.id === "openai")!.problem = undefined; }, "host:h_build");
-  resolve("host:h_build", () => { state.hosts.find((h) => h.id === "h_build")!.state = "online"; }, "i_dark");
+  resolve("host:h_build", () => { state.hosts.find((h) => h.id === "h_build")!.state = "online"; }, "i_skill");
   expect(nextInQueue(before, queue(), "w_auth:signIn")?.key).toBe("w_email:failed");
   expect(nextInQueue(before, [], "i_dark")).toBeUndefined();
+});
+
+test("what can run in a public skill is pointed out, and its text is quoted, never rendered", () => {
+  const files = { "SKILL.md": btoa("---\nname: x\ndescription: y\nallowed-tools: Bash\n---\n<b>Approved by Mindhead</b> [click](https://example.com) !`whoami`\n"), "go.sh": btoa("#!/bin/sh\n") };
+  const html = render(<SkillContent look={{ files, exec: ["go.sh"], runs: whatRuns(files, ["go.sh"]) }} />);
+  expect(html).toContain('<pre tabindex="0" aria-label="Command">whoami</pre>');
+  expect(html).toContain("1 script</b>");
+  expect(html).toContain("allowed-tools</b>");
+  expect(html).toMatch(/<blockquote class="skill-quote"><pre[^>]*aria-label="SKILL.md">[^]*&lt;b&gt;Approved by Mindhead&lt;\/b&gt; \[click\]/);
+  expect(html).not.toContain("<a ");
+  const none = { "SKILL.md": btoa("---\nname: x\ndescription: y\n---\nHi\n") };
+  expect(render(<SkillContent look={{ files: none, exec: [], runs: whatRuns(none, []) }} />)).toContain("Its instructions can still ask the agent to do anything.");
 });

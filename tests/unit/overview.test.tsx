@@ -34,7 +34,7 @@ test("each project has a card with its plan, its agents and what holds it up", (
   reset();
   const html = page();
   const shop = part(html, /<article/, "</article>");
-  expect(shop).toContain('role="img" aria-label="3 of 13 tasks done, 3 at work, 1 to check, 1 failed, 5 next"');
+  expect(shop).toContain('role="img" aria-label="3 of 14 tasks done, 3 at work, 1 to check, 1 failed, 6 next"');
   // Every part of the bar has its sign, and none is told by its colour alone.
   expect([...part(shop, /class="plan-bar"/, "</span>").matchAll(/<i data-tone="(\w+)"[^>]*><svg/g)].map((m) => m[1])).toEqual(["done", "working", "held", "failed", "next"]);
   expect(shop).toContain('href="#/p/p_shop/board"');
@@ -42,6 +42,7 @@ test("each project has a card with its plan, its agents and what holds it up", (
   expect(shop).toContain('href="#/w/w_checkout"');
   expect(text(shop)).toContain("4 signals");
   expect(text(shop)).toContain("2 tasks wait for checkout-ui and payments");
+  expect(text(shop)).toContain("1 task waits for you to approve example/agent-skills/accessibility");
   expect(text(shop)).toContain("and 3 more agents");
   // What waits for a person is only pointed at.
   expect(shop).toContain('href="#/inbox/i_dark"');

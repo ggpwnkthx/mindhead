@@ -68,7 +68,8 @@ test("an orchestrator may give any skill of the library, and an unknown one or a
   expect(await ask("spawn", { prompt: "x", name: "ui", skills: ["elsewhere", "browser", "browser"] })).toMatchObject({ task: "ui", skills: ["browser", "elsewhere"] });
   expect(task("ui").skills).toEqual(["browser", "elsewhere"]);
   expect(task("ui").history![0]!.detail).toMatchObject({ skills: ["browser", "elsewhere"] });
-  await expect(ask("spawn", { prompt: "x", name: "no", skills: ["nope", "a/b/c"] })).rejects.toThrow('there is no skill "a/b/c" or "nope" in the library; see mindhead skill ls');
+  await expect(ask("spawn", { prompt: "x", name: "no", skills: ["nope", "neither"] })).rejects.toThrow('there is no skill "neither" or "nope" in the library; see mindhead skill ls');
+  await expect(ask("spawn", { prompt: "x", name: "no", skills: ["a/b/c"] })).rejects.toThrow('there is no skill "a/b/c" in the public repositories this project may use');
   await expect(ask("spawn", { prompt: "x", name: "no", harness: "shell", skills: ["browser"] })).rejects.toThrow("Shell only has no skills folder");
   await expect(ask("spawn", { prompt: "x", name: "no", skills: "browser" })).rejects.toThrow("as a list");
   expect(app.orchestrators.tasks(project.id).map((t) => t.name)).toEqual(["ui"]);
@@ -226,4 +227,17 @@ test("the window shows a workspace's skills, where each is from, and the one it 
   const html = renderToStaticMarkup(<AgentEnvironment w={w} route={{ page: "workspace", id: w.id } as any} blocked={{ list: [], look() {} }} {...({} as any)} />);
   expect(html).toContain("Given by the orchestrator, for this task");
   expect(html).toContain("webapp-testing");
+  expect(html).toContain("skills are fixed when it starts");
+  expect(html).not.toContain("Give a skill");
+});
+
+test("the window can give and take skills for an independent agent", () => {
+  const w = shown.workspaces.find((x) => x.id === "w_dark")!;
+  const skill = { id: "notes", pick: "example/tools/notes", rev: "rev", source: { repository: "example/tools", commit: "abcdef0", path: "notes" } };
+  const given = { ...w, skills: [skill.pick], givenSkills: [skill] };
+  const html = renderToStaticMarkup(<AgentEnvironment w={given} route={{ page: "workspace", id: w.id } as any} blocked={{ list: [], look() {} }} {...({} as any)} />);
+  expect(html).toContain("Give a skill");
+  expect(html).toContain("example/tools/notes");
+  expect(html).toContain("example/tools at abcdef0");
+  expect(html).toContain("Take back");
 });

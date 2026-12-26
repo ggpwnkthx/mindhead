@@ -9,6 +9,7 @@ import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
 import { issueOf } from "./issues.ts";
+import { demoDecision, demoRepo, demoWish } from "./public-skills.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
 
@@ -163,6 +164,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     task({ name: "e2e-tests", brief: "Test a whole purchase in a browser.", state: "waiting", after: ["checkout-ui", "payments"], skills: ["webapp-testing"] }),
     task({ name: "load-test", brief: "Find out how many checkouts a second it takes.", state: "waiting", after: ["e2e-tests"], hostId: "h_build" }),
     task({ name: "translations", brief: "Translate the checkout to German and French.", state: "waiting", after: ["api-contract"], harness: "codex", held: { provider: "OpenAI", until: now + 2 * HOUR } }),
+    // A stranger's skill, which a person has to approve first.
+    task({ name: "a11y-check", brief: "Check the checkout for screen readers and the keyboard.", state: "waiting", publicSkills: [demoWish] }),
     task({ name: "admin-orders", brief: "A page that lists orders for staff.", state: "waiting", after: ["db-schema"], hostId: "h_build" }),
     task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", workspaceId: "w_legacy", startedAt: ago(6 * HOUR), note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
     ...graphTasks(now),
@@ -175,9 +178,11 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ask({ id: "i_report", workspaceId: "w_search_claude", kind: "report", body: "Product search is done and tested. Compare it with the other two before merging one." }, 9),
     ask({ id: "i_refunds", workspaceId: "w_payments", kind: "ask", body: "Should refunds be part of this task, or a later one?", to: "w_lead" }, 11),
     ask({ id: "i_old", workspaceId: "w_checkout", kind: "ask", body: "Which currency?", to: "w_lead", answer: "Euro for now.", answeredAt: ago(35 * MIN), answeredBy: "agent", toldAt: ago(34 * MIN) }, 38),
+    ask({ id: "i_skill", workspaceId: "w_lead", kind: "skill", body: `Asks to use the public skill ${demoWish.id}`, skill: { ...demoWish, projectId: "p_shop" } }, 7),
   ];
 
   for (const t of tasks) t.history = demoHistory(t, workspaces, inbox, now);
+  for (const w of workspaces) if (tasks.some((t) => t.workspaceId === w.id) || workspaces.some((parent) => parent.id === w.parentId && parent.role)) w.skillsFixed = true;
 
   const note = (n: Pick<ReviewNote, "id" | "workspaceId" | "path" | "line" | "code" | "body"> & Partial<ReviewNote>): ReviewNote => ({ side: "new", at: ago(5 * MIN), ...n });
   const notes: ReviewNote[] = [
@@ -185,13 +190,13 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     note({ id: "n_2", workspaceId: "w_dark", path: "src/ui/header.ts", line: 6, code: '  toggle.onclick = () => document.documentElement.toggleAttribute("data-theme");', body: "Remember the choice across reloads.", sentAt: ago(4 * MIN) }),
   ];
 
-  const harness = (id: string, name: string, version: string, extra: Partial<AppState["harnesses"][number]> = {}): AppState["harnesses"][number] => ({ id, name, secrets: [], picks: id !== "shell", version, ...extra });
+  const harness = (id: string, name: string, version: string, extra: Partial<AppState["harnesses"][number]> = {}): AppState["harnesses"][number] => ({ id, name, secrets: [], picks: id !== "shell", takesSkills: id !== "shell", version, ...extra });
   const signIn: Harness["signIn"] = { screen: "sign in", how: "Run gemini there and follow what it says." };
   const harnesses: AppState["harnesses"] = [
-    harness("claude", "Claude Code", "2.1.0", { switches: "any", secrets: ["ANTHROPIC_API_KEY"], about: "Anthropic's agent. Good at large changes across many files." }),
-    harness("codex", "Codex", "0.98.0", { switches: "named", secrets: ["OPENAI_API_KEY"], about: "OpenAI's agent. Careful with tests and reviews.", stuck: [{ hostId: "h_build", version: "0.97.0", why: "the registry didn't answer" }] }),
+    harness("claude", "Claude Code", "2.1.0", { skillRefresh: "live", switches: "any", secrets: ["ANTHROPIC_API_KEY"], about: "Anthropic's agent. Good at large changes across many files." }),
+    harness("codex", "Codex", "0.98.0", { skillRefresh: "live", switches: "named", secrets: ["OPENAI_API_KEY"], about: "OpenAI's agent. Careful with tests and reviews.", stuck: [{ hostId: "h_build", version: "0.97.0", why: "the registry didn't answer" }] }),
     harness("opencode", "OpenCode", "1.4.2", { secrets: ["OPENROUTER_API_KEY"], about: "Works with models of almost any service." }),
-    harness("gemini", "Gemini CLI", "0.21.0", { secrets: ["GEMINI_API_KEY"], about: "Google's agent.", signIn }),
+    harness("gemini", "Gemini CLI", "0.21.0", { skillRefresh: { command: "/skills reload" }, secrets: ["GEMINI_API_KEY"], about: "Google's agent.", signIn }),
     harness("shell", "Shell only", "", { picks: false, version: undefined }),
   ];
 
@@ -248,7 +253,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { provider: "openrouter", source: "service", at: ago(20 * MIN), inUse: true, windows: [{ label: "Credit", left: 12.5, unit: "USD" }] },
       { provider: "github", source: "service", at: ago(HOUR), windows: [{ label: "Premium requests", used: 250, limit: 300, unit: "requests", resetsAt: now + 5 * DAY }] },
     ],
-    skillRepos: [],
+    skillRepos: [demoRepo("p_shop")],
+    skillDecisions: [demoDecision("p_shop", ago(3 * DAY))],
     skills: [
       { id: "release-notes", description: "How we write release notes: short, for users, newest first.", projects: "all", at: ago(30 * DAY), files: [{ path: "SKILL.md", size: 412 }] },
       { id: "stripe-testing", description: "Test cards and webhooks for payments work.", projects: ["p_shop"], at: ago(6 * DAY), files: [{ path: "SKILL.md", size: 640 }, { path: "scripts/webhook.sh", size: 188 }], missing: [{ workspaceId: "w_payments", why: "a skill of the repository has the same name" }] },

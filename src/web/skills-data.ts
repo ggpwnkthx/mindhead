@@ -175,12 +175,14 @@ export function keepLineEnds(text: string, before: string): string {
   return before.includes("\r\n") && !/(?<!\r)\n/.test(before) ? text.replace(/\n/g, "\r\n") : text;
 }
 
-/** The skills a workspace gets: those shared with its project, and those it has for its task alone. `why` is there when it hasn't got one. */
-export function skillsIn(app: Pick<AppState, "skills" | "tasks">, w: Pick<Workspace, "id" | "projectId" | "skills">): { id: string; own: boolean; why?: string }[] {
+/** The skills shared with the project and those given to this workspace. `why` is there when it hasn't got one. */
+export function skillsIn(app: Pick<AppState, "skills" | "tasks">, w: Pick<Workspace, "id" | "projectId" | "skills" | "givenSkills" | "skillsMissing">): { id: string; own: boolean; why?: string; given?: NonNullable<Workspace["givenSkills"]>[number] }[] {
   const lacking = app.tasks.find((t) => t.workspaceId === w.id)?.lacking;
-  const here = app.skills.filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
-  const gone = (w.skills ?? []).filter((id) => !here.some((s) => s.id === id));
+  const given = w.givenSkills ?? [];
+  const here = app.skills.filter((s) => !given.some((g) => g.id === s.id) && (s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id)));
+  const gone = (w.skills ?? []).filter((id) => !here.some((s) => s.id === id) && !given.some((s) => s.pick === id));
   return [
+    ...given.map((g) => ({ id: g.pick, own: true, why: w.skillsMissing?.[g.pick], given: g })),
     ...here.map((s) => ({ id: s.id, own: !!w.skills?.includes(s.id), why: s.missing?.find((m) => m.workspaceId === w.id)?.why })),
     ...gone.map((id) => ({ id, own: true, why: lacking?.[id] ?? "it isn't in the library any more" })),
   ].sort((a, b) => Number(b.own) - Number(a.own) || a.id.localeCompare(b.id));

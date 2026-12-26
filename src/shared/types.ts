@@ -1,6 +1,7 @@
 /** Types the controller, the CLI and the UI share. */
 
 import type { SignalKind, Vitals } from "./signals.ts";
+import type { PersonalSkill, SkillRefresh } from "./skills.ts";
 import type { TestRunSummary } from "./tests.ts";
 
 export type EngineName = "podman" | "docker";
@@ -115,6 +116,8 @@ export interface Crew {
   hosts: string[];
   /** This many agents at the same time. */
   atOnce: number;
+  /** Skills out of the public repositories picked for the project. off: none. ask: a person approves each content first. allow: any of them. */
+  publicSkills: "off" | "ask" | "allow";
   /** Nothing new is started and nothing is told while it's set. "limit": Mindhead did it, after many starts in a row. */
   paused?: "person" | "limit";
   /** Starts are counted from here for that limit. */
@@ -132,6 +135,7 @@ export function crewOf(p: ProjectConfig): Crew {
     harnesses: own.harnesses?.length ? own.harnesses : [p.defaults.harness],
     hosts: own.hosts?.length ? own.hosts : [p.defaults.host],
     atOnce: own.atOnce ?? 4,
+    publicSkills: own.publicSkills === "off" || own.publicSkills === "allow" ? own.publicSkills : "ask",
   };
 }
 
@@ -179,6 +183,8 @@ export interface Harness {
   seed?: Record<string, string>;
   /** Where it looks for skills, relative to the home folder. */
   skills?: string;
+  /** How an active session discovers a new skill on disk. */
+  skillRefresh?: SkillRefresh;
   /** Its own file of standing instructions, relative to the home folder. An orchestrator's go there. */
   memory?: string;
   /** Added for agents that Mindhead talks to instead of a person, so that they don't stop at a dialog. */
@@ -218,6 +224,42 @@ export interface SkillRepo {
   commit: string;
   projects: string[];
   skills: RepoSkill[];
+}
+
+/** A public skill as a task and its workspace keep it: where it is from, and which content it was then. */
+export interface PublicSkill extends SkillSource {
+  /** "<owner>/<repo>/<name>", with "@<path>" where a name is there twice. */
+  id: string;
+  /** Its folder in the workspace. */
+  name: string;
+  rev: string;
+}
+
+/** What a person said about a public skill's content in a project. It holds until they say something else. */
+export interface SkillDecision {
+  id: string;
+  projectId: string;
+  skill: PublicSkill;
+  approved: boolean;
+  /** Why not, in the person's words. */
+  reason?: string;
+  at: number;
+}
+
+/** What in a skill can run by itself or when its agent is told to, as far as its files show. */
+export interface SkillRuns {
+  /** Files that are marked as runnable, or look like it. */
+  scripts: string[];
+  /** Commands in SKILL.md that Claude Code runs before its model sees the text. */
+  commands: string[];
+  /** Tools it grants with `allowed-tools`. */
+  tools?: string;
+  /** Hooks it sets, which Claude Code runs on events. */
+  hooks?: string;
+  /** It is a plugin of Claude Code as well, which can bring hooks and servers of its own. */
+  plugin: boolean;
+  /** Files with characters that can't be seen. */
+  hidden: string[];
 }
 
 /** A skill a person keeps in Mindhead: a folder with a SKILL.md, for the agents of every project or of some. */
@@ -539,6 +581,11 @@ export interface WorkspaceConfig {
   bringingUp?: boolean;
   /** Skills it gets beside those shared with its project, by their ids. One may have left the library since. */
   skills?: string[];
+  /** The copies a person picked, stored together with the workspace's list. */
+  skillCopies?: PersonalSkill[];
+  skillsFixed?: boolean;
+  /** Public ones it gets, of its task. */
+  publicSkills?: PublicSkill[];
   /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
   agentStart?: { at: number; fresh: boolean; resumed?: boolean };
 }
@@ -563,7 +610,10 @@ export interface ListeningPort {
   by?: string;
 }
 
-export interface Workspace extends WorkspaceConfig {
+export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
+  /** The copies a person picked, without their files. */
+  givenSkills?: Pick<PersonalSkill, "id" | "pick" | "rev" | "source">[];
+  skillsMissing?: Record<string, string>;
   state: WorkspaceState;
   /** Since when it has been in that state, as far as this Mindhead has seen. */
   stateAt?: number;
@@ -711,9 +761,11 @@ export interface RepoStatus {
 export interface InboxItem {
   id: string;
   workspaceId: string;
-  /** ask: the agent waits for an answer. publish: it wants its branch pushed. report: it finished. */
-  kind: "ask" | "publish" | "report";
+  /** ask: the agent waits for an answer. publish: it wants its branch pushed. report: it finished. skill: tasks of the orchestrator wait for a public skill to be approved. */
+  kind: "ask" | "publish" | "report" | "skill";
   body: string;
+  /** What is to be approved. Its text is asked for by its `rev`. */
+  skill?: PublicSkill & { projectId: string };
   at: number;
   /** Set once somebody has dealt with it. */
   answer?: string;
@@ -765,6 +817,8 @@ export interface Task {
   from?: string;
   /** Skills that only this task's agent gets, by their ids and in order. They are fixed once it starts. */
   skills?: string[];
+  /** The same out of public repositories. It starts once nothing keeps any of them from its agent, see core/public-skills.ts. */
+  publicSkills?: PublicSkill[];
   /** Those of them that its agent hasn't got, each with the reason, as the orchestrator was last told. Dropped when the task starts over. */
   lacking?: Record<string, string>;
   /**
@@ -843,7 +897,7 @@ export interface TaskEventDetails {
   /** `text`: its last words. */
   stopped: { how: "no-report" | "stuck" | "exited"; text?: string };
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
-  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills"; signals?: SignalKind[]; reason?: string };
+  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
   /** With what it is to start now. */
   retried: { harness: string; model?: string; hostId?: string; skills?: string[] };
@@ -978,7 +1032,7 @@ export interface AppState {
   hosts: Host[];
   projects: ProjectConfig[];
   workspaces: Workspace[];
-  harnesses: (Pick<Harness, "id" | "name" | "secrets" | "signIn"> & { /** It can be told which model to use. */ picks: boolean; /** Also in the middle of a conversation: "any", or any "named" one but not its own choice. */ switches?: "any" | "named"; about?: string; /** The latest there is. */ version?: string; /** Hosts that are just getting it. */ updating?: string[]; /** Hosts where it couldn't be installed, and which one is used there instead. */ stuck?: { hostId: string; version: string; why: string }[] })[];
+  harnesses: (Pick<Harness, "id" | "name" | "secrets" | "signIn" | "skillRefresh"> & { /** It has a skills folder. */ takesSkills?: boolean; /** It can be told which model to use. */ picks: boolean; /** Also in the middle of a conversation: "any", or any "named" one but not its own choice. */ switches?: "any" | "named"; about?: string; /** The latest there is. */ version?: string; /** Hosts that are just getting it. */ updating?: string[]; /** Hosts where it couldn't be installed, and which one is used there instead. */ stuck?: { hostId: string; version: string; why: string }[] })[];
   /** What the models are good for, by "<harness> <model>", and since when that is known. */
   about: { models: Record<string, string>; at?: number; problem?: string };
   /** When the registry was last asked for new versions. */
@@ -1000,6 +1054,8 @@ export interface AppState {
   usage: ProviderUsage[];
   skills: SkillInfo[];
   skillRepos: SkillRepo[];
+  /** What was decided about public skills, in every project. */
+  skillDecisions: SkillDecision[];
   templates: PromptTemplate[];
   commands: SavedCommand[];
   /** By project. None for one that has no address to push to. */

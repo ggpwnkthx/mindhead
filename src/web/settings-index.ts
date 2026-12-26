@@ -72,6 +72,7 @@ export const PROJECT_SETTINGS: readonly Setting[] = [
   { label: "Their models", to: "p/crew-models", words: "orchestrator agents model" },
   { label: "Only these models", to: "p/crew-allowed", words: "orchestrator allowed models restrict" },
   { label: "Its agents run on", to: "p/crew-hosts", words: "orchestrator hosts machines" },
+  { label: "Public skills for its agents", to: "p/crew-skills", words: "orchestrator skill repositories approve ask allow off refused" },
   { label: "The orchestrator runs on", to: "p/crew-harness", words: "harness" },
   { label: "The orchestrator's model", to: "p/crew-model", words: "model" },
   { label: "Remove this project", to: "p/remove", words: "delete forget" },

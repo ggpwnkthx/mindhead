@@ -48,13 +48,13 @@ function Repository({ repo: r }: { repo: SkillRepo }) {
       <small>{r.url} at <code>{r.commit}</code></small>
       {changes && <p className="repo-changes" role="status">{changes}</p>}
       <Rare title="Projects" note={projects.filter((p) => r.projects.includes(p.id)).map((p) => p.name).join(", ") || "No project"}>
-        <p>Save which projects' orchestrators may use this repository. They can't use it yet.</p>
+        <p>These projects' orchestrators may give its skills to their tasks. Each project's settings say whether you are asked first. Taking a project away stops new use; agents that have a skill keep it.</p>
         {projects.map((p) => <Row key={p.id} label={p.name}><Switch label={`Allow ${p.name} to use ${r.id}`} disabled={saving} on={r.projects.includes(p.id)} onChange={(on) => share(p.id, on)} /></Row>)}
       </Rare>
       <Rare title={plural(r.skills.length, "skill")}>
         {r.skills.map((s) => <PublicSkill key={s.id + r.commit} skill={s} />)}
       </Rare>
-      {removing && <Confirm title={`Remove ${r.id}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("skill.repo.delete", { id: r.id }))).ok}><p>Copies in your library stay as they are.</p></Confirm>}
+      {removing && <Confirm title={`Remove ${r.id}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("skill.repo.delete", { id: r.id }))).ok}><p>Copies in your library stay as they are, and agents keep what they have. Tasks that wait for one of its skills can't start with it.</p></Confirm>}
     </section>
   );
 }

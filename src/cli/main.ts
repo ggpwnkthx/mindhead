@@ -49,6 +49,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        has them start on MiniMax's model in Claude Code
                        [--models h=m,m;h]   the only models its agents may use, per harness, like claude=opus,sonnet;codex;
                        a harness named without models may use any, and --models all takes every limit off
+                       [--public-skills off|ask|allow]   skills of the public repositories picked for the project
   mindhead orchestrate --pause | --resume
   mindhead orchestrate --issue 12,15 [--project p]   have it address open issues, up to 10 at once
   mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
@@ -60,6 +61,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
                        [--containers] [--network open|public|allowlist] [--allow a,b] [--issue n]
+                       [--skill <name | owner/repo/name>]   give this agent a skill; repeat for more
                        [--template name] [--set what=text]   start from a template; its blanks are asked for
   mindhead model [workspace] [<model>]      which there are, or have an agent go on with another one: opus,
                        minimax/MiniMax-M4, or just minimax. "default" leaves it to the harness again
@@ -130,6 +132,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead skill repo rm <owner/repo>
   mindhead skill add <owner/repo/name> [--name n] [--project p]   copy into your library
   mindhead skill show <name | owner/repo/name>                its SKILL.md, and what else is in it
+  mindhead skill give <name | owner/repo/name> <workspace>    give one independent agent a skill
+  mindhead skill take <name | owner/repo/name> <workspace>    take back a skill given to one agent
   mindhead skill share <name> [--project p | --off]   who gets it by itself; --off for nobody, --project p --off for one less
   mindhead skill rm <name>
   mindhead harness                          what there is, in which version, and what each is good for
@@ -148,10 +152,11 @@ const { values: flags, positionals } = (() => {
         help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, problems: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
+        skill: { type: "string", multiple: true },
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, "public-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -706,6 +711,7 @@ async function orchestrate(goal: string): Promise<void> {
     ...(limits ? { allowedModels: flags.models === "all" ? {} : { ...crewOf(p).allowedModels, ...limits } } : {}),
     ...(flags.hosts ? { hosts: await Promise.all(list(flags.hosts).map(async (name) => (await byName(s.hosts, name, "host")).id)) } : {}),
     ...(flags["at-once"] ? { atOnce: Number(flags["at-once"]) } : {}),
+    ...(flags["public-skills"] ? { publicSkills: flags["public-skills"] as Crew["publicSkills"] } : {}),
   };
   const there = s.workspaces.some((w) => w.projectId === p.id && w.role);
   if (flags.reset || flags.issue !== undefined) {
@@ -807,6 +813,7 @@ async function create(prompt: string): Promise<void> {
   const text = flags.template ? [await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch }), prompt].filter((x) => x.trim()).join("\n\n") : prompt;
   const common = {
     projectId: p.id, harness: flags.harness, model: flags.model === "default" ? "" : flags.model, name: flags.name, base: flags.base, image: flags.image,
+    skills: flags.skill,
     hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined,
     nested: on(flags.containers), egress: egress(),
     limits: { ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
@@ -1034,6 +1041,13 @@ async function secret([what, name]: string[]): Promise<void> {
 }
 
 async function skill([what, target, id]: string[]): Promise<void> {
+  if (what === "give" || what === "take") {
+    if (!target || !id) throw new Error(`mindhead skill ${what} <skill> <workspace>`);
+    const w = await workspace(id);
+    const result = what === "give" ? await call("skill.give", { id: w.id, skill: target }) : await call("skill.take", { id: w.id, skill: target });
+    if (result.why) throw new Error(`Saved the change for ${w.name}. ${result.why}`);
+    return console.log(what === "give" ? `Gave ${target} to ${w.name}. ${result.when}` : `Took ${target} from ${w.name}.`);
+  }
   const s = await state();
   const named = async (key: string) => (await byName(s.skills.map((x) => ({ id: x.id, name: x.id, skill: x })), key, "skill")).skill;
   /** Who has a skill, in words: every project, the projects' names, or nobody. */
@@ -1128,9 +1142,9 @@ async function skill([what, target, id]: string[]): Promise<void> {
   if (what === "rm" && target) {
     const { id } = await named(target);
     await call("skill.delete", { id });
-    return console.log(`${id} is gone, and no agent has it any more.${running}`);
+    return console.log(`${id} is gone from the library.${running}`);
   }
-  throw new Error("mindhead skill [add <folder | SKILL.md> | show <name> | share <name> [--project p | --off] | rm <name>]");
+  throw new Error("mindhead skill [add <folder | SKILL.md> | show <name> | share <name> | rm <name> | give <skill> <workspace> | take <skill> <workspace>]");
 }
 
 /** Reads a line without showing it. */

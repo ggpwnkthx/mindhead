@@ -60,6 +60,7 @@ writeFileSync(join(home, "config/harnesses.json"), JSON.stringify([{
 }]));
 
 const { Controller } = await import("../../src/core/controller.ts");
+const { createApi } = await import("../../src/server/api.ts");
 
 const repo = join(home, "repo");
 const origin = join(home, "origin.git");
@@ -829,6 +830,68 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       }
     }, 900_000);
 
+    test("a person gives and takes skills for one independent agent", async () => {
+      const files = (name: string) => ({ "SKILL.md": btoa(`---\nname: ${name}\ndescription: A note for one agent.\n---\n`) });
+      const root = "/home/agent/.agents/skills";
+      const ids: string[] = [];
+      let api = createApi(app);
+      const create = async (name: string, prompt: string, skills?: string[]) => {
+        const w = await api["workspace.create"]({ projectId, hostId, harness: "script", name, prompt, skills });
+        ids.push(w.id);
+        await until(`${name} is made`, () => state(w.id).state !== "creating", 900_000);
+        expect([state(w.id).state, state(w.id).detail]).toEqual(["running", undefined]);
+        await ready(w.id, 1);
+        return w.id;
+      };
+      const has = async (id: string, name: string) => (await app.workspaces.link(id).call<{ name: string }[]>("fs.list", { path: root })).some((f) => f.name === name);
+      for (const name of ["first-note", "later-note", "own-note", "shared-note"]) app.skills.put({ projects: name === "shared-note" ? "all" : [], files: files(name) });
+      try {
+        const id = await create("personal", `$ test -f ${root}/first-note/SKILL.md && echo first-skill-arrived\n$ mkdir -p ${root}/own-note; echo mine > ${root}/own-note/SKILL.md`, ["first-note"]);
+        expect((await screen(id)).split("\n")).toContain("first-skill-arrived");
+        const other = await create("without-personal", "$ echo ready");
+        expect(await has(other, "first-note")).toBe(false);
+        expect(await api["skill.give"]({ id, skill: "later-note" })).toEqual({ when: "It takes effect when the agent is started again.", why: undefined });
+        expect(await has(id, "first-note")).toBe(true);
+        expect(await has(id, "later-note")).toBe(true);
+        expect(await has(id, "shared-note")).toBe(true);
+        expect(await has(other, "later-note")).toBe(false);
+
+        await app.workspaces.say(id, "$ mindhead spawn --name personal-child '$ echo child-ready'");
+        await ready(id, 2);
+        const child = app.workspaces.find("personal-child").id;
+        ids.unshift(child);
+        await until("the independent child is running", () => state(child).state === "running");
+        await ready(child, 1);
+        await api["skill.give"]({ id: child, skill: "later-note" });
+        await app.workspaces.say(id, "$ mindhead skill give later-note personal; mindhead skill take first-note personal; mindhead skill give first-note personal-child; mindhead skill take later-note personal-child");
+        await ready(id, 3);
+        expect((await screen(id)).match(/mindhead: mindhead skill ls lists/g)).toHaveLength(4);
+        expect(await has(id, "first-note")).toBe(true);
+        expect(await has(child, "first-note")).toBe(false);
+        expect(await has(child, "later-note")).toBe(true);
+
+        expect((await api["skill.give"]({ id, skill: "own-note" })).why).toContain("workspace's own");
+        await api["skill.take"]({ id, skill: "own-note" });
+        await api["skill.take"]({ id, skill: "first-note" });
+        expect(await has(id, "first-note")).toBe(false);
+        const readOwn = async () => atob((await app.workspaces.link(id).call<{ data: string }>("fs.read", { path: `${root}/own-note/SKILL.md` })).data);
+        expect(await readOwn()).toBe("mine\n");
+
+        app.stop();
+        await boot();
+        api = createApi(app);
+        await until("personal is back", () => state(id).state === "running");
+        await app.workspaces.stop(id);
+        await app.workspaces.start(id);
+        expect(await has(id, "first-note")).toBe(false);
+        expect(await has(id, "later-note")).toBe(true);
+        expect(await readOwn()).toBe("mine\n");
+      } finally {
+        for (const id of ids) await app.workspaces.remove(id, { force: true, by: "person" });
+        for (const name of ["first-note", "later-note", "own-note", "shared-note"]) app.skills.remove(name);
+      }
+    }, 900_000);
+
     test("a skill for one task: there before its first turn, only for its agent, and its orchestrator hears when it goes", async () => {
       const at = '"$HOME/.agents/skills/lone-notes"';
       const skill = (body: string) => ({ projects: [], files: { "SKILL.md": btoa(`---\nname: lone-notes\ndescription: Take notes alone.\n---\n${body}\n`), "bin/run": btoa("#!/bin/sh\necho lone-ran\n") }, exec: ["bin/run"] });
@@ -850,6 +913,9 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
         await heard("> first turn: First lone-ran mindhead: --skill is for a project's orchestrator");
         await heard("> has none");
         const id = app.orchestrators.task(projectId, "taught").workspaceId!;
+        const api = createApi(app);
+        await expect(api["skill.give"]({ id, skill: "lone-notes" })).rejects.toThrow("skills are fixed when it starts");
+        await expect(api["skill.take"]({ id, skill: "lone-notes" })).rejects.toThrow("skills are fixed when it starts");
         const sees = (what: string, body: string) => until(what, async () => {
           const engine = app.hosts.engine(hostId);
           const main = (await engine.list()).find((c) => c.labels["mindhead.workspace"] === id && c.labels["mindhead.role"] === "workspace")!;
@@ -870,6 +936,61 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
         await heard("taught's agent hasn't got a skill that you gave it: > lone-notes: it isn't in the library any more");
       } finally {
         if (app.skills.all().some((s) => s.id === "lone-notes")) app.skills.remove("lone-notes");
+        await app.orchestrators.remove(projectId, { agents: true, force: true });
+      }
+    }, 900_000);
+
+    test("a public skill for one task: it waits for the person, and gets what they approved", async () => {
+      const { SkillRepos } = await import("../../src/core/skill-repos.ts");
+      const source = join(home, "public-skills");
+      const at = '"$HOME/.agents/skills/web-check"';
+      const write = async (body: string) => {
+        mkdirSync(join(source, "skills/web-check/bin"), { recursive: true });
+        writeFileSync(join(source, "skills/web-check/SKILL.md"), `---\nname: web-check\ndescription: Check a page.\n---\n${body}\n`);
+        writeFileSync(join(source, "skills/web-check/bin/run"), `#!/bin/sh\necho ${body}-ran\n`, { mode: 0o755 });
+        await sh(source, "git init -q; git add -A && git -c user.name=T -c user.email=t@example.com commit -qm x");
+      };
+      // A repository on this machine in place of one on the web. Nothing else is stood in for.
+      const local = () => Object.assign(app, { skillRepos: new SkillRepos(app, (id) => ({ id, url: source }), () => join(home, "public-bare")) });
+      const spawn = (name: string, line: string, more = "") => `$ mindhead spawn --name ${name} ${more} $'${`$ ${line}`.replaceAll("'", "\\'")}'`;
+      const open = () => app.inbox().filter((i) => i.kind === "skill");
+      await write("First");
+      local();
+      try {
+        await app.skillRepos.add("acme/skills", [projectId]);
+        const lead = (await app.orchestrators.begin(projectId, [
+          "$ mindhead skill ls; mindhead status",
+          spawn("taught", `mindhead report "first turn: $(grep -x First ${at}/SKILL.md) $(${at}/bin/run) $(cat ${at}/SKILL.md ${at}/bin/run | sha256sum | cut -c1-16)"`, "--skill acme/skills/web-check"),
+          spawn("plain", `test -e ${at} && mindhead report "has it" || mindhead report "has none"`),
+        ].join("\n"))).id;
+        const heard = (what: string) => until(`it hears: ${what}`, async () => (await screen(lead)).replace(/\s+/g, " ").includes(what), 120_000).catch(async (err) => { throw new Error(`${err.message}\n${await screen(lead)}`); });
+        await until("the orchestrator runs", () => state(lead).state === "running", 900_000).catch(stuck);
+        await heard("acme/skills/web-check [needs approval] `Check a page.` (has files that can run)");
+        await heard("waits for the person to approve acme/skills/web-check");
+        // The other one goes on, and this one has no workspace.
+        await heard("> has none");
+        expect(app.orchestrators.task(projectId, "taught")).toMatchObject({ state: "waiting", workspaceId: undefined });
+        expect(open()).toHaveLength(1);
+        // Changed before anybody decided, and Mindhead is started again meanwhile.
+        const approved = await sh(source, "cat skills/web-check/SKILL.md skills/web-check/bin/run | sha256sum | cut -c1-16");
+        await write("Second");
+        await app.skillRepos.update("acme/skills");
+        app.stop();
+        await boot();
+        local();
+        await until("the orchestrator is back", () => state(lead).state === "running");
+        expect(open()).toHaveLength(1);
+        app.publicSkills.answer(open()[0]!.id, true);
+        await heard("The person approved the public skill acme/skills/web-check for this project.");
+        await heard(`> first turn: First First-ran ${approved}`);
+
+        await app.workspaces.say(lead, spawn("again", "true", "--skill acme/skills/web-check"));
+        await until("the new content is asked about", () => open().length === 1);
+        app.publicSkills.answer(open()[0]!.id, false, "Not this one.");
+        await heard("again can't start: the person refused acme/skills/web-check for this project: Not this one.");
+        expect(app.orchestrators.task(projectId, "again")).toMatchObject({ state: "failed", workspaceId: undefined });
+      } finally {
+        if (app.store.skillRepos.get("acme/skills")) app.skillRepos.remove("acme/skills");
         await app.orchestrators.remove(projectId, { agents: true, force: true });
       }
     }, 900_000);

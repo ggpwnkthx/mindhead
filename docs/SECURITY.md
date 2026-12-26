@@ -139,12 +139,34 @@ of what it was given.
 into a bare repository with hooks off. It reads git objects at a pinned
 commit and checks out and runs nothing. Links and submodules inside a skill
 rule it out. The workspace link offers no way to browse, copy or manage
-these skills. Project permissions are saved for later.
+these skills. A project's orchestrator can only name one for a task, out of the
+repositories you picked for that project.
 
 Read the instructions and review the files before copying. The checks on
 names, paths and sizes say nothing about what a skill asks an agent to do.
 A copy goes into your library and can reach running agents at once, without
 approval or assessment. Updating the source leaves the copy alone.
+
+**A public skill is a stranger's.** Its text tells the agent what to do, and its scripts run
+with everything the agent has. That some are made to do harm is known: a [study of 98,380 skills
+from two registries](https://arxiv.org/abs/2602.06547) confirmed 157 of them as malicious.
+
+- *What the container protects:* your machine. A script in a skill has no more rights than any
+  other command of the agent. It has no root, sees none of your files, and doesn't reach other
+  workspaces or the controller.
+- *What it doesn't:* what is in the workspace. That is the project's code, and the key or login the
+  agent works with, which a skill can read and send away. With an open network it can go
+  anywhere, and an allowlist only narrows down where to. It can also change what the agent
+  commits, so review that as always.
+
+So you decide, for each project: off, ask or allow. Under ask, no agent gets a public skill whose
+content you haven't approved for that project. An approval is for a SHA-256 of all its files, and what is
+delivered is Mindhead's own copy of them, so an update of the repository can't put something else
+in its place. The controller checks this again right before it makes the workspace. The Inbox shows a
+skill's text as a quote and points out what can run, but no program judges it, and what is
+pointed out is only what was found. Under allow, nobody looks: whoever can push to a repository you picked
+reaches your agents with your next update of it. Only an orchestrator can ask for a public skill, and
+it can't approve one, change the setting or add a repository.
 
 **Only an orchestrator gives out skills.** It can give any skill in your library to a task
 it plans, without asking, also one you shared with another project or with nobody. So
