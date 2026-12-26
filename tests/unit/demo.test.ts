@@ -121,6 +121,7 @@ test("there is a workspace in every status, and a pinned, an archived and a sign
 
 /** What each method is called with here. One that does with `{}` isn't listed. */
 const PARAMS: Record<string, unknown> = {
+  "activity.list": { id: "w_dark" },
   "agent.launch": { id: "w_docs" }, "agent.say": { id: "w_docs", text: "hi" },
   "checkpoint.diff": { id: "w_dark", n: 1 }, "checkpoint.list": { id: "w_dark" }, "checkpoint.plan": { id: "w_dark", n: 1 }, "checkpoint.restore": { id: "w_dark", n: 1 }, "checkpoint.take": { id: "w_dark" },
   "command.delete": { id: "c_test" }, "command.put": { name: "x", command: "true" }, "command.run": { id: "c_test", workspaceId: "w_dark" },
