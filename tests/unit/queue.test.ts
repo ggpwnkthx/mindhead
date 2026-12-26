@@ -153,6 +153,35 @@ test("edit, reorder, delete and clear", () => {
   expect(app.queue.view("w11111").items).toHaveLength(1);
 });
 
+test("archiving keeps what was lined up, pauses it, and forgets the turn that was under way", async () => {
+  const { queue } = app;
+  queue.add(config.id, "first");
+  queue.add(config.id, "second");
+  await flush();
+  expect(typed).toEqual(["first"]);
+  working();
+  // Its host is away, so Mindhead can only mark it.
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  await app.workspaces.archive(config.id);
+  // The person wrote these, so they stay; but nothing goes out, and nothing is waited for.
+  expect(texts()).toEqual(["second"]);
+  expect(queue.view(config.id)).toMatchObject({ paused: true, held: "Its workspace is archived.", ready: false });
+  expect((queue as any).turns.size).toBe(0);
+  for (let i = 0; i < 3; i++) await flush();
+  expect(typed).toEqual(["first"]);
+  // Brought back and started, it is still paused: nothing is typed into it by surprise.
+  app.workspaces.unarchive(config.id);
+  idle(10_000);
+  await flush();
+  expect(typed).toEqual(["first"]);
+  expect(queue.view(config.id)).toMatchObject({ paused: true, ready: false });
+  expect(queue.view(config.id).held).toBeUndefined();
+  // Until the person says so.
+  queue.pause(config.id, false);
+  await flush();
+  expect(typed).toEqual(["first", "second"]);
+});
+
 test("Mindhead's news and the person's queue: one thing at a time, whoever waited longest first", async () => {
   const { messenger, queue } = app;
   // The person's message is older than the news: it goes first, and the news waits for its turn.
@@ -210,6 +239,39 @@ test("Mindhead's news is one text of everything that waits", async () => {
   await news();
   expect(typed).toEqual(["[Mindhead] one\n\n[Mindhead] two"]);
   expect(app.store.messages.all()).toEqual([]);
+});
+
+test("every message that is typed into an agent goes through the queue's books", async () => {
+  const { queue } = app;
+  const child = { ...config, id: "w11111", name: "api", parentId: config.id };
+  const lead = { ...config, id: "w22222", name: "lead", role: "orchestrator" as const };
+  for (const w of [child, lead]) {
+    app.store.workspaces.put(w);
+    (app.workspaces as any).live.set(w.id, live());
+  }
+  const said = async (id: string, text: string, say: () => Promise<unknown>) => {
+    queue.add(id, "mine");
+    await say();
+    expect(atOnce).toEqual([text]);
+    // The queue knows that a turn was started, and the next message waits for it.
+    idle(10_000);
+    await flush();
+    expect(typed).toEqual([]);
+    expect(queue.view(id).ready).toBe(false);
+    working();
+    await flush();
+    idle(10_000);
+    await flush();
+    expect(typed).toEqual(["mine"]);
+    typed.length = 0;
+    atOnce.length = 0;
+  };
+  // Another agent sends it something.
+  await said(child.id, "from the parent", () => app.agents.handle(config.id, "send", { name: "api", text: "from the parent" }));
+  // A person sends review notes.
+  await said(child.id, "and one more thing", () => app.sendNotes(child.id, "and one more thing"));
+  // A person gives an orchestrator its goal.
+  await said(lead.id, "Ship the shop", () => app.orchestrators.begin(project.id, "Ship the shop"));
 });
 
 test("send now jumps the queue, and the rest waits for the turn it started", async () => {

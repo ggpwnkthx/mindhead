@@ -279,6 +279,18 @@ test("asking is rare, only about services in use, and backs off when it goes wro
   await expect(app.usage.refresh("nobody")).rejects.toThrow('there is no provider "nobody"');
 });
 
+test("an archived workspace and a schedule that is switched off are not in use, and aren't asked about", async () => {
+  signedIn();
+  project("p", "shell");
+  app.store.workspaces.put({ ...workspace("w1", "claude"), archivedAt: Date.now() });
+  app.store.workspaces.put(workspace("w2", "codex"));
+  app.store.schedules.put({ id: "s1", name: "off", projectId: "p", harness: "opencode", model: "openrouter/x", prompt: "x", cron: "0 6 * * *", enabled: false });
+  app.store.schedules.put({ id: "s2", name: "on", projectId: "p", harness: "opencode", model: "deepseek/x", prompt: "x", cron: "0 6 * * *", enabled: true });
+  await tick();
+  expect(asked.map((a) => a.path).sort()).toEqual(["/deepseek", "/openai"]);
+  expect(app.usage.all().map((u) => [u.provider, u.inUse]).sort()).toEqual([["deepseek", true], ["openai", true]]);
+});
+
 test("what an agent says when it is turned away", () => {
   const now = Date.parse("2026-12-24T10:00:00Z");
   const at = (text: string) => turnedAway(text, now)?.until;
@@ -298,6 +310,8 @@ test("what an agent says when it is turned away", () => {
   expect(at("Claude usage limit reached. Your limit will reset at 9am (Europe/Berlin)")).toBe(Date.parse("2026-12-25T08:00:00Z"));
   // The latest one is the one that counts.
   expect(turnedAway("429 Too Many Requests\nworking\nError: insufficient_quota", now)?.why).toBe("Error: insufficient_quota");
+  // What is shown is plain: a workspace can't put control characters into the window or the terminal with it.
+  expect(turnedAway("Error: 429 Too Many Requests\x1b]0;title\x07\u0007 try again\u202e", now)?.why).toBe("Error: 429 Too Many Requests]0;title try again");
 });
 
 test("what Mindhead sees is kept apart, and ends when the agent gets through", async () => {
@@ -311,8 +325,8 @@ test("what Mindhead sees is kept apart, and ends when the agent gets through", a
   app = new Controller();
   const agent = (state: string, message?: string, since = Date.now()) => ({ state, message, since }) as any;
 
-  app.usage.watched("w1", agent("waiting", "It hit a rate limit"));
-  expect(usage("anthropic")).toMatchObject({ source: "seen", limited: true, limitedBy: "seen" });
+  app.usage.watched("w1", agent("waiting", "It hit a rate limit\x1b[31m"));
+  expect(usage("anthropic")).toMatchObject({ source: "seen", limited: true, limitedBy: "seen", why: "It hit a rate limit[31m" });
   between(Date.now() + 14 * MINUTE, Date.now() + 16 * MINUTE)(usage("anthropic").limitedUntil);
   expect(levelOf(usage("anthropic"))).toBe("limited");
 

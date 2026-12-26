@@ -99,6 +99,15 @@ export class Queue {
     return this.app.store.settings.get(`queue:${workspaceId}`)?.value === "paused";
   }
 
+  /**
+   * Its workspace was put away. What the person lined up stays, since they
+   * wrote it, but nothing goes out, now or when it is back, until they say so.
+   */
+  putAway(workspaceId: string): void {
+    this.turns.delete(workspaceId);
+    this.pause(workspaceId, true);
+  }
+
   /** Sends one message at once, ahead of the queue and whatever the agent is doing. */
   async send(p: { workspaceId: string; id?: string; text?: string }): Promise<void> {
     const item = p.id ? this.item(p.id) : undefined;
@@ -169,10 +178,13 @@ export class Queue {
   }
 
   private async deliver(id: string): Promise<void> {
-    if (!this.app.store.workspaces.get(id)) {
+    const config = this.app.store.workspaces.get(id);
+    if (!config) {
       this.app.store.queued.deleteWhere((m) => m.workspaceId === id);
       return void this.turns.delete(id);
     }
+    // One that is put away gets nothing, and nothing is waited for there.
+    if (config.archivedAt) return void this.turns.delete(id);
     if (this.speaking.has(id)) return;
     const w = this.app.workspaces.get(id);
     const turn = this.turns.get(id);
@@ -196,7 +208,7 @@ export class Queue {
       if (taken !== true) { this.turns.delete(id); return; }
       this.app.store.queued.delete(head.id);
       // Kept, so that it can be found again: see search.ts.
-      this.app.search.keep(id, "person", head.text);
+      this.app.search.keep(id, { by: "person" }, head.text);
       this.app.changed();
     } catch {
       // It went away in the meantime. The message is still here.
@@ -208,6 +220,7 @@ export class Queue {
 
   /** Why nothing goes to this agent, if that is something a person has to know about. */
   private held(w: Workspace): string | undefined {
+    if (w.archivedAt) return "Its workspace is archived.";
     if (w.state === "stopped") return "Its workspace is stopped.";
     if (w.state === "creating") return "Its workspace is still being set up.";
     if (w.state !== "running") return w.detail ? `Mindhead can't reach its workspace: ${w.detail}` : "Mindhead can't reach its workspace.";

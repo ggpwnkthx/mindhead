@@ -73,7 +73,7 @@ export class Orchestrators {
 
   /** Who is at work under this workspace, and would be left without it. */
   runningUnder(w: WorkspaceConfig): string[] {
-    return this.app.workspaces.all().filter((x) => x.parentId === w.id && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
+    return this.app.workspaces.all().filter((x) => x.parentId === w.id && !x.archivedAt && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
   }
 
   /** Is the workspace of a task put away? */
@@ -129,11 +129,11 @@ export class Orchestrators {
     const { id } = existing;
     const now = workspaces.get(id);
     if (now.state === "running") {
-      if (goal) await workspaces.say(id, goal);
+      if (goal) await this.app.queue.say(id, goal);
     } else if (now.state === "stopped" || now.state === "error") {
       // One that never got as far as its first prompt gets this one.
       if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal });
-      void workspaces.start(id).then(() => (goal && existing.launchedAt ? workspaces.say(id, goal) : undefined)).catch(() => {});
+      void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch(() => {});
     } else if (goal) throw new Error(now.state === "creating" ? "it is just starting; tell it in a moment" : "it can't be reached right now");
     return workspaces.get(id);
   }
@@ -338,6 +338,13 @@ export class Orchestrators {
       return tell(`A person removed ${name}, with its workspace. Nothing it did is in your branch.`);
     }
     const w = this.app.workspaces.get(config.id);
+    const once = (key: string, text: string, patch: Partial<Task> = {}) => {
+      if (task.told === key) return;
+      this.put(task.id, { told: key, ...patch });
+      tell(text);
+    };
+    // Put away, it is out of everything: what it left open is not news.
+    if (config.archivedAt) return once("archived", `A person archived ${name}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`);
     const open = this.app.store.inbox.all().filter((i) => i.workspaceId === w.id && i.to === lead.id && i.answeredAt === undefined);
 
     const report = open.find((i) => i.kind === "report");
@@ -354,12 +361,6 @@ export class Orchestrators {
     }
     if (open.some((i) => i.kind === "ask")) return;
 
-    const once = (key: string, text: string, patch: Partial<Task> = {}) => {
-      if (task.told === key) return;
-      this.put(task.id, { told: key, ...patch });
-      tell(text);
-    };
-    if (config.archivedAt) return once("archived", `A person archived ${name}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`);
     if (w.state === "error" && !config.launchedAt && this.again(task)) return;
     if (w.state === "error") {
       const why = quote(w.detail ?? "no reason was given", 1500);
@@ -487,7 +488,7 @@ export class Orchestrators {
       try {
         head ??= (await this.app.workspaces.collect(lead.id)).head;
         // What it left open is settled at the last moment, with what a person allows at that moment.
-        const model = modelFor(this.app, project, crewOf(this.app.project(project.id)), task.harness, task.model, task.hostId ?? crew.hosts[0] ?? LOCAL);
+        const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
         const made = await this.app.workspaces.create({
           projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
           prompt: briefing(task), nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
@@ -515,9 +516,20 @@ export class Orchestrators {
 
   // ── What its service can take ──────────────────────────────────────────
 
+  /**
+   * The model a task would really be started with: what it asked for, what a
+   * person allows now, or, as when a workspace is made, the project's own.
+   * What was written down when it was planned may say nothing any more.
+   */
+  private wouldStart(task: Pick<Task, "projectId" | "harness" | "model" | "hostId">, crew: Crew): string | undefined {
+    const project = this.app.project(task.projectId);
+    const model = modelFor(this.app, project, crew, task.harness, task.model, task.hostId ?? crew.hosts[0] ?? LOCAL);
+    return model ?? (task.harness === project.defaults.harness ? project.defaults.model : undefined);
+  }
+
   /** What is known about the service that would serve a task. */
   private usageOf(task: Pick<Task, "projectId" | "harness" | "model" | "hostId">, crew: Crew): ProviderUsage | undefined {
-    return this.app.usageFor({ harness: task.harness, model: task.model, projectId: task.projectId, hostId: task.hostId ?? crew.hosts[0] ?? LOCAL });
+    return this.app.usageFor({ harness: task.harness, model: this.wouldStart(task, crew), projectId: task.projectId, hostId: task.hostId ?? crew.hosts[0] ?? LOCAL });
   }
 
   /** What keeps a task from starting although its turn has come: its service turns requests away until a known time. */
@@ -533,6 +545,7 @@ export class Orchestrators {
    */
   advice(task: Task, named: boolean): string | undefined {
     const crew = crewOf(this.app.project(task.projectId));
+    const model = this.wouldStart(task, crew);
     const u = this.usageOf(task, crew);
     const level = u && levelOf(u);
     if (!u || (level !== "limited" && level !== "near")) return undefined;
@@ -541,7 +554,7 @@ export class Orchestrators {
     const state = level === "limited"
       ? `${who} is turning requests away${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ", and says nothing about when that ends"}.`
       : `${who} is nearly used up: ${full.label} at ${Math.round(share(full)!)}%${full.resetsAt ? `, which starts over at ${clockAt(full.resetsAt)}` : ""}.`;
-    const stays = named ? "" : ` You named no model, so it stays on the default, ${harness(task.harness).name}${task.model ? ` with ${task.model}` : ""}.`;
+    const stays = named ? "" : ` You named no model, so it stays on the default, ${harness(task.harness).name}${model ? ` with ${model}` : ""}.`;
     return `${state}${stays} ${this.withRoom(crew, task, planAgain(task.name))}`;
   }
 

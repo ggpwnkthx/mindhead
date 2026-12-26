@@ -20,7 +20,7 @@ const PER_WORKSPACE = 12;
 
 type Skip = SearchResults["skipped"][number]["why"];
 /** Something that was said, before it is cut to what is shown. */
-interface Line extends Pick<SearchHit, "by" | "kind" | "find"> { at?: number; text: string }
+interface Line extends Pick<SearchHit, "by" | "kind" | "find"> { at?: number; text: string; /** The agent's own last words of a turn, which its transcript has whole. */ own?: true }
 /** What a workspace answers when asked. */
 type Answer = { hits: ReturnType<typeof untrusted.found>; more: number; source: "transcript" | "terminal"; partial: boolean } | { why: Skip };
 
@@ -44,12 +44,12 @@ export class ConversationSearch {
 
   constructor(private readonly app: Controller) {}
 
-  /** Keep what was said in a workspace, so that it can be found again. */
-  keep(workspaceId: string, by: Said["by"], text: string, max = MAX_TEXT): void {
+  /** Keep what was said in a workspace, so that it can be found again. `own`: its own agent said it, and nobody sent it. */
+  keep(workspaceId: string, who: Pick<Said, "by"> & Partial<Pick<Said, "own">>, text: string, max = MAX_TEXT): void {
     const clean = text.trim();
     if (!clean) return;
     const log = this.app.store.said.get(workspaceId) ?? { id: workspaceId, said: [] };
-    this.app.store.said.put({ id: workspaceId, said: [...log.said, { by, text: clean.slice(0, max), at: Date.now() }].slice(-this.keepMost) });
+    this.app.store.said.put({ id: workspaceId, said: [...log.said, { ...who, own: who.own === true, text: clean.slice(0, max), at: Date.now() }].slice(-this.keepMost) });
   }
 
   async find(p: { query: string; projectId?: string; workspaceId?: string }): Promise<SearchResults> {
@@ -103,8 +103,8 @@ export class ConversationSearch {
         }
         more += answer.more;
       }
-      // What the agent said when a turn ended is in its transcript, whole.
-      const all = [...(written ? own.filter((l) => l.by !== "agent" || l.kind !== "message") : own), ...theirs].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+      // What the agent said when a turn ended is in its transcript, whole. What another agent sent it is kept here, as from an agent.
+      const all = [...(written ? own.filter((l) => !l.own) : own), ...theirs].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
       more += Math.max(0, all.length - PER_WORKSPACE);
       for (const l of all.slice(0, PER_WORKSPACE)) hits.push({ workspaceId: w.id, by: l.by, kind: l.kind, ...(l.at ? { at: l.at } : {}), snippet: snippet(l.text, q), passage: passage(l.text, q), ...(l.find ? { find: l.find } : {}) });
     }
@@ -120,15 +120,17 @@ export class ConversationSearch {
   /** What the controller holds about a workspace. */
   private own(w: WorkspaceConfig, q: Query, items: InboxItem[], notes: ReviewNote[]): Line[] {
     const out: Line[] = [];
-    const add = (by: Line["by"], kind: Line["kind"], text: string | undefined, at?: number) => { const found = foundIn(by, kind, text, at, q); if (found) out.push(found); };
+    const add = (by: Line["by"], kind: Line["kind"], text: string | undefined, at?: number, own?: true) => { const found = foundIn(by, kind, text, at, q); if (found) out.push({ ...found, ...(own ? { own } : {}) }); };
     // A task from another agent is that agent's words.
     add(w.parentId ? "agent" : "person", "task", w.prompt, w.createdAt);
     const reported = items.map((i) => norm(i.body));
     for (const s of this.app.store.said.get(w.id)?.said ?? []) {
+      // What its own agent said when a turn ended; older entries by "agent" are taken to be that.
+      const own = s.by === "agent" && s.own !== false;
       // The last words of a turn are often the report it made.
-      const n = s.by === "agent" ? norm(s.text) : "";
+      const n = own ? norm(s.text) : "";
       if (n && reported.some((r) => r.includes(n))) continue;
-      add(s.by, "message", s.text, s.at);
+      add(own ? "agent" : s.by, "message", s.text, s.at, own ? true : undefined);
     }
     for (const i of items) {
       if (i.kind === "ask") add("agent", "question", i.body, i.at);

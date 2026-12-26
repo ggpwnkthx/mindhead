@@ -25,6 +25,7 @@ import type { Controller } from "./controller.ts";
 import { loadConfig } from "./config.ts";
 import { accountsOf, harness as harnessOf, launchArgv } from "./harnesses.ts";
 import { Link } from "./link.ts";
+import { quote } from "./messenger.ts";
 import { carriedOver, fitted, oneAtATime } from "./models.ts";
 import { opening } from "./orchestrators.ts";
 import { Progress } from "./progress.ts";
@@ -441,7 +442,7 @@ export class Workspaces {
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
       changes: (changes) => this.update(id, { changes }),
-      turn: (text) => this.app.search.keep(id, "agent", text, 4000),
+      turn: (text) => this.app.search.keep(id, { by: "agent", own: true }, text, 4000),
       request: (command, params) => this.app.agents.handle(id, command, params),
       device: (port) => this.app.devices.open(id, port),
     });
@@ -610,6 +611,13 @@ export class Workspaces {
       this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now() });
       // What waited for it belongs to a moment that has passed.
       this.app.store.messages.deleteWhere((m) => m.to === id);
+      this.app.queue.putAway(id);
+      // A question it left with another agent can't be answered any more. That is settled, and the other one is told, once.
+      for (const item of this.app.store.inbox.all()) {
+        if (item.workspaceId !== id || item.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) continue;
+        this.app.store.inbox.put({ ...item, answer: "archived", answeredAt: Date.now() });
+        this.app.messenger.tell(item.to, `${this.config(id).name} was archived by a person, so its question needs no answer:\n${quote(item.body, 600)}`);
+      }
       if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
       else this.app.changed();
       return { saved };
@@ -717,10 +725,9 @@ export class Workspaces {
     await this.app.logins.give(id).catch(older);
     // Skills reports delivery problems on the affected cards, not as a failed start.
     await this.app.skills.give(id).catch(() => {});
-    // A prompt that goes in with the command starts a turn before the supervisor could see it coming.
-    if (prompt) await this.app.checkpoints.before(id, prompt).catch(() => {});
     this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh: !opts.resume }, switched: this.config(id).model !== config.model || undefined });
-    const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type });
+    // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
+    const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt });
     if (opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id, opts.orElse);
     return terminal;
   }
@@ -817,12 +824,12 @@ export class Workspaces {
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
       await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
-      return this.app.search.keep(id, by, text);
+      return this.app.search.keep(id, { by }, text);
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
     await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
-    this.app.search.keep(id, by, text);
+    this.app.search.keep(id, { by }, text);
   }
 
   async readAgent(id: string, lines: number): Promise<string> {

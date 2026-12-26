@@ -8,7 +8,7 @@
 
 import type { Checkpoint, Commit } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
-import { commits as untrustedCommits } from "./untrusted.ts";
+import { commits as untrustedCommits, diff as untrustedDiff, plain, time } from "./untrusted.ts";
 
 export interface Plan {
   checkpoint: Checkpoint;
@@ -29,7 +29,6 @@ export interface Restored {
 }
 
 const WHYS = ["before", "after", "hand"];
-const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** What comes out of a workspace could be anything; it is only ever shown. */
@@ -39,12 +38,12 @@ function checkpoint(raw: any): Checkpoint {
   return {
     n,
     why: WHYS.includes(raw.why) ? raw.why : "hand",
-    at: Number(raw.at) || 0,
-    id: text(raw.id, 64),
-    head: text(raw.head, 64),
-    branch: text(raw.branch, 200),
-    prompt: text(raw.prompt, 300) || undefined,
-    label: text(raw.label, 300) || undefined,
+    at: time(raw.at),
+    id: plain(raw.id, 64),
+    head: plain(raw.head, 64),
+    branch: plain(raw.branch, 200),
+    prompt: plain(raw.prompt, 300) || undefined,
+    label: plain(raw.label, 300) || undefined,
   };
 }
 
@@ -63,14 +62,9 @@ export class Checkpoints {
     return checkpoint(raw?.checkpoint);
   }
 
-  /** Before a turn whose prompt goes in with the command, where the supervisor can't see it coming. */
-  async before(id: string, prompt: string): Promise<void> {
-    await this.app.workspaces.link(id).call("checkpoint.take", { why: "before", prompt }, 60_000);
-  }
-
   /** What changed since a checkpoint, or between two of them. */
-  diff(id: string, n: number, to?: number): Promise<{ text: string; truncated: boolean }> {
-    return this.app.workspaces.link(id).call("checkpoint.diff", { n, to }, 5 * 60_000);
+  async diff(id: string, n: number, to?: number): Promise<{ text: string; truncated: boolean }> {
+    return untrustedDiff(await this.app.workspaces.link(id).call<unknown>("checkpoint.diff", { n, to }, 5 * 60_000));
   }
 
   /** What restoring would do, without doing it. `askOrigin`: find out first what the origin has now. */
@@ -79,7 +73,7 @@ export class Checkpoints {
     const plan: Plan = {
       checkpoint: checkpoint(raw?.checkpoint),
       commits: untrustedCommits(raw?.commits),
-      move: raw?.move?.ok === false ? { ok: false, why: text(raw.move.why, 400) } : { ok: true },
+      move: raw?.move?.ok === false ? { ok: false, why: plain(raw.move.why, 400) } : { ok: true },
     };
     if (!plan.move.ok || !plan.commits.length) return plan;
     // The workspace only knows what it fetched itself. The mirror knows what was pushed from here, and what the origin has.

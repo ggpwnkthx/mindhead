@@ -323,3 +323,22 @@ test("a hunk is named by where it is and what it says", () => {
   expect(hunkRef(hunk).hash).not.toBe(hunkRef({ ...hunk, lines: [hunk.lines[0]!, { ...hunk.lines[1]!, kind: "add" }, hunk.lines[2]!, hunk.lines[3]!] }).hash);
   expect(hunkRef(hunk).hash).not.toBe(hunkRef({ ...hunk, lines: [hunk.lines[0]!, hunk.lines[1]!, hunk.lines[2]!, hunk.lines[3]!].map((l) => ({ ...l, text: l.text.toUpperCase() })) }).hash);
 });
+
+test("the diff is made plain before the window or the CLI gets it, and a hunk is still the same hunk", async () => {
+  const { createApi } = await import("../../src/server/api.ts");
+  const r = await repo();
+  r.write("a.txt", lines(10));
+  await r.start();
+  r.write("a.txt", swap(lines(10), "line 2\n", "LINE 2\x1b[31m\r\n"));
+  let answer: unknown = { text: new TextDecoder().decode(await r.tree.diff()), truncated: false };
+  const api = createApi({ workspaces: { link: () => ({ call: async () => answer }) } } as unknown as Parameters<typeof createApi>[0]);
+  const { text, truncated } = await api["repo.diff"]({ id: "w" });
+  expect([text.includes("\x1b"), text.includes("\r"), truncated]).toEqual([false, false, false]);
+  // What isn't text is no diff at all.
+  answer = { text: 123, truncated: "no" };
+  expect(await api["repo.diff"]({ id: "w" })).toEqual({ text: "", truncated: false });
+  // The window names the hunk from what it was shown, and the workspace finds that name in what it has.
+  const [hunk] = parseDiff(text).flatMap((f) => f.hunks.map(hunkRef));
+  await restore(r.tree, { path: "a.txt", hunk: hunk! });
+  expect(r.read("a.txt").toString()).toBe(lines(10));
+});

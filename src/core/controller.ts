@@ -311,7 +311,7 @@ export class Controller {
   async sendNotes(workspaceId: string, extra?: string): Promise<number> {
     const notes = this.store.notes.all().filter((n) => n.workspaceId === workspaceId && !n.sentAt);
     if (!notes.length && !extra?.trim()) throw new Error("there are no notes to send");
-    await this.workspaces.say(workspaceId, reviewPrompt(notes, extra));
+    await this.queue.say(workspaceId, reviewPrompt(notes, extra));
     for (const note of notes) this.store.notes.put({ ...note, sentAt: Date.now() });
     this.changed();
     return notes.length;

@@ -11,6 +11,7 @@
  * a hunk the way this does, and so that tests can run this on a temporary one.
  */
 
+import { withoutControls } from "../shared/plain.ts";
 import { type Line, name } from "../web/diff.ts";
 
 /** How a hunk is named: where it is, and what its lines say. */
@@ -29,13 +30,10 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const NEWLINE = encoder.encode("\n");
 
-/** Short and steady: the same lines get the same name on both sides, whatever they are made of. */
+/** Short and steady: the same lines get the same name on both sides, whatever they are made of. The window is sent the diff as plain text, so what it isn't shown is no part of the name. */
 function hashOf(lines: string[]): string {
   let h = 0x811c9dc5;
-  for (const line of lines) {
-    for (let i = 0; i < line.length; i++) h = Math.imul(h ^ line.charCodeAt(i), 0x01000193);
-    h = Math.imul(h ^ 10, 0x01000193);
-  }
+  for (const c of lines.map((line) => `${withoutControls(line)}\n`).join("")) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
   return (h >>> 0).toString(36);
 }
 

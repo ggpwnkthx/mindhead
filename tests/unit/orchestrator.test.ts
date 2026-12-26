@@ -20,6 +20,7 @@ beforeEach(() => { app = new Controller(); app.store.projects.put(project); app.
 afterEach(() => {
   for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.usage]) for (const x of c.all()) c.delete(x.id);
   for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MINIMAX_API_KEY"]) app.secrets.delete("all", name);
+  for (const s of app.store.settings.all()) app.store.settings.delete(s.id);
   app.store.close();
 });
 const set = (t: Task, patch: Partial<Task>) => app.store.tasks.put({ ...app.store.tasks.get(t.id)!, ...patch });
@@ -229,6 +230,41 @@ test("all is merged, and nobody told the person", () => {
   expect(told()).toEqual([]);
 });
 
+test("an agent that was archived while its host was away doesn't keep its orchestrator from being archived", async () => {
+  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
+  app.store.workspaces.put(worker);
+  // Its host can't be reached, so it is archived as it was seen last: unreachable.
+  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  await app.workspaces.archive(worker.id);
+  expect(app.workspaces.get(worker.id)).toMatchObject({ state: "unreachable", archivedAt: expect.any(Number) });
+  expect(app.orchestrators.runningUnder(lead)).toEqual([]);
+  await app.workspaces.archive(lead.id);
+  expect(app.store.workspaces.get(lead.id)!.archivedAt).toEqual(expect.any(Number));
+});
+
+test("archiving settles the question an agent left with its orchestrator, and tells it once", async () => {
+  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
+  app.store.workspaces.put(worker);
+  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  (app.workspaces as any).get = (id: string) => ({ ...app.store.workspaces.get(id), state: "unreachable", agent: { state: "idle", since: Date.now() - 100_000 } });
+  const api = app.orchestrators.plan(lead, { brief: "a", name: "api" });
+  set(api, { state: "running", workspaceId: worker.id });
+  app.store.inbox.put({ id: "q1", workspaceId: worker.id, kind: "ask", body: "Cents or a string?", at: 1, to: lead.id });
+  app.store.inbox.put({ id: "q2", workspaceId: worker.id, kind: "ask", body: "And the rest?", at: 2, to: "user" });
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  await app.workspaces.archive(worker.id);
+  // The orchestrator's question is closed as archived, and it is told once. The person's is the person's to answer.
+  expect(app.store.inbox.all().map((i) => [i.id, i.answer, i.answeredAt !== undefined])).toEqual([["q1", "archived", true], ["q2", undefined, false]]);
+  expect(told()).toEqual(["api was archived by a person, so its question needs no answer:\n> Cents or a string?"]);
+  // What it hears next is that its agent is archived, and not that it asks something.
+  (app.orchestrators as any).watch(lead, task("api"));
+  expect(told().at(-1)).toBe(`A person archived api. Nothing is sent to it, and it takes no room. It goes on with "mindhead send api" once they bring it back and start it.`);
+  expect(app.orchestrators.stands(task("api"))).toBe("was archived");
+  // An answer to a question that is closed goes nowhere.
+  await expect(app.agents.handle(lead.id, "answer", { id: "q1", answer: "Cents" })).rejects.toThrow("there is no such open question");
+});
+
 // ── Choosing by usage ────────────────────────────────────────────────────
 
 const MINUTE = 60_000;
@@ -326,6 +362,37 @@ test("a task waits for a limit to end instead of starting an agent that would fa
   await dispatch();
   expect(made).toEqual(["ui", "api", "late", "docs"]);
   expect([task("api").state, task("api").held, o.stands(task("api"))]).toEqual(["running", undefined, "is being worked on"]);
+}, 30_000);
+
+test("a task planned without a model is held against the service it would really start on", () => {
+  for (const [name, key] of [["ANTHROPIC_API_KEY", "ant"], ["MINIMAX_API_KEY", "mm"]] as const) app.secrets.set("all", name, key);
+  const { orchestrators: o } = app;
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  expect(api.model).toBeUndefined();
+  // The person allows one model, after it was planned: it is what the task would be started with.
+  o.update(project.id, { allowedModels: { claude: ["minimax"] } });
+  const crew = crewOf(app.project(project.id));
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("minimax", {});
+  // Anthropic's limit is none of its business.
+  expect([o.stands(task("api")), o.canStart(task("api")), (o as any).usageOf(task("api"), crew)?.provider]).toEqual(["waits for room", true, "minimax"]);
+  // The other way round, it waits for MiniMax, although Anthropic has room.
+  says("anthropic", {});
+  says("minimax", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  expect([o.canStart(task("api")), (o as any).held(task("api"), crew)]).toEqual([false, { provider: "MiniMax", until: T0 + 30 * MINUTE }]);
+  // And what it is told names that model, not the one nobody wrote down.
+  expect(o.advice(task("api"), false)).toStartWith(`MiniMax is turning requests away until ${clockAt(T0 + 30 * MINUTE)}. You named no model, so it stays on the default, Claude Code with minimax/MiniMax-M4.`);
+}, 30_000);
+
+test("a task with no model of its own is held against the service of the project's model, which it would be started with", () => {
+  for (const [name, key] of [["ANTHROPIC_API_KEY", "ant"], ["MINIMAX_API_KEY", "mm"]] as const) app.secrets.set("all", name, key);
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, model: "minimax/MiniMax-M4" } });
+  const { orchestrators: o } = app;
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  expect(api.model).toBeUndefined();
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("minimax", {});
+  expect(o.canStart(api)).toBe(true);
 }, 30_000);
 
 test("an agent that is turned away is told of once, with what else has room and how to move the task", () => {

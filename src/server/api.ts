@@ -69,7 +69,7 @@ export function createApi(app: Controller) {
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
 
     "repo.status": (p: { id: string }) => ws.link(p.id).call<RepoStatus>("repo.status"),
-    "repo.diff": (p: { id: string; path?: string }) => ws.link(p.id).call<{ text: string; truncated: boolean }>("repo.diff", { path: p.path }),
+    "repo.diff": async (p: { id: string; path?: string }) => untrusted.diff(await ws.link(p.id).call("repo.diff", { path: p.path })),
     "repo.log": async (p: { id: string }) => untrusted.commits(await ws.link(p.id).call("repo.log")),
     "repo.commit": (p: { id: string; message: string }) => ws.link(p.id).call<{ head: string }>("repo.commit", { message: p.message }, 10 * 60_000),
     "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),

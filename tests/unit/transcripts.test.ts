@@ -162,6 +162,10 @@ test("where the words are in an agent's terminal", async () => {
     expect(all.hits[1]!.text.split("\n").filter(Boolean)).toEqual(["last line", `${"x".repeat(115)}login`, "a line", "with login", "and more", "far away: login", "filler 0"]);
     expect((await inTerminal(terminal, "login", 2)).more).toBe(1);
     expect((await inTerminal(terminal, "nothing", 10)).hits).toEqual([]);
+    // A phrase whose words are on neighbouring lines is found, as in a transcript: the browser is sent to the line it starts on.
+    expect((await inTerminal(terminal, `"redirect last"`, 10)).hits.map((h) => [h.find!.line, h.find!.term])).toEqual([[1, "redirect"]]);
+    // And one whose words are further apart than that is not.
+    expect((await inTerminal(terminal, `"redirect with"`, 10)).hits).toEqual([]);
     // It is the terminal's own text, without colours and the like.
     expect((await terminal.text(3)).split("\n")).toEqual(["filler 10", "filler 11", "login again"]);
   } finally {

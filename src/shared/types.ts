@@ -671,7 +671,10 @@ export interface QueuedMessage {
 
 /** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
 export interface Said {
+  /** Who said it. "agent" is this workspace's own agent, or another one, as `own` says. */
   by: "person" | "agent" | "mindhead";
+  /** Its own agent said it when a turn ended; false when it was sent to it. (Older entries don't say, and are taken to be its own.) */
+  own: boolean;
   text: string;
   at: number;
 }

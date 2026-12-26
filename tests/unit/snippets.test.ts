@@ -125,7 +125,9 @@ test("a command is kept with what it is for and whether it runs by itself", () =
   const snippets = empty();
   const c = snippets.putCommand({ name: "Up", command: " docker compose up ", projects: ["shop", "blog"], onStart: true });
   expect(c).toMatchObject({ name: "Up", command: "docker compose up", projects: ["shop", "blog"], onStart: true });
-  expect(snippets.putCommand({ id: c.id, name: "Up", command: "docker compose up -d", projects: ["shop", "blog"] }).onStart).toBeUndefined();
+  // Left out, whether it runs by itself stays as it is; said, it is that.
+  expect(snippets.putCommand({ id: c.id, name: "Up", command: "docker compose up -d", projects: ["shop", "blog"] }).onStart).toBe(true);
+  expect(snippets.putCommand({ id: c.id, name: "Up", command: "docker compose up -d", projects: ["blog"], onStart: false }).onStart).toBeUndefined();
   expect(() => snippets.putCommand({ name: "up", command: "x" })).toThrow("already");
   expect(() => snippets.putCommand({ name: "Two", command: "a\nb" })).toThrow("one line");
   snippets.deleteCommand(c.id);
@@ -158,6 +160,14 @@ test("a command runs in a shell of its own, in the shell named, or to its end", 
   await expect(snippets.run({ id: "gone", workspaceId: "w1" })).rejects.toThrow("doesn't exist");
   const other = snippets.putCommand({ name: "Blog", command: "ls", projects: ["blog"] });
   await expect(snippets.run({ id: other.id, workspaceId: "w1" })).rejects.toThrow("isn't for");
+});
+
+test("what a command printed is plain when it is handed back", async () => {
+  const snippets = empty();
+  const c = snippets.putCommand({ name: "Tests", command: "bun run test" });
+  workspace("w1", "shop");
+  answer = (method) => (method === "term.open" ? shell("run-1") : method === "term.state" ? { running: false, exitCode: 0 } : method === "term.read" ? "3 fail\x1b[31m\u0007\u202e" : undefined);
+  expect(await snippets.run({ id: c.id, workspaceId: "w1", wait: true })).toEqual({ output: "3 fail[31m", exitCode: 0 });
 });
 
 test("commands marked to run by themselves do so when a workspace of their project starts", async () => {

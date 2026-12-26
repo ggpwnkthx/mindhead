@@ -24,6 +24,7 @@ import { harness as harnessOf } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
 import { oneAtATime, split } from "./models.ts";
 import { services } from "./providers.ts";
+import { plain } from "./untrusted.ts";
 
 const MINUTE = 60_000;
 /** How often a service that answers is asked. */
@@ -326,7 +327,8 @@ export function turnedAway(text: string | undefined, now = Date.now()): { until?
   const n = lines.findLastIndex((l) => TURNED_AWAY.test(l));
   if (n < 0) return undefined;
   const until = untilIn(lines.slice(n, n + 2).join(" "), now);
-  return { why: lines[n]!.replace(/\s+/g, " ").slice(0, 200), ...(until ? { until } : {}) };
+  // It is shown as it is, so it has to be plain: the workspace could put anything on its screen.
+  return { why: plain(lines[n]!.replace(/\s+/g, " "), 200), ...(until ? { until } : {}) };
 }
 
 // ── The module ───────────────────────────────────────────────────────────
@@ -417,8 +419,9 @@ export class Usage {
   private inUse(): Set<string> {
     const used = new Set<string>();
     const add = (w: { harness: string; model?: string; projectId: string; hostId?: string }) => { const p = this.serving(w); if (p) used.add(p.id); };
-    for (const w of this.app.store.workspaces.all()) add(w);
-    for (const s of this.app.store.schedules.all()) add(s);
+    // One that is put away is out of everything, and a schedule that is switched off runs nothing.
+    for (const w of this.app.store.workspaces.all()) if (!w.archivedAt) add(w);
+    for (const s of this.app.store.schedules.all()) if (s.enabled) add(s);
     for (const p of this.app.store.projects.all()) {
       add({ ...p.defaults, projectId: p.id });
       const crew = crewOf(p);

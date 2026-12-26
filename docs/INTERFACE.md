@@ -55,10 +55,14 @@ left shows how many messages wait for an agent.
 The queue holds, and says why, while the agent waits in its terminal or for an
 answer from you or another agent, isn't signed in, or its workspace is stopped.
 Mindhead's own messages to an agent (news for an orchestrator, answers) go in
-one at a time with yours, whoever has waited longest first.
+one at a time with yours, whoever has waited longest first. What another agent
+sends it, review notes and a goal for an orchestrator go in at once, as
+`mindhead say` does, and the queue waits out the turn they start, as well.
 
 Nothing of it is lost when Mindhead or the workspace restarts, or when the
-laptop is closed and `mindhead serve` runs elsewhere.
+laptop is closed and `mindhead serve` runs elsewhere. Archiving an agent keeps
+what is lined up for it, paused: nothing is typed into it when it is started
+again, until you resume its queue.
 
 ```sh
 mindhead say api "run the tests again"        # typed now, whatever the agent is doing
