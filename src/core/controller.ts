@@ -126,7 +126,7 @@ export class Controller {
       hosts: this.hosts.all(),
       projects: this.store.projects.all(),
       workspaces: this.workspaces.all(),
-      harnesses: all.map(({ id, name, about, secrets, signIn, modelFlag, switches, usualModel }) => ({ id, name, about, version: this.versions.of(id), ...this.versions.news(id), signIn, picks: !!modelFlag, switches: switches ? (usualModel || oneAtATime(id) ? "any" as const : "named" as const) : undefined, secrets: [...new Set([...secrets, ...[...services().values()].flatMap((p) => (reaches(id, p) ? p.keys! : []))])] })),
+      harnesses: all.map(({ id, name, about, secrets, signIn, modelFlag, switches, usualModel, skills, skillRefresh }) => ({ id, name, about, takesSkills: !!skills, skillRefresh, version: this.versions.of(id), ...this.versions.news(id), signIn, picks: !!modelFlag, switches: switches ? (usualModel || oneAtATime(id) ? "any" as const : "named" as const) : undefined, secrets: [...new Set([...secrets, ...[...services().values()].flatMap((p) => (reaches(id, p) ? p.keys! : []))])] })),
       models: Object.fromEntries(this.store.projects.all().map((p) => [p.id, Object.fromEntries(all.filter((h) => h.modelFlag).map((h) => [h.id, models(p.id, h)]))])),
       about: { models: about, at: this.about.at, problem: this.about.problem },
       versions: { at: this.versions.at, problem: this.versions.problem },

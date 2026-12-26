@@ -4,7 +4,7 @@ import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatu
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
-import type { CreateParams } from "../core/workspaces.ts";
+import type { SkillPick } from "../shared/skills.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
 import * as untrusted from "../core/untrusted.ts";
@@ -29,12 +29,12 @@ export function createApi(app: Controller) {
     "project.found": () => app.repositories(),
     "project.issues": (p: { id: string }) => app.issues(p.id),
 
-    "workspace.create": (p: CreateParams) => ws.create(p),
-    "workspace.fromIssue": async (p: { projectId: string; number: number } & Partial<CreateParams>) => {
+    "workspace.create": (p: Parameters<typeof ws.createAsPerson>[0]) => ws.createAsPerson(p),
+    "workspace.fromIssue": async (p: Parameters<typeof ws.createAsPerson>[0] & { number: number }) => {
       const issue = (await app.issues(p.projectId)).find((i) => i.number === p.number);
       if (!issue) throw new Error(`there is no open issue #${p.number}`);
       const { number: _n, ...rest } = p;
-      return ws.create({ ...rest, prompt: issuePrompt(issue, app.forgeName(p.projectId)), issue: { number: issue.number, title: issue.title, url: issue.url } });
+      return ws.createAsPerson({ ...rest, prompt: issuePrompt(issue, app.forgeName(p.projectId)), issue: { number: issue.number, title: issue.title, url: issue.url } });
     },
     "workspace.start": (p: { id: string }) => ws.start(p.id),
     "workspace.rename": (p: { id: string; name: string }) => ws.rename(p.id, p.name),
@@ -142,6 +142,8 @@ export function createApi(app: Controller) {
     "skill.get": (p: { id: string }) => app.skills.get(p.id),
     "skill.update": (p: { id: string; projects: "all" | string[] }) => app.skills.update(p.id, p),
     "skill.delete": (p: { id: string }) => app.skills.remove(p.id),
+    "skill.give": (p: { id: string; skill: SkillPick }) => app.skills.giveAsPerson(p.id, p.skill),
+    "skill.take": (p: { id: string; skill: string }) => app.skills.takeAsPerson(p.id, p.skill),
 
     "template.put": (p: Parameters<typeof app.snippets.putTemplate>[0]) => app.snippets.putTemplate(p),
     "template.delete": (p: { id: string }) => app.snippets.deleteTemplate(p.id),

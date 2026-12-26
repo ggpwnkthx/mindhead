@@ -1,4 +1,4 @@
-import { checkSkillName, checkSkillPath, type GivenSkill } from "../shared/skills.ts";
+import { checkSkillName, checkSkillPath, FIXED_SKILLS, skillWhen, type GivenSkill, type PersonalSkill, type SkillChange, type SkillPick } from "../shared/skills.ts";
 import type { SkillInfo, WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
@@ -141,21 +141,102 @@ export class Skills {
     return ids;
   }
 
+  /** A task or a workspace in its family. Keep this fact even if its parent goes away. */
+  fixed(w: Pick<WorkspaceConfig, "id" | "role" | "parentId" | "skillsFixed">): boolean {
+    const seen = new Set<string>();
+    let at: typeof w | undefined = w;
+    while (at && !seen.has(at.id)) {
+      if (at.skillsFixed || (at !== w && at.role === "orchestrator")) return true;
+      seen.add(at.id);
+      at = at.parentId ? this.app.store.workspaces.get(at.parentId) : undefined;
+    }
+    return this.app.store.tasks.all().some((t) => t.workspaceId && seen.has(t.workspaceId));
+  }
+
+  private async personal(pick: SkillPick): Promise<PersonalSkill> {
+    const id = typeof pick === "string" ? pick : pick?.id;
+    if (typeof id !== "string" || !id.trim()) throw new Error("name a skill from the library or an added repository");
+    if (id.includes("/")) return this.app.skillRepos.pick(id, typeof pick === "string" ? undefined : pick.commit);
+    const { files, rev, exec, source } = this.stored(id);
+    return { pick: id, id, files, rev, exec, source };
+  }
+
+  private withCopy(copies: PersonalSkill[], next: PersonalSkill): PersonalSkill[] {
+    const clash = copies.find((s) => s.id === next.id && s.pick !== next.pick);
+    if (clash) throw new Error(`${clash.pick} already uses the folder ${next.id}; take it away first`);
+    return [...copies.filter((s) => s.pick !== next.pick), next];
+  }
+
+  private folder(harnessId: string) {
+    const h = harness(harnessId);
+    if (!h.skills) throw new Error(`${h.name} has no skills folder; pick a harness that takes skills`);
+    return h;
+  }
+
+  async atStart(picks: SkillPick[] | undefined, harnessId: string): Promise<PersonalSkill[]> {
+    if (picks === undefined) return [];
+    if (!Array.isArray(picks)) throw new Error("name the skills as a list");
+    if (picks.length) this.folder(harnessId);
+    let copies: PersonalSkill[] = [];
+    for (const pick of picks) copies = this.withCopy(copies, await this.personal(pick));
+    return copies;
+  }
+
+  async giveAsPerson(id: string, pick: SkillPick): Promise<SkillChange> {
+    const before = this.app.workspaces.config(id);
+    if (this.fixed(before)) throw new Error(FIXED_SKILLS);
+    this.folder(before.harness);
+    const copy = await this.personal(pick);
+    const w = this.app.workspaces.config(id);
+    if (this.fixed(w)) throw new Error(FIXED_SKILLS);
+    const h = this.folder(w.harness);
+    const skillCopies = this.withCopy(w.skillCopies ?? [], copy);
+    this.app.store.workspaces.put({ ...w, skills: [...new Set([...(w.skills ?? []), copy.pick])], skillCopies });
+    const result = await this.deliverChange(id);
+    return { why: result.why ?? this.problems.get(id)?.get(copy.id), when: skillWhen(h.skillRefresh, result.running) };
+  }
+
+  async takeAsPerson(id: string, pick: string): Promise<SkillChange> {
+    const w = this.app.workspaces.config(id);
+    if (this.fixed(w)) throw new Error(FIXED_SKILLS);
+    if (!w.skills?.includes(pick)) throw new Error(`${pick} wasn't given to ${w.name}; see its skills in the Environment tab`);
+    this.app.store.workspaces.put({ ...w, skills: w.skills.filter((s) => s !== pick), skillCopies: w.skillCopies?.filter((s) => s.pick !== pick) });
+    const { why } = await this.deliverChange(id);
+    return { why };
+  }
+
+  private async deliverChange(id: string) {
+    this.app.changed();
+    const w = this.app.workspaces.get(id);
+    const running = w.state === "running" && w.terminals.some((t) => t.kind === "agent" && t.running);
+    if (w.state === "running") {
+      try { await this.give(id); }
+      catch (err) { return { running, why: `${(err as Error).message}. Start the workspace again to try delivery again` }; }
+    }
+    return { running };
+  }
+
   /**
    * Everything a workspace gets, and the only place that decides it: what is
    * shared with its project, and what is on its own list. It goes out as one
    * plan, because a workspace drops whatever a plan leaves out.
    */
-  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills">): GivenSkill[] {
-    return this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
+  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills" | "skillCopies">): GivenSkill[] {
+    const shared = this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
+    const plan = new Map<string, GivenSkill>(shared.map((s) => [s.id, s]));
+    for (const s of w.skillCopies ?? []) if (w.skills?.includes(s.pick)) plan.set(s.id, s);
+    return [...plan.values()];
   }
 
   /** Which skills on its own list a workspace hasn't got, and why. Undefined while that isn't known. */
   undelivered(id: string): Record<string, string> | undefined {
     const errors = this.problems.get(id);
     if (!errors || this.giving.has(id)) return undefined;
-    const own = this.app.store.workspaces.get(id)?.skills ?? [];
-    return Object.fromEntries(own.flatMap((skill) => (errors.has(skill) ? [[skill, errors.get(skill)!]] : [])));
+    const w = this.app.store.workspaces.get(id);
+    return Object.fromEntries((w?.skills ?? []).flatMap((pick) => {
+      const name = w?.skillCopies?.find((s) => s.pick === pick)?.id ?? pick;
+      return errors.has(name) ? [[pick, errors.get(name)!]] : [];
+    }));
   }
 
   /** Finish one delivery before taking the next snapshot of the library. */
@@ -171,7 +252,7 @@ export class Skills {
 
   private async send(id: string) {
     const w = this.app.workspaces.config(id);
-    const h = harness(w.harness), skills = this.skillsFor(w), own = w.skills ?? [];
+    const h = harness(w.harness), skills = this.skillsFor(w), own = (w.skills ?? []).map((pick) => w.skillCopies?.find((s) => s.pick === pick)?.id ?? pick);
     if (!h.skills) return this.note(id, new Map(own.map((name) => [name, `${h.name} has no skills folder`])));
     const errors = new Map(own.filter((name) => !skills.some((s) => s.id === name)).map((name) => [name, "it isn't in the library any more"]));
     try {
@@ -194,7 +275,7 @@ export class Skills {
   private note(id: string, errors: Map<string, string>): void {
     const w = this.app.store.workspaces.get(id);
     // One that was deleted is nobody's problem, except where a workspace's own list still names it.
-    for (const name of errors.keys()) if (!this.app.store.skills.get(name) && !w?.skills?.includes(name)) errors.delete(name);
+    for (const name of errors.keys()) if (!this.app.store.skills.get(name) && !w?.skills?.includes(name) && !w?.skillCopies?.some((s) => s.id === name)) errors.delete(name);
     if (w) this.problems.set(id, errors);
     else this.problems.delete(id);
     this.app.changed();

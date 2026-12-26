@@ -20,7 +20,10 @@ mindhead skill rm review-changes
 - **Who gets it.** Share with every project, including future ones, or pick some.
   Both are picked on the skill, in Settings > Skills; a project's settings list what
   its agents get. Every harness gets the skills for its project, where it
-  looks for them. Changes go to running agents at once, too.
+  looks for them. Changes reach the files of running agents too. See below for
+  when each harness notices a new skill.
+- **For one agent.** Give a skill to an independent agent when it starts or
+  while it runs. See [below](#a-skill-for-one-agent).
 - **For one task.** An orchestrator can give any skill in the library to a single task,
   also one that is shared with other projects or with nobody. See
   [below](#a-skill-for-one-task).
@@ -36,6 +39,50 @@ mindhead skill rm review-changes
   with a letter or digit; `mindhead` is reserved. Up to 200 files, 1 MB per file and
   4 MB in all. Links inside a folder aren't imported. An import from a folder loses
   executable permissions; they can be set afterwards under Edit.
+
+## A skill for one agent
+
+Pick **Skills** in the new agent box, or open an agent's **Environment** tab
+to give a skill or take one back.
+
+```sh
+mindhead new "Test the checkout page" --skill webapp-testing
+mindhead skill give webapp-testing checkout-tests
+mindhead skill take webapp-testing checkout-tests
+mindhead skill give anthropics/skills/webapp-testing checkout-tests
+```
+
+Only a person can do this. An agent started by another independent agent can
+get a skill from you too. An orchestrator's task agent has its skills fixed at
+the start.
+
+Choose any skill in your library or one in a repository you added. Choosing a
+repository skill approves that copy for this workspace. Mindhead keeps its
+repository, commit, content revision and files. Updates to the library or
+repository leave the workspace's copy alone, even when Mindhead or the
+workspace is started again. Give the same skill again to pick up a new copy.
+
+The workspace receives your choices together with the skills shared with its
+project. A skill you give takes precedence over a shared skill with the same
+folder name. Taking a skill back removes Mindhead's copy. A folder the agent
+made itself stays, and the project can still share a skill with that name.
+Use the full repository skill id to take back a skill given from a repository.
+
+### When a running agent sees a new skill
+
+| Harness | When it sees it | Checked with |
+| --- | --- | --- |
+| Claude Code | In the running session | 2.1.358 skill list and [skills docs](https://code.claude.com/docs/en/skills) |
+| Codex | In the running session | 0.180.0 skill picker and [skills docs](https://learn.chatgpt.com/docs/build-skills) |
+| OpenCode | After starting the agent again | 1.19.6 skill API and [OpenCode issue](https://github.com/anomalyco/opencode/issues/27956) |
+| Gemini CLI | After `/skills reload` or a restart | 0.74.1 skill list and [skills docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/using-agent-skills.md) |
+| Pi | After `/reload` or a restart | 1.12.0 skill picker and [CLI docs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md) |
+| GitHub Copilot CLI | After `/skills reload` or a restart | 1.0.129 skill list and [CLI reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) |
+| Qwen Code | In the running session | 0.32.0 skill panel and [skills docs](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/skills.md) |
+| Crush | After starting the agent again | 1.2.1 skill panel and [Crush issue](https://github.com/charmbracelet/crush/issues/3303) |
+
+These checks added a new skill folder after launch and looked at discovery in
+the harness without sending prompts to a model.
 
 ## A skill for one task
 

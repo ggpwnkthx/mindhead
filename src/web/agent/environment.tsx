@@ -1,16 +1,16 @@
 /** What the agent lives in: its network, its containers, what is plugged in, and what keeps it in there. */
 
-import { Ban, BookOpen, Bot, Box, Check, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, X, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Box, Check, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Blocked, ContainerUsage, Workspace } from "../../shared/types.ts";
 import { networkName } from "../agent-settings.tsx";
 import { Hardware } from "../devices.tsx";
 import { AgentModel } from "../models.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
-import { skillsIn } from "../skills-data.ts";
 import { auditLook, checkLook, failedStarts } from "../status.ts";
 import { ago, attempt, bytes, plural, rpc, useApp, useClock, useNarrow } from "../store.ts";
 import { Act, copy, Hint, IconButton, List, ListRow, Pick, Section, StatusBadge, StatusDot } from "../ui.tsx";
+import { WorkspaceSkills } from "../workspace-skills.tsx";
 import type { TabProps } from "./kit.ts";
 import "./environment.css";
 
@@ -57,7 +57,6 @@ export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabPro
   const narrow = useNarrow();
   const app = useApp();
   const host = app.hosts.find((h) => h.id === w.hostId);
-  const skills = skillsIn(app, w);
   const mine = app.devices.filter((d) => d.workspaces.includes(w.id) || d.projects.includes(w.projectId)).length;
   return (
     <div className="panel-body agent-environment">
@@ -84,9 +83,7 @@ export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabPro
         })}</List>
       </Section>
 
-      {skills.length > 0 && <Section title="Skills" side={<span className="muted">{skills.length}</span>}>
-        <List>{skills.map((s) => <ListRow key={s.id} icon={BookOpen} title={s.id} note={<>{s.own ? "Given by the orchestrator, for this task" : "Shared with the project"}{s.why && <span className="warn">. It hasn't got it: {s.why}</span>}</>} />)}</List>
-      </Section>}
+      <WorkspaceSkills w={w} />
 
       {app.devices.length > 0 && <Section title="Hardware" side={<span className="muted">{mine ? `${mine} given to it` : "None given to it"}</span>} folded={!mine}>
         <Hint small>Boards that are plugged into your machine. The agent can use the ones you switch on.</Hint>

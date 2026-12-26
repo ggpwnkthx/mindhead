@@ -7,6 +7,7 @@
 import { Bot, ChevronDown, ChevronRight, CircleDot, FolderGit2, GitBranch, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { fill } from "../shared/snippets.ts";
+import type { SkillPick } from "../shared/skills.ts";
 import type { AppState } from "../shared/types.ts";
 import { AgentRows, CrewRows, crewWords, startWords } from "./agent-settings.tsx";
 import { chosen, differing, type Own, startOf } from "./levels.ts";
@@ -17,6 +18,7 @@ import { blanksLeft, SaveTemplate, TemplatePick, useBlanks } from "./snippets.ts
 import { loginTrouble } from "./status.ts";
 import { attempt, go, plural, rpc, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
 import { Button, Choice, Dialog, isMod, keyName, Menu, Notice, Pick, Row, Segmented } from "./ui.tsx";
+import { SkillPicker, skillPickId } from "./workspace-skills.tsx";
 import "./start.css";
 
 type Way = "agent" | "several" | "orchestrator";
@@ -52,6 +54,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const [own, setOwn] = useState<Own>(() => (wantedHost ? differing(app, project, { ...last, hostId: wantedHost }) : last));
   const [base, setBase] = useState<string>();
   const [name, setName] = useState("");
+  const [skills, setSkills] = useState<SkillPick[]>([]);
   const wants = startOf(app, project, own);
   // What was picked before there was a limit may be more.
   const harnesses = wants.harnesses.value.slice(0, MOST);
@@ -126,7 +129,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       onDone?.();
       return go(`/w/${r.value.id}`);
     }
-    const common = { projectId: project.id, hostId, base, nested: start.nested.value, egress: { mode: start.mode.value, allow: start.allow.value } };
+    const common = { projectId: project.id, hostId, base, nested: start.nested.value, egress: { mode: start.mode.value, allow: start.allow.value }, skills: way === "agent" && canGive && skills.length ? skills : undefined };
     const made: string[] = [];
     for (const harness of harnesses) {
       // Several at the same task are told apart by who is at it.
@@ -140,6 +143,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
     setPrefs({ lastProject: project.id, picks: { ...prefs.picks, [project.id]: { hostId: own.hostId, harnesses: own.harnesses && harnesses, models: own.models, mode } } });
     setText("");
     setIssue(undefined);
+    setSkills([]);
     onDone?.();
     if (made.length === 1) return go(`/w/${made[0]}`);
     // Those that were started to be compared are shown next to each other.
@@ -150,6 +154,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const words = leading ? [{ text: lead ? "This project's orchestrator" : "An orchestrator", own: false }, ...crewWords(app, project).map((text) => ({ text, own: false }))]
     : [...startWords(app, project, start), { text: `from ${base ?? project.defaultBranch}`, own: !!base }, ...(name ? [{ text: `named ${name}`, own: true }] : [])];
   const changed = words.filter((w) => w.own).length;
+  const canGive = app.harnesses.find((h) => h.id === harnesses[0])?.takesSkills;
   const label = leading ? (lead && text.trim() ? "Send" : lead ? "Open" : "Start") : harnesses.length > 1 ? `Start ${harnesses.length} agents` : "Start";
   return (
     <div className={shut ? "start-box shut" : "start-box"} onFocus={() => setShut(false)}
@@ -176,6 +181,10 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
             ...app.harnesses.map((h) => ({ label: h.name, note: loginNote(app, h.id, project.id), checked: harnesses.includes(h.id), disabled: harnesses.includes(h.id) ? harnesses.length <= 2 : harnesses.length >= MOST, run: () => setHarnesses(harnesses.includes(h.id) ? harnesses.filter((x) => x !== h.id) : [...harnesses, h.id]) })),
           ]} />}
           {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={(t) => { setText(fill(t.body, { project: project.name, base: base || project.defaultBranch }).text); setPutIn((n) => n + 1); }} onSave={() => setSaving(true)} />}
+          {way === "agent" && canGive && <SkillPicker label="Skills" picked={skills} onPick={(s) => setSkills((was) => {
+            const id = skillPickId(s);
+            return was.some((p) => skillPickId(p) === id) ? was.filter((p) => skillPickId(p) !== id) : [...was, s];
+          })} />}
           {!leading && hasIssues && !issue && <Menu search="Find an issue" empty={issues ? "No open issues" : "Reading the issues"} onOpen={() => { if (!issues) void attempt(() => rpc("project.issues", { id: project.id })).then((r) => setIssues(r.ok ? r.value : [])); }} trigger={(p) => <Pick icon={CircleDot} {...p}>From issue</Pick>} items={(issues ?? []).map((i) => ({ label: `#${i.number} ${i.title}`, run: () => setIssue(i) }))} />}
         </div>
         <Button kind="primary" busy={busy} disabled={!hostId || !!lack} data-tip={lack} onClick={() => void run()} keys={text.includes("\n") ? keyName("Enter") : text.trim() ? "Enter" : undefined}>{label}</Button>
