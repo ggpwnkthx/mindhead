@@ -23,7 +23,8 @@ export function createApi(app: Controller) {
 
     "project.add": (p: { source: string; name?: string; host?: string; harness?: string }) => app.addProject(p),
     "project.update": (p: { id: string; patch: Partial<ProjectConfig> }) => app.updateProject(p.id, p.patch),
-    "project.remove": (p: { id: string }) => app.removeProject(p.id),
+    /** With `agents`, its orchestrator, agents and archived workspaces go first. `saved`: the refs in the mirror that keep their work. */
+    "project.remove": (p: { id: string; agents?: boolean; force?: boolean }): Promise<{ saved: string[] }> => app.removeProject(p.id, p),
     "project.branches": async (p: { id: string }) => app.mirror(app.project(p.id)).branches(),
     "project.found": () => app.repositories(),
     "project.issues": (p: { id: string }) => app.issues(p.id),
@@ -33,7 +34,7 @@ export function createApi(app: Controller) {
       const issue = (await app.issues(p.projectId)).find((i) => i.number === p.number);
       if (!issue) throw new Error(`there is no open issue #${p.number}`);
       const { number: _n, ...rest } = p;
-      return ws.create({ ...rest, prompt: issuePrompt(issue, app.state().forges[p.projectId]?.name), issue: { number: issue.number, title: issue.title, url: issue.url } });
+      return ws.create({ ...rest, prompt: issuePrompt(issue, app.forgeName(p.projectId)), issue: { number: issue.number, title: issue.title, url: issue.url } });
     },
     "workspace.start": (p: { id: string }) => ws.start(p.id),
     "workspace.rename": (p: { id: string; name: string }) => ws.rename(p.id, p.name),
@@ -115,7 +116,10 @@ export function createApi(app: Controller) {
     },
     "orchestrator.update": (p: { projectId: string; crew: Partial<Crew> }) => app.orchestrators.update(p.projectId, p.crew),
     "orchestrator.pause": (p: { projectId: string; paused: boolean }) => app.orchestrators.pause(p.projectId, p.paused ? "person" : undefined),
-    "orchestrator.remove": (p: { projectId: string; agents?: boolean; force?: boolean }) => app.orchestrators.remove(p.projectId, p),
+    "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, p)),
+    /** A fresh one in place of one that works on nothing. Refuses by `leadBusy` in shared/lead.ts. */
+    "orchestrator.reset": (p: { projectId: string }) => app.orchestrators.reset(p.projectId),
+    "orchestrator.issues": (p: { projectId: string; numbers: number[] }) => app.orchestrators.issues(p.projectId, p.numbers),
     "task.drop": (p: { id: string }) => app.orchestrators.dropAsPerson(p.id),
 
     "inbox.answer": (p: { id: string; answer: string }) => app.answerAsPerson(p.id, p.answer),

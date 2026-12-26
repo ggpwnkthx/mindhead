@@ -511,6 +511,18 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await heard("half a sentence", 10_000);
       await heard("[Mindhead] news-one", 30_000);
 
+      // It works on nothing any more: a fresh one takes its place, under the plain name and without its tasks.
+      await until("it is idle", () => state(lead).agent.state === "idle");
+      const fresh = await app.orchestrators.reset(projectId);
+      expect([fresh.name, fresh.role]).toEqual([`${app.project(projectId).name}-orchestrator`, "orchestrator"]);
+      expect(fresh.id).not.toBe(lead);
+      expect(app.store.workspaces.get(lead)).toBeUndefined();
+      expect(app.orchestrators.tasks(projectId)).toEqual([]);
+      await expect(app.orchestrators.reset(projectId)).rejects.toThrow("it is still being set up");
+      await until("the fresh one is made", () => state(fresh.id).state !== "creating", 900_000);
+      expect([state(fresh.id).state, state(fresh.id).detail]).toEqual(["running", undefined]);
+      await until("it has read what it is", async () => (await screen(fresh.id)).includes("READY-1"));
+
       await app.orchestrators.remove(projectId, { agents: true, force: true });
       expect(app.workspaces.all().filter((w) => ["one", "two", "three", "four"].includes(w.name) || w.role)).toEqual([]);
       expect(app.orchestrators.tasks(projectId)).toEqual([]);

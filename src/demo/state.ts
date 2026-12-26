@@ -7,6 +7,7 @@ import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, Revi
 import { WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
+import { issueOf } from "./issues.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
 
@@ -109,7 +110,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ws({ id: "w_search_claude", name: "search-claude", projectId: "p_shop", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(9, "Search is in. Every word of the query has to match the name or a tag, and there are tests for it.") }),
     ws({ id: "w_search_codex", name: "search-codex", projectId: "p_shop", harness: "codex", model: "gpt-5.5", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: working(3), version: "0.98.0" }),
     ws({ id: "w_search_opencode", name: "search-opencode", projectId: "p_shop", harness: "opencode", model: "openrouter/qwen3-coder", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(31, "Added a small search() that matches on the product name."), version: "1.4.2" }),
-    ws({ id: "w_dark", name: "dark-mode", projectId: "p_shop", prompt: "Add a dark theme with a switch in the header.", pinnedAt: ago(3 * HOUR), agent: { state: "waiting", asks: "person", since: ago(2 * MIN), message: "Should the theme follow the system setting until someone picks one?", turn: { at: ago(14 * MIN) }, cache: { at: ago(2 * MIN), ttlMs: HOUR, tokens: 118_000, model: "claude-sonnet" } }, ports: [{ port: 5173, loopback: true, by: "vite" }] }),
+    ws({ id: "w_dark", name: "dark-mode", projectId: "p_shop", prompt: "Add a dark theme with a switch in the header.", issue: issueOf("p_shop", 31), pinnedAt: ago(3 * HOUR), agent: { state: "waiting", asks: "person", since: ago(2 * MIN), message: "Should the theme follow the system setting until someone picks one?", turn: { at: ago(14 * MIN) }, cache: { at: ago(2 * MIN), ttlMs: HOUR, tokens: 118_000, model: "claude-sonnet" } }, ports: [{ port: 5173, loopback: true, by: "vite" }] }),
     ws({ id: "w_banner", name: "sale-banner", projectId: "p_shop", prompt: "Announce the winter sale in the header.", state: "stopped", archivedAt: ago(3 * DAY), createdAt: ago(4 * DAY), agent: { state: "none", since: ago(3 * DAY) } }),
 
     ws({ id: "w_ratelimit", name: "rate-limit", projectId: "p_atlas", prompt: "Limit each API key to 100 requests a minute.", state: "creating", detail: "Send the repository", createdAt: ago(20_000), agent: { state: "none", since: ago(20_000) }, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 900 }, { id: "repository", label: "Send the repository", state: "doing", startedAt: ago(8000) }, { id: "containers", label: "Create the containers", state: "todo" }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "checkout", label: "Check out the code", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Counting objects: 812, done.\n" } }),
@@ -119,6 +120,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ws({ id: "w_docs", name: "api-docs", projectId: "p_atlas", harness: "codex", prompt: "Write the API reference from the handlers.", agent: idle(55, undefined, { cache: undefined }), version: "0.98.0" }),
     ws({ id: "w_flaky", name: "flaky-test", projectId: "p_atlas", prompt: "Find out why TestListOrders fails one run in ten.", state: "stopped", agent: { state: "none", since: ago(26 * HOUR) }, createdAt: ago(2 * DAY) }),
 
+    // One that has nothing left to do, so it can be reset. The other project's is busy.
+    ws({ id: "w_fw_lead", name: "sensor-firmware-lead", projectId: "p_fw", role: "orchestrator", prompt: "Send the readings in batches, to save the battery.", createdAt: ago(2 * DAY), agent: idle(26 * 60, "The readings go out in batches of ten now. Everything is merged and tested on the board.", { cache: undefined }) }),
     ws({ id: "w_ota", name: "ota-updates", projectId: "p_fw", hostId: "h_build", prompt: "Update the firmware over the air, and check the image's signature.", state: "unreachable", detail: "build-server can't be reached: No route to host", agent: { state: "working", since: ago(50 * MIN) } }),
     ws({ id: "w_sensor", name: "report-interval", projectId: "p_fw", prompt: "Make the report interval a setting, then flash the board and watch it.", terminals: [terminal("w_sensor", "agent"), terminal("w_sensor", "shell", 2)], agent: idle(70, "Flashed it. The board reports every 5 s now.") }),
   ];

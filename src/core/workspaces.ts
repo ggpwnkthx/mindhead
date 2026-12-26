@@ -170,6 +170,8 @@ export class Workspaces {
     const mirror = this.app.mirror(project);
     const { stale } = await this.app.origins.update(project);
     const base = await mirror.resolve(p.base || project.defaultBranch);
+    // It may have been removed in the meantime.
+    this.app.project(project.id);
 
     const config: WorkspaceConfig = {
       id: newId(),

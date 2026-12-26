@@ -39,7 +39,7 @@ test("saved filters and ordering apply on a fresh visit, including the phone", (
     }
     saved.set("agents.filters", { query: "", project: "p_shop", harness: "codex", host: "missing" });
     expect(render(<AgentsPage filter="all" />)).toContain("Nothing found");
-    expect(render(<AgentsPage filter="all" />)).toContain("Filters hide 17 agents");
+    expect(render(<AgentsPage filter="all" />)).toContain("Filters hide 18 agents");
   } finally {
     saved.clear();
     narrow = false;

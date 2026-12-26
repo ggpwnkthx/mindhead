@@ -390,6 +390,21 @@ export interface ForgeInfo {
   api: boolean;
 }
 
+/** An open issue. Its words are other people's. The optional ones are there where the git host says so. */
+export interface Issue {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  labels: string[];
+  author?: string;
+  /** ISO, in UTC. */
+  updatedAt?: string;
+  /** How many. */
+  comments?: number;
+  assignees?: string[];
+}
+
 /** What a git host is, found out before somebody signs in to it. */
 export interface GitHost {
   kind: GitKind;
