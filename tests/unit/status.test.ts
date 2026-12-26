@@ -47,6 +47,7 @@ test("a task looks like its agent while that is at it, and only then", () => {
 
 test("a result that isn't known is said to be so, whatever its name is", () => {
   expect(["passed", "failed", "running", "skipped", "pending"].map((r) => testLook(r).tone)).toEqual(["done", "failed", "working", "stopped", "next"]);
+  expect([testLook("errored"), testLook("cancelled")]).toEqual([{ tone: "failed", label: "Couldn't run" }, { tone: "stopped", label: "Cancelled" }]);
   for (const odd of ["", "PASSED", "constructor", "__proto__", "<b>passed</b>", undefined]) expect(testLook(odd)).toEqual({ tone: "unknown", label: "Unknown" });
 });
 

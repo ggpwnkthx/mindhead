@@ -107,6 +107,8 @@ const TEST: Record<string, Look> = {
   running: look("working", "Running"),
   skipped: look("stopped", "Skipped"),
   pending: look("next", "Not run yet"),
+  errored: look("failed", "Couldn't run"),
+  cancelled: look("stopped", "Cancelled"),
 };
 
 /** One test, or a whole run. The words come from a workspace, so one that isn't known is said to be so. */

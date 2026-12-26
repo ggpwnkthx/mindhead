@@ -142,6 +142,7 @@ const PARAMS: Record<string, unknown> = {
   "skill.delete": { id: "release-notes" }, "skill.get": { id: "stripe-testing" }, "skill.put": { name: "x", files: { "SKILL.md": "" } }, "skill.update": { id: "release-notes", projects: [] },
   "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },
   "terminal.close": { id: "w_checkout", terminal: "shell-w_checkout-2" }, "terminal.shell": { id: "w_dark" },
+  "tests.cancel": { id: "w_search_codex", run: "tr_s2" }, "tests.get": { id: "w_checkout", run: "tr_c5" }, "tests.list": { id: "w_checkout" }, "tests.run": { id: "w_docs" },
   "workspace.allow": { id: "w_dark", allow: [] }, "workspace.archive": { id: "w_dark" }, "workspace.audit": { id: "w_dark" }, "workspace.blocked": { id: "w_dark" }, "workspace.create": { projectId: "p_shop" }, "workspace.fromIssue": { projectId: "p_shop", number: 42 },
   "workspace.model": { id: "w_dark", model: "opus" }, "workspace.others": { id: "w_dark" }, "workspace.pin": { id: "w_dark" }, "workspace.pr": { id: "w_metrics" }, "workspace.publish": { id: "w_dark" }, "workspace.remove": { id: "w_dark" }, "workspace.rename": { id: "w_dark", name: "x" },
   "workspace.renew": { id: "w_dark" }, "workspace.start": { id: "w_flaky" }, "workspace.stop": { id: "w_dark" }, "workspace.usage": { id: "w_dark" },

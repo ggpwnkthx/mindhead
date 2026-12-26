@@ -14,6 +14,8 @@ import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
 import type { DemoBackend } from "./backend.ts";
 import * as repo from "./repo.ts";
+import { DEMO_GUESSES, demoTests } from "./tests.ts";
+import { testRunSummary, type TestRun } from "../shared/tests.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
 import { auditOf, sha, terminal } from "./state.ts";
@@ -25,6 +27,7 @@ const base64 = (text: string) => Buffer.from(text).toString("base64");
 export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
   const change = demo.change.bind(demo);
   let ids = 0;
+  const testRuns = demoTests();
   const newId = (kind: string) => `${kind}_demo${++ids}`;
   const project = (id: string) => {
     const found = demo.state().projects.find((p) => p.id === id);
@@ -79,11 +82,36 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
 
   return {
     "state": () => demo.state(),
-    // Nothing ran yet; the tests-panel task brings runs to look at.
-    "tests.list": () => ({ runs: [], command: { command: "bun test", guessed: true } }),
-    "tests.run": () => { throw new Error("The demo has no workspace to run tests in"); },
-    "tests.cancel": () => { throw new Error("The demo has no workspace to run tests in"); },
-    "tests.get": () => { throw new Error("The demo has no test runs"); },
+    "tests.list": (p) => {
+      const { projectId } = demo.workspace(p.id);
+      const own = project(projectId).testCommand;
+      return { runs: (testRuns[p.id] ?? []).map(testRunSummary), command: own ? { command: own, guessed: false } : DEMO_GUESSES[projectId] };
+    },
+    // There is nothing to run them in: a run stays at it until it is cancelled.
+    "tests.run": (p) => {
+      const w = demo.workspace(p.id);
+      const command = p.command ?? project(w.projectId).testCommand ?? DEMO_GUESSES[w.projectId]?.command;
+      if (w.state !== "running") throw new Error("Start the workspace to run tests");
+      if (!command) throw new Error("No test command is set, and none could be guessed");
+      const runs = (testRuns[p.id] ??= []);
+      if (runs[0]?.state === "running") throw new Error("Tests are already running");
+      const run: TestRun = { id: newId("tr"), at: Date.now(), command, by: "person", state: "running", totals: { passed: 0, failed: 0, skipped: 0 }, cases: [], output: "", truncated: false, diff: { newlyFailing: [], fixed: [] } };
+      runs.unshift(run);
+      edit(p.id, { tests: testRunSummary(run) });
+      return testRunSummary(run);
+    },
+    "tests.cancel": (p) => {
+      const run = testRuns[p.id]?.find((r) => r.id === p.run && r.state === "running");
+      if (!run) throw new Error("That test run is no longer running");
+      Object.assign(run, { state: "cancelled", durationMs: Date.now() - run.at, message: "Test run cancelled" });
+      edit(p.id, { tests: testRunSummary(run) });
+      return testRunSummary(run);
+    },
+    "tests.get": (p) => {
+      const run = testRuns[p.id]?.find((r) => r.id === p.run);
+      if (!run) throw new Error("That test run isn't available");
+      return run;
+    },
     // The demo's page without the script in it: the tools stay off until the browser-tools task brings one.
     "preview.open": (p) => { demo.workspace(p.id); return { url: `http://localhost:${previewPort}/`, origin: `http://localhost:${previewPort}` }; },
     "preview.close": none,
