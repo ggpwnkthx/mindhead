@@ -83,6 +83,14 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   turnedAway?: Blocked[];
 }
 
+/** A bring-up that is over, with the steps it got to. */
+export interface BroughtUp {
+  id: string;
+  name: string;
+  how: "up" | "failed" | "called-off";
+  steps: ReturnType<Progress["reached"]>;
+}
+
 /** So many removals are remembered. */
 const REMOVALS = 200;
 
@@ -111,6 +119,10 @@ export class Workspaces {
   /** The clock that starts are timed with. */
   now = () => Date.now();
   readonly failed: FailedStarts;
+  /** Called when a bring-up is over, before its state says so. */
+  onBroughtUp?: (up: BroughtUp) => void;
+  /** Called when a workspace is about to be gone, whoever removed it. */
+  onRemoved?: (gone: RemovedWorkspace) => void;
 
   constructor(private readonly app: Controller) {
     this.failed = new FailedStarts(() => app.changed());
@@ -168,6 +180,7 @@ export class Workspaces {
     removed.put(gone);
     for (const old of removed.all().slice(0, -REMOVALS)) removed.delete(old.id);
     console.log(`removed ${gone.name} (${gone.id}): by ${gone.by}, ${gone.why ? `${gone.why}, ` : ""}was ${gone.state}, saved ${gone.saved ?? "nothing"}`);
+    this.onRemoved?.(gone);
   }
 
   link(id: string): Link {
@@ -351,6 +364,7 @@ export class Workspaces {
     const say = (line: string) => progress.log(line);
     const begin = (step: Parameters<Progress["begin"]>[0]) => { signal.throwIfAborted(); progress.begin(step); };
     // Work in there can only be saved through its container, so that one is made to the end once it was touched.
+    const over = (how: BroughtUp["how"]) => this.onBroughtUp?.({ id, name: config.name, how, steps: progress.reached() });
     const between = () => { if (!hadAgent(config)) signal.throwIfAborted(); };
     try {
       begin("images");
@@ -427,14 +441,16 @@ export class Workspaces {
       else await unless(signal, this.resume(id, h, signal));
       if (!config.launchedAt) this.app.store.workspaces.put({ ...this.config(id), launchedAt: Date.now(), bringingUp: undefined });
       signal.throwIfAborted();
+      over("up");
       this.update(id, { state: "running", detail: undefined, progress: undefined });
     } catch (err) {
       // It didn't fail, and whoever called it off is next in the queue.
-      if (signal.aborted) throw signal.reason;
+      if (signal.aborted) { over("called-off"); throw signal.reason; }
       const message = err instanceof Error ? err.message : String(err);
       const step = progress.fail();
       // A workspace that failed its audit, or is half made, must not keep running.
       await this.halt(config).catch(() => {});
+      over(signal.aborted ? "called-off" : "failed");
       if (signal.aborted) throw signal.reason;
       this.givenUp(id);
       this.notedFailure(config, step, message);
@@ -1058,7 +1074,7 @@ export class Workspaces {
       if (!started) throw new Error("the agent didn't start");
       await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
       this.app.search.keep(id, { by }, text);
-      return "sent";
+      return "started";
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
@@ -1336,6 +1352,8 @@ export class Workspaces {
 
   closeAll(): void {
     this.failed.stop();
+    // What is called off below ends when the store is closed already.
+    this.onBroughtUp = this.onRemoved = undefined;
     clearTimeout(this.vitalsTimer);
     for (const [id, live] of this.live) {
       // Not a failure: the next Mindhead goes on with it.

@@ -134,6 +134,8 @@ export class Queue {
         if (before) this.turns.set(workspaceId, before);
         else this.turns.delete(workspaceId);
       }
+      // What an orchestrator says goes into the history with what else that changes; see its send().
+      if (by === "person") this.app.orchestrators.heard(workspaceId, text, how);
       return how;
     } catch (err) {
       this.turns.delete(workspaceId);
@@ -244,6 +246,8 @@ export class Queue {
       this.app.store.queued.delete(head.id);
       // Kept, so that it can be found again: see search.ts.
       this.app.search.keep(id, { by: head.by ?? "person" }, head.text);
+      // One that was kept for later is in its task's history since then.
+      if (!head.by && !head.first) this.app.orchestrators.heard(id, head.text, "sent");
       this.app.changed();
     } catch {
       // It went away in the meantime. The message is still here.
