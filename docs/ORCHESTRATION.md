@@ -49,6 +49,11 @@ at once, and its list of tasks says which service and until when. When an agent 
 turned away by its service, Mindhead tells the orchestrator once, with what else has
 room and the `mindhead retry` that moves the task.
 
+A task that is started over, by `mindhead retry` or by Mindhead after a first failed
+start, waits until its last workspace is removed, so that the new one gets the task's
+name again. The orchestrator hears of tasks by their names. Where a workspace is called
+something else, because another project has the name, it reads `docs (workspace docs-2)`.
+
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a
 model nobody allowed, and Mindhead can't see or check what they do.

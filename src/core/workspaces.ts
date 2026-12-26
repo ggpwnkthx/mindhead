@@ -72,6 +72,15 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   turnedAway?: Blocked[];
 }
 
+/** Who wanted a workspace removed, and what for, as the end of a sentence: "to start it over". */
+export interface Removal {
+  by: "person" | "orchestrator" | "agent" | "mindhead";
+  why?: string;
+}
+
+/** So many removals are remembered. Whoever has to know of one looks within seconds. */
+const REMOVALS = 200;
+
 const names = (id: string) => ({
   main: `mindhead-${id}`,
   engine: `mindhead-${id}-engine`,
@@ -84,6 +93,7 @@ const names = (id: string) => ({
 
 export class Workspaces {
   private readonly live = new Map<string, Live>();
+  private readonly removals = new Map<string, Removal & { name: string }>();
   /** Idle for this long, an agent isn't in the middle of a talk with somebody. */
   idleMs = 60_000;
 
@@ -128,6 +138,11 @@ export class Workspaces {
     const found = all.find((w) => w.id === key) ?? all.find((w) => w.name === key);
     if (!found) throw new Error(`there is no workspace "${key}"`);
     return found;
+  }
+
+  /** Who removed a workspace that is gone, and what it was called; nothing if that was before Mindhead was started. */
+  removal(id: string): (Removal & { name: string }) | undefined {
+    return this.removals.get(id);
   }
 
   link(id: string): Link {
@@ -638,7 +653,7 @@ export class Workspaces {
       for (const item of this.app.store.inbox.all()) {
         if (item.workspaceId !== id || item.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) continue;
         this.app.store.inbox.put({ ...item, answer: "archived", answeredAt: Date.now() });
-        this.app.messenger.tell(item.to, `${this.config(id).name} was archived by a person, so its question needs no answer:\n${quote(item.body, 600)}`);
+        this.app.messenger.tell(item.to, `${this.app.orchestrators.nameOf(id) ?? this.config(id).name} was archived by a person, so its question needs no answer:\n${quote(item.body, 600)}`);
       }
       if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
       else this.app.changed();
@@ -1029,7 +1044,7 @@ export class Workspaces {
    * included, and stays in the mirror; if that isn't possible the workspace
    * stays, unless `force` says that it doesn't matter.
    */
-  async remove(id: string, opts: { force?: boolean } = {}): Promise<{ saved?: string }> {
+  async remove(id: string, opts: Removal & { force?: boolean }): Promise<{ saved?: string }> {
     const config = this.config(id);
     return this.exclusive(id, async () => {
       // Somebody else asked for the same, and was first.
@@ -1072,6 +1087,8 @@ export class Workspaces {
       }
       this.app.forwards.forget(id);
       this.app.devices.forget(id);
+      this.removals.set(id, { name: this.config(id).name, by: opts.by, why: opts.why });
+      if (this.removals.size > REMOVALS) this.removals.delete(this.removals.keys().next().value!);
       this.app.store.workspaces.delete(id);
       this.app.store.testRuns.delete(id);
       this.app.skills.forgetWorkspace(id);

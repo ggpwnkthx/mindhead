@@ -73,7 +73,7 @@ export class AgentApi {
         return {};
       }
       case "rm": {
-        await this.app.workspaces.remove(this.child(caller, p.name).id);
+        await this.app.workspaces.remove(this.child(caller, p.name).id, { by: "agent" });
         return {};
       }
       case "report": {
@@ -95,7 +95,7 @@ export class AgentApi {
       case "inbox":
         return this.app.store.inbox.all()
           .filter((i) => i.to === caller.id && i.kind === "ask" && i.answeredAt === undefined)
-          .map((i) => ({ id: i.id, from: this.app.workspaces.config(i.workspaceId).name, body: i.body }));
+          .map((i) => ({ id: i.id, from: this.app.orchestrators.nameOf(i.workspaceId) ?? "an agent", body: i.body }));
       case "answer": {
         const item = this.app.store.inbox.get(String(p.id));
         if (!item || item.to !== caller.id || item.kind !== "ask") throw new Error("there is no such question for you");
@@ -141,11 +141,11 @@ export class AgentApi {
       case "show": {
         const t = task();
         const open = store.inbox.all().filter((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined);
-        return { name: t.name, stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: t.note, brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
+        return { name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: t.note, brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
       }
-      case "read": return { text: await workspaces.readAgent(orchestrators.worker(task()).id, Math.min(Number(p.lines) || 80, 1000)) };
-      case "diff": return workspaces.link(orchestrators.worker(task()).id).call("repo.diff", {});
-      case "take": return workspaces.handOver(orchestrators.worker(task()), caller.id);
+      case "read": return orchestrators.with(task(), async (w) => ({ text: await workspaces.readAgent(w.id, Math.min(Number(p.lines) || 80, 1000)) }));
+      case "diff": return orchestrators.with(task(), (w) => workspaces.link(w.id).call("repo.diff", {}));
+      case "take": return orchestrators.with(task(), (w) => workspaces.handOver(w, caller.id));
       case "send": return orchestrators.send(task(), text(p.text, "the text")).then(() => ({}));
       // With what is left to do, so that it notices when that is nothing.
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
@@ -168,8 +168,7 @@ export class AgentApi {
         return {};
       }
       case "publish": {
-        const of = p.name ? orchestrators.worker(task()) : caller;
-        const answer = await this.publish(of, p, caller);
+        const answer = await (p.name ? orchestrators.with(task(), (w) => this.publish(w, p, caller)) : this.publish(caller, p, caller));
         return "id" in answer ? { later: true, id: answer.id } : answer;
       }
     }

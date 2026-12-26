@@ -699,6 +699,13 @@ export interface Task {
    */
   state: "waiting" | "running" | "review" | "failed" | "done" | "dropped";
   workspaceId?: string;
+  /**
+   * Workspaces it had before and that are to be removed, which can take
+   * minutes. None of them is anybody's any more, and it isn't started again
+   * while one is there. They stay listed: a container that outlived its
+   * removal can be found on its host again.
+   */
+  leaving?: string[];
   report?: string;
   /** Why it failed or was dropped. */
   note?: string;
