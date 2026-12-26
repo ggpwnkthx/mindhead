@@ -2,12 +2,13 @@ import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, InboxItem, Workspace } from "../../src/shared/types.ts";
 import { canOnlyRead, hasEnded, needing, needsOf, needText, nextStep, openItems, statusIn, summaryIn, tally, wishOf } from "../../src/web/attention.ts";
+import { inboxOf } from "../../src/web/inbox.ts";
 import { workspaceStatus } from "../../src/web/status.ts";
 
 const agentTerminal = { id: "agent-w", kind: "agent", running: true };
 const ws = (over: object = {}, agent: object = {}) => ({ id: "w", name: "w", projectId: "p", state: "running", terminals: [agentTerminal], ports: [], agent: { state: "idle", since: 100, ...agent }, ...over }) as unknown as Workspace;
 const item = (over: Partial<InboxItem>): InboxItem => ({ id: "i", workspaceId: "w", kind: "ask", body: "Which one?", at: 1, to: "user", ...over });
-const app = (workspaces: Workspace[], inbox: InboxItem[] = [], paused?: string) => ({ projects: [{ id: "p", name: "p", defaults: { harness: "claude", host: "local" }, orchestrator: { paused } }], tasks: [], workspaces, inbox }) as unknown as AppState;
+const app = (workspaces: Workspace[], inbox: InboxItem[] = [], paused?: string) => ({ projects: [{ id: "p", name: "p", defaults: { harness: "claude", host: "local" }, orchestrator: { paused } }], tasks: [], workspaces, inbox, logins: [], hosts: [] }) as unknown as AppState;
 const kinds = (w: Workspace, inbox?: InboxItem[], paused?: string) => needsOf(app([w], inbox, paused), w).map((n) => n.kind);
 const next = (w: Workspace, inbox: InboxItem[] = [], more: { reviewed?: boolean; unpublished?: number; paused?: string; others?: Workspace[] } = {}) => {
   const state = app([w, ...(more.others ?? [])], inbox, more.paused);
@@ -31,6 +32,21 @@ test("what is on its screen is only a need when it isn't the question it asked",
   expect(kinds(waiting)).toEqual(["terminal"]);
   expect(kinds(waiting, [item({})])).toEqual(["question"]);
   expect(kinds(ws({}, { state: "waiting", asks: "agent" }), [item({ to: "lead" })])).toEqual([]);
+});
+
+test("a request to publish is one need, though it shows the agent as waiting", () => {
+  const waiting = ws({}, { state: "waiting", asks: "person" });
+  const request = item({ kind: "publish", body: "{}" });
+  expect(kinds(waiting, [request])).toEqual(["publish"]);
+  expect(inboxOf(app([waiting], [request]), {}).needs).toHaveLength(1);
+  // Once it is dealt with, what still waits is on its screen.
+  expect(kinds(waiting, [{ ...request, answeredAt: 5 }])).toEqual(["terminal"]);
+  // Asked for another one, it is the asker that shows as waiting. The other one may still wait in its own terminal.
+  const lead = ws({ id: "lead", role: "orchestrator" }, { state: "waiting", asks: "person" });
+  const state = app([waiting, lead], [{ ...request, by: "lead" }]);
+  expect(needsOf(state, lead).map((n) => n.kind)).toEqual(["publish"]);
+  expect(needsOf(state, waiting).map((n) => n.kind)).toEqual(["terminal"]);
+  expect(needsOf(state, waiting, true).map((n) => n.kind)).toEqual(["terminal", "publish"]);
 });
 
 test("what was answered, a report, and anything of an archived one need nobody", () => {
