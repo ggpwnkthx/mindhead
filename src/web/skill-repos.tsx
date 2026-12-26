@@ -3,7 +3,6 @@ import { useState } from "react";
 import { copyNotice, skillChanges } from "../shared/skills.ts";
 import type { RepoSkill, SkillInfo, SkillRepo } from "../shared/types.ts";
 import { ProjectsPick, Rare } from "./agent-settings.tsx";
-import { fromBase64 } from "./base64.ts";
 import { sizeText } from "./skills-data.ts";
 import { attempt, plural, rpc, useApp } from "./store.ts";
 import { Act, Button, Confirm, IconButton, Row, Switch } from "./ui.tsx";
@@ -68,16 +67,15 @@ function PublicSkill({ skill: s }: { skill: RepoSkill }) {
   const [projects, setProjects] = useState<SkillInfo["projects"]>(existing?.projects ?? "all");
   const pin = { id: s.id, commit: s.commit };
   const show = (open: boolean) => {
-    if (open && !s.why && text === undefined) void attempt(async () => {
-      const { files } = await rpc("skill.repo.get", pin);
-      setText(new TextDecoder().decode(fromBase64(files["SKILL.md"]!)));
+    if (open && text === undefined) void attempt(async () => {
+      setText(await rpc("skill.repo.get", pin));
     });
   };
   return (
     <Rare title={s.id} note={s.why ?? s.description} onToggle={show}>
       <p>{s.path} · {s.license ?? "No license given"}</p>
       {s.why && <small className="warn">{s.why}</small>}
-      {text !== undefined && <textarea aria-label={`${s.id} SKILL.md`} readOnly className="mono" rows={12} value={text} />}
+      {text && <textarea aria-label={`${s.id} SKILL.md`} readOnly className="mono" rows={12} value={text} />}
       <ul className="rows">{s.files.map((f) => <li className="row" key={f.path}><code className="grow">{f.path}</code>{s.exec.includes(f.path) && <small>can be run</small>}<small>{sizeText(f.size)}</small></li>)}</ul>
       {!s.why && <Button onClick={() => setCopying(true)}>Copy to library</Button>}
       {copying && <Confirm title={existing ? `Replace ${s.name} in your library?` : `Copy ${s.name} to your library?`} action={existing ? "Replace" : "Copy"} onClose={() => setCopying(false)} run={async () => (await attempt(() => rpc("skill.repo.copy", { ...pin, projects }), "Copied to your library")).ok}>

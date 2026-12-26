@@ -108,7 +108,7 @@ function SkillForm({ edit, onClose }: { edit?: Edit; onClose(): void }) {
       const id = checkSkillName(name.trim());
       if (!edit && skills.some((s) => s.id === id)) throw new Error("choose another name or edit the skill that already has it");
       const text = composeSkill({ name: id, description, body }, edit?.draft);
-      return rpc("skill.put", { name: id, ...skillPut(files, text), projects: edit ? undefined : projects });
+      return rpc("skill.put", { edit: !!edit, name: id, ...skillPut(files, text), projects: edit ? undefined : projects });
     }, (s) => `${edit ? "Saved" : "Added"} ${s.id}`);
     if (r.ok) onClose();
   };

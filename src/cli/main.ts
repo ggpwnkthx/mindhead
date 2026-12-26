@@ -1081,9 +1081,8 @@ async function skill([what, target, id]: string[]): Promise<void> {
     const { id, commit } = from;
     console.log(`${id} at ${commit} in ${from.path} · ${from.license ?? "no license given"}`);
     for (const f of from.files) console.log(`${f.path}  ${f.size} B${from.exec.includes(f.path) ? "  can be run" : ""}`);
-    if (from.why) return console.log(from.why);
-    const content = await call("skill.repo.get", { id, commit });
-    return console.log(Buffer.from(content.files["SKILL.md"]!, "base64").toString());
+    if (from.why) console.log(from.why);
+    return console.log(await call("skill.repo.get", { id, commit }));
   }
   if (from && what === "add") {
     const k = await call("skill.repo.copy", { id: from.id, commit: from.commit, name: flags.name, projects: flags.project ? [(await project(s)).id] : undefined });

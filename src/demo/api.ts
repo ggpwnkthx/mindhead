@@ -396,7 +396,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "skill.repo.update": ({ id }) => ({ commit: sha(id), added: [], changed: [], gone: [] }),
     "skill.repo.delete": ({ id }) => change((s) => drop(s.skillRepos, id)),
     "skill.repo.share": ({ id, projects }) => change((s) => { const repo = s.skillRepos.find((r) => r.id === id); if (repo) repo.projects = projects; }),
-    "skill.repo.get": () => ({ id: "example", files: { "SKILL.md": base64("---\nname: example\ndescription: A demo skill.\n---\n") }, exec: [], rev: "demo" }),
+    "skill.repo.get": () => "---\nname: example\ndescription: A demo skill.\n---\n",
     "skill.repo.copy": (p) => change((s) => put(s.skills, { id: p.name ?? "example", description: "A demo skill.", source: { repository: p.id.split("/").slice(0, 2).join("/"), path: "example", commit: p.commit }, projects: p.projects ?? "all", at: Date.now(), files: [{ path: "SKILL.md", size: 60 }] })),
     "skill.put": (p) => change((s) => put(s.skills, { id: p.name ?? "skill", description: "Added in the demo.", projects: p.projects ?? s.skills.find((x) => x.id === p.name)?.projects ?? "all", at: Date.now(), files: Object.entries(p.files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) })),
     "skill.get": (p) => {

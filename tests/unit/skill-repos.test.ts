@@ -50,6 +50,7 @@ test("pins raw git objects and reports each refused folder without losing its ne
   for (const [path, why] of Object.entries({ bad: "frontmatter", big: "1 MB", link: "link" })) {
     const item = list.find((s) => s.path === path)!;
     expect(item.why).toContain(why);
+    expect(await repos.inspect(item.id, commit)).toBeTruthy();
     await expect(repos.copy({ id: item.id, commit })).rejects.toThrow(why);
   }
   const key = id + "/notes";

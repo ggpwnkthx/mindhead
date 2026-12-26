@@ -132,20 +132,28 @@ export class SkillRepos {
     return { id, rev, exec, files: checked.files };
   }
 
-  async inspect(id: string, commit: string) {
+  private pinned(id: string, commit: string) {
     const repo = this.repo(id.split("/").slice(0, 2).join("/"));
     const skill = repo.skills.find((s) => s.id === id && s.commit === commit);
     if (!skill) throw new Error("choose a skill at the current commit");
-    const content = await this.content(skill);
-    if (this.repo(repo.id).commit !== commit) throw new Error("the repository changed; choose the skill again");
-    return content;
+    return skill;
+  }
+
+  /** A person can still read SKILL.md when another file rules out a copy. */
+  async inspect(id: string, commit: string) {
+    const skill = this.pinned(id, commit);
+    const dir = this.dir(skill.repository);
+    const entry = inside(await tree(dir, commit), skill.path).filter((f) => f.path === "SKILL.md");
+    if (problem(entry)) return "";
+    const files = await read(dir, entry);
+    return Buffer.from(files["SKILL.md"]!, "base64").toString();
   }
 
   async copy(p: { id: string; commit: string; name?: string; projects?: SkillInfo["projects"] }) {
-    const { files, exec } = await this.inspect(p.id, p.commit);
-    const repository = p.id.split("/").slice(0, 2).join("/");
-    const skill = this.repo(repository).skills.find((s) => s.id === p.id && s.commit === p.commit)!;
-    return this.app.skills.put({ files, exec, name: p.name, projects: p.projects }, { repository, commit: p.commit, path: skill.path });
+    const skill = this.pinned(p.id, p.commit);
+    const { files, exec } = await this.content(skill);
+    const { repository, commit, path } = this.pinned(p.id, p.commit);
+    return this.app.skills.put({ files, exec, name: p.name, projects: p.projects }, { repository, commit, path });
   }
 
   private projects(ids: string[]) {

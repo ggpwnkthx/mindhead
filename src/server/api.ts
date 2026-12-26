@@ -138,7 +138,7 @@ export function createApi(app: Controller) {
     "skill.repo.get": (p: { id: string; commit: string }) => app.skillRepos.inspect(p.id, p.commit),
     "skill.repo.copy": (p: Parameters<typeof app.skillRepos.copy>[0]) => app.skillRepos.copy(p),
 
-    "skill.put": (p: Parameters<typeof app.skills.put>[0]) => app.skills.put(p),
+    "skill.put": (p: Parameters<typeof app.skills.put>[0] & { edit?: boolean }) => app.skills.put(p, p.edit && p.name ? app.store.skills.get(p.name)?.source : undefined),
     "skill.get": (p: { id: string }) => app.skills.get(p.id),
     "skill.update": (p: { id: string; projects: "all" | string[] }) => app.skills.update(p.id, p),
     "skill.delete": (p: { id: string }) => app.skills.remove(p.id),
