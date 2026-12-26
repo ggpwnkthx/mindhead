@@ -776,6 +776,25 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await app.workspaces.remove(id, { force: true, by: "person" });
     }, 300_000);
 
+    test("vitals: what an agent is at reaches the state, and is forgotten when it stops", async () => {
+      app.secrets.set("all", "ANTHROPIC_API_KEY", "not-a-key");
+      const id = await make("vitals", [], { harness: "claude", prompt: undefined });
+      await until("its terminal has put something out", () => !!state(id).vitals?.output, 45_000).catch(stuck);
+      const now = new Date().toISOString();
+      const record = [
+        { timestamp: now, type: "user", message: { role: "user", content: "go" } },
+        { timestamp: now, type: "assistant", message: { id: "m1", role: "assistant", content: [{ type: "tool_use", id: "a", name: "Bash", input: { command: "sleep 590" } }], usage: { input_tokens: 5, cache_creation_input_tokens: 1000, cache_read_input_tokens: 9000, output_tokens: 95 } } },
+      ].map((line) => JSON.stringify(line)).join("\n") + "\n";
+      await app.workspaces.link(id).call("fs.write", { path: "/home/agent/.claude/projects/-workspace/a.jsonl", data: Buffer.from(record).toString("base64") });
+      await until("the command is in the state", () => state(id).vitals?.command?.text === "sleep 590", 60_000).catch(stuck);
+      expect(state(id).vitals).toMatchObject({ tokens: 1100, stalled: { tokens: 1100, since: Date.parse(now) }, command: { since: Date.parse(now) } });
+      expect(Math.abs(Date.now() - state(id).vitals!.got)).toBeLessThan(60_000);
+      await app.workspaces.stop(id);
+      expect(state(id).vitals).toBeUndefined();
+      await app.workspaces.remove(id, { force: true, by: "person" });
+      app.secrets.delete("all", "ANTHROPIC_API_KEY");
+    }, 300_000);
+
     test("skills follow their projects", async () => {
       const root = '"$HOME/.agents/skills"', notes = `${root}/shared-notes`;
       const guide = `test -s ${root}/mindhead/SKILL.md`;

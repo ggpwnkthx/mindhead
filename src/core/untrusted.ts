@@ -4,6 +4,7 @@
  * still has to have the shape the rest of the program expects.
  */
 
+import type { Vitals } from "../shared/signals.ts";
 import { TEST_HISTORY, testRunFrom, type TestRun } from "../shared/tests.ts";
 import { withoutControls } from "../shared/plain.ts";
 import type { AgentState, Commit, EngineAnswer, ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
@@ -29,6 +30,36 @@ export function agentStatus(raw: any): Workspace["agent"] {
     ownLogin: raw?.ownLogin === true || undefined,
     turn,
     cache,
+  };
+}
+
+/**
+ * What a supervisor saw of its agent. Its clock may differ from this one, so
+ * `at` stays as it is and nothing else can be after it: with the time it got
+ * here, that makes every other time one that isn't ahead of the clock here.
+ */
+export function vitals(raw: any): Vitals | undefined {
+  const at = count(raw?.at, 8.64e15);
+  if (!at) return undefined;
+  const when = (value: unknown) => Math.min(count(value, 8.64e15), at) || undefined;
+  const line = (value: unknown) => plain(value, 500).replace(/\s+/g, " ").trim();
+  /** Something that came more than once. */
+  const again = (said: any) => {
+    const text = line(said?.text), times = count(said?.times, 1e6), last = when(said?.last);
+    return text && times && last ? { text, times, first: Math.min(when(said.first) ?? last, last), last } : undefined;
+  };
+  const command = { text: line(raw.command?.text), since: when(raw.command?.since) };
+  const repeats = again(raw.repeats);
+  const since = when(raw.stalled?.since);
+  const counted = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+  return {
+    at,
+    output: when(raw.output),
+    command: command.text && command.since ? { text: command.text, since: command.since } : undefined,
+    repeats: repeats && { ...repeats, ms: counted(raw.repeats.ms) ? count(raw.repeats.ms, 8.64e7) : undefined },
+    errors: again(raw.errors),
+    tokens: counted(raw.tokens) ? count(raw.tokens, 1e12) : undefined,
+    stalled: since && counted(raw.stalled.tokens) ? { tokens: count(raw.stalled.tokens, 1e12), since } : undefined,
   };
 }
 
