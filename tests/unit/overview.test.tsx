@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
@@ -61,8 +61,13 @@ test("a project where nothing goes on is one line, and without anybody at work i
 });
 
 test("room: a meter for each plan whose limit is known, what is left in words for the rest, and every host with its agents and its state", () => {
-  reset();
-  const room = part(page(), /<section class="overview-room"/, "</section>");
+  // The demo's limit resets two hours from now. Keep it on the same day.
+  setSystemTime(new Date(2026, 0, 12, 12));
+  let room: string;
+  try {
+    reset();
+    room = part(page(), /<section class="overview-room"/, "</section>");
+  } finally { setSystemTime(); }
   expect([...room.matchAll(/<b title="([^"]*)"/g)].map((m) => m[1])).toEqual(["OpenAI", "Anthropic", "OpenRouter", "this machine", "build-server"]);
   // Each plan is one cell in the list; a plan's cell is found by its name.
   const cell = (name: string) => room.split("<li>").find((s) => s.includes(`<b title="${name}"`))!;
