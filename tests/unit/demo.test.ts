@@ -307,3 +307,14 @@ test("demo mode needs no token, and leaves the configuration alone", async () =>
 
   expect(readdirSync(home)).toEqual([]);
 }, 60_000);
+
+test("every demo task has a history that goes forward and has nothing ahead of now", () => {
+  const now = Date.UTC(2026, 0, 1);
+  for (const t of demoState({ now }).tasks) {
+    const at = t.history!.map((e) => e.at);
+    expect(at.length).toBeGreaterThan(0);
+    expect(at).toEqual(at.toSorted((a, b) => a - b));
+    expect(at.at(-1)!).toBeLessThanOrEqual(now);
+    if (!t.adopted) expect(t.history![0]!.what).toBe("planned");
+  }
+});

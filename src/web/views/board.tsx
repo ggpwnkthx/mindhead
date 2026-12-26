@@ -19,6 +19,7 @@ import { needText } from "../attention.ts";
 import { ago, attempt, firstLine, go, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useSeen, useStored } from "../store.ts";
 import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
 import { RightNow } from "../ui/right-now.tsx";
+import { TaskHistory } from "../ui/task-history.tsx";
 import { SignalBadge } from "../ui/task-signals.tsx";
 import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, whyWaiting, workOf } from "./board-model.ts";
 import { newAgent, openTab, openWorkspace, useStatus, useTaskLook } from "./kit.ts";
@@ -254,6 +255,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
         <summary>Details</summary>
         {cut([harness, model, host].filter(Boolean).join(" · "))}
         <RightNow w={w} />
+        {task && <TaskHistory task={task} />}
       </details>
       {!w && open && task && <TaskText task={task} />}
     </li>

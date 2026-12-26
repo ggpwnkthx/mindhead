@@ -230,3 +230,24 @@ test("a dropped task says who removed its workspace, and where its work is", () 
   expect(wordsOn({ ...task, note: "The orchestrator removed its workspace when the task was dropped" }, app).note).toBeUndefined();
   expect(wordsOn(app.tasks.find((t) => t.name === "payments")!, app)).toEqual({ note: undefined, removal: undefined });
 });
+
+test("a task's details have its history, folded until asked for", async () => {
+  const { HistoryList } = await import("../../src/web/ui/task-history.tsx");
+  const { TasksPanel } = await import("../../src/web/orchestrator.tsx");
+  const email = app.tasks.find((t) => t.name === "email-receipts")!;
+  const card = cardOf(show(), "email-receipts");
+  expect(card).toMatch(new RegExp(`aria-expanded="false">History</button><span class="muted">${email.history!.length}</span>`));
+  expect(card).not.toContain("start failed");
+  // An agent without a task has none, nor has a task of which nothing was written down.
+  expect(cardOf(show(), "dark-mode")).not.toContain("History");
+  expect(show("p_shop", { ...app, tasks: app.tasks.map((t) => ({ ...t, history: undefined })) })).not.toContain("History");
+  // Opened: the lines of the command line, in order.
+  const list = renderToStaticMarkup(<HistoryList task={email} />);
+  const lines = [...list.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]!);
+  expect(lines).toHaveLength(email.history!.length);
+  expect(lines[0]).toMatch(/^8h ago \(.+\)  planned by the orchestrator: opencode, after cart-service$/);
+  for (const [i, words] of ["planned", "started by mindhead: workspace email-receipts (w_email_1) on this machine", "failed to come up", "start failed", "started again by mindhead", "removed by mindhead", "started by mindhead: workspace email-receipts (w_email) on this machine", "failed to come up", "start failed"].entries()) expect(lines[i]).toContain(words);
+  // What an agent wrote is text.
+  expect(renderToStaticMarkup(<HistoryList task={{ ...email, history: [{ at: 1, what: "asked", by: "agent", detail: { text: "<img src=x>" } }] }} />)).toContain("&lt;img src=x&gt;");
+  expect(renderToStaticMarkup(<TasksPanel w={app.workspaces.find((w) => w.id === "w_lead")!} reloadRepo={() => {}} />)).toContain("<b>email-receipts</b>");
+});

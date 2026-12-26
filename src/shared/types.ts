@@ -537,6 +537,8 @@ export interface ListeningPort {
 
 export interface Workspace extends WorkspaceConfig {
   state: WorkspaceState;
+  /** Since when it has been in that state, as far as this Mindhead has seen. */
+  stateAt?: number;
   /** What is happening while creating, or what went wrong. */
   detail?: string;
   /** Set while it is being made, and kept when that failed. */

@@ -133,11 +133,15 @@ mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] [--
                                      --expect: how long you think it takes (90s, 20m, 1h30m)
 mindhead ls                          all tasks and where they stand, and other agents here
 mindhead ls --now                    and what each running one is doing right now; costs nothing, unlike reading its terminal
+mindhead ls --wide                   and where each is: its workspace, attempts, host, and the step a starting one is at
 mindhead show <name>                 a task's text, report and open question, and its workspace. If that
                                      was removed: by whom, why, when, and where its work is saved
+mindhead show <name> --history       what happened to it: each start, message, question and report, when,
+                                     and who caused it
 mindhead diff <name>                 what it changed
 mindhead read <name> [--lines 80]    its terminal, as text
-mindhead send <name> "<text>"        tell it something, or send its work back
+mindhead send <name> "<text>"        tell it something, or send its work back; says whether it got it now,
+                                     gets it after its task, or was started with it
 mindhead accept <name>               merge its commits into your branch, and finish the task
           --no-merge                 finish it without merging (a review, or work you took over by hand)
 mindhead retry <name> [--harness h] [--model m] [--host h]   throw its work away and start it over
@@ -152,6 +156,8 @@ mindhead status                      the harnesses and models your agents may us
                                      how many starts are under way on each and failed there in
                                      the last hour, and limits; a harness with "signedIn": false
                                      can't work until a person signs in
+mindhead status --problems           what doesn't add up between your tasks and workspaces: a running task
+                                     without a workspace, a workspace without a task, one that hangs
 ```
 
 If `mindhead accept` meets a conflict, git leaves it in your working tree:

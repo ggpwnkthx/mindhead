@@ -7,6 +7,7 @@ import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, Revi
 import { WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
+import { demoHistory } from "./history.ts";
 import { issueOf } from "./issues.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
@@ -154,8 +155,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     task({ name: "payments", brief: "Take payments with Stripe for the cart's total.", state: "running", after: ["cart-service"], harness: "codex", workspaceId: "w_payments", startedAt: ago(30 * MIN) }),
     task({ name: "inventory-sync", brief: "Report which products are out of stock.", state: "review", after: ["db-schema"], workspaceId: "w_inventory", startedAt: ago(90 * MIN), report: "Done. syncStock() reports the products that are out of stock; tests pass.", changes: { files: 1, additions: 4, deletions: 0 } }),
     task({ name: "email-receipts", brief: "Send a receipt after a paid order.", state: "failed", after: ["cart-service"], harness: "opencode", workspaceId: "w_email", startedAt: ago(45 * MIN), failures: 2, note: "Its workspace couldn't be made: no space left on device", attempts: [
-      { at: ago(47 * MIN), workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(46 * MIN), how: "failed", why: "The nested container engine didn't start: it gave no answer in 60 seconds", step: "engine", again: true },
-      { at: ago(45 * MIN), workspaceId: "w_email", workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(40 * MIN), how: "failed", why: "Its workspace couldn't be made: no space left on device", step: "containers" },
+      { at: ago(47 * MIN), workspaceId: "w_email_1", workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(47 * MIN - 75_700), how: "failed", why: "The nested container engine didn't start: it gave no answer in 60 seconds", step: "engine", again: true },
+      { at: ago(45 * MIN), workspaceId: "w_email", workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(45 * MIN - 12_700), how: "failed", why: "Its workspace couldn't be made: no space left on device", step: "containers" },
     ] }),
     // Another Mindhead planned it, and this one found its workspace.
     task({ name: "invoices", brief: "Make a PDF invoice for a paid order.", state: "running", workspaceId: "w_invoices", at: ago(3 * HOUR), startedAt: ago(3 * HOUR), ran: { ms: 155 * MIN, since: ago(5 * MIN) }, adopted: { at: ago(50 * MIN), from: "w_invoices", because: "no task pointed at it" } }),
@@ -175,6 +176,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ask({ id: "i_refunds", workspaceId: "w_payments", kind: "ask", body: "Should refunds be part of this task, or a later one?", to: "w_lead" }, 11),
     ask({ id: "i_old", workspaceId: "w_checkout", kind: "ask", body: "Which currency?", to: "w_lead", answer: "Euro for now.", answeredAt: ago(35 * MIN), answeredBy: "agent", toldAt: ago(34 * MIN) }, 38),
   ];
+
+  for (const t of tasks) t.history = demoHistory(t, workspaces, inbox, now);
 
   const note = (n: Pick<ReviewNote, "id" | "workspaceId" | "path" | "line" | "code" | "body"> & Partial<ReviewNote>): ReviewNote => ({ side: "new", at: ago(5 * MIN), ...n });
   const notes: ReviewNote[] = [

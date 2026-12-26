@@ -10,7 +10,9 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { parseArgs } from "node:util";
 import { parseDuration } from "../shared/expect.ts";
+import { NO_PROBLEMS } from "../shared/problems.ts";
 import { Peer } from "../shared/protocol.ts";
+import { sentLine } from "../shared/sent.ts";
 import { guide, SOCKET } from "./supervisor.ts";
 
 const HELP = `mindhead, inside a workspace
@@ -55,13 +57,18 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
                                            running one may be getting nowhere, and show says why
       --now                                and what each running one is doing: its status line, its command,
                                            its last output and what it changed; no model is asked
+      --wide                               and where each is: its workspace's name and id, how many attempts,
+                                           the host, and the step that one which is starting is at
   mindhead show <name>                     a task's text, report and open question, its
                                            workspace, or who removed that and why; for a running
                                            task also what it is doing right now, and its signals
                                            (long silence, repeats, ...)
+      --history                            instead, what happened to it: each start, message, question
+                                           and report, when, and who caused it
   mindhead diff <name>                     what its agent changed
   mindhead read <name> [--lines 80]        its terminal, as text
-  mindhead send <name> "<text>"            tell it something, or send its work back
+  mindhead send <name> "<text>"            tell it something, or send its work back; the answer says whether
+                                           it got it now, gets it later, or was started with it
   mindhead accept <name> [--no-merge]      merge its commits into your branch, and finish the task
   mindhead take <name>                     only bring its commits here, as refs/remotes/mindhead/<name>
   mindhead retry <name> [--harness] [--model] [--host]   throw its work away and start it over
@@ -76,6 +83,7 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
   mindhead sync                            fetch what is new at the origin
   mindhead status                          harnesses and models you have and what each is good for, how much of
                                           each service is used up, hosts, limits
+      --problems                           instead, what doesn't add up between tasks and workspaces
 
 Don't wait for agents: end your turn, and Mindhead tells you what happens.
 `;
@@ -173,7 +181,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     allowPositionals: true,
     options: {
       harness: { type: "string" }, name: { type: "string" }, from: { type: "string" }, model: { type: "string" },
-      after: { type: "string", multiple: true }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" },
+      after: { type: "string", multiple: true }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, history: { type: "boolean" }, problems: { type: "boolean" },
       wait: { type: "boolean" }, lines: { type: "string" }, title: { type: "string" }, body: { type: "string" }, help: { type: "boolean", short: "h" },
     },
   });
@@ -186,6 +194,12 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
 
   switch (command) {
     case "status":
+      if (values.problems) {
+        if (!leading) throw new Error("--problems is for a project's orchestrator");
+        const { problems } = await ask<{ problems?: string[] }>("status", { problems: true });
+        if (!problems) throw new Error("this Mindhead is too old for --problems");
+        return problems.join("\n") || NO_PROBLEMS;
+      }
       return JSON.stringify(await ask("status"), null, 2);
     case "devices": {
       const list = await ask<{ name: string; url: string; state: string }[]>("devices");
@@ -204,8 +218,9 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       return dispatch("wait", [made.name]);
     }
     case "ls": {
-      if (leading) return board(await ask("ls", { now: values.now }));
+      if (leading) return board(await ask("ls", { now: values.now, wide: values.wide }));
       if (values.now) throw new Error("--now is for a project's orchestrator");
+      if (values.wide) throw new Error("--wide is for a project's orchestrator");
       const list = await ask<any[]>("ls");
       return list.length ? list.map((w) => `${w.name.padEnd(28)} ${w.state.padEnd(10)} ${w.harness.padEnd(9)} ${w.branch}`).join("\n") : "You haven't started any workspaces.";
     }
@@ -225,14 +240,14 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       need("a name");
       if (!positionals[1]) throw new Error("mindhead send needs a text");
       // An older controller doesn't say how.
-      return (await ask("send", { name: first, text: positionals.slice(1).join(" ") }))?.how === "later" ? "It is still starting; it gets this after its task." : "Sent.";
+      return sentLine((await ask("send", { name: first, text: positionals.slice(1).join(" ") }))?.how);
     case "diff":
       return (await ask("diff", { name: need("a name") })).text || "It hasn't changed anything.";
     case "take": {
       const { ref, commits } = await ask("take", { name: need("a name") });
       return `${commits} commit(s) are here now as ${ref}. Merge them with: git merge ${ref}`;
     }
-    case "show": return details(await ask("show", { name: need("a name") }));
+    case "show": return (values.history ? past : details)(await ask("show", { name: need("a name"), history: values.history }));
     case "accept": return accept(need("a name"), !values["no-merge"], values.anyway ?? false);
     case "retry": {
       const again = await ask("retry", { name: need("a name"), harness: values.harness, model: values.model, host: values.host });
@@ -289,6 +304,7 @@ export function expected(text: string): number {
 export function details(t: any): string {
   return [
     `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}${t.expect ? `, ${t.expect}` : ""}`, t.note, t.removed, t.workspace, t.adopted, ...(t.attempts ?? []),
+    t.entries && `Its history has ${t.entries} entr${t.entries === 1 ? "y" : "ies"}: mindhead show ${t.task} --history`,
     // An older controller says nothing about either.
     t.now?.length && ["\nRight now:", ...t.now].join("\n"),
     t.signals && (t.signals.length ? ["\nSignals:", ...t.signals].join("\n") : "\nSignals: nothing stands out."),
@@ -296,15 +312,20 @@ export function details(t: any): string {
   ].filter(Boolean).join("\n");
 }
 
+/** The same task with --history. */
+export function past(t: any): string {
+  return [`${t.name} ${t.stands}. What happened to it, the oldest first:`, ...(t.history?.length ? t.history : ["Nothing was written down."])].join("\n");
+}
+
 interface Board {
-  tasks: { name: string; /** Only where it is called something else. */ workspace?: string; adopted?: boolean; stands: string; agent?: string; /** How long it has been running, of how long it was expected to. */ expect?: string; /** How many signals have tripped, if any. */ signals?: number; harness: string; host?: string; brief: string; /** With --now, what a running one is doing, on one line. */ now?: string }[];
+  tasks: { name: string; /** Only where it is called something else. */ workspace?: string; adopted?: boolean; stands: string; agent?: string; /** How long it has been running, of how long it was expected to. */ expect?: string; /** How many signals have tripped, if any. */ signals?: number; harness: string; host?: string; brief: string; /** With --now, what a running one is doing, on one line. */ now?: string; /** With --wide, where it is. */ wide?: string }[];
   others: { name: string; branch: string; state: string; brief: string; now?: string }[];
 }
 
 export function board({ tasks, others }: Board): string {
   const marks = (t: Board["tasks"][number]) => [t.agent !== "working" && t.agent, t.expect, t.signals && `${t.signals} signal${t.signals === 1 ? "" : "s"}`, t.adopted && "adopted"].filter(Boolean).join(", ");
-  const under = (now?: string) => (now ? `\n    ${now}` : "");
-  const lines = tasks.map((t) => `${`${t.name}${t.workspace ? ` (workspace ${t.workspace})` : ""}`.padEnd(20)} ${`${t.stands}${marks(t) && ` (${marks(t)})`}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${t.brief}${under(t.now)}`);
+  const under = (...lines: (string | undefined)[]) => lines.filter(Boolean).map((line) => `\n    ${line}`).join("");
+  const lines = tasks.map((t) => `${`${t.name}${t.workspace ? ` (workspace ${t.workspace})` : ""}`.padEnd(20)} ${`${t.stands}${marks(t) && ` (${marks(t)})`}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${t.brief}${under(t.wide, t.now)}`);
   if (!lines.length) lines.push("No tasks yet.");
   if (others.length) lines.push("", "Not yours, but at work on this project:", ...others.map((w) => `${w.name.padEnd(20)} ${w.state.padEnd(28)} ${w.branch.padEnd(24)} ${w.brief}${under(w.now)}`));
   return lines.join("\n");
