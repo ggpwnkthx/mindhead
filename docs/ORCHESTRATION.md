@@ -93,6 +93,41 @@ the agents, or while its work is being reviewed. A task that is started over kee
 expected, and its time starts at zero. `mindhead show` and `mindhead ls` say both, and so do the task's details
 in the Tasks tab.
 
+### Signals
+
+Between finishing, asking and failing to start, an agent can get nowhere without anyone
+hearing of it: a long test suite run over and over, or a `sleep 590`. Mindhead watches a
+running task for signs of that, by itself and without a model. A signal that reached its
+threshold is shown by `mindhead show`, one line each with its evidence, and `mindhead ls`
+counts them (`2 signals`). When the workspace has said what it sees and nothing tripped,
+`show` says that nothing stands out.
+
+| Signal | What it looks at | Threshold by default | Evidence |
+| --- | --- | --- | --- |
+| quiet | time since the agent's terminal last put something out by itself, or since it began to work, stopped waiting or was given a prompt, if that was later | 5 minutes; while a command runs, that command's threshold | how long, and the command it is on |
+| long command | time on one command that is still running, not one put into the background | 15 minutes; 5 if the command begins with a sleep of 5 minutes or more | the command, how long |
+| repeated command | how often the same command ran and ended in the last hour | 3 times if one run typically takes 5 minutes or more; for shorter ones as often as makes 15 minutes at that typical time (the middle one of the runs, so that a single slow run changes little); 15 times however short, or if nobody knows how long it takes | the command, how often, how long one run takes |
+| repeated error | how often the same failing output came in the last hour | 4 times | an excerpt, how often |
+| no progress | tokens spent since the diff last changed, without what was read from the prompt cache | 200,000; 400,000 before the first change | the tokens, how long ago |
+| overtime | running time beside what comparable tasks took | 3 times the middle one of them, at least 30 minutes, and not before the `--expect` time | how long, what they took, how many |
+
+Comparable tasks are accepted ones of the same project: with the same harness and model if
+there are at least three, else the same harness, else all. With fewer than three there is no
+overtime signal.
+
+A harness that shows no spinner counts as idle after a few silent seconds, even in the middle
+of a command. So silence counts while the agent is working or idle, but not while it waits for
+somebody, is starting or has ended. A command that is open in the harness's record counts in
+these states too, and also while the agent waits in its terminal, but not while a question or
+a publish request of its own is open: then that is the command it is on. Overtime goes by the
+task's running time, whatever the agent does. What it repeated and spent counts in every state.
+There are no signals for a task that isn't running, or whose workspace isn't. A signal whose
+facts are missing is left out. The commands and errors in them come out of the workspace, so
+`show` quotes each line that has one with `>`, like everything else an agent wrote. The Tasks
+tab of the window shows the signals too.
+
+For now they are only shown. The orchestrator isn't told, and nothing is stopped or changed.
+
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a
 model nobody allowed, and Mindhead can't see or check what they do.

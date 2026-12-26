@@ -2,6 +2,7 @@
 
 import { Archive, ArchiveRestore, CirclePlay, Ellipsis, GitBranch, PanelLeft, Play, RefreshCw, Server, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { PromptTemplate, SearchHit, Workspace } from "../../shared/types.ts";
 import { NET_ICON, networkName } from "../agent-settings.tsx";
 import { canOnlyRead, type Next, nextStep, type Step } from "../attention.ts";
@@ -14,9 +15,10 @@ import { ConversationSearch, PassageTab } from "../search.tsx";
 import { PhoneBar } from "../shell/nav.tsx";
 import { SendTemplate } from "../snippets.tsx";
 import { auditLook, pullLook, workspaceLook } from "../status.ts";
-import { attempt, go, markSeen, progress, rpc, setPrefs, since, statusOf, titleOf, toast, useApp, useAtLeast, useNarrow, usePrefs, useSeen } from "../store.ts";
+import { attempt, go, markSeen, progress, rpc, setPrefs, since, statusOf, titleOf, toast, useApp, useAtLeast, useClock, useNarrow, usePrefs, useSeen } from "../store.ts";
 import { TurnFact } from "../timers.tsx";
 import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, keyName, Menu, PullIcon, Resizer, shortcut, StatusSign, Tabs } from "../ui.tsx";
+import { SignalList } from "../ui/task-signals.tsx";
 import { AGENT_TAB } from "../views.ts";
 import { AskBar } from "./ask-bar.tsx";
 import { whenBack } from "./away.tsx";
@@ -128,6 +130,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={menu.items(w)} />
       </Header>
       {!narrow && <Facts w={w} blocked={blocked.list.length} />}
+      {running && <TaskSignals w={w} />}
       <AskBar w={w} talking={tab === "conversation"} />
       {!narrow && (
         <div className="agent-tabs">
@@ -150,6 +153,14 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
       {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
     </main>
   );
+}
+
+function TaskSignals({ w }: { w: Workspace }) {
+  useClock();
+  const { tasks } = useApp();
+  const task = tasks.find((t) => t.workspaceId === w.id && t.state === "running");
+  const lines = task ? signalLines(signalsOf(task, w, tasks)) : [];
+  return lines.length > 0 ? <div className="agent-signals"><SignalList lines={lines} /></div> : null;
 }
 
 /** What the header offers: only what comes next in the life of the agent itself. Answering is in the bar, and the work is under Changes. */

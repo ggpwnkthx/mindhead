@@ -51,9 +51,11 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
       --from <branch>                      start from this branch instead of yours
       --expect <duration>                  how long you think it takes, like 90s, 20m or 1h30m; you're told
                                            once if its agent runs for longer, and nothing is stopped
-  mindhead ls                              all tasks and where they stand
+  mindhead ls                              all tasks and where they stand; "2 signals" means that a
+                                           running one may be getting nowhere, and show says why
   mindhead show <name>                     a task's text, report and open question, its
-                                           workspace, or who removed that and why
+                                           workspace, or who removed that and why; for a running
+                                           task also its signals (long silence, repeats, ...)
   mindhead diff <name>                     what its agent changed
   mindhead read <name> [--lines 80]        its terminal, as text
   mindhead send <name> "<text>"            tell it something, or send its work back
@@ -283,17 +285,19 @@ export function expected(text: string): number {
 export function details(t: any): string {
   return [
     `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}${t.expect ? `, ${t.expect}` : ""}`, t.note, t.removed, t.workspace, t.adopted, ...(t.attempts ?? []),
+    // An older controller says nothing about signals.
+    t.signals && (t.signals.length ? ["\nSignals:", ...t.signals].join("\n") : "\nSignals: nothing stands out."),
     `\nThe task:\n${t.brief}`, t.report && `\nIts report:\n${t.report}`, ...t.questions.map((q: any) => `\nIts question (${q.id}):\n${q.body}`),
   ].filter(Boolean).join("\n");
 }
 
 interface Board {
-  tasks: { name: string; /** Only where it is called something else. */ workspace?: string; adopted?: boolean; stands: string; agent?: string; /** How long it has been running, of how long it was expected to. */ expect?: string; harness: string; host?: string; brief: string }[];
+  tasks: { name: string; /** Only where it is called something else. */ workspace?: string; adopted?: boolean; stands: string; agent?: string; /** How long it has been running, of how long it was expected to. */ expect?: string; /** How many signals have tripped, if any. */ signals?: number; harness: string; host?: string; brief: string }[];
   others: { name: string; branch: string; state: string; brief: string }[];
 }
 
 export function board({ tasks, others }: Board): string {
-  const marks = (t: Board["tasks"][number]) => [t.agent !== "working" && t.agent, t.expect, t.adopted && "adopted"].filter(Boolean).join(", ");
+  const marks = (t: Board["tasks"][number]) => [t.agent !== "working" && t.agent, t.expect, t.signals && `${t.signals} signal${t.signals === 1 ? "" : "s"}`, t.adopted && "adopted"].filter(Boolean).join(", ");
   const lines = tasks.map((t) => `${`${t.name}${t.workspace ? ` (workspace ${t.workspace})` : ""}`.padEnd(20)} ${`${t.stands}${marks(t) && ` (${marks(t)})`}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${t.brief}`);
   if (!lines.length) lines.push("No tasks yet.");
   if (others.length) lines.push("", "Not yours, but at work on this project:", ...others.map((w) => `${w.name.padEnd(20)} ${w.state.padEnd(28)} ${w.branch.padEnd(24)} ${w.brief}`));

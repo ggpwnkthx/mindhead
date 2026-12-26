@@ -44,7 +44,7 @@ function edit(call: ToolCall, args: any, raw: string) {
   call.diff = lines.join("\n").slice(0, 4000);
 }
 
-type Format = "claude" | "codex" | "pi" | "copilot";
+export type Format = "claude" | "codex" | "pi" | "copilot";
 type Call = ActivityEvent & ToolCall;
 
 /** State belongs to one file. Parallel calls can finish in any order. */
@@ -52,10 +52,12 @@ export class Session {
   events: ActivityEvent[] = [];
   private calls = new Map<string, Call>();
   private started?: number;
-  private helper = false;
+  /** It is a helper's that the agent started, and nothing of it is kept. */
+  helper = false;
   private last?: { kind: string; text: string; at: number; source: string };
 
-  constructor(readonly session: string, readonly format: Format) {}
+  /** `maxCalls`: how many calls without a result are kept, the newest ones. Whoever reads a part of a file has its size for a limit; one that is kept for as long as a conversation goes on needs this. */
+  constructor(readonly session: string, readonly format: Format, private readonly maxCalls = Infinity) {}
 
   line(line: string, offset: number, thinking = false) {
     if (this.helper) return;
@@ -99,6 +101,7 @@ export class Session {
       const c: Call = { ...base(), kind: "tool", name: str(name).slice(0, 128), tool: category(str(name)), title: title.replace(/\s+/g, " ").slice(0, 300), input: show(input) };
       if (c.tool === "edit") edit(c, args, str(input));
       if (str(id)) this.calls.set(str(id).slice(0, 256), c);
+      if (this.calls.size > this.maxCalls) this.calls.delete(this.calls.keys().next().value!);
       this.events.push(c);
     };
     const result = (id: unknown, output: unknown, failed = false) => {
@@ -178,7 +181,8 @@ type Reading = ActivityPage & { sessionFailed?: true };
 type Query = Omit<ActivityQuery, "id"> & { harness: string };
 const WINDOW = 1024 * 1024;
 
-async function files(home: string, harness: string): Promise<{ file: string; kind: Format }[]> {
+/** The harness's records of its conversations, the one written to last first. */
+export async function sessionFiles(home: string, harness: string): Promise<{ file: string; kind: Format }[]> {
   if (harness === "claude" || harness === "codex")
     return (await transcriptFiles(home)).filter(f => f.kind === harness && !f.file.includes("/subagents/"));
   // Gemini and Qwen have other chat formats. OpenCode and Crush use
@@ -227,7 +231,7 @@ export class ActivityReader {
     let full = false;
     let partial = false;
     const before = typeof p.before === "string" ? p.before.split(":") : [];
-    const sessions = await files(this.home, p.harness);
+    const sessions = await sessionFiles(this.home, p.harness);
     for (const { file, kind } of sessions) {
       if (budget <= 0) { partial = true; break; }
       await rest();

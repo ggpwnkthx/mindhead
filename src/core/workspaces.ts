@@ -12,6 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
+import type { Vitals } from "../shared/signals.ts";
 import type { AuditReport, Blocked, ContainerUsage, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
@@ -58,7 +59,7 @@ export interface CreateParams {
 }
 
 /** What is known about a workspace right now; none of it is stored. */
-interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "audit"> {
+interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "vitals" | "audit"> {
   link?: Link;
   /** A job that changes the containers; the next one waits for it. */
   job?: Promise<unknown>;
@@ -105,6 +106,8 @@ export class Workspaces {
   setupMs = 15 * 60_000;
   /** For this long the host is asked about a start that failed. */
   explainMs = 8000;
+  /** Vitals alone don't make a new state for the windows more often than this, for all workspaces together. */
+  vitalsMs = 10_000;
   /** The clock that starts are timed with. */
   now = () => Date.now();
   readonly failed: FailedStarts;
@@ -579,7 +582,7 @@ export class Workspaces {
         // Under the same supervisor it would still be there, so it never was.
         else if (unclear && now.bootedAt === hello.started) now = this.app.store.workspaces.put({ ...now, agentStart: undefined });
         const restarted = (unclear && !got) || now.launchedAt !== undefined && now.bootedAt !== undefined && now.bootedAt !== hello.started;
-        this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
+        this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, vitals: hello.vitals && { ...hello.vitals, got: Date.now() }, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
         if (hello.testRuns) this.keepTests(id, hello.testRuns);
         this.watchCache(id, hello.agent);
         this.app.usage.reported(id, hello.limits);
@@ -613,6 +616,7 @@ export class Workspaces {
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
       changes: (changes) => void this.changed(id, changes),
+      vitals: (vitals) => this.keepVitals(id, vitals),
       tests: (run) => {
         const runs = this.app.store.testRuns.get(id)?.runs ?? [];
         this.keepTests(id, [run, ...runs.filter((old) => old.id !== run.id)]);
@@ -632,6 +636,22 @@ export class Workspaces {
     live?.link?.close();
     if (live) live.link = undefined;
   }
+
+  /** They move all the time while an agent works, so the windows only hear of them now and then. Whatever else is told takes them along. */
+  private keepVitals(id: string, vitals: Vitals): void {
+    const live = this.live.get(id);
+    // Something may still be on its way after it was stopped.
+    if (!live?.link || live.state === "stopped") return;
+    live.vitals = { ...vitals, got: Date.now() };
+    this.vitalsTimer ??= setTimeout(() => {
+      this.vitalsTimer = undefined;
+      this.vitalsShown = Date.now();
+      this.app.changed();
+    }, Math.max(0, this.vitalsShown + this.vitalsMs - Date.now())).unref();
+  }
+
+  private vitalsTimer?: Timer;
+  private vitalsShown = 0;
 
   /** The window counts down by itself; this only says when the entry has gone cold, and when it is gone, so that nothing has to ask. */
   private watchCache(id: string, agent: Live["agent"]): void {
@@ -682,7 +702,7 @@ export class Workspaces {
           void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {});
         }
       } else if (live.state !== "error") {
-        this.update(config.id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [] });
+        this.update(config.id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], vitals: undefined });
         if (config.restarting) void this.renew(config.id).catch(() => {});
       }
     }
@@ -808,7 +828,7 @@ export class Workspaces {
         this.app.store.inbox.put({ ...item, answer: "archived", answeredAt: Date.now() });
         this.app.messenger.tell(item.to, `${this.app.orchestrators.nameOf(id) ?? this.config(id).name} was archived by a person, so its question needs no answer:\n${quote(item.body, 600)}`);
       }
-      if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
+      if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], vitals: undefined, progress: undefined });
       else this.app.changed();
       return { saved };
     });
@@ -1176,7 +1196,7 @@ export class Workspaces {
       this.givenUp(id);
       this.update(id, { detail: "Stopping" });
       await this.halt(config);
-      this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
+      this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], vitals: undefined, progress: undefined });
     });
   }
 
@@ -1261,7 +1281,7 @@ export class Workspaces {
           const never = (!worked && (before === "error" || before === "stopped")) || (before === "error" && !(await this.hasCode(config)));
           if (!never) {
             if (down) await this.halt(config).catch(() => {});
-            this.update(id, { detail: undefined, ...(down ? { state: "stopped" as const, agent: none(), terminals: [], ports: [] } : {}) });
+            this.update(id, { detail: undefined, ...(down ? { state: "stopped" as const, agent: none(), terminals: [], ports: [], vitals: undefined } : {}) });
             throw new Error(`couldn't save its work, so it stays: ${err instanceof Error ? err.message : err}. Remove it with "force" to lose the work.`);
           }
         } finally {
@@ -1316,6 +1336,7 @@ export class Workspaces {
 
   closeAll(): void {
     this.failed.stop();
+    clearTimeout(this.vitalsTimer);
     for (const [id, live] of this.live) {
       // Not a failure: the next Mindhead goes on with it.
       live.starts?.abort(new Error("Mindhead was ended"));

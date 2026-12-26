@@ -10,6 +10,7 @@ import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { FROM_THERE, Kind, Peer, PROTOCOL_VERSION, type Frame } from "../shared/protocol.ts";
 import { Share, Tunnel } from "../shared/tunnel.ts";
+import type { Vitals } from "../shared/signals.ts";
 import { TEST_HISTORY, testRunFrom, type TestRun } from "../shared/tests.ts";
 import type { ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
 import type { Engine } from "../engine/engine.ts";
@@ -24,6 +25,8 @@ export interface Hello {
   ports: ListeningPort[];
   ready: boolean;
   changes?: Workspace["changes"];
+  /** What it saw of its agent, on its own clock. An older supervisor has none. */
+  vitals?: Vitals;
   testRuns?: TestRun[];
   kernel: Record<string, string>;
   /** Its end of a tunnel confirms what it gets. */
@@ -41,6 +44,7 @@ export interface LinkEvents {
   terminals(list: TerminalInfo[]): void;
   ports(list: ListeningPort[]): void;
   changes(summary: NonNullable<Workspace["changes"]>): void;
+  vitals?(vitals: Vitals): void;
   tests?(run: TestRun): void;
   /** The agent ended a turn; these are its last words. */
   turn?(text: string): void;
@@ -256,6 +260,7 @@ export class Link {
           terminals: untrusted.terminals(raw.terminals),
           ports: untrusted.ports(raw.ports),
           changes: untrusted.changes(raw.changes),
+          vitals: untrusted.vitals(raw.vitals),
           testRuns: untrusted.testRuns(raw.testRuns),
           kernel: untrusted.kernel(raw.kernel),
           confirms: raw.confirms === true,
@@ -315,6 +320,10 @@ export class Link {
       case "changes": {
         const summary = untrusted.changes(data);
         return summary && this.events.changes(summary);
+      }
+      case "vitals": {
+        const vitals = untrusted.vitals(data);
+        return vitals && this.events.vitals?.(vitals);
       }
       case "tests": {
         const run = testRunFrom(data);

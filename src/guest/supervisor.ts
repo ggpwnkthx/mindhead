@@ -27,6 +27,7 @@ import { Limits } from "./limits.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
 import { ActivityReader } from "./activity.ts";
+import { AgentVitals } from "./vitals.ts";
 import { inTerminal, inTranscripts } from "./search.ts";
 import { listeningPorts, others } from "./watchers.ts";
 
@@ -82,7 +83,11 @@ export class Supervisor {
   private readonly started = Date.now();
   private nextTerminal = 1;
   private ports = "";
-  private readonly changes = new Changes((summary) => this.broadcast("changes", summary));
+  private readonly changes = new Changes((summary) => {
+    this.vitals.changed(summary);
+    this.broadcast("changes", summary);
+  });
+  private readonly vitals = new AgentVitals(HOME, (vitals) => this.broadcast("vitals", vitals));
   private readonly tests = new TestRuns(repo.WORKSPACE, join(HOME, ".mindhead", "test-runs.json"), (run) => this.broadcast("tests", run));
   private readonly checkpoints = new Checkpoints();
   private readonly activity = new ActivityReader(HOME);
@@ -94,6 +99,7 @@ export class Supervisor {
   private prompt?: string;
   private promptAt = 0;
   private readonly status = new AgentStatus((s) => {
+    this.vitals.status(s.state);
     this.broadcast("agent", this.agentNow(s));
     if (s.state === "working") this.turn = true;
     // A harness that says itself when it is done says so here. One that is only watched ends by going quiet; see endTurnIfQuiet.
@@ -132,6 +138,7 @@ export class Supervisor {
     this.turn = true;
     this.prompt = prompt;
     this.promptAt = Date.now();
+    this.vitals.prompted();
     await this.checkpoint("before", prompt);
   }
 
@@ -177,6 +184,7 @@ export class Supervisor {
     setInterval(() => this.checkPorts(), 2500);
     setInterval(() => this.endTurnIfQuiet(), 1000);
     setInterval(() => { if (repo.isReady()) void this.changes.tick(); }, 3000);
+    setInterval(() => void this.vitals.look(), 5000);
     if (this.config.signedOut) setInterval(() => void this.checkSignIn(new RegExp(this.config.signedOut!, "i")), 2000);
     process.on("SIGTERM", () => this.stop());
     process.on("SIGINT", () => this.stop());
@@ -238,6 +246,7 @@ export class Supervisor {
           ports: this.openPorts(),
           ready: repo.isReady(),
           changes: this.changes.summary,
+          vitals: this.vitals.now(),
           testRuns: this.tests.known(),
           kernel: kernelFacts(),
           confirms: true,
@@ -399,12 +408,16 @@ export class Supervisor {
     const terminal = new Terminal(this.nextTerminal++, { ...p, env: { ...baseEnv(), ...p.env } }, {
       exit: (t) => {
         // One that was closed to start another ends when the other is there already.
-        if (t.kind === "agent" && ![...this.terminals.values()].some((o) => o !== t && o.kind === "agent" && o.running)) this.status.exited(t.exitCode);
+        if (t.kind === "agent" && ![...this.terminals.values()].some((o) => o !== t && o.kind === "agent" && o.running)) {
+          this.status.exited(t.exitCode);
+          this.vitals.exited();
+        }
         this.broadcast("terminals", this.list());
         this.lookAtChanges();
       },
       activity: (t, solicited) => {
         this.changes.stir();
+        if (t.kind === "agent") this.vitals.activity(solicited);
         this.status.activity(t, solicited);
       },
       attention: (t, message) => this.status.attention(t, message),
@@ -413,6 +426,7 @@ export class Supervisor {
     if (p.kind === "agent") {
       this.status.launched(p.status ?? "generic");
       this.harness = p.status ?? "generic";
+      this.vitals.launched(terminal.program);
       // This is the one place that keeps what the code was before a prompt, whatever way the prompt comes.
       if (p.typeWhenReady) void terminal.settled().then(async () => { await this.startTurn(p.typeWhenReady); return terminal.type(p.typeWhenReady!, true); });
     }

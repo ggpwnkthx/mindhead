@@ -60,7 +60,7 @@
 .graph .graph-node:is(:hover, :focus-visible) { background: var(--frame); outline: 2px solid var(--blue); }
 .graph .graph-node strong, .graph .graph-node time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph .graph-node strong { font-size: var(--size-m); }
-.graph .graph-node-status { display: flex; align-items: center; min-width: 0; }
+.graph .graph-node-title, .graph .graph-node-status { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .graph .graph-node-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; }
 .graph .graph-node-note, .graph .graph-node time { color: var(--dim); font-size: var(--size-xs); }
 .graph .graph-zoom {

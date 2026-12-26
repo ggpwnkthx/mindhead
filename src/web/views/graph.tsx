@@ -3,13 +3,15 @@
 import { ArrowRight, ListTree, Maximize, Minus, Plus, Workflow } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { withoutControls } from "../../shared/plain.ts";
+import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
 import { wordsOn } from "../removal.ts";
 import type { Look } from "../status.ts";
-import { ago, message, plural, rpc, useApp, useNarrow, useStore } from "../store.ts";
+import { ago, message, plural, rpc, useApp, useClock, useNarrow, useStore } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
+import { SignalBadge, SignalList } from "../ui/task-signals.tsx";
 import { openWorkspace, useProject, useTaskLook } from "./kit.ts";
 import { type Bounds, useCanvas } from "./graph/canvas.ts";
 import { criticalChain, type Edge, layoutPlan, type Plan, type PlanTask, relatives } from "./graph/layout.ts";
@@ -28,6 +30,7 @@ interface Row {
   after: string;
   summary: string;
   critical: boolean;
+  signals: string[];
 }
 
 export function Graph({ projectId }: { projectId: string }) {
@@ -47,6 +50,7 @@ function ProjectGraph({ projectId }: { projectId: string }) {
 }
 
 function TaskPlan({ tasks }: { tasks: Task[] }) {
+  useClock();
   const { workspaces } = useApp();
   const taskLook = useTaskLook();
   const narrow = useNarrow();
@@ -63,6 +67,7 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
   const critical = new Set(chain);
   const rows = new Map(plan.layers.flat().map((id): [string, Row] => {
     const task = byId.get(id)!;
+    const agent = task.workspaceId ? byAgent.get(task.workspaceId) : undefined;
     const dependencies = plan.upstream.get(id)!.map((before) => byId.get(before)!);
     const missing = plan.missing.get(id) ?? [];
     const blockers = dependencies.filter((before) => before.state !== "done");
@@ -75,7 +80,7 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
     const note = (limit: number) => blocked ? `Waits for ${nameList(waitingFor, limit)}` : plan.cyclic.has(id) ? "Dependency loop" : "";
     const dependenciesText = (limit: number) => after.length ? `After ${nameList(after, limit)}` : "No dependencies";
     return [id, {
-      task, agent: task.workspaceId ? byAgent.get(task.workspaceId) : undefined, look: taskLook(task), blocked,
+      task, agent, look: taskLook(task), blocked, signals: signalLines(signalsOf(task, agent, tasks)),
       note: note(200), after: dependenciesText(200), summary: note(8) || dependenciesText(8), critical: critical.has(id),
     }];
   }));
@@ -110,7 +115,8 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
       {chain.length > 0 && <Hint>Critical chain · {nameList(chain.map((id) => text(rows.get(id)!.task.name)), 200)}</Hint>}
       <List>{[...rows].filter(([id]) => visible.has(id)).map(([id, row]) => <ListRow key={id} title={text(row.task.name)} look={row.look}
         note={<span>{row.look.label} · {row.after}{row.note && <> · {row.note}</>}{row.critical && " · Critical chain"}
-          {row.task.state === "running" && row.agent && <> · <TurnTimer w={row.agent} /></>}</span>} onClick={() => setSelected(id)} />)}</List>
+          {row.task.state === "running" && row.agent && <> · <TurnTimer w={row.agent} /></>}{" "}
+          <SignalBadge lines={row.signals} /></span>} onClick={() => setSelected(id)} />)}</List>
     </div>}
     {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} onClose={() => setSelected(undefined)} />}
   </>;
@@ -204,7 +210,7 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
               onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(id); }} onPointerLeave={() => setHover(undefined)}
               onFocus={(e) => { setFocus(id); if (e.currentTarget.matches(":focus-visible")) reveal(positions.get(id)!); }}
               onBlur={() => setFocus(undefined)} onClick={() => onOpen(id)}>
-              <strong>{name}</strong>
+              <span className="graph-node-title"><strong>{name}</strong><SignalBadge lines={row.signals} /></span>
               <span className="graph-node-status"><StatusBadge look={row.look} /></span>
               {row.task.state === "running" && row.agent ? <TurnTimer w={row.agent} /> :
                 <span className="graph-node-note">{row.summary}</span>}
@@ -264,6 +270,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
     {error && <Notice tone="failed">{error}</Notice>}
     {confirm ? <p>Drop this task? {agent && !agent.archivedAt && "Its agent will be removed. "}Tasks that wait for it can’t start until the orchestrator changes the plan.</p> : <>
       <div className="graph-detail-status"><StatusBadge look={row.look} />{row.critical && <Badge>Critical chain</Badge>}{task.state === "running" && agent && <TurnTimer w={agent} />}</div>
+      <SignalList lines={row.signals} />
       {row.note && <p>{row.note}.</p>}
       {cycle && <Notice>This task is part of a dependency loop. Ask the orchestrator to check the plan.</Notice>}
       <dl className="graph-detail-meta">
