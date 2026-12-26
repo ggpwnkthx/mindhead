@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { About, digest, merge } from "../../src/core/about.ts";
 import { harnesses } from "../../src/core/harnesses.ts";
 import { OFFLINE } from "../home.ts";
@@ -42,7 +42,7 @@ test("nothing in the catalog can pass for more than it is", () => {
   expect(said).toMatch(/^[\x20-\x7e]{1,160}$/);
   expect(said).not.toContain('"');
   expect(all.minimax!.models["x/../y"]).toEqual({ description: "", price: undefined, context: undefined, released: "", retired: undefined });
-  for (const no of [null, { a: 1 }, "x"]) expect(() => digest(no, 1)).toThrow("isn't one");
+  for (const no of [null, [], {}, { a: 1 }, "x"]) expect(() => digest(no, 1)).toThrow("isn't one");
 });
 
 test("the catalog is only read if there is a reason to, and kept for when it can't be", async () => {
@@ -71,6 +71,7 @@ test("the catalog is only read if there is a reason to, and kept for when it can
     await about.refresh();
     expect(about.problem).toContain("answered 503");
     expect(about.note(service("minimax"), "MiniMax-M4")).toContain("$1 in");
+    expect(JSON.parse(readFileSync(paths.catalogFile(), "utf8")).services.minimax.models["MiniMax-M4"].price).toEqual([1, 2]);
     // Switched off.
     config({ modelCatalog: "" });
     await about.refresh();

@@ -226,7 +226,7 @@ test("a workspace starts although its skills can't be delivered, and gets them a
   expect(calls).toEqual(["skills", "logins", "skills", "term.open"]);
 });
 
-test("skills outlast a restart even without a login", () => {
+test("skills outlast a restart even without a login, and only their sender takes them back", () => {
   const file = join(home, "logins.json"), by = new LoginStore(file).by;
   expect(new LoginStore(file).by).toBe(by);
   const path = join(home, dir, "notes"), run = join(path, "bin/run"), md = join(path, "SKILL.md");
@@ -245,6 +245,8 @@ test("skills outlast a restart even without a login", () => {
   send(again, by, [{ ...skill, rev: "two" }]);
   expect(existsSync(run)).toBe(false);
   expect(readFileSync(md).toString("base64")).toBe(files["SKILL.md"]);
+  send(again, "elsewhere", []);
+  expect(existsSync(md)).toBe(true);
   send(again, by, []);
   expect(existsSync(path)).toBe(false);
 });
