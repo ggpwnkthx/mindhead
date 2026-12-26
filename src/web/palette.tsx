@@ -50,7 +50,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
     return [
       ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), look: workspaceLook(status), run: () => go(`/w/${w.id}`) })),
       ...(here ? [
-        ...(canOnlyRead(here) ? [{ id: "chat", group: fullTitle(here), label: "Open chat", note: AGENT_VIEWS.chat.note, icon: AGENT_VIEWS.chat.icon, run: () => openTab(here.id, { tab: "chat" }) }] : []),
+        ...(canOnlyRead(here) ? (["chat", "tests"] as const).map((tab) => ({ id: tab, group: fullTitle(here), label: `Open ${AGENT_VIEWS[tab].label.toLowerCase()}`, note: AGENT_VIEWS[tab].note, icon: AGENT_VIEWS[tab].icon, run: () => openTab(here.id, { tab }) })) : []),
         ...(here.archivedAt ? [{ id: "back", group: fullTitle(here), label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
           ...(running ? [
             { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: ctrlName("`"), run: () => press("Backquote", true) },

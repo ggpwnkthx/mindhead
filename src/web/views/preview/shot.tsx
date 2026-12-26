@@ -1,13 +1,14 @@
-import { Camera, Images, Monitor, Trash2 } from "lucide-react";
+import { Camera, Images, Monitor, MousePointerClick, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { withoutControls } from "../../../shared/plain.ts";
 import type { CaptureOf, PickedElement, Screenshot } from "../../preview-bridge.ts";
 import { useSay } from "../../say.ts";
-import { plural } from "../../store.ts";
+import { ago, plural } from "../../store.ts";
 import { Button, Dialog, Empty, Hint, IconButton, isMod, keyName, List, Loading, Notice } from "../../ui.tsx";
 import type { ToolProps } from "../preview.tsx";
 import { asInside } from "./message.ts";
+import { usePlaces } from "./places.ts";
 import { ShotEditor, type Shot } from "./shot-editor.tsx";
 import { captureWords } from "./shot-message.ts";
 import { bottom, emptyHistory, right, type ElementAt } from "./shot-model.ts";
@@ -56,11 +57,14 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
 
   const current = tray.find((s) => s.id === active);
   const screen = canCaptureScreen();
+  const places = usePlaces(w, URL.parse(page.location?.url ?? "")?.origin ?? new URL(url).origin);
+  // Another page doesn't have it any more, whatever was picked on the one before.
+  const there = page.connected && picked && picked.url === page.location?.url ? picked : undefined;
   const pageUrl = () => asInside(page.connected && page.location?.url ? page.location.url : url, {
     port, origins: [new URL(url).origin, frame.current ? new URL(frame.current.src).origin : ""],
   }).slice(0, 2000);
 
-  const keep = (picture: Screenshot, method: Shot["method"], at: string, element?: ElementAt) => {
+  const keep = (picture: Screenshot, method: Shot["method"], where: string, element?: ElementAt) => {
     const all = trays.get(w.id) ?? NONE;
     if (all.length >= TRAY_LIMIT || all.reduce((n, s) => n + s.picture.png.size, picture.png.size) > TRAY_BYTES) {
       setProblem({ text: "The capture tray is full. Delete a screenshot to make room." });
@@ -68,8 +72,8 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
       return;
     }
     const shot: Shot = {
-      id: crypto.randomUUID(), picture, src: URL.createObjectURL(picture.png), url: at,
-      method, history: emptyHistory(), note: "", picked: element,
+      id: crypto.randomUUID(), picture, src: URL.createObjectURL(picture.png), url: where,
+      method, at: Date.now(), history: emptyHistory(), note: "", picked: element,
     };
     // The first picture stays available, even if its replacement shows more.
     store(w.id, [shot, ...all]);
@@ -90,7 +94,8 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
     if (problem && !problem.fallback) setProblem(undefined);
   };
 
-  const capture = async (of: Target) => {
+  /** `element` is the one that was picked just now, for this. */
+  const capture = async (of: Target, element = picked) => {
     if (running.current) return;
     const at = pageUrl();
     running.current = true;
@@ -103,7 +108,9 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
       // A PNG header can be valid even when the browser cannot decode the picture.
       const decoded = await createImageBitmap(picture.png);
       decoded.close();
-      if (alive.current) keep(picture, "page", at, of === "picked" ? pickedIn(picture, picked, page.location?.url) : undefined);
+      const shown = of === "picked" ? pickedIn(picture, element, page.location?.url) : undefined;
+      const file = shown?.source?.file && await places.find(shown.source.file);
+      if (alive.current) keep(picture, "page", at, shown && file ? { ...shown, source: { ...shown.source!, file } } : shown);
     } catch (err) {
       if (alive.current && !dismissed.current) setProblem({ text: `The page capture failed. ${reason(err)}`.trim(), fallback: of });
     } finally {
@@ -111,6 +118,22 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
       if (alive.current) setBusy(undefined);
     }
   };
+
+  /** The page takes the keyboard and the pointer for this, so nothing may stand in front of it. */
+  const pickOne = async () => {
+    if (running.current || page.picking) return;
+    if (!page.connected) { setProblem({ text: "Elements can't be picked on this page.", fallback: "picked" }); return setOpen("capture"); }
+    flushSync(() => { setProblem(undefined); setOpen(undefined); });
+    let element: PickedElement | undefined;
+    try { element = await page.pick(); } catch (err) {
+      if (alive.current) { setProblem({ text: `No element was picked. ${reason(err)}`.trim() }); setOpen("capture"); }
+      return;
+    }
+    if (!alive.current) return;
+    if (element) await capture("picked", element);
+    else button.current?.querySelector("button")?.focus();
+  };
+  const captureElement = () => (there ? capture("picked") : pickOne());
 
   const share = async (from?: Shot) => {
     const el = frame.current;
@@ -128,7 +151,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
       if (alive.current) {
         const text = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "AbortError")
           ? "Sharing was cancelled. Share this Mindhead tab to try again."
-          : reason(err) || "The browser couldn't capture the preview. Try sharing this tab again.";
+          : (!(err instanceof DOMException) && reason(err)) || "The browser couldn't capture the preview. Try sharing this tab again.";
         setProblem({ text, fallback: "view" });
         setOpen("capture");
       }
@@ -138,8 +161,9 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
     }
   };
 
-  const latest = useRef(capture);
-  latest.current = capture;
+  const byKey = { KeyY: () => capture("view"), KeyU: captureElement };
+  const latest = useRef(byKey);
+  latest.current = byKey;
   useEffect(() => {
     const onKey = (e: KeyboardEvent & { mindhead?: boolean }) => {
       if (!isMod(e) || (e.code !== "KeyY" && e.code !== "KeyU") || e.mindhead || e.repeat || running.current || document.querySelector("dialog[open]")) return;
@@ -147,7 +171,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
       if (focus && focus !== button.current?.closest(".preview")) return;
       e.preventDefault();
       e.mindhead = true;
-      void latest.current(e.code === "KeyY" ? "view" : "picked");
+      void latest.current[e.code]();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -172,7 +196,8 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
               {problem && <Notice tone="failed">{problem.text}</Notice>}
               <div className="shot-actions">
                 <Button icon={Camera} keys={keyName("Y")} onClick={() => void capture("view")}>Capture visible page</Button>
-                <Button icon={Camera} keys={keyName("U")} disabled={!page.connected} onClick={() => void capture("picked")}>Capture picked element</Button>
+                {there && <Button icon={Camera} keys={keyName("U")} onClick={() => void capture("picked")}>Capture picked element</Button>}
+                <Button icon={MousePointerClick} keys={there ? undefined : keyName("U")} disabled={!page.connected} onClick={() => void pickOne()}>{there ? "Pick another element" : "Pick an element to capture"}</Button>
               </div>
               {problem?.fallback && (screen ? <>
                 <Hint>{problem.fallback === "picked" ? "Share this Mindhead tab to capture the visible preview. Crop to the element in the editor." : "Share this Mindhead tab to capture the preview as it appears on screen."}</Hint>
@@ -190,7 +215,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
                 <List>{tray.map((shot, i) => <li className="shot-capture" key={shot.id}>
                   <button type="button" className="list-row" aria-label={`Open capture ${tray.length - i}`} onClick={() => { setActive(shot.id); setOpen("editor"); }}>
                     <img src={shot.src} alt="" />
-                    <span><b>{captureWords[shot.method]}</b><span className="list-note">{shot.url}</span></span>
+                    <span><b>{shot.note.trim() || captureWords[shot.method]}</b><span className="list-note">{[ago(shot.at), `${shot.picture.width} × ${shot.picture.height}`, shot.picked?.selector, shot.url].filter(Boolean).join(" · ")}</span></span>
                   </button>
                   <IconButton icon={Trash2} label={`Delete capture ${tray.length - i}`} onClick={() => remove(shot)} />
                 </li>)}</List>

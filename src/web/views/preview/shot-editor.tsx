@@ -1,9 +1,12 @@
-import { Clipboard, Download, ListPlus, Send } from "lucide-react";
+import { Clipboard, Download, ListPlus, PencilLine, Send } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { toBase64 } from "../../base64.ts";
 import type { Screenshot } from "../../preview-bridge.ts";
 import type { Say } from "../../say.ts";
 import { rpc, toast } from "../../store.ts";
 import { Button, Dialog, Field, Hint, Notice } from "../../ui.tsx";
+import { insertIntoComposer } from "../chat/composer.ts";
+import { sendWords } from "./picks.tsx";
 import { ShotDrawing } from "./shot-drawing.tsx";
 import { exportPng } from "./shot-export.ts";
 import { captureWords, shotMessage, type Method } from "./shot-message.ts";
@@ -21,6 +24,8 @@ export interface Shot {
   src: string;
   url: string;
   method: Method;
+  /** When it was taken. */
+  at: number;
   history: History;
   note: string;
   /** The bridge picked the element this picture is of. */
@@ -30,9 +35,15 @@ export interface Shot {
 type Gesture = {
   start: Point; end: Point; trail: Point[]; id: string; pointer?: number;
   shape?: Shape; resize?: boolean;
+  /** Nothing was hit: the picture itself is moved, which a finger can't do otherwise. Where it was scrolled to, and where the pointer went down on the screen. */
+  pan?: { left: number; top: number; x: number; y: number };
 };
 
-type Action = "copy" | "download" | "send";
+/** A small element is drawn larger than it is, or there would be no room to draw on it. */
+const LARGEST = 2;
+
+type Action = "copy" | "download" | "add" | "send";
+/** In the home folder and not in the repository, so that it is never among the agent's changes. The agent can read it there. */
 const newPath = () => `/home/agent/.mindhead/screenshots/${crypto.randomUUID()}.png`;
 
 function imageDownload(png: Blob) {
@@ -86,7 +97,7 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
   }, []);
   useEffect(() => {
     const el = wrap.current!;
-    const measure = () => setFit(Math.min(1, el.clientWidth / width || 1, el.clientHeight / height || 1));
+    const measure = () => setFit(Math.min(LARGEST, el.clientWidth / width || 1, el.clientHeight / height || 1));
     measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(el);
@@ -218,10 +229,7 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
 
   const composed = () => {
     const s = latest.current;
-    return shotMessage({
-      page: s.picture, url: s.url, path, method: s.method, note: s.note, crop: s.history.now.crop,
-      marks: markers(s.history.now).map((marker) => ({ marker, element: s.picked })),
-    });
+    return shotMessage({ page: s.picture, url: s.url, path, method: s.method, note: s.note, drawing: s.history.now, element: s.picked });
   };
 
   const handOff = async (action: Action) => {
@@ -242,17 +250,24 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
         toast("Copied screenshot");
       } else if (action === "download") imageDownload(await png);
       else {
-        const data = await (await png).bytes();
-        await rpc("file.write", { id: workspace, path, data: data.toBase64() });
+        await rpc("file.write", { id: workspace, path, data: toBase64(new Uint8Array(await (await png).arrayBuffer())) });
         saved = true;
-        if (!await say.send(text)) throw new Error("The PNG was saved, but the message couldn't be sent. Try again.");
-        if (say.now) toast("Sent screenshot to the agent");
+        if (action === "send") {
+          // Lined up is said already.
+          const now = say.now;
+          if (!await say.send(text)) throw new Error("The message couldn't be sent.");
+          if (now) toast("Sent to the agent");
+        }
         setPath(newPath());
+        // It is still among the captures. Left open, it would look as if it had not gone out.
+        onClose();
+        // After the dialog has gone, which gives the keyboard back to where it was.
+        if (action === "add") setTimeout(() => insertIntoComposer(workspace, text));
       }
     } catch {
       void png.catch(() => {});
       setError(action === "copy" ? "The browser couldn't copy the image. Download the PNG instead."
-        : action === "send" ? (saved ? "The PNG was saved, but the message couldn't be sent. Try again." : "The PNG couldn't be saved. Try again, or download it.") : "The PNG couldn't be downloaded. Try again.");
+        : action !== "download" ? (saved ? "The PNG was saved, but the message couldn't be sent. Try again." : "The PNG couldn't be saved. Try again, or download it.") : "The PNG couldn't be downloaded. Try again.");
     } finally { running.current = false; setBusy(undefined); }
   };
 
@@ -262,9 +277,11 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
   const open = () => { if (!running.current) onClose(); };
   const labelled = selected?.kind === "text";
   const actions = <div className="shot-editor-actions">
+    <span className="grow muted">{say.why}</span>
     <Button icon={Clipboard} busy={busy === "copy"} disabled={!!busy} onClick={() => void handOff("copy")}>Copy PNG</Button>
     <Button icon={Download} busy={busy === "download"} disabled={!!busy} onClick={() => void handOff("download")}>Download</Button>
-    <Button icon={say.now ? Send : ListPlus} kind="primary" busy={busy === "send"} disabled={!!busy} onClick={() => void handOff("send")}>{say.now ? "Send to the agent" : "Queue for the agent"}</Button>
+    <Button icon={PencilLine} busy={busy === "add"} disabled={!!busy} data-tip="Saves the picture and puts this into the message box, to go on writing" onClick={() => void handOff("add")}>Add to message</Button>
+    <Button icon={say.now ? Send : ListPlus} kind="primary" busy={busy === "send"} disabled={!!busy} onClick={() => void handOff("send")}>{sendWords(say)}</Button>
   </div>;
   return <Dialog title="Annotate screenshot" size="wide" onClose={open} footer={actions}>
     <div className="shot-editor" onKeyDown={keys} style={{ "--ink-outline": OUTLINE } as CSSProperties}>
@@ -278,7 +295,7 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
       </Notice>}
       <ShotToolbar {...{ tool, ink, zoom, pick, color, remove }} canUndo={!!history.past.length} canRedo={!!history.future.length} canDelete={!!selected}
         magnify={(n) => setZoom(Math.round(clamp(n, 50, 400)))} undo={() => changeHistory(undo)} redo={() => changeHistory(redo)} />
-      <div className="shot-surface" ref={wrap}>
+      <div className="shot-surface" ref={wrap} style={{ maxHeight: `max(180px, ${height * LARGEST + 2}px)` }}>
         <svg className="shot-picture" data-tool={tool} ref={board} viewBox={`0 0 ${width} ${height}`} width={width * scale} height={height * scale}
           tabIndex={0} role="application" aria-label="Screenshot drawing area" aria-describedby="shot-keys"
           onKeyDown={boardKey} onBlur={() => { setCursor(undefined); setGesture(undefined); }}
@@ -286,12 +303,22 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
             if (e.button !== 0 || !e.isPrimary) return;
             e.currentTarget.focus();
             setCursor(undefined);
-            const g = start(point(e), e.pointerId);
+            const { scrollLeft: left, scrollTop: top } = wrap.current!, p = point(e);
+            const g = start(p, e.pointerId) ?? (tool === "select" ? { start: p, end: p, trail: [], id: "", pointer: e.pointerId, pan: { left, top, x: e.clientX, y: e.clientY } } : undefined);
             if (g) e.currentTarget.setPointerCapture(e.pointerId);
             setGesture(g);
           }}
-          onPointerMove={(e) => { if (gesture?.pointer === e.pointerId) setGesture(extend(gesture, point(e))); }}
-          onPointerUp={(e) => { if (gesture?.pointer === e.pointerId) finish(extend(gesture, point(e))); }}
+          onPointerMove={(e) => {
+            if (gesture?.pointer !== e.pointerId) return;
+            const { pan } = gesture;
+            if (pan) wrap.current!.scrollTo(pan.left + pan.x - e.clientX, pan.top + pan.y - e.clientY);
+            else setGesture(extend(gesture, point(e)));
+          }}
+          onPointerUp={(e) => {
+            if (gesture?.pointer !== e.pointerId) return;
+            if (gesture.pan) setGesture(undefined);
+            else finish(extend(gesture, point(e)));
+          }}
           onLostPointerCapture={(e) => { if (gesture?.pointer === e.pointerId) setGesture(undefined); }}>
           <image href={shot.src} width={width} height={height} />
           <ShotDrawing {...{ width, height, stroke, crop, cursor, unit }} shapes={drawn} selected={tool === "select" ? preview ?? selected : undefined} />
@@ -300,7 +327,7 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
       <details className="shot-keys" id="shot-keys"><summary>Drawing with the keyboard</summary><Hint>
         Choose a tool. In the picture, use the arrow keys and Enter to place a mark or start and finish a shape. In Select, Enter picks a shape, the arrows move it, Shift with the arrows resizes it, and Delete removes it. Escape cancels a drawing in progress.
       </Hint></details>
-      {history.now.crop && <Button kind="ghost" onClick={() => edit({ ...history.now, crop: undefined })}>Clear crop</Button>}
+      {history.now.crop && <Button kind="ghost" className="shot-uncrop" onClick={() => edit({ ...history.now, crop: undefined })}>Clear crop</Button>}
       {labelled && <Field label="Text label"><input ref={textField} aria-label="Text label" value={selected.text} maxLength={MAX_LABEL} onBlur={() => { writing.current = undefined; }}
         onChange={(e) => {
           const text = e.target.value;
@@ -309,17 +336,15 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
         }} /></Field>}
       <Field label="Overall note"><textarea aria-label="Overall note" rows={2} maxLength={MAX_NOTE} value={shot.note} onChange={(e) => change({ note: e.target.value })} /></Field>
       {marks.length > 0 && <ol className="shot-notes" aria-label="Numbered notes">{marks.map((s) => {
-        const element = shot.picked;
         return <li key={s.id}>
           <Button kind="ghost" aria-label={`Select marker ${s.number}`} aria-pressed={selectedId === s.id} onClick={() => { pick("select"); setSelected(s.id); setCursor(center(s.box)); }}>{s.number}</Button>
-          <Field label={`Note for marker ${s.number}`} hint={element?.selector ? element.selector.slice(0, 200) : undefined}>
+          <Field label={`Note for marker ${s.number}`}>
             <textarea aria-label={`Note for marker ${s.number}`} rows={1} maxLength={MAX_NOTE} value={s.note} onBlur={() => { writing.current = undefined; }} onChange={(e) => writeShape({ ...s, note: e.target.value })} />
           </Field>
         </li>;
       })}</ol>}
-      <details className="shot-message"><summary>Message to the agent</summary><pre>{composed()}</pre></details>
+      <details className="shot-message"><summary>What the agent gets</summary><pre>{composed()}</pre></details>
       {error && <Notice tone="failed">{error}</Notice>}
-      {say.why && <Hint>{say.why}</Hint>}
     </div>
   </Dialog>;
 }

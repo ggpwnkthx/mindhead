@@ -1,16 +1,19 @@
 .shot-trigger { display: inline-flex; gap: var(--space-1); }
-.shot-captures { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.shot-captures { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .shot-captures .shot-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .shot-captures .shot-capture { display: flex; align-items: center; gap: var(--space-1); }
-.shot-captures .shot-capture .list-row { min-width: 0; }
+.shot-captures .shot-capture { min-width: 0; }
+.shot-captures .shot-capture .list-row { flex: 1; width: auto; min-width: 0; padding-block: var(--space-1); }
 .shot-captures .shot-capture .list-row > span { min-width: 0; }
 .shot-captures .shot-capture img {
-  width: var(--space-6);
-  height: var(--space-6);
+  width: 64px;
+  height: 48px;
   flex: none;
   object-fit: contain;
   background: var(--work);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
 }
-.shot-captures .shot-capture .list-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shot-captures > .btn { justify-self: start; }
+.shot-captures .shot-capture b { max-width: none; }
+.shot-captures .shot-capture b, .shot-captures .shot-capture .list-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

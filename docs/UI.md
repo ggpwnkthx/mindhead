@@ -51,7 +51,7 @@ newAgent(projectId);                                         // the box for a ne
 
 `openTab` works from anywhere. If the workspace isn't open yet, it opens, and the tab
 follows once its page is ready. On a phone it shows the same thing there. One that isn't
-running has no tabs, only its chat.
+running has no tabs, only its chat and its test results.
 
 An agent's views are opened with the buttons in its header, the + menu of the tabs and the
 palette. There is one tab of each. The chat opens in the place of the agent's terminal, the

@@ -23,8 +23,8 @@ import { ConversationSearch, PassageTab, useWanted } from "./search.tsx";
 import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { SendTemplate } from "./snippets.tsx";
 import { PROJECT_VIEWS, projectPath } from "./route.ts";
-import { auditLook, pullLook, stepLook, workspaceLook } from "./status.ts";
-import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
+import { auditLook, pullLook, stepLook, testLook, workspaceLook } from "./status.ts";
+import { attempt, bytes, loadStored, markSeen, plural, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Timers } from "./timers.tsx";
 import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, Notice, PullIcon, Resizer, Spinner, StatusDot, StatusSign, Tabs } from "./ui.tsx";
@@ -99,11 +99,11 @@ export function WorkspaceView({ w }: { w: Workspace }) {
 
   // From a card, a graph or the palette: a tab of this agent. A phone shows one thing at a time and has no tabs.
   const [wantedTab, setWantedTab] = useState<Shown>();
-  // One that doesn't run has no tabs, but its conversation can be read.
-  const [reading, setReading] = useState(false);
-  useEffect(() => { if (running) setReading(false); }, [running]);
+  // One that doesn't run has no tabs, but its conversation and its test results can be read.
+  const [reading, setReading] = useState<Readable>();
+  useEffect(() => { if (running) setReading(undefined); }, [running]);
   useShown(w.id, running ? narrow || laidOut : canOnlyRead(w), (shown) => {
-    if (!running) return shown.tab === "chat" ? setReading(true) : undefined;
+    if (!running) return isReadable(shown.tab) ? setReading(shown.tab) : undefined;
     if (narrow) return setWantedTab({ ...shown });
     switch (shown.tab) {
       case "agent": { const id = `t:${agent?.id}`; return setLayout((l) => { const g = groupOf(l, id); return g ? activate(l, g.id, id) : l; }); }
@@ -189,8 +189,9 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         look={w.archivedAt ? { tone: "stopped", label: "Archived" } : workspaceLook(status)} title={titleOf(w)} tip={w.prompt}
         note={w.archivedAt ? "Archived" : running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : workspaceLook(status).label}
       >
+        <TestsSign w={w} />
         {next && <NextButton w={w} next={next} run={() => take(next.step)} />}
-        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={agentMenu(app, w, { narrow, unpublished, ask: setDialog, find: () => setFinding(true), review: () => showChange(), view: running ? showView : () => setReading(true) })} />
+        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={agentMenu(app, w, { narrow, unpublished, ask: setDialog, find: () => setFinding(true), review: () => showChange(), view: (kind) => { if (running) showView(kind); else if (isReadable(kind)) setReading(kind); } })} />
         {!narrow && running && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
       </Header>
       <Waiting w={w} />
@@ -228,6 +229,19 @@ const STEP_TIP: Partial<Record<NextStep, string>> = {
   archive: "Its work is merged. This stops it and puts it out of the way", tell: "Write to it, in the box below",
 };
 
+/** The last test run, while there is something about it to know. Quiet, since it isn't what to do next, and it leads to the results. */
+function TestsSign({ w }: { w: Workspace }) {
+  const run = w.tests;
+  const running = w.state === "running";
+  if (!run || !(running || canOnlyRead(w))) return null;
+  const look = testLook(run.state);
+  // One that was cut off by a stop isn't running any more.
+  if (look.tone !== "failed" && !(look.tone === "working" && running)) return null;
+  const failed = run.state === "failed" && run.countsKnown !== false ? run.totals.failed : 0;
+  const words = failed ? `${plural(failed, "test")} failed` : `Tests: ${look.label.toLowerCase()}`;
+  return <button type="button" className="btn ghost can-shrink tests-sign" aria-label={words} data-tip={words} onClick={() => openTab(w.id, { tab: "tests" })}><StatusSign tone={look.tone} />{failed || null}<span>{failed ? (failed === 1 ? "test failed" : "tests failed") : words}</span></button>;
+}
+
 function NextButton({ w, next, run }: { w: Workspace; next: Next; run(): Promise<unknown> }) {
   const { step, label, quiet } = next;
   const forge = useApp().forges[w.projectId];
@@ -248,7 +262,7 @@ function agentMenu(app: AppState, w: Workspace, on: { narrow: boolean; unpublish
   const views: Item[] = running && !on.narrow ? [
     ...VIEW_KINDS.map((kind): Item => ({ label: AGENT_VIEWS[kind].label, icon: AGENT_VIEWS[kind].icon, run: () => on.view(kind) })),
     { label: "Changes", icon: FileDiff, keys: keyName("G"), run: on.review },
-  ] : canOnlyRead(w) ? [{ label: AGENT_VIEWS.chat.label, icon: AGENT_VIEWS.chat.icon, run: () => on.view("chat") }] : [];
+  ] : canOnlyRead(w) ? READABLE.map((kind): Item => ({ label: AGENT_VIEWS[kind].label, icon: AGENT_VIEWS[kind].icon, run: () => on.view(kind) })) : [];
   const pages: Item[] = w.role ? PROJECT_VIEWS.filter((v) => v !== "agents").map((v) => ({ label: `${PROJECT_PAGES[v].label} of the project`, icon: PROJECT_PAGES[v].icon, run: () => { location.hash = `#${projectPath(w.projectId, v)}`; } })) : [];
   return [
     ...views,
@@ -271,15 +285,20 @@ function agentMenu(app: AppState, w: Workspace, on: { narrow: boolean; unpublish
 
 // ── While it doesn't run ─────────────────────────────────────────────────
 
-/** What there is to know and to do about it, and next to that its conversation, where there can be one. */
-function NotRunning({ reading, onRead, ...p }: { w: Workspace; reading: boolean; onRead(on: boolean): void; onRemove(): void }) {
+/** The views that show what Mindhead kept, which needs nobody at the other end. */
+const READABLE = ["chat", "tests"] as const satisfies ViewKind[];
+type Readable = (typeof READABLE)[number];
+const isReadable = (tab: string): tab is Readable => READABLE.some((r) => r === tab);
+
+/** What there is to know and to do about it, and next to that its conversation and test results, where there can be any. */
+function NotRunning({ reading, onRead, ...p }: { w: Workspace; reading?: Readable; onRead(view?: Readable): void; onRemove(): void }) {
   const { w } = p;
   if (!canOnlyRead(w)) return <WhyNot {...p} />;
-  const { View } = AGENT_VIEWS.chat;
+  const View = reading && AGENT_VIEWS[reading].View;
   return (
     <div className="ws-away">
-      <Tabs label="Of this agent" value={reading ? "chat" : "state"} onChange={(v) => onRead(v === "chat")} items={[{ value: "state", label: w.archivedAt ? "Archived" : workspaceLook(w.state === "stopped" ? "stopped" : "lost").label }, { value: "chat", label: AGENT_VIEWS.chat.label, icon: AGENT_VIEWS.chat.icon }]} />
-      <div>{reading ? <Guard><View w={w} /></Guard> : <WhyNot {...p} />}</div>
+      <Tabs label="Of this agent" value={reading ?? "state"} onChange={(v) => onRead(isReadable(v) ? v : undefined)} items={[{ value: "state", label: w.archivedAt ? "Archived" : workspaceLook(w.state === "stopped" ? "stopped" : "lost").label }, ...READABLE.map((value) => ({ value, label: AGENT_VIEWS[value].label, icon: AGENT_VIEWS[value].icon }))]} />
+      <div>{View ? <Guard key={reading}><View w={w} /></Guard> : <WhyNot {...p} />}</div>
     </div>
   );
 }
