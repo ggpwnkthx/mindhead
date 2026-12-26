@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import type { ProjectConfig, Task, WorkspaceConfig } from "../../src/shared/types.ts";
+import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import { crewOf } from "../../src/shared/types.ts";
 import { clockAt, inWords } from "../../src/shared/usage.ts";
 import { quote } from "../../src/core/messenger.ts";
+import { withAttempt } from "../../src/shared/attempts.ts";
 import type { Known } from "../../src/core/usage.ts";
 import { turnedAway } from "../../src/core/usage.ts";
 import { draftAfter } from "../../src/guest/terminals.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
-const { board } = await import("../../src/guest/cli.ts");
+const { board, details } = await import("../../src/guest/cli.ts");
 const { Controller } = await import("../../src/core/controller.ts");
 
 const project: ProjectConfig = { id: "p00000", name: "shop", source: "/nowhere", defaultBranch: "main", defaults: { host: "local", harness: "claude", nested: false, egress: { mode: "open", allow: [] }, limits: { pids: 100 } }, publish: "ask" };
@@ -393,7 +394,7 @@ test("a task that is started over isn't started until its name is free", async (
   const t = running("changes", "w11111");
   live("w11111", "error");
   // Mindhead's own second try, after a first start that failed: nothing in there is worth keeping.
-  expect(inner().again(t)).toBe(true);
+  expect(inner().again(lead, t, { why: "it broke" })).toBe(true);
   expect(asked.map((a) => a.opts)).toEqual([{ by: "mindhead", why: "to start it over", force: true }]);
   app.orchestrators.plan(lead, { brief: "x", name: "other" });
   const tick = () => inner().tick(project.id);
@@ -509,7 +510,7 @@ test("every way to remove a workspace says who did it and why, and only a person
   const saved = (id: string) => `refs/mindhead/${id}/snapshot`;
   const ways: [string, object, (t: Task) => unknown][] = [
     ["retry", { by: "orchestrator", why: "to start it over" }, (t) => o.retry(lead, t, {})],
-    ["again", { by: "mindhead", why: "to start it over", saved: undefined }, (t) => inner().again(t)],
+    ["again", { by: "mindhead", why: "to start it over", saved: undefined }, (t) => inner().again(lead, t, { why: "it broke" })],
     ["drop", { by: "orchestrator", why: "when the task was dropped" }, () => agents.handle(lead.id, "rm", { name: "drop" })],
     ["person-drop", { by: "person", why: "when the task was dropped" }, (t) => o.dropAsPerson(t.id)],
     ["accept", { by: "orchestrator", why: "once it had accepted its work" }, (t) => o.accept(lead, t, { merge: false })],
@@ -775,4 +776,99 @@ test("a start that Mindhead's end cut off doesn't leave the task without anybody
   o.reclaim(lead);
   o.recover(lead);
   expect(tasksNow()).toEqual(["docs:running:w44444", "tests:waiting:-"]);
+});
+
+// ── Starts that fail ─────────────────────────────────────────────────────
+
+const ENGINE = "the nested container engine didn't start";
+
+/** The workspaces as far as a tick looks at them: the lead runs, the others are what `of` says of them. */
+function workspacesAre(of: Partial<Workspace>) {
+  const { workspaces } = app;
+  (workspaces as any).get = (id: string) => ({ ...app.store.workspaces.get(id), state: "running", agent: { state: "idle", since: Date.now() }, ...(id === lead.id ? {} : of) });
+  (workspaces as any).remove = async (id: string) => { app.store.workspaces.delete(id); return {}; };
+}
+const tick = () => (app.orchestrators as any).tick(project.id);
+const broken: Partial<Workspace> = { state: "error", detail: `${ENGINE}\nit gave no answer`, progress: { log: "", steps: [{ id: "containers", label: "Create the containers", state: "done" }, { id: "engine", label: "Start the container engine", state: "failed" }] } };
+
+/** A task whose first start is under way, in a workspace that hasn't been launched. */
+function starting(): Task {
+  const task = app.orchestrators.plan(lead, { brief: "x", name: "api" });
+  app.store.workspaces.put({ ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id, launchedAt: undefined });
+  return set(task, { state: "running", workspaceId: "w11111", startedAt: Date.now() - 61_000, attempts: [{ at: Date.now() - 61_000, workspaceId: "w11111", workspaceName: "api", hostId: "local", harness: "claude" }] });
+}
+const attemptsOf = () => app.orchestrators.task(project.id, "api").attempts!;
+
+test("a first failed start is kept with its reason and step, and told once", async () => {
+  starting();
+  workspacesAre(broken);
+  // Nothing may start it again here.
+  app.orchestrators.pause(project.id, "person");
+  await tick();
+  expect(app.orchestrators.task(project.id, "api")).toMatchObject({ state: "waiting", failures: 1 });
+  expect(attemptsOf()).toMatchObject([{ how: "failed", why: `${ENGINE}\nit gave no answer`, step: "engine", again: true, ended: expect.any(Number) }]);
+  expect(told()).toHaveLength(1);
+  expect(told()[0]).toMatch(/^api's first start failed( on This machine)? \(`the nested container engine didn't start`\); Mindhead started it again\.\n> it gave no answer$/);
+  await tick();
+  expect(told()).toHaveLength(1);
+  expect(app.store.workspaces.get("w11111")).toBeUndefined();
+});
+
+test("a second failure keeps both reasons, and show prints them", async () => {
+  const task = starting();
+  workspacesAre(broken);
+  app.orchestrators.pause(project.id, "person");
+  await tick();
+  app.store.workspaces.put({ ...lead, id: "w22222", name: "api", role: undefined, parentId: lead.id, launchedAt: undefined });
+  set(task, { state: "running", workspaceId: "w22222", startedAt: Date.now(), attempts: [...attemptsOf(), { at: Date.now() - 5000, hostId: "local", harness: "claude" }] });
+  workspacesAre({ state: "error", detail: "no space left on device" });
+  await tick();
+  expect(app.orchestrators.task(project.id, "api")).toMatchObject({ state: "failed", note: "no space left on device" });
+  expect(attemptsOf().map((a) => [a.how, a.why!.split("\n")[0]])).toEqual([["failed", ENGINE], ["failed", "no space left on device"]]);
+  expect(told().at(-1)).toStartWith("api couldn't be started:\n> no space left on device");
+
+  const shown = details(await (app.agents as any).lead(lead, "show", { name: "api" }));
+  expect(shown).toMatch(/\n1st start failed( on This machine)? after 61 seconds at 'engine': the nested container engine didn't start\. Started again by Mindhead\.\n> it gave no answer\n/);
+  expect(shown).toMatch(/\n2nd start failed( on This machine)? after 5 seconds: no space left on device\.\n/);
+});
+
+test("show says nothing of a single start without trouble", async () => {
+  starting();
+  workspacesAre({});
+  expect((await (app.agents as any).lead(lead, "show", { name: "api" })).attempts).toEqual([]);
+});
+
+test("a workspace that can't even be made is a failed start without a workspace", async () => {
+  app.orchestrators.plan(lead, { brief: "x", name: "api" });
+  workspacesAre({});
+  (app.hosts as any).all = () => [{ id: "local", name: "this machine", state: "online", facts: { cpus: 4, nesting: { ok: true } } }];
+  (app.workspaces as any).collect = async () => ({ head: "a".repeat(40) });
+  let made = 0;
+  (app.workspaces as any).create = async () => { made++; throw new Error("the host has no room"); };
+  await tick();
+  expect(app.orchestrators.task(project.id, "api")).toMatchObject({ state: "waiting", failures: 1 });
+  expect(attemptsOf()).toMatchObject([{ how: "failed", why: "the host has no room", hostId: "local", harness: "claude" }]);
+  expect(attemptsOf()[0]!.workspaceId).toBeUndefined();
+  expect(told()).toEqual(["api's first start failed on this machine (`the host has no room`); Mindhead started it again."]);
+  await tick();
+  expect([made, app.orchestrators.task(project.id, "api").state, attemptsOf().length]).toEqual([2, "failed", 2]);
+  expect(told().slice(1)).toEqual(['api couldn\'t be started:\n> the host has no room\nTry "mindhead retry api", or tell the person.']);
+});
+
+test("retry, rm and accept close the start that is under way", async () => {
+  const task = starting();
+  workspacesAre({});
+  await app.orchestrators.retry(lead, app.store.tasks.get(task.id)!, {});
+  expect(attemptsOf()).toMatchObject([{ how: "retried", ended: expect.any(Number) }]);
+  expect(attemptsOf()[0]!.why).toBeUndefined();
+
+  set(task, { state: "running", attempts: [...attemptsOf(), { at: Date.now(), harness: "claude" }] });
+  await app.orchestrators.drop(app.store.tasks.get(task.id)!, "not needed");
+  expect(attemptsOf().map((a) => a.how)).toEqual(["retried", "dropped"]);
+});
+
+test("only the last 20 starts are kept", () => {
+  let list: Task["attempts"];
+  for (let at = 0; at < 25; at++) list = withAttempt(list, { at, harness: "claude" });
+  expect([list!.length, list![0]!.at]).toEqual([20, 5]);
 });

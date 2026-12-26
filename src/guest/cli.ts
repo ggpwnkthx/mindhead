@@ -282,7 +282,7 @@ export function expected(text: string): number {
 /** A task as `mindhead show` prints it. */
 export function details(t: any): string {
   return [
-    `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}${t.expect ? `, ${t.expect}` : ""}`, t.note, t.removed, t.workspace, t.adopted,
+    `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}${t.expect ? `, ${t.expect}` : ""}`, t.note, t.removed, t.workspace, t.adopted, ...(t.attempts ?? []),
     `\nThe task:\n${t.brief}`, t.report && `\nIts report:\n${t.report}`, ...t.questions.map((q: any) => `\nIts question (${q.id}):\n${q.body}`),
   ].filter(Boolean).join("\n");
 }
