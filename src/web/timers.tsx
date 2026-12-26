@@ -85,6 +85,12 @@ export function StateTime({ w, status }: { w: Workspace; status: Status }) {
   return <time>{[word, at && ago(at)].filter(Boolean).join(" ")}</time>;
 }
 
+/** For a card or a line of a view: how long the turn has taken or took, by the second. */
+export function TurnTimer({ w }: { w: Workspace }) {
+  const turn = useTurn(w);
+  return <time data-tip={turn?.tip}>{turn?.text ?? (w.state === "running" ? ago(w.agent.since) : "")}</time>;
+}
+
 /** What the tooltip of a row adds: how long the turn took, and what the cache holds. */
 export function useTimerTip(): (w: Workspace) => string[] {
   const { turnTimer, cacheTimer } = usePrefs();
