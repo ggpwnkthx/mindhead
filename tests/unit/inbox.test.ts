@@ -41,7 +41,6 @@ test("one that is put away is in neither list, and a host that nobody is on does
 
 test("the next one, and after the last the first again", () => {
   for (const [i, e] of needs.entries()) expect(after(needs, e.key)).toBe(needs[(i + 1) % needs.length]);
-  expect(after(needs, needs.at(-1)!.key)).toBe(needs[0]);
   // Gone, or none yet: the first.
   expect(after(needs, "gone")).toBe(needs[0]);
   expect(after(needs, undefined)).toBe(needs[0]);

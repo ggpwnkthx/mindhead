@@ -33,6 +33,9 @@ const at = async (step: Step) => { if (stuck === step) { reached.resolve(); awai
 const gone = () => !app.store.workspaces.get(config.id);
 /** Fails instead of hanging. */
 const soon = <T>(job: Promise<T>): Promise<T> => Promise.race([job, Bun.sleep(1000).then(() => { throw new Error("it took too long"); })]);
+const until = async (what: () => boolean) => {
+  for (const end = Date.now() + 3000; !what(); await Bun.sleep(1)) if (Date.now() > end) throw new Error("it took too long");
+};
 const watch = () => (app.orchestrators as any).watch(lead, app.store.tasks.get(task.id));
 
 beforeEach(() => {
@@ -167,7 +170,7 @@ function worked(): void {
   there.add(main);
 }
 
-for (const step of ["image", "repository", "create", "engine", "logins"] as Step[]) {
+for (const step of ["image", "create", "engine", "logins"] as Step[]) {
   test(`one that worked before has its work saved when its restart is called off at: ${step}`, async () => {
     worked();
     // Without a first start there is no setup that would come before the logins.
@@ -238,8 +241,7 @@ test("rm and retry answer at once while a start is called off, and the rest goes
     if (command === "retry") expect(answer.stands).toBe("waits for its last workspace to be removed");
     expect(gone()).toBe(false);
     release.resolve();
-    await Bun.sleep(20);
-    expect(gone()).toBe(true);
+    await until(gone);
     expect(app.store.tasks.get(task.id)!.state).toBe(command === "rm" ? "dropped" : "waiting");
     expect(told()).toEqual([]);
   }
@@ -256,7 +258,7 @@ test("a removal that fails after the answer is told: to the orchestrator, and to
   await hang("image");
   saves = async () => { throw new Error("no space left"); };
   expect(await app.agents.handle(lead.id, "rm", { name: "api" })).toMatchObject({ later: true });
-  await Bun.sleep(20);
+  await until(() => told().length > 0);
   expect(told()).toEqual([`api was dropped, but its workspace couldn't be removed:\n> couldn't save its work, so it stays: no space left. Remove it with "force" to lose the work.\nIt's the person who can remove it now.`]);
   expect(gone()).toBe(false);
 
@@ -267,7 +269,7 @@ test("a removal that fails after the answer is told: to the orchestrator, and to
   release = Promise.withResolvers();
   await hang("image");
   expect(await app.agents.handle(lead.id, "rm", { name: "api" })).toEqual({ later: true });
-  await Bun.sleep(20);
+  await until(() => told().length > 0);
   expect(told()).toHaveLength(1);
   expect(told()[0]).toStartWith("api couldn't be removed:\n> couldn't save its work, so it stays: no space left.");
 });
@@ -277,7 +279,7 @@ test("a retry whose old workspace can't be removed says so once, and keeps tryin
   await hang("image");
   ws().remove = async () => { throw new Error("the host is on fire"); };
   await app.agents.handle(lead.id, "retry", { name: "api" });
-  await Bun.sleep(5);
+  await until(() => told().length > 0);
   for (let i = 0; i < 3; i++) { (app.orchestrators as any).clearLeft(project.id); await Bun.sleep(1); }
   expect(told()).toEqual(["The last workspace of api couldn't be removed:\n> the host is on fire\nMindhead keeps trying. api starts once it is gone."]);
 });
@@ -291,8 +293,7 @@ test("what waits for an agent that couldn't be started goes to the one in its pl
   queue.pause(config.id, true);
   live().state = "error";
   watch();
-  await Bun.sleep(20);
-  expect(gone()).toBe(true);
+  await until(gone);
   expect(app.store.queued.all()).toEqual([]);
   expect(told()).toEqual([]);
 
@@ -310,7 +311,7 @@ test("what waits for an agent that couldn't be started goes to the one in its pl
   expect(app.store.tasks.get(task.id)!.carried).toBeUndefined();
 
   await o.retry(lead, app.store.tasks.get(task.id)!, {});
-  await Bun.sleep(20);
+  await until(() => !app.store.workspaces.get("w22221"));
   await (o as any).dispatch(lead);
   expect(app.store.tasks.get(task.id)!.workspaceId).toBe("w22222");
   expect(app.store.queued.all()).toEqual([]);

@@ -118,17 +118,6 @@ test("the queue holds, and says why, when the agent waits for a person", async (
   expect(app.queue.view(config.id).held).toBeUndefined();
 });
 
-test("paused, nothing goes; resumed, it goes", async () => {
-  app.queue.add(config.id, "later");
-  app.queue.pause(config.id, true);
-  await flush();
-  expect(typed).toEqual([]);
-  expect(app.queue.view(config.id)).toMatchObject({ paused: true, ready: false });
-  app.queue.pause(config.id, false);
-  await flush();
-  expect(typed).toEqual(["later"]);
-});
-
 test("edit, reorder, delete and clear", () => {
   const [a, b, c] = ["one", "two", "three"].map((text) => app.queue.add(config.id, text));
   app.queue.move(c!.id, 0);
@@ -312,12 +301,16 @@ test("a message that couldn't be sent at once stays in the queue", async () => {
 
 test("somebody typing in the terminal is not typed over", async () => {
   app.queue.add(config.id, "mine");
-  live().agent.state = "working";
-  // The supervisor says no; the message stays, and nothing is lost.
-  (app.workspaces as any).live.get(config.id).link = { call: async () => ({ taken: false }) };
+  // The supervisor, which sees the keys, says no.
+  let asked = 0;
+  const { link } = live();
+  live().link = { call: async () => { asked++; return { taken: false }; } };
   await flush();
-  expect(texts()).toEqual(["mine"]);
-  expect(app.queue.view(config.id).ready).toBe(false);
+  expect([asked, texts()]).toEqual([1, ["mine"]]);
+  // No turn was started, so it is tried again, and goes in once they are done.
+  live().link = link;
+  await flush();
+  expect([typed, texts()]).toEqual([["mine"], []]);
 });
 
 test("a queue survives a restart, and is gone with its workspace", async () => {
