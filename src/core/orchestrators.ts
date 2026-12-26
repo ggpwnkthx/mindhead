@@ -11,8 +11,9 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
-import { crewOf, type Crew, type SentHow, type Host, type ProjectConfig, type ProviderUsage, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Crew, type SentHow, type Host, type ProjectConfig, type ProviderUsage, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { leadBusy } from "../shared/lead.ts";
+import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
 import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
@@ -23,7 +24,6 @@ import { quote } from "./messenger.ts";
 import { carriedOver } from "./models.ts";
 import { newId, slug, suggestName, unique } from "./names.ts";
 import { services } from "./providers.ts";
-import type { Removal } from "./workspaces.ts";
 
 /** An agent that sits still this long without a report has stopped. */
 const SETTLED_MS = 8000;
@@ -173,7 +173,7 @@ export class Orchestrators {
     const why = leadBusy(this.app.workspaces.get(lead.id), this.tasks(projectId), this.app.store.inbox.all());
     if (why) throw new Error(`the orchestrator can't be reset now: ${why[0]!.toLowerCase()}${why.slice(1)}`);
     // This is over only once the old one is out of the store, so its name is free and nothing takes it for one of the new one's.
-    await this.remove(projectId);
+    await this.remove(projectId, { why: "to start afresh" });
     this.pause(projectId, undefined);
     try {
       return await this.beginNow(projectId, undefined, { hostId: lead.hostId });
@@ -197,12 +197,12 @@ export class Orchestrators {
   }
 
   /** Takes it away, and its agents with it if that is wanted. Their work is saved first, as the refs that this gives back. */
-  async remove(projectId: string, opts: { agents?: boolean; force?: boolean } = {}): Promise<{ saved: string[] }> {
+  async remove(projectId: string, opts: { agents?: boolean; force?: boolean; why?: string } = {}): Promise<{ saved: string[] }> {
     const lead = this.of(projectId);
     if (!lead) return { saved: [] };
     const agents = this.app.store.workspaces.all().filter((w) => w.parentId === lead.id);
     const still = (w: WorkspaceConfig) => !!this.app.store.workspaces.get(w.id);
-    const { saved } = await this.app.workspaces.remove(lead.id, { force: opts.force, by: "person" });
+    const { saved } = await this.app.workspaces.remove(lead.id, { force: opts.force, by: "person", why: opts.why ?? "to do without an orchestrator" });
     const refs = saved ? [saved] : [];
     this.app.store.tasks.deleteWhere((t) => t.projectId === projectId);
     this.app.changed();
@@ -261,6 +261,12 @@ export class Orchestrators {
   /** A task as the orchestrator knows it, with the name of its workspace where that is another one: another project may have the name. */
   called(task: Task, workspace = this.app.store.workspaces.get(task.workspaceId ?? "")?.name): string {
     return workspace && workspace !== task.name ? `${task.name} (workspace ${workspace})` : task.name;
+  }
+
+  /** What became of the last workspace of a task, if that was removed. */
+  removalOf(task: Task): RemovedWorkspace | undefined {
+    const id = lastWorkspace(task);
+    return id ? this.app.workspaces.removal(id) : undefined;
   }
 
   /** What to call a workspace: by its task, if it has one. */
@@ -508,10 +514,8 @@ export class Orchestrators {
     const { name } = task;
     if (!config) {
       const gone = this.app.workspaces.removal(task.workspaceId);
-      const by = gone && { person: "A person", orchestrator: "The orchestrator", agent: "An agent", mindhead: "Mindhead" }[gone.by];
-      const why = gone?.why ? ` ${gone.why}` : "";
-      this.put(task.id, { state: "dropped", note: by ? `${by} removed its workspace${why}` : "Its workspace was removed", endedAt: Date.now() });
-      return tell(`${by ? `${by} removed ${this.called(task, gone!.name)}, with its workspace${why && `,${why}`}` : `${name}'s workspace is gone`}. Nothing it did is in your branch.`);
+      this.put(task.id, { state: "dropped", note: gone ? removedNote(gone) : "Its workspace was removed", endedAt: Date.now() });
+      return tell(`${gone ? `${whoRemoved(gone)} removed ${this.called(task, gone.name)}, with its workspace${gone.why ? `, ${gone.why}` : ""}` : `${name}'s workspace is gone`}. Nothing it did is in your branch.`);
     }
     const who = this.called(task);
     const w = this.app.workspaces.get(config.id);

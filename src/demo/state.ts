@@ -140,7 +140,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     task({ name: "load-test", brief: "Find out how many checkouts a second it takes.", state: "waiting", after: ["e2e-tests"], hostId: "h_build" }),
     task({ name: "translations", brief: "Translate the checkout to German and French.", state: "waiting", after: ["api-contract"], harness: "codex", held: { provider: "OpenAI", until: now + 2 * HOUR } }),
     task({ name: "admin-orders", brief: "A page that lists orders for staff.", state: "waiting", after: ["db-schema"], hostId: "h_build" }),
-    task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
+    task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", workspaceId: "w_legacy", startedAt: ago(6 * HOUR), note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
     ...graphTasks(now),
   ];
 
@@ -203,6 +203,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     models: Object.fromEntries(projects.map((p) => [p.id, choices])),
     inbox,
     tasks,
+    removed: [{ id: "w_legacy", name: "legacy-cleanup", taskId: "t_legacy-cleanup", by: "orchestrator", why: "when the task was dropped", at: ago(5 * HOUR), state: "running", saved: "refs/mindhead/w_legacy/snapshot" }],
     untold: { w_lead: 1 },
     queued: {
       w_search_claude: { ready: true, items: [] },

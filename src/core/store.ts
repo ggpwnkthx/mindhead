@@ -2,7 +2,7 @@
 
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate, QueuedMessage, ReviewNote, Said, SavedCommand, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate, QueuedMessage, RemovedWorkspace, ReviewNote, Said, SavedCommand, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
 import type { TestCommand, TestRun } from "../shared/tests.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
@@ -23,6 +23,8 @@ interface Kinds {
   /** By workspace; an orchestrator has one more for each branch it published, as "<workspace>/<branch>". */
   pr: { id: string; number: number; url: string; state: string };
   task: Task;
+  /** The last workspaces that were removed, the oldest first; see workspaces.ts. */
+  removed: RemovedWorkspace;
   message: AgentMessage;
   /** What a person lined up for an agent; see queue.ts. */
   queued: QueuedMessage;
@@ -87,6 +89,7 @@ export class Store {
   readonly settings: Collection<Kinds["setting"]>;
   readonly prs: Collection<Kinds["pr"]>;
   readonly tasks: Collection<Kinds["task"]>;
+  readonly removed: Collection<Kinds["removed"]>;
   readonly messages: Collection<Kinds["message"]>;
   readonly queued: Collection<Kinds["queued"]>;
   readonly said: Collection<Kinds["said"]>;
@@ -113,6 +116,7 @@ export class Store {
     this.settings = new Collection(this.db, "setting");
     this.prs = new Collection(this.db, "pr");
     this.tasks = new Collection(this.db, "task");
+    this.removed = new Collection(this.db, "removed");
     this.messages = new Collection(this.db, "message");
     this.queued = new Collection(this.db, "queued");
     this.said = new Collection(this.db, "said");

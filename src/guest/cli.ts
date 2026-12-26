@@ -49,7 +49,8 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
       --host <name>                        where; otherwise where there is room
       --from <branch>                      start from this branch instead of yours
   mindhead ls                              all tasks and where they stand
-  mindhead show <name>                     a task's text, report and open question
+  mindhead show <name>                     a task's text, report and open question, and who
+                                           removed its workspace, and why
   mindhead diff <name>                     what its agent changed
   mindhead read <name> [--lines 80]        its terminal, as text
   mindhead send <name> "<text>"            tell it something, or send its work back
@@ -223,7 +224,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     case "show": {
       const t = await ask("show", { name: need("a name") });
       return [
-        `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}`, t.note,
+        `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}`, t.note, t.removed,
         `\nThe task:\n${t.brief}`, t.report && `\nIts report:\n${t.report}`, ...t.questions.map((q: any) => `\nIts question (${q.id}):\n${q.body}`),
       ].filter(Boolean).join("\n");
     }
