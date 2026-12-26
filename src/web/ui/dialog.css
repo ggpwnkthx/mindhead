@@ -8,3 +8,4 @@ dialog > header { display: flex; align-items: center; justify-content: space-bet
 dialog.top .dialog-body { padding: 0; overflow: visible; }
 dialog > footer { display: flex; justify-content: flex-end; gap: 8px; padding: 0 18px 16px; }
 .dialog-body p { color: var(--dim); }
+dialog > header > h2:focus { outline: 0; }

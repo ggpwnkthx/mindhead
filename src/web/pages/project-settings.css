@@ -1,0 +1,8 @@
+.project-settings .page-in { overflow-wrap: anywhere; }
+.project-settings .page-in > .set > h2 { color: var(--text); font-size: var(--size-l); font-weight: 600; }
+
+@media (max-width: 760px) {
+  .project-settings .set-row { gap: var(--space-2); }
+  .project-settings .set-control { max-width: 100%; }
+  .project-settings .rare > div { padding-left: var(--space-2); }
+}

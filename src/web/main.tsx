@@ -1,24 +1,34 @@
 // First, so that what a component says about its own look comes after what all of them share.
-import { Act, Empty, isMod, Loading, Notice, Resizer, Spinner, Tooltips } from "./ui.tsx";
+import { Act, Empty, isMod, Loading, Notice, shortcut, Spinner, Tooltips } from "./ui.tsx";
 import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-ext-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
 import "@fontsource/ibm-plex-sans/latin-600.css";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { needing } from "./attention.ts";
-import { Home } from "./home.tsx";
-import { inProject, pinnedFirst } from "./organize.ts";
+import type { ProjectConfig, Workspace } from "../shared/types.ts";
+import { AgentPage } from "./agent/page.tsx";
+import { after, inboxOf } from "./inbox.ts";
+import { useNewAgent } from "./nav.ts";
+import { SignIns } from "./needs.tsx";
+import { order } from "./orders.ts";
+import { atHand } from "./organize.ts";
 import { archive } from "./organize.tsx";
+import { AgentsPage } from "./pages/agents.tsx";
+import { HostsAndUsage } from "./pages/hosts.tsx";
+import { InboxPage, nextEntry } from "./pages/inbox.tsx";
+import { Overview } from "./pages/overview.tsx";
+import { ProjectPage } from "./pages/project.tsx";
+import { ProjectsPage } from "./pages/projects.tsx";
 import { Palette } from "./palette.tsx";
-import { ProjectPage } from "./project.tsx";
+import { enterPage, nextPart } from "./parts.ts";
+import { pathOf, type Route, workspacePath } from "./route.ts";
 import { SettingsView } from "./settings.tsx";
-import { Sidebar, tree } from "./sidebar.tsx";
+import { FindContext, Nav } from "./shell/nav.tsx";
 import { StartDialog } from "./start.tsx";
+import { attempt, dismiss, fullTitle, go, signIn, start, useApp, useNarrow, useRoute, useSeen, useStore, useToasts } from "./store.ts";
 import { CacheAlerts } from "./timers.tsx";
-import { attempt, dismiss, fullTitle, go, setPrefs, signIn, start, useApp, useNarrow, usePrefs, useRoute, useStore, useToasts } from "./store.ts";
-import { WorkspaceView } from "./workspace.tsx";
 import "./shell.css";
 
 function App() {
@@ -40,63 +50,76 @@ function Denied({ why }: { why?: string }) {
   );
 }
 
+const PAGE: Partial<Record<Route["page"], string>> = { inbox: "Inbox", agents: "Agents", projects: "Projects", hosts: "Hosts", usage: "Usage", settings: "Settings" };
+
 function Shell({ lost }: { lost: boolean }) {
   const app = useApp();
+  const seen = useSeen();
   const route = useRoute();
   const narrow = useNarrow();
-  const { sidebarWidth } = usePrefs();
   const [creating, setCreating] = useState<{ project?: string }>();
   const [finding, setFinding] = useState(false);
+  const find = useCallback(() => setFinding(true), []);
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
   const project = app.projects.find((p) => p.id === (route.page === "project" ? route.id : here?.projectId));
-  const onNew = (project?: string) => { if (app.projects.length) setCreating({ project }); else go("/"); };
-  const waiting = needing(app);
+  // Without a project there is nothing to start one for, and Overview says how to get one.
+  const onNew = (id = project?.id) => { if (app.projects.length) setCreating({ project: id }); else go("/"); };
+  useNewAgent(onNew);
+  const { needs } = inboxOf(app, seen);
+
+  /** The next thing in the Inbox, which knows itself what it shows. On an agent's page that has something itself, that comes first. */
+  const onward = () => {
+    const own = here ? needs.filter((e) => e.kind === "need" && e.w.id === here.id) : [];
+    if (here && own.length && !document.activeElement?.closest('[data-part="answer"]')) return order(here.id, { do: "answer" });
+    if (route.page === "inbox" && nextEntry()) return;
+    const next = after(needs, own.at(-1)?.key);
+    go(pathOf({ page: "inbox", item: next?.key }));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isMod(e)) return;
-      const list = [...pinnedFirst(app.workspaces).map((w) => w.id), ...app.projects.flatMap((p) => tree(inProject(app.workspaces, p.id)).map((x) => x.w.id))];
+      const list = atHand(app, seen, here?.id).map((w) => w.id);
       const at = here ? list.indexOf(here.id) : -1;
-      const jump = (id: string | undefined) => id && go(`/w/${id}`);
+      const jump = (id: string | undefined) => id && go(workspacePath(id));
       const run = {
         KeyK: () => setFinding((f) => !f),
-        KeyJ: () => onNew(project?.id),
-        Period: () => jump(waiting[(waiting.findIndex((w) => w.id === here?.id) + 1) % waiting.length]?.id),
+        KeyJ: () => onNew(),
+        Period: onward,
+        Semicolon: nextPart,
         KeyE: () => { if (here && !here.archivedAt) void archive(here); },
         ArrowDown: () => jump(list[(at + 1) % list.length]),
-        ArrowUp: () => jump(list[(at - 1 + list.length) % list.length]),
+        ArrowUp: () => jump(list.at(at < 0 ? -1 : at - 1)),
       }[e.code];
-      // In a text field, the arrows are for the text.
-      if (!run || (e.code.startsWith("Arrow") && (e.target as Element).matches?.("input, textarea:not(.xterm-helper-textarea), .cm-content"))) return;
-      e.preventDefault();
-      // The terminal looks for this and leaves the key alone.
-      (e as KeyboardEvent & { mindhead?: boolean }).mindhead = true;
-      run();
+      // In a text field with something in it, the arrows are for the text.
+      const field = (e.target as Element).closest?.<HTMLInputElement>("input, textarea:not(.xterm-helper-textarea), .cm-content");
+      if (!run || (e.code.startsWith("Arrow") && field && field.value !== "")) return;
+      // Of all of these only the one that closes the search is the search's own.
+      shortcut(e, run, { over: finding && e.code === "KeyK" });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
-  // Views ask for it, since the dialog is here.
-  useEffect(() => {
-    const onAsk = (e: Event) => onNew((e as CustomEvent<string | undefined>).detail);
-    window.addEventListener("mindhead:new", onAsk);
-    return () => window.removeEventListener("mindhead:new", onAsk);
-  });
-  const title = here ? fullTitle(here) : route.page === "project" && project ? project.name : "Mindhead";
-  useEffect(() => { document.title = `${waiting.length ? `(${waiting.length}) ` : ""}${title}`; }, [waiting.length, title]);
+  const title = here ? fullTitle(here) : route.page === "project" && project ? project.name : (PAGE[route.page] ?? "Mindhead");
+  useEffect(() => { document.title = `${needs.length ? `(${needs.length}) ` : ""}${title}`; }, [needs.length, title]);
 
-  const page = route.page === "settings" ? <SettingsView section={route.section} item={route.item} />
-    : route.page === "home" ? <Home />
-    : route.page === "project" && project ? <ProjectPage key={project.id} project={project} view={route.view} />
-    : here ? <WorkspaceView key={here.id} w={here} />
-    : <main className="fill"><Empty title="That one is gone"><p>It was removed. <a href="#/">See the others</a></p></Empty></main>;
+  // An agent's page finds its own place for the keyboard, and a phone would bring up its own.
+  useEffect(() => {
+    if (narrow || route.page === "workspace") return;
+    const timer = setTimeout(enterPage);
+    return () => clearTimeout(timer);
+  }, [route.page, project?.id]);
+
   return (
     <>
-      <div className={`shell ${narrow ? `narrow ${route.page}` : ""}`} style={narrow ? undefined : { gridTemplateColumns: `${sidebarWidth}px 1px minmax(0, 1fr)` }}>
-        {(!narrow || route.page === "home") && <Sidebar here={here?.id} home={route.page === "home"} project={route.page === "project" ? route.id : undefined} onNew={onNew} onFind={() => setFinding(true)} />}
-        {!narrow && <Resizer dir="row" label="Resize the list" onDrag={(px) => setPrefs({ sidebarWidth: Math.min(420, Math.max(210, sidebarWidth + px)) })} />}
-        {(!narrow || route.page !== "home" || !app.projects.length) && page}
-      </div>
+      <SignIns>
+        <FindContext value={find}>
+          <div className="shell">
+            <Nav />
+            <Current route={route} here={here} project={project} />
+          </div>
+        </FindContext>
+      </SignIns>
       {creating && <StartDialog {...creating} onClose={() => setCreating(undefined)} />}
       {finding && <Palette here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
@@ -105,6 +128,20 @@ function Shell({ lost }: { lost: boolean }) {
       <Tooltips />
     </>
   );
+}
+
+function Current({ route, here, project }: { route: Route; here?: Workspace; project?: ProjectConfig }) {
+  switch (route.page) {
+    case "overview": return <Overview />;
+    case "inbox": return <InboxPage item={route.item} />;
+    case "agents": return <AgentsPage filter={route.filter} />;
+    case "projects": return <ProjectsPage />;
+    case "hosts": case "usage": return <HostsAndUsage tab={route.page} />;
+    case "settings": return <SettingsView section={route.section} item={route.item} />;
+    case "project": if (project) return <ProjectPage key={project.id} project={project} tab={route.tab} />; break;
+    case "workspace": if (here) return <AgentPage key={here.id} w={here} route={route} />; break;
+  }
+  return <main className="fill"><Empty title="That one is gone"><p>It was removed. <a href={route.page === "project" ? "#/projects" : "#/agents"}>See the others</a></p></Empty></main>;
 }
 
 function Toasts() {

@@ -48,7 +48,7 @@ export function Logins() {
     { label: "Another service", note: "A package or container registry, a cloud: what a tool signs in to with a file", always: true, run: () => setAdding("service") },
     { label: "A key or variable", note: "For one project, or for whatever else the work needs", always: true, run: () => setAdding("variable") },
   ];
-  const cards = (title: string, logins: LoginInfo[], spot?: string) => logins.length > 0 && <section className="logins" id={spot && `set-${spot}`}><h2>{title}</h2>{logins.map((l) => <LoginCard key={l.id} login={l} />)}</section>;
+  const cards = (title: string, logins: LoginInfo[], spot?: string) => (logins.length > 0 || spot) && <section className="logins" id={spot && `set-${spot}`}><h2>{title}</h2>{logins.length ? logins.map((l) => <LoginCard key={l.id} login={l} />) : <p className="muted">Use Add to connect a Git host.</p>}</section>;
   const usual = not.filter((l) => l.ways.length);
   return (
     <>

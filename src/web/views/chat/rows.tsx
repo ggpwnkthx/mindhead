@@ -6,7 +6,6 @@ import type { ToolKind } from "../../../shared/activity.ts";
 import { span } from "../../../shared/timers.ts";
 import type { AppState, Workspace } from "../../../shared/types.ts";
 import { stepLook, taskLook, testLook, workspaceLook, type Look } from "../../status.ts";
-import { AnswerForm, GotIt, PublishActs } from "../../answers.tsx";
 import { publishWords, type Wish, wishOf } from "../../attention.ts";
 import { ago, titleOf, useApp, useClock } from "../../store.ts";
 import { Banner, IconButton, StatusDot } from "../../ui.tsx";
@@ -179,6 +178,7 @@ function Answer({ by, to, text, at }: { by: "person" | "agent"; /** Whom the que
   return <div className="chat-reply"><b>{who.charAt(0).toUpperCase() + who.slice(1)} answered</b><When at={at} /><Markdown id={w.id} text={text} /></div>;
 }
 
+/** What was asked, as it was said. That it waits for somebody is in its sign; the answer is given in the bar above, where there is one box for it. */
 function AskedRow({ event: e, answer }: { event: Asked; answer?: { by: "person" | "agent"; text: string; at: number } }) {
   const { w } = useContext(TalkContext);
   const app = useApp();
@@ -195,7 +195,7 @@ function AskedRow({ event: e, answer }: { event: Asked; answer?: { by: "person" 
   if (e.kind === "report") {
     return (
       <section className="chat-asked" aria-label={`Report of ${who.toLowerCase()}`}>
-        <Banner icon={CircleCheck} actions={yours && <GotIt item={item} />}>
+        <Banner icon={CircleCheck}>
           <p className="chat-asked-who"><b>{mine ? "Report" : `Report of ${who}`}</b><When at={e.at} /></p><Markdown id={w.id} text={e.text} />
         </Banner>
       </section>
@@ -208,12 +208,11 @@ function AskedRow({ event: e, answer }: { event: Asked; answer?: { by: "person" 
   const wants = wish && publishWords(wish, mine && other ? titleOf(other) : undefined).replace(/^Wants/, open ? "wants" : "wanted");
   return (
     <section className="chat-asked" aria-label={wish ? "Asks to publish" : "Question"}>
-      <Banner tone={yours ? "needs" : undefined} look={look} actions={wish && yours && <div className="waits-do"><PublishActs item={item} review /></div>}>
+      <Banner look={look}>
         <p className="chat-asked-who"><b>{`${who} ${wants ?? (open ? "asks" : "asked")}`}</b><When at={e.at} /></p>
         {!wish && <Markdown id={w.id} text={e.text} />}
         {wish?.branch && <p><span>As <code>{wish.branch}</code></span></p>}
         {wish?.body && <Markdown id={w.id} text={wish.body} />}
-        {!wish && yours && <AnswerForm item={item} />}
         {open && !yours && <p><span>It is for {whom(app, w, item.to)} to answer.</span></p>}
         {said && (wish ? <p><span>{said.text}</span></p> : <Answer by={said.by} to={item?.to} text={said.text} at={said.at} />)}
       </Banner>

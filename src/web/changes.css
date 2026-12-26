@@ -1,66 +1,78 @@
-.changes { height: 100%; display: flex; flex-direction: column; }
-.changes > .fill { flex: 1; }
-.file-count { white-space: nowrap; }
-.tab-branch { display: flex; align-items: center; gap: 5px; min-width: 0; margin-left: 5px; color: var(--dim); font-size: var(--size-s); }
-.tab-branch svg, .branch-line > svg { width: 14px; height: 14px; flex: none; }
-.tab-branch code, .branch-line code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files { flex: 1; min-height: 0; overflow-y: auto; container-type: inline-size; }
-.file-body { overflow-x: auto; }
-.files > .notice { margin: 10px; }
-.file > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 8px; background: var(--frame); border-bottom: 1px solid var(--line); }
-.file-name { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; }
-.file-name > svg { width: 14px; height: 14px; color: var(--faint); }
-.path { display: flex; gap: 7px; align-items: baseline; min-width: 0; white-space: nowrap; }
-.path b { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-.path span { color: var(--faint); font-size: var(--size-s); overflow: hidden; text-overflow: ellipsis; flex: 0 10 auto; }
-.tag { font-style: normal; font-size: var(--size-s); color: var(--faint); }
-.tag.added { color: var(--green); }
-.tag.deleted { color: var(--red); }
-.viewed { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: var(--size-s); cursor: pointer; padding: 0 4px; }
-.diff { width: 100%; border-collapse: collapse; font: 12px/1.6 var(--mono); table-layout: auto; }
-.diff.split, .wrap .diff { table-layout: fixed; }
-.diff col.num { width: 46px; }
-.diff td { padding: 0; vertical-align: top; }
-.diff td.num { position: relative; width: 46px; min-width: 46px; text-align: right; padding: 0 9px 0 0; color: var(--faint); user-select: none; cursor: pointer; }
-.diff td.num::before { content: attr(data-n); }
-.diff td.num.blank { cursor: default; }
-.diff td.code { white-space: pre; padding: 0 14px 0 10px; tab-size: 4; }
-.diff.split td.code { overflow: hidden; text-overflow: clip; }
-.wrap .diff td.code, .diff.split td.code { white-space: pre-wrap; overflow-wrap: anywhere; }
-.diff.split td.num:nth-child(3) { border-left: 1px solid var(--line); }
-.diff .add, .diff td.add { background: var(--add); }
-.diff .del, .diff td.del { background: var(--cut); }
-.diff .add .changed, .diff td.add .changed { background: var(--add-strong); border-radius: 2px; }
-.diff .del .changed, .diff td.del .changed { background: var(--cut-strong); border-radius: 2px; }
-.diff .blank { background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--hover) 5px 6px); }
-.diff .gap td { position: relative; color: var(--faint); padding: 3px 14px 3px 102px; background: var(--hover); font-size: var(--size-xs); }
+.changes { height: 100%; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
+.changes .changes-content { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
+.changes .changes-content.with-index { grid-template-columns: clamp(180px, 29%, 250px) minmax(0, 1fr); }
+.changes .changes-rail { min-height: 0; overflow: auto; border-right: 1px solid var(--line); background: var(--frame); }
+.changes.compact .changes-content { display: flex; flex-direction: column; overflow: auto; scroll-padding-top: calc(var(--bar) + 1px); }
+.changes.compact .changes-content > * { flex: none; }
+.changes.compact .changes-files { overflow: visible; }
+.changes.compact .changes-files > .fill { min-height: 140px; }
+.changes .changes-progress { white-space: nowrap; color: var(--dim); font-size: var(--size-s); }
+.changes .tab-branch { display: flex; align-items: center; gap: 5px; min-width: 0; margin-left: 5px; color: var(--dim); font-size: var(--size-s); }
+.changes .tab-branch svg { width: 14px; height: 14px; flex: none; }
+.changes .tab-branch code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.changes .changes-files { min-width: 0; overflow: auto; }
+.changes .file-body { overflow-x: auto; }
+.changes .changes-files > .notice { margin: 10px; }
+.changes .file > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 8px; background: var(--frame); border-bottom: 1px solid var(--line); }
+.changes .file-name { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; }
+.changes .file-name > svg { width: 14px; height: 14px; color: var(--faint); }
+.changes .path { display: flex; gap: 7px; align-items: baseline; min-width: 0; white-space: nowrap; }
+.changes .path b { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.changes .path span { color: var(--faint); font-size: var(--size-s); overflow: hidden; text-overflow: ellipsis; flex: 0 10 auto; }
+.changes .tag { font-style: normal; font-size: var(--size-s); color: var(--faint); }
+.changes .tag.added { color: var(--green); }
+.changes .tag.deleted { color: var(--red); }
+.changes .viewed { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: var(--size-s); cursor: pointer; padding: 0 4px; }
+.changes .diff { width: 100%; border-collapse: collapse; font: var(--size-s)/1.6 var(--mono); table-layout: auto; }
+.changes .diff.split, .changes .wrap .diff { table-layout: fixed; }
+.changes .diff col.num { width: 46px; }
+.changes .diff td { padding: 0; vertical-align: top; }
+.changes .diff td.num { position: relative; width: 46px; min-width: 46px; text-align: right; padding: 0 9px 0 0; color: var(--faint); user-select: none; cursor: pointer; }
+.changes .diff td.num::before { content: attr(data-n); }
+.changes .diff .add .code::before, .changes .diff.split .code.add::before { content: "+ "; color: var(--green); }
+.changes .diff .del .code::before, .changes .diff.split .code.del::before { content: "− "; color: var(--red); }
+.changes .diff .context .code::before, .changes .diff.split .code.context::before { content: "  "; }
+.changes.compact .file > header { top: var(--bar); }
+.changes.compact .diff col.num { width: var(--space-6); }
+.changes.compact .diff td.num { width: var(--space-6); min-width: var(--space-6); }
+.changes .diff td.num.blank { cursor: default; }
+.changes .diff td.code { white-space: pre; padding: 0 14px 0 10px; tab-size: 4; }
+.changes .diff.split td.code { overflow: hidden; text-overflow: clip; }
+.changes .wrap .diff td.code, .changes .diff.split td.code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.changes .diff.split td.num:nth-child(3) { border-left: 1px solid var(--line); }
+.changes .diff .add, .changes .diff td.add { background: var(--add); }
+.changes .diff .del, .changes .diff td.del { background: var(--cut); }
+.changes .diff .add .changed, .changes .diff td.add .changed { background: var(--add-strong); border-radius: 2px; }
+.changes .diff .del .changed, .changes .diff td.del .changed { background: var(--cut-strong); border-radius: 2px; }
+.changes .diff .blank { background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--hover) 5px 6px); }
+.changes .diff .gap td { position: relative; color: var(--faint); padding: 3px 14px 3px 102px; background: var(--hover); font-size: var(--size-xs); }
 /* A hunk that has nothing to say above it takes no room; its Restore sits on its first line. */
-.diff .gap.quiet td { height: 0; padding: 0; }
-.restore { position: absolute; right: 10px; top: 1px; display: flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--raise); color: var(--dim); font: 500 11.5px/1 "IBM Plex Sans", system-ui, sans-serif; opacity: 0; }
-.restore:hover { color: var(--text); border-color: var(--blue); }
-.hunk:hover .restore, .restore:focus-visible { opacity: 1; }
+.changes .diff .gap.quiet td { height: 0; padding: 0; }
+.changes .restore { position: absolute; right: 10px; top: 1px; display: flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--raise); color: var(--dim); font: inherit; font-size: var(--size-xs); font-weight: 500; opacity: 0; }
+.changes .restore:hover { color: var(--text); border-color: var(--blue); }
+.changes .hunk:hover .restore, .changes .restore:focus-visible { opacity: 1; }
 /* Where nothing hovers, it is always there, and the first hunk gets a line for it. */
 @media (hover: none) {
-  .diff .gap.quiet td { height: auto; padding: 3px 14px 3px 102px; }
-  .restore { opacity: 1; }
+  .changes .diff .gap.quiet td { height: auto; padding: 3px 14px 3px 102px; }
+  .changes .restore { opacity: 1; }
 }
-.note-btn { position: absolute; right: -10px; top: 0; z-index: 1; display: none; width: 20px; height: 20px; place-items: center; border-radius: var(--radius-s); background: var(--main); color: var(--on-main); }
-.note-btn svg { width: 13px; height: 13px; }
-.diff tr:hover .num:not(:has(.note-btn)) ~ .num .note-btn, .diff.split tr:hover .num:hover .note-btn, .diff .num:hover .note-btn, .note-btn:focus-visible { display: grid; }
-.notes td { padding: 6px 14px 8px 56px; }
-.note { font: 13px/1.45 "IBM Plex Sans", system-ui, sans-serif; background: var(--raise); border: 1px solid var(--line-strong); border-left: 3px solid var(--blue); border-radius: var(--radius-m); position: sticky; left: 56px; width: min(620px, calc(100cqw - 72px)); padding: 8px 6px 4px 12px; margin: 3px 0; white-space: normal; }
-.note p { white-space: pre-wrap; }
-.note footer { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-.note footer span { flex: 1; color: var(--faint); font-size: var(--size-s); }
-.note.sent { border-left-color: var(--line-strong); }
-.note.writing { padding: 10px 10px 8px; }
-.note.writing footer { margin-top: 8px; }
-.outbox { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--frame); flex: none; }
-.outbox.has { background: color-mix(in srgb, var(--blue) 9%, var(--frame)); }
-.pill { display: inline-flex; align-items: center; gap: 6px; color: var(--blue); font-weight: 500; white-space: nowrap; }
-
-@media (max-width: 760px) {
-  .notes td { padding-left: 14px; }
-}
-
-@media (max-width: 760px) { .viewed { display: none; } }
+.changes .note-btn { position: absolute; right: -10px; top: 0; z-index: 1; display: grid; opacity: 0; width: 20px; height: 20px; place-items: center; border-radius: var(--radius-s); background: var(--main); color: var(--on-main); }
+.changes .note-btn svg { width: 13px; height: 13px; }
+.changes .diff tr:hover .num:not(:has(.note-btn)) ~ .num .note-btn, .changes .diff.split tr:hover .num:hover .note-btn, .changes .diff .num:hover .note-btn, .changes .note-btn:focus-visible { opacity: 1; }
+.changes .notes td { padding: 6px 14px 8px 56px; }
+.changes .note { font: var(--size-m)/1.45 "IBM Plex Sans", system-ui, sans-serif; background: var(--raise); border: 1px solid var(--line-strong); border-left: 3px solid var(--blue); border-radius: var(--radius-m); position: sticky; left: 56px; width: min(620px, calc(100cqw - 72px)); padding: 8px 6px 4px 12px; margin: 3px 0; white-space: normal; }
+.changes .note p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.changes .note footer { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.changes .note footer span { flex: 1; color: var(--faint); font-size: var(--size-s); }
+.changes .note.sent { border-left-color: var(--line-strong); }
+.changes .note.writing { padding: 10px 10px 8px; }
+.changes .note.writing footer { margin-top: 8px; }
+.changes .changes-outbox { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); background: var(--frame); flex: none; }
+.changes .changes-outbox.has-notes { background: color-mix(in srgb, var(--blue) 9%, var(--frame)); }
+.changes .changes-note-count { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--dim); white-space: nowrap; }
+.changes .changes-outbox .btn:last-child { margin-left: auto; }
+.changes .changes-outbox input { min-width: 0; }
+.changes.compact .changes-note-count svg { display: none; }
+.changes.compact .notes td { padding-left: var(--space-3); }
+.changes.compact .note { left: var(--space-3); width: min(620px, calc(100cqw - var(--space-5))); }
+.changes.compact .tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

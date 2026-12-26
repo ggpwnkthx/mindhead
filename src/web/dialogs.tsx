@@ -6,13 +6,13 @@ import { branchOf, branchStatus } from "./repo.ts";
 import { attempt, go, plural, rpc, toast, useApp } from "./store.ts";
 import { Act, Button, Confirm, Dialog, Field, Notice } from "./ui.tsx";
 
-export function PublishDialog({ w, commits, onClose }: { w: Workspace; commits?: Commit[]; onClose(): void }) {
+export function PublishDialog({ w, commits, onClose, onPublished }: { w: Workspace; commits?: Commit[]; onClose(): void; onPublished?(): void }) {
   const forge = useApp().forges[w.projectId];
   const what = forge?.pr ?? "pull request";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   // Where it is pushed is Mindhead's to say, not the workspace's: an agent that switched to a branch of another name doesn't decide where its commits go.
-  const [branch, setBranch] = useState(() => w.role ? "" : w.branch);
+  const [branch, setBranch] = useState(() => w.pr?.state === "OPEN" && w.origin?.published ? w.origin.published.branch : w.role ? "" : w.branch);
   const here = branchOf(w);
   const { unpublished } = branchStatus(w, commits);
   const ahead = w.changes?.ahead;
@@ -22,6 +22,7 @@ export function PublishDialog({ w, commits, onClose }: { w: Workspace; commits?:
     const r = await attempt(() => rpc("workspace.publish", { id: w.id, title: title || undefined, body: body || undefined, branch: branch.trim() || undefined }));
     if (!r.ok) return;
     toast(r.value.message, r.value.url ? { action: { label: "Open", run: () => window.open(r.value.url, "_blank", "noreferrer") } } : {});
+    onPublished?.();
     onClose();
   };
   return (

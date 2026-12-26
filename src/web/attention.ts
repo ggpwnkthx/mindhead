@@ -1,10 +1,11 @@
 /**
- * What waits for a person, and what to do next with an agent. The sidebar, Home,
+ * What waits for a person, and what to do next with an agent. The navigation, Overview,
  * a project's page and its views, an agent's page and the shortcut that goes to
  * the next one all ask here, so that they agree. In a component that is
  * statusOf() and summary() of the store, and useStatus() in a view. Nothing of React or the browser, so that it can be tested.
  */
 
+import { plain } from "../core/untrusted.ts";
 import { crewOf, type AppState, type InboxItem, type Task, type TerminalInfo, type Workspace } from "../shared/types.ts";
 import { firstLine } from "./format.ts";
 import { openTasks, type Status, workspaceLook, workspaceStatus } from "./status.ts";
@@ -69,7 +70,7 @@ export interface Wish { title?: string; body?: string; branch?: string }
 export function wishOf(item: Pick<InboxItem, "body">): Wish {
   try {
     const got = JSON.parse(item.body) as Record<string, unknown> | null;
-    const text = (key: string) => (typeof got?.[key] === "string" && got[key] ? (got[key] as string).slice(0, 4000) : undefined);
+    const text = (key: string) => (plain(got?.[key], 4000) || undefined);
     return { title: text("title"), body: text("body"), branch: text("branch") };
   } catch {
     return {};
@@ -82,12 +83,12 @@ export const publishWords = ({ title }: Wish, other?: string): string => `Wants 
 /** A need in one sentence, for where there is one line. What an agent wrote may have more than one. */
 export function needText(need: Need, w: Workspace): string {
   switch (need.kind) {
-    case "question": return need.item.body;
+    case "question": return plain(need.item.body, 4000);
     case "publish": return publishWords(wishOf(need.item));
     case "signIn": return "Not signed in";
     case "paused": return "Paused after many new agents";
-    case "terminal": return w.agent.message || "Waits for an answer in its terminal";
-    case "failed": return w.detail || "Couldn't be started";
+    case "terminal": return plain(w.agent.message, 4000) || "Waits for an answer in its terminal";
+    case "failed": return plain(w.detail, 4000) || "Couldn't be started";
     case "setup": return "The setup command failed";
   }
 }
@@ -185,4 +186,16 @@ export function tally(statuses: readonly Status[]): { tone: "needs" | "working" 
     { tone: "done" as const, n: count("done"), label: "done" },
   ];
   return all.filter((t) => t.n > 0).map((t) => ({ ...t, label: `${t.n} ${t.n === 1 && t.tone === "needs" ? "needs you" : t.label}` }));
+}
+
+/** A reply and a queue update can arrive together. Start with what followed the entry before it disappeared. */
+export function nextInQueue<T extends { key: string }>(before: readonly T[], now: readonly T[], key: string): T | undefined {
+  const i = before.findIndex((e) => e.key === key);
+  const live = new Map(now.map((e) => [e.key, e]));
+  const following = [...before.slice(i + 1), ...before.slice(0, Math.max(0, i))];
+  for (const entry of following) {
+    const next = live.get(entry.key);
+    if (next) return next;
+  }
+  return now.find((e) => e.key !== key);
 }

@@ -32,7 +32,7 @@
 .compare [data-sign="+"] { background: var(--add); }
 .compare [data-sign="-"] { background: var(--cut); }
 .compare [data-sign="@"] { color: var(--blue); background: var(--hover); }
-.compare .compare-which { position: sticky; top: 0; z-index: 2; margin-bottom: var(--space-2); }
+.compare .compare-which { display: flex; gap: var(--space-1); background: var(--work); position: sticky; top: 0; z-index: 2; margin-bottom: var(--space-2); }
 @media (min-width: 761px) {
   .compare .compare-files tr > :first-child { min-width: 19em; }
 }
@@ -40,7 +40,13 @@
   .compare { padding: var(--space-2); }
   .compare th, .compare td { padding: var(--space-2); }
   .compare table { table-layout: fixed; }
-  .compare table tr > :first-child { width: 32%; min-width: 0; }
-  .compare table tr > :not(:first-child) { width: 68%; min-width: 0; }
+  .compare table tr > :first-child { width: 24%; min-width: 0; }
+  .compare table tr > :not(:first-child) { width: 38%; min-width: 0; }
   .compare .compare-sides section { flex-basis: 100%; min-width: 0; }
+}
+.compare .compare-which .pick { min-width: 0; }
+.compare .compare-which .pick:nth-child(3) { flex: none; }
+@media (max-width: 760px) {
+  .compare .compare-options > .pick { max-width: 47%; }
+  .compare th, .compare td { padding: var(--space-1); font-size: var(--size-s); }
 }

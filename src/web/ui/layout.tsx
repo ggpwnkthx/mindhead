@@ -4,6 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-
 import { Component, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Look, Tone } from "../status.ts";
 import { Button, Spinner } from "./controls.tsx";
+import { alongRow } from "./keys.ts";
 import { StatusDot } from "./status.tsx";
 import "./layout.css";
 
@@ -30,7 +31,7 @@ export function Header({ back, up, look, title, tip, note, children }: { /** On 
 
 /** A page: its header, and below it whatever fills the rest. */
 export function Level({ header, children, className = "" }: { header: ReactNode; children: ReactNode; className?: string }) {
-  return <main className={`level ${className}`}>{header}<div className="level-body">{children}</div></main>;
+  return <main className={`level ${className}`}>{header}<div className="level-body" data-part="content">{children}</div></main>;
 }
 
 /** Something to read or to go through from top to bottom, in a column that isn't too wide. */
@@ -50,10 +51,10 @@ export function Toolbar({ children, onSubmit }: { children: ReactNode; onSubmit?
 
 export interface TabItem<T extends string> { value: T; label: string; icon?: LucideIcon; count?: number; /** For the count, when it is one to look at. */ tone?: Tone; /** Goes to an address, instead of `onChange`. */ href?: string }
 
-/** One of several views of the same thing. */
+/** One of several views of the same thing. Along links the arrows only move the keyboard, and Enter opens one. */
 export function Tabs<T extends string>({ value, items, onChange, label }: { value: T; items: TabItem<T>[]; onChange?(value: T): void; label: string }) {
   const inside = (t: TabItem<T>) => <>{t.icon && <t.icon />}{t.label}{!!t.count && <small data-tone={t.tone}>{t.count}</small>}</>;
-  if (items.every((t) => t.href)) return <nav className="tab-row" aria-label={label}>{items.map((t) => <a key={t.value} href={t.href} aria-current={t.value === value ? "page" : undefined}>{inside(t)}</a>)}</nav>;
+  if (items.every((t) => t.href)) return <nav className="tab-row" aria-label={label} data-part="tabs" onKeyDown={alongRow}>{items.map((t) => <a key={t.value} href={t.href} aria-current={t.value === value ? "page" : undefined}>{inside(t)}</a>)}</nav>;
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = items.findIndex((t) => t.value === value);
     const to = { ArrowRight: (at + 1) % items.length, ArrowLeft: (at - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];

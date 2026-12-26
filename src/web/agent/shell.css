@@ -1,0 +1,5 @@
+.agent-shell { height: 100%; display: flex; flex-direction: column; container-type: inline-size; }
+.shell-bar { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-bottom: 1px solid var(--line); flex: none; min-height: 36px; }
+.shell-bar > .tab-row { border-bottom: 0; flex: 0 1 auto; min-width: 0; padding-right: 0; }
+.shell-bar > .pick { margin-left: 8px; min-width: 0; }
+.shell-body { flex: 1; min-height: 0; position: relative; }

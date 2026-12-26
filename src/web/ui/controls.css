@@ -6,18 +6,19 @@ input[type="checkbox"] { width: auto; accent-color: var(--main); margin: 0; }
 kbd { font: 11px/1 var(--mono); color: var(--faint); white-space: nowrap; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); font-weight: 500; white-space: nowrap; color: var(--text); }
 .btn svg { color: var(--dim); }
-.btn:hover:not(:disabled) { background: var(--hover); text-decoration: none; }
-.btn:disabled { color: var(--faint); border-color: var(--line); }
-.btn:disabled svg { color: var(--faint); }
+.btn:hover:not(:disabled, [aria-disabled="true"]) { background: var(--hover); text-decoration: none; }
+.btn:is(:disabled, [aria-disabled="true"]) { color: var(--faint); border-color: var(--line); }
+.btn:is(:disabled, [aria-disabled="true"]) svg { color: var(--faint); }
 .btn.primary { background: var(--main); border-color: transparent; color: var(--on-main); }
 .btn.primary svg, .btn.primary kbd { color: inherit; opacity: .85; }
-.btn.primary:hover:not(:disabled) { background: var(--main-hover); }
-.btn.primary:disabled { background: var(--select); color: var(--faint); }
+.btn.primary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--main-hover); }
+.btn[aria-disabled="true"] { cursor: default; }
+.btn.primary:is(:disabled, [aria-disabled="true"]) { background: var(--select); color: var(--faint); }
 .btn.ghost { border-color: transparent; color: var(--dim); }
-.btn.ghost:hover:not(:disabled) { color: var(--text); }
+.btn.ghost:hover:not(:disabled, [aria-disabled="true"]) { color: var(--text); }
 .btn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 .btn.danger svg { color: inherit; }
-.btn.danger:hover:not(:disabled) { background: var(--red-bg); }
+.btn.danger:hover:not(:disabled, [aria-disabled="true"]) { background: var(--red-bg); }
 .btn svg.pull { color: var(--tone); }
 .icon-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-s); color: var(--dim); flex: none; }
 .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }

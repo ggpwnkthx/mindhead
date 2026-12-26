@@ -1,0 +1,24 @@
+.fact-line { display: flex; align-items: center; height: 26px; padding: 0 6px 4px; font-size: var(--size-s); color: var(--faint); flex: none; overflow: hidden; }
+.fact-line > :is(a, button) { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; white-space: nowrap; border-radius: var(--radius-s); color: inherit; }
+.fact-line > :is(a, button):hover { background: var(--hover); color: var(--text); text-decoration: none; }
+.fact-line svg { width: 13px; height: 13px; }
+.fact-line > .bad { color: var(--red); }
+.fact-line > * { flex: none; }
+/* The branch is as long as somebody made it, so it is what gives way. */
+.fact-line > button { flex: 0 1 auto; min-width: 60px; }
+.fact-line > button > span { overflow: hidden; text-overflow: ellipsis; }
+.fact-line .say-model { color: inherit; }
+.fact-line .pick { height: 22px; padding: 0 8px; border: 0; color: inherit; font-size: inherit; }
+.agent-tabs { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); flex: none; }
+.agent-tabs > .btn { height: 26px; padding: 0 8px; font-weight: 400; }
+.agent-tabs > .btn[aria-pressed="true"] { background: var(--select); color: var(--text); }
+.agent-tabs > .tab-row { flex: 1; min-width: 0; border-bottom: 0; }
+.agent-body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: var(--work); }
+.agent-body > section { min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.agent-body > section > .panel-body { height: 100%; }
+/* The menu of an agent has everything in it, so it may be as long as the window. */
+.head .menu-items { max-height: calc(100vh - 80px); }
+
+@media (max-width: 760px) {
+  .agent-body { border-top: 1px solid var(--line); }
+}

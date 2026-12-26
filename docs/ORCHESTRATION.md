@@ -1,12 +1,12 @@
 # Orchestration
 
-![An orchestrator: its terminal, and beside it its tasks, those at work, those that come next and those that are finished](orchestrator.png)
+![An orchestrator: at the left its conversation, at the right its tasks, those at work, those that come next and those that are finished](orchestrator.png)
 
 ## An orchestrator for a project
 
-One agent per project can lead the others. In the start box, open "Change" and pick
-"Orchestrator" under "Who does it", or press "Start an orchestrator" on the project's
-page. Say what you want, or:
+One agent per project can lead the others. In the box for a new agent, pick
+"Orchestrator", or press "Start an orchestrator" on the project's page. Say what you
+want, or:
 
 ```sh
 mindhead orchestrate "Add invoices: model, API, table, docs" --agents claude,codex --hosts local,build-server
@@ -20,7 +20,7 @@ workspace of its own, as soon as what the task waits for is merged and there is
 room, on the host with the least to do. When an agent finishes, asks something or
 gets stuck, Mindhead writes that to the orchestrator, which looks at the work and
 merges it, sends it back or answers. In between it sits idle, costs nothing, and
-you can talk to it. Its list of tasks is next to its terminal, and on the
+you can talk to it. Its list of tasks is in its Tasks tab, and on the
 [board and the graph](#the-board-and-the-graph).
 
 **Who does what** it decides per task, among the harnesses and models you allow, by
@@ -56,7 +56,7 @@ You stay in charge of what matters:
   project lets agents publish. The next goal gets a branch of its own. Mindhead looks at
   the origin every two minutes while the orchestrator runs, so it knows by itself when the
   branch or its pull request was merged there.
-- **What it may use** is in the project's settings, under Orchestrator: harnesses, the models each of them
+- **What it may use** is in the project's Settings tab, under Orchestrator: harnesses, the models each of them
   may use, hosts, and how many agents at once. With no models picked for a harness, its
   agents may use any that there is a login for, as they always could. `mindhead status`
   shows the orchestrator what it may use and which model a task gets when it names none,
@@ -85,14 +85,15 @@ was.
 
 ## The board and the graph
 
-Both are on a project's page: click the project's name. The board is there with or
+Both are tabs of a project's page: open Projects and pick the project. The board is there with or
 without an orchestrator; the graph shows an orchestrator's tasks.
 
-![The board of a project: a card for every agent and planned task, in the columns Planned, Working, Needs you, To check, Idle and Done, with a question answered on its card](board.png)
+![The board of a project: a card for every agent and planned task, in the columns Planned, Working, Needs you, To check and Done](board.png)
 
 The **board** has one card for every agent and every task that has no agent yet, in
-columns: Planned (when there are tasks), Working, Needs you, To check, Idle and Done.
-You answer a question, publish or decline on the card. Drag a card to another column to
+columns: Planned (when there are tasks), Working, Needs you, To check, Idle (when somebody
+is) and Done. A card that needs you has a link to its entry in the
+[Inbox](INTERFACE.md#inbox), where you answer or publish. Drag a card to another column to
 start, stop, archive or bring back an agent, or to drop a task; the card's menu does the
 same. Filters narrow it to tasks or other agents, a harness or a host, or widen it to
 all projects.

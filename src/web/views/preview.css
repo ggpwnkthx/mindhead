@@ -5,6 +5,9 @@
 .preview .address:focus-within { border-color: var(--blue); outline: 1px solid var(--blue); }
 .preview .address input { border: 0; background: none; padding: 0; height: 100%; flex: 1; min-width: 40px; }
 .preview .address input:focus { outline: 0; }
+.preview .preview-open { height: 26px; }
+.preview > .toolbar > .pick { height: 26px; flex: none; }
+.preview > .toolbar > .pick b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
 .preview .address-title { flex: 0 1 auto; min-width: 0; max-width: 45%; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview .preview-tools { display: flex; align-items: center; gap: var(--space-1); }
 .preview .preview-tools .btn { padding: 0 7px; height: 26px; font-variant-numeric: tabular-nums; }
@@ -26,6 +29,7 @@
 /* Next to an agent there is often no room for all of it in one line. */
 @container (max-width: 700px) {
   .preview .preview-tools { flex-basis: 100%; }
+  .preview .address { flex-basis: 160px; }
   .preview .address-title { display: none; }
 }
 @container (max-width: 480px) {
@@ -35,8 +39,7 @@
   .preview .preview-foot > .muted:empty { display: none; }
 }
 @media (max-width: 760px) {
-  /* The way back is above it. */
-  .preview:not(:first-child) { height: calc(100% - 36px); }
   .preview .address { height: 36px; }
+  .preview .preview-open, .preview > .toolbar > .pick { height: 36px; }
   .preview .preview-tools :is(.btn, .pick) { height: 36px; }
 }

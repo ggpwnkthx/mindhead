@@ -1,0 +1,29 @@
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.table th { height: 30px; padding: 0 8px; text-align: left; font-size: var(--size-s); font-weight: 500; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table th > button { display: inline-flex; align-items: center; gap: 4px; height: 100%; color: inherit; font-weight: inherit; }
+.table th > button:hover, .table th:is([aria-sort="ascending"], [aria-sort="descending"]) { color: var(--text); }
+.table th svg { width: 12px; height: 12px; }
+.table td { height: 36px; padding: 0 8px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table td > :is(.status, input) { vertical-align: middle; }
+.table tbody tr { border-top: 1px solid var(--line); cursor: pointer; }
+.table tbody tr:hover { background: var(--hover); }
+.table tbody tr[aria-selected="true"] { background: var(--select); }
+.table .table-tick { padding: 0 0 0 10px; }
+.table-open { display: flex; align-items: center; gap: 10px; min-height: 28px; color: var(--text); }
+.table-open:hover { text-decoration: none; }
+.table-open > span:last-child { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
+@media (max-width: 760px) {
+  .table, .table tbody { display: block; }
+  .table-order { display: flex; justify-content: end; padding: var(--space-2); }
+  .table colgroup, .table thead { display: none; }
+  .table tbody tr { display: flex; flex-wrap: wrap; align-items: center; min-height: 48px; padding: 5px 10px; }
+  .table td { height: auto; padding: 2px 0; }
+  .table td[data-phone="none"] { display: none; }
+  .table .table-tick { padding: 8px 12px 8px 2px; }
+  .table td[data-phone="title"] { flex: 1; min-width: 0; }
+  .table td[data-phone="side"] { order: 1; margin-left: 10px; flex: none; }
+  .table td[data-phone="note"] { order: 2; flex: 1 1 100%; padding-left: 24px; }
+  .table td[data-phone="note"]:empty { display: none; }
+  .table.ticks td[data-phone="note"] { padding-left: 52px; }
+}

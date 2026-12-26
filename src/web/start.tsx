@@ -1,20 +1,36 @@
 /**
- * The box a task goes into: the text, and a button that starts it. Who does
- * it, where and with what is one line, which opens the rows of the project's
+ * The box a task goes into: the three ways to start, the text, and a button.
+ * Where and with what is one line, which opens the rows of the project's
  * settings for this agent alone.
  */
 
-import { ChevronDown, ChevronRight, CircleDot, FolderGit2, GitBranch, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Bot, ChevronDown, ChevronRight, CircleDot, FolderGit2, GitBranch, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { fill } from "../shared/snippets.ts";
+import type { AppState } from "../shared/types.ts";
 import { AgentRows, CrewRows, crewWords, startWords } from "./agent-settings.tsx";
 import { chosen, differing, type Own, startOf } from "./levels.ts";
-import { projectSettingsPath } from "./route.ts";
+import { loginNote, loginsOf } from "./login-words.ts";
+import { pathOf, projectSettingsPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { blanksLeft, SaveTemplate, TemplatePick, useBlanks } from "./snippets.tsx";
-import { attempt, go, plural, rpc, setPrefs, toast, useApp, usePrefs, useStored } from "./store.ts";
+import { loginTrouble } from "./status.ts";
+import { attempt, go, plural, rpc, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
 import { Button, Choice, Dialog, isMod, keyName, Menu, Notice, Pick, Row, Segmented } from "./ui.tsx";
 import "./start.css";
+
+type Way = "agent" | "several" | "orchestrator";
+const WAYS: Record<Way, string> = { agent: "One agent", several: "Several to compare", orchestrator: "Orchestrator" };
+
+/** Whom to compare one harness with, if nobody said: one that can get to work at once, or else any other. */
+function rival(app: AppState, than: string): string | undefined {
+  const others = app.harnesses.filter((h) => h.id !== than && h.id !== "shell");
+  const ready = (id: string) => loginsOf(app, id).some((l) => !loginTrouble(l) && l.harnesses.find((h) => h.id === id)?.gets);
+  return (others.find((h) => ready(h.id)) ?? others[0])?.id;
+}
+
+/** As many as Compare can show next to each other. */
+const MOST = 4;
 
 /** What was written when somebody left for the settings from here. It is there again the next time. */
 let draft = "";
@@ -36,9 +52,12 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const [own, setOwn] = useState<Own>(() => (wantedHost ? differing(app, project, { ...last, hostId: wantedHost }) : last));
   const [base, setBase] = useState<string>();
   const [name, setName] = useState("");
-  const start = startOf(app, project, own);
+  const wants = startOf(app, project, own);
+  // What was picked before there was a limit may be more.
+  const harnesses = wants.harnesses.value.slice(0, MOST);
+  const without = wants.harnesses.value.slice(MOST);
+  const start = { ...wants, harnesses: { ...wants.harnesses, value: harnesses } };
   const hostId = start.hostId.value;
-  const harnesses = start.harnesses.value;
 
   const [text, setText] = useState(() => { const was = draft; draft = ""; return was; });
   const [issue, setIssue] = useState<{ number: number; title: string }>();
@@ -46,6 +65,8 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const [branches, setBranches] = useState<string[]>([]);
   const [open, setOpen] = useStored("startDetails", false);
   const [busy, setBusy] = useState(false);
+  // One key press can get here twice, before `busy` is drawn.
+  const starting = useRef(false);
   const details = useId();
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const el = area.current!; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text]);
@@ -60,24 +81,47 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const leading = mode === "orchestrator";
   const pickMode = (mode: "agent" | "orchestrator") => { setMode(mode); setPrefs({ picks: { ...prefs.picks, [project.id]: { ...picked, mode } } }); };
   const lack = leading && lead?.state === "creating" ? "The orchestrator is just starting" : undefined;
+  // Several is one task with more than one harness, so which way it is follows from those.
+  const way: Way = leading ? "orchestrator" : harnesses.length > 1 ? "several" : "agent";
+  const ways = (Object.keys(WAYS) as Way[]).filter((w) => w !== "several" || !!rival(app, harnesses[0]!));
+  const compared = useRef<string[]>(undefined);
+  const setHarnesses = (harnesses: string[]) => setOwn((now) => chosen(app, project, now, { harnesses }));
+  const pickWay = (next: Way) => {
+    if (next === way) return;
+    pickMode(next === "orchestrator" ? "orchestrator" : "agent");
+    if (next === "agent" && harnesses.length > 1) { compared.current = harnesses; setHarnesses([harnesses[0]!]); }
+    if (next === "several" && harnesses.length < 2) setHarnesses(compared.current ?? [harnesses[0]!, rival(app, harnesses[0]!)!]);
+  };
+  const wayKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    const at = (ways.indexOf(way) + step + ways.length) % ways.length;
+    (e.currentTarget.children[at] as HTMLElement).focus();
+    pickWay(ways[at]!);
+  };
+  const harnessName = (id: string) => app.harnesses.find((h) => h.id === id)?.name ?? id;
+  const note = way === "several" ? `The same task, each harness in a workspace of its own. ${without.length ? `Compare shows four at most, so without ${without.map(harnessName).join(", ")}` : "Four at most"}`
+    : way === "orchestrator" ? (lead ? "Goes to this project's orchestrator" : "It plans the work, runs agents side by side, checks and merges what they do") : undefined;
 
   const forge = app.forges[project.id];
   const hasIssues = forge?.api && ["github", "gitlab", "gitea"].includes(forge.kind);
-  const pickProject = (id: string) => { setProjectId(id); const was = before(id); setLast(was); setOwn(was); setBase(undefined); setName(""); setIssue(undefined); setIssues(undefined); setMode(prefs.picks[id]?.mode ?? "agent"); };
+  const pickProject = (id: string) => { setProjectId(id); compared.current = undefined; const was = before(id); setLast(was); setOwn(was); setBase(undefined); setName(""); setIssue(undefined); setIssues(undefined); setMode(prefs.picks[id]?.mode ?? "agent"); };
   const run = async () => {
-    if (busy || lack || !hostId) return;
-    if (blanksLeft(text)) return;
+    if (starting.current || lack || !hostId || blanksLeft(text)) return;
+    starting.current = true;
+    setBusy(true);
+    try { await begin(hostId); } finally { starting.current = false; setBusy(false); }
+  };
+  const begin = async (hostId: string) => {
     if (leading) {
-      setBusy(true);
       const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined }));
-      setBusy(false);
       if (!r.ok) return;
       setPrefs({ lastProject: project.id });
       setText("");
       onDone?.();
       return go(`/w/${r.value.id}`);
     }
-    setBusy(true);
     const common = { projectId: project.id, hostId, base, nested: start.nested.value, egress: { mode: start.mode.value, allow: start.allow.value } };
     const made: string[] = [];
     for (const harness of harnesses) {
@@ -87,15 +131,16 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       const r = await attempt(() => (issue ? rpc("workspace.fromIssue", { ...common, harness, model, name: called, number: issue.number }) : rpc("workspace.create", { ...common, harness, model, name: called, prompt: text.trim() || undefined })));
       if (r.ok) made.push(r.value.id);
     }
-    setBusy(false);
     if (!made.length) return;
     // Only what isn't the project's, so that a change there isn't held up by what was the same once.
-    setPrefs({ lastProject: project.id, picks: { ...prefs.picks, [project.id]: { hostId: own.hostId, harnesses: own.harnesses, models: own.models, mode } } });
+    setPrefs({ lastProject: project.id, picks: { ...prefs.picks, [project.id]: { hostId: own.hostId, harnesses: own.harnesses && harnesses, models: own.models, mode } } });
     setText("");
     setIssue(undefined);
     onDone?.();
-    if (made.length > 1) toast(`Started ${plural(made.length, "agent")}`);
-    go(`/w/${made[0]}`);
+    if (made.length === 1) return go(`/w/${made[0]}`);
+    // Those that were started to be compared are shown next to each other.
+    toast(`Started ${plural(made.length, "agent")}`);
+    go(pathOf({ page: "project", id: project.id, tab: "compare", rest: made }));
   };
 
   const words = leading ? [{ text: lead ? "This project's orchestrator" : "An orchestrator", own: false }, ...crewWords(app, project).map((text) => ({ text, own: false }))]
@@ -104,13 +149,28 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const label = leading ? (lead && text.trim() ? "Send" : lead ? "Open" : "Start") : harnesses.length > 1 ? `Start ${harnesses.length} agents` : "Start";
   return (
     <div className="start-box"
-      onKeyDown={(e) => { if (e.key === "Enter" && (isMod(e) || e.ctrlKey || e.metaKey)) { e.preventDefault(); void run(); } }}
+      onKeyDown={(e) => {
+        // The dialog to keep a template is in here as well, and its keys are its own.
+        if (e.key !== "Enter" || !(isMod(e) || e.ctrlKey || e.metaKey) || e.defaultPrevented || (e.target as Element).closest("dialog") !== e.currentTarget.closest("dialog")) return;
+        e.preventDefault();
+        void run();
+      }}
       onClick={(e) => { if ((e.target as Element).closest("a[href^='#/']")) { draft = text; onDone?.(); } }}>
+      <div className="start-ways">
+        <div className="segmented" role="radiogroup" aria-label="How to start" onKeyDown={wayKeys}>
+          {ways.map((w) => <button key={w} type="button" role="radio" aria-checked={w === way} tabIndex={w === way ? 0 : -1} onClick={() => pickWay(w)}>{WAYS[w]}</button>)}
+        </div>
+        {note && <small>{note}</small>}
+      </div>
       {issue && !leading && <div className="issue-pill"><CircleDot /><span>#{issue.number} {issue.title}</span><button type="button" aria-label="Remove the issue" onClick={() => setIssue(undefined)}><X /></button></div>}
       <textarea ref={area} autoFocus={autoFocus} rows={issue && !leading ? 1 : 3} value={text} disabled={!!issue && !leading} onChange={(e) => setText(e.target.value)} placeholder={leading ? "What do you want to get done?" : issue ? "The issue is the task" : "What should the agent do?"} aria-label="The task" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !text.includes("\n")) { e.preventDefault(); void run(); } }} />
       <div className="start-foot">
         <div className="chips">
           <Choice label="Project" icon={FolderGit2} value={project.id} onChange={pickProject} options={app.projects.map((p) => ({ value: p.id, label: p.name, note: p.source }))} search={app.projects.length > 6 ? "Find a project" : undefined} />
+          {way === "several" && <Menu sticky trigger={(p) => <Pick icon={Bot} aria-label={`Harnesses: ${harnesses.map(harnessName).join(", ")}`} {...p}>{harnesses.map(harnessName).join(", ")}</Pick>} items={[
+            { title: "Two to four, each with an agent of its own" },
+            ...app.harnesses.map((h) => ({ label: h.name, note: loginNote(app, h.id, project.id), checked: harnesses.includes(h.id), disabled: harnesses.includes(h.id) ? harnesses.length <= 2 : harnesses.length >= MOST, run: () => setHarnesses(harnesses.includes(h.id) ? harnesses.filter((x) => x !== h.id) : [...harnesses, h.id]) })),
+          ]} />}
           {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={(t) => { setText(fill(t.body, { project: project.name, base: base || project.defaultBranch }).text); setPutIn((n) => n + 1); }} onSave={() => setSaving(true)} />}
           {!leading && hasIssues && !issue && <Menu search="Find an issue" empty={issues ? "No open issues" : "Reading the issues"} onOpen={() => { if (!issues) void attempt(() => rpc("project.issues", { id: project.id })).then((r) => setIssues(r.ok ? r.value : [])); }} trigger={(p) => <Pick icon={CircleDot} {...p}>From issue</Pick>} items={(issues ?? []).map((i) => ({ label: `#${i.number} ${i.title}`, run: () => setIssue(i) }))} />}
         </div>
@@ -123,15 +183,12 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       </button>
       {open && (
         <div className="start-more" id={details}>
-          <Row label="Who does it" note={leading ? (lead ? "Goes to this project's orchestrator" : "It plans the work, runs agents side by side, checks and merges what they do") : "One agent, in a workspace of its own"}>
-            <Segmented label="Who does it" value={mode} onChange={pickMode} options={[{ value: "agent", label: "One agent" }, { value: "orchestrator", label: "Orchestrator" }]} />
-          </Row>
           {leading ? <>
             <p className="start-level">For the whole project: what you change here is kept for {project.name}, as in <a href={settingPath(project.id, "orchestrator")}>its settings</a>.</p>
             <CrewRows project={project} />
           </> : <>
             <p className="start-level">For this agent only. The rest comes from <a href={`#${projectSettingsPath(project.id)}`}>the settings of {project.name}</a>.</p>
-            <AgentRows project={project} at="agent" start={start} last={last} compare onChange={(patch) => setOwn((now) => chosen(app, project, now, patch))} />
+            <AgentRows project={project} at="agent" start={start} last={last} rows={way === "several" ? ["model", "host", "network", "containers"] : undefined} onChange={(patch) => setOwn((now) => chosen(app, project, now, patch))} />
             <Row label="Start from" note={base ? <>Only this agent. <button type="button" className="link" onClick={() => setBase(undefined)}>Use the main branch</button></> : "The main branch"}>
               <Menu align="end" search="Find a branch" onOpen={() => rpc("project.branches", { id: project.id }).then(setBranches, () => {})} trigger={(p) => <Pick icon={GitBranch} aria-label={`Start from: ${base ?? project.defaultBranch}`} {...p}>{base ?? project.defaultBranch}</Pick>} items={branches.map((b) => ({ label: b, checked: b === (base ?? project.defaultBranch), run: () => setBase(b === project.defaultBranch ? undefined : b) }))} empty="No such branch" />
             </Row>
@@ -146,5 +203,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
 }
 
 export function StartDialog({ onClose, ...rest }: { onClose(): void; project?: string; host?: string }) {
-  return <Dialog size="top" onClose={onClose}><StartBox {...rest} onDone={onClose} /></Dialog>;
+  // On a phone the box fills the screen, and there is no Escape and nothing beside it to press.
+  const narrow = useNarrow();
+  return <Dialog size="top" title={narrow ? "New agent" : undefined} onClose={onClose}><StartBox {...rest} autoFocus={!narrow} onDone={onClose} /></Dialog>;
 }

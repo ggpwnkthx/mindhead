@@ -123,7 +123,6 @@ export interface ViewProps {
   run(command?: string): Promise<unknown>;
   cancel(id: string): Promise<unknown>;
   save(command: string): Promise<unknown>;
-  start(): Promise<unknown>;
   open(file: string, line?: number): void;
 }
 
@@ -144,8 +143,9 @@ export function TestsView(p: ViewProps) {
 
   return (
     <div className="tests-column">
+      {/* Starting it is in the agent's header, and only there. */}
       {!running && (
-        <Banner icon={CircleSlash} actions={p.w.state === "stopped" ? <Act run={p.start}>Start</Act> : undefined}>
+        <Banner icon={CircleSlash}>
           <p>{p.w.state === "stopped" ? "The workspace is stopped." : "The workspace can't be reached right now."} {latest ? "These are the results from before. Start it to run the tests again." : "Tests run once it is up."}</p>
         </Banner>
       )}
@@ -155,10 +155,16 @@ export function TestsView(p: ViewProps) {
           <Command {...p} />
         </Card>
       ) : (
-        <Card look={testLook(shown.state)} title={testLook(shown.state).label} note={shown.state === "running" ? `Started ${when(shown.at)}` : when(shown.at)} actions={runButton}>
+        <>
+          <div className="tests-bar">
+            {runButton}
+            <a className="tests-cmd" href={`#${projectSettingsPath(p.w.projectId)}`} data-tip="Change the command in the project's settings"><code>{shown.command}</code></a>
+            <Counts summary={shown} fixed={p.full[shown.id]?.diff.fixed.length} />
+          </div>
           <Summary summary={shown} run={p.full[shown.id]} older={shown !== latest} />
-          <Command {...p} ran={shown.command} />
-        </Card>
+          {(!p.command || p.command.guessed) && <Command {...p} ran={shown.command} />}
+          {p.command && !p.command.guessed && p.command.command !== shown.command && <p className="tests-next muted">The next run uses <code>{p.command.command}</code></p>}
+        </>
       )}
 
       {p.runs.length > 1 && <History runs={p.runs} shown={shown!.id} onPick={p.onPick} />}
@@ -170,19 +176,36 @@ export function TestsView(p: ViewProps) {
   );
 }
 
+/** How it came out, beside the button: what failed first. Where nothing can be counted, the one word for the run. */
+function Counts({ summary: s, fixed }: { summary: TestRunSummary; fixed?: number }) {
+  const counted = s.countsKnown !== false && s.state !== "running";
+  const states = counted ? (["failed", "passed", "skipped"] as const).filter((state) => s.totals[state] > 0) : [];
+  return (
+    <span className="tests-counts">
+      {!states.length && <StatusBadge look={testLook(s.state)} />}
+      {states.map((state) => <StatusBadge key={state} look={testLook(state)}>{s.totals[state]} {state}</StatusBadge>)}
+      {counted && !!fixed && <span className="muted">{fixed} fixed</span>}
+    </span>
+  );
+}
+
 function Summary({ summary: s, run, older }: { summary: TestRunSummary; run?: TestRun; older: boolean }) {
   const elapsed = s.durationMs ?? (s.state === "running" ? Date.now() - s.at : undefined);
   const counted = s.countsKnown !== false && s.state !== "running";
+  const newly = run?.diff.newlyFailing ?? [];
+  const fixed = run?.diff.fixed ?? [];
   return (
     <>
-      <div className="tests-facts">
-        {counted && (["failed", "passed", "skipped"] as const).map((state) => s.totals[state] > 0 && <StatusBadge key={state} look={testLook(state)}>{s.totals[state]} {state}</StatusBadge>)}
-        <span className="muted">{[elapsed !== undefined && (s.state === "running" ? `Running for ${duration(elapsed)}` : `Took ${duration(elapsed)}`), `Started by ${WHO[s.by]}`, older && "An earlier run"].filter(Boolean).join(" · ")}</span>
-      </div>
+      <p className="tests-facts muted">{[s.state === "running" ? `Started ${when(s.at)}` : when(s.at), elapsed !== undefined && (s.state === "running" ? `Running for ${duration(elapsed)}` : `Took ${duration(elapsed)}`), `Started by ${WHO[s.by]}`, older && "An earlier run"].filter(Boolean).join(" · ")}</p>
       {s.message && <Notice tone="failed">{s.message}</Notice>}
       {!counted && s.state !== "running" && <Hint>The output couldn't be read as test results{s.exitCode === undefined ? "." : `. The command ended with exit code ${s.exitCode}, so it ${s.exitCode ? "failed" : "passed"}.`}</Hint>}
-      {run && <Changed title="Newly failing" tone="failed" tests={run.diff.newlyFailing} />}
-      {run && <Changed title="Fixed" tone="passed" tests={run.diff.fixed} />}
+      {newly.length + fixed.length > 0 && (
+        <details className="tests-since">
+          <summary>What changed since the run before</summary>
+          <Changed title="Newly failing" tone="failed" tests={newly} />
+          <Changed title="Fixed" tone="passed" tests={fixed} />
+        </details>
+      )}
     </>
   );
 }
@@ -378,7 +401,6 @@ export function Tests({ w }: { w: Workspace }) {
             run={() => then(() => rpc("tests.run", { id: w.id }))}
             cancel={(run) => then(() => rpc("tests.cancel", { id: w.id, run }))}
             save={(testCommand) => then(() => rpc("project.update", { id: w.projectId, patch: { testCommand } }))}
-            start={() => then(() => rpc("workspace.start", { id: w.id }))}
             open={(path, line) => openTab(w.id, { tab: "file", path, line })}
           />
         </>

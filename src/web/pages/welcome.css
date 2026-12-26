@@ -1,0 +1,5 @@
+.welcome { display: grid; gap: var(--space-5); }
+.welcome > ol { display: grid; gap: 26px; }
+.welcome > ol > li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; }
+.welcome > ol > li > div > p { color: var(--dim); margin: 2px 0 10px; white-space: pre-wrap; }
+.welcome .n { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--dim); font-size: var(--size-s); }

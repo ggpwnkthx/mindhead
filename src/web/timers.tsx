@@ -101,17 +101,22 @@ export function useTimerTip(): (w: Workspace) => string[] {
   };
 }
 
-/** For a row of the list: the cache countdown, once there is something to hurry for. Until then it is in the tooltip and in the agent's status bar. */
+/** For a row of the list: the cache countdown, once there is something to hurry for. Until then it is in the tooltip and beside the agent's message box. */
 export function CacheTimer({ w }: { w: Workspace }) {
   const cache = useCache(w, false);
   return cache && cache.phase !== "warm" ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span> : null;
 }
 
-/** For the status bar, where there is room for both. */
-export function Timers({ w }: { w: Workspace }) {
+/** For the facts about an agent: its turn, by the second. Nothing where there is none. */
+export function TurnFact({ w }: { w: Workspace }) {
   const turn = useTurn(w);
+  return turn ? <span className="timer" data-tip={turn.tip}>{turn.text}</span> : null;
+}
+
+/** Beside the box to write in: how long one has until the next message costs more. */
+export function CacheLeft({ w }: { w: Workspace }) {
   const cache = useCache(w, true);
-  return <>{turn && <span className="timer" data-tip={turn.tip}>{turn.text}</span>}{cache && <span className={`timer cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span>}</>;
+  return cache ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span> : null;
 }
 
 // ── Before a large cache goes cold ───────────────────────────────────────

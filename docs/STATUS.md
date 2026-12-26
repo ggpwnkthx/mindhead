@@ -85,7 +85,7 @@ The supervisor's part was not run in a container: its end-to-end test is in
 tests/e2e, but this workspace's Podman is a remote client that can't take a build
 context or a seccomp profile from stdin, so no workspace could be started. The
 existing end-to-end tests fail there the same way. The window was looked at in
-Chromium with made-up workspaces: the rows, the status bar, the tooltip, the two
+Chromium with made-up workspaces: the rows, the timers on an agent's page, the tooltip, the two
 switches under General, and a countdown that went cold and disappeared. Not tried:
 the notification, and a phone-sized window.
 

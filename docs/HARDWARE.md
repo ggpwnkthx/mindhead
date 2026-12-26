@@ -1,10 +1,10 @@
 # Hardware
 
 A board on your desk, for an agent in any container, on any host. Plug it into the
-machine Mindhead runs on, and switch it on for an agent under Environment, Hardware, or for
+machine Mindhead runs on, and switch it on for an agent in its Environment tab, or for
 all of a project's agents in its settings.
 
-![An agent that has just flashed a board. Under Environment, Hardware, the board of this machine is switched on for it, with its address](hardware.png)
+![An agent that has just flashed a board. In its Environment tab, under Hardware, the board of this machine is switched on for it, with its address](hardware.png)
 
 ```sh
 mindhead devices                                    # what is plugged in, and who has it

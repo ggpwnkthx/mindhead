@@ -36,7 +36,7 @@ The code is in [src/demo](../src/demo):
 | [code.ts](../src/demo/code.ts) | each project's files, and what each workspace changed. Diffs, logs and the file view come from this |
 | [api.ts](../src/demo/api.ts) | the answer to every API method |
 | [terminals.ts](../src/demo/terminals.ts) | what a terminal shows |
-| [preview.ts](../src/demo/preview.ts) | the app that the preview tab shows |
+| [preview.ts](../src/demo/preview.ts) | the app that the Preview tab shows |
 | [backend.ts](../src/demo/backend.ts) | what stands in for the controller |
 
 **A fixture:** add to the lists in `state.ts`. A workspace's changed files go into
@@ -58,9 +58,9 @@ bun run scripts/shot.ts '#/w/w_dark' dark.png --width 1440 --height 900 --theme 
 
 It starts a demo of its own on a free port, opens the route in headless Chromium and
 writes a PNG. `--wait` says how long to give the page after it has loaded (2500 ms).
-Errors of the page are printed. Routes are the window's: `#/`, `#/w/<workspace id>`,
-`#/settings/logins`, `#/settings/projects/p_shop`,
-`#/p/<project id>/board`. [UI.md](UI.md) says what to look at.
+Errors of the page are printed. Routes are the window's: `#/`, `#/inbox`,
+`#/w/<workspace id>/changes`, `#/p/<project id>/board`, `#/settings/logins`.
+[UI.md](UI.md#addresses) has all of them, and says what to look at.
 
 No root is needed. A Chromium on `PATH` is used, or the one in `MINDHEAD_CHROMIUM`.
 Otherwise the first run downloads Playwright's (about 100 MB), and on Debian and Ubuntu

@@ -1,11 +1,12 @@
 /** What the agent changed, to read and to comment on, next to the agent itself. */
 
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Copy, Ellipsis, FileText, GitBranch, MessageSquarePlus, Rows3, SendHorizontal, Undo2, WrapText } from "lucide-react";
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hunkRef } from "../guest/hunks.ts";
 import type { ReviewNote, Workspace } from "../shared/types.ts";
 import { type PaintedLine, paint, sideBySide, type Span } from "./code.ts";
 import { type FileDiff, parseDiff } from "./diff.ts";
+import { clearDraft, useDraft } from "./drafts.ts";
 import { branchStatus } from "./repo.ts";
 import { useRepoRead } from "./repo-view.tsx";
 import { attempt, loadStored, message, plural, rpc, saveStored, setPrefs, toast, useApp, usePrefs } from "./store.ts";
@@ -15,7 +16,7 @@ import "./changes.css";
 /** A file with more changed lines than this starts out folded. */
 const LONG = 800;
 
-// ── The diff, shared by the panel and the tab ────────────────────────────
+// ── The diff, read by the agent’s page ────────────────────────────
 
 export interface Diff { files: FileDiff[]; truncated: boolean }
 
@@ -41,42 +42,59 @@ export function useViewed(id: string): { has(f: FileDiff): boolean; set(f: FileD
   const [viewed, setViewed] = useState<Record<string, string>>(() => loadStored(key, {}));
   return {
     has: (f) => viewed[f.path] === fingerprint(f),
-    set: (f, on) => setViewed((now) => { const next = { ...now }; if (on) next[f.path] = fingerprint(f); else delete next[f.path]; saveStored(key, next); return next; }),
+    set: (f, on) => setViewed((now) => {
+      const next = on ? { ...now, [f.path]: fingerprint(f) } : { ...now };
+      if (!on) delete next[f.path];
+      saveStored(key, next);
+      return next;
+    }),
   };
 }
 
 // ── The tab ──────────────────────────────────────────────────────────────
 
 type Hunk = FileDiff["hunks"][number];
-interface Ctx { w: Workspace; writing?: string; setWriting(key: string | undefined): void; restore(path: string, hunk: Hunk): Promise<void> }
+interface Ctx { w: Workspace; readOnly: boolean; writing?: string; setWriting(key: string | undefined): void; restore(path: string, hunk: Hunk): Promise<void> }
 const NoteContext = createContext<Ctx>(undefined!);
 
-export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, showBranch = true }: { w: Workspace; diff?: Diff; error?: string; reload(): void; reveal?: { path: string; n: number }; viewed: ReturnType<typeof useViewed>; openFile(path: string): void; showBranch?: boolean }) {
-  const app = useApp();
+interface ChangesProps {
+  w: Workspace;
+  diff?: Diff;
+  error?: string;
+  reload(): void;
+  reveal?: { path: string; n: number };
+  viewed: ReturnType<typeof useViewed>;
+  openFile(path: string): void;
+  showBranch?: boolean;
+  readOnly?: boolean;
+  compact?: boolean;
+  index?(compactControls?: ReactNode): ReactNode;
+  history?: ReactNode;
+}
+
+export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, showBranch = true, readOnly = false, compact = false, index, history }: ChangesProps) {
+  const { notes: allNotes } = useApp();
   const { diff: mode, wrap } = usePrefs();
-  const notes = app.notes.filter((n) => n.workspaceId === w.id);
+  const notes = useMemo(() => readOnly ? [] : allNotes.filter((n) => n.workspaceId === w.id), [allNotes, readOnly, w.id]);
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [writing, setWriting] = useState<string>();
   const [undoing, setUndoing] = useState<FileDiff>();
   const list = useRef<HTMLDivElement>(null);
   const files = diff?.files ?? [];
-  const isFolded = (f: FileDiff) => folded[f.path] ?? (viewed.has(f) || f.additions + f.deletions > LONG);
+  const isFolded = (f: FileDiff) => Object.hasOwn(folded, f.path) ? folded[f.path] : viewed.has(f) || f.additions + f.deletions > LONG;
 
   useEffect(() => {
     if (!reveal) return;
     setFolded((now) => ({ ...now, [reveal.path]: false }));
-    requestAnimationFrame(() => list.current?.querySelector(`[data-path="${CSS.escape(reveal.path)}"]`)?.scrollIntoView({ block: "start" }));
+    const frame = requestAnimationFrame(() => list.current?.querySelector(`[data-path="${CSS.escape(reveal.path)}"]`)?.scrollIntoView({ block: "start", inline: "nearest" }));
+    return () => cancelAnimationFrame(frame);
   }, [reveal]);
 
   const branch = branchStatus(w).branch;
   const branchLabel = showBranch && <span className="tab-branch" title={branch}><GitBranch aria-hidden="true" /><code>{branch}</code></span>;
-  if (!diff || !files.length) return (
-    <div className="changes">
-      {branchLabel && <Toolbar>{branchLabel}</Toolbar>}
-      {diff ? <Empty title="No changes yet">Edits show up here while the agent makes them, committed or not.</Empty> : error ? <Empty>{error}</Empty> : <Loading>Reading the changes</Loading>}
-    </div>
-  );
   const allFolded = files.every(isFolded);
+  const viewedCount = files.filter(viewed.has).length;
+  const pending = notes.filter((n) => !n.sentAt);
   // One hunk goes back to what it was; the rest of the file stays as the agent left it.
   const restore = async (path: string, hunk: Hunk) => {
     const ref = hunkRef(hunk);
@@ -91,51 +109,62 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
       toast(message(err), { bad: true });
     }
   };
+  const controls = !!files.length && <>
+    <IconButton icon={allFolded ? ChevronsUpDown : ChevronsDownUp} label={allFolded ? "Unfold all" : "Fold all"} onClick={() => setFolded(Object.fromEntries(files.map((f) => [f.path, !allFolded])))} />
+    <IconButton icon={WrapText} label="Wrap long lines" active={wrap} onClick={() => setPrefs({ wrap: !wrap })} />
+    {!compact && <Segmented label="Diff layout" value={mode ?? "unified"} onChange={(diff) => setPrefs({ diff })} options={[{ value: "unified", label: "One column", icon: Rows3 }, { value: "split", label: "Side by side", icon: Columns2 }]} />}
+  </>;
   return (
-    <NoteContext value={{ w, writing, setWriting, restore }}>
-      <div className="changes">
-        <Toolbar>
-          <span className="file-count">{plural(files.length, "file")} <Counts add={sum(files, "additions")} del={sum(files, "deletions")} /></span>
-          {branchLabel}<span className="grow" />
-          <IconButton icon={allFolded ? ChevronsUpDown : ChevronsDownUp} label={allFolded ? "Unfold all" : "Fold all"} onClick={() => setFolded(Object.fromEntries(files.map((f) => [f.path, !allFolded])))} />
-          <IconButton icon={WrapText} label="Wrap long lines" active={wrap} onClick={() => setPrefs({ wrap: !wrap })} />
-          <Segmented label="Diff layout" value={mode} onChange={(diff) => setPrefs({ diff })} options={[{ value: "unified", label: "One column", icon: Rows3 }, { value: "split", label: "Side by side", icon: Columns2 }]} />
-        </Toolbar>
-        <div className={`files ${wrap ? "wrap" : ""}`} ref={list}>
-          {diff.truncated && <Notice>This is only the first part; the whole diff is too long to show.</Notice>}
-          {files.map((f) => {
-            const fold = isFolded(f);
-            const mine = notes.filter((n) => n.path === f.path);
-            return (
-              <section key={f.path} className="file" data-path={f.path}>
-                <header>
-                  <button type="button" className="file-name" aria-expanded={!fold} onClick={() => setFolded({ ...folded, [f.path]: !fold })}>
-                    {fold ? <ChevronRight /> : <ChevronDown />}
-                    <FileName path={f.path} old={f.oldPath} />
-                    {f.status !== "modified" && <em className={`tag ${f.status}`}>{f.status}</em>}
-                  </button>
-                  <Counts add={f.additions} del={f.deletions} />
-                  <label className="viewed"><input type="checkbox" checked={viewed.has(f)} onChange={(e) => { viewed.set(f, e.target.checked); setFolded({ ...folded, [f.path]: e.target.checked }); }} />Viewed</label>
-                  <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More" {...p} />} items={[
-                    ...(f.status !== "deleted" ? [{ label: "Open the file", icon: FileText, run: () => openFile(f.path) }] : []),
-                    { label: "Copy its path", icon: Copy, run: () => void copy(f.path) },
-                    "line",
-                    { label: "Undo its changes", icon: Undo2, danger: true, run: () => setUndoing(f) },
-                  ]} />
-                </header>
-                {!fold && <div className="file-body"><FileBody file={f} mode={f.additions && f.deletions ? mode : "unified"} notes={mine} writing={writing} /></div>}
-              </section>
-            );
-          })}
+    <NoteContext value={{ w, readOnly, writing, setWriting, restore }}>
+      <div className={`changes ${compact ? "compact" : ""}`}>
+        {(!compact || !index) && (!!files.length || branchLabel) && <Toolbar>
+          {!!files.length && <span className="changes-progress">{viewedCount} of {files.length} viewed</span>}
+          {branchLabel}<span className="grow" />{controls}
+        </Toolbar>}
+        <div className={`changes-content ${index ? "with-index" : ""}`}>
+          {index && (compact
+            ? index(controls)
+            : <aside className="changes-rail" aria-label="Files and branch history">{index()}{history}</aside>)}
+          <div className={`changes-files ${wrap ? "wrap" : ""}`} ref={list}>
+            {!diff
+              ? error
+                ? <Empty title="Couldn’t read the changes" action={<Button onClick={reload}>Try again</Button>}>{error}</Empty>
+                : <Loading>Reading the changes</Loading>
+              : !files.length && <Empty title="No changes yet">Edits show up here while the agent makes them, committed or not.</Empty>}
+            {diff && error && <Notice tone="failed">Couldn’t refresh the changes. <Button onClick={reload}>Try again</Button></Notice>}
+            {diff?.truncated && <Notice>This is only the first part; the whole diff is too long to show.</Notice>}
+            {files.map((f) => {
+              const fold = isFolded(f);
+              const mine = notes.filter((n) => n.path === f.path);
+              return (
+                <section key={f.path} className="file" data-path={f.path}>
+                  <header>
+                    <button type="button" className="file-name" aria-expanded={!fold} onClick={() => setFolded((now) => ({ ...now, [f.path]: !fold }))}>
+                      {fold ? <ChevronRight /> : <ChevronDown />}
+                      <FileName path={f.path} old={f.oldPath} />
+                      {f.status !== "modified" && <em className={`tag ${f.status}`}>{f.status}</em>}
+                    </button>
+                    <Counts add={f.additions} del={f.deletions} />
+                    <label className="viewed"><input type="checkbox" checked={viewed.has(f)} onChange={(e) => { viewed.set(f, e.target.checked); setFolded((now) => ({ ...now, [f.path]: e.target.checked })); }} />Viewed</label>
+                    <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More" {...p} />} items={[
+                      ...(f.status !== "deleted" ? [{ label: "Open the file", icon: FileText, run: () => openFile(f.path) }] : []),
+                      { label: "Copy its path", icon: Copy, run: () => void copy(f.path) },
+                      ...(!readOnly ? ["line" as const, { label: "Undo its changes", icon: Undo2, danger: true, run: () => setUndoing(f) }] : []),
+                    ]} />
+                  </header>
+                  {!fold && <div className="file-body"><FileBody file={f} mode={!compact && f.additions && f.deletions && mode === "split" ? "split" : "unified"} notes={mine} writing={writing} /></div>}
+                </section>
+              );
+            })}
+          </div>
+          {compact && history}
         </div>
-        <Outbox w={w} notes={notes.filter((n) => !n.sentAt)} />
+        {!readOnly && (files.length > 0 || pending.length > 0) && <Outbox w={w} notes={pending} />}
       </div>
       {undoing && <Confirm title="Undo its changes?" action="Undo changes" danger onClose={() => setUndoing(undefined)} run={async () => { const r = await attempt(() => rpc("repo.discard", { id: w.id, path: undoing.path })); if (r.ok) reload(); return r.ok; }}><p><code>{undoing.path}</code> goes back to how it was when the branch started.</p></Confirm>}
     </NoteContext>
   );
 }
-
-const sum = (files: FileDiff[], key: "additions" | "deletions") => files.reduce((n, f) => n + f[key], 0);
 
 export function Counts({ add, del }: { add: number; del: number }) {
   return <span className="counts">{add > 0 && <ins>+{add}</ins>}{del > 0 && <del>−{del}</del>}</span>;
@@ -150,16 +179,34 @@ export function FileName({ path, old }: { path: string; old?: string }) {
 /** Notes wait here until they're sent, together with whatever else there is to say. */
 function Outbox({ w, notes }: { w: Workspace; notes: ReviewNote[] }) {
   const app = useApp();
-  const [text, setText] = useState("");
+  const draft = `review ${w.id}`;
+  const [text, setText] = useDraft(draft);
+  const [adding, setAdding] = useState(false);
+  const sending = useRef(false);
   const agent = app.harnesses.find((h) => h.id === w.harness)?.name ?? "the agent";
-  const send = async () => { if ((await attempt(() => rpc("note.send", { id: w.id, extra: text }), `Sent to ${agent}`)).ok) setText(""); };
+  const send = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      if (!(await attempt(() => rpc("note.send", { id: w.id, extra: text }), `Sent to ${agent}`)).ok) return;
+      clearDraft(draft, text);
+      setAdding(false);
+    } finally {
+      sending.current = false;
+    }
+  };
   const ready = notes.length > 0 || text.trim() !== "";
   return (
-    <div className={`outbox ${notes.length ? "has" : ""}`}>
-      {notes.length > 0 && <span className="pill"><MessageSquarePlus />{plural(notes.length, "note")}</span>}
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={notes.length ? "Add something for all of it" : `Tell ${agent} what to change, or click a line`} aria-label="Message to the agent" onKeyDown={(e) => { if (e.key === "Enter" && ready) void send(); }} />
-      <Act icon={SendHorizontal} kind={ready ? "primary" : "plain"} disabled={!ready} run={send}>{notes.length ? `Send ${plural(notes.length, "note")}` : "Send"}</Act>
-    </div>
+    <form data-part="composer" className={`changes-outbox ${notes.length ? "has-notes" : ""}`} onSubmit={(e) => {
+      e.preventDefault();
+      if (ready) void send();
+    }}>
+      <span className="changes-note-count"><MessageSquarePlus aria-hidden="true" />{plural(notes.length, "note")}</span>
+      {adding
+        ? <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something for all of it" aria-label="Message about all the changes" onKeyDown={(e) => { if (e.key === "Escape") setAdding(false); }} />
+        : <Button kind="ghost" aria-expanded={false} onClick={() => setAdding(true)}>{text ? "Edit your message" : "Add something for all of it"}</Button>}
+      <Act icon={SendHorizontal} kind={ready ? "primary" : "plain"} disabled={!ready} run={send}>Send</Act>
+    </form>
   );
 }
 
@@ -194,15 +241,16 @@ const FileBody = memo(function FileBody({ file, mode, notes }: { file: FileDiff;
 
 /** Above a hunk: what it is in, and a quiet way to restore it. */
 function HunkHead({ file, n, first, span }: { file: FileDiff; n: number; first: number; span: number }) {
-  const { restore } = useContext(NoteContext);
+  const { restore, readOnly } = useContext(NoteContext);
   const [busy, setBusy] = useState(false);
   const hunk = file.hunks[n]!;
   const text = hunk.header || (n || first > 1 ? "⋯" : "");
+  if (readOnly && !text) return null;
   return (
     <tr className={`gap ${text ? "" : "quiet"}`}>
       <td colSpan={span}>
         {text}
-        <button type="button" className="restore" disabled={busy} aria-label={`Restore the change at line ${first}`} data-tip="Put these lines back as they were" onClick={async () => { setBusy(true); await restore(file.path, hunk); setBusy(false); }}>Restore</button>
+        {!readOnly && <button type="button" className="restore" disabled={busy} aria-label={`Restore the change at line ${first}`} data-tip="Put these lines back as they were" onClick={async () => { setBusy(true); await restore(file.path, hunk); setBusy(false); }}>Restore</button>}
       </td>
     </tr>
   );
@@ -217,26 +265,27 @@ function Code({ spans }: { spans: Span[] }) {
 
 function NoteButton({ line, path }: { line: PaintedLine; path: string }) {
   const { setWriting } = useContext(NoteContext);
-  return <button type="button" className="note-btn" aria-label={`Note on line ${place(line).line}`} onClick={() => setWriting(`${path}:${keyOf(line)}`)}><MessageSquarePlus /></button>;
+  const at = `${path}:${keyOf(line)}`;
+  return <button type="button" className="note-btn" data-note={at} aria-label={`Note on line ${place(line).line}`} onClick={() => setWriting(at)}><MessageSquarePlus /></button>;
 }
 
 function UnifiedRow({ line, path }: { line: PaintedLine; path: string }) {
-  const { setWriting } = useContext(NoteContext);
+  const { setWriting, readOnly } = useContext(NoteContext);
   const start = () => setWriting(`${path}:${keyOf(line)}`);
   return (
     <tr className={line.kind}>
-      <td className="num" data-n={line.old ?? ""} onClick={start} />
-      <td className="num" data-n={line.new ?? ""} onClick={start}><NoteButton line={line} path={path} /></td>
+      <td className="num" data-n={line.old ?? ""} onClick={readOnly ? undefined : start} />
+      <td className="num" data-n={line.new ?? ""} onClick={readOnly ? undefined : start}>{!readOnly && <NoteButton line={line} path={path} />}</td>
       <td className="code"><Code spans={line.spans} /></td>
     </tr>
   );
 }
 
 function Half({ line, side, path }: { line?: PaintedLine; side: "old" | "new"; path: string }) {
-  const { setWriting } = useContext(NoteContext);
+  const { setWriting, readOnly } = useContext(NoteContext);
   if (!line) return <><td className="num blank" /><td className="code blank" /></>;
   const kind = line.kind;
-  const noted = side === "new" || kind === "del";
+  const noted = !readOnly && (side === "new" || kind === "del");
   return <><td className={`num ${kind}`} data-n={side === "old" ? line.old : line.new} onClick={noted ? () => setWriting(`${path}:${keyOf(line)}`) : undefined}>{noted && <NoteButton line={line} path={path} />}</td><td className={`code ${kind}`}><Code spans={line.spans} /></td></>;
 }
 
@@ -244,33 +293,47 @@ function Notes({ line, path, notes, span }: { line: PaintedLine; path: string; n
   const { w, writing, setWriting } = useContext(NoteContext);
   const at = place(line);
   const here = notes.filter((n) => n.side === at.side && n.line === at.line);
-  const open = writing === `${path}:${keyOf(line)}`;
+  const row = useRef<HTMLTableRowElement>(null);
+  const key = `${path}:${keyOf(line)}`;
+  const open = writing === key;
   if (!here.length && !open) return null;
   return (
-    <tr className="notes"><td colSpan={span}>
+    <tr ref={row} className="notes"><td colSpan={span}>
       {here.map((n) => (
         <div key={n.id} className={`note ${n.sentAt ? "sent" : ""}`}>
-          <p>{n.body}</p>
+          <p>{n.body.slice(0, 8000)}</p>
           <footer><span>{n.sentAt ? "Sent" : "Not sent yet"}</span><Button kind="ghost" onClick={() => void attempt(() => rpc("note.delete", { id: n.id }))}>{n.sentAt ? "Hide" : "Delete"}</Button></footer>
         </div>
       ))}
-      {open && <Writer onDone={async (body) => {
-        if (body && !(await attempt(() => rpc("note.add", { workspaceId: w.id, path, ...at, code: line.text, body }))).ok) return;
+      {open && <Writer draft={`note ${w.id} ${path}:${keyOf(line)}`} onDone={async (body) => {
+        if (body && !(await attempt(() => rpc("note.add", { workspaceId: w.id, path, ...at, code: line.text, body }))).ok) return false;
+        row.current?.closest(".file")?.querySelector<HTMLElement>(`[data-note="${CSS.escape(key)}"]`)?.focus();
         setWriting(undefined);
+        return true;
       }} />}
     </td></tr>
   );
 }
 
-function Writer({ onDone }: { onDone(body?: string): Promise<void> }) {
-  const [body, setBody] = useState("");
+function Writer({ draft, onDone }: { draft: string; onDone(body?: string): Promise<boolean> }) {
+  const [body, setBody] = useDraft(draft);
+  const saving = useRef(false);
+  const done = async (text?: string) => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      if (await onDone(text)) clearDraft(draft, body);
+    } finally {
+      saving.current = false;
+    }
+  };
   return (
     <div className="note writing">
       <textarea autoFocus rows={3} value={body} placeholder="What should change here?" aria-label="Note" onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => {
-        if (e.key === "Escape") void onDone();
-        if (e.key === "Enter" && (isMod(e) || e.ctrlKey) && body.trim()) { e.preventDefault(); void onDone(body.trim()); }
+        if (e.key === "Escape") { e.stopPropagation(); void done(); }
+        if (e.key === "Enter" && (isMod(e) || e.ctrlKey) && body.trim()) { e.preventDefault(); void done(body.trim()); }
       }} />
-      <footer><span /><Button kind="ghost" onClick={() => void onDone()}>Cancel</Button><Act kind="primary" disabled={!body.trim()} run={() => onDone(body.trim())} data-tip={keyName("Enter")}>Add note</Act></footer>
+      <footer><span /><Button kind="ghost" onClick={() => void done()}>Cancel</Button><Act kind="primary" disabled={!body.trim()} run={() => done(body.trim())} data-tip={keyName("Enter")}>Add note</Act></footer>
     </div>
   );
 }

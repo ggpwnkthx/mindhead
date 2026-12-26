@@ -1,0 +1,8 @@
+.repos { border: 1px solid var(--line); border-radius: var(--radius-m); }
+.repos li { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; }
+.repos li + li { border-top: 1px solid var(--line); }
+.repos svg { width: 15px; height: 15px; color: var(--faint); flex: none; }
+.repos span { flex: 1; min-width: 0; }
+.repos b, .repos small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repos b { font-weight: 400; }
+.repos small { color: var(--faint); }

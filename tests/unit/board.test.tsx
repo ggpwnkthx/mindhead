@@ -108,7 +108,8 @@ test("a planned task says what it waits for", () => {
 let state = app;
 let narrow = false;
 const calls: string[] = [];
-standIn({ useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
+let went = "";
+standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
@@ -123,7 +124,7 @@ const cardOf = (html: string, name: string) => html.split('<li class="board-card
 
 test("the board has its columns, with a card for every piece of work", () => {
   const html = show();
-  expect(columnsOf(html)).toEqual([...COLUMNS]);
+  expect(columnsOf(html)).toEqual(COLUMNS.filter(c => c !== "idle"));
   for (const c of cards.filter((c) => !c.folded)) expect(html).toContain(`data-card="${c.task?.name ?? (c.w!.role ? "Orchestrator" : c.w!.name)}"`);
   // Folded away until asked for.
   expect(html).toContain("Dropped and archived, 2");
@@ -131,19 +132,21 @@ test("the board has its columns, with a card for every piece of work", () => {
   expect(html).toContain('href="#/p/p_shop/graph"');
 });
 
-test("a card says what it is, and takes the answer to its question", () => {
+test("a card says what it is, and links to the Inbox without a form", () => {
   const html = show();
   const dark = cardOf(html, "dark-mode");
   expect(dark).toContain('href="#/w/w_dark"');
   expect(dark).toContain("Should the theme follow the system setting until someone picks one?");
-  expect(dark).toContain('aria-label="Your answer to dark-mode"');
+  expect(dark).toContain('href="#/inbox/i_dark"');
+  expect(html).not.toContain("<form");
   expect(dark).toContain("Claude Code");
   expect(dark).toContain("this machine");
   expect(cardOf(html, "payments")).toContain("Asked the orchestrator");
   expect(cardOf(html, "e2e-tests")).toContain("After checkout-ui and payments");
   expect(cardOf(html, "inventory-sync")).toContain("The orchestrator checks it");
   const publish = cardOf(show("p_atlas"), "order-pagination");
-  for (const words of ["Wants to publish", "Review", "Decline", "Publish"]) expect(publish).toContain(words);
+  expect(publish).toContain('href="#/inbox/i_publish"');
+  expect(publish).not.toContain("Decline");
 });
 
 test("without tasks there is no column for planned ones, and an empty project says how to start", () => {
@@ -174,9 +177,19 @@ test("the menu has what can be dragged, and what else there is for the state", (
   state = app;
   const labels = (name: string) => menuOf(app, named(name), () => {}, () => {}).flatMap((i) => (i !== "line" && "run" in i ? [i.label] : []));
   expect(labels("e2e-tests")).toEqual(["Drop the task"]);
-  expect(labels("dark-mode")).toEqual(expect.arrayContaining(["Open", "Answer", "Review changes", "Publish", "Stop", "Archive"]));
+  expect(labels("dark-mode")).toEqual(expect.arrayContaining(["Open", "Answer", "Review and publish", "Stop", "Archive"]));
+  // One that doesn't run can't publish, but its changes are there to read.
+  expect(menuOf(app, { ...named("dark-mode"), w: { ...named("dark-mode").w!, state: "stopped" } }, () => {}, () => {})).toContainEqual(expect.objectContaining({ label: "Review changes" }));
   expect(labels("email-receipts")).toEqual(expect.arrayContaining(["Start", "Drop the task"]));
   expect(labels("sale-banner")).toEqual(["Bring back", "Remove"]);
+});
+
+test("publishing from the board leads to the agent's changes, and asks nothing in place", () => {
+  state = app;
+  const asked: unknown[] = [];
+  for (const i of menuOf(app, named("dark-mode"), (d) => asked.push(d), () => {})) if (i !== "line" && "run" in i && /publish/i.test(i.label)) i.run();
+  expect(went).toBe("/w/w_dark/changes");
+  expect(asked).toEqual([]);
 });
 
 test("stopping an agent in the middle of a turn is asked about first", () => {

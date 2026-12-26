@@ -1,0 +1,31 @@
+.nav { display: flex; flex-direction: column; gap: 10px; padding: 8px; background: var(--frame); border-right: 1px solid var(--line); overflow-y: auto; }
+.nav-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.nav-row { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 9px; border-radius: var(--radius-s); color: var(--dim); white-space: nowrap; }
+.nav-row:hover { background: var(--hover); color: var(--text); text-decoration: none; }
+.nav-row[aria-current] { background: var(--select); color: var(--text); }
+.nav-row svg:not(.sign) { width: 16px; height: 16px; flex: none; }
+.nav-row > span:not(.status) { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.nav-top .nav-row { gap: 7px; padding: 0 7px; }
+.nav-top kbd { font-family: inherit; font-size: var(--size-xs); }
+.nav-find { background: var(--hover); }
+.nav-new { border: 1px solid var(--line-strong); color: var(--text); font-weight: 500; }
+.nav-new svg { color: var(--blue); }
+.nav-count { min-width: 18px; padding: 0 5px; border-radius: var(--radius-m); background: var(--amber-bg); color: var(--amber); font-size: var(--size-s); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.at-hand h2 { padding: 4px 9px; font-size: var(--size-s); font-weight: 500; color: var(--faint); }
+.at-hand .nav-row { height: 28px; }
+.nav-all { color: var(--faint); font-size: var(--size-s); }
+
+/* A rail of icons. The count is on the Inbox's. */
+@media (max-width: 1099px) {
+  .nav { padding: 8px 6px; }
+  .nav-row { position: relative; justify-content: center; padding: 0; }
+  .nav-row > span, .nav-row > kbd, .at-hand { display: none; }
+  .nav-count { position: absolute; top: -3px; right: -2px; min-width: 15px; padding: 0 3px; font-size: var(--size-xs); line-height: 15px; }
+}
+
+.phone-bar { display: flex; flex: none; background: var(--frame); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.phone-bar > :is(a, button) { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 7px 2px 6px; font-size: var(--size-xs); color: var(--faint); }
+.phone-bar > :is(a, button):hover { text-decoration: none; }
+.phone-bar > [aria-current] { color: var(--blue); }
+.phone-bar > * > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-bar small { margin-left: 4px; font-size: inherit; color: var(--tone, var(--dim)); }

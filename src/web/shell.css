@@ -5,12 +5,15 @@
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 /* The notice that the server is gone, and not the "lost" of a workspace that can't be reached: that one is a row in the list like any other. */
 p.lost { position: fixed; inset: auto 0 0; background: var(--amber-bg); backdrop-filter: blur(10px); border-top: 1px solid var(--amber-line); padding: 8px; text-align: center; z-index: 50; }
-.shell { height: 100%; display: grid; }
+.shell { height: 100%; display: grid; grid-template: minmax(0, 1fr) / 208px minmax(0, 1fr); }
 .shell > * { min-width: 0; min-height: 0; }
 .denied { width: min(480px, calc(100vw - 32px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.shell.narrow { display: block; }
-.shell.narrow > * { height: 100%; }
+
+@media (max-width: 1099px) { .shell { grid-template-columns: 48px minmax(0, 1fr); } }
 
 @media (max-width: 760px) {
+  /* One column, with the bar below the page although it comes before it. */
+  .shell { display: flex; flex-direction: column-reverse; }
+  .shell > main { flex: 1; }
   .toasts { bottom: 70px; }
 }

@@ -4,12 +4,15 @@ How [src/web](../src/web) is put together, for whoever adds to it. What it does 
 person is in [INTERFACE.md](INTERFACE.md).
 
 - [The rules](#the-rules)
-- [Three levels](#three-levels)
-- [Tokens](#tokens) and [primitives](#primitives)
+- [The frame](#the-frame) and [addresses](#addresses)
+- [What needs somebody](#what-needs-somebody)
+- [An agent's page](#an-agents-page)
+- [The keyboard](#the-keyboard)
+- [Tokens](#tokens), [primitives](#primitives) and [the table](#the-table)
 - [Settings](#settings)
 - [Statuses](#statuses)
 - [Words](#words)
-- [Adding a view](#adding-a-view), its [data in the demo](#data-in-the-demo), [checking it](#checking-a-view)
+- [Adding a tab or a page](#adding-a-tab-or-a-page), its [data in the demo](#data-in-the-demo), [checking it](#checking-a-view)
 - [What is left](#what-is-left)
 
 ## The rules
@@ -24,40 +27,121 @@ person is in [INTERFACE.md](INTERFACE.md).
    untrusted. Render it as text, never as HTML, and bound its size before it gets into
    the page. See [core/untrusted.ts](../src/core/untrusted.ts).
 6. No new runtime dependency without asking.
+7. One place for each thing. Before something is shown a second time, the first gets a
+   link. An agent's views are its tabs, and no menu lists them.
+8. What needs somebody is worked out once, by `inboxOf()`, and answered in one form,
+   `EntryView`. Everywhere else there is only the amber sign and a way to it.
 
-## Three levels
+## The frame
 
-| Level | Address | What is there | File |
-| --- | --- | --- | --- |
-| Mindhead | `#/`, `#/settings/…` | the list of agents, Home, Settings | `sidebar.tsx`, `home.tsx`, `settings.tsx` |
-| A project | `#/p/<id>/<view>` | `agents` (first), `board`, `graph`, `compare` | `project.tsx` |
-| An agent | `#/w/<id>` | tabs in the middle, side panel at the right | `workspace.tsx`, `workbench.tsx`, `panel.tsx` |
+| Where | What is there |
+| --- | --- |
+| [main.tsx](../src/web/main.tsx) | the frame: which page an address gets, the shortcuts, the dialog for a new agent |
+| [shell/nav.tsx](../src/web/shell/nav.tsx) | the six sections, "At hand" (`atHand()` in `organize.ts`), and `PhoneBar` |
+| [pages/](../src/web/pages) | a file for each page: Overview (without a project `welcome.tsx`), Inbox, Agents, Projects, a project, Hosts and usage |
+| [agent/](../src/web/agent) | an agent's page, the bar for what it needs, its menu, a file for each tab, the message box |
+| [views/](../src/web/views) | the larger things in a tab: chat, timeline, tests, preview, board, graph, compare |
+| [views.ts](../src/web/views.ts) | which tabs an agent and a project have: `AGENT_TAB`, `PROJECT_TAB` |
+| [ui.tsx](../src/web/ui.tsx), [ui/](../src/web/ui) | primitives |
 
-A project and an agent start with the same `Header`: the way up, the state, the name, a
-word about it, and at the right what can be done. Below 760 px (`useNarrow()`) there is
-one thing at a time: the way back replaces the way up, and an agent's tabs become the bar
-at the bottom, with the less needed ones under More.
+Every page is a `Level` with a `Header`: the way up, the state, the name, a word about it, and
+at the right what can be done.
 
-`route.ts` turns an address into a `Route` and has the paths. `nav.ts` goes places:
+There are three sizes. Up to 760 px (`useNarrow()`) there is one thing at a time: the
+sections are a bar at the bottom, the tabs of an agent or a project take that bar's place on
+their pages, the way back replaces the way up, and a table's rows have two or three lines.
+Below 1100 px the navigation is a rail of icons, and the conversation can't stay beside
+another tab. From 1440 px it does so unless somebody turned it off. Other widths are asked
+for with `useAtLeast(px)`.
+
+## Addresses
+
+All that is shown is in the address, so Back returns to it. No layout is stored.
+
+| Address | |
+| --- | --- |
+| `#/` | Overview |
+| `#/inbox/<key>` | the Inbox, at an entry |
+| `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `archived`; without one, all |
+| `#/projects` | the table of projects |
+| `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `compare/<id>/<id>`, `settings/<spot>` |
+| `#/w/<id>/<tab>` | an agent: conversation (without a tab), `tasks`, `changes/<path>`, `tests`, `preview/<port>`, `files/<path>:<line>`, `shell/<terminal>`, `environment` |
+| `#/w/<id>/chat`, `terminal`, `timeline` | the conversation, read in that way |
+| `#/hosts`, `#/usage` | Hosts and usage |
+| `#/settings/<page>/<spot>` | Settings, at a setting |
+
+[route.ts](../src/web/route.ts) turns an address into a `Route` (`parseRoute`) and back
+(`pathOf`). One that means nothing is Overview, a tab that isn't there is the first, and an
+address from before leads to where that is now. What comes after the tab is `rest`, and only
+the tab knows what it means. [nav.ts](../src/web/nav.ts) goes places, from anywhere:
 
 ```ts
 openProject(projectId, "board");
 openWorkspace(workspaceId);
-openTab(workspaceId, { tab: "chat" });                       // also "timeline", "tests", "agent"
-openTab(workspaceId, { tab: "changes", path: "src/a.ts" });  // also port, terminal
+openTab(workspaceId, { tab: "chat" });                       // also "timeline", "tests"; "agent" is its terminal
+openTab(workspaceId, { tab: "changes", path: "src/a.ts" });
 openTab(workspaceId, { tab: "file", path: "src/a.ts", line: 12 });
+openTab(workspaceId, { tab: "port", port: 5173 });           // and { tab: "terminal", terminal } for a shell
 newAgent(projectId);                                         // the box for a new agent
 ```
 
-`openTab` works from anywhere. If the workspace isn't open yet, it opens, and the tab
-follows once its page is ready. On a phone it shows the same thing there. One that isn't
-running has no tabs, only its chat and its test results.
+A link is better than a click where there can be one: ``href={`#${shownPath(id, shown)}`}``.
 
-An agent's views are opened with the "…" menu in its header, the + menu of the tabs and the
-palette. There is one tab of each. The chat opens in the place of the agent's terminal, the
-others beside it. Layouts are stored for each workspace; `restore()` in `layout.ts` reads
-them, and leaves out tabs of a kind it doesn't know. A new kind of tab has to be added
-there, and to `Tab`.
+What isn't a place but something to do on an agent's page is an order
+([orders.ts](../src/web/orders.ts)): `order(id, { do: "rename" })` opens the page if it isn't,
+and the part that said `useOrders(id, act)` does it. It waits ten seconds for one, and is
+forgotten then.
+
+## What needs somebody
+
+[attention.ts](../src/web/attention.ts) knows what an agent waits for (`needsOf`).
+[inbox.ts](../src/web/inbox.ts) makes one list of that, with logins and hosts in trouble, and
+a second one of what has finished: `inboxOf(app, seen)` gives `{ needs, finished }`. The
+number in the navigation, on Overview and in the window's title is the length of the first,
+so they can't disagree. The table of agents counts agents, not entries, so its number can be
+smaller.
+
+- An entry is drawn by `EntryView` ([needs.tsx](../src/web/needs.tsx)), in the Inbox and in the
+  bar on an agent's page ([ask-bar.tsx](../src/web/agent/ask-bar.tsx)). The forms in it are
+  `AnswerForm`, `PublishActs` and `GotIt` ([answers.tsx](../src/web/answers.tsx)).
+- Everywhere else says *that* something waits and never *how to answer*. The board's "Answer"
+  is a link to the entry, and the chat shows a question as what was said.
+- Once an entry is settled the next one comes up, with the keyboard in it. `data-next` marks
+  what gets it.
+- An answer that was begun is a draft, so it can be gone on with in the other place.
+- A new kind of thing to wait for: a `Need` in `needsOf()`, what it looks like in
+  `EntryView`, a fixture in the demo, and a test in `tests/unit`.
+
+## An agent's page
+
+[agent/page.tsx](../src/web/agent/page.tsx) has the header, the facts, the bar, the tabs, and
+the conversation beside them. It reads once what several tabs need, and each tab gets it:
+
+```ts
+interface TabProps { w: Workspace; rest: string[]; visit: number; repo: Repo; blocked: { list: Blocked[]; look(): void } }
+```
+
+`visit` goes up each time somebody is sent there, also to where they are already, so that a
+line comes into view again. `repo` is the diff, the commits and what was viewed.
+
+- What can be done with an agent is in `useAgentMenu()` ([menu.tsx](../src/web/agent/menu.tsx)),
+  the same on its page, in the table and on the board. Put its `dialog` into the page.
+- A tab with `away` in `AGENT_TAB` can be read while the agent doesn't run. For the others
+  [away.tsx](../src/web/agent/away.tsx) says that it has to be started. The button for that is
+  in the header only.
+- Publishing is in Changes only.
+
+## The keyboard
+
+All keys go to the terminal, but for Mindhead's own. Those are with ⌘, or Ctrl and Shift:
+`isMod(e)` says so, and `shortcut(e, run)` does it, unless a dialog or a menu lies over the
+page (`covered()`). Both are in [ui/keys.ts](../src/web/ui/keys.ts). A new one also gets a line
+under Shortcuts in `settings.tsx` and in [INTERFACE.md](INTERFACE.md#shortcuts).
+
+⌘; goes from one part of the page to the next, since Tab belongs to the terminal. A part says
+so with `data-part="content"` ([parts.ts](../src/web/parts.ts)). A page that opens gives the
+keyboard to its first part (`enterPage()`), an agent's page to the answer, else the message
+box, else the terminal. On a phone nothing is focused by itself.
 
 ## Tokens
 
@@ -85,7 +169,7 @@ that tone's colour in `--tone`, for the edge of a card or a line of a graph:
 
 All from `./ui.tsx` (`../ui.tsx` in `views/`), which gathers `src/web/ui/`.
 
-### Pages and panels
+### Pages and tabs
 
 ```tsx
 <Level header={<Header look={look} title="api" note="Working for 5m"><Button icon={Plus}>New agent</Button></Header>}>…</Level>
@@ -102,7 +186,7 @@ loses the words where there is no room; give it an `aria-label`.
 ### Parts
 
 ```tsx
-<Section title="Commits" side={<span className="muted">3</span>}>…</Section>          // folds, for panels
+<Section title="Commits" side={<span className="muted">3</span>}>…</Section>          // folds, for a tab
 <Group title="Models"><Row label="Default" note="For new agents"><Switch … /></Row></Group>  // settings
 <Card look={look} title="this machine" note="Where Mindhead runs" actions={…}>…</Card>
 <List><ListRow look={look} title="api" note="Add an endpoint" side={<time>5m</time>} href="#/w/w_1" /></List>
@@ -116,7 +200,7 @@ A `ListRow` is a link or a button as a whole, so with `href` or `onClick` nothin
 
 ```tsx
 <Empty title="No tests yet" action={<Button>Run them</Button>}>They show up here after the first run.</Empty>
-<Hint>None on this branch yet.</Hint>                     // the same in one line, in a panel
+<Hint>None on this branch yet.</Hint>                     // the same in one line, in a section
 <Loading>Reading the changes</Loading>
 <Banner tone="needs" icon={IdCard} actions={<Button kind="primary">Sign in</Button>}><p>Codex isn't signed in.</p></Banner>
 <Notice tone="failed">That address doesn't answer.</Notice>   // in a form or on a card
@@ -133,31 +217,50 @@ A `ListRow` is a link or a button as a whole, so with `href` or `onClick` nothin
 <Kbd>{keyName("K")}</Kbd>
 ```
 
-And as before: `Button`, `Act` (a button that shows it is at it), `IconButton`, `Menu`,
+And `Button`, `Act` (a button that shows it is at it), `IconButton`, `Menu`,
 `MenuList`, `Choice`, `Pick` (what opens a menu and shows what is picked), `Segmented`,
 `Switch`, `Dialog`, `Confirm`, `Spinner`, `Resizer`.
 
+## The table
+
+Many things of one kind, to sort and to go to. It comes from `ui/table.tsx` and not from
+`ui.tsx`, since it remembers its order and needs the store for that.
+
+```tsx
+<Table label="Projects" rows={projects} keyOf={(p) => p.id} href={(p) => `#${projectPath(p.id)}`} stored="projects" columns={[
+  { id: "name", label: "Name", cell: (p) => p.name, sort: (a, b) => a.name.localeCompare(b.name), phone: "title" },
+  { id: "branch", label: "Branch", cell: (p) => p.defaultBranch, width: "10rem" },
+]} empty={<Empty title="No projects yet" />} />
+```
+
+- The first column is the link of its row, so there can't be a button in it.
+- `phone` says where a column is on a phone: `title`, `note` or `side`. Without it, it isn't.
+- `stored` is the name its order is kept under. `picked` and `onPick` give rows a box to tick.
+- Agents are always an `AgentsTable` ([pages/agents.tsx](../src/web/pages/agents.tsx)); `hide`
+  leaves out columns that would say the same in every row.
+
 ## Settings
 
-Every setting has one home, and a level it holds for:
+Every setting has one place, and a level it holds for:
 
-| Level | Home | What |
+| Level | Place | What |
 | --- | --- | --- |
-| Mindhead | `#/settings/<page>` | this window, logins and keys, skills, templates, hosts, harnesses, schedules |
-| A project | `#/settings/projects/<id>` | what its new agents start with, their workspace, its orchestrator |
-| This agent | the box it is started from, later its status bar and Environment | the same, for this one only |
+| Mindhead | `#/settings/<page>`, `#/hosts` | this window, logins and keys, harnesses, skills, templates, schedules; the hosts |
+| A project | `#/p/<id>/settings` | what its new agents start with, their workspace, its orchestrator |
+| This agent | the box it is started from, later the model at its message box, and Environment | the same, for this one only |
 
 The nearer level wins: agent before project before Mindhead. [levels.ts](../src/web/levels.ts)
 works that out and says where a value is from (`Held<T>`); nothing else should. What is the
 same as the project's isn't stored for an agent, so it follows when the project changes.
 
 - Another place that offers a setting uses the same control, says whom it is for, and links
-  to the home: `settingPath(projectId, "network")`. The controls are in
+  to the place: `settingPath(projectId, "network")`. The controls are in
   [agent-settings.tsx](../src/web/agent-settings.tsx): `AgentRows`, `CrewRows`, `AtOnce`,
   `ProjectsPick`, and `networkName` for the words.
 - A new setting is a `Setting` with a `spot`, and one line in
   [settings-index.ts](../src/web/settings-index.ts), so that the search finds it and
-  `#/settings/<page>/<spot>` leads to it. A test checks that the two match.
+  `#/settings/<page>/<spot>` leads to it, or `#/p/<id>/settings/<spot>` for a project's.
+  A test checks that the two match.
 - What few people need goes into `Rare`, whose note says what is set in there.
 - An address that was there once keeps leading somewhere: `MOVED`.
 
@@ -197,12 +300,8 @@ One function for each kind of thing, in [status.ts](../src/web/status.ts). Each 
 
 A workspace's status also depends on what this browser has looked at. In a view, take it
 from `useStatus()`, and a task's from `useTaskLook()`. Whatever waits for a person makes it
-`needs`: [attention.ts](../src/web/attention.ts) knows what does, and `summary()` has the
-sentence for it. Neither is worked out anywhere else, and what answers it is in
-[answers.tsx](../src/web/answers.tsx): `AnswerForm`, `PublishActs` and `GotIt` are the same
-below an agent's header, on Home, in the chat and on a board card. A view that shows a
-question's form calls `answersInChat()` while it is in front, and what would show the same
-form beside it asks `useInChat(workspaceId)` and leaves it out. Something new gets a function in
+`needs`: [attention.ts](../src/web/attention.ts) knows what does, and `summaryIn()` has the
+sentence for it. Neither is worked out anywhere else. Something new gets a function in
 `status.ts` and a test in `tests/unit/status.test.ts`, not a new tone.
 
 A dot has its label for screen readers. Give it `quiet` if the same words stand next to it.
@@ -216,8 +315,8 @@ What the text there does, and new text should:
 - Sentence case, also in headings and buttons. Labels have no full stop, sentences do.
 - An empty place says what will be there and what brings it. An error says what went wrong
   and what can be done, in that order. No exclamation marks, no "please", no "oops".
-- One word per thing: agent, orchestrator, project, host, harness, login, task, tab, side
-  panel. "Workspace" only where the container matters and not who works in it.
+- One word per thing: agent, orchestrator, project, host, harness, login, task, section,
+  tab, table, Inbox. "Workspace" only where the container matters and not who works in it.
 - "Remove" for what is gone from Mindhead, "Delete" for a secret or file, "Archive" to put away.
 - Short times are `ago()`: "5m", "2h". Numbers with words are `plural(2, "agent")`.
 - An icon without words has a `label`, which is also its tooltip. Shortcuts are written with
@@ -225,15 +324,19 @@ What the text there does, and new text should:
   view is written as it is, in a `Kbd`.
 - Comments in the code say why, in the same plain words.
 
-## Adding a view
+## Adding a tab or a page
 
-The views and where they are:
+**A tab of an agent**: its name in `AGENT_TABS` (`route.ts`) and its entry in `AGENT_TAB`
+(`views.ts`): label, note, icon, `View`, and if it has them `away` and `count`. The component is
+a file in `agent/` and takes `TabProps`. The page, the bar on a phone and the search follow
+from those. On a phone the first four are in the bar and the others under More.
 
-| File in `src/web/views/` | Component | Where |
-| --- | --- | --- |
-| `chat.tsx`, `timeline.tsx`, `tests.tsx` | `Chat`, `Timeline`, `Tests` with `{ w }` | tab of an agent |
-| `board.tsx`, `graph.tsx`, `compare.tsx` | `Board`, `Graph`, `Compare` with `{ projectId }` | page of a project |
-| `preview.tsx` | `Preview` with `{ w, port }` | tab of an agent |
+**A tab of a project**: the same with `PROJECT_TABS` and `PROJECT_TAB`. The component takes
+`{ projectId }`.
+
+**A page**: a kind of `Route`, with its address in `parseRoute()` and `pathOf()`, a test of both
+in `tests/unit/route.test.ts`, a file in `pages/`, and its line in `main.tsx`. A new section also needs a
+place in `shell/nav.tsx` and in the search (`palette.tsx`). Think twice: there are six.
 
 A view fills the room it gets, scrolls by itself, and is only there while it is in front:
 what should outlast that goes into `useStored`. Its root element has a class with its name,
@@ -260,8 +363,9 @@ there after another tab or agent was in front, until a reload. A new box that so
 writes more than a word in should use it, and clear it with `clearDraft(key, sent)`, which
 keeps what was added while it was being sent. To put something into an agent's message box
 for the person to go on writing, call `addToMessage(workspaceId, text)`
-([queue.tsx](../src/web/queue.tsx)); it says `false` when no box is in the page, and the box
-has the text once it is shown. The chat's `insertIntoComposer()` opens the chat then.
+([agent/composer.tsx](../src/web/agent/composer.tsx)); it says `false` when no box is in the
+page, and the box has the text once it is shown. The chat's `insertIntoComposer()` opens the
+chat then.
 
 What a page, a test or a file says goes into a message only through `quoted()` or
 `block()` of [quote.ts](../src/web/quote.ts), with `dataFrom()` said once.
@@ -269,11 +373,6 @@ What a page, a test or a file says goes into a message only through `quoted()` o
 A tool in the toolbar of the preview (picking an element, errors, a screenshot) is a
 component in a file of its own that takes `ToolProps`. Import it in `preview.tsx` and add
 it to `TOOLS` there, one line each.
-
-One more view for an agent: its kind in `VIEW_KINDS` (`layout.ts`) and its entry in
-`AGENT_VIEWS` (`views.ts`). For a project: `PROJECT_VIEWS` (`route.ts`) and `PROJECT_PAGES`.
-The header, menus, palette and phone follow from those; on a phone it is under More if it
-is in `REST` in `workspace.tsx`.
 
 ## Data in the demo
 
@@ -302,21 +401,9 @@ bun run scripts/shot.ts '#/p/p_shop/board' board-phone.png --width 390 --height 
 
 ## What is left
 
-What the overhaul found and the foundation didn't change.
-
-For **settings**:
+For settings:
 
 - The list of hosts agents may reach that holds for every project is only in
   `config.json` ([CONFIGURATION.md](CONFIGURATION.md)). The window can't show or change it.
 - An orchestrator's harness and how many agents it runs at once can't go back to
   Mindhead's own default once they were picked, only to the same value.
-
-For **ux-workspace** (workspace, panel, sidebar, home, orchestrator, queue, timers, changes,
-files, checkpoints, ports, repo-view, search, terminal):
-
-- Changes are a tab, a panel tab and the Review button; files a tab and a panel tab.
-- "Needs you" is on Home, in the sidebar and in banners, each in its own way.
-- A sidebar row has up to seven things in it. `.ws`, `.task-row`, `.file-row`, `.commit-row`,
-  `.box-row`, `.net-row` and `.port-row` are rows of their own that could be `ListRow`.
-- `.lost` and toasts are notices of their own. `.side-list .none` in the sidebar is close
-  to a `Hint`.

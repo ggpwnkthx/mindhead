@@ -54,10 +54,12 @@ test("refuse unknown, binary, partial, deleted, renamed and differently based re
   expect(typeof against(patch("a\n", "old\n"), patch("b\n", "different\n"))).toBe("string");
 });
 
-standIn({ useApp: () => state });
+import { parseRoute } from "../../src/web/route.ts";
+let address: string | undefined;
+standIn({ useApp: () => state, useRoute: () => parseRoute(address ?? globalThis.location?.hash ?? "#/p/p_shop/compare") });
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = await import(server) as typeof import("react-dom/server");
-const { Compare } = await import("../../src/web/views/compare.tsx");
+const { Compare, replaceAgent } = await import("../../src/web/views/compare.tsx");
 
 test("the linked comparison renders the demo, including only known tests and independent failures", () => {
   search[1]!.agent.message = "<img onerror=bad>" + "x".repeat(5000);
@@ -79,4 +81,40 @@ test("the linked comparison renders the demo, including only known tests and ind
     if (previous) Object.defineProperty(globalThis, "location", previous);
     else Reflect.deleteProperty(globalThis, "location");
   }
+});
+
+test("Compare starts with attempts at the same prompt", () => {
+  const html = renderToStaticMarkup(<Compare projectId="p_shop" />);
+  const heading = html.split("<thead>")[1]!.split("</thead>")[0]!;
+  for (const w of search) expect(heading).toContain(w.name);
+  expect(heading).not.toContain("checkout-ui");
+});
+
+function linked(ids: string) {
+  address = "#/p/p_shop/compare/" + ids;
+  try { return renderToStaticMarkup(<Compare projectId="p_shop" />); }
+  finally { address = undefined; }
+}
+
+test("an incomplete comparison keeps the survivor without offering actions on substitutes", () => {
+  const html = linked("w_banner/w_checkout/w_gone");
+  expect(html).toContain("sale-banner");
+  expect(html).toContain("archived");
+  expect(html).toContain("w_gone");
+  expect(html).toContain("checkout-ui");
+  expect(html).not.toContain("Keep this one");
+  expect(html).not.toContain("Suggestions");
+  expect(linked("w_gone")).not.toContain("Keep this one");
+});
+
+test("the first four are compared and the rest accounted for", () => {
+  const html = linked("w_checkout/w_payments/w_inventory/w_dark/w_email");
+  expect(html).toContain("1 agent left out");
+  expect(html.match(/Keep this one/g)).toHaveLength(4);
+  expect(html.split("<thead>")[1]!.split("</thead>")[0]).not.toContain("email-receipts");
+});
+
+test("changing one phone slot keeps other pairs and can swap with an omitted agent", () => {
+  expect(replaceAgent(["a", "b", "c"], 0, "d")).toEqual(["d", "b", "c"]);
+  expect(replaceAgent(["a", "b", "c", "d", "e"], 2, "e")).toEqual(["a", "b", "e", "d", "c"]);
 });

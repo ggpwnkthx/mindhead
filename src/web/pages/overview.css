@@ -1,0 +1,24 @@
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.tiles > a { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-m); color: var(--dim); }
+.tiles > a:hover { background: var(--hover); text-decoration: none; }
+.tiles b { color: var(--text); font-size: var(--size-l); font-variant-numeric: tabular-nums; }
+.overview-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: 7px; }
+.overview-title h2 { font-size: var(--size-m); color: var(--dim); font-weight: 500; }
+.overview-title a { font-size: var(--size-s); }
+/* The names in a column of their own, so that the counts stand below each other. */
+.overview-projects .list-row b { width: 180px; max-width: 38%; flex: none; }
+.overview-projects .list-note { display: flex; align-items: center; gap: 12px; }
+.overview-tally { display: flex; gap: 5px; flex: none; min-width: 130px; }
+.overview-goal { overflow: hidden; text-overflow: ellipsis; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Mostly there is nothing to watch. */
+.watching:not(:has(li)) { display: none; }
+
+@media (max-width: 760px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-projects .list-row { min-height: 44px; }
+  .overview-projects .list-row b { width: auto; max-width: 60%; }
+  .overview-projects .list-note { justify-content: flex-end; }
+  .overview-tally { min-width: 0; }
+  .overview-goal { display: none; }
+}

@@ -1,0 +1,2 @@
+.projects-page { overflow-y: auto; background: var(--work); }
+.project-tally { display: inline-flex; gap: 5px; }

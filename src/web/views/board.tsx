@@ -3,21 +3,19 @@
  * every planned task is a card, in the column that says what happens next.
  */
 
-import { ArrowRight, Check, CirclePlay, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { Task, Workspace } from "../../shared/types.ts";
-import { AnswerForm, PublishActs, useOther } from "../answers.tsx";
+import { inboxOf } from "../inbox.ts";
 import { Counts } from "../changes.tsx";
-import { PublishDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
+import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
-import { projectPath, workspacePath } from "../route.ts";
-import { useCommits } from "../repo-view.tsx";
-import { type AskKind, RenameDialog, workspaceMenu } from "../sidebar.tsx";
+import { pathOf, projectPath, workspacePath } from "../route.ts";
+import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
-import { publishWords, wishOf } from "../attention.ts";
-import { ago, attempt, firstLine, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useStored } from "../store.ts";
-import { CacheTimer, TurnTimer } from "../timers.tsx";
-import { Act, Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
+import { needText } from "../attention.ts";
+import { ago, attempt, firstLine, go, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useSeen, useStored } from "../store.ts";
+import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
 import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, whyWaiting, workOf } from "./board-model.ts";
 import { newAgent, openTab, openWorkspace, useStatus, useTaskLook } from "./kit.ts";
 import "./board.css";
@@ -44,8 +42,10 @@ export function Board({ projectId }: { projectId: string }) {
   const app = useApp();
   const narrow = useNarrow();
   const status = useStatus();
+  const { needs } = inboxOf(app, useSeen());
   const [stored, setFilters] = useStored<Filters>(`board.${projectId}`, {});
   const [tab, setTab] = useState<Column>();
+  const trigger = useRef<HTMLElement | null>(null);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; key: string }>();
   const [dialog, setDialog] = useState<Dialogs>();
   const [drag, setDrag] = useState<string>();
@@ -65,7 +65,6 @@ export function Board({ projectId }: { projectId: string }) {
   const all = project ? cardsOf(app, ids, (w) => status(w).status) : [];
   const moved = useMoved(all);
   const target = dialog && "id" in dialog ? app.workspaces.find((w) => w.id === dialog.id) : undefined;
-  const { commits } = useCommits(dialog?.kind === "publish" ? target : undefined);
   if (!project) return <div className="board"><Empty title="That project is gone">It was removed from Mindhead.</Empty></div>;
 
   const harnessOf = (c: Card) => c.w?.harness ?? c.task!.harness;
@@ -85,7 +84,7 @@ export function Board({ projectId }: { projectId: string }) {
   const pick = (patch: Filters) => setFilters({ ...stored, ...patch });
 
   // Without an orchestrator nothing is ever planned, so there is no column for it.
-  const columns = COLUMNS.filter((c) => c !== "planned" || hasTasks);
+  const columns = COLUMNS.filter(c => c === "idle" ? cards.some(card => card.column === c) : c !== "planned" || hasTasks);
   const inColumn = (column: Column) => cards.filter((c) => c.column === column);
   const front = tab && columns.includes(tab) ? tab : inColumn("needs").length ? "needs" : columns.find((c) => inColumn(c).length) ?? "working";
 
@@ -105,8 +104,8 @@ export function Board({ projectId }: { projectId: string }) {
   };
 
   const card = (c: Card) => (
-    <CardView key={c.key} card={c} moved={moved.has(c.key)} showProject={everywhere} dragged={drag === c.key}
-      onMenu={(x, y) => setMenu({ at: { x, y }, key: c.key })}
+    <CardView entry={needs.find(e => e.kind === "need" && e.w.id === c.w?.id)?.key} key={c.key} card={c} moved={moved.has(c.key)} showProject={everywhere} dragged={drag === c.key}
+      onMenu={(x, y) => { trigger.current = document.activeElement as HTMLElement; setMenu({ at: { x, y }, key: c.key }); }}
       onDrag={narrow || !Object.keys(movesOf(c)).length ? undefined : (on) => { setDrag(on ? c.key : undefined); if (!on) setOver(undefined); }} />
   );
   const column = (name: Column) => {
@@ -145,12 +144,11 @@ export function Board({ projectId }: { projectId: string }) {
           <Tabs<Column> label="Columns" value={front} onChange={setTab} items={columns.map((c) => ({ value: c, label: COLUMN_NAMES[c], count: inColumn(c).length, tone: c === "needs" ? "needs" : undefined }))} />
           <div className="board-one">{column(front)}</div>
         </> : <div className="board-columns">{columns.map(column)}</div>}
-      {menu && open && <MenuList at={menu.at} onClose={() => setMenu(undefined)} items={menuOf(app, open, setDialog, act)} />}
+      {menu && open && <MenuList at={menu.at} onClose={restore => { setMenu(undefined); if (restore) trigger.current?.focus(); }} items={menuOf(app, open, setDialog, act)} />}
       {dialog?.kind === "rename" && target && <RenameDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "update" && target && <UpdateDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "stop" && target && <StopDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && target && <RemoveDialog w={target} onClose={() => setDialog(undefined)} />}
-      {dialog?.kind === "publish" && target && <PublishDialog w={target} commits={commits} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "archive" && (
         <Confirm title={`Archive ${titleOf(dialog.card.w!)}?`} action="Archive" onClose={() => setDialog(undefined)} run={async () => { await archive(dialog.card.w!); return true; }}>
           <p>It stops and is put out of the way. You can bring it back.</p>
@@ -174,14 +172,13 @@ function DropTask({ card: c, onClose }: { card: Card; onClose(): void }) {
 
 /** What a card's menu has: what goes with its state first, then what every agent's menu has. */
 export function menuOf(app: ReturnType<typeof useApp>, c: Card, show: (dialog: Dialogs) => void, act: (c: Card, move: Move) => void): Item[] {
-  const { w, task, report } = c;
+  const { w, task } = c;
   const items: Item[] = [];
   if (w && !w.archivedAt) {
     items.push({ label: "Open", icon: ArrowRight, run: () => openWorkspace(w.id) });
-    if (c.needs.some((n) => n.kind === "question")) items.push({ label: "Answer", icon: MessageCircleQuestionMark, run: () => focusAnswer(c.key) });
+    if (c.needs.some((n) => n.kind === "question")) items.push({ label: "Answer", icon: MessageCircleQuestionMark, run: () => go(pathOf({ page: "inbox", item: c.needs.find(n => n.kind === "question")?.item.id })) });
     if (w.agent.signedOut && w.state === "running") items.push({ label: "Sign in", icon: IdCard, run: () => openWorkspace(w.id) });
-    if (w.changes?.files) items.push({ label: "Review changes", icon: FileDiff, run: () => openTab(w.id, { tab: "changes" }) });
-    if (report) items.push({ label: "Mark its report as read", icon: Check, run: () => void attempt(() => rpc("inbox.answer", { id: report.id, answer: "read" })) });
+    if (w.changes?.files) items.push({ label: w.state === "running" ? "Review and publish" : "Review changes", icon: FileDiff, run: () => openTab(w.id, { tab: "changes" }) });
   }
   if (task && task.state !== "done" && task.state !== "dropped") items.push({ label: "Drop the task", icon: Trash2, danger: true, run: () => act(c, "drop") });
   if (w) {
@@ -191,10 +188,6 @@ export function menuOf(app: ReturnType<typeof useApp>, c: Card, show: (dialog: D
   return items;
 }
 
-const answerId = (key: string) => `board-answer-${key}`;
-// Once the menu has closed and given the focus back to where it was opened.
-const focusAnswer = (key: string) => void setTimeout(() => document.getElementById(answerId(key))?.focus(), 0);
-
 /** The cards that changed column just now, which may say so by coming in softly. */
 function useMoved(cards: Card[]): Set<string> {
   const before = useRef(new Map<string, Column>());
@@ -203,15 +196,13 @@ function useMoved(cards: Card[]): Set<string> {
   return moved;
 }
 
-function CardView({ card: c, moved, showProject, dragged, onMenu, onDrag }: { card: Card; moved: boolean; showProject: boolean; dragged: boolean; onMenu(x: number, y: number): void; onDrag?(on: boolean): void }) {
+function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag }: { entry?: string; card: Card; moved: boolean; showProject: boolean; dragged: boolean; onMenu(x: number, y: number): void; onDrag?(on: boolean): void }) {
   const app = useApp();
   const status = useStatus();
   const taskLook = useTaskLook();
   const [open, setOpen] = useState(false);
-  // What is typed in can't be selected with the mouse while the card around it can be dragged.
-  const [typing, setTyping] = useState(false);
   const { w, task } = c;
-  const name = task?.name ?? titleOf(w!);
+  const name = cut(task?.name ?? titleOf(w!), 200);
   const archived = !!w?.archivedAt;
   // A task's badge speaks for its task, unless its agent is why the card is where it is.
   const agents = w && (!task || (c.column === "needs" && (c.status === "waiting" || c.status === "failed")) || (c.column === "working" && task.state === "done"));
@@ -227,10 +218,10 @@ function CardView({ card: c, moved, showProject, dragged, onMenu, onDrag }: { ca
   const who = waitsFor(app, c);
   return (
     <li className={`board-card ${moved ? "moved" : ""} ${dragged ? "dragged" : ""}`} data-tone={look.tone} data-card={name}
-      draggable={onDrag && !typing ? true : undefined}
+      draggable={onDrag ? true : undefined}
       onDragStart={onDrag && ((e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", name); onDrag(true); })}
       onDragEnd={onDrag && (() => onDrag(false))}
-      onContextMenu={w || (task && task.state !== "done" && task.state !== "dropped") ? (e) => { if ((e.target as Element).closest("input")) return; e.preventDefault(); onMenu(e.clientX, e.clientY); } : undefined}>
+      onContextMenu={w || (task && task.state !== "done" && task.state !== "dropped") ? (e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); } : undefined}>
       <div className="board-title">
         <StatusDot look={look} quiet />
         {/* The title covers the card, so that a click anywhere on it opens the agent. */}
@@ -246,13 +237,15 @@ function CardView({ card: c, moved, showProject, dragged, onMenu, onDrag }: { ca
         {!!queued?.items.length && <Count n={queued.items.length} label={`${queued.items.length} queued`} hollow={queued.paused} tip={`${plural(queued.items.length, "message")} ${queued.paused ? "waiting, on hold" : "waiting to be sent"}`} />}
       </div>
       {who && <p className="board-who">{who}</p>}
-      <p className="board-meta">
-        <span>{model ? `${harness}, ${model}` : harness}</span>
-        {host && <span>{host}</span>}
+      <div className="board-meta">
         {!!changes?.files && <Counts add={changes.additions} del={changes.deletions} />}
-        {w && !archived ? <><TurnTimer w={w} /><CacheTimer w={w} /></> : <time>{ago(w?.archivedAt ?? task!.endedAt ?? task!.at)}</time>}
-      </p>
-      {w && !archived && <div className="board-acts" onPointerEnter={() => setTyping(true)} onPointerLeave={(e) => setTyping(e.currentTarget.contains(document.activeElement))} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}><Asks card={c} w={w} /></div>}
+        <time>{ago(w ? w.archivedAt ?? w.agent.since : task!.endedAt ?? task!.at)}</time>
+        {entry && <a className="btn board-acts" href={`#${pathOf({ page: "inbox", item: entry })}`}>{c.needs[0]?.kind === "question" ? "Answer" : "Inbox"}</a>}
+      </div>
+      <details className="board-more">
+        <summary>Details</summary>
+        {cut([harness, model, host].filter(Boolean).join(" · "))}
+      </details>
       {!w && open && task && <TaskText task={task} />}
     </li>
   );
@@ -261,14 +254,13 @@ function CardView({ card: c, moved, showProject, dragged, onMenu, onDrag }: { ca
 /** The one sentence of a card. */
 function lineOf(app: ReturnType<typeof useApp>, c: Card): string {
   const { w, task, status } = c;
-  // What it asks is shown in full below.
-  if (c.needs[0] && "item" in c.needs[0]) return "";
+  if (w && c.needs[0]) return firstLine(needText(c.needs[0], w));
   if (w?.archivedAt) return firstLine(task?.report) || w.branch;
   if (task?.state === "waiting") return whyWaiting(task, app);
   if (task?.state === "dropped") return firstLine(task.note) || "Dropped";
   if (task?.state === "done" && c.column === "done") return firstLine(task.report);
   if (task?.state === "review" && c.column === "check") return firstLine(task.report);
-  // A workspace that failed says why itself, in the words the sidebar has too.
+  // A workspace that failed says why itself, in the words the table has too.
   if (task?.state === "failed" && status !== "failed") return firstLine(task.note) || (w ? summary(w, status!) : "Its workspace couldn't be made");
   if (c.report && c.column === "check") return firstLine(c.report.body);
   if (w) return summary(w, status!);
@@ -282,38 +274,6 @@ function waitsFor(app: ReturnType<typeof useApp>, c: Card): string | undefined {
   if (c.status !== "held" || !c.askedAgent) return undefined;
   const to = app.workspaces.find((w) => w.id === c.askedAgent!.to);
   return `Asked ${to?.role ? "the orchestrator" : (to?.name ?? "another agent")}`;
-}
-
-/** What waits for the person, to be dealt with right on the card. */
-function Asks({ card: c, w }: { card: Card; w: Workspace }) {
-  const ask = c.needs.find((n) => n.kind === "question")?.item;
-  const publish = c.needs.find((n) => n.kind === "publish")?.item;
-  const wish = publish && wishOf(publish);
-  const whose = useOther(publish);
-  const other = c.needs[0];
-  return (
-    <>
-      {ask && (
-        <div className="board-ask">
-          <p>{cut(ask.body, 1000)}</p>
-          <AnswerForm key={ask.id} item={ask} id={answerId(c.key)} label={`Your answer to ${titleOf(w)}`} />
-        </div>
-      )}
-      {publish && wish && (
-        <div className="board-ask">
-          <p>{cut(publishWords(wish, whose))}</p>
-          {wish.branch && <p className="board-branch">As <code>{cut(wish.branch, 100)}</code></p>}
-          <div className="board-buttons"><PublishActs item={publish} review /></div>
-        </div>
-      )}
-      {other && !("item" in other) && other.kind !== "failed" && <div className="board-buttons">{
-        other.kind === "setup" ? <Button icon={ArrowRight} onClick={() => openTab(w.id, { tab: "terminal", terminal: other.terminal.id })}>See why</Button>
-          : other.kind === "terminal" ? <Button icon={ArrowRight} onClick={() => openTab(w.id, { tab: "agent" })}>Open to answer</Button>
-          : <Button icon={other.kind === "signIn" ? IdCard : ArrowRight} onClick={() => openWorkspace(w.id)}>{other.kind === "signIn" ? "Sign in" : "Open"}</Button>
-      }</div>}
-      {((w.state === "stopped" && c.column !== "done") || w.state === "error") && <div className="board-buttons"><Act icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act></div>}
-    </>
-  );
 }
 
 /** A task that has no agent has no page, so what it says is read here. */

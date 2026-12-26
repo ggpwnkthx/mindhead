@@ -18,8 +18,7 @@ const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
 const { quoted } = await import("../../src/web/views/chat/composer.ts");
 const { Conversation, conversationOf } = await import("../../src/web/views/chat/conversation.ts");
-const { answersInChat, useInChat } = await import("../../src/web/answers.tsx");
-const { Chat } = await import("../../src/web/views/chat.tsx");
+const { Chat, chatFind } = await import("../../src/web/views/chat.tsx");
 const { groupTurns, rowsOf } = await import("../../src/web/views/chat/turns.ts");
 
 let n = 0;
@@ -109,12 +108,13 @@ test("many steps are one line, with what failed", () => {
   expect(show([1, 2, 3, 4, 5].map(() => tool("read")), { working: true }).match(/<li/g)).toHaveLength(3);
 });
 
-test("a question is answered where it was asked", () => {
+test("a question is shown as it was said, and answered elsewhere", () => {
   const e = ev("question", { inboxId: "i1", by: "agent", text: "Which **one**?" });
   inbox = [{ id: "i1", workspaceId: "w1", kind: "ask", to: "user", body: "Which one?" }];
   const open = show([e]);
-  expect(open).toContain('data-tone="needs"');
-  expect(open).toContain('aria-label="Your answer"');
+  // Its sign says that it waits. The box for the answer is the bar's, and there is only that one.
+  expect(open).toContain('aria-label="Needs you"');
+  for (const no of ["<form", "<input", "<button type=\"submit", ">Answer</button>"]) expect(open).not.toContain(no);
   expect(open).toContain("The agent asks");
   // For the orchestrator: there is nothing for a person to do.
   inbox = [{ id: "i1", workspaceId: "w1", kind: "ask", to: "w0", body: "Which one?" }];
@@ -130,18 +130,20 @@ test("a question is answered where it was asked", () => {
   expect(show([e, ev("answer", { inboxId: "i1", by: "person", text: "The second." })])).toContain("You answered");
 });
 
-test("a wish to publish is approved where it is, and a report is a report", () => {
+test("a wish to publish says what it is about, and a report is a report", () => {
   const e = ev("publish-request", { inboxId: "i1", by: "agent", text: "Cursor" });
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: JSON.stringify({ title: "Cursor", branch: "x/y", body: "Closes #1" }) }];
   const html = show([e]);
-  for (const text of [">Review</button>", ">Decline</button>", ">Publish</button>", "The agent wants to publish: Cursor", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
+  for (const no of [">Decline</button>", ">Publish</button>"]) expect(html).not.toContain(no);
+  for (const text of ['aria-label="Needs you"', "The agent wants to publish: Cursor", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
   // Its body comes from the workspace, and may be anything.
   for (const body of ["not json", "null", "[]", '{"title":{"a":1}}']) { inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body }]; expect(show([e])).toContain("Cursor"); }
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: "{}", answeredAt: 5, answer: "Not approved. Later." }];
   expect(show([e])).toContain("Not approved. Later.");
-  expect(show([e])).not.toContain(">Publish</button>");
   inbox = [{ id: "i2", workspaceId: "w1", kind: "report", to: "user", body: "All done" }];
-  expect(show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })])).toContain(">Got it</button>");
+  const report = show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })]);
+  expect(report).toContain("<b>Report</b>");
+  expect(report).not.toContain(">Got it</button>");
 });
 
 test("the small things get a word", () => {
@@ -185,16 +187,11 @@ test("of a long conversation only the end is in the page at first", async () => 
   expect(html.match(/data-row=/g)!.length).toBeLessThan(80);
 });
 
-test("the page knows which questions the chat in front has a form for", () => {
-  const Has = ({ of }: { of: string }) => <>{[...(useInChat(of)?.items ?? [])].join() || "none"}</>;
-  const has = (of: string) => renderToStaticMarkup(<Has of={of} />);
-  expect(has("w1")).toBe("none");
-  const first = answersInChat({ workspaceId: "w1", items: new Set(["i1"]), show: () => {} });
-  expect([has("w1"), has("w2")]).toEqual(["i1", "none"]);
-  // The next one is there before the last one leaves.
-  const second = answersInChat({ workspaceId: "w1", items: new Set(["i2"]), show: () => {} });
-  first();
-  expect(has("w1")).toBe("i2");
-  second();
-  expect(has("w1")).toBe("none");
+test("conversation Find takes Ctrl or Command F and leaves other shortcuts alone", () => {
+  const key = { code: "KeyF", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
+  expect(chatFind(key)).toBe(true);
+  expect(chatFind({ ...key, ctrlKey: false, metaKey: true })).toBe(true);
+  for (const change of [{ ctrlKey: false }, { shiftKey: true }, { altKey: true }, { defaultPrevented: true }, { code: "KeyG" }]) {
+    expect(chatFind({ ...key, ...change })).toBe(false);
+  }
 });

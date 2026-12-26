@@ -1,57 +1,54 @@
-/**
- * Going somewhere from anywhere. What is on the screen is laid out by the page
- * of a workspace, which only is there once it is open; so what is asked for is
- * kept until it can be done.
- */
+/** Going somewhere from anywhere. All of it is an address, so Back returns to where one was. */
 
 import { useEffect, useRef } from "react";
-import type { ViewKind } from "./layout.ts";
-import { type ProjectView, projectPath, projectSettingsPath, workspacePath } from "./route.ts";
-import { go } from "./store.ts";
+import { placePart, projectPath, projectSettingsPath, type ProjectTab, type Reading, workspacePath } from "./route.ts";
+import { go, useVisits } from "./store.ts";
 
-/** Something a workspace can show in a tab. */
+/** Something of an agent to show. */
 export type Shown =
-  | { tab: "agent" | ViewKind }
+  /** "agent" is its terminal. */
+  | { tab: "agent" | "tests" | Exclude<Reading, "terminal"> }
   /** With a path, at that file. */
   | { tab: "changes"; path?: string }
   /** With a line, at that line, also when the file is open already. */
   | { tab: "file"; path: string; line?: number }
   | { tab: "port"; port: number }
+  /** A shell, or the terminal of the setup. */
   | { tab: "terminal"; terminal: string };
 
 export const openWorkspace = (id: string) => go(workspacePath(id));
-export const openProject = (id: string, view?: ProjectView) => go(projectPath(id, view));
+export const openProject = (id: string, tab?: ProjectTab) => go(projectPath(id, tab));
 export const openProjectSettings = (id: string) => go(projectSettingsPath(id));
 
-/** The box for a new agent, for this project if one is given. The window itself has the dialog. */
-export const newAgent = (project?: string) => void window.dispatchEvent(new CustomEvent("mindhead:new", { detail: project }));
-
-/** A workspace that doesn't run has no tabs. What was asked of it is forgotten rather than done much later. */
-const PATIENCE = 10_000;
-let pending: { id: string; shown: Shown; at: number } | undefined;
-const there = new Map<string, (shown: Shown) => void>();
-
-/** Open a workspace with this tab in front. */
-export function openTab(id: string, shown: Shown): void {
-  openWorkspace(id);
-  const show = there.get(id);
-  if (show) show(shown);
-  else pending = { id, shown, at: Date.now() };
+/** The address of it, without the "#". */
+export function shownPath(id: string, shown: Shown): string {
+  switch (shown.tab) {
+    case "agent": return workspacePath(id, "terminal");
+    case "changes": return workspacePath(id, "changes", ...(shown.path ? [placePart(shown.path)] : []));
+    case "file": return workspacePath(id, "files", placePart(shown.path, shown.line));
+    case "port": return workspacePath(id, "preview", String(shown.port));
+    case "terminal": return workspacePath(id, "shell", shown.terminal);
+    default: return workspacePath(id, shown.tab);
+  }
 }
 
-/** For the page of a workspace: does what is asked for, now or as soon as it is ready for it. */
-export function useShown(id: string, ready: boolean, show: (shown: Shown) => void): void {
-  const latest = useRef(show);
-  latest.current = show;
+/** Open an agent with this in front. */
+export const openTab = (id: string, shown: Shown): void => go(shownPath(id, shown));
+
+/** Goes up each time somebody is sent somewhere, also to where they are already: then the line or the file comes into view again. */
+export const useVisit = (): number => useVisits();
+
+let opener: ((project?: string) => void) | undefined;
+/** The box for a new agent, for this project if one is given. The window itself has the dialog. */
+export const newAgent = (project?: string): void => opener?.(project);
+
+/** For the window itself: what opens the box. */
+export function useNewAgent(open: (project?: string) => void): void {
+  const latest = useRef(open);
+  latest.current = open;
   useEffect(() => {
-    if (!ready) return;
-    const act = (shown: Shown) => latest.current(shown);
-    there.set(id, act);
-    const asked = pending;
-    if (asked?.id === id) {
-      pending = undefined;
-      if (Date.now() - asked.at < PATIENCE) act(asked.shown);
-    }
-    return () => { if (there.get(id) === act) there.delete(id); };
-  }, [id, ready]);
+    const mine = (project?: string) => latest.current(project);
+    opener = mine;
+    return () => { if (opener === mine) opener = undefined; };
+  }, []);
 }
