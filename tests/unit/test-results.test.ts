@@ -283,3 +283,29 @@ test("the API returns cached runs and the workspace badge without reaching a sto
     app.store.close();
   }
 });
+
+test("output that is made to be slow to read is read in no time", () => {
+  const nasty = ["\n", "\n ", " ", " ".repeat(8000) + "x\n", "a", "a.", "<", "<a ", '<a "', "<!--", "<![CDATA[", "\x1b[", "\x1b]", "1 ", "# ", "✓ a > ", "FAIL a > b\n", "● x\n", "not ok 1 #  "];
+  const starts = ["", "TAP version 13\nnot ok 1 - x\n  ", "<testsuite><", "<testsuite><testcase ", "Test Suites:\n"];
+  for (const command of ["bun test", "jest", "vitest run", "pytest", "go test", "cargo test", "mocha", "make"]) {
+    for (const unit of nasty) for (const start of starts) {
+      const text = start + unit.repeat(Math.ceil((64 * 1024) / unit.length));
+      const from = performance.now();
+      parseTestOutput(text, command, start.startsWith("<") ? text : undefined);
+      // Some milliseconds. What it is here for took many seconds.
+      const ms = performance.now() - from;
+      if (ms > 500) throw new Error(`${command}, ${JSON.stringify(start + unit.slice(0, 20))}: ${Math.round(ms)} ms`);
+    }
+  }
+}, 60_000);
+
+test("a report that is a pipe, a link or too large is left alone", async () => {
+  for (const make of ["mkfifo report.xml", "ln -s /etc/passwd report.xml", "head -c 3000000 /dev/zero > report.xml"]) {
+    const { cwd, runs, finished } = tracker();
+    // "bun test" gets its report written to a path of ours, which the tests can reach.
+    writeFileSync(join(cwd, "bun"), `#!/bin/bash\nfor a; do case "$a" in --reporter-outfile=*) f="\${a#*=}";; esac; done\n${make.replace("report.xml", '"$f"')}\necho 'bun test v1.4.5'; echo '(pass) saves'\n`, { mode: 0o755 });
+    const done = finished();
+    runs.start("bun test", false, { ...process.env, PATH: `${cwd}:${process.env.PATH}` });
+    expect(await done).toMatchObject({ state: "passed", totals: { passed: 1 } });
+  }
+});

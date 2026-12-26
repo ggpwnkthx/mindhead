@@ -68,6 +68,8 @@ function location(message: string): TestCase["location"] {
 }
 
 function failure(message: string): Pick<TestCase, "message" | "location"> {
+  // A report can put its whole size into one message.
+  message = message.slice(0, 2 * LINE_LIMIT);
   return { message: message.trim().slice(0, 2000), location: location(message) };
 }
 
@@ -89,10 +91,9 @@ export function readJUnit(source: string, framework: TestFramework = "junit"): T
   const out = results(framework);
   const stack: { tag: string; suite?: string; file?: string; message?: string; text: string }[] = [];
   let test: TestCase | undefined;
-  let cursor = start;
-  for (const token of source.slice(start).matchAll(/<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)([\w:-]+)((?:"[^"]*"|'[^']*'|[^"'<>])*)>|([^<]+)/g)) {
-    if (start + token.index !== cursor) return;
-    cursor += token[0].length;
+  // Each token starts where the last one ended (y), and a name can be read in one way
+  // only. Otherwise a report of nothing but "<" would be searched over and over.
+  for (const token of source.slice(start).matchAll(/<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)([\w:-]+)(?![\w:-])((?:"[^"]*"|'[^']*'|[^"'<>])*)>|([^<]+)/gy)) {
     const [, cdata, closing, tag, attrs, body] = token;
     const frame = stack.at(-1);
     if (!tag) {
@@ -101,7 +102,7 @@ export function readJUnit(source: string, framework: TestFramework = "junit"): T
     }
     if (!closing) {
       if (stack.length >= 32) return;
-      const fields = new Map([...attrs!.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, key, a, b]) => [key, xmlText(a ?? b ?? "")]));
+      const fields = new Map([...attrs!.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, key, a, b]) => [key, xmlText(a ?? b ?? "")]));
       if (tag === "testcase") {
         if (test || !stack.some((f) => f.tag === "testsuite")) return;
         const suites = stack.filter((f) => f.tag === "testsuite");
@@ -286,11 +287,15 @@ function bunText(text: string): TestResults | undefined {
       if (test[2] === "unhandled error") out.errored = true;
       else {
         const parts = test[2]!.split(" > ");
-        add(out, { file, name: parts.pop()!, suite: parts.join(" > ") || undefined, state, durationMs: duration(test[3]), ...(state === "failed" ? failure(previous) : {}) });
+        add(out, { file, name: parts.pop()!, suite: parts.join(" > ") || undefined, state, durationMs: duration(test[3]), ...(state === "failed" ? failure(previous.slice(-2500)) : {}) });
       }
       previous = "";
     } else if (header) previous = "";
-    else previous = (previous + "\n" + line).slice(-2500);
+    else {
+      previous += "\n" + line;
+      // Not at every line: a megabyte of short ones would be copied over and over.
+      if (previous.length > 20_000) previous = previous.slice(-2500);
+    }
     const total = /^\s*(\d+) (pass|fail|skip|todo)\s*$/.exec(line);
     if (total) {
       const state = total[2] === "pass" ? "passed" : total[2] === "fail" ? "failed" : "skipped";
@@ -477,19 +482,19 @@ function mochaText(text: string): TestResults | undefined {
 
 export function parseTestOutput(output: string, command: string, report?: string): TestResults | undefined {
   const text = cleanOutput(output.slice(-PARSE_LIMIT));
+  const lines = boundedLines(text);
   const format = testFramework(command);
-  const framework = /^bun test v[\d.]+/m.test(text) ? "bun"
-    : /^(?:\s*RUN\s+v\d|\s*Test Files\s+\d)/m.test(text) ? "vitest"
-    : /^Test Suites:/m.test(text) ? "jest"
-    : /^=+ test session starts =+$/m.test(text) || /short test summary info/.test(text) ? "pytest"
-    : /^test result: .+\. \d+ passed;/m.test(text) ? "cargo"
-    : /^\s*\d+ passing \(/m.test(text) ? "mocha" : format;
+  const framework = /^bun test v[\d.]+/m.test(lines) ? "bun"
+    : /^(?:\s*RUN\s+v\d|\s*Test Files\s+\d)/m.test(lines) ? "vitest"
+    : /^Test Suites:/m.test(lines) ? "jest"
+    : /^=+ test session starts =+$/m.test(lines) || /short test summary info/.test(lines) ? "pytest"
+    : /^test result: .+\. \d+ passed;/m.test(lines) ? "cargo"
+    : /^\s*\d+ passing \(/m.test(lines) ? "mocha" : format;
   const machine = report ?? text;
   const parsed = readJUnit(machine, framework)
     ?? ((framework === "jest" || framework === "vitest") ? readJSJSON(machine, framework) : undefined)
     ?? readGoJSON(text)
     ?? readTAP(text, framework);
-  const lines = boundedLines(text);
   const consoleResults = () => {
     switch (framework) {
       case "bun": return bunText(lines);
@@ -502,7 +507,7 @@ export function parseTestOutput(output: string, command: string, report?: string
   };
   if (parsed) {
     // Some reporters represent a collection or startup error as a failed test.
-    if (/Failed Suites|Unhandled Errors|no tests ran|^INTERNALERROR>/m.test(text)) {
+    if (/Failed Suites|Unhandled Errors|no tests ran|^INTERNALERROR>/m.test(lines)) {
       const fallback = consoleResults();
       if (fallback?.errored) return fallback;
     }
@@ -511,6 +516,17 @@ export function parseTestOutput(output: string, command: string, report?: string
   return consoleResults();
 }
 
+/**
+ * What the patterns here can read in one go. Many of them look for blanks,
+ * and would start over at each one of a long run of blanks or empty lines, so
+ * a program that prints nothing but newlines could keep the supervisor busy
+ * for minutes.
+ */
 function boundedLines(text: string): string {
-  return text.slice(-PARSE_LIMIT).split("\n").map((line) => line.slice(0, LINE_LIMIT)).join("\n");
+  const lines: string[] = [];
+  for (const raw of text.slice(-PARSE_LIMIT).split("\n")) {
+    const line = raw.slice(0, LINE_LIMIT).trimEnd().replace(/\s{100,}/g, (run) => run.slice(0, 100));
+    if (line || lines.at(-1)) lines.push(line);
+  }
+  return lines.join("\n");
 }

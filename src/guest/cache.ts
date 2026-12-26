@@ -8,9 +8,10 @@
  * cold. Whatever a harness doesn't write down is left unknown.
  */
 
-import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
+import { closeSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { claudeCache, codexCache, codexThread } from "../shared/cache.ts";
+import { findFilesNow, openFile } from "./files.ts";
 
 const HOME = "/home/agent";
 /** How much of the end of a record is read. A write that is further back than this is remembered instead, or stays unknown. */
@@ -33,7 +34,7 @@ export class Transcripts {
   /** Claude Code names its record in every hook it sends. */
   claude(named?: string): Entry | undefined {
     try {
-      const path = named || newest(`${HOME}/.claude/projects/-workspace`);
+      const path = named || findFilesNow(HOME, ".claude/projects/-workspace", jsonl)[0]?.file;
       if (!path) return undefined;
       const { at, tokens, ttlMs } = claudeCache(parsed(path), this.written.get(path));
       if (ttlMs) this.written.set(path, ttlMs);
@@ -57,32 +58,20 @@ export class Transcripts {
 }
 
 function codexFile(thread?: string): string | undefined {
-  const root = process.env.CODEX_HOME ? join(process.env.CODEX_HOME, "sessions") : `${HOME}/.codex/sessions`;
   // A helper the agent started has a record of its own, which is newer than the conversation's.
-  for (const { f } of under(root).map((f) => ({ f, at: statSync(f).mtimeMs })).sort((a, b) => b.at - a.at).slice(0, 8)) {
-    const id = codexThread(parsed(f, HEAD, false)[0]);
-    if (id && (!thread || id === thread)) return f;
+  for (const { file } of findFilesNow(process.env.CODEX_HOME || join(HOME, ".codex"), "sessions", jsonl).slice(0, 8)) {
+    const id = codexThread(parsed(file, HEAD, false)[0]);
+    if (id && (!thread || id === thread)) return file;
   }
   return undefined;
 }
 
-function under(root: string): string[] {
-  try {
-    return readdirSync(root, { recursive: true }).map((f) => join(root, String(f))).filter((f) => f.endsWith(".jsonl"));
-  } catch {
-    return [];
-  }
-}
-
-function newest(folder: string): string | undefined {
-  return under(folder).map((f) => ({ f, at: statSync(f).mtimeMs })).sort((a, b) => b.at - a.at)[0]?.f;
-}
+const jsonl = (name: string) => name.endsWith(".jsonl");
 
 /** The last `bytes` of a file, or with `tail` off the first, as lines. A file that is still being written may end in half a line; that one is left out. */
 function parsed(path: string, bytes = TAIL, tail = true): unknown[] {
-  const fd = openSync(path, "r");
+  const { fd, size } = openFile(path);
   try {
-    const size = fstatSync(fd).size;
     const from = tail ? Math.max(0, size - bytes) : 0;
     const buffer = Buffer.alloc(Math.min(size, bytes));
     readSync(fd, buffer, 0, buffer.length, from);
