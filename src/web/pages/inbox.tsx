@@ -1,22 +1,22 @@
-/** The one list of what waits for a person, what has finished below it, and the one of them that is open. */
+/** A queue of things that need an answer, followed by what has finished. */
 
-import { useRef } from "react";
-import { needText } from "../attention.ts";
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { plain } from "../../core/untrusted.ts";
+import { needText, nextInQueue } from "../attention.ts";
 import { after, type Entry, inboxOf } from "../inbox.ts";
-import { EntryView } from "../needs.tsx";
-import { pathOf } from "../route.ts";
+import { ChangeLink, EntryView, OpenAgent } from "../needs.tsx";
+import { parseRoute, pathOf } from "../route.ts";
 import { hostLook, loginLook, type Look, workspaceLook } from "../status.ts";
-import { ago, firstLine, fullTitle, go, plural, useApp, useClock, useNarrow, useSeen } from "../store.ts";
+import { ago, current, firstLine, fullTitle, go, plural, useApp, useClock, useNarrow, useSeen } from "../store.ts";
 import { Empty, Header, Hint, Level, StatusDot } from "../ui.tsx";
 import "./inbox.css";
 
 const to = (item?: string) => pathOf({ page: "inbox", item });
 
-/** One line about each: whose it is, and what it is. */
 function about(e: Entry): { look: Look; title: string; line: string; at?: number } {
   switch (e.kind) {
     case "need": return { look: workspaceLook(e.need.kind === "failed" || e.need.kind === "setup" ? "failed" : "waiting"), title: fullTitle(e.w), line: needText(e.need, e.w), at: e.at };
-    case "login": return { look: loginLook(e.login), title: e.login.name, line: e.trouble };
+    case "login": return { look: loginLook(e.login), title: e.login.name, line: loginLook(e.login).label };
     case "host": return { look: hostLook(e.host), title: e.host.name, line: `${hostLook(e.host).label}, ${plural(e.agents, "agent")} on it` };
     case "report": return { look: workspaceLook("done"), title: fullTitle(e.w), line: e.item.body, at: e.at };
     case "done": return { look: workspaceLook("done"), title: fullTitle(e.w), line: e.w.agent.message ?? "", at: e.at };
@@ -30,37 +30,114 @@ export function InboxPage({ item }: { item?: string }) {
   useClock();
   const { needs, finished } = inboxOf(app, seen);
   const all = [...needs, ...finished];
-  const found = all.find((e) => e.key === item);
-  // One that is dealt with, here or elsewhere, stays until somebody goes on: what was being written isn't taken away.
-  const last = useRef<Entry>(undefined);
-  if (found) last.current = found;
-  const gone = !found && !!item && last.current?.key === item;
-  const open = found ?? (gone ? last.current : item || narrow ? undefined : all[0]);
-  const next = after(needs, open?.key);
-  const onward = () => go(to(next?.key === open?.key ? undefined : next?.key));
-  const list = (title: string, entries: Entry[], none: string) => (
+  const [first, setFirst] = useState(() => all[0]?.key);
+  if (!item && !first && all[0]) setFirst(all[0].key);
+  const selected = item ?? (!narrow ? first : undefined);
+  const found = all.find((e) => e.key === selected);
+  const last = useRef<{ entry: Entry; group: Entry[] }>(undefined);
+  const previous = last.current?.entry.key === selected ? last.current : undefined;
+  const open = found ?? previous?.entry;
+  const group = open?.kind === "done" || open?.kind === "report" ? finished : needs;
+  const position = group.findIndex((e) => e.key === selected);
+  const next = previous && !found && selected ? nextInQueue(previous.group, group, selected) : after(group, selected);
+  const nextKey = next?.key === selected ? undefined : next?.key;
+
+  const listRef = useRef<HTMLElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const focusEntry = useRef(false);
+  const active = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    active.current = selected;
+    if (found) last.current = { entry: found, group };
+    return () => { active.current = undefined; };
+  });
+  const focusDetail = () => detail.current?.querySelector<HTMLElement>("[data-next]:not(:disabled)")?.focus();
+  useLayoutEffect(() => {
+    if (!focusEntry.current) return;
+    focusEntry.current = false;
+    if (narrow) return;
+    if (detail.current?.querySelector("[data-next]:not(:disabled)")) focusDetail();
+    else listRef.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+  }, [selected, item, narrow]);
+
+  const advance = (key: string | undefined) => {
+    focusEntry.current = true;
+    if (!key) {
+      setFirst(undefined);
+      last.current = undefined;
+    }
+    go(to(key));
+  };
+
+  const done = () => {
+    const route = parseRoute(location.hash);
+    if (!selected || selected !== active.current || route.page !== "inbox" || route.item !== item) return;
+    const latest = inboxOf(current(), seen);
+    const remaining = group === needs ? latest.needs : latest.finished.filter((e) => !("w" in e && open && "w" in open && e.w.id === open.w.id));
+    advance(nextInQueue(previous?.group ?? group, remaining, selected)?.key);
+  };
+
+  const move = (e: KeyboardEvent<HTMLElement>) => {
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;
+    const rows = [...e.currentTarget.querySelectorAll("a")];
+    const i = rows.indexOf(e.target as HTMLAnchorElement);
+    if (i < 0) return;
+    e.preventDefault();
+    rows[e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : (i + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length]?.focus();
+  };
+
+  const tabStop = found?.key ?? all[0]?.key;
+  const list = (heading: string, entries: Entry[], none: string) => (
     <section>
-      <h2>{title}{entries.length > 0 && <span>{entries.length}</span>}</h2>
+      <h2>{heading} <span>{entries.length}</span></h2>
       {!entries.length && <Hint>{none}</Hint>}
       <ul>{entries.map((e) => {
         const { look, title, line, at } = about(e);
-        return <li key={e.key}><a href={`#${to(e.key)}`} aria-current={e.key === open?.key ? "true" : undefined}><StatusDot look={look} /><b>{title}</b><time>{at ? ago(at) : ""}</time><small>{firstLine(line)}</small></a></li>;
+        return (
+          <li key={e.key}>
+            <a href={`#${to(e.key)}`} aria-current={e.key === selected ? "true" : undefined} tabIndex={e.key === tabStop ? 0 : -1}
+              onClick={(event) => {
+                if (narrow || event.detail || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                if (e.key === selected && item) focusDetail();
+                else focusEntry.current = true;
+              }}>
+              <StatusDot look={look} /><b>{plain(title, 200)}</b>{at != null && <time>{ago(at)}</time>}
+              <small>{firstLine(plain(line, 500))}</small>
+            </a>
+          </li>
+        );
       })}</ul>
     </section>
   );
-  const listing = <nav className="inbox-list" aria-label="Inbox" data-part="tabs">{list("Needs you", needs, "Nothing needs you.")}{list("Finished", finished, "Nothing new.")}</nav>;
-  const entry = (
-    <div className="inbox-entry asks" data-part="content">
-      {open ? <>
-        <EntryView key={open.key} entry={open} whose onDone={onward} />
-        {gone && <Hint>This one is dealt with. {next ? <a href={`#${to(next.key)}`}>Go to the next one</a> : <a href={`#${to()}`}>Nothing else waits</a>}</Hint>}
-      </> : item ? <Empty title="That one is dealt with">{next ? <p><a href={`#${to(next.key)}`}>Go to the next one</a></p> : "Nothing else waits."}</Empty>
-        : <Empty title="Nothing here">What needs you, and what has finished, shows up here.</Empty>}
-    </div>
-  );
+  const w = open && "w" in open ? open.w : undefined;
+  const project = w && app.projects.find((p) => p.id === w.projectId);
+  const meta = open && about(open);
+  const back = narrow && item ? { href: `#${to()}`, label: "Inbox" } : undefined;
   return (
-    <Level header={<Header back={narrow && item ? { href: `#${to()}`, label: "Inbox" } : undefined} title="Inbox" note={needs.length ? `${needs.length} for you` : "Nothing needs you"} />}>
-      <div className="inbox">{(!narrow || !item) && listing}{(!narrow || item) && entry}</div>
+    <Level header={<Header back={back} title={narrow && item && meta ? plain(meta.title, 200) : "Inbox"}>
+      {narrow && <span className="inbox-position">{item ? (position >= 0 && `${position + 1} of ${group.length}`) : needs.length}</span>}
+    </Header>}>
+      <div className="inbox">
+        {(!narrow || !item) && <nav className="inbox-list" ref={listRef} onKeyDown={move} aria-label="Inbox entries" data-part="tabs">
+          {list("Needs you", needs, "Nothing needs you.")}{list("Finished", finished, "Nothing new.")}
+        </nav>}
+        {(!narrow || item) && <section className="inbox-entry" ref={detail} aria-label="Inbox entry" data-part="content">
+          {open && meta ? <div className="inbox-detail" key={open.key}>
+            <header>
+              {!narrow && <h2>{plain(meta.title, 200)}</h2>}
+              {project && <span>{plain(project.name, 200)}</span>}
+              {meta.at != null && <time>{ago(meta.at)}</time>}
+            </header>
+            <EntryView entry={open} whose onDone={done} settled={!found} />
+            {w && <>
+              {open.kind === "need" && open.need.kind === "question" && w.prompt && <section className="inbox-task"><h3>Its task</h3><p>{plain(w.prompt, 4000)}</p></section>}
+              <footer>{open.kind === "need" && open.need.kind !== "publish" && <ChangeLink w={w} />}<OpenAgent w={w} /></footer>
+            </>}
+            {nextKey && <a className="btn ghost inbox-next" href={`#${to(nextKey)}`} onClick={() => { focusEntry.current = true; }}>Next entry</a>}
+          </div> : selected ? <Empty title="That entry is dealt with" action={<a href={`#${to(needs[0]?.key)}`}>{needs.length ? "Go to the next entry" : "Back to Inbox"}</a>} />
+            : <Empty title="Inbox is clear">What needs you and what has finished shows up here.</Empty>}
+        </section>}
+      </div>
     </Level>
   );
 }

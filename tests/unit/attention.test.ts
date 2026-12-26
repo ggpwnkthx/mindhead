@@ -137,3 +137,11 @@ test("the conversation of one that doesn't run can be read, once there may be on
   expect(canOnlyRead(ws({ state: "stopped", archivedAt: 5 }))).toBe(true);
   for (const state of ["running", "creating", "error"]) expect(canOnlyRead(ws({ state }))).toBe(false);
 });
+
+test("what an agent wrote for an entry is bounded plain text", () => {
+  const raw = "\x1b<b>" + "x".repeat(5000);
+  expect(needText({ kind: "question", item: item({ body: raw }) }, ws())).toHaveLength(4000);
+  expect(needText({ kind: "question", item: item({ body: raw }) }, ws())).not.toContain("\x1b");
+  const wish = wishOf({ body: JSON.stringify({ body: raw, title: raw, branch: raw }) });
+  expect([wish.title, wish.body, wish.branch].map((field) => field?.length)).toEqual([4000, 4000, 4000]);
+});

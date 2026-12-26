@@ -1,16 +1,19 @@
-/* On an agent's page they lie across it, one below the other. However many there are, the agent keeps most of the room. */
-.needs-strip { flex: none; max-height: 45%; overflow-y: auto; }
-.waits-do { display: flex; align-items: center; gap: var(--space-2); flex: none; }
-.banner p .waits-who { display: inline; margin-right: var(--space-2); color: var(--dim); }
-.needs-strip .banner .grow > p { padding: 3px 0; }
+.waits .grow { min-width: 0; overflow-wrap: anywhere; }
+.waits .waits-title { display: block; }
+.waits-do { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.waits .waits-do > .btn { justify-content: center; }
+
+.publish-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.entry-files { min-width: 0; }
+.entry-files h3 span { margin-left: var(--space-1); color: var(--faint); font-weight: 400; }
+.entry-files ul { margin-top: var(--space-2); border-top: 1px solid var(--line); }
+.entry-files li > :is(a, div) { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2); border-bottom: 1px solid var(--line); }
+.entry-files li > :is(a, div) > span:first-child { overflow-wrap: anywhere; }
+.entry-files .counts { flex: none; }
+.entry-results, .entry-change-link { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.entry-results { gap: var(--space-4); }
 
 @media (max-width: 760px) {
-  .waits-do { flex: 1 1 100%; flex-wrap: wrap; }
-  .waits-do > .btn { flex: 1; justify-content: center; }
+  .waits-do { flex: 1 1 100%; }
+  .waits-do > .btn { flex: 1 0 auto; }
 }
-.asks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.asks .banner { border: 1px solid var(--line); border-radius: var(--radius-m); color: inherit; text-decoration: none; }
-.asks .banner[data-tone="needs"] { border-color: var(--amber-line); }
-.asks .banner[data-tone="failed"] { border-color: color-mix(in srgb, var(--red) 35%, transparent); }
-.asks a.banner:hover { background: color-mix(in srgb, var(--amber-bg) 100%, var(--hover)); }
-.asks + .list { margin-top: var(--space-2); }
