@@ -7,6 +7,8 @@ import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, Revi
 import { WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
+import { demoTests } from "./tests.ts";
+import { testRunSummary } from "../shared/tests.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -70,7 +72,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       defaults: { nested: true, egress: { mode: "allowlist", allow: ["api.stripe.com", "registry.npmjs.org"] }, limits: { pids: 4096, memoryMb: 8192, cpus: 4 } },
       orchestrator: { harness: "claude", model: "opus", harnesses: ["claude", "codex", "opencode"], models: { claude: "sonnet" }, hosts: ["local", "h_build"], atOnce: 4 },
     }),
-    project({ id: "p_atlas", name: "atlas-api", source: "https://gitlab.example.com/platform/atlas-api.git", publish: "ask" }),
+    project({ id: "p_atlas", name: "atlas-api", testCommand: "go test ./...", source: "https://gitlab.example.com/platform/atlas-api.git", publish: "ask" }),
     project({ id: "p_fw", name: "sensor-firmware", source: "/home/you/code/sensor-firmware", publish: "deny", defaults: { egress: { mode: "open", allow: [] } } }),
   ];
 
@@ -183,6 +185,9 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     login({ id: "github", name: "GitHub", group: "git", ways: [{ label: "Code in a browser" }], token: true, signedIn: true, account: "you", at: ago(20 * DAY), git: { kind: "github", host: "github.com", url: "https://github.com" }, projects: "all" }),
     login({ id: "npm", name: "npm registry", group: "other", signedIn: true, at: ago(8 * DAY), files: [".npmrc"], projects: ["p_shop"] }),
   ];
+
+  // The last run of each, as the list of workspaces carries it.
+  for (const [id, [last]] of Object.entries(demoTests(now))) workspaces.find((w) => w.id === id)!.tests = testRunSummary(last!);
 
   const state: AppState = {
     version: "0.10.0-demo",
