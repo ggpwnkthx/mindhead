@@ -60,22 +60,30 @@ test("a project where nothing goes on is one line, and without anybody at work i
   expect(text(page())).toContain("Give an agent its first task.");
 });
 
-test("room: a meter for each plan in use, and every host with its agents and its state", () => {
+test("room: a meter for each plan whose limit is known, what is left in words for the rest, and every host with its agents and its state", () => {
   reset();
   const room = part(page(), /<section class="overview-room"/, "</section>");
   expect([...room.matchAll(/<b title="([^"]*)"/g)].map((m) => m[1])).toEqual(["OpenAI", "Anthropic", "OpenRouter", "this machine", "build-server"]);
-  expect(room).toContain('role="meter" aria-label="5-hour limit" aria-valuetext="62%"');
+  // Each plan is one cell in the list; a plan's cell is found by its name.
+  const cell = (name: string) => room.split("<li>").find((s) => s.includes(`<b title="${name}"`))!;
+  expect(cell("Anthropic")).toContain('role="meter" aria-label="5-hour limit" aria-valuetext="62%"');
+  expect(cell("OpenAI")).toContain('role="meter" aria-label="5-hour limit" aria-valuetext="100%"');
+  // OpenRouter reports what is left, not a limit: its words, and no meter.
+  expect(cell("OpenRouter")).not.toContain('role="meter"');
+  expect(text(cell("OpenRouter"))).toContain("$12.50 left");
   expect(text(room)).toMatch(/OpenAI Limited until \d\d:\d\d/);
   expect(text(room)).toContain("build-server Offline 1 agent");
   // Only what runs short stands out.
   expect(room.match(/class="room-cell" href="[^"]*" data-tone="failed"/g)).toHaveLength(2);
 });
 
-test("the box for a new task is one line until somebody goes into it", () => {
+test("the box for a new task starts folded: shut, labelled, one row, no footer, no autofocus", () => {
   reset();
   const html = page();
   expect(html).toContain('class="start-box shut"');
-  expect(html).toContain('aria-label="The task"');
+  const area = html.match(/<textarea[^>]*>/)![0];
+  expect(area).toContain('aria-label="The task"');
+  expect(area).toContain('rows="1"');
   expect(html).not.toContain("start-foot");
   expect(html).not.toContain("autofocus");
 });
