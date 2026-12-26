@@ -190,9 +190,9 @@ together come as one message:
 It hears of each cause once per task: the kind of signal, with the command or the error it is
 about. It isn't told again when that goes on for longer, or goes away and comes back; another
 command or error is news. A silence during a command counts as the same cause as that command.
-After 20 causes it hears no more signals of that task, and a task that is started over begins
-with none. Nothing is told while you have paused the agents, and what still holds is told once they
-go on. Nor is it while the task waits for an answer or is being reviewed, or for an agent that has
+After 20 causes it hears no more signals of that task: the message that gets there still has all
+that tripped together, and is the last one. A task that is started over begins with none. Nothing is
+told while you have paused the agents, and what still holds is told once they go on. Nor is it while the task waits for an answer or is being reviewed, or for an agent that has
 stopped or is stuck in its terminal, which the orchestrator hears of anyway.
 
 Nothing is stopped or changed. The orchestrator's guide says that it is a reason to look, not to

@@ -11,7 +11,7 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
-import { crewOf, type Crew, type SentHow, type Host, type ProjectConfig, type ProviderUsage, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { adoptedLine, doing, since } from "../shared/adopted.ts";
 import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempts.ts";
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
@@ -316,13 +316,31 @@ export class Orchestrators {
 
   async send(task: Task, text: string): Promise<SentHow> {
     const how = await this.with(task, (w) => this.app.queue.say(w.id, text, "agent"));
-    this.put(task.id, { state: "running", told: undefined }, { what: "sent", by: "orchestrator", detail: { text: beginning(text), how } });
+    // It was said, whatever became of the task while it was typed. But only one that is still at it goes on.
+    this.put(task.id, this.ceased(task) ? {} : { state: "running", told: undefined }, { what: "sent", by: "orchestrator", detail: { text: beginning(text), how } });
     return how;
+  }
+
+  /**
+   * What ended a task's time in its workspace since `task` was read, if
+   * something did. That it reported meanwhile, or was told to go on, doesn't.
+   */
+  private ceased(task: Task): string | undefined {
+    const now = this.app.store.tasks.get(task.id);
+    if (!now) return "was dropped";
+    if (now.state !== task.state && !isOpen(now)) return now.state === "done" ? "was accepted" : "was dropped";
+    return now.workspaceId === task.workspaceId ? undefined : "was started over";
   }
 
   /** A person said something to an agent themselves, which may be a task's. */
   heard(workspaceId: string, text: string, how: SentHow): void {
     this.noteOf(workspaceId, { what: "sent", by: "person", detail: { text: beginning(text), how } });
+  }
+
+  /** An agent, which may be a task's, asked something or reported. Written down when it does, since much can happen before the next tick. */
+  posted(item: InboxItem): void {
+    if (item.kind === "publish") return;
+    this.noteOf(item.workspaceId, { at: item.at, what: item.kind === "ask" ? "asked" : "reported", by: "agent", detail: { text: beginning(item.body) } });
   }
 
   /** A question of an agent, which may be a task's, was answered. */
@@ -336,11 +354,16 @@ export class Orchestrators {
     const { store, workspaces } = this.app;
     if (store.inbox.all().some((i) => i.workspaceId === w.id && i.kind === "publish" && i.answeredAt === undefined)) throw new Error(`a person still has to decide about publishing ${this.called(task)}`);
     const mirror = this.app.mirror(this.app.project(lead.projectId));
+    // All of this takes a while, and the task may be dropped or started over meanwhile.
+    const check = () => { const what = this.ceased(task); if (what) throw new Error(`${task.name} ${what} in the meantime`); };
     const theirs = await this.with(task, () => workspaces.collect(w.id));
+    check();
     if (theirs.dirty && !opts.anyway) throw new Error(`${this.called(task)} has changes it didn't commit. Tell it to, or leave them out with --anyway`);
     if (opts.merge) {
       const mine = await workspaces.collect(lead.id);
-      if (!(await mirror.isAncestor(theirs.head, mine.head))) {
+      const merged = await mirror.isAncestor(theirs.head, mine.head);
+      check();
+      if (!merged) {
         const { ref, commits } = await this.with(task, () => workspaces.handOver(w, lead.id));
         return { done: false, ref, commits };
       }
@@ -468,8 +491,8 @@ export class Orchestrators {
     }
   }
 
-  /** With what happened, if that is what changes it: one write for both. */
-  private put(id: string, patch: Partial<Task>, ...events: NewTaskEvent[]): Task {
+  /** With what happened, if that is what changes it: one write for both. It happened now, unless it says when. */
+  private put(id: string, patch: Partial<Task>, ...events: (NewTaskEvent & { at?: number })[]): Task {
     const now = this.app.store.tasks.get(id);
     // The orchestrator was removed meanwhile, and its tasks with it.
     if (!now) return { id, ...patch } as Task;
@@ -481,12 +504,12 @@ export class Orchestrators {
   }
 
   /** Something happened to a task that changes nothing else about it. */
-  private note(id: string, ...events: NewTaskEvent[]): Task {
+  private note(id: string, ...events: (NewTaskEvent & { at?: number })[]): Task {
     return this.put(id, {}, ...events);
   }
 
   /** The same by a workspace: the one that a task has, or one that it leaves behind. Most workspaces have no task. */
-  private noteOf(workspaceId: string, event: NewTaskEvent): void {
+  private noteOf(workspaceId: string, event: NewTaskEvent & { at?: number }): void {
     const task = this.app.store.tasks.all().find((t) => t.workspaceId === workspaceId || t.leaving?.includes(workspaceId));
     if (task) this.note(task.id, event);
   }
@@ -526,7 +549,9 @@ export class Orchestrators {
       const made = this.app.store.workspaces.all().find((w) => w.parentId === lead.id && !claimed.has(w.id) && w.prompt === briefing(task).trim());
       // A start that never got as far as a workspace didn't happen.
       if (!made) { this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts?.filter((a) => a.ended !== undefined) }); continue; }
-      this.put(task.id, { workspaceId: made.id, carried: undefined, attempts: this.madeIn(task.id, task.startedAt, made) }, startedIn(made, { reclaimed: true }));
+      // Mindhead may have ended right after it wrote the start down, and each start is in the history once.
+      const known = task.history?.some((e) => e.what === "started" && e.detail.workspaceId === made.id);
+      this.put(task.id, { workspaceId: made.id, carried: undefined, attempts: this.madeIn(task.id, task.startedAt, made) }, ...(known ? [] : [startedIn(made, { reclaimed: true })]));
       if (task.carried) this.app.queue.putIn(made.id, task.carried);
     }
   }
@@ -571,8 +596,9 @@ export class Orchestrators {
     const ran = this.clock(task, w);
     const once = (key: string, text: string, event: NewTaskEvent, patch: Partial<Task> = {}) => {
       if (task.told === key) return;
-      this.put(task.id, { told: key, ...patch }, event);
+      // In this order: if Mindhead ends in between, it is told twice, and not never.
       tell(text);
+      this.put(task.id, { told: key, ...patch }, event);
     };
     // Put away, it is out of everything: what it left open is not news.
     if (config.archivedAt) return once("archived", `A person archived ${who}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`, toldOf("archived"));
@@ -581,13 +607,12 @@ export class Orchestrators {
     const report = open.find((i) => i.kind === "report");
     if (report) {
       this.app.store.inbox.put({ ...report, answer: "read", answeredAt: Date.now() });
-      this.put(task.id, { state: "review", report: report.body, told: undefined }, { what: "reported", by: "agent", detail: { text: beginning(report.body) } });
+      this.put(task.id, { state: "review", report: report.body, told: undefined });
       const c = w.changes;
       return tell(`${who} finished${c?.files ? ` (${c.files} file${c.files === 1 ? "" : "s"}, +${c.additions} -${c.deletions})` : ""}. It says:\n${quote(report.body)}\nLook at it with "mindhead diff ${name}", then "mindhead accept ${name}" or "mindhead send ${name}".`);
     }
     for (const item of open.filter((i) => i.kind === "ask" && !i.toldAt)) {
       this.app.store.inbox.put({ ...item, toldAt: Date.now() });
-      this.note(task.id, { what: "asked", by: "agent", detail: { text: beginning(item.body) } });
       tell(`${who} asks:\n${quote(item.body)}\nAnswer with: mindhead answer ${name} "..."`);
     }
     // Whatever else is said of it: this is said once, and `told` belongs to the rest.
@@ -635,7 +660,8 @@ export class Orchestrators {
    * Tells the orchestrator which signals have tripped, all new ones in one
    * message and each cause once, also if it goes away and comes back. While a
    * person has paused the agents nothing is told or written down, so what still
-   * holds after that is news then.
+   * holds after that is news then. The message that gets it to the limit still
+   * has everything that is new, and it is the last one.
    */
   private signal(lead: WorkspaceConfig, taskId: string, w: Workspace): void {
     // Its running time may have been written down in this same tick.
@@ -644,10 +670,11 @@ export class Orchestrators {
     if (!task || before.length >= MAX_SIGNALLED || crewOf(this.app.project(task.projectId)).paused) return;
     const news = tripped(signalsOf(task, w, this.tasks(task.projectId))).filter((s) => !causesOf(s).some((cause) => before.includes(cause)));
     if (!news.length) return;
-    this.put(taskId, { signalled: [...new Set([...before, ...news.flatMap(causesOf)])] }, { what: "told", by: "mindhead", detail: { about: "signal", signals: [...new Set(news.map((s) => s.kind))] } });
     const [first, ...rest] = news.map(signalSentence);
     const text = [`${first![0]!.toLowerCase()}${first!.slice(1)}`, ...rest].join(" ");
     this.app.messenger.tell(lead.id, `${this.called(task)} may be stuck: ${text} Nothing was stopped: look with "mindhead read ${task.name}" before you do anything.`);
+    // The message is stored first: if Mindhead ends in between, it is told twice, and not never.
+    this.put(taskId, { signalled: [...new Set([...before, ...news.flatMap(causesOf)])].slice(0, MAX_SIGNALLED) }, { what: "told", by: "mindhead", detail: { about: "signal", signals: [...new Set(news.map((s) => s.kind))] } });
   }
 
   /**
@@ -830,7 +857,7 @@ export class Orchestrators {
           if (now.carried) this.app.queue.putIn(made.id, now.carried);
         } else {
           this.put(task.id, this.leaving(task.id, made.id));
-          void this.clear(made.id, { by: "mindhead", why: "because its task was dropped in the meantime", force: true });
+          void this.clear(made.id, { by: "mindhead", why: `because its task was ${now?.state === "waiting" ? "started over" : "dropped"} in the meantime`, force: true });
         }
       } catch (err) {
         const note = err instanceof Error ? err.message : String(err);
