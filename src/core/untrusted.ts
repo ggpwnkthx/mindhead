@@ -4,6 +4,7 @@
  * still has to have the shape the rest of the program expects.
  */
 
+import { withoutControls } from "../shared/plain.ts";
 import type { AgentState, Commit, ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
 
 const text = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
@@ -72,7 +73,7 @@ export function commitId(raw: unknown): string {
  * browser would act on, and not more than `max`.
  */
 export function plain(raw: unknown, max: number): string {
-  return typeof raw === "string" ? raw.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g, "").slice(0, max) : "";
+  return typeof raw === "string" ? withoutControls(raw).slice(0, max) : "";
 }
 
 /**
