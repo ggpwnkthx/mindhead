@@ -100,7 +100,7 @@ test("nothing is said before the time, and once after it", async () => {
   expect(late()).toEqual([text]);
 });
 
-test("without an expected duration nothing is said, kept or shown", async () => {
+test("without an expected duration nothing is said or shown", async () => {
   await plan();
   await tick(); await launch();
   await pass(600);
