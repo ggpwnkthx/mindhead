@@ -1,6 +1,6 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Plus, Search, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Plus, Search, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
@@ -22,6 +22,9 @@ import { ConversationSearch } from "./search.tsx";
 import { ctrlName, Dialog, keyName, StatusDot } from "./ui.tsx";
 import "./palette.css";
 
+/** What of the settings' pages is a section, and so there already. */
+const ELSEWHERE = new Set<string>(["hosts"]);
+
 /** The six sections come first, as in the navigation. */
 const SECTIONS = [
   { to: "/", label: "Overview", icon: LayoutDashboard }, { to: "/inbox", label: "Inbox", icon: Inbox, note: "What needs you, and what has finished" }, { to: "/agents", label: "Agents", icon: Bot }, { to: "/projects", label: "Projects", icon: FolderGit2 },
@@ -30,12 +33,13 @@ const SECTIONS = [
 
 interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; look?: Look; keys?: string; /** Where it leads, for what the settings list as well. */ href?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
 
-const SETTINGS_PAGES: Record<(typeof PAGES)[number]["pages"][number]["to"], { icon: LucideIcon; note?: string }> = {
+/** What stands for a page of the settings. One that isn't named here has no icon. */
+const SETTINGS_PAGES: Partial<Record<string, { icon: LucideIcon; note?: string }>> = {
   general: { icon: Settings }, shortcuts: { icon: Keyboard },
   logins: { icon: IdCard, note: "Services, Git hosts, and keys, for every agent on every host" },
   skills: { icon: BookOpen, note: "Share instructions and files with agents" },
   snippets: { icon: NotebookPen, note: "Prompts and commands you keep" },
-  hosts: { icon: Server }, harnesses: { icon: Bot }, schedules: { icon: CalendarClock },
+  harnesses: { icon: Bot }, schedules: { icon: CalendarClock },
 };
 
 export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace; /** The project one is in, on its page or with one of its agents. */ projectId?: string; onClose(): void; onNew(project?: string): void }) {
@@ -90,7 +94,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
       ...app.projects.filter((p) => !app.workspaces.some((w) => w.projectId === p.id && w.role)).map((p): Entry => ({ id: `lead-${p.id}`, group: "Mindhead", label: `Start an orchestrator for ${p.name}`, note: "It plans the work and has other agents do it", icon: Bot, run: () => void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)) })),
       ...(app.projects.length > 1 ? app.projects.map((p): Entry => ({ id: `new-${p.id}`, group: "Mindhead", label: `New agent in ${p.name}`, icon: Plus, run: () => onNew(p.id) })) : []),
       { id: "theme", group: "Mindhead", label: prefs.theme === "light" ? "Dark theme" : "Light theme", icon: prefs.theme === "light" ? Moon : Sun, run: () => setPrefs({ theme: prefs.theme === "light" ? "dark" : "light" }) },
-      ...PAGES.flatMap((g) => [...g.pages]).map((p): Entry => ({ id: `set-${p.to}`, group: "Settings", label: p.label, ...SETTINGS_PAGES[p.to], href: `#/settings/${p.to}`, run: () => go(`/settings/${p.to}`) })),
+      ...PAGES.flatMap((g) => [...g.pages]).filter((p) => !ELSEWHERE.has(p.to)).map((p): Entry => ({ id: `set-${p.to}`, group: "Settings", label: p.label, ...SETTINGS_PAGES[p.to], href: `#/settings/${p.to}`, run: () => go(`/settings/${p.to}`) })),
       { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, href: "#/settings/projects/new", run: () => go("/settings/projects/new") },
       ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Settings of ${p.name}`, icon: FolderGit2, href: `#${projectSettingsPath(p.id)}`, run: () => openProjectSettings(p.id) })),
     ];
