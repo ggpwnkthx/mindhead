@@ -81,9 +81,9 @@ mindhead queue clear api
 Typing straight into the terminal is unchanged.
 
 What you type again and again can be kept: prompts with blanks to fill in, and
-shell commands for a workspace. Templates are in the box for a new agent and in
-the search; commands are in the search and in a menu at the end of the tabs. See
-[TEMPLATES.md](TEMPLATES.md).
+shell commands for a workspace. Templates are in the box for a new agent, in the
+message box under an agent and in the search; commands are in the search and in a
+menu at the end of the tabs. See [TEMPLATES.md](TEMPLATES.md).
 
 ![The home view: a box for the next task, what needs an answer, recent agents, hosts](home.png)
 

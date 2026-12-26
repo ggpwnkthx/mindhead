@@ -26,7 +26,7 @@ function Templates() {
   return (
     <>
       <header><h2>Prompt templates</h2>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a template</Button>}</header>
-      <p className="muted">Pick one in the box for a new agent, in the message box on a phone, or with the search. Its text goes in for you to edit. <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> are filled in for you; Tab goes from one of the other blanks to the next.</p>
+      <p className="muted">Pick one in the box for a new agent, in the message box under an agent, or with the search. Its text goes in for you to edit. <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> are filled in for you; Tab goes from one of the other blanks to the next.</p>
       {adding && <TemplateForm onClose={() => setAdding(false)} />}
       {!adding && !templates.length && <p className="muted">None yet.</p>}
       {templates.map((t) => <TemplateCard key={t.id} t={t} />)}
