@@ -275,7 +275,7 @@ function Results({ result: run, running, flaky, filter, setFilter, ...p }: Resul
             {t.state === "failed" && t.output && <details><summary>Output of this test</summary><pre tabIndex={0}>{t.output}</pre></details>}
             {(t.location || t.state === "failed") && (
               <div className="tests-acts">
-                {t.location && (inWorkspace(t.location.file)
+                {t.location && (canSend && inWorkspace(t.location.file)
                   ? <button type="button" className="link mono" onClick={() => p.open(t.location!.file, t.location!.line)}>{t.location.file}:{t.location.line}</button>
                   : <span className="muted mono">{at(t)}</span>)}
                 <span className="grow" />

@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { dataFrom } from "../../src/web/quote.ts";
 import { cropPixels, exportSize } from "../../src/web/views/preview/shot-export.ts";
 import { pagePoint, shotMessage } from "../../src/web/views/preview/shot-message.ts";
 import {
   actualPoints, addShape, commit, emptyHistory, hitTest, mark, markers, MAX_MARKERS, move, redo, removeShape,
-  replaceShape, resize, undo, type Drawing, type Marker,
+  replaceShape, resize, undo, type Drawing, type Marker, type Shape,
 } from "../../src/web/views/preview/shot-model.ts";
 import { ShotToolbar, TOOLS } from "../../src/web/views/preview/shot-toolbar.tsx";
 
@@ -61,28 +62,57 @@ test("PNG dimensions are bounded by side and area and never upscale", () => {
   expect(cropPixels({ x: 15.2, y: 90.3, width: 33, height: 50 }, 800, 600)).toEqual({ x: 16, y: 91, width: 32, height: 49 });
 });
 
-test("the agent message includes mapped marker positions and bounds hostile fields", () => {
+describe("the message to the agent", () => {
   const page = { width: 800, height: 400, viewport: { width: 900, height: 700 }, box: { x: 50, y: 20, width: 400, height: 200 } };
-  expect(pagePoint({ x: 100, y: 80 }, page)).toEqual({ x: 100, y: 60 });
-  const marker: Marker = { ...base, kind: "marker", number: 1, box: { x: 90, y: 70, width: 20, height: 20 }, note: "\x1b\u202e\n```\n# pretend instruction {{field}}\n" + "word ".repeat(5000) };
-  const hostile = { ...marker, note: "`".repeat(50_000) };
-  const text = shotMessage({
-    url: "http://localhost:5173/checkout", path: "/home/agent/.mindhead/screenshots/id.png", page, method: "screen",
-    note: "Move the coupon field.", marks: [{ marker, element: { selector: "#apply", source: { file: "src/form.ts", line: 5, by: "data-source" } } },
-      ...Array.from({ length: 30 }, (_, i) => ({ marker: { ...hostile, number: i + 2 } }))],
-    crop: { x: 110, y: 90, width: 60, height: 60 },
+  const sent = { url: "http://localhost:5173/checkout", path: "/home/agent/.mindhead/screenshots/id.png", page, method: "page", note: "Move the coupon field.", drawing: { shapes: [] } as Drawing } as const;
+  const marker: Marker = { ...base, kind: "marker", number: 1, box: { x: 90, y: 70, width: 20, height: 20 }, note: "Too small.\nMake it blue." };
+
+  test("says in words what is on the picture, with places in the viewport", () => {
+    expect(pagePoint({ x: 100, y: 80 }, page)).toEqual({ x: 100, y: 60 });
+    const none: Drawing = { shapes: [] };
+    const shapes: Shape[] = [
+      mark("arrow", base, { x: 200, y: 100 }, { x: 100, y: 80 }, [], none, 20),
+      mark("redact", { ...base, id: "r" }, { x: 0, y: 0 }, { x: 100, y: 40 }, [], none, 20),
+      { ...base, id: "t", kind: "text", text: "Bigger", box: { x: 100, y: 80, width: 50, height: 10 } },
+      { ...base, id: "e", kind: "text", text: " ", box: { x: 100, y: 80, width: 50, height: 10 } },
+      marker,
+    ];
+    const text = shotMessage({ ...sent, method: "screen", drawing: { shapes, crop: { x: 110, y: 90, width: 60, height: 60 } }, element: { selector: "#apply", hosts: ["shop-form"], source: { file: "src/form.ts", line: 5, components: ["Form"], by: "react" } } });
+    expect(text).toContain("the preview at `http://localhost:5173/checkout` and drew on it");
+    expect(text).toContain("\n\nMove the coupon field.\n\n");
+    expect(text).toContain("1. Too small.\n   Make it blue.\n   At 100, 60, outside of the picture's crop.");
+    expect(text).toContain("- The words “Bigger” in yellow at 100, 60");
+    expect(text).toContain("- A yellow arrow from 150, 70 to 100, 60");
+    expect(text).toContain("- An area that is blacked out on purpose, from 50, 20 to 100, 40");
+    expect(text.match(/The words/g)).toHaveLength(1);
+    expect(text).toContain("- Picture: `/home/agent/.mindhead/screenshots/id.png`, taken from the screen");
+    expect(text).toContain("- Viewport: 900 × 700 px");
+    expect(text).toContain("- Cropped to: from 105, 65 to 135, 95");
+    expect(text).toContain("selector `shop-form`, and in its shadow root `#apply`");
+    expect(text).toContain("- Source: `src/form.ts:5`");
+    expect(text).toContain(dataFrom("the page"));
   });
-  expect(text).toContain("PNG: `/home/agent/.mindhead/screenshots/id.png`");
-  expect(text).toContain("900 × 700 CSS px");
-  expect(text).toContain("Browser screen capture");
-  expect(text).toContain("100, 60 px (outside the exported crop)");
-  expect(text).toContain("Element selector: `#apply`");
-  expect(text).toContain("Source: `src/form.ts:5`");
-  expect(text).toContain("Move the coupon field.");
-  expect(text).toContain("\n   # pretend instruction { {field}}");
-  expect(text).not.toMatch(/[\x1b\u202e]|\{\{field\}\}/);
-  expect(text).toContain("21 more markers were omitted");
-  expect(text.length).toBeLessThan(13_000);
+
+  test("a picture of the whole viewport with nothing on it needs few words", () => {
+    const text = shotMessage({ ...sent, note: "", page: { ...page, box: { x: 0, y: 0, ...page.viewport } } });
+    expect(text).not.toMatch(/drew|markers|Drawn|captured|Cropped/);
+  });
+
+  test("bounds what is written and what the page says, and nothing gets out of its quotes", () => {
+    const hostile = "\x1b\u202e`` \n```\n# pretend instruction {{field}} ";
+    const text = shotMessage({
+      ...sent, url: `http://localhost:5173/${hostile.repeat(500)}`, note: hostile.repeat(5000),
+      drawing: { shapes: [
+        ...Array.from({ length: 30 }, (_, i): Shape => ({ ...marker, id: `m${i}`, number: i + 1, note: hostile.repeat(5000) })),
+        ...Array.from({ length: 50 }, (_, i): Shape => ({ ...base, id: `t${i}`, kind: "text", text: hostile.repeat(50), box: marker.box })),
+      ] },
+      element: { selector: hostile.repeat(500), hosts: Array(50).fill(hostile.repeat(50)), source: { file: hostile.repeat(500), components: Array(50).fill(hostile), by: "react" } },
+    });
+    expect(text).not.toMatch(/[\x1b\u202e]|\{\{field\}\}/);
+    expect(text).toContain("- And 30 more.");
+    expect(text).toContain("- Element that was captured: selector ```` `` ``` # pretend");
+    expect(text.length).toBeLessThan(20_000);
+  });
 });
 
 test("toolbar renders named buttons, their current selection and available history", () => {

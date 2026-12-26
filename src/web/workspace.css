@@ -31,3 +31,5 @@
   .phone-nav button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; font-size: var(--size-xs); color: var(--faint); }
   .phone-nav button[aria-current="true"] { color: var(--blue); }
 }
+/* Its colour is what it says; a button's icons are otherwise as quiet as its edge. */
+.head .tests-sign svg.sign { color: var(--tone); }
