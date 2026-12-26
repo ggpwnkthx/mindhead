@@ -49,8 +49,9 @@ export class PublicSkills {
    * asked again each time, so what a person changes holds at once.
    *
    * With assessment on, that comes first. Then, where a person has to approve,
-   * they are asked with the result. Where all are allowed, an agent gets one
-   * that nothing was found in, and a person is asked about any other.
+   * they are asked with the result, and only an approval from after it counts.
+   * Where all are allowed, an agent gets one that nothing was found in, and a
+   * person is asked about any other.
    */
   waitsFor(projectId: string, skill: Pick<PublicSkill, "id" | "repository" | "rev">): Waits {
     const { publicSkills, assessSkills } = crewOf(this.app.project(projectId));
@@ -62,8 +63,8 @@ export class PublicSkills {
     if (!assessSkills) return { for: said || publicSkills === "allow" ? "nothing" : "approval" };
     const result = this.app.assessments.of(skill.rev);
     if (!result) return { for: "assessment" };
-    // They approved it before anybody knew what is in it, so they are asked again.
-    const approved = said && !(result.verdict === "found" && result.at > said.at);
+    // One from before the result was given without it, whatever it is, so they are asked again.
+    const approved = said && said.at >= result.at;
     return { for: approved || (publicSkills === "allow" && result.verdict === "nothing") ? "nothing" : "approval" };
   }
 
@@ -189,7 +190,20 @@ export class PublicSkills {
   answer(itemId: string, approve: boolean, reason?: string): void {
     const item = this.app.store.inbox.get(itemId);
     if (!item?.skill || item.answeredAt !== undefined) throw new Error("that request was dealt with already");
+    // Assessment was switched on after it was asked. The entry goes, and one with the result may come.
+    const early = this.tooEarly(item.skill.projectId, item.skill);
+    if (early) {
+      const lead = this.app.orchestrators.of(item.skill.projectId);
+      if (lead) this.ask(lead);
+      throw new Error(`${early}. If you are still needed then, you are asked again, with the result`);
+    }
     this.decide(item.skill.projectId, item.skill.rev, approve, reason);
+  }
+
+  /** Why nobody can approve a content yet: it would be without the result, and not count. */
+  private tooEarly(projectId: string, { id, rev }: Pick<PublicSkill, "id" | "rev">): string | undefined {
+    const { assessments } = this.app;
+    return assessments.on(projectId) && !assessments.of(rev) ? `${id} has to be assessed first, since this project has that switched on` : undefined;
   }
 
   /** Also when nothing is asked: a person can change their mind. Without `approve` it is as if they had never said anything, so it is asked again. */
@@ -201,6 +215,8 @@ export class PublicSkills {
     const wait = before && this.waitsFor(projectId, before.skill).for === "approval";
     const found = items[0]?.skill ?? before?.skill;
     if (!found) throw new Error("no task of this project has asked for that skill");
+    const early = approve && this.tooEarly(projectId, found);
+    if (early) throw new Error(`${early}. Choose to be asked again instead`);
     const { id, name, repository, commit, path } = found;
     const skill: PublicSkill = { id, name, repository, commit, path, rev };
     const said = reason?.trim().slice(0, 2000) || undefined;

@@ -103,8 +103,9 @@ The controller searches names and descriptions locally. No task text leaves
 the machine for the search. More matching words come first, then matches in
 the name. A tie goes to your library. Public skills come only from repositories
 you picked for the project, and none appear with public skills off. A skill
-that failed the checks is left out. Each result says where it came from,
-whether it has scripts and whether it is ready, needs approval or was refused.
+that failed the checks is left out, and so is one whose content you refused for the
+project, until that changes. Each result says where it came from, whether it has
+scripts and whether it is ready, needs approval or has to be assessed first.
 `show` gives the text of `SKILL.md` and lists the files. Public text and file
 names are quoted as the author's words.
 
@@ -222,13 +223,22 @@ The task waits for the result. What follows from it:
   allows. Otherwise it is the cheapest of those, by the prices Mindhead knows. Claude Code and Codex can
   do it, and a harness of your own [that can answer one question](CONFIGURATION.md#configmindheadharnessesjson).
 - **Once for each content.** The result is kept by the hash of the files, with the model and the
-  date, for all projects. New content is assessed again. One that failed or is unclear can be tried again
-  with another model. If you approved a skill before something was found in it, you are asked again.
+  date, for all projects. Each orchestrator that asked for it is told, by its own name for the skill, also if
+  another project's assessment of the same content was under way already. New content is assessed again. One that failed or is unclear can be tried again
+  with another model.
+- **An approval is about a result.** One you gave before the result was there, say while assessment was off,
+  doesn't count any more, whatever the result is: you are asked again, with it. Only where nothing was
+  found under allow does the agent get it without that. While a skill still has to be assessed, it can't be
+  approved. A request from before you switched assessment on goes from the Inbox, and comes back with the result.
+- **What the orchestrator reads.** `mindhead skill show` gives it a public skill's text only after a model
+  looked at it and answered in the right form, also if it found something or can't tell. After a failure (no
+  harness that can, no answer in time or in the wrong form, a skill that is too large) it is told why it can't
+  read it and what it can do.
 - **Size.** A skill is assessed whole or not at all. The limit is 200 kB of text, line numbers included:
   some 50,000 tokens as a rule and 200,000 at the very worst, where the smallest of the cheap models in
   `mindhead status` takes 262,000. A larger one is "unclear", and so is one with files that
   aren't text, unless something was found in the rest. A model that doesn't answer within 5
-  minutes has failed.
+  minutes has failed, and so has one that says anything besides the result it was asked for.
 - **What can run** is still found by Mindhead itself, without a model, and shown whatever the result is: scripts,
   commands, tools, hooks, characters that can't be seen, and the addresses in its files.
 - Skills in your library aren't assessed. They are yours.

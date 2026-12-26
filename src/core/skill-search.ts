@@ -7,16 +7,9 @@ import { isPublic } from "./public-skills.ts";
 import { isScript } from "./skill-runs.ts";
 import { plain } from "./untrusted.ts";
 
-/** With assessment on, an orchestrator reads a public skill's text only after it was assessed: it is the one agent that starts others. */
-function mayReadPublic(app: Controller, projectId: string, rev: string): boolean {
-  return app.assessments.mayRead(projectId, rev);
-}
-
-function publicState(app: Controller, projectId: string, skill: RepoSkill): SkillHit["state"] {
-  const waits = app.publicSkills.waitsFor(projectId, skill);
-  if (waits.for === "refused") return "refused";
-  if (!mayReadPublic(app, projectId, skill.rev)) return "needs assessment";
-  return waits.for === "approval" ? "needs approval" : "ready";
+/** Where one stands, or nothing for one that the project may not use. */
+function publicState(app: Controller, projectId: string, skill: RepoSkill): SkillHit["state"] | undefined {
+  return ({ nothing: "ready", assessment: "needs assessment", approval: "needs approval", refused: undefined } as const)[app.publicSkills.waitsFor(projectId, skill).for];
 }
 
 /** Match as many words as possible, then prefer hits in the name and the person's library. */
@@ -43,10 +36,11 @@ export function findSkills(app: Controller, projectId: string, query: string): S
   }
   if (crewOf(app.project(projectId)).publicSkills !== "off") {
     for (const s of app.skillRepos.list(projectId)) {
-      if (s.why) continue;
+      const state = s.why ? undefined : publicState(app, projectId, s);
+      if (!state) continue;
       add(s.name, s.description, () => ({
         name: s.id, source: s.repository, description: quoted(s.description),
-        runs: !!s.exec.length || s.files.some((f) => isScript(f.path)), state: publicState(app, projectId, s),
+        runs: !!s.exec.length || s.files.some((f) => isScript(f.path)), state,
       }));
     }
   }
@@ -60,7 +54,8 @@ export async function showSkill(app: Controller, projectId: string, name: string
     // Reading the local git objects took time. The project may have changed meanwhile.
     const { rev } = picked.skill;
     if (crewOf(app.project(projectId)).publicSkills === "off" || !app.skillRepos.list(projectId).some((s) => s.id === name && s.rev === rev && !s.why)) throw new Error("this project can't use that skill");
-    if (!mayReadPublic(app, projectId, rev)) throw new Error(`${name} has to be assessed before you can read it: mindhead skill assess ${name}`);
+    // With assessment on, a model looks first: an orchestrator is the one agent that starts others.
+    if (!app.assessments.mayRead(projectId, rev)) throw new Error(app.assessments.unread(picked.skill));
   }
   const files = picked ? picked.content.files : app.skills.get(checkSkillName(name)).content;
   const body = Buffer.from(files["SKILL.md"]!, "base64").toString();

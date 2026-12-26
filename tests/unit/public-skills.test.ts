@@ -426,12 +426,16 @@ test("find ranks names and descriptions, show reads the pinned skill, and both r
   await expect(show(ID)).rejects.toThrow("there is no skill");
 });
 
-test("find marks a refusal but omits a skill that failed the checks", async () => {
+test("find leaves out what the person refused, until its content changes, and what failed the checks", async () => {
   await spawn("ui");
   app.publicSkills.answer(inbox()[0]!.id, false);
   write("invalid_name", "Bad");
   await app.skillRepos.update(REPO);
-  expect(await ask("skill.find", { query: "invalid_name browser" })).toMatchObject([{ name: ID, state: "refused" }]);
+  const find = () => ask("skill.find", { query: "invalid_name browser" });
+  expect(await find()).toEqual([]);
+  write("browser", "Second");
+  await app.skillRepos.update(REPO);
+  expect(await find()).toMatchObject([{ name: ID, state: "needs approval" }]);
   await expect(ask("skill.show", { name: REPO + "/invalid_name" })).rejects.toThrow("can't be given");
 });
 
