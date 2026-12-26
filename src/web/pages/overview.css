@@ -1,24 +1,80 @@
+.overview .page-in { gap: var(--space-4); padding-top: var(--space-4); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
-.tiles > a { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-m); color: var(--dim); }
+.tiles > a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-m); color: var(--dim); }
 .tiles > a:hover { background: var(--hover); text-decoration: none; }
 .tiles b { color: var(--text); font-size: var(--size-l); font-variant-numeric: tabular-nums; }
-.overview-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: 7px; }
-.overview-title h2 { font-size: var(--size-m); color: var(--dim); font-weight: 500; }
-.overview-title a { font-size: var(--size-s); }
-/* The names in a column of their own, so that the counts stand below each other. */
-.overview-projects .list-row b { width: 180px; max-width: 38%; flex: none; }
-.overview-projects .list-note { display: flex; align-items: center; gap: 12px; }
-.overview-tally { display: flex; gap: 5px; flex: none; min-width: 130px; }
-.overview-goal { overflow: hidden; text-overflow: ellipsis; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* Mostly there is nothing to watch. */
-.watching:not(:has(li)) { display: none; }
+
+/* A card for each project. */
+.overview-projects { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.overview-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.overview-card[data-tone] { border-left: 3px solid var(--tone); padding-left: calc(var(--space-3) - 2px); }
+.overview-card > header { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.overview-card h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overview-card h2 a { color: var(--text); }
+.overview-tally { display: flex; gap: 5px; flex: none; }
+.overview-card > footer { display: flex; align-items: flex-end; gap: var(--space-4); min-width: 0; font-size: var(--size-s); }
+.overview-more { margin-left: auto; flex: none; }
+.overview-goal, .overview-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: var(--space-2); }
+/* The orchestrator is as wide as one of its agents, and the bar has the rest. */
+.overview-goal > .overview-plan { grid-column: 2 / -1; }
+.overview-goal > .overview-plan:first-child { grid-column: 1 / -1; }
+
+.agent-tile { display: flex; align-items: center; min-width: 0; height: 100%; border-radius: var(--radius-m); background: var(--hover); }
+.agent-tile.plans { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.agent-tile > a:first-child { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 6px 10px; border-radius: inherit; color: inherit; }
+.agent-tile > a:first-child:hover { background: var(--hover); text-decoration: none; }
+.agent-tile > .btn { height: 24px; margin-right: var(--space-2); padding: 0 8px; }
+.agent-tile-name, .agent-tile-doing { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.agent-tile-name { min-height: 20px; }
+.agent-tile-name b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-tile-name time { margin-left: auto; color: var(--faint); font-size: var(--size-s); font-variant-numeric: tabular-nums; }
+.agent-tile-doing { color: var(--dim); font-size: var(--size-s); }
+.agent-tile-doing > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-tile-tests { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--faint); }
+
+.overview-plan { display: grid; align-content: center; gap: 6px; min-width: 0; padding: 0 var(--space-1); color: inherit; border-radius: var(--radius-s); }
+a.overview-plan:hover { background: var(--hover); text-decoration: none; }
+.plan-bar { display: flex; gap: 2px; height: 16px; }
+.plan-bar i { container-type: inline-size; display: grid; place-items: center; flex: 1 1 0; min-width: 5px; overflow: hidden; border-radius: 3px; border: 1px solid var(--tone); }
+.plan-bar i[data-tone="done"] { background: color-mix(in srgb, var(--tone) 55%, transparent); }
+.plan-bar i[data-tone="working"] { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tone) 45%, transparent) 0 4px, transparent 4px 8px); }
+.plan-bar i[data-tone="held"] { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--tone) 45%, transparent) 0 2px, transparent 2px 6px); }
+.plan-bar i[data-tone="failed"] { background: color-mix(in srgb, var(--tone) 30%, transparent); border-width: 2px; }
+.plan-bar i[data-tone="next"] { border-style: dashed; }
+/* The sign, on a ground of its own so that the pattern doesn't run through it. It stands still here: the agents' own signs turn. */
+.plan-bar .sign { border-radius: 50%; background: var(--work); }
+.plan-bar .turn { animation: none; }
+@container (max-width: 15px) { .plan-bar .sign { display: none; } }
+.plan-words { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); color: var(--dim); font-size: var(--size-s); }
+.plan-words > span { display: inline-flex; align-items: center; gap: 5px; }
+.plan-words b { color: var(--text); }
+
+.overview-holdups { display: flex; flex-wrap: wrap; gap: 2px var(--space-4); min-width: 0; }
+.overview-holdups li { min-width: 0; max-width: 100%; }
+.overview-holdups a { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--dim); }
+.overview-holdups span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Quiet until something runs short: then the cell has the colour of that, and its sign. */
+.overview-room > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--space-2); }
+.room-cell { display: grid; align-content: start; gap: 4px; height: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-m); color: var(--dim); }
+.room-cell:hover { background: var(--hover); text-decoration: none; }
+.room-cell[data-tone] { border-color: var(--tone); }
+.room-cell[data-tone] .room-value { color: var(--tone); font-weight: 500; }
+.room-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.room-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.room-value { flex: none; max-width: 70%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-s); font-variant-numeric: tabular-nums; }
+.room-cell small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); }
 
 @media (max-width: 760px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles > a { min-height: 44px; }
+  .overview-card > header { flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+  .overview-card h2 { flex: 1 1 100%; }
+  .overview-goal > .overview-plan { grid-column: 1 / -1; padding-block: var(--space-1); }
+  .overview-card > footer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .overview-more { margin-left: 0; padding-block: 6px; }
+  .overview-holdups { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .overview-holdups a { min-height: 28px; }
+  .agent-tile > .btn { height: 34px; }
   .overview-projects .list-row { min-height: 44px; }
-  .overview-projects .list-row b { width: auto; max-width: 60%; }
-  .overview-projects .list-note { justify-content: flex-end; }
-  .overview-tally { min-width: 0; }
-  .overview-goal { display: none; }
 }

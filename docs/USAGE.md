@@ -5,8 +5,8 @@ service is turning requests away right now.
 
 - **Under Hosts and usage, in the Usage tab**: every service, with all of its limits.
   Amber from 80% on, red when the service turns requests away. "Ask again" asks them all.
-- **On Overview**, under "Worth watching": only what is nearly used up, or turns requests
-  away.
+- **On Overview**, under "Room": each service that something runs on, with its fullest limit.
+  It stands out when it is nearly used up, or turns requests away.
 - **In Settings, Logins and keys**, on each provider's card: the same meters with their reset
   times. "Look now" in the card's menu asks again.
 - **On the command line**:

@@ -4,7 +4,7 @@ At the left are six sections. They are there on every page.
 
 | Section | What it shows |
 | --- | --- |
-| [Overview](#overview) | how many agents need you, are at work, have finished or are idle; the box for the next task |
+| [Overview](#overview) | everything that is going on: a card for each project with its goal, its agents and what holds it up, the room that is left, and the box for the next task |
 | [Inbox](#inbox) | everything that waits for you, and what has finished |
 | [Agents](#agents) | all of them in a table, to filter and to sort |
 | [Projects](#projects) | each project with its agents, [board and graph](ORCHESTRATION.md#the-board-and-the-graph), [issues](#issues), [comparison](#comparing-agents) and settings |
@@ -31,18 +31,37 @@ reached.
 
 ## Overview
 
-![Overview: how many agents need you, are at work, have finished or are idle, the box for the next task, the agents at work, the projects, and what is worth watching](overview.png)
+![Overview: how many agents need you, are at work, have finished or are idle; a card for each project with how far its plan is, its agents and what holds it up; how much room each plan and host has; and the box for the next task](overview.png)
 
 The four counts at the top lead to what they count: the first to the Inbox, the others to
-the table of agents. Below are the box for the next task, the agents at work and your
-projects. "Worth watching" is there when a plan is nearly used up or a host isn't online.
+the table of agents.
+
+Below is a card for each project: first those that need you, which have an amber edge, then
+those at work, then those that only have open tasks. A project where nothing goes on is one
+line below the cards. A card has:
+
+- **The plan**, if the project has an orchestrator: a bar with the tasks that are done, at
+  work, to check, failed and next, and the same in words. It leads to the graph, and the
+  project's name to the board.
+- **The agents** that need you or are at work, with the orchestrator first: what each is
+  doing, for how long, its changes, its tests, and how many
+  [signals](ORCHESTRATION.md#signals) there are that it isn't getting anywhere. One that waits for
+  you has a button to its entry in the Inbox. A card shows eight at most besides the
+  orchestrator; "and 12 more agents" leads to all of them.
+- **What holds it up**: tasks that failed, what other tasks wait for ("3 tasks wait for
+  schema"), and what keeps a task from starting though its turn has come: room, a host, or a
+  service that turns requests away.
+
+**Room** has a meter for each plan that something runs on, with its fullest limit, and each
+host with its agents. It is quiet until a plan runs short or a host is offline. More is
+under [Hosts and usage](#hosts-and-usage).
 
 Without a project, Overview has the four steps to set Mindhead up: the container engine,
 signing in, a project, and the first task.
 
 ### Starting an agent
 
-The box is on Overview, and "New agent" (⌘J, Ctrl+Shift+J) opens it on any other page. It
+The box is at the end of Overview, in one line until you go into it, and "New agent" (⌘J, Ctrl+Shift+J) opens it on any other page. It
 starts one of three things:
 
 - **One agent**, for one task.

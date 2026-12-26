@@ -139,15 +139,29 @@ export function movesOf(c: Card): Partial<Record<Column, Move>> {
   return moves;
 }
 
-/** Why a task's turn hasn't come. */
-export function whyWaiting(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects">): string {
+/** What a task whose turn hasn't come waits for. The first that holds counts. */
+export type Wait = { on: "tasks"; names: string[] } | { on: "paused" } | { on: "host"; name: string } | { on: "service"; name: string; until: number } | { on: "room" };
+
+export function waitOf(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects">): Wait {
   const all = app.tasks.filter((x) => x.projectId === t.projectId);
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
-  if (before.length) return `After ${before.join(" and ")}`;
+  if (before.length) return { on: "tasks", names: before };
   const project = app.projects.find((p) => p.id === t.projectId);
-  if (project && crewOf(project).paused) return "Paused";
+  if (project && crewOf(project).paused) return { on: "paused" };
   const host = t.hostId ? app.hosts.find((h) => h.id === t.hostId) : undefined;
-  if (t.hostId && host?.state !== "online") return `Waits for ${host?.name ?? "its host"}`;
-  if (t.held) return `Waits for ${t.held.provider}'s limit until ${clockAt(t.held.until)}`;
-  return "Waits for room";
+  if (t.hostId && host?.state !== "online") return { on: "host", name: host?.name ?? "its host" };
+  if (t.held) return { on: "service", name: t.held.provider, until: t.held.until };
+  return { on: "room" };
+}
+
+/** Why a task's turn hasn't come. */
+export function whyWaiting(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects">): string {
+  const wait = waitOf(t, app);
+  switch (wait.on) {
+    case "tasks": return `After ${wait.names.join(" and ")}`;
+    case "paused": return "Paused";
+    case "host": return `Waits for ${wait.name}`;
+    case "service": return `Waits for ${wait.name}'s limit until ${clockAt(wait.until)}`;
+    case "room": return "Waits for room";
+  }
 }

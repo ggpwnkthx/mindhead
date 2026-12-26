@@ -1,68 +1,120 @@
-/** What is going on, each count a way into its list, the box for the next task, and then who is at it. What needs somebody isn't said a second time here: that is the Inbox. */
+/** What is going on, at a glance: the counts, a card for each project, the room that is left, and the box for the next task. What needs somebody is only pointed at here; it is answered in the Inbox. What is counted and in which order is in ../overview.ts. */
 
 import { Plus } from "lucide-react";
-import { tally } from "../attention.ts";
-import { filterOf, inboxOf } from "../inbox.ts";
+import { useId } from "react";
+import { plain } from "../../core/untrusted.ts";
+import { Counts } from "../changes.tsx";
 import { newAgent } from "../nav.ts";
-import { type AgentFilter, pathOf, projectPath } from "../route.ts";
+import { type AgentTile, countsOf, type Holdup, moreWords, type PlanBar, type ProjectCard, projectsOf, roomOf } from "../overview.ts";
+import { projectPath, workspacePath } from "../route.ts";
 import { StartBox } from "../start.tsx";
-import { hostLook, type Tone } from "../status.ts";
-import { plural, progress, statusOf, useApp, useClock, useNarrow, useSeen } from "../store.ts";
-import { Button, Header, Hint, Level, List, ListRow, Page, StatusBadge, StatusSign } from "../ui.tsx";
-import { UsageWatch } from "../usage.tsx";
-import { AgentsTable } from "./agents.tsx";
+import { failedStarts, hostLook, testLook, workspaceLook } from "../status.ts";
+import { ago, plural, titleOf, useApp, useClock, useSeen } from "../store.ts";
+import { Button, Header, Hint, Level, List, ListRow, Page, StatusBadge, StatusDot, StatusSign } from "../ui.tsx";
+import { SignalBadge } from "../ui/task-signals.tsx";
+import { PlanRoom } from "../usage.tsx";
 import { Welcome } from "./welcome.tsx";
 import "./overview.css";
 
 export function Overview() {
   const app = useApp();
   const seen = useSeen();
-  const narrow = useNarrow();
   useClock();
   if (!app.projects.length) return <Welcome />;
-  const all = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) }));
-  const under = (filter: AgentFilter) => all.filter((x) => filterOf(x.w, x.status) === filter).map((x) => x.w);
-  const { needs } = inboxOf(app, seen);
-  const waiting = needs.length;
-  const working = under("working");
-  const agents = (filter: AgentFilter) => `#${pathOf({ page: "agents", filter })}`;
-  const counts: { n: number; label: string; tone: Tone; href: string }[] = [
-    { n: waiting, label: waiting === 1 ? "needs you" : "need you", tone: waiting ? "needs" : "ready", href: "#/inbox" },
-    { n: working.length, label: "at work", tone: "working", href: agents("working") },
-    { n: under("finished").length, label: "finished", tone: "done", href: agents("finished") },
-    { n: under("idle").length, label: "idle", tone: "ready", href: agents("idle") },
-  ];
-  // A host that agents are on is in the Inbox already.
-  const inInbox = new Set(needs.flatMap((e) => (e.kind === "host" ? [e.host.id] : [])));
-  const hosts = app.hosts.filter((h) => h.state !== "online" && !inInbox.has(h.id));
+  const { cards, quiet } = projectsOf(app, seen);
+  const room = roomOf(app);
   return (
-    <Level header={<Header title="Overview"><Button icon={Plus} className="can-shrink" aria-label="New agent" onClick={() => newAgent()}><span>New agent</span></Button></Header>}>
+    <Level className="overview" header={<Header title="Overview"><Button icon={Plus} className="can-shrink" aria-label="New agent" onClick={() => newAgent()}><span>New agent</span></Button></Header>}>
       <Page wide>
         {/* A part of its own, so that the keyboard comes here first. */}
-        <nav className="tiles" aria-label="How things stand" data-part="counts">{counts.map((c) => <a key={c.label} href={c.href}><StatusSign tone={c.tone} /><b>{c.n}</b> {c.label}</a>)}</nav>
-        <StartBox autoFocus={!waiting && !narrow} />
-        <section>
-          <div className="overview-title"><h2>At work</h2><a href="#/agents">All agents</a></div>
-          <AgentsTable agents={working} hide={["harness", "host"]} empty={<Hint>{all.length ? "Nobody is at work right now." : "Give an agent its first task."}</Hint>} />
+        <nav className="tiles" aria-label="How things stand" data-part="counts">{countsOf(app, seen).map((c) => <a key={c.href} href={c.href}><StatusSign tone={c.tone} /><b>{c.n}</b> {c.label}</a>)}</nav>
+        <section className="overview-projects" aria-label="Projects" data-part="projects">
+          {cards.map((c) => <CardOf key={c.project.id} card={c} />)}
+          {!cards.length && <Hint>{app.workspaces.some((w) => !w.archivedAt) ? "Nobody is at work right now." : "Give an agent its first task."}</Hint>}
+          {quiet.length > 0 && <List>{quiet.map(({ project: p, words }) => <ListRow key={p.id} href={`#${projectPath(p.id)}`} title={p.name} note={words} />)}</List>}
         </section>
-        <section className="overview-projects"><h2>Projects</h2>
-          <List>{app.projects.map((p) => {
-            const mine = all.filter((x) => x.w.projectId === p.id);
-            const stand = tally(mine.map((x) => x.status));
-            const done = progress(p.id);
-            return <ListRow key={p.id} href={`#${projectPath(p.id)}`} title={p.name} note={<>
-              <span className="overview-tally">{stand.map((t) => <span key={t.tone} data-tip={t.label}><StatusBadge look={t}>{t.n}<span className="visually-hidden">{t.label.slice(String(t.n).length)}</span></StatusBadge></span>)}</span>
-              <span className="overview-goal">{done ? `Orchestrator: ${done}` : stand.length ? "" : plural(mine.length, "agent")}</span>
-            </>} />;
-          })}</List>
+        <section className="overview-room" aria-label="Room" data-part="room"><h2>Room</h2>
+          <ul>
+            {room.plans.map((u) => <li key={u.provider}><PlanRoom u={u} /></li>)}
+            {room.hosts.map(({ host: h, agents }) => {
+              const look = hostLook(h);
+              const failed = failedStarts(h);
+              const name = plain(h.name, 120);
+              return <li key={h.id}><a className="room-cell" href="#/hosts" data-tone={h.state === "offline" ? look.tone : undefined}>
+                <span className="room-name"><StatusDot look={look} quiet /><b title={name}>{name}</b><span className="room-value">{look.label}</span></span>
+                <small>{plural(agents, "agent")}</small>
+                {failed && <small title={failed}>{failed}</small>}
+              </a></li>;
+            })}
+          </ul>
         </section>
-        <section className="watching"><h2>Worth watching</h2>
-          <List>
-            <UsageWatch />
-            {hosts.map((h) => <ListRow key={h.id} href="#/hosts" look={hostLook(h)} title={h.name} note={h.error ?? hostLook(h).label} />)}
-          </List>
-        </section>
+        <div data-part="task"><StartBox folded autoFocus={false} /></div>
       </Page>
     </Level>
   );
+}
+
+function CardOf({ card: c }: { card: ProjectCard }) {
+  const id = useId();
+  const { project: p, lead, plan } = c;
+  // Without a plan to measure there is no bar, and the orchestrator needs no row of its own.
+  const tiles = lead && !plan?.total ? [lead, ...c.agents] : c.agents;
+  const needs = c.tally.some((t) => t.tone === "needs");
+  return (
+    <article className="overview-card" aria-labelledby={id} data-tone={needs ? "needs" : undefined}>
+      <header>
+        <h2 id={id}><a href={`#${projectPath(p.id, "board")}`} title={p.name}>{p.name}</a></h2>
+        <span className="overview-tally">{c.tally.map((t) => <StatusBadge key={t.tone} look={t} />)}</span>
+        {plan && !plan.total && <span className="muted small">{plan.words}</span>}
+      </header>
+      {!!plan?.total && <div className="overview-goal">
+        {lead && <Tile tile={lead} />}
+        <Plan plan={plan} projectId={p.id} />
+      </div>}
+      {tiles.length > 0 && <ul className="overview-agents" aria-label={`Agents of ${p.name}`}>{tiles.map((t) => <li key={t.w.id}><Tile tile={t} /></li>)}</ul>}
+      {(c.holdups.length > 0 || c.more.n > 0) && <footer>
+        {c.holdups.length > 0 && <Holdups holdups={c.holdups} more={c.moreHoldups} projectId={p.id} />}
+        {c.more.n > 0 && <a className="overview-more" href={`#${projectPath(p.id)}`} aria-label={`${moreWords(c.more, !tiles.length)} in ${p.name}`}>{moreWords(c.more, !tiles.length)}</a>}
+      </footer>}
+    </article>
+  );
+}
+
+/** One agent. All of it is the link to the agent, but for the way to the Inbox. */
+function Tile({ tile: { w, status, doing, signals, entry } }: { tile: AgentTile }) {
+  const tests = w.tests && testLook(w.tests.state);
+  return (
+    <div className={`agent-tile ${w.role ? "plans" : ""}`}>
+      <a href={`#${workspacePath(w.id)}`} title={doing}>
+        <span className="agent-tile-name">
+          <StatusDot look={workspaceLook(status)} /><b>{titleOf(w)}</b>
+          <SignalBadge lines={signals} />
+          {w.state === "running" && <time dateTime={new Date(w.agent.since).toISOString()}>{ago(w.agent.since)}</time>}
+        </span>
+        <span className="agent-tile-doing">
+          <span>{doing}</span>
+          {!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}
+          {tests && <span className="agent-tile-tests">Tests <StatusDot look={tests} /></span>}
+        </span>
+      </a>
+      {entry && <a className="btn" href={entry.href} aria-label={`${entry.label}: ${titleOf(w)}`}>{entry.label}</a>}
+    </div>
+  );
+}
+
+/** How far the plan is. Each part of the bar has its sign and a pattern, so nobody needs the colours. */
+function Plan({ plan, projectId }: { plan: PlanBar; projectId: string }) {
+  return (
+    <a className="overview-plan" href={`#${projectPath(projectId, "graph")}`}>
+      <span className="plan-bar" role="img" aria-label={plan.words}>{plan.segments.map((s) => <i key={s.state} data-tone={s.tone} style={{ flexGrow: s.n }}><StatusSign tone={s.tone} size={12} /></i>)}</span>
+      <span className="plan-words" aria-hidden="true"><b>{plan.done} of {plural(plan.total, "task")} done</b>{plan.segments.filter((s) => s.state !== "done").map((s) => <span key={s.state}><StatusSign tone={s.tone} size={12} />{s.n} {s.label}</span>)}</span>
+    </a>
+  );
+}
+
+function Holdups({ holdups, more, projectId }: { holdups: Holdup[]; more: number; projectId: string }) {
+  return <ul className="overview-holdups" aria-label="What holds it up">
+    {holdups.map((h) => <li key={h.key}><a href={h.href} title={h.text}><StatusSign tone={h.tone} size={12} /><span>{h.text}</span></a></li>)}
+    {more > 0 && <li><a href={`#${projectPath(projectId, "graph")}`}>and {more} more</a></li>}
+  </ul>;
 }

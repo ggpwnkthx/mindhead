@@ -1,11 +1,11 @@
-/** How much of each plan or key is used up: on a page of its own, on Overview once there is something to watch, and on the logins page. */
+/** How much of each plan or key is used up: on a page of its own, the plans in use on Overview, and on the logins page. */
 
 import { plain } from "../core/untrusted.ts";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
-import { byNeed, fullest, inWords, isLimited, levelOf, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
+import { byNeed, clockAt, fullest, inWords, isLimited, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
 import { usageLook } from "./status.ts";
 import { ago, useApp, useClock } from "./store.ts";
-import { Hint, ListRow, StatusBadge, StatusDot } from "./ui.tsx";
+import { Hint, StatusBadge, StatusDot } from "./ui.tsx";
 import "./usage.css";
 
 const nameOf = (app: AppState, id: string) => plain(app.logins.find((l) => l.id === id)?.name ?? id, 120);
@@ -82,14 +82,18 @@ export function Usage() {
   );
 }
 
-/** Only the plans to keep an eye on: nearly used up, or turning requests away. */
-export function UsageWatch() {
+/** One plan in a small space: its fullest window. A quiet one has no sign to look at; one that runs short has it, and says so. */
+export function PlanRoom({ u }: { u: ProviderUsage }) {
   const app = useApp();
-  useClock();
-  return app.usage.filter((u) => u.inUse && ["near", "limited"].includes(levelOf(u))).sort(byNeed).map((u) => {
-    const full = fullest(u);
-    return <ListRow key={u.provider} href="#/usage" look={usageLook(u)} title={nameOf(app, u.provider)} note={isLimited(u) ? limitedLine(u) : full && plain(`${full.label}: ${windowText(full)}`, 200)} />;
-  });
+  const full = fullest(u) ?? u.windows[0];
+  const limited = isLimited(u);
+  const look = usageLook(u);
+  const short = limited || look.tone === "needs";
+  return <a className="room-cell" href="#/usage" data-tone={short ? look.tone : undefined}>
+    <span className="room-name">{short && <StatusDot look={look} quiet />}<b title={nameOf(app, u.provider)}>{nameOf(app, u.provider)}</b><span className="room-value">{limited ? u.limitedUntil ? `Limited until ${clockAt(u.limitedUntil)}` : "Limited" : full ? plain(windowText(full), 120) : look.label}</span></span>
+    {full && <Bar w={full} limited={limited} />}
+    {full && <small>{plain(full.label, 120)}{short && !limited ? `, ${look.label.toLowerCase()}` : ""}{full.resetsAt ? `, ${resets(full.resetsAt)}` : ""}</small>}
+  </a>;
 }
 
 /** What is known about one provider, for its card on the logins page. Nothing when there is nothing to say. */
