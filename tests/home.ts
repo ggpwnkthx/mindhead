@@ -1,5 +1,6 @@
 /** Before anything else in every test: nothing of the person who runs them is read or written. */
 
+import { afterAll } from "bun:test";
 import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,7 +49,7 @@ function inMemory(): string | undefined {
 
 const memory = inMemory();
 // What a run wrote in memory goes with it; memory is not swept the way a temporary directory is.
-if (memory) process.on("exit", () => rmSync(memory, { recursive: true, force: true }));
+if (memory) afterAll(() => rmSync(memory, { recursive: true, force: true }));
 
 /**
  * A directory of its own for a test to write in: in memory when the machine has room for
