@@ -32,7 +32,7 @@ import { Link } from "./link.ts";
 import { elsewhere, fitted, modelsOf, named, oneAtATime, reaches, split } from "./models.ts";
 import { newId, shortHash } from "./names.ts";
 import { paths } from "./paths.ts";
-import { deleteOwn, described, providerOfKey, providers, putOwn, services } from "./providers.ts";
+import { deleteOwn, described, forGitOnly, providerOfKey, providers, putOwn, services } from "./providers.ts";
 
 /** What decides which login an agent gets. */
 type Agent = Pick<WorkspaceConfig, "harness" | "projectId" | "hostId" | "model">;
@@ -52,6 +52,8 @@ export interface StoredLogin {
   use: "login" | "key";
   /** Harnesses that could use it, but shouldn't. */
   without?: string[];
+  /** Kept for git alone: no harness gets it for models. Only for a provider that has a git host and models on its account. */
+  gitOnly?: true;
   /** Whether the account's plan has models, as far as the provider said. */
   models?: boolean;
   projects?: "all" | string[];
@@ -221,7 +223,7 @@ export class Logins {
   start(): void {
     this.timer = setInterval(() => this.renewDue(), 60_000);
     // Plans change, and it may not have been asked yet.
-    for (const l of this.store.all()) if (l.git && l.provider && !l.models) void this.askModels(l.id).catch(() => {});
+    for (const l of this.store.all()) if (l.git && l.provider && !l.models && !gitOnly(l)) void this.askModels(l.id).catch(() => {});
   }
 
   stop(): void {
@@ -240,13 +242,14 @@ export class Logins {
       const life = lifetime(stored?.files, spec);
       const key = p.keys?.find((k) => everywhere.has(k));
       const use = stored?.use ?? "key";
+      const only = gitOnly(stored);
       const users = all.flatMap((h) => {
         const account = !!spec && p.id in accountsOf(h);
         const there = reaches(h.id, p);
         const takesKey = there || h.secrets.some((s) => p.keys?.includes(s));
         if (!account && !takesKey) return [];
         const off = stored?.without?.includes(h.id) || undefined;
-        const works = !!stored && account && !off && use === "login" && !unfit(stored, h.id) && !(p.git && key && takesKey);
+        const works = !!stored && account && !off && !only && use === "login" && !unfit(stored, h.id) && !(p.git && key && takesKey);
         return [{ id: h.id, name: h.name, account, key: takesKey, gets: works ? "login" as const : key && takesKey ? "key" as const : undefined, off, model: there ? named(h.id, p.id) : undefined }];
       });
       return {
@@ -256,7 +259,7 @@ export class Logins {
         signedIn: !!stored, account: stored?.account, at: stored?.at,
         expiresAt: stored?.expiresAt ?? (stored?.token && spec?.token?.days ? stored.at + spec.token.days * DAY : life?.ends),
         renews: !!life, renewedAt: stored?.renewedAt, problem: stored?.problem, note: stored?.note,
-        keyName: p.keys?.[0], keyNote: p.keyNote, keyPage: p.keyPage, key, use, harnesses: users, models: stored?.models,
+        keyName: p.keys?.[0], keyNote: p.keyNote, keyPage: p.keyPage, key, use, harnesses: users, models: stored?.models, gitOnly: only || undefined,
         projects: p.git ? (stored?.projects ?? []) : undefined,
         files: stored?.files && Object.keys(stored.files), own: stored ? [] : this.ownOf(p.id),
         git: p.git ? { kind: "github", host: new URL(p.git).host, url: p.git } : undefined, mine: p.own,
@@ -290,7 +293,7 @@ export class Logins {
     return Object.entries(accountsOf(h)).flatMap(([id, how]) => {
       const provider = providers().get(id);
       const login = this.store.get(id);
-      if (!provider?.account || login?.use !== "login" || login.without?.includes(h.id) || unfit(login, h.id)) return [];
+      if (!provider?.account || login?.use !== "login" || gitOnly(login) || login.without?.includes(h.id) || unfit(login, h.id)) return [];
       if (h.secrets.some((s) => provider.keys?.includes(s)) && keys.some((k) => provider.keys!.includes(k.name) && (k.scope === w.projectId || (provider.git && k.scope === "all")))) return [];
       return [{ provider, spec: provider.account, login, how }];
     });
@@ -381,7 +384,7 @@ export class Logins {
   /** Services that somebody has a login or a key for, in any project. */
   services(): Set<string> {
     const keys = new Set(this.app.secrets.list().map((s) => s.name));
-    return new Set([...services().values()].filter((p) => this.store.get(p.id) || p.keys?.some((k) => keys.has(k))).map((p) => p.id));
+    return new Set([...services().values()].filter((p) => (this.store.get(p.id) && !gitOnly(this.store.get(p.id))) || p.keys?.some((k) => keys.has(k))).map((p) => p.id));
   }
 
   /** A model as somebody asked for it, or an explanation why it can't be had. */
@@ -502,7 +505,7 @@ export class Logins {
   private async keep(p: Provider & { account: LoginSpec }, found: { files?: Record<string, string>; token?: string }): Promise<StoredLogin> {
     if (p.git) return this.setGit({ url: p.git, token: found.token! });
     const before = this.store.get(p.id);
-    const stored = this.store.put({ id: p.id, name: p.name, provider: p.id, ...found, account: found.files && accountOf(found.files, p.account), at: Date.now(), use: "login", without: before?.without });
+    const stored = this.store.put({ id: p.id, name: p.name, provider: p.id, ...found, account: found.files && accountOf(found.files, p.account), at: Date.now(), use: "login", without: before?.without, gitOnly: before?.gitOnly });
     this.spread();
     this.wake(p.id);
     return stored;
@@ -528,8 +531,9 @@ export class Logins {
     const provider = [...providers().values()].find((x) => x.git === host.url);
     const id = provider?.id ?? host.host;
     const before = this.store.get(id);
-    const models = await hasModels(provider, token);
-    const stored = this.store.put({ id, name: provider?.name ?? host.name, provider: provider?.id, token, git: login, account, expiresAt, at: Date.now(), use: "login", without: before?.without, models, projects: before?.projects ?? [], note: warning });
+    // One that is kept for git alone isn't asked about models, and what was known stays.
+    const models = gitOnly(before) ? before?.models : await hasModels(provider, token);
+    const stored = this.store.put({ id, name: provider?.name ?? host.name, provider: provider?.id, token, git: login, account, expiresAt, at: Date.now(), use: "login", without: before?.without, gitOnly: before?.gitOnly, models, projects: before?.projects ?? [], note: warning });
     this.app.forgesChanged();
     this.spread();
     if (provider) this.wake(provider.id);
@@ -538,8 +542,11 @@ export class Logins {
 
   /** Asks again whether the account's plan has models. */
   async askModels(id: string): Promise<boolean | undefined> {
-    const { token, provider } = this.store.get(id) ?? {};
+    const stored = this.store.get(id);
+    const { token, provider } = stored ?? {};
     if (!token || !provider) throw new Error("there is no such login");
+    // One that is kept for git alone isn't asked about.
+    if (gitOnly(stored)) return stored!.models;
     const models = await hasModels(providers().get(provider), token);
     const now = this.store.get(id);
     if (models === undefined || now?.token !== token || now.models === models) return models;
@@ -577,15 +584,18 @@ export class Logins {
     await this.keep(p, { files });
   }
 
-  update(id: string, patch: { use?: "login" | "key"; projects?: "all" | string[]; name?: string; without?: string[] }): void {
+  update(id: string, patch: { use?: "login" | "key"; projects?: "all" | string[]; name?: string; without?: string[]; gitOnly?: boolean }): void {
     const login = this.store.get(id);
     if (!login) throw new Error("there is no such login");
     const shares = !login.provider || !!login.git;
+    const fits = !!login.provider && forGitOnly(providers().get(login.provider));
     this.store.put({
       ...login,
       ...(patch.use === "login" || patch.use === "key" ? { use: patch.use } : {}),
       ...(patch.projects && shares ? { projects: patch.projects === "all" ? "all" : patch.projects.map((p) => this.app.project(p).id) } : {}),
       ...(patch.without && login.provider ? { without: patch.without.map((h) => harnessOf(h).id) } : {}),
+      // The ticks stay as they are, so that switching it off brings them back.
+      ...(typeof patch.gitOnly === "boolean" && fits ? { gitOnly: patch.gitOnly ? true : undefined } : {}),
       ...(patch.name?.trim() && !login.provider ? { name: patch.name.trim().slice(0, 80) } : {}),
     });
     this.spread();
@@ -911,6 +921,9 @@ export class Logins {
     return true;
   }
 }
+
+/** A login that a person keeps for git alone: one for a git host whose account brings models, too. */
+const gitOnly = (login: StoredLogin | undefined) => !!login?.gitOnly && !!login.provider && forGitOnly(providers().get(login.provider));
 
 /** Copilot CLI takes no classic tokens, and passes over them without a word. The others only work with a sign-in's, and only need it for models. */
 const unfit = (login: StoredLogin, harness: string) => !!login.git && (harness === "copilot" ? login.token!.startsWith("ghp_") : !login.token!.startsWith("gho_") || login.models === false);

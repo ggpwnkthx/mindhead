@@ -161,6 +161,21 @@ test("what there is to pick from follows the keys and logins", () => {
   expect(() => logins.wanted(w("claude", { model: "--danger" }))).toThrow("isn't the name of a model");
 });
 
+test("a login that is kept for git alone is no way to pay for a model", () => {
+  const { logins, w, env, given } = central();
+  const sign = (more: object) => logins.store.put({ id: "github", name: "GitHub", provider: "github", token: "gho_all", git: { kind: "github", url: "https://github.com", username: "me" }, at: 1, use: "login", ...more });
+  const has = (id: string) => given(id).some((l: any) => l.id === "github");
+  sign({});
+  expect([logins.paidWith(w("copilot")), logins.can(w("copilot")), [...logins.services()]]).toEqual(["account", true, ["github"]]);
+  expect([["opencode", "pi", "crush"].map(has), env("copilot")]).toEqual([[true, true, true], { COPILOT_GITHUB_TOKEN: "gho_all" }]);
+
+  sign({ gitOnly: true });
+  expect([logins.paidWith(w("copilot")), logins.can(w("copilot")), [...logins.services()]]).toEqual([undefined, false, []]);
+  expect([["opencode", "pi", "crush"].map(has), env("copilot")]).toEqual([[false, false, false], {}]);
+  // Its models are in nobody's menu.
+  expect(JSON.stringify(["opencode", "pi", "crush", "copilot"].map((id) => logins.models(w(id))))).not.toContain("github");
+});
+
 test("a conversation that has another model is told to leave it", () => {
   const h = harness("claude");
   expect(launchArgv(h, { resume: true }).argv).not.toContain("--model");

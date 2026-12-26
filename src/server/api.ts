@@ -133,7 +133,7 @@ export function createApi(app: Controller) {
     "git.look": (p: { url: string }) => look(p.url),
     "git.login": async (p: { url: string; token: string; user?: string }) => { const { id, name, account, note } = await app.logins.setGit(p); return { id, name, account, note }; },
     "login.adopt": (p: { workspaceId: string }) => app.logins.adopt(p.workspaceId),
-    "login.update": (p: { id: string; use?: "login" | "key"; projects?: "all" | string[]; name?: string; without?: string[] }) => app.logins.update(p.id, p),
+    "login.update": (p: { id: string; use?: "login" | "key"; projects?: "all" | string[]; name?: string; without?: string[]; gitOnly?: boolean }) => app.logins.update(p.id, p),
     "login.models": (p: { id: string }) => app.logins.askModels(p.id),
     "login.renew": (p: { id: string }) => app.logins.renew(p.id),
     "login.out": (p: { id: string }) => app.logins.signOut(p.id),

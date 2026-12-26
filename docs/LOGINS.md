@@ -58,6 +58,14 @@ the login.
 Any account can be kept from a harness: untick it in the login's menu, or
 `mindhead login share github --for copilot,opencode`.
 
+A GitHub login can also be kept from all harnesses at once, so that it is for git
+only: "None, for git only" in the login's menu, or
+`mindhead login share github --models off`. No agent gets it for models then, Copilot
+CLI included, and Mindhead doesn't ask GitHub about Copilot with it. A harness added
+later doesn't get it either. Clones, pushes, pull requests and the projects you share
+it with are as before, and so is a token of its own for Copilot CLI. What you unticked
+is kept, so `--models on` brings the ticks back as they were.
+
 With an account and a key, harnesses that can use the account do, unless you choose
 the key. A key for one project (`mindhead secret set OPENAI_API_KEY --project shop`)
 goes before either.
@@ -181,9 +189,11 @@ the login can, in all your repositories.
 
 **Agents that use Copilot's models have your GitHub login** whatever you choose
 there, because that is what Copilot works with: Copilot CLI's always, and OpenCode's,
-Pi's and Crush's if your account has Copilot. If they shouldn't, untick them. Copilot
-CLI can have a token of its own instead (`mindhead login github --key`). The other three
-only work with the login, so it is that or nothing for them.
+Pi's and Crush's if your account has Copilot. If they shouldn't, untick them, or keep
+the login for git only (`mindhead login share github --models off`), which is one
+switch for all four. Copilot CLI can have a token of its own instead
+(`mindhead login github --key`). The other three only work with the login, so it is
+that or nothing for them.
 
 ## Anything else
 
