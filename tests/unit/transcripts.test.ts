@@ -142,7 +142,7 @@ test("where the words are in an agent's terminal", async () => {
   const rows = ["first line", "fix the login redirect", "last line", `${"x".repeat(115)}login`, "a line", "with login", "and more", "far away: login", ...Array.from({ length: 12 }, (_, i) => `filler ${i}`), "login again"];
   const terminal = new Terminal(1, { id: "agent-1", argv: ["sh", "-c", `printf '%s\\n' ${rows.map((r) => `'${r}'`).join(" ")}; sleep 30`], title: "Agent", kind: "agent" }, { exit() {}, activity() {}, attention() {} });
   try {
-    for (let i = 0; i < 100 && (await terminal.lines()).filter((l) => l.text).length < rows.length; i++) await Bun.sleep(50);
+    for (let i = 0; i < 5000 && (await terminal.lines()).filter((l) => l.text).length < rows.length; i++) await Bun.sleep(1);
     const lines = await terminal.lines();
     expect(lines.filter((l) => l.text).map((l) => l.text)).toEqual(rows);
     // The long line is wrapped on the screen, and is one line here.

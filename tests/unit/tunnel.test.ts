@@ -8,6 +8,12 @@ import { Share, Tunnel, WINDOW } from "../../src/shared/tunnel.ts";
 const open: { close(): void }[] = [];
 afterEach(() => { for (const x of open.splice(0)) x.close(); });
 
+/** Wait for what is looked for, in steps of a millisecond. Nothing here is timed, so a slow machine is only slower. */
+async function until(what: () => boolean, steps = 5000): Promise<void> {
+  for (let i = 0; i < steps && !what(); i++) await Bun.sleep(1);
+  if (!what()) throw new Error("what was waited for didn't happen");
+}
+
 const listen = (onSocket: (s: Socket) => void, options = {}): Promise<number> => new Promise((done) => {
   const server: Server = createServer(options, (s) => { s.on("error", () => {}); open.push({ close: () => s.destroy() }); onSocket(s); });
   open.push(server);
@@ -39,7 +45,7 @@ async function joined(server: (s: Socket) => void, opts: { confirms?: boolean; l
     const here = new Tunnel(send(() => there), 1, confirms, new Share(), () => link.over++);
     there = new Tunnel(send(() => here), 1, confirms, new Share(), () => link.over++);
     here.use(socket);
-    void Bun.sleep(opts.late ? 60 : 0).then(() => dial(target, { allowHalfOpen: true })).then((s) => there.use(s));
+    void Bun.sleep(opts.late ? 10 : 0).then(() => dial(target, { allowHalfOpen: true })).then((s) => there.use(s));
   }, { pauseOnConnect: true, allowHalfOpen: true });
   return { client: await dial(local, { allowHalfOpen: true }), link };
 }
@@ -57,12 +63,12 @@ test("a client may be done sending, and still get its answer", async () => {
   const { client, link } = await joined((s) => {
     let n = 0;
     s.on("data", (d) => (n += d.length));
-    s.on("end", () => setTimeout(() => s.end(`got ${n}`), 50));
+    s.on("end", () => setTimeout(() => s.end(`got ${n}`), 10));
   }, { late: true });
   client.write("x".repeat(3000));
   client.end("y");
   expect((await everything(client)).data.toString()).toBe("got 3001");
-  await Bun.sleep(30);
+  await until(() => link.over === 2);
   expect(link.over).toBe(2);
 });
 
@@ -88,17 +94,26 @@ test("whoever doesn't read holds up only the sender", async () => {
     more();
   });
   client.pause();
-  await Bun.sleep(400);
+  // It goes on until the window is full and the sender is held up: wait for it to have stopped.
+  for (let i = 0, last = -1, quiet = 0; i < 5000 && !(link.outstanding > WINDOW / 2 && quiet >= 5); i++) {
+    quiet = sent === last ? quiet + 1 : 0;
+    last = sent;
+    await Bun.sleep(1);
+  }
   expect(link.outstanding).toBeLessThanOrEqual(WINDOW);
   expect(sent).toBeLessThan(400 * 65536);
   client.destroy();
-  await Bun.sleep(100);
+  await until(() => link.over === 2);
   expect(link.over).toBe(2);
 });
 
 test("a connection that breaks there breaks here, too", async () => {
-  const { client, link } = await joined((s) => { s.write("half"); setTimeout(() => s.resetAndDestroy(), 50); });
-  const got = await everything(client);
+  let broke = () => {};
+  const { client, link } = await joined((s) => { s.write("half"); broke = () => s.resetAndDestroy(); });
+  const all = everything(client);
+  // It breaks once what it said has got here.
+  client.once("data", () => broke());
+  const got = await all;
   expect(got.data.toString()).toBe("half");
   expect(got.reset).toBe(true);
   expect(link.over).toBe(2);
@@ -121,7 +136,7 @@ test("a workspace from before that confirms nothing still works", async () => {
   const { client, link } = await joined((s) => s.once("data", (d) => s.end(`echo ${d}`)), { confirms: false });
   client.write("hi");
   expect((await everything(client)).data.toString()).toBe("echo hi");
-  await Bun.sleep(30);
+  await until(() => link.over === 2);
   expect(link.over).toBe(2);
 });
 
@@ -135,14 +150,20 @@ test("many connections share what may be on the way", async () => {
     t.use(await dial(port, { allowHalfOpen: true }));
     tunnels.push(t);
   }
-  await Bun.sleep(300);
+  // Nothing is confirmed, so each sends what it may and stops. Wait for the last of it to have gone.
+  for (let i = 0, last = -1, quiet = 0; i < 5000 && !(onItsWay > WINDOW && quiet >= 20); i++) {
+    quiet = onItsWay === last ? quiet + 1 : 0;
+    last = onItsWay;
+    await Bun.sleep(1);
+  }
   // The first had all of it for itself for a moment, the second half of it, and so on. Nothing was confirmed since.
   expect(onItsWay).toBeLessThan(3.2 * WINDOW);
   // Once it is, each keeps to its part.
   for (let turn = 0; turn < 100; turn++) {
     for (const [channel, t] of tunnels.entries()) { t.frame({ kind: Kind.TcpGot, channel, payload: new Uint8Array([0, 0, 0x80, 0]) }); }
     onItsWay -= tunnels.length * 0x8000;
-    await Bun.sleep(3);
+    // What the sockets have for it comes in and goes out.
+    await new Promise((go) => setImmediate(go));
   }
   expect(onItsWay).toBeLessThanOrEqual(WINDOW);
   expect(onItsWay).toBeGreaterThan(0);

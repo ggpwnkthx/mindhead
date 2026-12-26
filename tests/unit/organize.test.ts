@@ -203,7 +203,7 @@ test("archiving a running one: its work is fetched, its containers stop, its por
   expect(stopped).toEqual(["mindhead-w11111-engine", "mindhead-w11111", "mindhead-w11111-gate"]);
   expect([now.state, now.link]).toEqual(["stopped", undefined]);
   // Closed as for a stopped one, and remembered for when it starts again.
-  for (let i = 0; i < 40 && app.forwards.all().length; i++) await Bun.sleep(50);
+  for (let i = 0; i < 5000 && app.forwards.all().length; i++) await Bun.sleep(1);
   expect(app.forwards.all()).toEqual([]);
   expect(app.store.forwards.all()).toMatchObject([{ workspaceId: "w11111", port: 3000 }]);
   app.forwards.stop();
