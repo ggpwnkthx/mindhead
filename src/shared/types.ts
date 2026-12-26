@@ -35,6 +35,8 @@ export interface HostFacts {
   selinux: boolean;
   /** Can nested engines work here? With the reason when they can't. */
   nesting: { ok: boolean; reason?: string };
+  /** Where the engine keeps volumes, on the host. Left out when that is inside of a virtual machine. */
+  volumes?: string;
 }
 
 export type HostState = "connecting" | "online" | "offline";
@@ -43,6 +45,21 @@ export interface Host extends HostConfig {
   state: HostState;
   error?: string;
   facts?: HostFacts;
+  /** Workspaces that are starting there right now. */
+  starting: number;
+  /** Starts that failed there in the last hour, since Mindhead was started. */
+  startsFailed: number;
+}
+
+/** What a workspace says about its own container engine, once that answers or the time is up. */
+export interface EngineAnswer {
+  up: boolean;
+  /** Something listened on its port at the last try. */
+  open?: boolean;
+  /** What the last try met. */
+  error?: string;
+  /** For how long it tried. */
+  ms?: number;
 }
 
 // ── Projects ─────────────────────────────────────────────────────────────
@@ -738,6 +755,13 @@ export interface Task {
   endedAt?: number;
   /** How often its workspace couldn't be made. Mindhead tries once more by itself. */
   failures?: number;
+  /**
+   * One for each time it was started, the last 20. `ended` and `how` are absent
+   * while that start is under way. `why` and `step`: what went wrong, and at
+   * which step of making the workspace. `again`: Mindhead started it again by
+   * itself after this one.
+   */
+  attempts?: { at: number; workspaceId?: string; workspaceName?: string; hostId?: string; harness: string; model?: string; ended?: number; how?: "failed" | "retried" | "dropped" | "done"; why?: string; step?: string; again?: boolean }[];
   /** What the orchestrator was last told about its agent, so that it hears of it once. */
   told?: string;
   /** Its service turns requests away until then, so it waits although its turn has come. */

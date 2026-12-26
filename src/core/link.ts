@@ -69,6 +69,8 @@ function takeSession(): number {
 
 export class Link {
   hello?: Hello;
+  /** Why the last try to reach it ended. */
+  problem?: string;
   private peer?: Peer;
   private proc?: Bun.Subprocess<"pipe", "pipe", "pipe">;
   private stopped = false;
@@ -299,7 +301,8 @@ export class Link {
       for (const { clients } of this.clients.values()) for (const client of clients) client.closed("the workspace was stopped");
       return;
     }
-    this.events.down(errors.trim().split("\n").at(-1) || "the connection ended");
+    this.problem = errors.trim().split("\n").at(-1) || "the connection ended";
+    this.events.down(this.problem);
     const pause = Math.min(30_000, 500 * 2 ** this.attempts++);
     this.retryTimer = setTimeout(() => void this.run(), pause);
   }

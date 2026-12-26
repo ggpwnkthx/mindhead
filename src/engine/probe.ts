@@ -2,7 +2,7 @@
 
 import type { EngineName, HostConfig, HostFacts } from "../shared/types.ts";
 import { Engine } from "./engine.ts";
-import { LocalTransport, PodmanMachineTransport, SshTransport, type Transport } from "./transport.ts";
+import { LocalTransport, PodmanMachineTransport, shellQuote, SshTransport, type Transport } from "./transport.ts";
 
 /** One round trip for everything the engine itself doesn't tell. */
 const SCRIPT = `
@@ -82,6 +82,7 @@ async function podmanFacts(transport: Transport, found: Record<string, string>):
     seccomp: Boolean(info.host?.security?.seccompEnabled),
     apparmor: Boolean(info.host?.security?.apparmorEnabled),
     nesting: nesting(found),
+    volumes: folder(info.store?.volumePath),
   };
 }
 
@@ -109,7 +110,30 @@ async function dockerFacts(transport: Transport, found: Record<string, string>):
     seccomp: has("seccomp"),
     apparmor: has("apparmor"),
     nesting: elsewhere ? { ok: true } : nesting(found),
+    volumes: elsewhere ? undefined : folder(info.DockerRootDir),
   };
+}
+
+const folder = (path: unknown) => (typeof path === "string" && path.startsWith("/") ? path : undefined);
+
+/** How busy a host is. What it doesn't tell is left out. */
+export interface Pressure {
+  /** Of the last minute. */
+  load?: number;
+  memoryFree?: number;
+  /** Where volumes live. */
+  volumesFree?: number;
+}
+
+/** One short command, for when something went wrong. What was said before the time ran out still counts. */
+export async function pressure(engine: Engine, timeoutMs: number): Promise<Pressure> {
+  const { volumes } = engine.facts;
+  // The disk last: a network drive that hangs must not hide the rest.
+  const script = `cut -d' ' -f1 /proc/loadavg | sed 's/^/load=/'; awk '/^MemAvailable:/ { print "memory=" $2 }' /proc/meminfo${volumes ? `; df -Pk ${shellQuote(volumes)} | awk 'NR == 2 { print "volumes=" $4 }'` : ""}`;
+  const { stdout } = await engine.transport.exec(["sh", "-c", script], { allowFailure: true, timeoutMs, graceMs: 200 });
+  const said = (key: string) => { const n = Number.parseFloat(new RegExp(`^${key}=([\\d.]+)$`, "m").exec(stdout)?.[1] ?? ""); return Number.isFinite(n) ? n : undefined; };
+  const bytes = (key: string) => { const kb = said(key); return kb === undefined ? undefined : kb * 1024; };
+  return { load: said("load"), memoryFree: bytes("memory"), volumesFree: bytes("volumes") };
 }
 
 export function nesting(found: Record<string, string>): HostFacts["nesting"] {

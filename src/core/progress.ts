@@ -2,7 +2,7 @@
 
 import type { Step, Workspace } from "../shared/types.ts";
 
-const LABELS: Record<Step["id"], string> = {
+export const LABELS: Record<Step["id"], string> = {
   images: "Get the images",
   repository: "Send the repository",
   containers: "Create the containers",
@@ -38,9 +38,12 @@ export class Progress {
     this.emit(line);
   }
 
-  fail(): void {
+  /** Marks the step it was at, and says which that is. */
+  fail(): Step["id"] | undefined {
+    const at = this.steps.find((s) => s.state === "doing")?.id;
     this.end("failed");
     this.emit("");
+    return at;
   }
 
   private end(state: "done" | "failed"): void {

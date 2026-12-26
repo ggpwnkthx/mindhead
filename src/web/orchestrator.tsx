@@ -78,7 +78,7 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const [open, setOpen] = useState(false);
   const w = app.workspaces.find((x) => x.id === t.workspaceId);
   const status = w && statusOf(w, seen[w.id]);
-  const { note, removal, adopted } = wordsOn(t, app);
+  const { note, removal, adopted, starts } = wordsOn(t, app);
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
   const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
     : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
@@ -105,6 +105,7 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
           <h4>Task</h4><pre>{t.brief.slice(0, 8000)}</pre>
           {t.report && <><h4>Report</h4><pre>{t.report.slice(0, 8000)}</pre></>}
           {note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{note.slice(0, 8000)}</pre></>}
+          {starts && <><h4>Starts</h4><pre>{starts}</pre></>}
           {removal && <><h4>Its workspace</h4><pre>{removal}</pre></>}
           {t.state !== "done" && t.state !== "dropped" && <div className="row"><Act run={() => attempt(() => rpc("task.drop", { id: t.id }), `Dropped ${t.name}`)}>Drop this task</Act></div>}
         </div>

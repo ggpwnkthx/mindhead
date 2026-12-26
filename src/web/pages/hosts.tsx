@@ -5,9 +5,9 @@ import { useRef, useState } from "react";
 import { plain } from "../../core/untrusted.ts";
 import type { Host } from "../../shared/types.ts";
 import { Rare } from "../agent-settings.tsx";
-import { checkLook, hostLook } from "../status.ts";
+import { checkLook, failedStarts, hostLook } from "../status.ts";
 import { attempt, bytes, go, plural, rpc, toast, useApp } from "../store.ts";
-import { Act, Button, Card, Confirm, Field, Header, Hint, IconButton, Level, List, Menu, Notice, Page, Row, StatusDot, Switch, Tabs } from "../ui.tsx";
+import { Act, Button, Card, Confirm, Field, Header, Hint, IconButton, Level, List, Menu, Notice, Page, Row, StatusDot, StatusSign, Switch, Tabs } from "../ui.tsx";
 import { Usage } from "../usage.tsx";
 import "./hosts.css";
 
@@ -102,6 +102,7 @@ function HostRow({ host: h, agents }: { host: Host; agents: number }) {
           ...(h.ssh ? [{ label: "Remove host", danger: true, run: () => setRemoving(true) }] : []),
         ]} />
       </div>
+      {!!h.startsFailed && <p className="host-failed"><StatusSign tone="failed" size={12} />{failedStarts(h)}</p>}
       {details && <Card className="host-details">
         <p>{h.ssh ? `${plain(h.ssh.target, 200)}${h.ssh.port ? `:${h.ssh.port}` : ""}` : "Where Mindhead runs"}</p>
         {h.state === "offline" && error && <Notice tone="failed">{error}</Notice>}

@@ -49,6 +49,10 @@ at once, and its list of tasks says which service and until when. When an agent 
 turned away by its service, Mindhead tells the orchestrator once, with what else has
 room and the `mindhead retry` that moves the task.
 
+`mindhead status` also lists the hosts it may use: how many agents are on each, how many
+workspaces are starting there right now, and how many starts failed there in the last hour.
+Why one failed is in the message it gets, see [WORKSPACES.md](WORKSPACES.md#when-a-start-fails).
+
 A task that is started over, by `mindhead retry` or by Mindhead after a first failed
 start, waits until its last workspace is removed, so that the new one gets the task's
 name again. A workspace that is still starting doesn't get to its end first: `mindhead rm`
@@ -57,6 +61,12 @@ in the background. If it fails, the orchestrator is told. What was said to an ag
 couldn't be started goes to the one Mindhead starts in its place; `mindhead retry` throws
 it away with the work. The orchestrator hears of tasks by their names. Where a workspace is called
 something else, because another project has the name, it reads `docs (workspace docs-2)`.
+
+When a task's first start fails, Mindhead starts it once more, and tells the orchestrator
+in one line on which host and why. Each start is kept with the task, the last 20: on which
+host, how it ended, and for a failure the reason and the step of making the workspace where
+it happened. `mindhead show <task>` and the task's details list them when there was more
+than one, or one failed.
 
 Mindhead writes down who removed a workspace: you, the orchestrator, another agent or
 Mindhead itself, with why, when, and the ref in the project's mirror that has its work, if

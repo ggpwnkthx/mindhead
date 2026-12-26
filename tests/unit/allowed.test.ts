@@ -134,7 +134,8 @@ test("a list that changes while a task is being started is still obeyed", async 
   await (o() as any).dispatch(lead);
   expect(made).toEqual([]);
   expect(app.store.tasks.get(one.id)).toMatchObject({ state: "failed", note: '"opus" isn\'t one of the models this project lets you use with Claude Code: sonnet' });
-  expect(told()).toHaveLength(1);
+  // The first failure as news, the second as something to do.
+  expect(told()).toHaveLength(2);
 }, SLOW);
 
 test("an agent without a task isn't taken on when it runs on what isn't allowed", () => {

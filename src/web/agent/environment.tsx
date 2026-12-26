@@ -7,7 +7,7 @@ import { networkName } from "../agent-settings.tsx";
 import { Hardware } from "../devices.tsx";
 import { AgentModel } from "../models.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
-import { auditLook, checkLook } from "../status.ts";
+import { auditLook, checkLook, failedStarts } from "../status.ts";
 import { ago, attempt, bytes, plural, rpc, useApp, useClock, useNarrow } from "../store.ts";
 import { Act, copy, Hint, IconButton, List, ListRow, Pick, Section, StatusBadge, StatusDot } from "../ui.tsx";
 import type { TabProps } from "./kit.ts";
@@ -94,7 +94,7 @@ export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabPro
           <dt>Started from</dt><dd><code>{w.base.slice(0, 10)}</code></dd>
           <dt>Image</dt><dd>{w.image || "Mindhead's own"}</dd>
           <dt>Limits</dt><dd>{[w.limits.memoryMb && `${w.limits.memoryMb} MB`, w.limits.cpus && `${w.limits.cpus} CPUs`, `${w.limits.pids} processes`].filter(Boolean).join(", ")}</dd>
-          <dt>Host</dt><dd>{host?.name}{host?.facts && `, ${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}`}</dd>
+          <dt>Host</dt><dd>{host?.name}{host?.facts && `, ${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}`}{!!host?.startsFailed && `. ${failedStarts(host)}`}</dd>
           {w.issue && <><dt>Issue</dt><dd><a href={w.issue.url} target="_blank" rel="noreferrer">#{w.issue.number} {w.issue.title}<ExternalLink /></a></dd></>}
         </dl>
       </Section>

@@ -14,6 +14,7 @@
 
 import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { doing, since } from "../shared/adopted.ts";
+import { attemptLines, reasonLines } from "../shared/attempts.ts";
 import { expectLine, expectShort } from "../shared/expect.ts";
 import { noteBeside, removalLine } from "../shared/removals.ts";
 import { usageLine } from "../shared/usage.ts";
@@ -152,7 +153,9 @@ export class AgentApi {
         const removed = orchestrators.removalOf(t);
         const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
         const open = store.inbox.all().filter((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined);
-        return { name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, expect: expectLine(t), note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
+        const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
+        const attempts = attemptLines(t, (id) => hosts.get(id)).map(({ line, more }) => (more && more !== reasonLines(t.note ?? "")[1] ? `${line}\n${quote(more, 1500)}` : line));
+        return { attempts, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, expect: expectLine(t), note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
           workspace: w && `Its workspace is ${w.name} (${w.id}): ${doing(w)}, on ${this.app.hosts.config(w.hostId).name}, made ${since(w.createdAt)}.`,
           adopted: t.adopted && `Mindhead adopted it ${since(t.adopted.at)}, with the workspace ${t.adopted.from}: ${t.adopted.because}.`,
           brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
@@ -202,7 +205,7 @@ export class AgentApi {
         atTheSameTime: crew.atOnce,
         notesOnModelsFrom: this.app.about.at ? new Date(this.app.about.at).toISOString().slice(0, 10) : `Mindhead ${VERSION}`,
         harnesses: crew.harnesses.map((id) => this.harnessStatus(crew, project, id)),
-        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length })),
+        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length, startingThere: h.starting, startsFailedLastHour: h.startsFailed })),
         ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${STARTS} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
     };
