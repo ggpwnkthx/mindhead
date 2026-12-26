@@ -196,6 +196,25 @@ afterAll(() => server.kill());
 
 const said = (socket: WebSocket) => new Promise<string>((resolve, reject) => { socket.onmessage = (e) => resolve(String(e.data)); socket.onerror = reject; });
 
+test("the demo's page has a token of its own, and a real one from the same address stays", async () => {
+  const script = await (await fetch(`${origin}/demo-sign-in.js`)).text();
+  const saved = new Map([["mindhead.token", '"real"'], ["mindhead.prefs", "{}"]]);
+  class Storage {
+    getItem(key: string) { return saved.get(key) ?? null; }
+    setItem(key: string, value: string) { saved.set(key, value); }
+    removeItem(key: string) { saved.delete(key); }
+  }
+  const page = new Storage();
+  new Function("Storage", "localStorage", script)(Storage, page);
+  // What the window reads, see load() in src/web/store.ts.
+  expect(page.getItem("mindhead.token")).toBe('"demo"');
+  page.setItem("mindhead.token", '"other"');
+  page.setItem("mindhead.seen", "{}");
+  expect(page.getItem("mindhead.token")).toBe('"other"');
+  expect(page.getItem("mindhead.prefs")).toBe("{}");
+  expect(Object.fromEntries(saved)).toEqual({ "mindhead.token": '"real"', "mindhead.prefs": "{}", "mindhead.seen": "{}" });
+});
+
 test("demo mode needs no token, and leaves the configuration alone", async () => {
   const res = await fetch(`${origin}/api/state`, { method: "POST", body: "{}" });
   expect(res.status).toBe(200);
