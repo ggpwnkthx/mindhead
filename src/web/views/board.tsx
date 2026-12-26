@@ -8,10 +8,9 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { inboxOf } from "../inbox.ts";
 import { Counts } from "../changes.tsx";
-import { PublishDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
+import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
 import { pathOf, projectPath, workspacePath } from "../route.ts";
-import { useCommits } from "../repo-view.tsx";
 import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
 import { needText } from "../attention.ts";
@@ -66,7 +65,6 @@ export function Board({ projectId }: { projectId: string }) {
   const all = project ? cardsOf(app, ids, (w) => status(w).status) : [];
   const moved = useMoved(all);
   const target = dialog && "id" in dialog ? app.workspaces.find((w) => w.id === dialog.id) : undefined;
-  const { commits } = useCommits(dialog?.kind === "publish" ? target : undefined);
   if (!project) return <div className="board"><Empty title="That project is gone">It was removed from Mindhead.</Empty></div>;
 
   const harnessOf = (c: Card) => c.w?.harness ?? c.task!.harness;
@@ -151,7 +149,6 @@ export function Board({ projectId }: { projectId: string }) {
       {dialog?.kind === "update" && target && <UpdateDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "stop" && target && <StopDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && target && <RemoveDialog w={target} onClose={() => setDialog(undefined)} />}
-      {dialog?.kind === "publish" && target && <PublishDialog w={target} commits={commits} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "archive" && (
         <Confirm title={`Archive ${titleOf(dialog.card.w!)}?`} action="Archive" onClose={() => setDialog(undefined)} run={async () => { await archive(dialog.card.w!); return true; }}>
           <p>It stops and is put out of the way. You can bring it back.</p>
@@ -181,7 +178,7 @@ export function menuOf(app: ReturnType<typeof useApp>, c: Card, show: (dialog: D
     items.push({ label: "Open", icon: ArrowRight, run: () => openWorkspace(w.id) });
     if (c.needs.some((n) => n.kind === "question")) items.push({ label: "Answer", icon: MessageCircleQuestionMark, run: () => go(pathOf({ page: "inbox", item: c.needs.find(n => n.kind === "question")?.item.id })) });
     if (w.agent.signedOut && w.state === "running") items.push({ label: "Sign in", icon: IdCard, run: () => openWorkspace(w.id) });
-    if (w.changes?.files) items.push({ label: "Review changes", icon: FileDiff, run: () => openTab(w.id, { tab: "changes" }) });
+    if (w.changes?.files) items.push({ label: w.state === "running" ? "Review and publish" : "Review changes", icon: FileDiff, run: () => openTab(w.id, { tab: "changes" }) });
   }
   if (task && task.state !== "done" && task.state !== "dropped") items.push({ label: "Drop the task", icon: Trash2, danger: true, run: () => act(c, "drop") });
   if (w) {

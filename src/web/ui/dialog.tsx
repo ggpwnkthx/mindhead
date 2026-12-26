@@ -11,12 +11,15 @@ export function Dialog({ title, onClose, children, footer, size = "" }: { title?
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
-    el.querySelector<HTMLElement>(".dialog-body :is(input:not([type=checkbox]), textarea, select), footer .btn:is(.primary, .danger)")?.focus();
+    // On a phone a field would bring up the keyboard over what there is to read. Without a title there is only a box to type in.
+    const heading = matchMedia("(max-width: 760px)").matches && el.querySelector<HTMLElement>("header > h2");
+    if (heading) heading.focus();
+    else el.querySelector<HTMLElement>(".dialog-body :is(input:not([type=checkbox]), textarea, select), footer .btn:is(.primary, .danger)")?.focus();
     return () => el.close();
   }, []);
   return (
     <dialog ref={ref} className={size} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => e.target === ref.current && onClose()}>
-      {title && <header><h2>{title}</h2><IconButton icon={X} label="Close" onClick={onClose} /></header>}
+      {title && <header><h2 tabIndex={-1}>{title}</h2><IconButton icon={X} label="Close" onClick={onClose} /></header>}
       <div className="dialog-body">{children}</div>
       {footer && <footer>{footer}</footer>}
     </dialog>

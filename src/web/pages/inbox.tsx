@@ -1,6 +1,6 @@
 /** A queue of things that need an answer, followed by what has finished. */
 
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { plain } from "../../core/untrusted.ts";
 import { needText, nextInQueue } from "../attention.ts";
 import { after, type Entry, inboxOf } from "../inbox.ts";
@@ -21,6 +21,17 @@ function about(e: Entry): { look: Look; title: string; line: string; at?: number
     case "report": return { look: workspaceLook("done"), title: fullTitle(e.w), line: e.item.body, at: e.at };
     case "done": return { look: workspaceLook("done"), title: fullTitle(e.w), line: e.w.agent.message ?? "", at: e.at };
   }
+}
+
+/** What comes after the one that is shown, which may be dealt with by now. `before` is the queue it was in; one that has finished was in none. */
+export const onwardFrom = (needs: Entry[], shown: string | undefined, before?: Entry[]): Entry | undefined =>
+  shown && before && !needs.some((e) => e.key === shown) ? nextInQueue(before, needs, shown) : after(needs, shown);
+
+let onward: (() => void) | undefined;
+/** For the shortcut: on from the entry that is shown, which the address doesn't always say. False if the Inbox isn't open. */
+export function nextEntry(): boolean {
+  onward?.();
+  return !!onward;
 }
 
 export function InboxPage({ item }: { item?: string }) {
@@ -68,6 +79,21 @@ export function InboxPage({ item }: { item?: string }) {
     }
     go(to(key));
   };
+
+  const goOn = () => {
+    const next = onwardFrom(needs, selected, group === needs ? previous?.group : undefined);
+    if (!next) return;
+    // The only one there is.
+    if (next.key === selected && item) return narrow ? undefined : focusDetail();
+    advance(next.key);
+  };
+  const latest = useRef(goOn);
+  latest.current = goOn;
+  useEffect(() => {
+    const mine = () => latest.current();
+    onward = mine;
+    return () => { if (onward === mine) onward = undefined; };
+  }, []);
 
   const done = () => {
     const route = parseRoute(location.hash);

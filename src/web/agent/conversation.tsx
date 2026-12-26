@@ -1,7 +1,7 @@
 /** What was said to the agent and what it did, which is one thing with three ways to read it. The box to go on with it is below. */
 
 import { Search } from "lucide-react";
-import { type KeyboardEvent, useState } from "react";
+import { useState } from "react";
 import type { Workspace } from "../../shared/types.ts";
 import { hasEnded, needsOf } from "../attention.ts";
 import { order } from "../orders.ts";
@@ -26,18 +26,6 @@ export function readingOf(w: Pick<Workspace, "harness">, { asked, onScreen, pick
   return asked ?? (onScreen ? "terminal" : (picked ?? (CHAT_FIRST.includes(w.harness) ? "chat" : "terminal")));
 }
 
-/** Arrows go along a row of tabs or choices. Enter opens the one that has the keyboard. */
-export function alongRow(e: KeyboardEvent<HTMLElement>): void {
-  const row = (e.target as Element).closest('nav.tab-row, [role="radiogroup"]');
-  if (!row || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-  const all = [...row.children] as HTMLElement[];
-  const at = all.indexOf(e.target as HTMLElement);
-  const to = { ArrowRight: (at + 1) % all.length, ArrowLeft: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
-  if (at < 0 || to === undefined) return;
-  e.preventDefault();
-  all[to]!.focus();
-}
-
 export function Conversation({ w }: Pick<TabProps, "w">) {
   const app = useApp();
   const narrow = useNarrow();
@@ -59,7 +47,7 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
   const pick = (next: Reading) => { if (next === reading) return; show(next); setPrefs({ reading: next }); };
   return (
     <div className="conversation">
-      <div className="conversation-bar" data-part="reading" onKeyDown={alongRow}>
+      <div className="conversation-bar" data-part="reading">
         <Segmented label="How to read it" value={reading} onChange={pick} options={READINGS.map((value) => ({ value, label: LABEL[value] }))} />
         <span className="grow" />
         <IconButton icon={Search} label="Search this conversation" onClick={() => order(w.id, { do: "find" })} />

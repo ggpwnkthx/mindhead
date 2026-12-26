@@ -29,6 +29,9 @@ function rival(app: AppState, than: string): string | undefined {
   return (others.find((h) => ready(h.id)) ?? others[0])?.id;
 }
 
+/** As many as Compare can show next to each other. */
+const MOST = 4;
+
 /** What was written when somebody left for the settings from here. It is there again the next time. */
 let draft = "";
 
@@ -49,9 +52,12 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const [own, setOwn] = useState<Own>(() => (wantedHost ? differing(app, project, { ...last, hostId: wantedHost }) : last));
   const [base, setBase] = useState<string>();
   const [name, setName] = useState("");
-  const start = startOf(app, project, own);
+  const wants = startOf(app, project, own);
+  // What was picked before there was a limit may be more.
+  const harnesses = wants.harnesses.value.slice(0, MOST);
+  const without = wants.harnesses.value.slice(MOST);
+  const start = { ...wants, harnesses: { ...wants.harnesses, value: harnesses } };
   const hostId = start.hostId.value;
-  const harnesses = start.harnesses.value;
 
   const [text, setText] = useState(() => { const was = draft; draft = ""; return was; });
   const [issue, setIssue] = useState<{ number: number; title: string }>();
@@ -59,6 +65,8 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const [branches, setBranches] = useState<string[]>([]);
   const [open, setOpen] = useStored("startDetails", false);
   const [busy, setBusy] = useState(false);
+  // One key press can get here twice, before `busy` is drawn.
+  const starting = useRef(false);
   const details = useId();
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const el = area.current!; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text]);
@@ -92,27 +100,28 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
     (e.currentTarget.children[at] as HTMLElement).focus();
     pickWay(ways[at]!);
   };
-  const note = way === "several" ? "The same task, each harness in a workspace of its own"
-    : way === "orchestrator" ? (lead ? "Goes to this project's orchestrator" : "It plans the work, runs agents side by side, checks and merges what they do") : undefined;
   const harnessName = (id: string) => app.harnesses.find((h) => h.id === id)?.name ?? id;
+  const note = way === "several" ? `The same task, each harness in a workspace of its own. ${without.length ? `Compare shows four at most, so without ${without.map(harnessName).join(", ")}` : "Four at most"}`
+    : way === "orchestrator" ? (lead ? "Goes to this project's orchestrator" : "It plans the work, runs agents side by side, checks and merges what they do") : undefined;
 
   const forge = app.forges[project.id];
   const hasIssues = forge?.api && ["github", "gitlab", "gitea"].includes(forge.kind);
   const pickProject = (id: string) => { setProjectId(id); compared.current = undefined; const was = before(id); setLast(was); setOwn(was); setBase(undefined); setName(""); setIssue(undefined); setIssues(undefined); setMode(prefs.picks[id]?.mode ?? "agent"); };
   const run = async () => {
-    if (busy || lack || !hostId) return;
-    if (blanksLeft(text)) return;
+    if (starting.current || lack || !hostId || blanksLeft(text)) return;
+    starting.current = true;
+    setBusy(true);
+    try { await begin(hostId); } finally { starting.current = false; setBusy(false); }
+  };
+  const begin = async (hostId: string) => {
     if (leading) {
-      setBusy(true);
       const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined }));
-      setBusy(false);
       if (!r.ok) return;
       setPrefs({ lastProject: project.id });
       setText("");
       onDone?.();
       return go(`/w/${r.value.id}`);
     }
-    setBusy(true);
     const common = { projectId: project.id, hostId, base, nested: start.nested.value, egress: { mode: start.mode.value, allow: start.allow.value } };
     const made: string[] = [];
     for (const harness of harnesses) {
@@ -122,10 +131,9 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       const r = await attempt(() => (issue ? rpc("workspace.fromIssue", { ...common, harness, model, name: called, number: issue.number }) : rpc("workspace.create", { ...common, harness, model, name: called, prompt: text.trim() || undefined })));
       if (r.ok) made.push(r.value.id);
     }
-    setBusy(false);
     if (!made.length) return;
     // Only what isn't the project's, so that a change there isn't held up by what was the same once.
-    setPrefs({ lastProject: project.id, picks: { ...prefs.picks, [project.id]: { hostId: own.hostId, harnesses: own.harnesses, models: own.models, mode } } });
+    setPrefs({ lastProject: project.id, picks: { ...prefs.picks, [project.id]: { hostId: own.hostId, harnesses: own.harnesses && harnesses, models: own.models, mode } } });
     setText("");
     setIssue(undefined);
     onDone?.();
@@ -141,7 +149,12 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const label = leading ? (lead && text.trim() ? "Send" : lead ? "Open" : "Start") : harnesses.length > 1 ? `Start ${harnesses.length} agents` : "Start";
   return (
     <div className="start-box"
-      onKeyDown={(e) => { if (e.key === "Enter" && (isMod(e) || e.ctrlKey || e.metaKey)) { e.preventDefault(); void run(); } }}
+      onKeyDown={(e) => {
+        // The dialog to keep a template is in here as well, and its keys are its own.
+        if (e.key !== "Enter" || !(isMod(e) || e.ctrlKey || e.metaKey) || e.defaultPrevented || (e.target as Element).closest("dialog") !== e.currentTarget.closest("dialog")) return;
+        e.preventDefault();
+        void run();
+      }}
       onClick={(e) => { if ((e.target as Element).closest("a[href^='#/']")) { draft = text; onDone?.(); } }}>
       <div className="start-ways">
         <div className="segmented" role="radiogroup" aria-label="How to start" onKeyDown={wayKeys}>
@@ -155,8 +168,8 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
         <div className="chips">
           <Choice label="Project" icon={FolderGit2} value={project.id} onChange={pickProject} options={app.projects.map((p) => ({ value: p.id, label: p.name, note: p.source }))} search={app.projects.length > 6 ? "Find a project" : undefined} />
           {way === "several" && <Menu sticky trigger={(p) => <Pick icon={Bot} aria-label={`Harnesses: ${harnesses.map(harnessName).join(", ")}`} {...p}>{harnesses.map(harnessName).join(", ")}</Pick>} items={[
-            { title: "Two or more, each with an agent of its own" },
-            ...app.harnesses.map((h) => ({ label: h.name, note: loginNote(app, h.id, project.id), checked: harnesses.includes(h.id), disabled: harnesses.length <= 2 && harnesses.includes(h.id), run: () => setHarnesses(harnesses.includes(h.id) ? harnesses.filter((x) => x !== h.id) : [...harnesses, h.id]) })),
+            { title: "Two to four, each with an agent of its own" },
+            ...app.harnesses.map((h) => ({ label: h.name, note: loginNote(app, h.id, project.id), checked: harnesses.includes(h.id), disabled: harnesses.includes(h.id) ? harnesses.length <= 2 : harnesses.length >= MOST, run: () => setHarnesses(harnesses.includes(h.id) ? harnesses.filter((x) => x !== h.id) : [...harnesses, h.id]) })),
           ]} />}
           {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={(t) => { setText(fill(t.body, { project: project.name, base: base || project.defaultBranch }).text); setPutIn((n) => n + 1); }} onSave={() => setSaving(true)} />}
           {!leading && hasIssues && !issue && <Menu search="Find an issue" empty={issues ? "No open issues" : "Reading the issues"} onOpen={() => { if (!issues) void attempt(() => rpc("project.issues", { id: project.id })).then((r) => setIssues(r.ok ? r.value : [])); }} trigger={(p) => <Pick icon={CircleDot} {...p}>From issue</Pick>} items={(issues ?? []).map((i) => ({ label: `#${i.number} ${i.title}`, run: () => setIssue(i) }))} />}
@@ -192,5 +205,5 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
 export function StartDialog({ onClose, ...rest }: { onClose(): void; project?: string; host?: string }) {
   // On a phone the box fills the screen, and there is no Escape and nothing beside it to press.
   const narrow = useNarrow();
-  return <Dialog size="top" title={narrow ? "New agent" : undefined} onClose={onClose}><StartBox {...rest} onDone={onClose} /></Dialog>;
+  return <Dialog size="top" title={narrow ? "New agent" : undefined} onClose={onClose}><StartBox {...rest} autoFocus={!narrow} onDone={onClose} /></Dialog>;
 }
