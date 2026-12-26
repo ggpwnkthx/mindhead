@@ -6,6 +6,7 @@ person is in [INTERFACE.md](INTERFACE.md).
 - [The rules](#the-rules)
 - [Three levels](#three-levels)
 - [Tokens](#tokens) and [primitives](#primitives)
+- [Settings](#settings)
 - [Statuses](#statuses)
 - [Words](#words)
 - [Adding a view](#adding-a-view), its [data in the demo](#data-in-the-demo), [checking it](#checking-a-view)
@@ -134,6 +135,30 @@ And as before: `Button`, `Act` (a button that shows it is at it), `IconButton`, 
 `MenuList`, `Choice`, `Pick` (what opens a menu and shows what is picked), `Segmented`,
 `Switch`, `Dialog`, `Confirm`, `Spinner`, `Resizer`.
 
+## Settings
+
+Every setting has one home, and a level it holds for:
+
+| Level | Home | What |
+| --- | --- | --- |
+| Mindhead | `#/settings/<page>` | this window, logins and keys, skills, templates, hosts, harnesses, schedules |
+| A project | `#/settings/projects/<id>` | what its new agents start with, their workspace, its orchestrator |
+| This agent | the box it is started from, later its status bar and Environment | the same, for this one only |
+
+The nearer level wins: agent before project before Mindhead. [levels.ts](../src/web/levels.ts)
+works that out and says where a value is from (`Held<T>`); nothing else should. What is the
+same as the project's isn't stored for an agent, so it follows when the project changes.
+
+- Another place that offers a setting uses the same control, says whom it is for, and links
+  to the home: `settingPath(projectId, "network")`. The controls are in
+  [agent-settings.tsx](../src/web/agent-settings.tsx): `AgentRows`, `CrewRows`, `AtOnce`,
+  `ProjectsPick`, and `networkName` for the words.
+- A new setting is a `Setting` with a `spot`, and one line in
+  [settings-index.ts](../src/web/settings-index.ts), so that the search finds it and
+  `#/settings/<page>/<spot>` leads to it. A test checks that the two match.
+- What few people need goes into `Rare`, whose note says what is set in there.
+- An address that was there once keeps leading somewhere: `MOVED`.
+
 ## Statuses
 
 Nine tones, each with a shape of its own, so that nobody needs the colours:
@@ -259,19 +284,12 @@ bun run scripts/shot.ts '#/p/p_shop/board' board-phone.png --width 390 --height 
 
 What the overhaul found and the foundation didn't change.
 
-For **ux-settings** (settings, logins, models, skills, snippets, usage, allowed, devices,
-start, dialogs):
+For **settings**:
 
-- The same settings in several places: the model picker (five), "which projects" (logins,
-  skills, templates), agents at once (settings, side panel, the box for a new agent),
-  the network (project, the box, side panel), ports (project, the menu of a port).
-- A project's settings are reached from the settings' list, its page, the gear in the
-  sidebar and the palette. They could become a view of the project's page.
-- Settings has no `Header`, and its navigation is its own instead of `Tabs`. Some pages
-  still write `h1`, `.lead`, `.set` and `.card` by hand where text has code in it or there
-  is no title; those are `PageHead`, `Group` and `Card`.
-- `.use.near`, `.use.limited` and `.meter-bar` colour by class instead of `data-tone`.
-  `small.warn` on a login repeats what its dot says.
+- The list of hosts agents may reach that holds for every project is only in
+  `config.json` ([CONFIGURATION.md](CONFIGURATION.md)). The window can't show or change it.
+- An orchestrator's harness and how many agents it runs at once can't go back to
+  Mindhead's own default once they were picked, only to the same value.
 
 For **ux-workspace** (workspace, panel, sidebar, home, orchestrator, queue, timers, changes,
 files, checkpoints, ports, repo-view, search, terminal):

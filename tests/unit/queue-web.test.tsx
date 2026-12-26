@@ -1,17 +1,16 @@
 import { expect, mock, test } from "bun:test";
 import type { QueuedMessage, Workspace } from "../../src/shared/types.ts";
+import { fakeStore } from "./fake-store.ts";
 
 // The box reads the state and calls the server through the UI's store; here those are a stand-in.
 let state: { templates: never[]; commands: never[]; projects: never[]; queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
-mock.module("../../src/web/store.ts", () => ({
+mock.module("../../src/web/store.ts", () => fakeStore({
   useApp: () => state,
   attempt: async (job: () => Promise<unknown>) => { await job(); return { ok: true }; },
   rpc: async () => ({}),
   // The picker for templates in the box wants these.
   firstLine: (text?: string) => (text ?? "").trim().split("\n")[0]!,
   titleOf: (x: { name: string }) => x.name,
-  toast: () => {},
-  plural: (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
 }));
 
 // The copy of React that the page's own files use, so that hooks work outside a browser.

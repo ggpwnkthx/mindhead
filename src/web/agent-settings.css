@@ -1,0 +1,17 @@
+/* Where a choice comes from: said for this agent alone, it stands out a little. */
+.from.agent { color: var(--dim); }
+.set-row small .from a { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
+.set-row small .link { color: var(--blue); }
+.set-row small a:hover { text-decoration: underline; }
+/* Two rows that go together stay rows of the group around them. */
+.rows-of-one { border-bottom: 1px solid var(--line); }
+.rows-of-one:last-child { border-bottom: 0; }
+/* One line for each harness, so that several of them fit beside the label. */
+.model-picks { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.rare > summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px var(--space-2); min-height: 40px; padding: 10px 0; color: var(--dim); }
+.rare > summary::before { content: ""; flex: none; align-self: center; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.rare[open] > summary::before { transform: rotate(45deg); }
+.rare > summary::-webkit-details-marker { display: none; }
+.rare > summary:hover { color: var(--text); }
+.rare > summary small { color: var(--faint); }
+.rare > div { border-top: 1px solid var(--line); padding-left: var(--space-4); }

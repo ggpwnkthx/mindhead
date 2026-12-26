@@ -1,0 +1,84 @@
+import { expect, test } from "bun:test";
+import { demoState } from "../../src/demo/state.ts";
+import type { AppState, ProjectConfig } from "../../src/shared/types.ts";
+import { chosen, differing, hostsIn, modelFor, origin, startOf, toDefaults } from "../../src/web/levels.ts";
+
+const app = demoState();
+app.hosts.push({ ...app.hosts[0]!, id: "h_small", name: "small", facts: { ...app.hosts[0]!.facts!, nesting: { ok: false, reason: "no user namespaces" } } });
+const shop: ProjectConfig = app.projects.find((p) => p.id === "p_shop")!;
+const withModel = (model?: string): ProjectConfig => ({ ...shop, defaults: { ...shop.defaults, model } });
+/** Somebody without a login for the harness's own service: Mindhead names another one's model for everything. */
+const elsewhere = { ...app, models: { p_shop: { ...app.models.p_shop, claude: { ...app.models.p_shop!.claude!, usual: "minimax/MiniMax-M4" } } } } as AppState;
+
+test("a model: the agent's goes before the project's, and that before what holds everywhere", () => {
+  expect(modelFor(app, withModel(), "claude")).toEqual({ value: "", from: "app" });
+  expect(modelFor(elsewhere, withModel(), "claude")).toEqual({ value: "minimax/MiniMax-M4", from: "app" });
+  expect(modelFor(elsewhere, withModel("opus"), "claude")).toEqual({ value: "opus", from: "project" });
+  expect(modelFor(elsewhere, withModel("opus"), "claude", "haiku")).toEqual({ value: "haiku", from: "agent", under: "opus" });
+  // The project's model is for its own harness.
+  expect(modelFor(app, withModel("opus"), "codex")).toEqual({ value: "", from: "app" });
+  // An empty one leaves it to the harness, although the project has one.
+  expect(modelFor(app, withModel("opus"), "claude", "")).toEqual({ value: "", from: "agent", under: "opus" });
+});
+
+test("what isn't said for an agent comes from the project", () => {
+  const s = startOf(app, shop);
+  expect([s.harnesses, s.hostId, s.mode, s.allow, s.nested].map((h) => h.from)).toEqual(Array(5).fill("project"));
+  expect([s.harnesses.value, s.hostId.value, s.mode.value, s.nested.value]).toEqual([["claude"], "local", "allowlist", true]);
+  const own = startOf(app, shop, { harnesses: ["codex", "gone"], mode: "open", nested: false });
+  expect(own.harnesses).toEqual({ value: ["codex"], from: "agent", under: ["claude"] });
+  expect(own.mode).toEqual({ value: "open", from: "agent", under: "allowlist" });
+  expect(own.nested).toEqual({ value: false, from: "agent", under: true });
+  expect(own.allow.from).toBe("project");
+  expect(Object.keys(own.models)).toEqual(["codex"]);
+});
+
+test("a host that is offline is replaced, and one without containers has none whatever is said", () => {
+  const away = { ...shop, defaults: { ...shop.defaults, host: "h_build" } };
+  expect(startOf(app, away).hostId).toEqual({ value: "local", from: "app" });
+  expect(startOf(app, shop, { hostId: "h_build" }).hostId).toEqual({ value: "local", from: "project" });
+  expect(startOf({ ...app, hosts: [] }, shop).hostId.value).toBeUndefined();
+  const small = startOf(app, shop, { hostId: "h_small", nested: true });
+  expect([small.nested.value, small.cant]).toEqual([false, "no user namespaces"]);
+});
+
+test("the same as the project's is no choice of its own, so it goes on following", () => {
+  const same = { hostId: "local", harnesses: ["claude"], models: { claude: "opus", codex: "" }, mode: "allowlist" as const, allow: [...shop.defaults.egress.allow], nested: true };
+  expect(differing(app, withModel("opus"), same)).toEqual({});
+  // Then the project changes, and what was stored as the same doesn't hold it back.
+  const later = { ...shop, defaults: { ...shop.defaults, harness: "codex" } };
+  expect(startOf(app, later, differing(app, shop, same)).harnesses).toEqual({ value: ["codex"], from: "project" });
+  expect(differing(app, withModel("opus"), { harnesses: ["claude", "codex"], models: { claude: "" } })).toEqual({ harnesses: ["claude", "codex"], models: { claude: "" } });
+});
+
+test("choices add up, and an undefined one goes back to the project", () => {
+  let own = chosen(app, shop, {}, { harnesses: ["claude", "codex"] });
+  own = chosen(app, shop, own, { models: { claude: "opus" } });
+  own = chosen(app, shop, own, { models: { codex: "gpt-5.5" } });
+  expect(own).toEqual({ harnesses: ["claude", "codex"], models: { claude: "opus", codex: "gpt-5.5" } });
+  expect(chosen(app, shop, own, { harnesses: undefined })).toEqual({ models: { claude: "opus", codex: "gpt-5.5" } });
+  expect(chosen(app, shop, own, { harnesses: undefined, models: undefined })).toEqual({});
+});
+
+test("the same rows write a project's defaults", () => {
+  const d = shop.defaults;
+  expect(toDefaults(d, { harnesses: ["codex"] })).toEqual({ harness: "codex" });
+  expect(toDefaults(d, { models: { claude: "" } })).toEqual({ model: "" });
+  expect(toDefaults(d, { mode: "open" })).toEqual({ egress: { mode: "open", allow: d.egress.allow } });
+  expect(toDefaults(d, { allow: [] })).toEqual({ egress: { mode: "allowlist", allow: [] } });
+  expect(toDefaults(d, { hostId: "h_build", nested: false })).toEqual({ host: "h_build", nested: false });
+});
+
+test("it says where a value comes from", () => {
+  const say = { project: "storefront", app: "The harness picks", under: "Opus" };
+  expect(origin({ from: "app" }, "agent", say)).toBe("The harness picks");
+  expect(origin({ from: "app" }, "project", say)).toBe("The harness picks");
+  expect(origin({ from: "project" }, "agent", say)).toBe("From storefront");
+  expect(origin({ from: "project" }, "project", say)).toBe("");
+  expect(origin({ from: "agent" }, "agent", say)).toBe("Only this agent. storefront has Opus");
+  expect(origin({ from: "agent" }, "agent", { ...say, last: true })).toBe("As last time. storefront has Opus");
+});
+
+test("allowed hosts, however they are written", () => {
+  expect(hostsIn(" api.example.com, *.example.org\n\ndb.example.com:5432 ")).toEqual(["api.example.com", "*.example.org", "db.example.com:5432"]);
+});
