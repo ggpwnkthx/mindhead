@@ -123,7 +123,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
     }, 120_000);
 
     afterAll(async () => {
-      for (const w of app.workspaces.all()) if (w.projectId === projectId) await app.workspaces.remove(w.id, { force: true }).catch(() => {});
+      for (const w of app.workspaces.all()) if (w.projectId === projectId) await app.workspaces.remove(w.id, { force: true, by: "person" }).catch(() => {});
       app.stop();
     }, 120_000);
 
@@ -248,7 +248,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       expect(await talk(a, "")).toBe("name:two\ngot 0");
       await until("the project's port opens by itself", () => app.forwards.all().some((f) => f.workspaceId === two && f.port === 8702));
       app.updateProject(projectId, { ports: [] });
-      for (const id of [one, two]) await app.workspaces.remove(id, { force: true });
+      for (const id of [one, two]) await app.workspaces.remove(id, { force: true, by: "person" });
       expect(app.forwards.all().filter((f) => [one, two].includes(f.workspaceId))).toEqual([]);
     }, 300_000);
 
@@ -282,13 +282,13 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       // Nobody else gets there, not even by guessing the number.
       const other = await make("no-hardware", [`(exec 3<>/dev/tcp/127.0.0.1/${port}) 2>&1 | grep -o refused`]);
       await until("it can't get there", async () => (await screen(other)).includes("refused"));
-      await app.workspaces.remove(other, { force: true });
+      await app.workspaces.remove(other, { force: true, by: "person" });
       // It has it again after a restart, without anybody doing anything.
       await app.workspaces.stop(id);
       await app.workspaces.start(id);
       await app.workspaces.say(id, "$ sleep 3; bun client.js | sed s/BACK/AGAIN/");
       await until("it works after a restart", async () => (await screen(id)).includes("CAME AGAIN"), 40_000);
-      await app.workspaces.remove(id, { force: true });
+      await app.workspaces.remove(id, { force: true, by: "person" });
       expect(app.store.devices.all()).toEqual([]);
       await stream.cancel().catch(() => {});
     }, 300_000);
@@ -437,7 +437,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
 
       // Paused: nothing starts and nothing is told, but nothing is lost either.
       app.orchestrators.pause(projectId, "person");
-      await app.workspaces.remove(app.workspaces.find("one").id, { force: true });
+      await app.workspaces.remove(app.workspaces.find("one").id, { force: true, by: "person" });
       await until("it is noticed", () => stateOf("one") === "dropped");
       await Bun.sleep(7000);
       expect(stateOf("three")).toBe("waiting");
@@ -657,7 +657,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       expect(stopped.skipped).toEqual([{ workspaceId: id, why: "stopped" }]);
       const kept = await app.search.find({ query: "zebra", workspaceId: id });
       expect(kept.hits.map((h) => [h.by, h.kind, h.snippet.map((p) => p.text).join("")])).toEqual([["agent", "message", "All done, the zebra is crossing."], ["person", "message", `$ mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"All done, the zebra is crossing."}'`]]);
-      await app.workspaces.remove(id, { force: true });
+      await app.workspaces.remove(id, { force: true, by: "person" });
     }, 300_000);
 
     test("network: only what is listed, only public addresses", async () => {
@@ -750,7 +750,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await at(id, "--continue --model opus");
       expect(state(id).switched).toBeUndefined();
       for (const name of ["MINIMAX_API_KEY", "ANTHROPIC_API_KEY"]) app.secrets.delete("all", name);
-      await app.workspaces.remove(id, { force: true });
+      await app.workspaces.remove(id, { force: true, by: "person" });
     }, 600_000);
 
     test("what is known about models follows the keys, and nobody but Mindhead writes it", async () => {
@@ -810,7 +810,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       app.stop();
       await boot();
       await until("it's back", () => state(serving).state === "running" && !app.store.workspaces.get(serving)!.restarting);
-      for (const id of [idle, serving, working, fallback]) await app.workspaces.remove(id, { force: true });
+      for (const id of [idle, serving, working, fallback]) await app.workspaces.remove(id, { force: true, by: "person" });
     }, 900_000);
 
     test("timers: a turn is timed, and what the agent's record says about its cache reaches the state", async () => {
@@ -829,7 +829,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       expect(agent).toMatchObject({ state: "idle", cache: { ttlMs: 30 * 60_000, tokens: 120_000 } });
       expect(Date.now() - agent.cache!.at).toBeLessThan(60_000);
       expect(agent.turn!.ms).toBeGreaterThan(0);
-      await app.workspaces.remove(id, { force: true });
+      await app.workspaces.remove(id, { force: true, by: "person" });
     }, 300_000);
 
     test("skills follow their projects, and the agent keeps its own", async () => {
@@ -868,7 +868,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
         await app.workspaces.say(id, `$ grep -qx 'Notes while stopped' ${notes}/SKILL.md && ${kept} && printf 'skills: %s\\n' restarted`);
         await ready(id, 1);
         await saw("skills: restarted");
-        await app.workspaces.remove(id, { force: true });
+        await app.workspaces.remove(id, { force: true, by: "person" });
       } finally {
         for (const name of ["shared-notes", "own-notes"]) app.skills.remove(name);
       }
@@ -1014,13 +1014,13 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
     test("removing keeps the work and leaves nothing on the host", async () => {
       const id = app.workspaces.find("locked").id;
       await app.workspaces.link(id).call("fs.write", { path: "/workspace/unsaved.txt", data: btoa("precious") });
-      const { saved } = await app.workspaces.remove(id);
+      const { saved } = await app.workspaces.remove(id, { by: "person" });
       const mirror = app.mirror(app.project(projectId)).dir;
       expect(await sh(mirror, `git show ${saved}:unsaved.txt`)).toBe("precious");
       expect(await sh(mirror, `git log -2 --format=%s ${saved}`)).toBe("Uncommitted work, saved by Mindhead\nTwo");
 
       const ours = app.workspaces.all().filter((w) => w.projectId === projectId).map((w) => w.id);
-      for (const each of ours) await app.workspaces.remove(each, { force: true });
+      for (const each of ours) await app.workspaces.remove(each, { force: true, by: "person" });
       const engine = app.hosts.engine(hostId);
       const left = (await Promise.all([["ps", "-a", "--format", "{{.Names}}"], ["volume", "ls", "-q"], ["network", "ls", "--format", "{{.Name}}"]].map((args) => engine.exec(args)))).map((r) => r.stdout).join("\n");
       for (const each of [id, ...ours]) expect(left).not.toContain(each);

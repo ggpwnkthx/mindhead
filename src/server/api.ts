@@ -48,7 +48,7 @@ export function createApi(app: Controller) {
       if (p.archived === false) return (await ws.unarchive(p.id), {});
       return ws.archive(p.id);
     },
-    "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force }),
+    "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force, by: "person" }),
     "workspace.audit": (p: { id: string }) => ws.auditNow(p.id),
     "workspace.blocked": (p: { id: string }) => ws.blocked(p.id),
     "workspace.allow": (p: { id: string; allow: EgressPolicy["allow"] }) => ws.setAllow(p.id, p.allow),

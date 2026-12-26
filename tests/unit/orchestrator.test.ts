@@ -264,6 +264,216 @@ test("archiving settles the question an agent left with its orchestrator, and te
   await expect(app.agents.handle(lead.id, "answer", { id: "q1", answer: "Cents" })).rejects.toThrow("there is no such open question");
 });
 
+// ── Starting over, and workspaces that go ────────────────────────────────
+
+const worker = (id: string, name: string, patch: Partial<WorkspaceConfig> = {}): WorkspaceConfig => app.store.workspaces.put({ ...lead, id, name, role: undefined, parentId: lead.id, prompt: "Build it", branch: `mindhead/${name}`, ...patch });
+const tasksNow = () => app.store.tasks.all().map((t) => `${t.name}:${t.state}:${t.workspaceId ?? "-"}`).sort();
+const live = (id: string, state: string) => (app.workspaces as any).live.set(id, { state, agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+const inner = () => app.orchestrators as any;
+/** A running task with a workspace. */
+function running(name: string, id: string, called = name): Task {
+  const t = app.orchestrators.plan(lead, { brief: "Build it", name });
+  worker(id, called);
+  return set(t, { state: "running", workspaceId: id, startedAt: 1 });
+}
+/** Removals that end only when they are told to, as those behind a workspace that is still being brought up. */
+function slowRemovals() {
+  const asked: { id: string; opts: any; done(): void; fail(): void }[] = [];
+  (app.workspaces as any).remove = (id: string, opts: object) => new Promise<object>((resolve, reject) => {
+    asked.push({ id, opts, done: () => { app.store.workspaces.delete(id); resolve({}); }, fail: () => reject(new Error("no")) });
+  });
+  return asked;
+}
+/** A host that is there, and workspaces that are made at once, by the names that `create` would give them. */
+function canDispatch(create?: () => Promise<void>) {
+  const made: string[] = [];
+  (app.hosts as any).all = () => [{ id: "local", name: "This machine", state: "online", facts: { cpus: 4, nesting: { ok: true } } }];
+  live(lead.id, "running");
+  (app.workspaces as any).collect = async () => ({ head: "abc" });
+  (app.workspaces as any).create = async (p: { name: string }) => {
+    await create?.();
+    const name = app.store.workspaces.all().some((w) => w.name === p.name) ? `${p.name}-2` : p.name;
+    made.push(name);
+    const w = worker(`new${made.length}00`, name);
+    live(w.id, "creating");
+    return w;
+  };
+  return made;
+}
+
+test("retry: the old workspace is not adopted while its removal is queued, and the task waits", async () => {
+  const asked = slowRemovals();
+  const t = running("changes", "w11111");
+  idleSince(long());
+  const answer = app.orchestrators.retry(lead, t, {});
+  await Bun.sleep(5);
+  inner().recover(lead);
+  expect(tasksNow()).toEqual(["changes:waiting:-"]);
+  expect(task("changes").leaving).toEqual(["w11111"]);
+  expect(asked.map((a) => [a.id, a.opts])).toEqual([["w11111", { by: "orchestrator", why: "to start it over" }]]);
+  // It isn't one that couldn't be started, so there is nothing to remind of.
+  remind();
+  expect(told()).toEqual([]);
+  expect(() => app.orchestrators.worker(task("changes"))).toThrow("changes is being started over, and its last workspace is still being removed");
+  await expect(app.orchestrators.retry(lead, task("changes"), {})).rejects.toThrow("changes is being started over already");
+  asked[0]!.done();
+  expect(app.orchestrators.stands(await answer)).toBe("waits for room");
+});
+
+test("again: the old workspace is not adopted after a first failed start", () => {
+  const asked = slowRemovals();
+  const t = running("agent-page", "w22222");
+  expect(inner().again(t)).toBe(true);
+  inner().recover(lead);
+  expect(tasksNow()).toEqual(["agent-page:waiting:-"]);
+  expect(asked.map((a) => a.opts)).toEqual([{ by: "mindhead", why: "to start it over", force: true }]);
+});
+
+test("a task that is dropped while its removal runs stays dropped", async () => {
+  const asked = slowRemovals();
+  const answer = app.orchestrators.retry(lead, running("changes", "w11111"), {});
+  await app.orchestrators.drop(task("changes"), "Not needed");
+  asked[0]!.done();
+  expect((await answer).state).toBe("dropped");
+  expect(tasksNow()).toEqual(["changes:dropped:-"]);
+});
+
+test("one that is dropped while its workspace is made leaves no copy, also when it is started over at once", async () => {
+  for (const over of [false, true]) {
+    const asked = slowRemovals();
+    const name = over ? "over" : "gone";
+    app.orchestrators.plan(lead, { brief: "x", name });
+    canDispatch(async () => {
+      await app.orchestrators.drop(task(name), "Not needed");
+      if (over) await app.orchestrators.retry(lead, task(name), {});
+    });
+    await inner().dispatch(lead);
+    expect(asked.map((a) => [a.id, a.opts.by])).toEqual([["new100", "mindhead"]]);
+    // As it is once it runs, so that nothing but the task's own word keeps it from being taken over.
+    live("new100", "running");
+    inner().recover(lead);
+    expect(tasksNow().filter((t) => t.startsWith(name))).toEqual([`${name}:${over ? "waiting" : "dropped"}:-`]);
+    expect(app.store.tasks.all()).toHaveLength(over ? 2 : 1);
+    asked[0]!.done();
+    await Bun.sleep(1);
+  }
+});
+
+test("a start that fails after its task was dropped doesn't bring the task back", async () => {
+  app.orchestrators.plan(lead, { brief: "x", name: "docs" });
+  canDispatch(async () => { await app.orchestrators.drop(task("docs"), "Not needed"); throw new Error("no room"); });
+  await inner().dispatch(lead);
+  expect([tasksNow(), told()]).toEqual([["docs:dropped:-"], []]);
+});
+
+test("a workspace that no task ever pointed at is adopted, but none that is going or never got anywhere", () => {
+  worker("w1", "api"); live("w1", "running");
+  // Its host is away, or it was found there just now.
+  worker("w2", "ui");
+  worker("w3", "leaving"); live("w3", "removing");
+  worker("w4", "half", { launchedAt: undefined }); live("w4", "creating");
+  worker("w5", "broken", { launchedAt: undefined }); live("w5", "error");
+  worker("w6", "ill"); live("w6", "error");
+  inner().recover(lead);
+  expect(tasksNow()).toEqual(["api:running:w1", "ill:running:w6", "ui:running:w2"]);
+});
+
+test("a task that is started over isn't started until its name is free", async () => {
+  const asked = slowRemovals();
+  const made = canDispatch();
+  const t = running("changes", "w11111");
+  live("w11111", "error");
+  inner().again(t);
+  app.orchestrators.plan(lead, { brief: "x", name: "other" });
+  const tick = () => inner().tick(project.id);
+  await tick(); await tick();
+  // What doesn't wait for it goes ahead.
+  expect(made).toEqual(["other"]);
+  expect(app.orchestrators.stands(task("changes"))).toBe("waits for its last workspace to be removed");
+  expect(app.orchestrators.canStart(task("changes"))).toBe(false);
+  // One request, however often it is looked at.
+  expect(asked).toHaveLength(1);
+  // It fails, and is asked for again.
+  asked[0]!.fail();
+  await Bun.sleep(1);
+  await tick(); await tick();
+  expect(asked.map((a) => a.id)).toEqual(["w11111", "w11111"]);
+  asked[1]!.done();
+  await Bun.sleep(1);
+  await tick();
+  expect(made).toEqual(["other", "changes"]);
+  expect(app.store.workspaces.get(task("changes").workspaceId!)!.name).toBe("changes");
+});
+
+test("after a restart the removal is asked for again, once its host had time to come up", async () => {
+  const asked = slowRemovals();
+  const t = app.orchestrators.plan(lead, { brief: "x", name: "docs" });
+  worker("w11111", "docs"); live("w11111", "unreachable");
+  worker("w22222", "docs-old", { archivedAt: 5 });
+  set(t, { leaving: ["w11111", "w22222", "w33333"] });
+  inner().startedAt = Date.now();
+  await inner().tick(project.id);
+  expect(asked).toEqual([]);
+  live("w11111", "running");
+  await inner().tick(project.id);
+  // One that a person archived is theirs, and one that is gone is gone.
+  expect(asked.map((a) => a.id)).toEqual(["w11111"]);
+  expect(task("docs").leaving).toEqual(["w11111", "w33333"]);
+  // Saving its work fails: it goes all the same, as with a retry.
+  asked[0]!.fail();
+  await Bun.sleep(1);
+  expect(asked.map((a) => a.opts.force)).toEqual([undefined, true]);
+});
+
+test("what the orchestrator reads names the task, and its workspace where that is called something else", async () => {
+  running("docs", "w11111", "docs-2");
+  running("api", "w22222");
+  const { agents } = app;
+  await expect(agents.handle(lead.id, "diff", { name: "docs" })).rejects.toThrow(/^docs \(workspace docs-2\) isn't running$/);
+  await expect(agents.handle(lead.id, "diff", { name: "api" })).rejects.toThrow(/^api isn't running$/);
+  await expect(agents.handle(lead.id, "accept", { name: "docs" })).rejects.toThrow(/^docs \(workspace docs-2\) isn't running$/);
+  await expect(agents.handle(lead.id, "publish", { name: "docs" })).rejects.toThrow(/^docs \(workspace docs-2\) isn't running$/);
+  (app.workspaces as any).say = async () => app.workspaces.link("w11111");
+  await expect(agents.handle(lead.id, "send", { name: "docs", text: "x" })).rejects.toThrow(/^docs \(workspace docs-2\) isn't running$/);
+  (app.workspaces as any).readAgent = async () => app.workspaces.link("w11111");
+  await expect(agents.handle(lead.id, "read", { name: "docs" })).rejects.toThrow(/^docs \(workspace docs-2\) isn't running$/);
+  expect(await agents.handle(lead.id, "show", { name: "docs" })).toMatchObject({ name: "docs (workspace docs-2)" });
+  app.store.inbox.put({ id: "q1", workspaceId: "w11111", kind: "ask", body: "Which?", at: 1, to: lead.id });
+  expect(await agents.handle(lead.id, "inbox", {})).toEqual([{ id: "q1", from: "docs (workspace docs-2)", body: "Which?" }]);
+  inner().watch(lead, task("docs"));
+  // The command takes the task's name.
+  expect(told()).toEqual(['docs (workspace docs-2) asks:\n> Which?\nAnswer with: mindhead answer docs "..."']);
+  expect(app.orchestrators.left(project.id)).toBe("Still open: docs (workspace docs-2) has a question for you; api is being worked on.");
+});
+
+test("who removed a task's workspace is said, and nobody is named when it isn't known", async () => {
+  // The real removal, on a host that isn't there.
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  const read = async (name: string, opts?: Parameters<typeof app.workspaces.remove>[1], called = name) => {
+    const id = `w-${name}`;
+    const t = running(name, id, called);
+    live(id, "running");
+    if (opts) await app.workspaces.remove(id, { ...opts, force: true });
+    else app.store.workspaces.delete(id);
+    inner().watch(lead, t);
+    return [told().at(-1), task(name).note, task(name).state];
+  };
+  const rest = "Nothing it did is in your branch.";
+  expect(await read("a", { by: "person" })).toEqual([`A person removed a, with its workspace. ${rest}`, "A person removed its workspace", "dropped"]);
+  expect(await read("b", { by: "mindhead", why: "to start it over" })).toEqual([`Mindhead removed b, with its workspace, to start it over. ${rest}`, "Mindhead removed its workspace to start it over", "dropped"]);
+  expect(await read("c", { by: "orchestrator" })).toEqual([`The orchestrator removed c, with its workspace. ${rest}`, "The orchestrator removed its workspace", "dropped"]);
+  expect(await read("d", { by: "agent" })).toEqual([`An agent removed d, with its workspace. ${rest}`, "An agent removed its workspace", "dropped"]);
+  expect(await read("e", { by: "person" }, "e-2")).toEqual([`A person removed e (workspace e-2), with its workspace. ${rest}`, "A person removed its workspace", "dropped"]);
+  expect(await read("f")).toEqual([`f's workspace is gone. ${rest}`, "Its workspace was removed", "dropped"]);
+  // The window and the command line are a person's, whatever else they send.
+  const { createApi } = await import("../../src/server/api.ts");
+  const t = running("g", "w-g");
+  live("w-g", "running");
+  await (createApi(app) as any)["workspace.remove"]({ id: "w-g", force: true, by: "mindhead" });
+  inner().watch(lead, t);
+  expect(told().at(-1)).toStartWith("A person removed g, with its workspace.");
+});
+
 // ── Choosing by usage ────────────────────────────────────────────────────
 
 const MINUTE = 60_000;
