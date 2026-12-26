@@ -102,6 +102,14 @@ test("a planned task says what it waits for", () => {
   const paused = structuredClone(app);
   paused.projects[0]!.orchestrator = { paused: "person" };
   expect(why("translations", paused)).toBe("Paused");
+  // Without a wish it goes to any of the project's hosts that is online.
+  const free = structuredClone(app);
+  Object.assign(free.tasks.find((t) => t.name === "translations")!, { held: undefined });
+  expect(why("translations", free)).toBe("Waits for room");
+  free.projects[0]!.orchestrator = { hosts: ["h_build"] };
+  expect(why("translations", free)).toBe("Waits for build-server");
+  free.projects[0]!.orchestrator = { hosts: ["h_build", "h_gone"] };
+  expect(why("translations", free)).toBe("Waits for its hosts");
 });
 
 // ── The view ─────────────────────────────────────────────────────────────
