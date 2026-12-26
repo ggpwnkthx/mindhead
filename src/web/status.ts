@@ -185,3 +185,20 @@ export function pullLook(pr: { state: string }): Look {
   const state = pr.state.toLowerCase();
   return state === "open" ? look("ready", "Open") : state === "merged" ? look("done", "Merged") : state === "closed" ? look("stopped", "Closed") : look("unknown", state);
 }
+
+// ── Activity ────────────────────────────────────────────────────────────
+
+/** Some events record an action with no state of its own. */
+export function activityLook(event: import("../shared/activity.ts").ActivityEvent, active = false, test = false): Look | undefined {
+  switch (event.kind) {
+    case "tool": {
+      if (event.ok === undefined) return active ? workspaceLook("working") : look("unknown", "Outcome not recorded");
+      if (test) return testLook(event.ok ? "passed" : "failed");
+      return workspaceLook(event.ok ? "done" : "failed");
+    }
+    case "task": return taskLook(event);
+    case "exit": return workspaceLook("stopped");
+    case "signed-out": return look("needs", "Needs a new sign-in");
+    default: return undefined;
+  }
+}
