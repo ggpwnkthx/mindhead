@@ -1,31 +1,25 @@
-/** The panel on the right: the branch's changes, the files, and the environment the agent lives in. */
+/** What the agent lives in: its network, its containers, what is plugged in, and what keeps it in there. */
 
 import { Ban, Bot, Box, Check, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { Blocked, Commit, ContainerUsage, Host, Workspace } from "../shared/types.ts";
-import { networkName } from "./agent-settings.tsx";
-import { Checkpoints } from "./checkpoints.tsx";
-import { Counts, type Diff, FileName, type useViewed } from "./changes.tsx";
-import { Hardware } from "./devices.tsx";
-import { AgentModel } from "./models.tsx";
-import { TasksPanel } from "./orchestrator.tsx";
-import { FileTree } from "./files.tsx";
-import { branchOf, branchStatus } from "./repo.ts";
-import { BranchLine } from "./repo-view.tsx";
-import { Ports } from "./ports.tsx";
-import { auditLook, checkLook } from "./status.ts";
-import { ago, attempt, bytes, plural, type Prefs, rpc, setPrefs, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
-import { Act, copy, Hint, IconButton, List, ListRow, Pick, Section, Spinner, StatusBadge, StatusDot, Tabs } from "./ui.tsx";
-import "./panel.css";
-
+import type { Blocked, ContainerUsage, Workspace } from "../../shared/types.ts";
+import { networkName } from "../agent-settings.tsx";
+import { Hardware } from "../devices.tsx";
+import { AgentModel } from "../models.tsx";
+import { branchOf, branchStatus } from "../repo.ts";
+import { auditLook, checkLook } from "../status.ts";
+import { ago, attempt, bytes, plural, rpc, useApp, useClock, useNarrow } from "../store.ts";
+import { Act, copy, Hint, IconButton, List, ListRow, Pick, Section, StatusBadge, StatusDot } from "../ui.tsx";
+import type { TabProps } from "./kit.ts";
+import "./environment.css";
 
 /** What the gate turned away, looked at every now and then while somebody is there. */
-export function useBlocked(w: Workspace): { blocked: Blocked[]; look(): void } {
-  const [blocked, setBlocked] = useState<Blocked[]>([]);
+export function useBlocked(w: Workspace): { list: Blocked[]; look(): void } {
+  const [list, setBlocked] = useState<Blocked[]>([]);
   const watched = w.egress.mode !== "open" && w.state === "running";
   const look = useCallback(() => { if (watched) rpc("workspace.blocked", { id: w.id }).then(setBlocked, () => {}); }, [w.id, watched]);
   useEffect(() => { setBlocked([]); look(); const t = setInterval(() => !document.hidden && look(), 15_000); return () => clearInterval(t); }, [look]);
-  return { blocked, look };
+  return { list, look };
 }
 
 export function useUsage(w: Workspace, on: boolean): ContainerUsage[] | undefined {
@@ -46,101 +40,6 @@ export function useUsage(w: Workspace, on: boolean): ContainerUsage[] | undefine
   return usage;
 }
 
-export interface PanelProps {
-  w: Workspace;
-  host?: Host;
-  diff?: Diff;
-  commits?: Commit[];
-  reloadRepo(): void;
-  viewed: ReturnType<typeof useViewed>;
-  blocked: Blocked[];
-  look(): void;
-  showChange(path: string): void;
-  openFile(path: string): void;
-  openPort(port: number): void;
-  currentFile?: string;
-}
-
-type PanelTab = Prefs["leadTab"];
-const TABS: [PanelTab, string][] = [["tasks", "Tasks"], ["changes", "Changes"], ["files", "Files"], ["environment", "Environment"]];
-
-/** An orchestrator's panel has one more tab, so which one is in front is kept apart from the others'. */
-export const tabInPanel = (w: Workspace, tab: Prefs["panelTab"]): Partial<Prefs> => (w.role ? { leadTab: tab } : { panelTab: tab });
-
-export function Panel(p: PanelProps) {
-  const { panelTab: tab, leadTab } = usePrefs();
-  const lead = !!p.w.role;
-  const panelTab: PanelTab = lead ? leadTab : tab;
-  const open = useApp().tasks.filter((t) => t.projectId === p.w.projectId && t.state !== "done" && t.state !== "dropped").length;
-  const pick = (id: PanelTab) => setPrefs(id === "tasks" ? { leadTab: id } : tabInPanel(p.w, id));
-  return (
-    <aside className="panel">
-      <Tabs label="Beside the agent" value={panelTab} onChange={pick} items={TABS.filter(([id]) => lead || id !== "tasks").map(([value, label]) => ({
-        value, label,
-        count: value === "tasks" ? open : value === "changes" ? p.w.changes?.files : value === "environment" ? p.blocked.length : undefined,
-        tone: value === "environment" ? "needs" : undefined,
-      }))} />
-      <PanelBody {...p} tab={panelTab} />
-    </aside>
-  );
-}
-
-export function PanelBody({ tab, ...p }: PanelProps & { tab: PanelTab }) {
-  if (tab === "tasks") return <div className="panel-body"><TasksPanel w={p.w} commits={p.commits} reloadRepo={p.reloadRepo} /></div>;
-  if (p.w.state !== "running") return <Hint>{p.w.state === "stopped" ? "Start it, and this shows up here." : "This shows up once it runs."}</Hint>;
-  if (tab === "files") return <div className="panel-body"><FileTree w={p.w} open={p.openFile} current={p.currentFile} /></div>;
-  if (tab === "environment") return <div className="panel-body"><Environment {...p} /></div>;
-  return <div className="panel-body"><ChangesPanel {...p} /></div>;
-}
-
-// ── Changes ──────────────────────────────────────────────────────────────
-
-const LETTER = { added: "A", modified: "M", deleted: "D", renamed: "R" } as const;
-
-function ChangesPanel({ w, diff, commits, reloadRepo, viewed, showChange, openFile }: PanelProps) {
-  const notes = useApp().notes.filter((n) => n.workspaceId === w.id && !n.sentAt);
-  const [text, setText] = useState("");
-  const line = branchStatus(w, commits);
-  const seen = diff?.files.filter(viewed.has).length ?? 0;
-  return (
-    <>
-      <BranchLine w={w} commits={commits} reload={reloadRepo} />
-      {w.changes?.dirty && (
-        <div className="commit">
-          <textarea rows={text.includes("\n") ? 4 : 1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Commit message" aria-label="Commit message" />
-          <Act icon={Check} disabled={!text.trim()} run={async () => { if ((await attempt(() => rpc("repo.commit", { id: w.id, message: text }), "Committed")).ok) setText(""); }}>Commit all</Act>
-        </div>
-      )}
-      <Section title={diff?.files.length ? "Changed files" : "Changes"} side={!!diff?.files.length && <span className="muted">{seen > 0 ? `${seen} of ${diff.files.length} viewed` : diff.files.length}</span>}>
-        {!diff && <div className="pad"><Spinner /></div>}
-        {diff?.files.length === 0 && <Hint>Nothing has changed since the branch started. What the agent edits shows up here while it works.</Hint>}
-        <ul className="rows">
-          {diff?.files.map((f) => (
-            <li key={f.path}><button type="button" className={`file-row ${viewed.has(f) ? "seen" : ""}`} onClick={() => showChange(f.path)}>
-              <FileName path={f.path} old={f.oldPath} />
-              {notes.some((n) => n.path === f.path) && <i className="noted" data-tip="Has notes that aren't sent" />}
-              <Counts add={f.additions} del={f.deletions} />
-              <b className={`letter ${f.status}`} title={f.status}>{LETTER[f.status]}</b>
-            </button></li>
-          ))}
-        </ul>
-      </Section>
-      <Section title="Commits" side={!!commits?.length && <span className="muted">{commits.length}</span>}>
-        {commits && !commits.length && <Hint>None on this branch yet.</Hint>}
-        <ul className="rows">{commits?.map((c, i) => (
-          <li key={c.id}>
-            {line.publishedIndex === i && <div className="published-divider">Published</div>}
-            <div className="commit-row"><span title={c.subject}>{c.subject}</span><code>{c.id.slice(0, 7)}</code><time>{ago(c.at)}</time></div>
-          </li>
-        ))}</ul>
-      </Section>
-      <Section title="Checkpoints"><Checkpoints w={w} openFile={openFile} /></Section>
-    </>
-  );
-}
-
-// ── Environment ──────────────────────────────────────────────────────────
-
 const ROLE: Record<ContainerUsage["role"], { name: string; note: string; icon: LucideIcon }> = {
   workspace: { name: "The agent", note: "The harness, its terminals and the code", icon: Bot },
   engine: { name: "Container engine", note: "Runs the containers the agent starts. It is this agent's own", icon: Box },
@@ -148,7 +47,7 @@ const ROLE: Record<ContainerUsage["role"], { name: string; note: string; icon: L
 };
 
 /** Each part says at its right how things stand, and in a sentence what it is about. What is rarely wanted starts out folded. */
-function Environment({ w, host, blocked, look, openPort }: PanelProps) {
+export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabProps) {
   useClock();
   const usage = useUsage(w, true);
   const branch = branchOf(w);
@@ -156,15 +55,11 @@ function Environment({ w, host, blocked, look, openPort }: PanelProps) {
   const roles = (["workspace", "engine", "egress"] as const).filter((r) => r === "workspace" || (r === "engine" ? w.nested : w.egress.mode !== "open"));
   const narrow = useNarrow();
   const app = useApp();
+  const host = app.hosts.find((h) => h.id === w.hostId);
   const mine = app.devices.filter((d) => d.workspaces.includes(w.id) || d.projects.includes(w.projectId)).length;
   return (
-    <>
+    <div className="panel-body">
       {narrow && app.harnesses.find((h) => h.id === w.harness)?.switches && <Section title="Model"><div className="pad"><AgentModel w={w} trigger={(model, p) => <Pick {...p}>{model}</Pick>} /></div></Section>}
-
-      <Section title="Ports" side={<span className="muted">{w.ports.length ? `${w.ports.length} in use` : "None in use"}</span>}>
-        {w.ports.length > 0 && <Hint small>Servers that run in there. Open one, and it is on your machine.</Hint>}
-        <Ports w={w} preview={openPort} />
-      </Section>
 
       <Section title="Network" side={blocked.length ? <StatusBadge look={{ tone: "needs", label: `${blocked.length} blocked` }} /> : <span className="muted">{networkName(w.egress.mode)}</span>}>
         <Hint small>{{ open: `It reaches the internet and whatever ${host?.name ?? "its host"} can reach, but no other agent.`, public: "It reaches the internet. Private addresses, its host's network and cloud metadata are closed.", allowlist: "It only reaches the hosts listed here, those its harness needs, and the common package registries." }[w.egress.mode]}</Hint>
@@ -203,7 +98,7 @@ function Environment({ w, host, blocked, look, openPort }: PanelProps) {
           {w.issue && <><dt>Issue</dt><dd><a href={w.issue.url} target="_blank" rel="noreferrer">#{w.issue.number} {w.issue.title}<ExternalLink /></a></dd></>}
         </dl>
       </Section>
-    </>
+    </div>
   );
 }
 
@@ -242,4 +137,3 @@ function Allowlist({ w }: { w: Workspace }) {
     </>
   );
 }
-

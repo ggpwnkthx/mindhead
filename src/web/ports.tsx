@@ -94,11 +94,3 @@ export function Ports({ w, preview }: { w: Workspace; preview(port: number): voi
     </>
   );
 }
-
-/** The way to what an agent built, for the menu at the top of its page. */
-export function openItems(w: Workspace): Item[] {
-  const ports = w.ports.filter((p) => !notWeb(p.port));
-  if (!isHere()) return [];
-  const at = (port: number) => current().forwards.find((f) => f.workspaceId === w.id && f.port === port)?.localPort;
-  return ports.map((p): Item => ({ label: `Open port ${p.port} in the browser`, note: [portName(w, p), at(p.port) && `localhost:${at(p.port)}`].filter(Boolean).join(", ") || undefined, icon: Globe, run: () => void openPort(w.id, p.port) }));
-}

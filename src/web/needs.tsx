@@ -5,15 +5,16 @@
  */
 
 import { Play, RefreshCw } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { crewOf, type InboxItem, type Workspace } from "../shared/types.ts";
-import { AnswerForm, GotIt, PublishActs, useInChat, useOther } from "./answers.tsx";
-import { hasEnded, type Need, needsOf, needText, openItems, publishWords, wishOf } from "./attention.ts";
+import { createContext, type ReactNode, use, useCallback, useState } from "react";
+import type { InboxItem, Workspace } from "../shared/types.ts";
+import { AnswerForm, GotIt, PublishActs, useOther } from "./answers.tsx";
+import { type Need, needText, publishWords, wishOf } from "./attention.ts";
+import type { Entry } from "./inbox.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { openTab, openWorkspace } from "./nav.ts";
 import { workspacePath } from "./route.ts";
-import { type Look, workspaceLook } from "./status.ts";
-import { attempt, fullTitle, rpc, setPrefs, useApp, useNarrow, usePrefs } from "./store.ts";
+import { hostLook, loginLook, type Look, workspaceLook } from "./status.ts";
+import { attempt, fullTitle, plural, rpc, useApp, useNarrow } from "./store.ts";
 import { Act, Banner, Button, Menu } from "./ui.tsx";
 import "./needs.css";
 
@@ -29,36 +30,25 @@ export function Waits({ look = NEEDS, tone, who, title, children, actions, form 
   );
 }
 
-/** All of an agent's, under the header of its page: first what it needs, then what is good to know. */
-export function Waiting({ w }: { w: Workspace }) {
-  const app = useApp();
-  // The page itself says what went wrong, with the steps and the log.
-  const needs = needsOf(app, w, true).filter((n) => n.kind !== "failed");
-  const [signIn, dialog] = useSignIn();
-  const inChat = useInChat(w.id);
-  const reports = w.archivedAt ? [] : openItems(app, w, true).filter((i) => i.kind === "report");
-  return (
-    <div className="needs-strip">
-      {/* Out of sight rather than out of the page: coming back, it would take the keyboard from whoever is typing. */}
-      {needs.map((need) => <div key={keyOf(need)} hidden={"item" in need && inChat?.items.has(need.item.id)}><NeedItem w={w} need={need} signIn={signIn} /></div>)}
-      {hasEnded(w) && <Ended w={w} />}
-      {reports.map((item) => <Report key={item.id} item={item} />)}
-      <AskedAnother w={w} />
-      <PausedByHand w={w} />
-      {w.state === "running" && w.agent.ownLogin && !w.agent.signedOut && <OwnLogin w={w} />}
-      {dialog}
-    </div>
-  );
+/** An entry of the Inbox with everything there is to do about it. `whose` is for where it isn't clear which agent it is about. */
+export function EntryView({ entry: e, whose, onDone }: { entry: Entry; whose: boolean; onDone?(): void }) {
+  switch (e.kind) {
+    case "need": return <NeedItem w={e.w} need={e.need} who={whose ? e.w : undefined} onDone={onDone} />;
+    case "report": return <Report item={e.item} who={whose ? e.w : undefined} />;
+    case "done": return <Waits look={workspaceLook("done")} who={whose ? e.w : undefined} title="It finished" actions={<Button onClick={() => openWorkspace(e.w.id)}>Open agent</Button>}>{e.w.agent.message}</Waits>;
+    case "login": return <Waits tone="needs" look={loginLook(e.login)} title={`${e.login.name}: ${loginLook(e.login).label}`} actions={<a className="btn" href="#/settings/logins" data-next="">Logins</a>}>{e.trouble}</Waits>;
+    case "host": return <Waits tone="failed" look={hostLook(e.host)} title={`${e.host.name}: ${hostLook(e.host).label}`} actions={<a className="btn" href="#/hosts" data-next="">Hosts</a>}>{`${plural(e.agents, "agent")} on it. ${e.host.error ?? ""}`}</Waits>;
+  }
 }
 
 export const keyOf = (need: Need) => ("item" in need ? need.item.id : need.kind);
 
-/** One of them. `who` is given where it isn't clear whose it is, as on Home. */
-export function NeedItem({ w, need, who, signIn }: { w: Workspace; need: Need; who?: Workspace; signIn: AskSignIn }) {
+/** One of them. `who` is given where it isn't clear whose it is, as in the Inbox. */
+export function NeedItem({ w, need, who, onDone }: { w: Workspace; need: Need; who?: Workspace; onDone?(): void }) {
   switch (need.kind) {
-    case "question": return <Question item={need.item} who={who} />;
+    case "question": return <Question item={need.item} who={who} onDone={onDone} />;
     case "publish": return <Wants item={need.item} who={who} />;
-    case "signIn": return <SignIn w={w} who={who} ask={signIn} />;
+    case "signIn": return <SignIn w={w} who={who} />;
     case "paused": return (
       <Waits tone="needs" who={who} title="Mindhead paused it after 30 new agents" actions={<Act kind="primary" icon={Play} data-next="" run={() => goOn(w)}>Go on</Act>}>
         Have a look at what it's doing, then let it go on. The count starts again from there.
@@ -82,11 +72,11 @@ export function NeedItem({ w, need, who, signIn }: { w: Workspace; need: Need; w
   }
 }
 
-const goOn = (w: Workspace) => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: false }));
+export const goOn = (w: Workspace) => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: false }));
 
-function Question({ item, who }: { item: InboxItem; who?: Workspace }) {
+function Question({ item, who, onDone }: { item: InboxItem; who?: Workspace; onDone?(): void }) {
   const narrow = useNarrow();
-  return <Waits tone="needs" who={who} title="It asks you" form={<AnswerForm item={item} autoFocus={!who && !narrow} />}>{item.body}</Waits>;
+  return <Waits tone="needs" who={who} title="It asks you" form={<AnswerForm key={item.id} item={item} autoFocus={!narrow} onDone={onDone} />}>{item.body}</Waits>;
 }
 
 function Wants({ item, who }: { item: InboxItem; who?: Workspace }) {
@@ -105,54 +95,29 @@ export function Report({ item, who }: { item: InboxItem; who?: Workspace }) {
   return <Waits look={workspaceLook("done")} who={who} title="It finished" actions={<GotIt item={item} />}>{item.body}</Waits>;
 }
 
-function Ended({ w }: { w: Workspace }) {
-  const harness = useApp().harnesses.find((h) => h.id === w.harness)?.name ?? "The agent";
-  const launch = (resume?: true) => attempt(() => rpc("agent.launch", { id: w.id, resume }));
-  return (
-    <Waits look={workspaceLook("stopped")} title={`${harness} ${w.terminals.some((t) => t.kind === "agent" && t.exitCode) ? "ended with an error" : "isn't running"}`} actions={<><Act run={() => launch()}>Start fresh</Act><Act run={() => launch(true)}>Continue its conversation</Act></>}>
-      Its files and its branch are as it left them.
-    </Waits>
-  );
-}
-
-/** Somebody paused it on purpose, so it's nothing to be told off about. */
-function PausedByHand({ w }: { w: Workspace }) {
-  const project = useApp().projects.find((p) => p.id === w.projectId);
-  if (!w.role || !project || crewOf(project).paused !== "person") return null;
-  return (
-    <Waits look={{ tone: "held", label: "Paused" }} title="Paused" actions={<Act icon={Play} run={() => goOn(w)}>Go on</Act>}>
-      Agents that are at work finish. Nothing new starts, and it isn't told anything until you let it go on.
-    </Waits>
-  );
-}
-
-/** What it asked the orchestrator, or the agent that started it. A person may be quicker. */
-function AskedAnother({ w }: { w: Workspace }) {
-  const app = useApp();
-  const [answering, setAnswering] = useState(false);
-  const item = app.inbox.find((i) => i.workspaceId === w.id && i.kind === "ask" && i.to !== "user" && i.answeredAt === undefined);
-  if (!item || w.archivedAt) return null;
-  const who = app.workspaces.find((x) => x.id === item.to);
-  return (
-    <Waits look={workspaceLook("held")} title={`It asks ${who?.role ? "the orchestrator" : (who?.name ?? "another agent")}`} actions={!answering && <Button onClick={() => setAnswering(true)}>Answer it yourself</Button>} form={answering && <AnswerForm key={item.id} item={item} autoFocus onDone={() => setAnswering(false)} />}>{item.body}</Waits>
-  );
-}
-
 type AskSignIn = (w: Workspace, how: { sign?: string; key?: string }) => void;
+const SignInContext = createContext<AskSignIn>(() => {});
 
-/** The dialogs to sign in. They belong to the page and not to what asks for them: signing in ends that, but the dialog still has something to say. */
-export function useSignIn(): [AskSignIn, ReactNode] {
+/** Around the whole window: the dialogs to sign in. They don't belong to what asks for them, since signing in ends that, but the dialog still has something to say. */
+export function SignIns({ children }: { children: ReactNode }) {
   const app = useApp();
   const [open, setOpen] = useState<{ w: Workspace; sign?: string; key?: string }>();
   const close = () => setOpen(undefined);
-  return [(w, how) => setOpen({ w, ...how }), open && (open.sign ? <SignInDialog provider={open.sign} onClose={close} /> : open.key && <KeyDialog provider={open.key} onClose={close} onStored={() => {
-    // For a service that isn't the harness's own, that means its model as well.
-    const model = app.logins.find((l) => l.id === open.key)?.harnesses.find((x) => x.id === open.w.harness)?.model;
-    if (model) void attempt(() => rpc("workspace.model", { id: open.w.id, model }));
-  }} />)];
+  const ask = useCallback<AskSignIn>((w, how) => setOpen({ w, ...how }), []);
+  return (
+    <SignInContext value={ask}>
+      {children}
+      {open && (open.sign ? <SignInDialog provider={open.sign} onClose={close} /> : open.key && <KeyDialog provider={open.key} onClose={close} onStored={() => {
+        // For a service that isn't the harness's own, that means its model as well.
+        const model = app.logins.find((l) => l.id === open.key)?.harnesses.find((x) => x.id === open.w.harness)?.model;
+        if (model) void attempt(() => rpc("workspace.model", { id: open.w.id, model }));
+      }} />)}
+    </SignInContext>
+  );
 }
 
-function SignIn({ w, who, ask }: { w: Workspace; who?: Workspace; ask: AskSignIn }) {
+function SignIn({ w, who }: { w: Workspace; who?: Workspace }) {
+  const ask = use(SignInContext);
   const app = useApp();
   const h = app.harnesses.find((x) => x.id === w.harness);
   const host = app.hosts.find((x) => x.id === w.hostId);
@@ -165,7 +130,7 @@ function SignIn({ w, who, ask }: { w: Workspace; who?: Workspace; ask: AskSignIn
   const service = w.model && all.find((l) => l.harnesses.some((x) => x.id === w.harness && x.model) && `${w.model}/`.startsWith(`${l.id}/`));
   const keyKind = accounts.length ? "ghost" : "primary";
   const actions = service ? <Button kind="primary" data-next="" onClick={() => ask(w, { key: service.id })}>{service.key ? "Change the key" : "Add the key"}</Button>
-    : refused ? <a className="btn" href="#/settings/hosts" data-next="">Hosts</a>
+    : refused ? <a className="btn" href="#/hosts" data-next="">Hosts</a>
     : <>
       {keys.length === 1 ? <Button kind={keyKind} data-next={accounts.length ? undefined : ""} onClick={() => ask(w, { key: keys[0]!.id })}>Use an API key</Button>
         : keys.length > 1 && <Menu align="end" items={keys.map((l) => ({ label: l.name, run: () => ask(w, { key: l.id }) }))} trigger={(p) => <Button kind={keyKind} data-next={accounts.length ? undefined : ""} {...p}>Use an API key</Button>} />}
@@ -175,18 +140,5 @@ function SignIn({ w, who, ask }: { w: Workspace; who?: Workspace; ask: AskSignIn
     <Waits tone="needs" who={who} actions={actions} title={service ? `There is no key for ${service.name}${service.key ? " that works" : ""}` : `${h?.name ?? w.harness} ${again && !refused ? "needs a new sign-in" : "isn't signed in"}`}>
       {service ? "Store one, and this agent starts by itself. Or switch its model." : refused ? `Logins aren't used on ${host.name}. ${h?.signIn?.how ?? ""} Or let them be used there.` : accounts.length ? "Once is enough for every agent on every host. This one then starts by itself." : keys.length ? "It works with an API key." : h?.signIn?.how}
     </Waits>
-  );
-}
-
-/** Signed in by hand, in here. It's a waste to do that again for the next one. */
-function OwnLogin({ w }: { w: Workspace }) {
-  const l = useApp().logins.find((x) => x.own.includes(w.id));
-  const { ownLogins = [] } = usePrefs();
-  if (!l || ownLogins.includes(w.id)) return null;
-  return (
-    <Waits look={workspaceLook("ready")} title={`Somebody signed in to ${l.name} in here`} actions={<>
-      <Button kind="ghost" onClick={() => setPrefs({ ownLogins: [...ownLogins, w.id].slice(-50) })}>Leave it so</Button>
-      <Act run={() => attempt(() => rpc("login.adopt", { workspaceId: w.id }), "Every agent that can use it has it now, on every host")}>Use it for all agents</Act>
-    </>}>No other agent has that login.</Waits>
   );
 }

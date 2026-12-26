@@ -1,11 +1,11 @@
 /** The UI's copy of the state, and what this browser remembers for itself. */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { AppState, Workspace } from "../shared/types.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { progressOf, statusIn, summaryIn } from "./attention.ts";
 import { ago } from "./format.ts";
-import { parseRoute, type Route } from "./route.ts";
+import { parseRoute, type Reading, type Route } from "./route.ts";
 import { type Status, workspaceLook } from "./status.ts";
 export { ago, firstLine, plural } from "./format.ts";
 
@@ -44,13 +44,11 @@ function useCell<T>(cell: Cell<T>): T {
 export interface Prefs {
   theme: "dark" | "light" | "system";
   terminalSize: number;
-  sidebar: boolean;
-  sidebarWidth: number;
-  panel: boolean;
-  panelWidth: number;
-  panelTab: "changes" | "files" | "environment";
-  /** The same for an orchestrator, which has one more. */
-  leadTab: "tasks" | "changes" | "files" | "environment";
+  /** How conversations are read, once somebody picked a way. Until then it depends on the harness. */
+  reading?: Reading;
+  /** The conversation stays at the left while another tab is open. Not set, it does where there is much room. */
+  beside?: boolean;
+  besideWidth: number;
   diff: "unified" | "split";
   wrap: boolean;
   /** How long an agent's turn has been running, and how long the last one took. */
@@ -64,7 +62,7 @@ export interface Prefs {
   ownLogins?: string[];
 }
 
-const DEFAULTS: Prefs = { theme: "dark", terminalSize: 13, sidebar: true, sidebarWidth: 272, panel: true, panelWidth: 320, panelTab: "changes", leadTab: "tasks", diff: "unified", wrap: true, turnTimer: true, cacheTimer: true, picks: {} };
+const DEFAULTS: Prefs = { theme: "dark", terminalSize: 13, besideWidth: 520, diff: "unified", wrap: true, turnTimer: true, cacheTimer: true, picks: {} };
 const prefs = new Cell<Prefs>({ ...DEFAULTS, ...load<Partial<Prefs>>("prefs", {}) }, "prefs");
 
 export const usePrefs = () => useCell(prefs);
@@ -148,7 +146,7 @@ export async function start(): Promise<void> {
     const link = location.hash;
     // Out of the address bar before anything else.
     history.replaceState(null, "", location.pathname);
-    route.set("");
+    place.set((now) => ({ ...now, hash: "" }));
     try { return await signIn(link); } catch (err) { if (!token) return set({ connection: "denied", denied: message(err) }); }
   }
   connect();
@@ -191,18 +189,36 @@ function announce(a: { workspaceId: string; name: string; state: string; message
 // ── Where we are ─────────────────────────────────────────────────────────
 
 export type { Route } from "./route.ts";
-const route = new Cell(location.hash);
-window.addEventListener("hashchange", () => route.set(location.hash));
+/** How often somebody was sent somewhere goes along: one can be sent to where one is already, to the same line of a file. */
+const place = new Cell({ hash: location.hash, visits: 0 });
+const arrive = () => place.set((now) => ({ hash: location.hash, visits: now.visits + 1 }));
+window.addEventListener("hashchange", arrive);
+// Nothing else says that a link leads to where one is.
+document.addEventListener("click", (e) => {
+  const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[href^="#/"]');
+  if (link && link.hash === location.hash && !e.ctrlKey && !e.metaKey && !e.shiftKey) arrive();
+});
 
-export const useRoute = (): Route => parseRoute(useCell(route));
+export const useRoute = (): Route => {
+  const { hash } = useCell(place);
+  return useMemo(() => parseRoute(hash), [hash]);
+};
+/** For useVisit() of nav.ts. */
+export const useVisits = (): number => useCell(place).visits;
 
-export const go = (to: string) => { location.hash = `#${to}`; };
+export const go = (to: string) => {
+  const before = location.hash;
+  location.hash = `#${to}`;
+  if (location.hash === before) arrive();
+};
 
-/** True on a phone-sized screen. */
-export function useNarrow(): boolean {
-  const query = "(max-width: 760px)";
+function useMedia(query: string): boolean {
   return useSyncExternalStore((l) => { const m = matchMedia(query); m.addEventListener("change", l); return () => m.removeEventListener("change", l); }, () => matchMedia(query).matches);
 }
+/** True on a phone-sized screen. */
+export function useNarrow(): boolean { return useMedia("(max-width: 760px)"); }
+/** Whether the window is at least this wide, for what CSS can't decide. */
+export function useAtLeast(px: number): boolean { return useMedia(`(min-width: ${px}px)`); }
 
 /** Again every so often, for "3 min ago". */
 export function useClock(everyMs = 20_000): void {

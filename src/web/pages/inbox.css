@@ -1,0 +1,17 @@
+.inbox { display: grid; grid-template: minmax(0, 1fr) / minmax(240px, 340px) minmax(0, 1fr); background: var(--work); }
+.inbox-list { overflow-y: auto; padding: 8px; border-right: 1px solid var(--line); background: var(--frame); }
+.inbox-list h2 { display: flex; gap: 6px; padding: 8px 8px 4px; font-size: var(--size-s); font-weight: 500; color: var(--dim); }
+.inbox-list h2 span { color: var(--faint); }
+.inbox-list a { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 1px 9px; align-items: center; padding: 6px 8px; border-radius: var(--radius-s); color: inherit; }
+.inbox-list a:hover { background: var(--hover); text-decoration: none; }
+.inbox-list a[aria-current] { background: var(--select); }
+.inbox-list :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-list b { font-weight: 500; }
+.inbox-list small { grid-column: 2 / -1; color: var(--dim); font-weight: 400; }
+.inbox-list time { color: var(--faint); font-size: var(--size-s); font-variant-numeric: tabular-nums; }
+.inbox-entry { overflow-y: auto; padding: var(--space-4); align-content: start; }
+
+@media (max-width: 760px) {
+  .inbox { grid-template-columns: minmax(0, 1fr); }
+  .inbox-list { border-right: 0; }
+}

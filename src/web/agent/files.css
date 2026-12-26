@@ -1,0 +1,7 @@
+.agent-files { height: 100%; display: grid; grid-template-columns: 230px minmax(0, 1fr); }
+.agent-files > * { min-height: 0; }
+.agent-files > .panel-body { border-right: 1px solid var(--line); background: var(--frame); }
+
+@media (max-width: 760px) {
+  .agent-files { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+}

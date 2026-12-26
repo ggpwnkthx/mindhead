@@ -3,10 +3,8 @@
 import { ArrowDown, MessageCircleQuestionMark, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Workspace } from "../../shared/types.ts";
-import { answersInChat } from "../answers.tsx";
-import { MessageBox } from "../queue.tsx";
 import { ConversationSearch } from "../search.tsx";
-import { message, rpc, since, useApp, useNarrow, usePrefs } from "../store.ts";
+import { message, rpc, since, useApp, usePrefs } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Banner, Button, Dialog, Empty, Loading, Notice, Spinner, StatusDot } from "../ui.tsx";
 import { Conversation, conversationOf } from "./chat/conversation.ts";
@@ -25,7 +23,6 @@ const AT_REST = 6000;
 
 export function Chat({ w }: { w: Workspace }) {
   const app = useApp();
-  const narrow = useNarrow();
   const running = w.state === "running";
   const working = running && (w.agent.state === "working" || w.agent.state === "starting");
   const talk = useMemo(() => conversationOf(w.id, () => new Conversation((q) => rpc("activity.list", { id: w.id, ...q }))), [w.id]);
@@ -47,8 +44,6 @@ export function Chat({ w }: { w: Workspace }) {
         : error ? <Empty title="The conversation can't be read" action={<Button onClick={reload}>Try again</Button>}>{error}</Empty>
         : talk.asked ? <Empty title="Nothing was said yet">{running ? "What you tell the agent and what it answers shows up here." : "What was said to the agent shows up here."}</Empty>
         : <Loading>Reading the conversation</Loading>}
-      {/* On a wide screen the box is below the tabs already, for all of them. */}
-      {narrow && running && <MessageBox w={w} />}
       {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
     </div>
   );
@@ -140,24 +135,6 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
     placed.current = { ...now.current, top: el.scrollTop };
     again();
   };
-  // What waits for an answer is answered here. A row that isn't drawn comes into view first.
-  const app = useApp();
-  const asked = rows.flatMap((r) => (r.type === "asked" && r.event.kind !== "report" && app.inbox.some((i) => i.id === r.event.inboxId && i.to === "user" && i.answeredAt === undefined) ? [r.event.inboxId] : []));
-  const goTo = (id: string) => {
-    const row = now.current.rows.find((r) => r.type === "asked" && r.event.inboxId === id);
-    if (!row) return;
-    const drawn = () => box.current?.querySelector(`[data-row="${CSS.escape(row.key)}"]`);
-    if (!drawn()) { talk.anchor = { id: row.ids.at(-1)!, by: 60 }; again(); }
-    setTimeout(() => {
-      drawn()?.scrollIntoView({ block: "nearest" });
-      drawn()?.querySelector<HTMLElement>("[data-next]")?.focus({ preventScroll: true });
-    });
-  };
-  const latest = useRef(goTo);
-  latest.current = goTo;
-  // Before it is painted, or there would be two forms for a moment.
-  useLayoutEffect(() => (asked.length ? answersInChat({ workspaceId: w.id, items: new Set(asked), show: (id) => latest.current(id) }) : undefined), [w.id, asked.join()]);
-
   const toEnd = () => { talk.anchor = undefined; placed.current.top = box.current!.scrollTop; again(); box.current!.focus({ preventScroll: true }); };
 
   const [opened, bump] = useReducer((n: number) => n + 1, 0);

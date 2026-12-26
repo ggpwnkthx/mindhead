@@ -1,0 +1,5 @@
+.agents-page { overflow-y: auto; background: var(--work); }
+.agents-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; }
+.agents-find > input { width: min(340px, 100%); }
+.agent-also { display: inline-flex; align-items: center; gap: 6px; }
+.agent-also svg { width: 14px; height: 14px; }

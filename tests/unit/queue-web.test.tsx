@@ -9,14 +9,14 @@ standIn({ useApp: () => state });
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
-const { addToMessage, MessageBox } = await import("../../src/web/queue.tsx");
+const { addToMessage, Composer } = await import("../../src/web/agent/composer.tsx");
 const { clearDraft, draftOf, setDraft } = await import("../../src/web/drafts.ts");
 
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const item = (id: string, text: string, pos: number): QueuedMessage => ({ id, workspaceId: w.id, text, pos, at: pos });
 const show = (q?: { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }) => {
   state = { templates: [], commands: [], projects: [], queued: q ? { [w.id]: q } : {} };
-  return renderToStaticMarkup(<MessageBox w={w} />).replace(/<svg.*?<\/svg>/gs, "");
+  return renderToStaticMarkup(<Composer w={w} />).replace(/<svg.*?<\/svg>/gs, "");
 };
 
 test("the button says what will happen: send now when it is idle, queue when it is at work", () => {

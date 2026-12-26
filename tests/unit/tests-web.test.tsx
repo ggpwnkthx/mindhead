@@ -119,7 +119,7 @@ test("never ran: the guess can be used, or a command entered", () => {
   expect(nothing).toContain('aria-label="Test command"');
   expect(nothing).toContain("Save for the project");
   expect(nothing).toMatch(/<button[^>]*disabled=""[^>]*>Run tests/);
-  expect(show([])).toContain('href="#/settings/projects/p1"');
+  expect(show([])).toContain('href="#/p/p1/settings"');
 });
 
 test("a failed run: totals, what changed, failures with their place, the rest folded, the output", () => {

@@ -12,7 +12,7 @@ import { PublishDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "../
 import { archive, unarchive } from "../organize.tsx";
 import { projectPath, workspacePath } from "../route.ts";
 import { useCommits } from "../repo-view.tsx";
-import { type AskKind, RenameDialog, workspaceMenu } from "../sidebar.tsx";
+import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
 import { publishWords, wishOf } from "../attention.ts";
 import { ago, attempt, firstLine, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useStored } from "../store.ts";

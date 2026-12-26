@@ -89,11 +89,15 @@ function goToLine(view: EditorView, line: number): void {
   view.dispatch({ selection: { anchor: from }, effects: [mark.of(from), EditorView.scrollIntoView(from, { y: "center" })] });
 }
 
+/** What was typed and not saved, by workspace and file: going to another tab must not cost it. */
+const unsaved = new Map<string, string>();
+
 export function FileTab({ w, path, shown, place }: { w: Workspace; path: string; shown: boolean; /** Where in it to go. */ place?: Place }) {
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const [content, setContent] = useState<{ text?: string; image?: string; error?: string }>();
-  const [dirty, setDirty] = useState(false);
+  const key = `${w.id} ${path}`;
+  const [dirty, setDirty] = useState(() => unsaved.has(key));
   const save = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
@@ -116,14 +120,14 @@ export function FileTab({ w, path, shown, place }: { w: Workspace; path: string;
     const editor = new EditorView({
       parent: holder.current!,
       state: EditorState.create({
-        doc: content.text,
+        doc: unsaved.get(key) ?? content.text,
         extensions: [
           keymap.of([{ key: "Mod-s", run: () => { void save.current(); return true; } }, indentWithTab]),
           basicSetup,
           syntaxHighlighting(classHighlighter),
           placeField,
           language ?? [],
-          EditorView.updateListener.of((u) => { if (u.docChanged) setDirty(true); }),
+          EditorView.updateListener.of((u) => { if (u.docChanged) { unsaved.set(key, u.state.doc.toString()); setDirty(true); } }),
         ],
       }),
     });
@@ -135,7 +139,7 @@ export function FileTab({ w, path, shown, place }: { w: Workspace; path: string;
 
   save.current = async () => {
     const text = view.current!.state.doc.toString();
-    if ((await attempt(() => rpc("file.write", { id: w.id, path, data: toBase64(new TextEncoder().encode(text)) }), "Saved")).ok) setDirty(false);
+    if ((await attempt(() => rpc("file.write", { id: w.id, path, data: toBase64(new TextEncoder().encode(text)) }), "Saved")).ok && view.current?.state.doc.toString() === text) { unsaved.delete(key); setDirty(false); }
   };
   return (
     <div className="file-tab" hidden={!shown}>

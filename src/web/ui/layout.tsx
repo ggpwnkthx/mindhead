@@ -30,7 +30,7 @@ export function Header({ back, up, look, title, tip, note, children }: { /** On 
 
 /** A page: its header, and below it whatever fills the rest. */
 export function Level({ header, children, className = "" }: { header: ReactNode; children: ReactNode; className?: string }) {
-  return <main className={`level ${className}`}>{header}<div className="level-body">{children}</div></main>;
+  return <main className={`level ${className}`}>{header}<div className="level-body" data-part="content">{children}</div></main>;
 }
 
 /** Something to read or to go through from top to bottom, in a column that isn't too wide. */
@@ -53,7 +53,7 @@ export interface TabItem<T extends string> { value: T; label: string; icon?: Luc
 /** One of several views of the same thing. */
 export function Tabs<T extends string>({ value, items, onChange, label }: { value: T; items: TabItem<T>[]; onChange?(value: T): void; label: string }) {
   const inside = (t: TabItem<T>) => <>{t.icon && <t.icon />}{t.label}{!!t.count && <small data-tone={t.tone}>{t.count}</small>}</>;
-  if (items.every((t) => t.href)) return <nav className="tab-row" aria-label={label}>{items.map((t) => <a key={t.value} href={t.href} aria-current={t.value === value ? "page" : undefined}>{inside(t)}</a>)}</nav>;
+  if (items.every((t) => t.href)) return <nav className="tab-row" aria-label={label} data-part="tabs">{items.map((t) => <a key={t.value} href={t.href} aria-current={t.value === value ? "page" : undefined}>{inside(t)}</a>)}</nav>;
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = items.findIndex((t) => t.value === value);
     const to = { ArrowRight: (at + 1) % items.length, ArrowLeft: (at - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
