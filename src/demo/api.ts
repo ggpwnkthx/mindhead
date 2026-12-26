@@ -84,7 +84,8 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
     "tests.run": () => { throw new Error("The demo has no workspace to run tests in"); },
     "tests.cancel": () => { throw new Error("The demo has no workspace to run tests in"); },
     "tests.get": () => { throw new Error("The demo has no test runs"); },
-    "preview.open": () => { throw new Error("The demo has no preview with tools yet"); },
+    // The demo's page without the script in it: the tools stay off until the browser-tools task brings one.
+    "preview.open": (p) => { demo.workspace(p.id); return { url: `http://localhost:${previewPort}/`, origin: `http://localhost:${previewPort}` }; },
     "preview.close": none,
     "activity.list": (p) => page(activityFixture(Date.now() - 60_000, p.id), p, "full"),
 
