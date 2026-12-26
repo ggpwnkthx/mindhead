@@ -1,6 +1,8 @@
 /** What the window and a previewed page say to each other, and the parts of the page's script that need no browser. */
 
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { tempDir } from "../home.ts";
 import { ErrorLog, format, placeIn, type Entry } from "../../src/preview/errors.ts";
 import { madeUp, selectorFor } from "../../src/preview/selector.ts";
 import { original, plainPath } from "../../src/preview/source-map.ts";
@@ -272,8 +274,6 @@ test("the script is one small file with nothing in it that would end its tag", a
 });
 
 test("a place in what the browser runs leads to the file somebody wrote", async () => {
-  const { join } = await import("node:path");
-  const { tempDir } = await import("../home.ts");
   const file = join(tempDir("mindhead-test-"), "shop.ts");
   await Bun.write(file, "type A = 1;\n\nexport function pay(sum: number) {\n  return missing(sum);\n}\n");
   const built = await Bun.build({ entrypoints: [file], sourcemap: "external", minify: true });

@@ -35,10 +35,8 @@ const NOW: [string, Route][] = [
   ["/settings/logins/git", { page: "settings", section: "logins", item: "git" }],
 ];
 
-for (const [path, route] of NOW) test(`${path} there and back`, () => {
-  expect(parseRoute(`#${path}`)).toEqual(route);
-  expect(pathOf(route)).toBe(path);
-  expect(pathOf(parseRoute(`#${path}`))).toBe(path);
+test("every address there is, there and back", () => {
+  for (const [path, route] of NOW) expect([path, parseRoute(`#${path}`), pathOf(route)]).toEqual([path, route, path]);
 });
 
 test("addresses from before lead to where that is now", () => {
