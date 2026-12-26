@@ -1,5 +1,5 @@
-import { fakeStore } from "./fake-store.ts";
-import { expect, mock, test } from "bun:test";
+import { standIn } from "./fake-store.ts";
+import { expect, test } from "bun:test";
 import type { ActivityEvent } from "../../src/shared/activity.ts";
 import type { InboxItem, Workspace } from "../../src/shared/types.ts";
 
@@ -7,18 +7,10 @@ import type { InboxItem, Workspace } from "../../src/shared/types.ts";
 let inbox: Partial<InboxItem>[] = [];
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const lead = { ...w, id: "w0", name: "lead", role: "orchestrator" } as Workspace;
-mock.module("../../src/web/store.ts", () => fakeStore({
-  useApp: () => ({ inbox, workspaces: [lead, w], templates: [], commands: [], projects: [], queued: {}, forwards: [] }),
-  current: () => ({ workspaces: [w], forwards: [] }),
-  attempt: async (job: () => Promise<unknown>) => { await job(); return { ok: true }; },
-  rpc: async () => ({}),
-  go: () => {}, useClock: () => {}, useSeen: () => ({}), statusOf: (x: Workspace) => (x.state === "stopped" ? "stopped" : "working"), ago: () => "5m", toast: () => {},
-  useNarrow: () => false, usePrefs: () => ({ turnTimer: false }), since: () => "Working for 5m",
-  firstLine: (text?: string) => text ?? "",
-  message: String, fullTitle: (x: Workspace) => x.name,
-  titleOf: (x: Workspace) => (x.role ? "Orchestrator" : x.name),
-  plural: (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
-}));
+standIn({
+  useApp: () => ({ inbox, workspaces: [lead, w], templates: [], commands: [], projects: [], tasks: [], queued: {}, forwards: [] }),
+  statusOf: (x: Workspace) => (x.state === "stopped" ? "stopped" : "working"), ago: () => "5m", since: () => "Working for 5m",
+});
 
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");

@@ -8,6 +8,7 @@ import { unified } from "../../src/demo/diff.ts";
 import { files, workOf } from "../../src/demo/repo.ts";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Task } from "../../src/shared/types.ts";
+import { statusIn } from "../../src/web/attention.ts";
 import { parseDiff } from "../../src/web/diff.ts";
 
 const state = demoState();
@@ -90,26 +91,8 @@ test("a review note sits on the line it quotes, and diffs say what the files say
   }
 });
 
-// The statuses are told apart by the window's own rules, which live in its store. That needs a little of a browser.
-test("there is a workspace in every status, and a pinned, an archived and a signed out one", async () => {
-  let socket!: { onmessage(e: { data: string }): void };
-  const real = WebSocket;
-  Object.assign(globalThis, {
-    localStorage: { getItem: (key: string) => (key === "mindhead.token" ? '"demo"' : null), setItem() {} },
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
-    window: { addEventListener() {} },
-    document: { documentElement: { dataset: {} } },
-    location: { hash: "", protocol: "http:", host: "localhost" },
-    WebSocket: class { constructor() { socket = this as unknown as typeof socket; } },
-  });
-  const store = "../../src/web/store.ts";
-  const { start, statusOf } = (await import(store)) as typeof import("../../src/web/store.ts");
-  await start();
-  socket.onmessage({ data: JSON.stringify({ type: "state", state }) });
-  // The server test below wants the real one again.
-  globalThis.WebSocket = real;
-
-  const seen = new Set(state.workspaces.filter((w) => !w.archivedAt).map((w) => statusOf(w, undefined)));
+test("there is a workspace in every status, and a pinned, an archived and a signed out one", () => {
+  const seen = new Set(state.workspaces.filter((w) => !w.archivedAt).map((w) => statusIn(state, w, undefined)));
   expect([...seen].sort()).toEqual(["building", "done", "failed", "held", "lost", "ready", "stopped", "waiting", "working"]);
   expect(state.workspaces.some((w) => w.pinnedAt)).toBe(true);
   expect(state.workspaces.some((w) => w.archivedAt)).toBe(true);

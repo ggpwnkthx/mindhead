@@ -1,18 +1,10 @@
-import { fakeStore } from "./fake-store.ts";
-import { expect, mock, test } from "bun:test";
+import { standIn } from "./fake-store.ts";
+import { expect, test } from "bun:test";
 import type { TestCase, TestRun } from "../../src/shared/tests.ts";
 import type { Workspace } from "../../src/shared/types.ts";
 
 // The panel reads the state and calls the server through the UI's store; here those are a stand-in.
-mock.module("../../src/web/store.ts", () => fakeStore({
-  useApp: () => ({ projects: [], workspaces: [], tasks: [], queued: {} }),
-  useSeen: () => ({}), statusOf: () => "ready", useClock: () => {}, go: () => {},
-  attempt: async (job: () => Promise<unknown>) => ({ ok: true, value: await job() }),
-  rpc: async () => ({}), message: String, toast: () => {},
-  ago: () => "5m",
-  plural: (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
-  firstLine: (text?: string) => text ?? "", titleOf: (x: { name: string }) => x.name,
-}));
+standIn({ useApp: () => ({ projects: [], workspaces: [], tasks: [], inbox: [], queued: {} }), ago: () => "5m" });
 
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";

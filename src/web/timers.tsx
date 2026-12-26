@@ -41,7 +41,7 @@ const asleep = () => () => {};
 
 /** The time, a second at a time, for as long as something that shows it is there. */
 function useNow(active: boolean): number {
-  return useSyncExternalStore(active ? subscribe : asleep, () => now);
+  return useSyncExternalStore(active ? subscribe : asleep, () => now, () => now);
 }
 
 // ── What to show ─────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
-import { fakeStore } from "./fake-store.ts";
-import { beforeEach, expect, mock, test } from "bun:test";
+import { standIn } from "./fake-store.ts";
+import { afterAll, beforeEach, expect, mock, test } from "bun:test";
 import type { Workspace } from "../../src/shared/types.ts";
 import type { PickedElement, PreviewControls, PreviewError } from "../../src/web/preview-bridge.ts";
 
@@ -8,16 +8,17 @@ let state: Record<string, unknown>;
 let stored: Record<string, unknown>;
 let page: PreviewControls;
 let hostname = "localhost";
+const before = Object.getOwnPropertyDescriptor(globalThis, "location");
+afterAll(() => { if (before) Object.defineProperty(globalThis, "location", before); else Reflect.deleteProperty(globalThis, "location"); });
 Object.defineProperty(globalThis, "location", { value: { get hostname() { return hostname; } }, configurable: true });
-mock.module("../../src/web/store.ts", () => fakeStore({
-  useApp: () => state, current: () => state,
-  loadStored: (key: string, fallback: unknown) => stored[key] ?? fallback, saveStored: () => {},
+standIn({
+  useApp: () => state, ago: () => "5m",
+  loadStored: (key: string, fallback: unknown) => stored[key] ?? fallback,
   useStored: (key: string, fallback: unknown) => [stored[key] ?? fallback, () => {}],
-  attempt: async (job: () => Promise<unknown>) => ({ ok: true, value: await job() }), rpc: async () => ({}), message: String, toast: () => {}, go: () => {},
-  useClock: () => {}, ago: () => "5m", firstLine: (t: string) => t, titleOf: (w: { name: string }) => w.name,
-  plural: (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
-}));
-mock.module("../../src/web/preview-bridge.ts", () => ({ usePreviewBridge: () => page }));
+});
+// All of the rest stays what it is, for the test of the bridge itself.
+const bridge = { ...(await import("../../src/web/preview-bridge.ts")) };
+mock.module("../../src/web/preview-bridge.ts", () => ({ ...bridge, usePreviewBridge: () => page }));
 
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");

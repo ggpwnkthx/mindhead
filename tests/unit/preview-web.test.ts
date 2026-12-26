@@ -2,12 +2,9 @@ import { expect, test } from "bun:test";
 import { relative } from "node:path";
 import type { PickedElement, PreviewError } from "../../src/shared/preview.ts";
 import { blanks } from "../../src/shared/snippets.ts";
+import { standIn } from "./fake-store.ts";
 
-// The page's own store wants a browser. Nothing here asks a server.
-Object.assign(globalThis, {
-  localStorage: { getItem: () => null, setItem() {} }, matchMedia: () => ({ matches: false, addEventListener() {} }),
-  window: { addEventListener() {} }, document: { documentElement: { dataset: {} } }, location: { hash: "", protocol: "http:", host: "localhost", hostname: "localhost" },
-});
+standIn();
 const web = "../../src/web/views/preview";
 const { asInside, block, countText, errorsMessage, merged, MESSAGE_LIMITS, picksMessage, quoted } = (await import(`${web}/message.ts`)) as typeof import("../../src/web/views/preview/message.ts");
 const { filtered, mayTell, remember, signOf, untold, worstOf } = (await import(`${web}/errors.ts`)) as typeof import("../../src/web/views/preview/errors.ts");

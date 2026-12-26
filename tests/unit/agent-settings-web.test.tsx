@@ -1,10 +1,10 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
-import { fakeStore } from "./fake-store.ts";
+import { standIn } from "./fake-store.ts";
 
 let state: AppState = demoState();
-mock.module("../../src/web/store.ts", () => fakeStore({ useApp: () => state }));
+standIn({ useApp: () => state });
 
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");

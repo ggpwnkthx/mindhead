@@ -1,5 +1,5 @@
-import { fakeStore } from "./fake-store.ts";
-import { expect, mock, test } from "bun:test";
+import { standIn } from "./fake-store.ts";
+import { expect, test } from "bun:test";
 import { comparisonFixture } from "../../src/demo/compare.ts";
 import { unified } from "../../src/demo/diff.ts";
 import { WORK } from "../../src/demo/code.ts";
@@ -54,24 +54,7 @@ test("refuse unknown, binary, partial, deleted, renamed and differently based re
   expect(typeof against(patch("a\n", "old\n"), patch("b\n", "different\n"))).toBe("string");
 });
 
-mock.module("../../src/web/store.ts", () => fakeStore({
-  ago: () => {},
-  attempt: () => {},
-  message: () => {},
-  rpc: () => {},
-  loadStored: () => {},
-  saveStored: () => {},
-  setPrefs: () => {},
-  toast: () => {},
-  usePrefs: () => {},
-  go: () => {},
-  titleOf: () => {},
-  useStored: () => {},
-  firstLine: () => {},
-  bytes: () => {},
-  useApp: () => state, useSeen: () => ({}), statusOf: workspaceStatus, plural,
-  useRoute: () => ({}), useClock: () => {}, useNarrow: () => false,
-}));
+standIn({ useApp: () => state });
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = await import(server) as typeof import("react-dom/server");
 const { Compare } = await import("../../src/web/views/compare.tsx");

@@ -1,8 +1,9 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
 import { type Status, workspaceStatus } from "../../src/web/status.ts";
 import { type Card, cardsOf, COLUMNS, columnOf, movesOf, whyWaiting, workOf } from "../../src/web/views/board-model.ts";
+import { standIn } from "./fake-store.ts";
 
 const STATUSES: Status[] = ["building", "working", "waiting", "held", "done", "ready", "stopped", "failed", "lost"];
 const STATES: Task["state"][] = ["waiting", "running", "review", "failed", "done", "dropped"];
@@ -99,28 +100,13 @@ test("a planned task says what it waits for", () => {
 
 // ── The view ─────────────────────────────────────────────────────────────
 
-// The UI's store wants a browser as it loads. Its hooks are stood in for, since there is none to follow.
-const browser = { localStorage: { getItem: () => null, setItem: () => {} }, matchMedia: () => ({ matches: false, addEventListener: () => {} }), document: { documentElement: { dataset: {}, style: {} } }, window: { addEventListener: () => {} }, location: { hash: "" } };
-const before = Object.fromEntries(Object.keys(browser).map((k) => [k, (globalThis as Record<string, unknown>)[k]]));
-Object.assign(globalThis, browser);
-const real = await import("../../src/web/store.ts");
 let state = app;
 let narrow = false;
-mock.module("../../src/web/store.ts", () => ({
-  ...real,
-  useApp: () => state,
-  useSeen: () => ({}),
-  useNarrow: () => narrow,
-  useClock: () => {},
-  statusOf: (w: Workspace) => workspaceStatus(w, undefined, state),
-  summary: (w: Workspace) => w.agent.message ?? w.detail ?? "",
-}));
-mock.module("../../src/web/timers.tsx", () => ({ TurnTimer: () => null, CacheTimer: () => null, Timers: () => null, StateTime: () => null, CacheAlerts: () => null, useTimerTip: () => () => [] }));
+standIn({ useApp: () => state, useNarrow: () => narrow });
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { Board, menuOf } = await import("../../src/web/views/board.tsx");
-Object.assign(globalThis, before);
 
 const show = (projectId = "p_shop", next: AppState = app) => {
   state = next;
