@@ -131,7 +131,14 @@ export function createApi(app: Controller) {
     "service.put": (p: { id?: string; name: string; speaks: Protocol; url: string; models: string[]; key?: string }) => app.logins.putService(p),
     "service.delete": (p: { id: string }) => app.logins.deleteService(p.id),
 
-    "skill.put": (p: Parameters<typeof app.skills.put>[0]) => app.skills.put(p),
+    "skill.repo.add": (p: { id: string; projects?: string[] }) => app.skillRepos.add(p.id, p.projects),
+    "skill.repo.share": (p: { id: string; projects: string[] }) => app.skillRepos.share(p.id, p.projects),
+    "skill.repo.update": (p: { id: string }) => app.skillRepos.update(p.id),
+    "skill.repo.delete": (p: { id: string }) => app.skillRepos.remove(p.id),
+    "skill.repo.get": (p: { id: string; commit: string }) => app.skillRepos.inspect(p.id, p.commit),
+    "skill.repo.copy": (p: Parameters<typeof app.skillRepos.copy>[0]) => app.skillRepos.copy(p),
+
+    "skill.put": (p: Parameters<typeof app.skills.put>[0] & { edit?: boolean }) => app.skills.put(p, p.edit && p.name ? app.store.skills.get(p.name)?.source : undefined),
     "skill.get": (p: { id: string }) => app.skills.get(p.id),
     "skill.update": (p: { id: string; projects: "all" | string[] }) => app.skills.update(p.id, p),
     "skill.delete": (p: { id: string }) => app.skills.remove(p.id),

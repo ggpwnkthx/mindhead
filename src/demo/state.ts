@@ -248,6 +248,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { provider: "openrouter", source: "service", at: ago(20 * MIN), inUse: true, windows: [{ label: "Credit", left: 12.5, unit: "USD" }] },
       { provider: "github", source: "service", at: ago(HOUR), windows: [{ label: "Premium requests", used: 250, limit: 300, unit: "requests", resetsAt: now + 5 * DAY }] },
     ],
+    skillRepos: [],
     skills: [
       { id: "release-notes", description: "How we write release notes: short, for users, newest first.", projects: "all", at: ago(30 * DAY), files: [{ path: "SKILL.md", size: 412 }] },
       { id: "stripe-testing", description: "Test cards and webhooks for payments work.", projects: ["p_shop"], at: ago(6 * DAY), files: [{ path: "SKILL.md", size: 640 }, { path: "scripts/webhook.sh", size: 188 }], missing: [{ workspaceId: "w_payments", why: "a skill of the repository has the same name" }] },

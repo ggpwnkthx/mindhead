@@ -21,3 +21,9 @@ export function checkSkillPath(path: unknown): string {
   if (typeof path !== "string" || /[\\\0]/.test(path) || path.split("/").some((p) => !p || p === "." || p === "..")) throw new Error(`use a path inside the skill folder, not "${path}"`);
   return path;
 }
+
+export const copyNotice = "A copy is yours. Agents get it like any library skill, without approval or assessment.";
+
+export function skillChanges(diff: { added: string[]; changed: string[]; gone: string[] }) {
+  return [`New: ${diff.added.join(", ") || "none"}`, `Changed: ${diff.changed.join(", ") || "none"}`, `Gone: ${diff.gone.join(", ") || "none"}`].join("\n");
+}

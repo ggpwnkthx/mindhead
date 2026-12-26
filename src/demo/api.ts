@@ -388,6 +388,16 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "service.put": (p) => ({ id: p.id ?? p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: p.name }),
     "service.delete": none,
 
+    "skill.repo.add": ({ id, projects }) => change((s) => {
+      const commit = sha(id);
+      const skill = { id: id + "/example", name: "example", description: "A demo skill.", repository: id, path: "example", commit, files: [{ path: "SKILL.md", size: 60 }], exec: [], rev: "demo" };
+      return put(s.skillRepos, { id, url: "https://github.com/" + id, projects: projects ?? [], commit, skills: [skill] });
+    }),
+    "skill.repo.update": ({ id }) => ({ commit: sha(id), added: [], changed: [], gone: [] }),
+    "skill.repo.delete": ({ id }) => change((s) => drop(s.skillRepos, id)),
+    "skill.repo.share": ({ id, projects }) => change((s) => { const repo = s.skillRepos.find((r) => r.id === id); if (repo) repo.projects = projects; }),
+    "skill.repo.get": () => "---\nname: example\ndescription: A demo skill.\n---\n",
+    "skill.repo.copy": (p) => change((s) => put(s.skills, { id: p.name ?? "example", description: "A demo skill.", source: { repository: p.id.split("/").slice(0, 2).join("/"), path: "example", commit: p.commit }, projects: p.projects ?? "all", at: Date.now(), files: [{ path: "SKILL.md", size: 60 }] })),
     "skill.put": (p) => change((s) => put(s.skills, { id: p.name ?? "skill", description: "Added in the demo.", projects: p.projects ?? s.skills.find((x) => x.id === p.name)?.projects ?? "all", at: Date.now(), files: Object.entries(p.files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) })),
     "skill.get": (p) => {
       const skill = demo.state().skills.find((x) => x.id === p.id);

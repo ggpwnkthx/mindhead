@@ -36,3 +36,36 @@ mindhead skill rm review-changes
 
 The skill that explains `mindhead` inside a workspace to an agent is in
 [ORCHESTRATION.md](ORCHESTRATION.md).
+
+## Public repositories
+
+In Settings > Skills, add a public git repository by its GitHub name or an
+`https://host/owner/repo` URL. The suggestions are just names. Mindhead ships
+none of those skills and fetches nothing until you add a repository.
+
+```sh
+mindhead skill repo add anthropics/skills --project shop
+mindhead skill repo ls
+mindhead skill show anthropics/skills/webapp-testing
+mindhead skill add anthropics/skills/webapp-testing --project shop
+mindhead skill repo share anthropics/skills --project shop --off
+mindhead skill repo update anthropics/skills
+mindhead skill repo rm anthropics/skills
+```
+
+- **Browse.** Every folder with a `SKILL.md` counts, at any depth. If a name
+  occurs twice, use the id shown by `repo ls`, with `@path` after the name.
+  A skill that fails the checks above is listed with the reason. Check the
+  text, license and files, including which can run, before copying.
+- **Copy.** A copy is yours. Agents get it like any library skill, without
+  approval or assessment. On `skill add`, `--project shop` gives it to shop.
+  Without that flag a new copy goes to every project. A replacement keeps
+  the old projects. Use `--name` to keep both. The library remembers the
+  repository, commit and folder the copy came from.
+- **Projects.** On `repo add`, `--project shop` saves permission for shop's
+  orchestrator. Leave it out for no projects. Use `repo share` to add a
+  project or give it `--off` to remove one. For now only a person can use
+  the repository. These choices have no bearing on library copies.
+- **Update.** The repository stays at the commit you added until you ask for
+  an update. Mindhead tells you which skills are new, changed or gone.
+  Updating or removing a repository leaves copies and running agents alone.

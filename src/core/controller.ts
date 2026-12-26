@@ -18,6 +18,7 @@ import { Hosts, LOCAL } from "./hosts.ts";
 import { newId, slug, unique } from "./names.ts";
 import { checkSource, isLocal, Mirror } from "./repos.ts";
 import { Logins } from "./logins.ts";
+import { SkillRepos } from "./skill-repos.ts";
 import { Skills } from "./skills.ts";
 import { Snippets } from "./snippets.ts";
 import type { Link } from "./link.ts";
@@ -48,6 +49,7 @@ export class Controller {
   readonly versions = new Versions(this);
   readonly logins = new Logins(this);
   readonly usage = new Usage(this);
+  readonly skillRepos = new SkillRepos(this);
   readonly skills = new Skills(this);
   readonly snippets = new Snippets(this);
   readonly workspaces = new Workspaces(this);
@@ -137,6 +139,7 @@ export class Controller {
       schedules: this.schedules.all(),
       logins: this.logins.all(),
       usage: this.usage.all(),
+      skillRepos: this.store.skillRepos.all(),
       skills: this.skills.all(),
       templates: this.snippets.templates(),
       commands: this.snippets.commands(),
@@ -302,6 +305,7 @@ export class Controller {
     this.store.schedules.deleteWhere((s) => s.projectId === id);
     this.store.tasks.deleteWhere((t) => t.projectId === id);
     this.logins.forgetProject(id);
+    this.skillRepos.forgetProject(id);
     this.skills.forgetProject(id);
     this.snippets.forgetProject(id);
     this.devices.forget(id);

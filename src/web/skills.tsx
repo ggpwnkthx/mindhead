@@ -1,3 +1,4 @@
+import { SkillRepositories } from "./skill-repos.tsx";
 import { CircleAlert, FilePlus2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { checkSkillName, missingLine } from "../shared/skills.ts";
@@ -24,6 +25,7 @@ export function Skills() {
       {adding && <SkillForm onClose={() => setAdding(false)} />}
       {!adding && !skills.length && <p className="muted">No skills yet. Write one here or bring a folder with a SKILL.md file.</p>}
       {skills.map((s) => <SkillCard key={s.id} skill={s} />)}
+      <SkillRepositories />
     </>
   );
 }
@@ -59,6 +61,7 @@ function SkillCard({ skill: s }: { skill: SkillInfo }) {
     <section className="card skill-card">
       <header><h2 className="grow" title={s.id}>{s.id}</h2><Act kind="ghost" icon={SquarePen} run={edit}>Edit</Act><IconButton icon={Trash2} label={`Remove ${s.id}`} onClick={() => setRemoving(true)} /></header>
       <p>{s.description}</p>
+      {s.source && <small>Copied from {s.source.repository} at <code>{s.source.commit}</code> in {s.source.path}</small>}
       {s.missing?.map((m) => <small key={m.workspaceId} className="warn"><CircleAlert />{missingLine(workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why)}</small>)}
       <Rare title={plural(s.files.length, "file")} onToggle={show}><ul className="rows">{s.files.map((f) => <li key={f.path} className="row"><code className="grow">{f.path}</code>{runnable?.includes(f.path) && <small className="muted">can be run</small>}<small className="muted">{sizeText(f.size)}</small></li>)}</ul></Rare>
       <Row label="For" note={scope !== "all" && !scope.length ? "No agents get this skill." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>
@@ -105,7 +108,7 @@ function SkillForm({ edit, onClose }: { edit?: Edit; onClose(): void }) {
       const id = checkSkillName(name.trim());
       if (!edit && skills.some((s) => s.id === id)) throw new Error("choose another name or edit the skill that already has it");
       const text = composeSkill({ name: id, description, body }, edit?.draft);
-      return rpc("skill.put", { name: id, ...skillPut(files, text), projects: edit ? undefined : projects });
+      return rpc("skill.put", { edit: !!edit, name: id, ...skillPut(files, text), projects: edit ? undefined : projects });
     }, (s) => `${edit ? "Saved" : "Added"} ${s.id}`);
     if (r.ok) onClose();
   };

@@ -28,7 +28,28 @@ function frontmatter(files: Record<string, string>, name?: string) {
     const updated = line.test(yaml) ? yaml.replace(line, Bun.YAML.stringify({ name: id }, null, 2)) : Bun.YAML.stringify({ ...fields, name: id }, null, 2) + newline;
     files[entry] = Buffer.from(`---${newline}${updated}---${text.slice(match[0].length)}`).toString("base64");
   }
-  return { id, description: fields.description.trim() };
+  return { id, description: fields.description.trim(), license: typeof fields.license === "string" ? fields.license : undefined };
+}
+
+/** Check and name a skill before it enters the library or a repository listing. */
+export function checkSkill(p: { name?: string; files: Record<string, string>; exec?: string[] }) {
+  const paths = Object.keys(p.files ?? {}).sort();
+  if (!paths.includes(entry)) throw new Error("include SKILL.md at the top of the skill folder");
+  if (paths.length > 200) throw new Error("keep a skill to 200 files or fewer");
+  const files = Object.fromEntries(paths.map((path) => {
+    checkSkillPath(path);
+    const data = p.files[path]!;
+    if (typeof data !== "string" || !/^[a-zA-Z0-9+/]*={0,2}$/.test(data) || data.length % 4) throw new Error(`send ${path} as base64`);
+    if (Buffer.byteLength(data, "base64") > MB) throw new Error(`keep ${path} to 1 MB or less`);
+    if (paths.some((other) => other.startsWith(`${path}/`))) throw new Error(`use ${path} as a file or a folder, not both`);
+    return [path, data];
+  }));
+  const { id, description, license } = frontmatter(files, p.name);
+  if (Buffer.byteLength(files[entry]!, "base64") > MB) throw new Error("keep SKILL.md to 1 MB or less");
+  if (Object.values(files).reduce((sum, data) => sum + Buffer.byteLength(data, "base64"), 0) > 4 * MB) throw new Error("keep a skill to 4 MB or less");
+  const exec = [...new Set(p.exec)].sort();
+  for (const path of exec) if (!Object.hasOwn(files, checkSkillPath(path))) throw new Error(`include the executable file ${path}`);
+  return { id, description, license, files, exec, rev: shortHash(JSON.stringify([files, exec])) };
 }
 
 export class Skills {
@@ -37,9 +58,9 @@ export class Skills {
 
   constructor(private readonly app: Controller) {}
 
-  private info({ id, description, projects, files, at }: StoredSkill): SkillInfo {
+  private info({ id, description, projects, files, at, source }: StoredSkill): SkillInfo {
     const missing = [...this.problems].flatMap(([workspaceId, errors]) => errors.has(id) ? [{ workspaceId, why: errors.get(id)! }] : []);
-    return { id, description, projects, at, ...(missing.length ? { missing } : {}), files: Object.entries(files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) };
+    return { id, description, projects, at, ...(source && { source }), ...(missing.length ? { missing } : {}), files: Object.entries(files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) };
   }
 
   private projects(projects: SkillInfo["projects"]) {
@@ -48,26 +69,10 @@ export class Skills {
     return projects.map((id) => this.app.project(id).id);
   }
 
-  put(p: { name?: string; files: Record<string, string>; exec?: string[]; projects?: "all" | string[] }): SkillInfo {
-    const paths = Object.keys(p.files ?? {}).sort();
-    if (!paths.includes(entry)) throw new Error("include SKILL.md at the top of the skill folder");
-    if (paths.length > 200) throw new Error("keep a skill to 200 files or fewer");
-    const files = Object.fromEntries(paths.map((path) => {
-      checkSkillPath(path);
-      const data = p.files[path]!;
-      if (typeof data !== "string" || !/^[a-zA-Z0-9+/]*={0,2}$/.test(data) || data.length % 4) throw new Error(`send ${path} as base64`);
-      if (Buffer.byteLength(data, "base64") > MB) throw new Error(`keep ${path} to 1 MB or less`);
-      if (paths.some((other) => other.startsWith(`${path}/`))) throw new Error(`use ${path} as a file or a folder, not both`);
-      return [path, data];
-    }));
-    const { id, description } = frontmatter(files, p.name);
-    if (Buffer.byteLength(files[entry]!, "base64") > MB) throw new Error("keep SKILL.md to 1 MB or less");
-    if (Object.values(files).reduce((sum, data) => sum + Buffer.byteLength(data, "base64"), 0) > 4 * MB) throw new Error("keep a skill to 4 MB or less");
-    const exec = [...new Set(p.exec)].sort();
-    for (const path of exec) if (!Object.hasOwn(files, checkSkillPath(path))) throw new Error(`include the executable file ${path}`);
+  put(p: { name?: string; files: Record<string, string>; exec?: string[]; projects?: "all" | string[] }, source?: SkillInfo["source"]): SkillInfo {
+    const { id, description, files, exec, rev } = checkSkill(p);
     const projects = this.projects(p.projects ?? this.app.store.skills.get(id)?.projects ?? "all");
-    const rev = shortHash(JSON.stringify([files, exec]));
-    const skill = this.app.store.skills.put({ id, description, files, exec, rev, projects, at: Date.now() });
+    const skill = this.app.store.skills.put({ id, description, files, exec, rev, projects, source, at: Date.now() });
     this.spread();
     return this.info(skill);
   }
