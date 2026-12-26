@@ -115,7 +115,7 @@ const PARAMS: Record<string, unknown> = {
   "inbox.answer": { id: "i_dark", answer: "yes" }, "inbox.publish": { id: "i_publish", approve: true },
   "login.adopt": { workspaceId: "w_dark" }, "login.open": {}, "login.out": { id: "openai" }, "login.update": { id: "openai", use: "key" },
   "note.add": { workspaceId: "w_dark", path: "a", line: 1, side: "new", code: "", body: "x" }, "note.delete": { id: "n_1" }, "note.send": { id: "w_search_claude" },
-  "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
+  "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.reset": { projectId: "p_fw" }, "orchestrator.issues": { projectId: "p_shop", numbers: [52, 49] }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
   "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
   "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
@@ -127,7 +127,7 @@ const PARAMS: Record<string, unknown> = {
   "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },
   "terminal.close": { id: "w_checkout", terminal: "shell-w_checkout-2" }, "terminal.shell": { id: "w_dark" },
   "tests.cancel": { id: "w_search_codex", run: "tr_s2" }, "tests.get": { id: "w_checkout", run: "tr_c5" }, "tests.list": { id: "w_checkout" }, "tests.run": { id: "w_docs" },
-  "workspace.allow": { id: "w_dark", allow: [] }, "workspace.archive": { id: "w_dark" }, "workspace.audit": { id: "w_dark" }, "workspace.blocked": { id: "w_dark" }, "workspace.create": { projectId: "p_shop" }, "workspace.fromIssue": { projectId: "p_shop", number: 42 },
+  "workspace.allow": { id: "w_dark", allow: [] }, "workspace.archive": { id: "w_dark" }, "workspace.audit": { id: "w_dark" }, "workspace.blocked": { id: "w_dark" }, "workspace.create": { projectId: "p_shop" }, "workspace.fromIssue": { projectId: "p_shop", number: 52 },
   "workspace.model": { id: "w_dark", model: "opus" }, "workspace.others": { id: "w_dark" }, "workspace.pin": { id: "w_dark" }, "workspace.pr": { id: "w_metrics" }, "workspace.publish": { id: "w_dark" }, "workspace.remove": { id: "w_dark" }, "workspace.rename": { id: "w_dark", name: "x" },
   "workspace.renew": { id: "w_dark" }, "workspace.start": { id: "w_flaky" }, "workspace.stop": { id: "w_dark" }, "workspace.usage": { id: "w_dark" },
 };
@@ -175,6 +175,55 @@ test("a write shows in the state, and windows hear of it", async () => {
   expect(s.workspaces.find((w) => w.id === "w_docs")!.pinnedAt).toBeGreaterThan(0);
   expect(s.workspaces.find((w) => w.id === "w_flaky")!.archivedAt).toBeGreaterThan(0);
   expect(heard).toBeGreaterThanOrEqual(3);
+});
+
+test("a project goes with all that is in it, unless one of its hosts is away", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const s = demo.state();
+  const remove = async (p: { id: string; agents?: boolean; force?: boolean }) => api["project.remove"](p);
+  await expect(remove({ id: "p_shop" })).rejects.toThrow("remove its agents first");
+  const { saved } = await remove({ id: "p_shop", agents: true });
+  expect(saved).toContain("refs/mindhead/w_lead/snapshot");
+  expect(saved).toContain("refs/mindhead/w_banner/snapshot");
+  expect(s.projects.map((p) => p.id)).toEqual(["p_atlas", "p_fw"]);
+  const there = new Set(s.workspaces.map((w) => w.id));
+  for (const x of [...s.inbox, ...s.notes, ...s.forwards]) expect(there.has(x.workspaceId)).toBe(true);
+  expect(Object.keys(s.queued)).toEqual([]);
+  expect([...s.tasks, ...s.schedules].some((x) => x.projectId === "p_shop")).toBe(false);
+  // ota-updates is on a host that can't be reached.
+  await expect(remove({ id: "p_fw", agents: true })).rejects.toThrow("sensor-firmware stays, because not everything in it could be removed. ota-updates: ");
+  expect(s.workspaces.filter((w) => w.projectId === "p_fw").map((w) => w.name)).toEqual(["ota-updates"]);
+  expect(await remove({ id: "p_fw", agents: true, force: true })).toEqual({ saved: [] });
+  expect(s.projects.map((p) => p.id)).toEqual(["p_atlas"]);
+});
+
+test("the orchestrator that works on nothing can be reset, and the busy one says why not", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const reset = async (projectId: string) => api["orchestrator.reset"]({ projectId });
+  await expect(reset("p_shop")).rejects.toThrow(/can't be reset now: \d+ tasks are still open/);
+  await expect(reset("p_atlas")).rejects.toThrow("no orchestrator");
+  const made = await reset("p_fw");
+  expect(made).toMatchObject({ name: "sensor-firmware-lead", role: "orchestrator" });
+  expect(demo.state().workspaces.filter((w) => w.projectId === "p_fw" && w.role).map((w) => w.id)).toEqual([made.id]);
+  expect(demo.state().tasks.some((t) => t.projectId === "p_fw")).toBe(false);
+});
+
+test("the demo's issues are awkward, one is worked on, and the orchestrator takes them", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const issues = await api["project.issues"]({ id: "p_shop" });
+  expect(issues.length).toBe(8);
+  expect(issues.some((i) => i.title.length > 150)).toBe(true);
+  expect(issues.some((i) => !i.labels.length)).toBe(true);
+  expect(issues.some((i) => i.labels.length > 6)).toBe(true);
+  expect(issues.some((i) => demo.state().workspaces.some((w) => w.projectId === "p_shop" && w.issue?.number === i.number && w.issue.url === i.url))).toBe(true);
+  expect(await api["project.issues"]({ id: "p_fw" })).toEqual([]);
+  const give = async (projectId: string, numbers: number[]) => api["orchestrator.issues"]({ projectId, numbers });
+  expect(await give("p_shop", [52, 49])).toMatchObject({ id: "w_lead", agent: { state: "working" } });
+  expect(await give("p_atlas", [42])).toMatchObject({ role: "orchestrator", state: "creating" });
+  await expect(give("p_shop", [52, 999])).rejects.toThrow("no open issue #999");
 });
 
 // ── The server ───────────────────────────────────────────────────────────

@@ -85,8 +85,8 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
         { id: "remove", group: mine, label: "Remove", icon: Trash2, run: () => order(here.id, { do: "remove" }) },
       ] : []),
       ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), look: workspaceLook(status), run: () => go(`/w/${w.id}`) })),
-      // Of the project one is in, each view; of the others, the page.
-      ...app.projects.toSorted((a, b) => Number(b.id === projectId) - Number(a.id === projectId)).flatMap((p): Entry[] => (p.id === projectId ? PROJECT_TABS : (["overview"] as const)).map((view) => ({ id: `${view}-${p.id}`, group: "Projects", label: view === "overview" ? p.name : `${PROJECT_TAB[view].label} of ${p.name}`, note: PROJECT_TAB[view].note, icon: PROJECT_TAB[view].icon, run: () => openProject(p.id, view) }))),
+      // Of the project one is in, each view; of the others, the page and its issues.
+      ...app.projects.toSorted((a, b) => Number(b.id === projectId) - Number(a.id === projectId)).flatMap((p): Entry[] => (p.id === projectId ? PROJECT_TABS : (["overview", "issues"] as const)).map((view) => ({ id: `${view}-${p.id}`, group: "Projects", label: view === "overview" ? p.name : `${PROJECT_TAB[view].label} of ${p.name}`, note: PROJECT_TAB[view].note, icon: PROJECT_TAB[view].icon, run: () => openProject(p.id, view) }))),
       ...app.workspaces.filter((w) => w.archivedAt).map((w): Entry => ({ id: w.id, group: "Archived", label: fullTitle(w), note: ago(w.archivedAt!) === "now" ? "Archived just now" : `Archived ${ago(w.archivedAt!)} ago`, icon: Archive, run: () => go(`/w/${w.id}`) })),
       ...(isHere() ? spaces.flatMap(({ w }) => w.ports.filter((p) => !notWeb(p.port)).map((p): Entry => ({ id: `port-${w.id}-${p.port}`, group: "Ports", label: `Open ${p.port} of ${fullTitle(w)}`, note: portName(w, p), icon: Globe, run: () => void openPort(w.id, p.port) }))) : []),
       { id: "new", group: "Mindhead", label: "New agent", icon: Plus, keys: keyName("J"), run: () => onNew() },

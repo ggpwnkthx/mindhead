@@ -7,7 +7,7 @@ At the left are six sections. They are there on every page.
 | [Overview](#overview) | how many agents need you, are at work, have finished or are idle; the box for the next task |
 | [Inbox](#inbox) | everything that waits for you, and what has finished |
 | [Agents](#agents) | all of them in a table, to filter and to sort |
-| [Projects](#projects) | each project with its agents, [board and graph](ORCHESTRATION.md#the-board-and-the-graph), [comparison](#comparing-agents) and settings |
+| [Projects](#projects) | each project with its agents, [board and graph](ORCHESTRATION.md#the-board-and-the-graph), [issues](#issues), [comparison](#comparing-agents) and settings |
 | [Hosts and usage](#hosts-and-usage) | the machines agents run on, and how much of each plan is used up |
 | [Settings](#settings) | this window, logins and keys, harnesses, skills, templates, schedules |
 
@@ -93,7 +93,7 @@ four of one project, to compare them.
 
 The table has every project with its agents by state, what its orchestrator is at, and its
 branch. "Add a project" takes a git URL or a folder, and then shows the settings of the new
-project. A project's page has five tabs:
+project. A project's page has six tabs:
 
 - **Overview**: its orchestrator, with the goal, how many tasks are done, its last message
   and a box to tell it something; or a button that starts one. Below are the project's
@@ -101,8 +101,43 @@ project. A project's page has five tabs:
 - **Board**: every agent and every planned task as a card, in columns by what it
   needs. See [ORCHESTRATION.md](ORCHESTRATION.md#the-board-and-the-graph).
 - **Graph**: the orchestrator's tasks and what waits for what.
+- **Issues**: what is open on its git host. See [below](#issues).
 - **Compare**: agents side by side. See [below](#comparing-agents).
 - **Settings**: what its new agents start with. See [below](#settings).
+
+Choose **Remove project** under “…” in a Projects row or in the project header.
+You can also remove it at the foot of its Settings. The confirmation lists what
+goes with the project. When it has workspaces, type the project name to confirm.
+Mindhead saves their work in the project's mirror first, unless you tick “Don't
+save their work”. The repository at its origin stays as it is. If a workspace
+couldn't be removed, the dialog names it and the project stays.
+
+![The project removal dialog shows the project name, the workspaces to be removed, and the confirmation field](remove-project.png)
+
+## Issues
+
+![The open issues of a project in a table, and beside it the one that was chosen: its author, labels and text, with buttons to give it to the orchestrator or to start an agent on it](issues.png)
+
+The **Issues** tab of a project lists what is open on its git host, the 50 newest: GitHub,
+GitLab, Gitea or Forgejo, with the login under Logins and keys, or for GitHub this
+machine's `gh`. Each has its labels, author, number of comments, when it last changed, and
+who is working on it: agents that were started on it, and tasks of the orchestrator that
+name it by its number. Find looks in numbers, titles, labels and people, a column's name
+sorts by it, and the button beside Find reads the list again. It is also read again when
+you come back to the tab after a minute. If it can't be read, the page says why.
+
+Choose an issue to read it, beside the list (on a phone below it). Its text was written by
+other people: it is shown as text, and nothing in it is run or loaded.
+
+- **Give to the orchestrator** makes it the orchestrator's goal, and reads "Start an
+  orchestrator on it" when the project has none
+  ([ORCHESTRATION.md](ORCHESTRATION.md#an-orchestrator-for-a-project)). Tick several, at
+  most ten, to give them as one goal.
+- **Start an agent** starts one on that issue alone, with what the project starts its agents
+  with.
+
+You stay on the list, and a note says where the issue went, with a link there. Search has
+"Issues of <project>" for every project.
 
 ## Hosts and usage
 
@@ -164,8 +199,11 @@ select part of it, to copy it or quote it in your own. ⌘F (Ctrl+F) searches th
 conversation.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
-read for Claude Code, Codex, Pi and GitHub Copilot CLI. For the others, the terminal is
-shown first, and the chat has what Mindhead itself knows. When the agent waits at a prompt
+read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits
+for the first steps. If the workspace doesn’t answer, the steps already shown stay in
+place and you can press **Try again**. For Gemini, Qwen, OpenCode and Crush, the terminal
+is shown first. Chat has what Mindhead itself knows and the terminal has the rest.
+When the agent waits at a prompt
 in its terminal, the chat says so, with a button to go there.
 
 **Terminal** is the harness itself, as if you had started it. Everything you type there
@@ -438,7 +476,8 @@ In particular places:
 | --- | --- |
 | Tabs, tables, the Inbox | arrows move, Home and End go to the ends, Enter opens |
 | A table with boxes to tick | Space ticks the row |
-| Agents, Settings | / goes to the box that filters |
+| Agents, Issues, Settings | / goes to the box that filters |
+| An open issue | Escape closes it |
 | Message box | Enter sends or queues, Shift+Enter is a new line |
 | A waiting message | Alt+↑, Alt+↓ move it |
 | A note on a changed line | ⌘Enter (Ctrl+Enter) adds it |

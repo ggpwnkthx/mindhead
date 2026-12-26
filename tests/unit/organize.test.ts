@@ -170,7 +170,7 @@ test("a project or host with archived workspaces on it says so before it goes", 
   put("w11111", "api");
   app.store.hosts.put({ id: "h11111", name: "Elsewhere", ssh: { target: "me@elsewhere" } });
   await app.workspaces.archive("w11111");
-  expect(() => app.removeProject(project.id)).toThrow("1 workspace(s) still belong to it, and 1 are archived: remove or bring back those too");
+  await expect(app.removeProject(project.id)).rejects.toThrow("1 workspace(s) still belong to it, and 1 are archived: remove or bring back those too");
   const host = app.hosts.all().find((h) => h.name === "Elsewhere")!;
   app.store.workspaces.put({ ...app.store.workspaces.get("w11111")!, hostId: host.id });
   expect(() => app.hosts.remove(host.id)).toThrow("0 workspace(s) are still on it, and 1 are archived: remove or bring back those too");

@@ -4,11 +4,12 @@ import { useRef, useState } from "react";
 import type { ProjectConfig } from "../../shared/types.ts";
 import { AgentRows, CrewRows, Rare, Setting, TextSetting } from "../agent-settings.tsx";
 import { ProjectDevices } from "../devices.tsx";
+import { RemoveProjectDialog } from "../dialogs.tsx";
 import { startOf, toDefaults } from "../levels.ts";
 import { useSpot } from "../settings.tsx";
 import { skillsOf } from "../skills.tsx";
 import { attempt, go, plural, rpc, useApp, useRoute } from "../store.ts";
-import { Button, Choice, Confirm, Group, Page, PageHead } from "../ui.tsx";
+import { Button, Choice, Group, Page, PageHead } from "../ui.tsx";
 import "./project-settings.css";
 
 /** What is said here holds for every new agent of the project. The common things come first. */
@@ -54,8 +55,8 @@ function Rows({ project: p }: { project: ProjectConfig }) {
         <Setting spot="orchestrator" label={lead ? "Running" : "Not started"} note="One agent that plans the work and has others do it side by side. They get the network and containers from above"><Button onClick={() => (lead ? go(`/w/${lead.id}`) : void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)))}>{lead ? "Open" : "Start"}</Button></Setting>
         <CrewRows project={p} spots />
       </Group>
-      <Group><Setting spot="remove" label="Remove this project" note="Its agents have to be removed first"><Button kind="danger" onClick={() => setRemoving(true)}>Remove</Button></Setting></Group>
-      {removing && <Confirm title={`Remove ${p.name}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => { const r = await attempt(() => rpc("project.remove", { id: p.id })); if (r.ok) go("/projects"); return r.ok; }}><p>Mindhead forgets its settings and schedules. The repository isn't touched.</p></Confirm>}
+      <Group><Setting spot="remove" label="Remove this project" note="Removes its agents, archived workspaces and orchestrator"><Button kind="danger" onClick={() => setRemoving(true)}>Remove</Button></Setting></Group>
+      {removing && <RemoveProjectDialog project={p} onClose={() => setRemoving(false)} />}
     </>
   );
 }

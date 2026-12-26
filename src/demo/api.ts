@@ -15,6 +15,8 @@ import { DemoConversations } from "./conversations.ts";
 import * as repo from "./repo.ts";
 import { DEMO_GUESSES, demoTests } from "./tests.ts";
 import { testRunSummary, type TestRun } from "../shared/tests.ts";
+import { leadBusy } from "../shared/lead.ts";
+import { demoIssues } from "./issues.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
 import { auditOf, sha, terminal } from "./state.ts";
@@ -58,12 +60,12 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }
     throw new Error("that message has gone out already");
   };
-  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator" }) => change((s) => {
+  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"] }) => change((s) => {
     const config = project(p.projectId);
     const id = newId("w");
     const name = p.name || `task-${ids}`;
     const w: Workspace = {
-      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness: p.harness ?? config.defaults.harness, model: p.model, role: p.role, prompt: p.prompt,
+      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness: p.harness ?? config.defaults.harness, model: p.model, role: p.role, prompt: p.prompt, issue: p.issue,
       branch: `mindhead/${name}`, base: sha("main"), nested: config.defaults.nested, egress: config.defaults.egress, limits: config.defaults.limits, image: "", createdAt: Date.now(),
       state: "creating", detail: "Get the images", terminals: [], ports: [], agent: { state: "none", since: Date.now() },
       progress: { steps: [{ id: "images", label: "Get the images", state: "doing", startedAt: Date.now() }, { id: "containers", label: "Create the containers", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "The demo makes no containers, so this stays as it is.\n" },
@@ -78,6 +80,26 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return item;
   };
   const drop = <T extends { id: string }>(list: T[], id: string) => void list.splice(0, list.length, ...list.filter((x) => x.id !== id));
+  /** Workspaces, with all that hangs on them. Gives back where their work would be saved. */
+  const takeAway = (gone: Workspace[], force = false) => change((s) => {
+    const ids = new Set(gone.map((w) => w.id));
+    const stays = (x: { workspaceId: string }) => !ids.has(x.workspaceId);
+    s.workspaces = s.workspaces.filter((w) => !ids.has(w.id));
+    s.inbox = s.inbox.filter((i) => stays(i) && !ids.has(i.to));
+    s.notes = s.notes.filter(stays);
+    s.forwards = s.forwards.filter(stays);
+    s.previews = s.previews.filter(stays);
+    for (const id of ids) { delete s.queued[id]; delete s.untold[id]; }
+    for (const d of s.devices) {
+      d.workspaces = d.workspaces.filter((id) => !ids.has(id));
+      if (d.user && !stays(d.user)) d.user = undefined;
+    }
+    // One that never got as far as having code has nothing to save.
+    return force ? [] : gone.filter((w) => w.changes).map((w) => `refs/mindhead/${w.id}/snapshot`);
+  });
+  const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
+  const begin = (p: { projectId: string; goal?: string; hostId?: string }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, role: "orchestrator", hostId: p.hostId });
+  const say = (id: string, text: string) => (conversations.say(id, text), void edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } }));
   const room = (p: { provider?: string; way?: number; hostId?: string }): RoomInfo => ({ id: newId("room"), provider: p.provider, name: p.provider ?? "A service", way: p.way ?? 0, hostId: p.hostId ?? "local", state: "making", detail: "The demo has no rooms to sign in in" });
   const none = () => {};
   /** What listens there. The atlas project is an API, so its ports aren't pages. */
@@ -137,22 +159,34 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       return put(s.projects, { ...s.projects[0]!, id: newId("p"), name, source: p.source, orchestrator: undefined });
     }),
     "project.update": (p) => change(() => Object.assign(project(p.id), p.patch, { id: p.id, defaults: { ...project(p.id).defaults, ...p.patch.defaults } })),
-    "project.remove": (p) => change((s) => {
-      if (s.workspaces.some((w) => w.projectId === p.id)) throw new Error("remove its agents first");
-      drop(s.projects, p.id);
-    }),
+    "project.remove": (p) => {
+      const { name } = project(p.id);
+      const all = demo.state().workspaces.filter((w) => w.projectId === p.id);
+      if (all.length && !p.agents) throw new Error("remove its agents first");
+      // As for real: the work on a host that is away can't be saved, so that one stays, and the project with it.
+      const stuck = p.force ? [] : all.filter((w) => w.state === "unreachable");
+      const saved = takeAway(all.filter((w) => !stuck.includes(w)), p.force);
+      if (stuck.length) throw new Error(`${name} stays, because not everything in it could be removed. ${stuck.map((w) => `${w.name}: couldn't save its work, so it stays: ${w.detail}. Remove it with "force" to lose the work.`).join("; ")}`);
+      return change((s) => {
+        drop(s.projects, p.id);
+        s.tasks = s.tasks.filter((t) => t.projectId !== p.id);
+        s.schedules = s.schedules.filter((x) => x.projectId !== p.id);
+        return { saved };
+      });
+    },
     "project.branches": () => ["main", "release/2.0", "mindhead/storefront-lead"],
     "project.found": () => [
       { name: "acme/design-system", url: "https://github.com/acme/design-system.git", host: "github.com", at: new Date(Date.now() - 86_400_000).toISOString(), private: true },
       { name: "you/dotfiles", url: "https://github.com/you/dotfiles.git", host: "github.com", at: new Date(Date.now() - 9 * 86_400_000).toISOString() },
     ],
-    "project.issues": (p) => [
-      { number: 42, title: "GET /orders times out for big customers", body: "It loads everything at once.", url: `https://example.com/${p.id}/issues/42`, labels: ["bug"] },
-      { number: 47, title: "Show the VAT on receipts", body: "", url: `https://example.com/${p.id}/issues/47`, labels: [] },
-    ],
+    "project.issues": (p) => demoIssues(p.id),
 
     "workspace.create": (p) => create(p),
-    "workspace.fromIssue": (p) => create({ ...p, prompt: `Work on issue #${p.number}` }),
+    "workspace.fromIssue": (p) => {
+      const issue = demoIssues(p.projectId).find((i) => i.number === p.number);
+      if (!issue) throw new Error(`there is no open issue #${p.number}`);
+      return create({ ...p, prompt: `Work on issue #${p.number}: ${issue.title}`, issue: { number: issue.number, title: issue.title, url: issue.url } });
+    },
     "workspace.start": (p) => void start(p.id),
     "workspace.rename": (p) => edit(p.id, { name: p.name }),
     "workspace.model": (p) => edit(p.id, { model: p.model || undefined }),
@@ -197,7 +231,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       edit(p.id, { terminals: [t, ...demo.workspace(p.id).terminals.filter((x) => x.kind !== "agent")], agent: { state: p.prompt ? "working" : "idle", since: Date.now() } });
       return t;
     },
-    "agent.say": (p) => (conversations.say(p.id, p.text), void edit(p.id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } })),
+    "agent.say": (p) => say(p.id, p.text),
     "agent.read": (p) => {
       const w = demo.workspace(p.id);
       const t = w.terminals.find((x) => x.kind === "agent");
@@ -300,10 +334,37 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       return unsent.length;
     }),
 
-    "orchestrator.begin": (p) => demo.state().workspaces.find((w) => w.projectId === p.projectId && w.role) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, role: "orchestrator", hostId: p.hostId }),
+    "orchestrator.begin": (p) => begin(p),
     "orchestrator.update": (p) => change(() => Object.assign(project(p.projectId), { orchestrator: { ...project(p.projectId).orchestrator, ...p.crew } satisfies Partial<Crew> })),
     "orchestrator.pause": (p) => change(() => { const config = project(p.projectId); config.orchestrator = { ...crewOf(config), paused: p.paused ? "person" : undefined }; }),
     "orchestrator.remove": (p) => change((s) => void (s.workspaces = s.workspaces.filter((w) => w.projectId !== p.projectId || !(w.role || (p.agents && w.parentId))))),
+    "orchestrator.reset": (p) => {
+      const config = project(p.projectId);
+      const lead = leadOf(p.projectId);
+      if (!lead) throw new Error("this project has no orchestrator to reset");
+      const why = leadBusy(lead, demo.state().tasks, demo.state().inbox);
+      if (why) throw new Error(`the orchestrator can't be reset now: ${why[0]!.toLowerCase()}${why.slice(1)}`);
+      takeAway([lead]);
+      change((s) => {
+        s.tasks = s.tasks.filter((t) => t.projectId !== p.projectId);
+        config.orchestrator = { ...config.orchestrator, paused: undefined, countedFrom: Date.now() };
+      });
+      return begin({ projectId: p.projectId, hostId: lead.hostId });
+    },
+    "orchestrator.issues": (p) => {
+      const wanted = [...new Set(p.numbers)];
+      if (!wanted.length) throw new Error("say which issues, by their numbers");
+      if (wanted.length > 10) throw new Error("at most 10 issues at once");
+      const open = demoIssues(p.projectId);
+      const unknown = wanted.filter((n) => !open.some((i) => i.number === n));
+      if (unknown.length) throw new Error(`there is no open issue ${unknown.map((n) => `#${n}`).join(", ")}`);
+      const goal = `Address ${wanted.length === 1 ? "this open issue" : `these ${wanted.length} open issues`}: ${wanted.map((n) => `#${n} ${open.find((i) => i.number === n)!.title}`).join("; ")}`;
+      const lead = leadOf(p.projectId);
+      if (!lead) return begin({ projectId: p.projectId, goal });
+      if (lead.state === "creating") throw new Error("it is just starting; tell it in a moment");
+      say(lead.id, goal);
+      return demo.workspace(lead.id);
+    },
     "task.drop": (p) => change((s) => {
       const t = s.tasks.find((x) => x.id === p.id);
       if (t) Object.assign(t, { state: "dropped", note: "Dropped by you.", endedAt: Date.now() });

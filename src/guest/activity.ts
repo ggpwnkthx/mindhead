@@ -1,5 +1,5 @@
 import { closeSync, lstatSync, readSync } from "node:fs";
-import { eventId, page, type ActivityEvent, type ActivityPage, type ActivityQuery, type ToolCall, type ToolKind } from "../shared/activity.ts";
+import { eventId, page, readsSteps, type ActivityEvent, type ActivityPage, type ActivityQuery, type ToolCall, type ToolKind } from "../shared/activity.ts";
 import { breaks, findFiles, openFile } from "./files.ts";
 import { claudeLine, codexLine, MAX_FILE, transcriptFiles } from "./transcripts.ts";
 
@@ -173,6 +173,8 @@ export class Session {
   }
 }
 
+/** Tell the controller about a failed session even when another supplied the page. */
+type Reading = ActivityPage & { sessionFailed?: true };
 type Query = Omit<ActivityQuery, "id"> & { harness: string };
 const WINDOW = 1024 * 1024;
 
@@ -209,14 +211,17 @@ export class ActivityReader {
   constructor(private home: string) {}
 
   /** One after the other: they share what is parsed, and each stops now and then for the terminals. */
-  list(p: Query): Promise<ActivityPage> {
+  list(p: Query): Promise<Reading> {
     const answer = this.last.then(() => this.look(p));
     this.last = answer.catch(() => {});
     return answer;
   }
 
-  private async look(p: Query): Promise<ActivityPage> {
+  private async look(p: Query): Promise<Reading> {
+    if (!readsSteps(p.harness)) return { ...page([], p, "messages"), why: "harness" };
     const rest = breaks();
+    let failed = false;
+    let limited = false;
     let budget = MAX_FILE;
     const all: ActivityEvent[] = [];
     let full = false;
@@ -260,6 +265,7 @@ export class ActivityReader {
             continue;
           }
           full ||= tail.session.events.length > 0;
+          limited ||= tail.from > 0;
           all.push(...matches.events);
           partial ||= matches.more || (!p.cursor && tail.from > 0);
           if (matches.events.length) {
@@ -278,10 +284,15 @@ export class ActivityReader {
           }
           break;
         }
-      } catch { /* Removed or replaced while the directory was being read. */ }
+      } catch { failed = true; }
     }
     const answer = page(all, p, full ? "full" : "messages");
-    answer.more ||= partial;
+    // A limit without a single event gives us no position to page from.
+    if (!full) answer.why = failed ? "error" : partial || limited ? "limit" : "nothing-yet";
+    else {
+      answer.more ||= partial;
+      if (failed) return { ...answer, sessionFailed: true };
+    }
     return answer;
   }
 

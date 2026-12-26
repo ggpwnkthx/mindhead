@@ -1,9 +1,10 @@
 /** Everything that is done to an agent itself, on its page and in every table, with what is asked first. Its views have tabs, and what it did to the code goes out from Changes. */
 
-import { CirclePlay, CircleStop, CornerDownLeft, CornerLeftUp, ExternalLink, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
+import { CirclePlay, CircleStop, CornerDownLeft, CornerLeftUp, ExternalLink, Pencil, RefreshCw, RotateCcw, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { newest, type AppState, type Workspace } from "../../shared/types.ts";
-import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
+import { leadBusy } from "../../shared/lead.ts";
+import { RemoveDialog, ResetLeadDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { openWorkspace } from "../nav.ts";
 import { order } from "../orders.ts";
 import { organizeItems } from "../organize.tsx";
@@ -41,14 +42,16 @@ export function RenameDialog({ w, onClose }: { w: Workspace; onClose(): void }) 
   );
 }
 
-/** What isn't about the agent itself but only to be found here: its conversation, who started it, and its pull request. */
-function aroundIt(app: AppState, w: Workspace): Item[] {
+/** Actions concerning the conversation, the project, who started the agent, and its pull request. */
+function aroundIt(app: AppState, w: Workspace, reset: () => void): Item[] {
   const running = w.state === "running";
   const parent = app.workspaces.find((x) => x.id === w.parentId);
   const forge = app.forges[w.projectId];
   const { pr } = w;
+  const why = w.role ? leadBusy(w, app.tasks, app.inbox) : undefined;
   return [
     { label: "Search this conversation", icon: Search, run: () => order(w.id, { do: "find" }) },
+    ...(w.role ? [{ label: "Start afresh", icon: RotateCcw, disabled: !!why, note: why, run: reset }] : []),
     ...(parent ? [{ label: parent.role ? "Go to the orchestrator" : `Go to ${parent.name}`, icon: CornerLeftUp, run: () => openWorkspace(parent.id) }] : []),
     ...(pr ? [{ title: `${forge?.pr === "merge request" ? "Merge request" : "Pull request"} #${pr.number}, ${pullLook(pr).label.toLowerCase()}` },
       { label: `Open on ${forge?.name ?? "its page"}`, icon: ExternalLink, run: () => window.open(pr.url, "_blank", "noreferrer") },
@@ -64,16 +67,17 @@ function aroundIt(app: AppState, w: Workspace): Item[] {
 /** The menu for any agent on any page. `dialog` has to be in the page, and `ask` opens one of them without the menu. */
 export function useAgentMenu(): { items(w: Workspace): Item[]; dialog: ReactNode; ask(kind: AskKind, w: Workspace): void } {
   const app = useApp();
-  const [asked, setAsked] = useState<{ kind: AskKind; id: string }>();
+  const [asked, setAsked] = useState<{ kind: AskKind | "reset"; id: string }>();
   const w = app.workspaces.find((x) => x.id === asked?.id);
   const onClose = () => setAsked(undefined);
   const ask = (kind: AskKind, { id }: Workspace) => setAsked({ kind, id });
   return {
-    items: (of) => [...aroundIt(app, of), ...workspaceMenu(app, of, (kind) => ask(kind, of))],
+    items: (of) => [...aroundIt(app, of, () => setAsked({ kind: "reset", id: of.id })), ...workspaceMenu(app, of, (kind) => ask(kind, of))],
     ask,
     dialog: w && (asked!.kind === "rename" ? <RenameDialog w={w} onClose={onClose} />
       : asked!.kind === "update" ? <UpdateDialog w={w} onClose={onClose} />
       : asked!.kind === "stop" ? <StopDialog w={w} onClose={onClose} />
+      : asked!.kind === "reset" ? <ResetLeadDialog w={w} onClose={onClose} />
       : <RemoveDialog w={w} onClose={onClose} />),
   };
 }

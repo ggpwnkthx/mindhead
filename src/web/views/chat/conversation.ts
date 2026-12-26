@@ -4,7 +4,7 @@
  * up. No React, so that following along can be tested with a made-up server.
  */
 
-import { eventId, type ActivityEvent, type ActivityPage, type ActivityQuery } from "../../../shared/activity.ts";
+import { eventId, keepSteps, type ActivityEvent, type ActivityPage, type ActivityQuery } from "../../../shared/activity.ts";
 import type { Anchor } from "./scroll.ts";
 
 const PAGE = 100;
@@ -26,6 +26,7 @@ export interface Snapshot {
   /** There is more before the first one. */
   more: boolean;
   coverage: ActivityPage["coverage"];
+  why?: ActivityPage["why"];
 }
 
 /** The cursor to ask with: a little before the one that was given. While there is more to come it is taken as it is, or it wouldn't get anywhere. */
@@ -36,6 +37,7 @@ export class Conversation {
   private list?: ActivityEvent[];
   private more = false;
   private coverage: ActivityPage["coverage"] = "messages";
+  private why?: ActivityPage["why"];
   private cursor?: string;
   private lookedAt = 0;
   private loading?: Promise<void>;
@@ -51,7 +53,7 @@ export class Conversation {
 
   get snapshot(): Snapshot {
     this.list ??= [...this.events.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    return { events: this.list, more: this.more, coverage: this.coverage };
+    return { events: this.list, more: this.more, coverage: this.coverage, why: this.why };
   }
 
   /** The server has answered at least once, so that nothing here means nothing. */
@@ -71,6 +73,8 @@ export class Conversation {
         const page: ActivityPage = await this.read({ cursor: lookBack(this.cursor, more), limit: PAGE });
         // The transcript can be read again, or for the first time. What it had before wasn't asked for with this cursor.
         if (page.coverage === "full" && this.coverage !== "full") { await this.newest(); break; }
+        this.why = page.why;
+        if (keepSteps(this.coverage, page)) break;
         this.coverage = page.coverage;
         this.put(page.events);
         const on = page.cursor > this.cursor;
@@ -87,6 +91,8 @@ export class Conversation {
 
   private async newest(): Promise<void> {
     const page = await this.read({ limit: PAGE });
+    this.why = page.why;
+    if (keepSteps(this.coverage, page)) return;
     const newest = this.snapshot.events.at(-1)?.id;
     // It joins what is here if the two overlap, and if what is here was as complete. A hole in the middle would look like nothing had happened.
     const joins = newest !== undefined && (this.whole || page.coverage === "messages") && (!page.more || (page.events[0]?.id ?? "") <= newest);
@@ -105,6 +111,7 @@ export class Conversation {
     return (this.loading ??= this.read({ before: id, limit: PAGE }).then((page) => {
       // Something newer started over in the meantime.
       if (this.snapshot.events[0]?.id !== id) return;
+      if (keepSteps(this.coverage, page)) throw new Error("Couldn’t read older activity.");
       const got = page.events.some((e) => e.id < id);
       this.put(page.events);
       this.more = page.more && got;

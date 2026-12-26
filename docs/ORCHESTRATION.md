@@ -23,6 +23,16 @@ merges it, sends it back or answers. In between it sits idle, costs nothing, and
 you can talk to it. Its list of tasks is in its Tasks tab, and on the
 [board and the graph](#the-board-and-the-graph).
 
+Choose **Start afresh** on the project's Overview, on the orchestrator's Tasks
+tab, or in its “…” menu. It also appears in the finished Inbox entry when every
+remaining task is done and there is nothing to publish. While the orchestrator
+is busy, its controls say what it is still doing or waiting for.
+
+Starting afresh clears its conversation and task list. Unpublished work is saved
+under the ref named in the confirmation, in the project's mirror. The project
+and its crew stay. The new orchestrator opens on the project's main branch and
+can start tasks again, with its count of starts back at zero.
+
 **Who does what** it decides per task, among the harnesses and models you allow, by
 [Mindhead's notes](LOGINS.md#what-each-is-good-for): hard work to a strong model, small and
 well-described work to a cheap one, a review to another maker's than the one that wrote
@@ -82,6 +92,21 @@ planning and the messages need Mindhead running, so for work that should go on
 while your laptop is closed, run `mindhead serve` on a machine that stays on. Agents
 that are already at work don't need it, and nothing is lost: it goes on where it
 was.
+
+**Open issues** of the project can be its goal, up to 10 at once. It gets their text,
+quoted and marked as other people's words, and is asked to name each in what it publishes,
+so that the merge closes it. In the window that is "Give to the orchestrator" in the project's
+[Issues tab](INTERFACE.md#issues), for one or for those you ticked, or:
+
+```sh
+mindhead orchestrate --issue 12,15
+```
+
+**Starting it over**: `mindhead orchestrate --reset` puts a fresh one in its place, with a
+new conversation, from the newest main branch. What it may use stays as you set it. The
+old one's work is saved in the project's mirror first, and its tasks are cleared. That is
+refused, with the reason, while it works, a task is open, or a question or a request to
+publish waits. Agents it left behind stay, as ones of your own.
 
 ## The board and the graph
 
