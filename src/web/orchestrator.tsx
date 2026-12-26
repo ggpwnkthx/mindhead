@@ -2,9 +2,10 @@
 
 import { ArrowRight, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Eye, Pause, Play, Settings, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { crewOf, type Crew, type Task, type Workspace } from "../shared/types.ts";
+import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
+import { BranchLine } from "./repo-view.tsx";
 import { Section } from "./panel.tsx";
 import { ago, attempt, firstLine, go, plural, rpc, statusOf, summary, useApp, useClock, useSeen } from "./store.ts";
 import { Act, Button, Choice, IconButton, type Item, Menu, StatusDot } from "./ui.tsx";
@@ -34,7 +35,7 @@ export function useCrew(projectId: string): { crew: Crew; harnesses: { value: st
 
 // ── The list beside its terminal ─────────────────────────────────────────
 
-export function TasksPanel({ w }: { w: Workspace }) {
+export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?: Commit[]; reloadRepo(): void }) {
   useClock();
   const app = useApp();
   const { crew, save } = useCrew(w.projectId);
@@ -47,6 +48,7 @@ export function TasksPanel({ w }: { w: Workspace }) {
   const paused = !!crew.paused;
   return (
     <>
+      <BranchLine w={w} commits={commits} reload={reloadRepo} />
       <div className="crew">
         <Choice label="Agents at the same time" value={String(crew.atOnce)} onChange={(v) => void save({ atOnce: Number(v) })} options={AT_ONCE} />
         <span className="grow" />
