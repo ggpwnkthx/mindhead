@@ -118,7 +118,8 @@ overtime signal.
 Silence, a long command and overtime only count while the agent is working, not while it
 waits for an answer or has ended its turn. There are none for a task that isn't running, or
 whose workspace isn't. A signal whose facts are missing is left out. The commands and errors
-in them come out of the workspace, so they are the agent's words, not Mindhead's.
+in them come out of the workspace, so `show` quotes each line that has one with `>`, like
+everything else an agent wrote. The Tasks tab of the window shows the signals too.
 
 For now they are only shown. The orchestrator isn't told, and nothing is stopped or changed.
 

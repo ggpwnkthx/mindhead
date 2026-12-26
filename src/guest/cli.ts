@@ -286,7 +286,7 @@ export function details(t: any): string {
   return [
     `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}${t.expect ? `, ${t.expect}` : ""}`, t.note, t.removed, t.workspace, t.adopted, ...(t.attempts ?? []),
     // An older controller says nothing about signals.
-    t.signals && (t.signals.length ? ["\nSignals:", ...t.signals.map((s: string) => `  ${s}`)].join("\n") : "\nSignals: nothing stands out."),
+    t.signals && (t.signals.length ? ["\nSignals:", ...t.signals].join("\n") : "\nSignals: nothing stands out."),
     `\nThe task:\n${t.brief}`, t.report && `\nIts report:\n${t.report}`, ...t.questions.map((q: any) => `\nIts question (${q.id}):\n${q.body}`),
   ].filter(Boolean).join("\n");
 }
