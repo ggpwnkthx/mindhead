@@ -3,10 +3,9 @@
 import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Ellipsis, Pin, PinOff, Search } from "lucide-react";
 import { useState } from "react";
 import type { AppState, Workspace } from "../shared/types.ts";
-import { Counts } from "./changes.tsx";
 import { archived } from "./organize.ts";
 import { ago, attempt, rpc, titleOf, toast, useClock, useStored } from "./store.ts";
-import { IconButton, type Item, StatusDot } from "./ui.tsx";
+import { Hint, IconButton, type Item, StatusDot } from "./ui.tsx";
 
 /** From this many on, the archived list gets a box to search in. */
 const MANY = 6;
@@ -53,14 +52,12 @@ export function Archived({ app, here, onMenu }: { app: AppState; here?: string; 
             <a href={`#/w/${w.id}`} title={`${project(w)}\n${w.branch}\nArchived ${new Date(w.archivedAt!).toLocaleString()}`}>
               <StatusDot look={{ tone: "stopped", label: "Archived" }} />
               <span className="ws-name">{titleOf(w)}</span>
-              <span className="ws-where"><time dateTime={new Date(w.archivedAt!).toISOString()}>{ago(w.archivedAt!)}</time></span>
-              <span className="ws-line">{project(w)} · {w.branch}</span>
-              <span className="ws-meta">{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
+              <span className="ws-meta"><time dateTime={new Date(w.archivedAt!).toISOString()}>{project(w)}, {ago(w.archivedAt!)}</time></span>
             </a>
             <IconButton icon={Ellipsis} label="More" className="on-hover" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(w, b.left, b.bottom + 2); }} />
           </div>
         ))}
-        {!list.length && <p className="muted none">Nothing found</p>}
+        {!list.length && <Hint small>Nothing found</Hint>}
       </>}
     </section>
   );

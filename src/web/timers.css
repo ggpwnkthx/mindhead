@@ -1,5 +1,4 @@
 /* Quiet until the last minute, or the last fifth of a long countdown; then cold, and gone. */
-.ws-where > time { flex: none; white-space: nowrap; }
 .cache { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cache.soon { color: var(--amber); }
 .cache.cold { color: var(--faint); }

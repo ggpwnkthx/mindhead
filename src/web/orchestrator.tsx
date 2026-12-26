@@ -1,14 +1,18 @@
 /** A project's orchestrator: what it may use, and the tasks it has its agents at. */
 
-import { ArrowRight, Check, Pause, Play, Settings, type LucideIcon } from "lucide-react";
+import { ArrowRight, Pause, Play, Settings, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { BranchLine } from "./repo-view.tsx";
-import { taskLook, workspaceLook } from "./status.ts";
-import { ago, attempt, firstLine, go, plural, rpc, statusOf, summary, useApp, useClock, useSeen } from "./store.ts";
-import { Act, Banner, Button, Choice, Hint, IconButton, type Item, Menu, Pick, Section, StatusDot } from "./ui.tsx";
+import { statusIn } from "./attention.ts";
+import { lineOf } from "./needs.tsx";
+import { PROJECT_VIEWS, projectPath, projectSettingsPath } from "./route.ts";
+import { taskLook } from "./status.ts";
+import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen } from "./store.ts";
+import { Act, Hint, IconButton, type Item, Menu, Pick, Section, StatusDot, Toolbar } from "./ui.tsx";
+import { PROJECT_PAGES } from "./views.ts";
 import "./orchestrator.css";
 
 /** Picks any number of things, but at least one. The first one picked comes first. */
@@ -39,7 +43,7 @@ export function useCrew(projectId: string): { crew: Crew; harnesses: { value: st
 export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?: Commit[]; reloadRepo(): void }) {
   useClock();
   const app = useApp();
-  const { crew, save } = useCrew(w.projectId);
+  const { crew } = useCrew(w.projectId);
   const tasks = app.tasks.filter((t) => t.projectId === w.projectId);
   const by = (...states: Task["state"][]) => tasks.filter((t) => states.includes(t.state));
   const now = by("running", "review", "failed");
@@ -50,16 +54,16 @@ export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?:
   return (
     <>
       <BranchLine w={w} commits={commits} reload={reloadRepo} />
-      <div className="crew">
-        <Choice label="Agents at the same time" value={String(crew.atOnce)} onChange={(v) => void save({ atOnce: Number(v) })} options={AT_ONCE} />
+      <Toolbar>
+        {PROJECT_VIEWS.filter((v) => v === "board" || v === "graph").map((v) => { const { icon: Icon, label, note } = PROJECT_PAGES[v]; return <a key={v} className="btn ghost" href={`#${projectPath(w.projectId, v)}`} data-tip={note}><Icon />{label}</a>; })}
         <span className="grow" />
-        <Act kind="ghost" icon={paused ? Play : Pause} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
-        <IconButton icon={Settings} label="What it may use" onClick={() => go(`/settings/projects/${w.projectId}`)} />
-      </div>
-      {!tasks.length && <Hint>What it plans shows up here. Tell it what you want in its terminal.</Hint>}
-      {now.length > 0 && <Section title="At work"><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
-      {next.length > 0 && <Section title="Next"><ul className="tasks">{next.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
-      {past.length > 0 && <Section title={`Finished, ${past.length}`} folded={past.length > 8}><ul className="tasks past">{past.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
+        <Act kind="ghost" icon={paused ? Play : Pause} data-tip={paused ? "Let it start agents again" : "Nothing new starts until you let it go on"} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
+        <IconButton icon={Settings} label={`What it may use: ${plural(crew.atOnce, "agent")} at once, and which ones`} onClick={() => go(projectSettingsPath(w.projectId))} />
+      </Toolbar>
+      {!tasks.length && <Hint>No tasks yet. Tell it what you want to get done, in the box below its terminal. It splits that into tasks, and they show up here.</Hint>}
+      {now.length > 0 && <Section title="At work" side={<span className="muted">{now.length}</span>}><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
+      {next.length > 0 && <Section title="Next" side={<span className="muted">{next.length}</span>}><ul className="tasks">{next.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
+      {past.length > 0 && <Section title="Finished" side={<span className="muted">{past.length}</span>} folded={past.length > 8}><ul className="tasks past">{past.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
       {untold > 0 && !paused && <Hint small>{plural(untold, "message")} for it. It gets them when it has finished its turn and nobody is typing in its terminal.</Hint>}
     </>
   );
@@ -70,10 +74,10 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const seen = useSeen();
   const [open, setOpen] = useState(false);
   const w = app.workspaces.find((x) => x.id === t.workspaceId);
-  const status = w && statusOf(w, seen[w.id]);
+  const status = w && statusIn(app, w, seen[w.id]);
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
   const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
-    : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
+    : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : lineOf(app, w, status))
     : t.state === "review" ? `To be checked: ${firstLine(t.report)}`
     : t.state === "done" ? firstLine(t.report) || "Done"
     : firstLine(t.note) || "Dropped";
@@ -100,35 +104,5 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
         </div>
       )}
     </li>
-  );
-}
-
-// ── In its own window, above the terminal ────────────────────────────────
-
-export function PausedBanner({ w }: { w: Workspace }) {
-  const { crew } = useCrew(w.projectId);
-  if (!w.role || !crew.paused) return null;
-  const limit = crew.paused === "limit";
-  return (
-    <Banner tone={limit ? "needs" : undefined} icon={Pause} actions={<Act kind={limit ? "primary" : "plain"} icon={Play} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: false }))}>Go on</Act>}>
-      <p>{limit ? <><b>Mindhead paused it after 30 new agents.</b><span>Have a look at what it's doing, then let it go on. The count starts again from there.</span></> : <>Paused. Agents that are at work finish; nothing new starts, and it isn't told anything until you let it go on.</>}</p>
-    </Banner>
-  );
-}
-
-/** In an agent's window: what it asked the orchestrator. A person may be quicker. */
-export function AskedOrchestrator({ w }: { w: Workspace }) {
-  const app = useApp();
-  const [answering, setAnswering] = useState(false);
-  const [text, setText] = useState("");
-  const item = app.inbox.find((i) => i.workspaceId === w.id && i.kind === "ask" && i.to !== "user" && i.answeredAt === undefined);
-  if (!item) return null;
-  const who = app.workspaces.find((x) => x.id === item.to);
-  const send = async () => { if ((await attempt(() => rpc("inbox.answer", { id: item.id, answer: text }), "Answered")).ok) { setAnswering(false); setText(""); } };
-  return (
-    <Banner look={workspaceLook("held")} actions={!answering && <Button onClick={() => setAnswering(true)}>Answer it yourself</Button>}>
-      <p><b>It asked {who?.role ? "the orchestrator" : (who?.name ?? "another agent")}</b><span>{item.body}</span></p>
-        {answering && <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send(); }}><input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" aria-label="Your answer" /><Act kind="primary" icon={Check} disabled={!text.trim()} run={send}>Answer</Act></form>}
-    </Banner>
   );
 }
