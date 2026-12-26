@@ -93,8 +93,8 @@ test("a new Mindhead starts with examples, which come once and can be deleted", 
   const first = new Snippets(app);
   expect(first.templates()).toEqual([]);
   first.start();
-  expect(first.templates().map((t) => t.name).sort()).toEqual(EXAMPLE_TEMPLATES.map((t) => t.name).sort());
-  expect(first.commands().map((c) => c.command).sort()).toEqual(EXAMPLE_COMMANDS.map((c) => c.command).sort());
+  expect(first.templates().map((t) => t.name)).toEqual(EXAMPLE_TEMPLATES.map((t) => t.name).toSorted((a, b) => a.localeCompare(b)));
+  expect(first.commands().map((c) => c.command)).toEqual(EXAMPLE_COMMANDS.map((c) => c.command));
   expect(first.templates().every((t) => t.projects === "all")).toBe(true);
   const example = first.templates()[0]!;
   first.deleteTemplate(example.id);

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { AppState, LoginInfo, ProviderUsage, Workspace } from "../../src/shared/types.ts";
-import { activityLook, auditLook, checkLook, deviceLook, hostLook, loginLook, openTasks, previewLook, pullLook, stepLook, taskLook, terminalLook, testLook, usageLook, workspaceLook, workspaceStatus } from "../../src/web/status.ts";
+import type { AppState, Host, LoginInfo, ProviderUsage, Task, Workspace } from "../../src/shared/types.ts";
+import { activityLook, auditLook, checkLook, deviceLook, hostLook, loginLook, openTasks, previewLook, pullLook, stepLook, taskLook, terminalLook, testLook, TONES, usageLook, type Status, workspaceLook, workspaceStatus } from "../../src/web/status.ts";
 
 const app = { projects: [{ id: "p", name: "p", defaults: { harness: "claude", host: "local" } }], tasks: [], workspaces: [] } as unknown as AppState;
 const ws = (over: object = {}, agent: object = {}) => ({ id: "w", projectId: "p", state: "running", agent: { state: "idle", since: 100, ...agent }, ...over }) as unknown as Workspace;
@@ -42,6 +42,19 @@ test("a task looks like its agent while that is at it, and only then", () => {
   expect(taskLook({ state: "running" }, "waiting")).toEqual(workspaceLook("waiting"));
   expect(taskLook({ state: "review" }, "ready")).toEqual({ tone: "held", label: "To check" });
   expect(["waiting", "failed", "done", "dropped"].map((state) => taskLook({ state } as Parameters<typeof taskLook>[0]).tone)).toEqual(["next", "failed", "done", "stopped"]);
+});
+
+test("every state of a task, a workspace and a host has a tone and words for it", () => {
+  // Typed by the states, so that a new one has to be listed here.
+  const tasks: Record<Task["state"], true> = { waiting: true, running: true, review: true, failed: true, done: true, dropped: true };
+  const workspaces: Record<Status, true> = { building: true, working: true, waiting: true, held: true, done: true, ready: true, stopped: true, failed: true, lost: true };
+  const hosts: Record<Host["state"], true> = { online: true, connecting: true, offline: true };
+  const looks = [
+    ...(Object.keys(tasks) as Task["state"][]).map((state) => taskLook({ state })),
+    ...(Object.keys(workspaces) as Status[]).map(workspaceLook),
+    ...(Object.keys(hosts) as Host["state"][]).map((state) => hostLook({ state })),
+  ];
+  for (const l of looks) { expect(TONES).toContain(l.tone); expect(l.label).toBeTruthy(); }
 });
 
 test("a result that isn't known is said to be so, whatever its name is", () => {

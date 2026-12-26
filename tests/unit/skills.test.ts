@@ -11,7 +11,7 @@ import { Store } from "../../src/core/store.ts";
 import { Workspaces } from "../../src/core/workspaces.ts";
 import { Skills } from "../../src/guest/skills.ts";
 import { Peer } from "../../src/shared/protocol.ts";
-import type { GivenSkill } from "../../src/shared/skills.ts";
+import { type GivenSkill, missingLine } from "../../src/shared/skills.ts";
 import type { TerminalInfo, WorkspaceConfig } from "../../src/shared/types.ts";
 
 const b64 = (s: string) => Buffer.from(s).toString("base64");
@@ -165,6 +165,7 @@ test("what a workspace didn't take is kept on the skill, and goes when it takes 
   const own = "move the workspace's own notes out of the skills folder";
   expect(central.get("notes").missing).toEqual([{ workspaceId: "a", why: own }]);
   expect(central.all()[0]).toMatchObject({ id: "notes", missing: [{ workspaceId: "a", why: own }] });
+  expect(missingLine("feature-x", own)).toBe(`feature-x hasn't got it: ${own}`);
 
   // A delivery that fails says so for everything the workspace should have.
   answer = fails(closed);
