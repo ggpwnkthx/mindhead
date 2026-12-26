@@ -42,6 +42,28 @@ for (const [framework, command, failed] of [
   });
 }
 
+// A run where all is well has less to go by: no failure names the runner or shows that tests ran.
+for (const [what, command, output] of [
+  ["Mocha", "npx mocha", "  ✔ saves\n  ✔ loads\n  - waits\n\n  2 passing (1ms)\n  1 pending\n"],
+  ["Cargo with doc tests", "cargo test", "test saves ... ok\ntest loads ... ok\ntest waits ... ignored\ntest result: ok. 2 passed; 0 failed; 1 ignored; 0 measured\n\n   Doc-tests inventory\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured\n"],
+  // Without the "ok" line of a package, only the tests themselves show what this is.
+  ["Go", "go test -v", "--- PASS: TestSaves (0.00s)\n--- PASS: TestLoads (0.00s)\n--- SKIP: TestWaits (0.00s)\nPASS\n"],
+  ["Go JSON", "go test -json ./...", ["pass Saves", "pass Loads", "skip Waits"].map((t) => { const [Action, Test] = t.split(" "); return JSON.stringify({ Action, Package: "inventory", Test }); }).join("\n")],
+  // Neither names a test when it is brief, so there is only the summary.
+  ["brief pytest", "pytest -q", "..s                                    [100%]\n2 passed, 1 skipped in 0.01s\n"],
+  ["brief Vitest", "vitest run", " ✓ inventory.test.js (3 tests | 1 skipped) 2ms\n\n Test Files  1 passed (1)\n      Tests  2 passed | 1 skipped (3)\n"],
+]) {
+  test(`a passing ${what} run is counted`, () => {
+    const result = parseTestOutput(output!, command!);
+    expect(result?.totals).toEqual({ passed: 2, failed: 0, skipped: 1 });
+    expect(result?.errored ?? false).toBe(false);
+  });
+}
+
+test("a Go package that passes without naming its tests is marked as incomplete", () => {
+  expect(parseTestOutput("ok  \texample.com/inventory\t0.004s\n", "go test ./...")?.incomplete).toBe(true);
+});
+
 test("reads a real pytest JUnit report, including escaped details", () => {
   const report = fixture("report.xml");
   const parsed = readJUnit(report);
@@ -200,9 +222,10 @@ test("cancels a process group and kills a child that ignores SIGTERM", async () 
   }
   expect(pid).toBeGreaterThan(0);
   expect(await runs.cancel(run.id)).toMatchObject({ state: "cancelled" });
-  try { expect(readFileSync(`/proc/${pid}/stat`, "utf8")).toMatch(/\) Z /); } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-  }
+  // The kill is sent; the process may take a moment to be gone.
+  const alive = () => { try { return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
+  for (let i = 0; i < 2000 && alive(); i++) await Bun.sleep(1);
+  expect(alive()).toBe(false);
 });
 
 test("times out, records the reason, and permits another run", async () => {
