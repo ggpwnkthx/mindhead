@@ -82,12 +82,13 @@ settings.
 ![The Inbox: at the left what needs you and what has finished, at the right an agent's question with the box for the answer and the task it was given](inbox.png)
 
 **Needs you** has everything that waits for a person: questions, requests to publish,
-agents that aren't signed in or couldn't be started, a setup that failed, an orchestrator
+public skills to approve, agents that aren't signed in or couldn't be started, a setup that failed, an orchestrator
 that stopped to ask whether to go on, a login that needs renewing, a host that is offline
 with agents on it. The amber number next to Inbox is how many there are.
 
 Choose an entry, and at the right is what it is about and what settles it: the box for the
-answer, Publish and Decline with the changed files, "Sign in", "Try again". You don't have
+answer, Publish and Decline with the changed files, Approve and Refuse with a public skill's
+text and files, "Sign in", "Try again". You don't have
 to open the agent, but "Open agent" does. Once an entry is settled the next one comes up.
 ⌘. (Ctrl+Shift+.) goes to the next entry from any page.
 
@@ -461,7 +462,8 @@ projects' settings too, and so does ⌘K.
 
 What holds for one project is in the Settings tab of its page: what new agents start with,
 the setup and test commands, the main branch, image, ports and limits, the skills and boards
-its agents get, whether they may publish without asking, and its orchestrator. What you
+its agents get, whether they may publish without asking, and its orchestrator, with whether it
+may give [public skills](SKILLS.md#a-public-skill-for-one-task) and what you decided about them. What you
 choose for one agent goes before the project's setting.
 
 ## Shortcuts
