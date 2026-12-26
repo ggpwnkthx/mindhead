@@ -1,10 +1,9 @@
 /** Where ports of workspaces end up on this machine. The other end of the tunnel is made up. */
 
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "../home.ts";
 import { Forwards } from "../../src/core/forwards.ts";
 import { Store } from "../../src/core/store.ts";
 
@@ -38,7 +37,7 @@ function mindhead(file: string, names: string[], listening: Record<string, numbe
   return { visits, forwards, store, state, listening, settled, stop, set: async (id: string, s: string) => { state[id] = s; await settled(); } };
 }
 
-const file = () => join(mkdtempSync(join(tmpdir(), "mindhead-test-")), "mindhead.db");
+const file = () => join(tempDir("mindhead-test-"), "mindhead.db");
 
 const hear = (port: number): Promise<string> => new Promise((done) => {
   const s = connect({ host: "127.0.0.1", port });
