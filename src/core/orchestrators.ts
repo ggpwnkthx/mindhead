@@ -233,7 +233,7 @@ export class Orchestrators {
     return found;
   }
 
-  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; harness?: string; model?: string; host?: string; from?: string; expect?: number }): Task {
+  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; harness?: string; model?: string; host?: string; from?: string; expect?: number; skills?: string[] }): Task {
     const crew = crewOf(this.app.project(lead.projectId));
     const all = this.tasks(lead.projectId);
     if (all.filter(isOpen).length >= MAX_OPEN) throw new Error(`there are ${MAX_OPEN} unfinished tasks already`);
@@ -247,13 +247,14 @@ export class Orchestrators {
       if (t.state === "dropped") throw new Error(`it can't come after ${before}, which was dropped`);
     }
     if (p.expect !== undefined && !(Number.isSafeInteger(p.expect) && p.expect > 0)) throw new Error("the expected duration has to be more than zero");
+    const choice = this.choice(lead.projectId, crew, p);
     const task: Task = {
       id: newId(), projectId: lead.projectId, name, brief: p.brief, after: p.after ?? [], state: "waiting", at: Date.now(),
-      ...this.choice(lead.projectId, crew, p), from: p.from, expect: p.expect,
+      ...choice, from: p.from, expect: p.expect, skills: this.app.skills.wanted(p.skills ?? [], choice.harness),
     };
     // The answer to the command says that it waits, so that it isn't said again when its turn comes.
     const held = this.held(task, crew);
-    const history = withEvent(undefined, { at: task.at, what: "planned", by: "orchestrator", detail: { harness: task.harness, model: task.model, hostId: task.hostId, after: task.after.length ? task.after : undefined } });
+    const history = withEvent(undefined, { at: task.at, what: "planned", by: "orchestrator", detail: { harness: task.harness, model: task.model, hostId: task.hostId, after: task.after.length ? task.after : undefined, skills: task.skills } });
     const saved = this.app.store.tasks.put({ ...task, held, told: held ? `held:${held.until}` : undefined, history });
     this.app.changed();
     return saved;
@@ -426,16 +427,18 @@ export class Orchestrators {
     if (lead) this.app.messenger.tell(lead.id, `The person dropped the task ${task.name}. Don't start it again unless they ask for it.`);
   }
 
-  async retry(lead: WorkspaceConfig, task: Task, p: { harness?: string; model?: string; host?: string }): Promise<Task> {
+  /** Skills left out are kept, others replace them, and an empty list drops them: a new agent starts, so they aren't fixed any more. */
+  async retry(lead: WorkspaceConfig, task: Task, p: { harness?: string; model?: string; host?: string; skills?: string[] }): Promise<Task> {
     if (task.state === "done") throw new Error(`${task.name} is done; plan a new task instead`);
     if (task.state === "waiting") throw new Error(this.isClearing(task) ? `${task.name} is being started over already` : `${task.name} hasn't started yet`);
     if (this.archived(task)) throw new Error(`${this.called(task)}'s workspace is archived; it stays until the person brings it back or removes it. Plan a new task to have the work done again`);
     const crew = crewOf(this.app.project(lead.projectId));
     const next = this.choice(lead.projectId, crew, { harness: p.harness ?? task.harness, model: p.model ?? (p.harness ? undefined : task.model), host: p.host });
+    const skills = this.skillsAgain(task, p.skills, next.harness);
     // All of it before the removal, which can take minutes: meanwhile it waits, and may be dropped.
     // The answer says what it waits for, so that it isn't told again.
     const held = this.held({ ...task, ...next }, crew);
-    const now = this.put(task.id, { ...next, state: "waiting", attempts: this.ending(task.id, "retried", this.broken(task.workspaceId)), ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, signalled: undefined, held, told: held ? `held:${held.until}` : undefined }, { what: "retried", by: "orchestrator", detail: { harness: next.harness, model: next.model, hostId: next.hostId } });
+    const now = this.put(task.id, { ...next, skills, lacking: undefined, state: "waiting", attempts: this.ending(task.id, "retried", this.broken(task.workspaceId)), ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, signalled: undefined, held, told: held ? `held:${held.until}` : undefined }, { what: "retried", by: "orchestrator", detail: { harness: next.harness, model: next.model, hostId: next.hostId, skills } });
     if (task.workspaceId) {
       const later = this.app.workspaces.lingers(task.workspaceId);
       const removal = this.clear(task.workspaceId, { by: "orchestrator", why: "to start it over" });
@@ -443,6 +446,16 @@ export class Orchestrators {
       if (!later) await removal;
     }
     return this.app.store.tasks.get(task.id) ?? now;
+  }
+
+  /** The person may have deleted one meanwhile, or the other harness takes none. Then it has to say what it wants instead. */
+  private skillsAgain(task: Task, asked: string[] | undefined, harness: string): string[] | undefined {
+    try {
+      return this.app.skills.wanted(asked ?? task.skills ?? [], harness);
+    } catch (err) {
+      if (asked) throw err;
+      throw new Error(`${err instanceof Error ? err.message : err}. ${task.name} keeps its skills unless you name others with --skill, or none with --no-skills`);
+    }
   }
 
   // ── Workspaces that a task leaves behind ───────────────────────────────
@@ -575,7 +588,7 @@ export class Orchestrators {
       const name = unique(w.name, (n) => this.tasks(lead.projectId).some((t) => t.name === n));
       const adopted = { at: Date.now(), from: w.id, because: "no task pointed at it" } as const;
       const history = withEvent(undefined, { at: adopted.at, what: "adopted", by: "mindhead", detail: { workspaceId: w.id, workspaceName: w.name, hostId: w.hostId, harness: w.harness, model: w.model, because: adopted.because } });
-      const task = this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt, adopted, history });
+      const task = this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, skills: w.skills, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt, adopted, history });
       this.app.changed();
       console.log(`adopted ${w.name} (${w.id}): ${adopted.because}, is ${doing(now)}, made ${since(w.createdAt)}, listed as the task ${name}`);
       // From here on a task points at it, so this is said once.
@@ -606,6 +619,7 @@ export class Orchestrators {
     };
     // Put away, it is out of everything: what it left open is not news.
     if (config.archivedAt) return once("archived", `A person archived ${who}. Nothing is sent to it, and it takes no room. It goes on with "mindhead send ${name}" once they bring it back and start it.`, toldOf("archived"));
+    if (w.state === "running") this.missed(lead, task, w.id);
     const open = this.app.store.inbox.all().filter((i) => i.workspaceId === w.id && i.to === lead.id && i.answeredAt === undefined);
 
     const report = open.find((i) => i.kind === "report");
@@ -658,6 +672,17 @@ export class Orchestrators {
     if (w.agent.state === "idle" && w.vitals?.command && task.told === `idle:${w.agent.since}`) return this.signal(lead, task.id, w);
     if (w.agent.state === "idle") return once(`idle:${w.agent.since}`, `${who} stopped without a report.${said}Look with "mindhead read ${name}", then accept its work or tell it to go on.`, stopped("no-report"));
     if (w.agent.state === "exited") return once(`exited:${w.agent.since}`, `${who}'s harness has ended.${said}"mindhead send ${name}" starts it again.`, stopped("exited"));
+  }
+
+  /** Tells the orchestrator which of the skills it gave a task its agent hasn't got: each once, as long as the reason stays the same. */
+  private missed(lead: WorkspaceConfig, task: Task, workspaceId: string): void {
+    const now = this.app.skills.undelivered(workspaceId);
+    const before = task.lacking ?? {};
+    // Unknown right after Mindhead was started, and then what it was told still counts.
+    if (!now || (Object.keys(now).length === Object.keys(before).length && Object.entries(now).every(([id, why]) => before[id] === why))) return;
+    const news = Object.entries(now).filter(([id, why]) => before[id] !== why).map(([id, why]) => `${id}: ${why}`);
+    if (news.length) this.app.messenger.tell(lead.id, `${this.called(task)}'s agent hasn't got ${news.length === 1 ? "a skill" : "skills"} that you gave it:\n${quote(news.join("\n"), 1500)}\nNothing was stopped, and it goes on without. If the task needs that, "mindhead retry ${task.name}" starts it over: --skill gives it others, --no-skills none.`);
+    this.put(task.id, { lacking: Object.keys(now).length ? now : undefined }, ...(news.length ? [toldOf("skills", news.join("; "))] : []));
   }
 
   /**
@@ -760,7 +785,7 @@ export class Orchestrators {
     const who = this.called(task);
     const attempts = this.ending(task.id, "failed", { ...failure, again: true });
     const carried = (task.workspaceId && this.app.queue.takeOut(task.workspaceId)) || task.carried;
-    this.put(task.id, { failures: 1, state: "waiting", attempts, carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined, ran: undefined, signalled: undefined },
+    this.put(task.id, { failures: 1, state: "waiting", attempts, carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined, ran: undefined, signalled: undefined, lacking: undefined },
       startFailed(failure, this.app.store.workspaces.get(task.workspaceId ?? "")), { what: "started-again", by: "mindhead", detail: {} });
     if (task.workspaceId) void this.clear(task.workspaceId, { by: "mindhead", why: "to start it over", force: true });
     const host = this.app.hosts.all().find((h) => h.id === attempts?.at(-1)?.hostId)?.name;
@@ -851,7 +876,7 @@ export class Orchestrators {
         const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
         made = await this.app.workspaces.create({
           projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
-          prompt: briefing(task), nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
+          prompt: briefing(task), skills: task.skills, nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
         });
         this.put(task.id, { attempts: this.madeIn(task.id, startedAt, made) }, startedIn(made));
         // Dropped in the meantime, or even started over? Then it isn't needed.
@@ -1020,8 +1045,10 @@ const notRemoved = (err: unknown) => toldOf("not-removed", err instanceof Error 
 const startedIn = (w: WorkspaceConfig, more: { reclaimed?: true } = {}): NewTaskEvent => ({ what: "started", by: "mindhead", detail: { workspaceId: w.id, workspaceName: w.name, hostId: w.hostId, harness: w.harness, model: w.model, ...more } });
 const startFailed = ({ why, step }: Failure, w?: Pick<WorkspaceConfig, "id" | "name">): NewTaskEvent => ({ what: "start-failed", by: "mindhead", detail: { workspaceId: w?.id, workspaceName: w?.name, step, reason: reasonOf(why) } });
 
-function briefing(task: Task): string {
-  return `${task.brief}\n\n(You are one of several agents working on this project at the same time, each in a workspace of its own. The project's orchestrator gave you this task, "${task.name}", and will review and merge your branch. Stay with your task, so that the branches fit together. Commit your work, then run: mindhead report "<what you did, how you checked it, what is left>". If you need a decision, run: mindhead ask "<question>".)`;
+/** `reclaim` finds a workspace by this text, so it may only say what is written down with the task. */
+export function briefing(task: Pick<Task, "name" | "brief" | "skills">): string {
+  const skills = task.skills?.length ? `(For this task you have ${task.skills.length === 1 ? "a skill" : "skills"} of your own, where your harness looks for them: ${task.skills.join(", ")}. Use ${task.skills.length === 1 ? "it" : "them"} where the task calls for it. If one isn't there, go on without it and say so in your report.)\n\n` : "";
+  return `${task.brief}\n\n${skills}(You are one of several agents working on this project at the same time, each in a workspace of its own. The project's orchestrator gave you this task, "${task.name}", and will review and merge your branch. Stay with your task, so that the branches fit together. Commit your work, then run: mindhead report "<what you did, how you checked it, what is left>". If you need a decision, run: mindhead ask "<question>".)`;
 }
 
 /** How to have a task that hasn't started yet on something else. */

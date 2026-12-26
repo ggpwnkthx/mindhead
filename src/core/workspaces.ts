@@ -34,6 +34,7 @@ import { LABELS, Progress } from "./progress.ts";
 import { providers } from "./providers.ts";
 import { newId, shortHash, slug, suggestName, unique } from "./names.ts";
 import { checkBranch, identity, isSource } from "./repos.ts";
+import { skillList } from "./skills.ts";
 import { explain, FailedStarts, took, type Wait, WaitError } from "./starts.ts";
 import { changes as changesOf, commitId, engineAnswer, plain } from "./untrusted.ts";
 
@@ -56,6 +57,8 @@ export interface CreateParams {
   role?: WorkspaceConfig["role"];
   issue?: WorkspaceConfig["issue"];
   image?: string;
+  /** Beside those shared with the project. */
+  skills?: string[];
 }
 
 /** What is known about a workspace right now; none of it is stored. */
@@ -244,6 +247,7 @@ export class Workspaces {
       egress: p.egress ?? project.defaults.egress,
       limits: { ...project.defaults.limits, ...p.limits },
       image: p.image ?? project.image ?? "",
+      skills: p.skills?.length ? p.skills : undefined,
       createdAt: Date.now(),
     };
     this.app.store.workspaces.put(config);
@@ -750,7 +754,7 @@ export class Workspaces {
       // There is only one of these for a project.
       const role = workspace.role === "orchestrator" && !this.app.orchestrators.of(project.id) ? workspace.role : undefined;
       // Its label was written before its agent started, but it did.
-      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
+      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, skills: skillList(workspace.skills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
       this.live.set(id, { ...fresh("unreachable", "Found on the host"), found: true });
     } catch {
       // Not one we can make sense of; leave it alone.

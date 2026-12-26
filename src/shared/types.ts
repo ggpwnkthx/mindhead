@@ -200,7 +200,7 @@ export interface SkillInfo {
   id: string; // Its name and its folder's: lowercase letters, digits and hyphens.
   description: string; // From SKILL.md.
   missing?: { workspaceId: string; why: string }[]; // Workspaces that should have it but didn't take it, and what to do.
-  projects: "all" | string[]; // [] keeps it without anybody getting it.
+  projects: "all" | string[]; // [] keeps it without anybody getting it by itself. An orchestrator can still give it to a task.
   files: { path: string; size: number }[];
   at: number;
 }
@@ -511,6 +511,8 @@ export interface WorkspaceConfig {
   bootedAt?: number;
   /** Until it is launched: is its first bring-up under way? If Mindhead ends in between, the next one goes on with it. Not once it has failed, or was stopped or removed. */
   bringingUp?: boolean;
+  /** Skills it gets beside those shared with its project, by their ids. One may have left the library since. */
+  skills?: string[];
   /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
   agentStart?: { at: number; fresh: boolean; resumed?: boolean };
 }
@@ -735,6 +737,10 @@ export interface Task {
   hostId?: string;
   /** A branch to start from instead of the orchestrator's own. */
   from?: string;
+  /** Skills that only this task's agent gets, by their ids and in order. They are fixed once it starts. */
+  skills?: string[];
+  /** Those of them that its agent hasn't got, each with the reason, as the orchestrator was last told. Dropped when the task starts over. */
+  lacking?: Record<string, string>;
   /**
    * waiting: for other tasks, or for room. running: its agent is at it.
    * review: it reported, and the orchestrator has to look. failed: its
@@ -795,7 +801,7 @@ export interface Task {
  * said and `reason` the first line of one; both come out of workspaces.
  */
 export interface TaskEventDetails {
-  planned: { harness: string; model?: string; hostId?: string; after?: string[] };
+  planned: { harness: string; model?: string; hostId?: string; after?: string[]; skills?: string[] };
   /** Each start has one, and only one. Without a workspace: it failed before there was one. `reclaimed`: Mindhead ended during it, and the next one found its workspace. */
   started: { workspaceId?: string; workspaceName?: string; hostId: string; harness: string; model?: string; reclaimed?: true };
   /** One bring-up of its workspace, written down when that is over, with every step it reached: since when, and for how long. If it failed or was called off, that was in the last one. */
@@ -811,10 +817,10 @@ export interface TaskEventDetails {
   /** `text`: its last words. */
   stopped: { how: "no-report" | "stuck" | "exited"; text?: string };
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
-  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed"; signals?: SignalKind[]; reason?: string };
+  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
   /** With what it is to start now. */
-  retried: { harness: string; model?: string; hostId?: string };
+  retried: { harness: string; model?: string; hostId?: string; skills?: string[] };
   dropped: { reason?: string };
   /** `merged`: its work was in the orchestrator's branch. */
   accepted: { merged: boolean; changes?: { files: number; additions: number; deletions: number } };
