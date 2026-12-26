@@ -64,7 +64,7 @@ All that is shown is in the address, so Back returns to it. No layout is stored.
 | `#/inbox/<key>` | the Inbox, at an entry |
 | `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `archived`; without one, all |
 | `#/projects` | the table of projects |
-| `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `compare/<id>/<id>`, `settings/<spot>` |
+| `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `issues/<number>`, `compare/<id>/<id>`, `settings/<spot>` |
 | `#/w/<id>/<tab>` | an agent: conversation (without a tab), `tasks`, `changes/<path>`, `tests`, `preview/<port>`, `files/<path>:<line>`, `shell/<terminal>`, `environment` |
 | `#/w/<id>/chat`, `terminal`, `timeline` | the conversation, read in that way |
 | `#/hosts`, `#/usage` | Hosts and usage |

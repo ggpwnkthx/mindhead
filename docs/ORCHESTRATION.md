@@ -85,7 +85,8 @@ was.
 
 **Open issues** of the project can be its goal, up to 10 at once. It gets their text,
 quoted and marked as other people's words, and is asked to name each in what it publishes,
-so that the merge closes it:
+so that the merge closes it. In the window that is "Give to the orchestrator" in the project's
+[Issues tab](INTERFACE.md#issues), for one or for those you ticked, or:
 
 ```sh
 mindhead orchestrate --issue 12,15

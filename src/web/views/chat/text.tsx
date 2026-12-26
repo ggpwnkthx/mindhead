@@ -63,13 +63,13 @@ export function FileLink({ id, path, line, children }: { id: string; path: strin
   return <button type="button" className="link chat-file" title={`Open ${path}${line ? `, line ${line}` : ""}`} onClick={() => openTab(id, { tab: "file", path, line })}>{children ?? path}</button>;
 }
 
-/** `id` is the workspace's: its files and its ports are what a link in there means. */
-export const Markdown = memo(function Markdown({ id, text }: { id: string; text: string }) {
+/** `id` is the workspace's: its files and its ports are what a link in there means. Text that isn't from a workspace has none, and names no file. */
+export const Markdown = memo(function Markdown({ id, text }: { id?: string; text: string }) {
   const parts = useMemo(() => parseMarkdown(text), [text]);
   return <div className="chat-md">{parts.map((b, i) => <BlockView key={i} id={id} block={b} />)}</div>;
 });
 
-function BlockView({ id, block: b }: { id: string; block: Block }): ReactNode {
+function BlockView({ id, block: b }: { id?: string; block: Block }): ReactNode {
   switch (b.type) {
     case "p": return <p><Inlines id={id} parts={b.children} /></p>;
     // The page and what is on it have the first levels.
@@ -96,17 +96,17 @@ function BlockView({ id, block: b }: { id: string; block: Block }): ReactNode {
   }
 }
 
-function Inlines({ id, parts }: { id: string; parts: Inline[] }): ReactNode {
+function Inlines({ id, parts }: { id?: string; parts: Inline[] }): ReactNode {
   return parts.map((p, i) => {
     switch (p.type) {
       case "text": return p.text;
-      case "code": { const file = looksLikeFile(p.text); return file ? <FileLink key={i} id={id} {...file}><code>{p.text}</code></FileLink> : <code key={i}>{p.text}</code>; }
+      case "code": { const file = id && looksLikeFile(p.text); return file ? <FileLink key={i} id={id!} {...file}><code>{p.text}</code></FileLink> : <code key={i}>{p.text}</code>; }
       case "strong": return <strong key={i}><Inlines id={id} parts={p.children} /></strong>;
       case "em": return <em key={i}><Inlines id={id} parts={p.children} /></em>;
       case "del": return <del key={i}><Inlines id={id} parts={p.children} /></del>;
-      case "file": return <FileLink key={i} id={id} path={p.path} line={p.line}><Inlines id={id} parts={p.children} /></FileLink>;
+      case "file": return id ? <FileLink key={i} id={id} path={p.path} line={p.line}><Inlines id={id} parts={p.children} /></FileLink> : <Inlines key={i} parts={p.children} />;
       // Its real address shows, since the words can say another one. "localhost" is the agent's, as in its terminal.
-      case "link": return <a key={i} href={p.href} title={p.href} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (p.href.startsWith("http")) { e.preventDefault(); followLink(id, p.href); } }}><Inlines id={id} parts={p.children} /></a>;
+      case "link": return <a key={i} href={p.href} title={p.href} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (id && p.href.startsWith("http")) { e.preventDefault(); followLink(id, p.href); } }}><Inlines id={id} parts={p.children} /></a>;
     }
   });
 }
