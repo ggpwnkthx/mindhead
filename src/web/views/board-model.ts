@@ -139,17 +139,25 @@ export function movesOf(c: Card): Partial<Record<Column, Move>> {
   return moves;
 }
 
-/** What a task whose turn hasn't come waits for. The first that holds counts. */
-export type Wait = { on: "tasks"; names: string[] } | { on: "paused" } | { on: "host"; name: string } | { on: "service"; name: string; until: number } | { on: "room" };
+/** What a task whose turn hasn't come waits for. The first that holds counts. A host's `ids` tell it from another with the same name. */
+export type Wait = { on: "tasks"; names: string[] } | { on: "paused" } | { on: "host"; name: string; ids: string[] } | { on: "service"; name: string; until: number } | { on: "room" };
 
-export function waitOf(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects">): Wait {
-  const all = app.tasks.filter((x) => x.projectId === t.projectId);
-  const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
+/** A project's tasks by name. */
+export type TaskIndex = ReadonlyMap<string, Task>;
+
+export const indexOf = (tasks: readonly Task[], projectId: string): TaskIndex => new Map(tasks.filter((t) => t.projectId === projectId).map((t) => [t.name, t]));
+
+/** Whoever asks about many tasks of a project makes the index once and hands it over. */
+export function waitOf(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects">, byName: TaskIndex = indexOf(app.tasks, t.projectId)): Wait {
+  const before = t.after.filter((name) => byName.get(name)?.state !== "done");
   if (before.length) return { on: "tasks", names: before };
   const project = app.projects.find((p) => p.id === t.projectId);
-  if (project && crewOf(project).paused) return { on: "paused" };
-  const host = t.hostId ? app.hosts.find((h) => h.id === t.hostId) : undefined;
-  if (t.hostId && host?.state !== "online") return { on: "host", name: host?.name ?? "its host" };
+  const crew = project && crewOf(project);
+  if (crew?.paused) return { on: "paused" };
+  // As when it is started: where it asked to go, or else on any of the project's that is online.
+  const ids = t.hostId ? [t.hostId] : (crew?.hosts ?? []);
+  const hosts = ids.map((id) => app.hosts.find((h) => h.id === id));
+  if (ids.length && !hosts.some((h) => h?.state === "online")) return { on: "host", name: ids.length > 1 ? "its hosts" : (hosts[0]?.name ?? "its host"), ids };
   if (t.held) return { on: "service", name: t.held.provider, until: t.held.until };
   return { on: "room" };
 }

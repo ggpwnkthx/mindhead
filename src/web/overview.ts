@@ -13,7 +13,7 @@ import { firstLine, plural } from "./format.ts";
 import { type Entry, filterOf, inboxOf } from "./inbox.ts";
 import { type AgentFilter, pathOf, projectPath, workspacePath } from "./route.ts";
 import { openTasks, type Status, taskLook, type Tone } from "./status.ts";
-import { waitOf } from "./views/board-model.ts";
+import { indexOf, waitOf } from "./views/board-model.ts";
 import { criticalChain, layoutPlan } from "./views/graph/layout.ts";
 
 /** As many agents as a card shows besides the orchestrator, and as many lines on what holds it up. */
@@ -74,39 +74,44 @@ const listed = (names: string[]) => (names.length > 3 ? `${names.slice(0, 2).joi
 export function holdupsOf(app: Pick<AppState, "tasks" | "hosts" | "projects" | "workspaces">, projectId: string): Holdup[] {
   const tasks = app.tasks.filter((t) => t.projectId === projectId);
   const waiting = tasks.filter((t) => t.state === "waiting");
-  const byName = new Map(tasks.map((t) => [t.name, t]));
+  const byName = indexOf(tasks, projectId);
+  const waits = new Map(waiting.map((t) => [t, waitOf(t, app, byName)]));
   const plan = layoutPlan(tasks);
   const board = `#${projectPath(projectId, "board")}`;
   const graph = `#${projectPath(projectId, "graph")}`;
   const project = app.projects.find((p) => p.id === projectId);
 
-  /** What is in the way of a task, by name: whatever isn't done and doesn't wait for another one itself. */
-  const inTheWay = (task: Task): Set<string> => {
-    const found = new Set<string>();
-    const been = new Set([task.name]);
-    const todo = [task];
-    while (todo.length) {
-      const wait = waitOf(todo.pop()!, app);
-      if (wait.on !== "tasks") continue;
-      for (const name of wait.names) {
-        if (been.has(name)) continue;
-        been.add(name);
-        const before = byName.get(name);
-        if (before?.state === "waiting" && waitOf(before, app).on === "tasks") todo.push(before);
-        else found.add(name);
-      }
+  /** The names of those before it that aren't done, if it waits for any. */
+  const before = (t: Task | undefined): string[] | undefined => { const wait = t && waits.get(t); return wait?.on === "tasks" ? wait.names : undefined; };
+  const blocked = waiting.filter(before);
+  const next = new Map<string, Task[]>();
+  for (const t of blocked) for (const name of before(t)!) { const list = next.get(name); if (list) list.push(t); else next.set(name, [t]); }
+
+  // What is really in the way: whatever isn't done and doesn't wait for another one itself. Every task is looked at once.
+  const inTheWay = new Set<string>();
+  const been = new Set<string>();
+  for (const t of blocked) {
+    const todo = been.has(t.name) ? [] : [t];
+    been.add(t.name);
+    while (todo.length) for (const name of before(todo.pop())!) {
+      if (been.has(name)) continue;
+      been.add(name);
+      const task = byName.get(name);
+      if (before(task)) todo.push(task!);
+      else inTheWay.add(name);
     }
-    return found;
-  };
-  const behind = new Map<string, string[]>();
-  let looped = 0;
-  for (const t of waiting) {
-    if (waitOf(t, app).on !== "tasks") continue;
-    const names = inTheWay(t);
-    // Only a loop has nothing at its beginning.
-    if (!names.size) looped++;
-    for (const name of names) behind.set(name, [...(behind.get(name) ?? []), t.id]);
   }
+  // From there on to all that wait for it, however far behind. Only a loop has nothing at its beginning, so nothing gets to it.
+  const place = new Map(blocked.map((t, i) => [t, i]));
+  const reached = new Set<Task>();
+  /** The places in `blocked` of those behind it, in order. */
+  const behind = new Map<string, number[]>();
+  for (const name of inTheWay) {
+    const found = new Set(next.get(name));
+    for (const t of found) { reached.add(t); for (const after of next.get(t.name) ?? []) found.add(after); }
+    behind.set(name, [...found].map((t) => place.get(t)!).sort((a, b) => a - b));
+  }
+  const looped = blocked.length - reached.size;
 
   const out: Holdup[] = [];
   if (project && crewOf(project).paused && openTasks(tasks, projectId).length) out.push({ key: "paused", tone: "held", text: "Paused, so nothing new starts", href: board });
@@ -127,12 +132,13 @@ export function holdupsOf(app: Pick<AppState, "tasks" | "hosts" | "projects" | "
 
   // Their turn has come, and still they don't start.
   const due = new Map<string, Holdup & { n: number }>();
-  for (const t of waiting) {
-    const wait = waitOf(t, app);
+  for (const wait of waits.values()) {
     if (wait.on === "tasks" || wait.on === "paused") continue;
-    const [what, href] = wait.on === "host" ? [clean(wait.name), "#/hosts"] : wait.on === "service" ? [`${clean(wait.name)} until ${clockAt(wait.until)}`, "#/usage"] : ["room", board];
-    const n = (due.get(what)?.n ?? 0) + 1;
-    due.set(what, { key: `for ${what}`, tone: "held", n, text: `${tasksWait(n)} for ${what}`, href });
+    // By what it is and not by its name: a host can be called anything. Two logins of a service can have limits that end at different times.
+    const [key, what, href] = wait.on === "host" ? [`host ${wait.ids.toSorted().join(" ")}`, clean(wait.name), "#/hosts"]
+      : wait.on === "service" ? [`service ${wait.name} ${clockAt(wait.until)}`, `${clean(wait.name)} until ${clockAt(wait.until)}`, "#/usage"] : ["room", "room", board];
+    const n = (due.get(key)?.n ?? 0) + 1;
+    due.set(key, { key: `for ${key}`, tone: "held", n, text: `${tasksWait(n)} for ${what}`, href });
   }
   return [...out, ...[...due.values()].map(({ n: _, ...rest }) => rest)];
 }
@@ -163,8 +169,8 @@ export interface ProjectCard {
 
 export interface QuietProject { project: ProjectConfig; words: string }
 
-const isGoingOn = (status: Status) => GROUP_RANK[status] < 2;
-const GROUP_RANK: Record<Status, number> = { waiting: 0, failed: 0, working: 1, building: 1, held: 1, lost: 1, done: 2, ready: 2, stopped: 2 };
+/** Those that need somebody, those at work, and the others: by the groups of the agents' table, so that the two can't disagree. */
+const RANK: Record<ReturnType<typeof filterOf>, number> = { needs: 0, working: 1, finished: 2, idle: 2, archived: 2 };
 
 /** The projects where something goes on, those that need somebody first, then those at work; and the others. Within a group they stay in their own order, so that nothing jumps about. */
 export function projectsOf(app: AppState, seen: Seen, now = Date.now()): { cards: ProjectCard[]; quiet: QuietProject[] } {
@@ -178,7 +184,7 @@ export function projectsOf(app: AppState, seen: Seen, now = Date.now()): { cards
 
   for (const project of app.projects) {
     const tasks = app.tasks.filter((t) => t.projectId === project.id);
-    const all = app.workspaces.filter((w) => w.projectId === project.id && !w.archivedAt).map((w) => ({ w, status: statusIn(app, w, seen[w.id]) }));
+    const all = app.workspaces.filter((w) => w.projectId === project.id && !w.archivedAt).map((w) => { const status = statusIn(app, w, seen[w.id]); return { w, status, rank: RANK[filterOf(w, status)] }; });
     const tile = ({ w, status }: (typeof all)[number]): AgentTile => {
       const task = taskOf.get(w.id);
       const entry = entries.get(w.id);
@@ -187,7 +193,7 @@ export function projectsOf(app: AppState, seen: Seen, now = Date.now()): { cards
     const lead = all.find((x) => x.w.role);
     const open = openTasks(tasks, project.id).length;
     const plan = lead || open ? planOf(tasks, project.id) : undefined;
-    const rank = Math.min(open ? 2 : 3, ...all.map((x) => GROUP_RANK[x.status]).filter((r) => r < 2));
+    const rank = Math.min(open ? 2 : 3, ...all.map((x) => x.rank).filter((r) => r < 2));
     const stand = tally(all.map((x) => x.status));
     if (rank === 3) {
       const done = stand.find((t) => t.tone === "done");
@@ -196,11 +202,11 @@ export function projectsOf(app: AppState, seen: Seen, now = Date.now()): { cards
     }
     const others = all.filter((x) => x !== lead);
     // What needs somebody first, then what looks wrong.
-    const going = others.filter((x) => isGoingOn(x.status)).map(tile);
-    const order = (t: AgentTile) => (GROUP_RANK[t.status] === 0 ? 0 : t.signals.length || t.status === "lost" ? 1 : 2);
-    const agents = going.toSorted((a, b) => order(a) - order(b)).slice(0, MOST_AGENTS);
+    const going = others.filter((x) => x.rank < 2).map((x) => ({ rank: x.rank, tile: tile(x) }));
+    const order = ({ rank, tile }: (typeof going)[number]) => (rank === 0 ? 0 : tile.signals.length || tile.status === "lost" ? 1 : 2);
+    const agents = going.toSorted((a, b) => order(a) - order(b)).slice(0, MOST_AGENTS).map((x) => x.tile);
     const shown = new Set(agents.map((t) => t.w));
-    const hidden = others.filter((x) => !shown.has(x.w)).map((x) => GROUP_RANK[x.status]);
+    const hidden = others.filter((x) => !shown.has(x.w)).map((x) => x.rank);
     const holdups = plan ? holdupsOf(app, project.id) : [];
     cards.push({ rank, card: {
       project, tally: stand, lead: lead && tile(lead), plan, agents,
