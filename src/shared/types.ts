@@ -325,6 +325,8 @@ export interface LoginInfo {
   harnesses: { id: string; name: string; account: boolean; key: boolean; gets?: "login" | "key"; off?: boolean; /** Which of its models to pick for an agent; the harness doesn't have them by itself. */ model?: string }[];
   /** False if the provider said that this account's plan has no models. */
   models?: boolean;
+  /** Kept for git alone: no harness gets it for models. Only for a provider that has a git host and models on its account. */
+  gitOnly?: boolean;
   /** Whose agents get it. For git hosts and other services; a model provider's login goes to every agent that can use it. */
   projects?: "all" | string[];
   files?: string[];

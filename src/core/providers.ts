@@ -100,7 +100,7 @@ const BUILT_IN: Provider[] = [
       env: { GH_PROMPT_DISABLED: "1" },
       token: { pattern: "(?<=oauth_token: )[A-Za-z0-9_]{20,}", file: true },
       models: "https://api.githubcopilot.com/models",
-      caution: "Agents of these harnesses hold this login, and can do with it on GitHub whatever you can. If your GitHub plan has no Copilot, only Copilot CLI's agents get it. You can turn it off for each harness.",
+      caution: "Agents of these harnesses hold this login, and can do with it on GitHub whatever you can. If your GitHub plan has no Copilot, only Copilot CLI's agents get it. You can turn it off for each harness, or for all of them at once: then the login is for git only.",
     },
     keys: ["COPILOT_GITHUB_TOKEN"],
     keyNote: "A fine-grained token with only the permission “Copilot Requests”. Copilot CLI then gets this one instead of your GitHub login, which can do much more.",
@@ -199,6 +199,9 @@ export function providers(): Map<string, Provider> {
   }
   return cache;
 }
+
+/** Whether a login for this provider can be kept for git alone: it is for a git host, and its account brings models, too. */
+export const forGitOnly = (p: Provider | undefined) => !!p?.git && !!p.account?.models;
 
 /** Whose key goes by this name. */
 export function providerOfKey(name: string): Provider | undefined {

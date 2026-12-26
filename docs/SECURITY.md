@@ -151,9 +151,11 @@ and push to everything the login can, without asking you, and send the token
 elsewhere. Agents that use Copilot's models are in that position with your GitHub
 login by nature, since Copilot has no other: those of Copilot CLI, and those of
 OpenCode, Pi and Crush unless GitHub says that your account has no Copilot. Each of
-the four can be unticked. For Copilot CLI, a fine-grained token with only "Copilot
-Requests" (`mindhead login github --key`) goes before the login. For the rest, a token that is limited to
-some repositories limits agents to them as well.
+the four can be unticked, or all of them at once, which leaves the login for git
+only (`mindhead login share github --models off`). For Copilot CLI, a fine-grained
+token with only "Copilot Requests" (`mindhead login github --key`) goes before the
+login. For the rest, a token that is limited to some repositories limits agents to
+them as well.
 
 For Mindhead's own use a login goes to git in the environment of that one command, not
 on its command line and not into a file. It is bound to the server's address, and

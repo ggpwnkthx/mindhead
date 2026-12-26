@@ -146,12 +146,17 @@ function GitLogin({ login: l }: { login: LoginInfo }) {
   const trouble = loginTrouble(l);
   const models = l.harnesses.filter((h) => h.account);
   const gets = (what: "login" | "key") => list(l.harnesses.filter((h) => h.gets === what).map((h) => h.name));
+  const setGitOnly = (on: boolean) => void attempt(() => rpc("login.update", { id: l.id, gitOnly: on }), on ? "It is for git only now" : "Agents have it for models again");
   const items: Item[] = [
     ...(l.signedIn ? [{ label: "Sign in again", run: () => setDialog("sign in") }] : []),
     ...(l.keyName ? [{ label: l.key ? "Change the token for Copilot CLI" : "A separate token for Copilot CLI", note: l.key ? undefined : "One that can't touch your repositories", run: () => setDialog("key") }] : []),
-    ...(l.signedIn ? [{ label: "Look now", note: "Ask GitHub how much of Copilot is used", run: () => void attempt(() => rpc("usage.refresh", { provider: l.id }), "Asked") }] : []),
+    ...(l.signedIn && (!l.gitOnly || l.key) ? [{ label: "Look now", note: "Ask GitHub how much of Copilot is used", run: () => void attempt(() => rpc("usage.refresh", { provider: l.id }), "Asked") }] : []),
     ...(l.key ? [{ label: "Delete the token for Copilot CLI", danger: true, run: () => void attempt(() => rpc("secret.delete", { scope: "all", name: l.key! }), "Deleted") }] : []),
-    ...(l.signedIn && models.length ? ["line" as const, { title: "This login is for Copilot's models in" }, ...models.map((h) => allow(l, h, l.models === false ? "This account has no Copilot" : "Needs a sign-in with a code, not a token")), ...(l.models === false ? [{ label: "Ask GitHub about Copilot again", run: () => void attempt(() => rpc("login.models", { id: l.id }), (has) => (has ? "It has Copilot now" : "Still no Copilot, says GitHub")) }] : [])] : []),
+    ...(l.signedIn && models.length ? ["line" as const, { title: "This login is for Copilot's models in" },
+      { label: "None, for git only", note: l.gitOnly ? "Mindhead alone has it" : "No agent gets it for models", checked: !!l.gitOnly, run: () => setGitOnly(!l.gitOnly) },
+      // With it off, the ticks are kept but say nothing.
+      ...(l.gitOnly ? [] : models.map((h) => allow(l, h, l.models === false ? "This account has no Copilot" : "Needs a sign-in with a code, not a token"))),
+      ...(!l.gitOnly && l.models === false ? [{ label: "Ask GitHub about Copilot again", run: () => void attempt(() => rpc("login.models", { id: l.id }), (has) => (has ? "It has Copilot now" : "Still no Copilot, says GitHub")) }] : [])] : []),
     ...(l.signedIn ? ["line" as const, { label: "Sign out", note: "On every host at once", danger: true, run: () => setDialog("out") }] : []),
   ];
   return (
@@ -160,7 +165,8 @@ function GitLogin({ login: l }: { login: LoginInfo }) {
         <b>{l.name}</b>
         <small>{l.signedIn ? <><Who l={l} /> {l.git!.kind === "other" ? "Mindhead clones and pushes with it." : `Mindhead clones, pushes and opens ${l.git!.kind === "gitlab" ? "merge" : "pull"} requests with it.`}</> : "Not signed in. Mindhead uses what git and gh on its machine are signed in with, if anything."}</small>
         {gets("login") && <small>{gets("login")} agents get it for Copilot's models, and can do with it whatever you can.</small>}
-        {l.models === false && <small>GitHub says that this account has no Copilot, so {gets("login") ? "no other agents" : "agents don't"} get it for models.</small>}
+        {l.gitOnly && <small>It is for git only: no agent gets it for models.</small>}
+        {!l.gitOnly && l.models === false && <small>GitHub says that this account has no Copilot, so {gets("login") ? "no other agents" : "agents don't"} get it for models.</small>}
         {gets("key") && <small>{gets("key")} has a token of its own.</small>}
         {l.note && <small>{l.note}</small>}
         {trouble && <small className="warn">{trouble}</small>}
@@ -256,7 +262,7 @@ function RoomDialog({ l, way, server, title, near, pick, onClose }: { l: LoginIn
     const users = l.harnesses.filter((h) => h.gets === "login").map((h) => h.name);
     return (
       <Dialog title={title} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
-        <SignedIn as={room.detail}>{l.git ? "Mindhead uses it for your repositories there." : ""} {users.length > 0 && `${list(users)} agents have it${l.git ? ", too, for Copilot's models" : ""}, on every host.`} {l.models === false && "GitHub says that this account has no Copilot."} {l.renews ? "Mindhead renews it from now on." : l.expiresAt ? `It is good until ${day(l.expiresAt)}.` : ""}</SignedIn>
+        <SignedIn as={room.detail}>{l.git ? "Mindhead uses it for your repositories there." : ""} {l.gitOnly ? "It is for git only, so no agent gets it for models." : users.length > 0 && `${list(users)} agents have it${l.git ? ", too, for Copilot's models" : ""}, on every host.`} {!l.gitOnly && l.models === false && "GitHub says that this account has no Copilot."} {l.renews ? "Mindhead renews it from now on." : l.expiresAt ? `It is good until ${day(l.expiresAt)}.` : ""}</SignedIn>
         {l.only && <p>{l.only}</p>}
       </Dialog>
     );
@@ -264,7 +270,7 @@ function RoomDialog({ l, way, server, title, near, pick, onClose }: { l: LoginIn
   return (
     <Dialog size="wide" title={title} onClose={onClose}>
       {pick}
-      {(chosen.note || l.harnesses.length > 0) && <p>{chosen.note} {server ? "For cloning, pushing and pull requests." : l.git ? `For cloning, pushing and pull requests, and for Copilot's models in ${list(l.harnesses.filter((h) => h.account).map((h) => h.name))}.` : `For ${list(l.harnesses.filter((h) => h.account).map((h) => h.name))}.`}</p>}
+      {(chosen.note || l.harnesses.length > 0) && <p>{chosen.note} {server ? "For cloning, pushing and pull requests." : l.git ? (l.gitOnly ? "For cloning, pushing and pull requests. It is for git only, so no agent gets it for models." : `For cloning, pushing and pull requests, and for Copilot's models in ${list(l.harnesses.filter((h) => h.account).map((h) => h.name))}.`) : `For ${list(l.harnesses.filter((h) => h.account).map((h) => h.name))}.`}</p>}
       {chosen.callback && !near && <p className="notice">This way only works in a browser on the machine Mindhead runs on.</p>}
       {l.caution && !server && <p className="notice">{l.caution}</p>}
       {failed ? <div className="notice bad"><p>{failed}</p><Button onClick={() => setAgain(again + 1)}>Try again</Button></div>
@@ -320,7 +326,8 @@ function TokenForm({ address, onClose, onBack }: { address: string; onClose(): v
   };
   if (browser) return <SignInDialog provider="github" server={host!.url} onClose={onClose} />;
   const users = app.logins.find((l) => l.id === done?.id)?.harnesses.filter((h) => h.gets === "login").map((h) => h.name) ?? [];
-  if (done) return <><SignedIn as={done.account}>Mindhead uses it for {app.projects.length ? "your" : "the"} projects on {host!.host}. {users.length > 0 && `${list(users)} agents have it, too, for Copilot's models.`} {done.note}</SignedIn><div className="row end"><Button kind="primary" onClick={onClose}>Done</Button></div></>;
+  const gitOnly = app.logins.find((l) => l.id === done?.id)?.gitOnly;
+  if (done) return <><SignedIn as={done.account}>Mindhead uses it for {app.projects.length ? "your" : "the"} projects on {host!.host}. {gitOnly ? "It is for git only, so no agent gets it for models." : users.length > 0 && `${list(users)} agents have it, too, for Copilot's models.`} {done.note}</SignedIn><div className="row end"><Button kind="primary" onClick={onClose}>Done</Button></div></>;
   const back = onBack && <Button kind="ghost" onClick={onBack}>Back</Button>;
   if (!host) return error ? <><p className="notice bad">{error}</p><div className="row">{back}</div></> : <p><Spinner>Asking {address}</Spinner></p>;
   return (
