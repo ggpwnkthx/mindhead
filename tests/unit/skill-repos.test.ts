@@ -1,0 +1,93 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AgentApi } from "../../src/core/agents.ts";
+import type { Controller } from "../../src/core/controller.ts";
+import { SkillRepos } from "../../src/core/skill-repos.ts";
+import { Skills } from "../../src/core/skills.ts";
+import { Store } from "../../src/core/store.ts";
+
+const home = mkdtempSync(join(tmpdir(), "skills-"));
+const store = new Store(":memory:");
+const app = { store, changed() {}, project: (id: string) => ({ id }), workspaces: { all: () => [] } } as unknown as Controller;
+Object.assign(app, { skills: new Skills(app) });
+const source = join(home, "source");
+const id = "shop/tools";
+const repos = new SkillRepos(app, () => ({ id, url: source }), () => join(home, "bare"));
+afterAll(() => { store.close(); rmSync(home, { recursive: true, force: true }); });
+
+function git(...args: string[]) {
+  const result = Bun.spawnSync(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], { cwd: source });
+  if (result.exitCode) throw new Error(result.stderr.toString());
+}
+function skill(path: string, name: string, text = "First") {
+  const dir = join(source, path);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: Test it\nlicense: MIT\n---\n${text}`);
+  return dir;
+}
+
+test("pins raw git objects and reports each refused folder without losing its neighbours", async () => {
+  mkdirSync(source);
+  git("init");
+  const dir = skill("skills/.curated/one", "notes");
+  writeFileSync(join(dir, "bin"), Buffer.from([0, 255, 10]), { mode: 0o755 });
+  skill("a", "same");
+  skill("b", "same");
+  skill("old", "old");
+  symlinkSync("SKILL.md", join(skill("link", "link"), "alias"));
+  writeFileSync(join(skill("big", "big"), "file"), Buffer.alloc(1048577));
+  writeFileSync(join(skill("bad", "bad"), "SKILL.md"), "no");
+  git("add", ".");
+  git("commit", "-m", "first");
+  const { commit } = await repos.add(id, ["p"]);
+  const list = repos.list("p");
+  expect(list.map((s) => s.id)).toContain(id + "/same@a");
+  expect(list.map((s) => s.id)).toContain(id + "/same@b");
+  for (const [path, why] of Object.entries({ bad: "frontmatter", big: "1 MB", link: "link" })) {
+    const item = list.find((s) => s.path === path)!;
+    expect(item.why).toContain(why);
+    await expect(repos.copy({ id: item.id, commit })).rejects.toThrow(why);
+  }
+  const key = id + "/notes";
+  const item = list.find((s) => s.id === key)!;
+  expect(item).toMatchObject({ description: "Test it", license: "MIT", exec: ["bin"], commit });
+  expect(repos.list("q")).toEqual([]);
+  await expect(repos.get("q", key)).rejects.toThrow("can't use");
+  skill("skills/.curated/one", "notes", "Second");
+  skill("new", "new");
+  git("rm", "-r", "old");
+  git("add", ".");
+  git("commit", "-m", "second");
+  const first = await repos.get("p", key);
+  expect(first.files.bin).toBe("AP8K");
+  expect(first.rev).toBe(item.rev);
+  const copied = await repos.copy({ id: key, commit });
+  expect(copied.source).toEqual({ repository: id, commit, path: item.path });
+  expect(store.skills.get("notes")?.rev).toBe(item.rev);
+  expect(await repos.update(id)).toMatchObject({ added: [id + "/new"], changed: [key], gone: [id + "/old"] });
+  expect((await repos.get("p", key)).rev).not.toBe(item.rev);
+  await expect(repos.copy({ id: key, commit })).rejects.toThrow("current commit");
+  const lost: string[] = [];
+  repos.onRemoved((repo, p) => lost.push(p ?? repo));
+  repos.share(id, ["q"]);
+  repos.forgetProject("q");
+  expect(repos.list("q")).toEqual([]);
+  repos.remove(id);
+  expect(lost).toEqual(["p", "q", id]);
+  expect(app.skills.get("notes").content).toEqual(first.files);
+});
+
+test("neither guest commands nor agent requests on a workspace link manage skill repositories", async () => {
+  for (const args of [["repo", "ls"], ["repo", "add", id], ["repo", "update", id], ["repo", "rm", id], ["add", id + "/notes"]]) {
+    const result = Bun.spawnSync([process.execPath, "-e", 'import {runCli} from "./src/guest/cli.ts"; await runCli("skill", ' + JSON.stringify(args) + ')']);
+    expect(result.stderr.toString()).toContain('there is no command "skill"');
+  }
+  for (const role of [undefined, "orchestrator"]) {
+    const agent = new AgentApi({ workspaces: { config: () => ({ role }) } } as unknown as Controller);
+    for (const method of ["add", "update", "share", "delete", "get", "copy", "list"]) {
+      await expect(agent.handle("w", "skill.repo." + method, { id })).rejects.toThrow("unknown command");
+    }
+  }
+});

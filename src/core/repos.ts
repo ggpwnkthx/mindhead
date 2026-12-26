@@ -47,7 +47,27 @@ export interface GitEnv {
   heard?: (text: string) => void;
 }
 
-async function git(cwd: string, args: string[], opts: ExecOptions & GitEnv = {}): Promise<string> {
+/** Read raw blobs in one git process. The usual transport decodes stdout as text. */
+export async function blobs(dir: string, ids: string[]): Promise<string[]> {
+  const proc = Bun.spawn(["git", ...SAFE, "-C", dir, "cat-file", "--batch"], {
+    stdin: Buffer.from(ids.join("\n") + "\n"), stdout: "pipe", stderr: "pipe",
+  });
+  const [data, error, code] = await Promise.all([new Response(proc.stdout).arrayBuffer(), new Response(proc.stderr).text(), proc.exited]);
+  if (code) throw new Error(error);
+  const bytes = Buffer.from(data);
+  let offset = 0;
+  return ids.map((id) => {
+    const end = bytes.indexOf(10, offset);
+    const [oid, type, size] = bytes.toString("ascii", offset, end).split(" ");
+    if (oid !== id || type !== "blob") throw new Error("fetch the skill repository again");
+    offset = end + 1;
+    const content = bytes.toString("base64", offset, offset + Number(size));
+    offset += Number(size) + 1;
+    return content;
+  });
+}
+
+export async function git(cwd: string, args: string[], opts: ExecOptions & GitEnv = {}): Promise<string> {
   const ext = opts.allowExt ? ["-c", "protocol.ext.allow=always"] : [];
   const env = { GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes" };
   // Git's advice about access rights is about servers. Here, what the other

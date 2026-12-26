@@ -195,8 +195,34 @@ export interface Harness {
   };
 }
 
+export interface SkillSource {
+  repository: string;
+  commit: string;
+  path: string;
+}
+
+export interface RepoSkill extends SkillSource {
+  id: string;
+  name: string;
+  description: string;
+  license?: string;
+  files: SkillInfo["files"];
+  exec: string[];
+  rev: string;
+  why?: string;
+}
+
+export interface SkillRepo {
+  url: string;
+  id: string;
+  commit: string;
+  projects: string[];
+  skills: RepoSkill[];
+}
+
 /** A skill a person keeps in Mindhead: a folder with a SKILL.md, for the agents of every project or of some. */
 export interface SkillInfo {
+  source?: SkillSource;
   id: string; // Its name and its folder's: lowercase letters, digits and hyphens.
   description: string; // From SKILL.md.
   missing?: { workspaceId: string; why: string }[]; // Workspaces that should have it but didn't take it, and what to do.
@@ -967,6 +993,7 @@ export interface AppState {
   /** How much of each plan or key is used up; by provider. */
   usage: ProviderUsage[];
   skills: SkillInfo[];
+  skillRepos: SkillRepo[];
   templates: PromptTemplate[];
   commands: SavedCommand[];
   /** By project. None for one that has no address to push to. */
