@@ -1,10 +1,10 @@
 /** Picking a model: the harness's own, or one of any other service that there is a key for. */
 
-import { ChevronDown, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { AppState, Workspace } from "../shared/types.ts";
 import { attempt, rpc, useApp } from "./store.ts";
-import { Button, Dialog, Field, type Item, Menu } from "./ui.tsx";
+import { Button, Dialog, Field, type Item, Menu, Pick } from "./ui.tsx";
 
 /** By harness. An empty one is the harness's own choice, and none is the project's. */
 export type Picked = Record<string, string | undefined>;
@@ -69,7 +69,7 @@ export function ModelMenu({ projectId, harnesses, value, onChange, there, trigge
 }
 
 export function ModelPick({ label = "Model", icon: Icon, ...props }: Props & { label?: string; icon?: LucideIcon }) {
-  return <ModelMenu {...props} trigger={(shown, p) => <button type="button" className="pick" aria-label={`${label}: ${shown}`} data-tip={label} {...p}>{Icon && <Icon />}<span>{shown}</span><ChevronDown className="chev" /></button>} />;
+  return <ModelMenu {...props} trigger={(shown, p) => <Pick icon={Icon} aria-label={`${label}: ${shown}`} data-tip={label} {...p}>{shown}</Pick>} />;
 }
 
 export function NameDialog({ harness, example, onClose, onPick }: { harness: string; example?: string; onClose(): void; onPick(model: string): void }) {

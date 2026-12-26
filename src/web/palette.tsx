@@ -7,15 +7,20 @@ import { fill, forProject } from "../shared/snippets.ts";
 import type { Workspace } from "../shared/types.ts";
 import { archive, pin, unarchive } from "./organize.tsx";
 import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
+import { VIEW_KINDS } from "./layout.ts";
+import { openProject, openProjectSettings, openTab } from "./nav.ts";
+import { PROJECT_VIEWS } from "./route.ts";
+import { type Look, workspaceLook } from "./status.ts";
+import { AGENT_VIEWS, PROJECT_PAGES } from "./views.ts";
 import { knownIn, shellInFront } from "./snippets.tsx";
 import { portName, openPort, isHere } from "./ports.tsx";
 import { ConversationSearch } from "./search.tsx";
 import { Dialog, keyName, StatusDot } from "./ui.tsx";
 import "./palette.css";
 
-interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; status?: Status; keys?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
+interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; look?: Look; keys?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
 
-export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose(): void; onNew(project?: string): void }) {
+export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace; /** The project one is in, on its page or with one of its agents. */ projectId?: string; onClose(): void; onNew(project?: string): void }) {
   const app = useApp();
   const seen = useSeen();
   const prefs = usePrefs();
@@ -33,12 +38,13 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
     // The tabs aren't here, so a saved command or a template is asked for by the workspace itself.
     const ask = (detail: { template?: string; command?: string; here?: boolean }) => window.dispatchEvent(new CustomEvent("mindhead-snippet", { detail }));
     return [
-      ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), status, run: () => go(`/w/${w.id}`) })),
+      ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), look: workspaceLook(status), run: () => go(`/w/${w.id}`) })),
       ...(here ? [
         ...(here.archivedAt ? [{ id: "back", group: fullTitle(here), label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
           ...(running ? [
             { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },
             { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
+            ...VIEW_KINDS.map((kind): Entry => ({ id: kind, group: fullTitle(here), label: `Open ${AGENT_VIEWS[kind].label.toLowerCase()}`, note: AGENT_VIEWS[kind].note, icon: AGENT_VIEWS[kind].icon, run: () => openTab(here.id, { tab: kind }) })),
             { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
             { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
             ...forProject(app.commands, here.projectId).flatMap((c): Entry[] => [
@@ -60,6 +66,8 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
         ]),
         { id: "remove", group: fullTitle(here), label: "Remove", icon: Trash2, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "remove" })) },
       ] : []),
+      // Of the project one is in, each view; of the others, the page.
+      ...app.projects.toSorted((a, b) => Number(b.id === projectId) - Number(a.id === projectId)).flatMap((p): Entry[] => (p.id === projectId ? PROJECT_VIEWS : (["agents"] as const)).map((view) => ({ id: `${view}-${p.id}`, group: "Projects", label: view === "agents" ? p.name : `${PROJECT_PAGES[view].label} of ${p.name}`, note: PROJECT_PAGES[view].note, icon: PROJECT_PAGES[view].icon, run: () => openProject(p.id, view) }))),
       ...app.workspaces.filter((w) => w.archivedAt).map((w): Entry => ({ id: w.id, group: "Archived", label: fullTitle(w), note: ago(w.archivedAt!) === "now" ? "Archived just now" : `Archived ${ago(w.archivedAt!)} ago`, icon: Archive, run: () => go(`/w/${w.id}`) })),
       ...(isHere() ? spaces.flatMap(({ w }) => w.ports.filter((p) => !notWeb(p.port)).map((p): Entry => ({ id: `port-${w.id}-${p.port}`, group: "Ports", label: `Open ${p.port} of ${fullTitle(w)}`, note: portName(w, p), icon: Globe, run: () => void openPort(w.id, p.port) }))) : []),
       { id: "new", group: "Mindhead", label: "New agent", icon: Plus, keys: keyName("J"), run: () => onNew() },
@@ -76,9 +84,9 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
       { id: "snippets", group: "Settings", label: "Templates", note: "Prompts and commands you keep", icon: NotebookPen, run: () => go("/settings/snippets") },
       { id: "keys", group: "Settings", label: "Keys", icon: KeyRound, run: () => go("/settings/keys") },
       { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, run: () => go("/settings/projects/new") },
-      ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Project: ${p.name}`, icon: FolderGit2, run: () => go(`/settings/projects/${p.id}`) })),
+      ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Settings of ${p.name}`, icon: FolderGit2, run: () => openProjectSettings(p.id) })),
     ];
-  }, [app, here, prefs, seen]);
+  }, [app, here, projectId, prefs, seen]);
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = entries.filter((e) => words.every((w) => `${e.label} ${e.note ?? ""} ${e.group}`.toLowerCase().includes(w)));
@@ -103,7 +111,7 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
           {shown.map((e, i) => [
             !words.length && e.group !== shown[i - 1]?.group && <h4 key={`g${e.group}`}>{e.group}</h4>,
             <button key={e.id} ref={(el) => { if (i === at) el?.scrollIntoView({ block: "nearest" }); }} type="button" role="option" aria-selected={i === at} className={i === at ? "active" : ""} onPointerMove={() => at !== i && setAt(i)} onClick={() => pick(e)}>
-              {e.status ? <StatusDot status={e.status} /> : e.icon && <e.icon />}
+              {e.look ? <StatusDot look={e.look} /> : e.icon && <e.icon />}
               <span><b>{e.label}</b>{e.note && <small>{e.note}</small>}</span>
               {e.keys && <kbd>{e.keys}</kbd>}
             </button>,

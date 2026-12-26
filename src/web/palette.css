@@ -1,4 +1,4 @@
-.palette > input { border: 0; border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; background: none; font-size: 15px; padding: 13px 16px; }
+.palette > input { border: 0; border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; background: none; font-size: var(--size-write); padding: 13px 16px; }
 .palette > input:focus { outline: 0; border-color: var(--line); }
 .palette .menu-items { max-height: 52vh; }
 .palette .menu-items button > span:not(.status) { display: flex; gap: 10px; align-items: baseline; }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TerminalInfo } from "../../src/shared/types.ts";
-import { activate, changesTab, close, empty, fileTab, focused, groups, type Layout, type Node, move, open, reconcile, resize } from "../../src/web/layout.ts";
+import { activate, changesTab, close, empty, fileTab, focused, groups, type Layout, type Node, move, open, openView, reconcile, resize, restore } from "../../src/web/layout.ts";
 
 const term = (id: string, kind: TerminalInfo["kind"] = "shell"): TerminalInfo => ({ id, n: 1, title: id, kind, cols: 80, rows: 24, running: true });
 /** "[a* b | c*]" : groups in order, the active tab with a star. */
@@ -75,4 +75,61 @@ test("sizes stay usable, and layouts survive storage", () => {
   expect(resize(l, id, 0.01).root).toMatchObject({ ratio: 0.15 });
   expect(resize(l, id, 0.6).root).toMatchObject({ ratio: 0.6 });
   expect(JSON.parse(JSON.stringify(l))).toEqual(l);
+});
+
+test("the chat takes the place of the agent's terminal, and the other views go beside it", () => {
+  let l = openView(start(), "timeline", "agent-1");
+  expect(show(l.root)).toBe("[agent-1* sh | timeline*]");
+  l = openView(l, "chat", "agent-1");
+  expect(show(l.root)).toBe("[agent-1 sh chat* | timeline*]");
+  // The chat is watched like a terminal, so nothing is put on top of it.
+  l = openView(l, "tests", "agent-1");
+  expect(show(l.root)).toBe("[agent-1 sh chat* | timeline tests*]");
+});
+
+test("there is one of each view: asked for again, it only comes forward", () => {
+  let l = openView(openView(start(), "chat", "agent-1"), "tests", "agent-1");
+  l = move(l, "chat", groups(l.root)[1]!.id, 0);
+  expect(show(l.root)).toBe("[agent-1 sh* | chat* tests]");
+  l = openView(openView(l, "tests", "agent-1"), "chat", "agent-1");
+  expect(show(l.root)).toBe("[agent-1 sh* | chat* tests]");
+});
+
+test("views stay when the terminals change", () => {
+  const l = reconcile(openView(start(), "chat", "agent-1"), [term("agent-2", "agent")]);
+  expect(groups(l.root).flatMap((g) => g.tabs.map((t) => t.id))).toContain("chat");
+});
+
+const stored = (l: Layout): unknown => JSON.parse(JSON.stringify(l));
+
+test("a stored layout comes back as it was, those from before the views included", () => {
+  const old = open(open(start(), changesTab, "beside"), fileTab("a.ts"), "beside");
+  expect(restore(stored(old))).toEqual(old);
+  const now = openView(openView(old, "chat", "agent-1"), "tests", "agent-1");
+  expect(restore(stored(now))).toEqual(now);
+});
+
+test("a tab of a kind that isn't known is left out, and its group with it if nothing else is there", () => {
+  const l = open(start(), changesTab, "beside");
+  const [left, right] = groups(l.root);
+  const odd = { id: "map", kind: "map" };
+  const mixed = stored(l) as Layout;
+  (groups(mixed.root)[0]!.tabs as unknown[]).push(odd);
+  groups(mixed.root)[0]!.active = "map";
+  expect(show(restore(mixed).root)).toBe("[agent-1* sh | changes*]");
+  const alone = stored(l) as Layout;
+  Object.assign(groups(alone.root)[1]!, { tabs: [odd], active: "map" });
+  const back = restore(alone);
+  expect(show(back.root)).toBe("agent-1* sh");
+  // It had the focus, which goes to one that is there.
+  expect(right!.id).toBe(alone.focus);
+  expect(back.focus).toBe(left!.id);
+});
+
+test("what isn't a layout is a new one", () => {
+  for (const odd of [undefined, null, 1, "x", {}, { root: {} }, { root: { type: "group", id: "g" } }, { root: { type: "split", a: null, b: null } }]) {
+    const l = restore(odd);
+    expect(groups(l.root).flatMap((g) => g.tabs)).toEqual([]);
+    expect(show(open(l, changesTab).root)).toBe("changes*");
+  }
 });

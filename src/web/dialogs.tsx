@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { newest, type Commit, type Workspace } from "../shared/types.ts";
 import { branchOf, branchStatus } from "./repo.ts";
 import { attempt, go, plural, rpc, toast, useApp } from "./store.ts";
-import { Act, Button, Confirm, Dialog, Field } from "./ui.tsx";
+import { Act, Button, Confirm, Dialog, Field, Notice } from "./ui.tsx";
 
 export function PublishDialog({ w, commits, onClose }: { w: Workspace; commits?: Commit[]; onClose(): void }) {
   const forge = useApp().forges[w.projectId];
@@ -29,10 +29,10 @@ export function PublishDialog({ w, commits, onClose }: { w: Workspace; commits?:
       <p>{unpublished === 0 && w.origin?.published ? "There are no new commits to publish."
         : !ahead ? "There are no commits yet. Commit the changes first."
         : <>Pushes {count === undefined ? "commits" : plural(count, "commit")} from this machine, where the logins for git are.</>}</p>
-      {w.changes?.dirty && !!w.changes.ahead && <p className="notice">Some changes aren't committed and won't be part of it.</p>}
-      {!w.role && here !== w.branch && <p className="notice">{here ? <>The workspace has <code>{here}</code> checked out.</> : "The workspace has no branch checked out."} What is there now is pushed to the branch below.</p>}
+      {w.changes?.dirty && !!w.changes.ahead && <Notice>Some changes aren't committed and won't be part of it.</Notice>}
+      {!w.role && here !== w.branch && <Notice>{here ? <>The workspace has <code>{here}</code> checked out.</> : "The workspace has no branch checked out."} What is there now is pushed to the branch below.</Notice>}
       <Field label="Branch"><input placeholder={w.role ? "Mindhead picks a branch per piece of work" : undefined} value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
-      {forge && !forge.api && forge.kind !== "other" && <p className="notice">Mindhead can open the {what}, too, once you <a href="#/settings/logins" onClick={onClose}>sign in to {forge.name}</a>.</p>}
+      {forge && !forge.api && forge.kind !== "other" && <Notice>Mindhead can open the {what}, too, once you <a href="#/settings/logins" onClick={onClose}>sign in to {forge.name}</a>.</Notice>}
       {forge?.api && !open && <>
         <Field label={`Title of the ${what}`} hint="Left empty, title and description come from the commits."><input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="Description"><textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
@@ -50,7 +50,7 @@ export function UpdateDialog({ w, onClose }: { w: Workspace; onClose(): void }) 
   return (
     <Confirm title={`Update to ${h.name} ${newest(h, w.hostId)}?`} action="Update" onClose={onClose} run={async () => (await attempt(async () => { void rpc("workspace.renew", { id: w.id }).catch((err) => toast(err.message, { bad: true })); })).ok}>
       <p>Its container is started over, and the conversation goes on. {busy ? "It's told to go on with what it is at." : ""}</p>
-      {!!others?.length && <p className="notice">What else runs in there ends: {others.join(", ")}.</p>}
+      {!!others?.length && <Notice>What else runs in there ends: {others.join(", ")}.</Notice>}
     </Confirm>
   );
 }

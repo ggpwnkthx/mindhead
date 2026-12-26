@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { SKIPPED } from "../shared/search.ts";
 import type { SearchHit, SearchResults, Workspace } from "../shared/types.ts";
 import { ago, fullTitle, go, message, rpc, useApp, useClock } from "./store.ts";
-import { Segmented, Spinner } from "./ui.tsx";
+import { Hint, Segmented, Spinner } from "./ui.tsx";
 import "./search.css";
 
 const WHO = { person: { label: "You", icon: User }, agent: { label: "Agent", icon: Bot }, mindhead: { label: "Mindhead", icon: Sparkles } } as const;
@@ -124,7 +124,7 @@ export function PassageTab({ hit }: { hit: SearchHit }) {
   return (
     <div className="passage">
       <header><Icon /><b>{WHO[hit.by].label}</b><span>{KIND[hit.kind]}</span>{hit.at && <time title={new Date(hit.at).toLocaleString()}>{ago(hit.at)}</time>}</header>
-      {hit.find && <p className="muted pad">This was on the agent's terminal, which doesn't show it now.</p>}
+      {hit.find && <Hint>This was on the agent's terminal, which doesn't show it now.</Hint>}
       <div className="passage-text"><Words parts={hit.passage} /></div>
     </div>
   );

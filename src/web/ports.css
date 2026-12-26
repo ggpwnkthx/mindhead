@@ -4,7 +4,7 @@
 .port-what > span, .port-what .link { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .port-what > span { color: var(--dim); }
 .port-what b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
-.port-what .link { font-size: 12px; font-variant-numeric: tabular-nums; }
+.port-what .link { font-size: var(--size-s); font-variant-numeric: tabular-nums; }
 .port-what .link svg { width: 11px; height: 11px; opacity: 0; }
 .port-what .link:hover svg, .port-what .link:focus-visible svg { opacity: 1; }
 .quiet .port-what b, .quiet .port-what > span { color: var(--faint); }

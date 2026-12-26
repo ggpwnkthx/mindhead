@@ -1,7 +1,7 @@
 /** The panel on the right: the branch's changes, the files, and the environment the agent lives in. */
 
-import { Ban, Box, Check, ChevronDown, ChevronRight, CircleAlert, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, ShieldX, X } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Ban, Box, Check, ChevronRight, Copy, ExternalLink, Plus, RefreshCw, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import type { Blocked, Commit, ContainerUsage, Host, Workspace } from "../shared/types.ts";
 import { Checkpoints } from "./checkpoints.tsx";
 import { Counts, type Diff, FileName, type useViewed } from "./changes.tsx";
@@ -12,8 +12,9 @@ import { FileTree } from "./files.tsx";
 import { branchOf, branchStatus } from "./repo.ts";
 import { BranchLine } from "./repo-view.tsx";
 import { Ports } from "./ports.tsx";
+import { auditLook, checkLook } from "./status.ts";
 import { ago, attempt, bytes, plural, type Prefs, rpc, setPrefs, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
-import { Act, Button, copy, IconButton, Spinner } from "./ui.tsx";
+import { Act, copy, Hint, IconButton, Pick, Section, Spinner, StatusDot, StatusSign, Tabs } from "./ui.tsx";
 import "./panel.css";
 
 
@@ -70,16 +71,11 @@ export function Panel(p: PanelProps) {
   const pick = (id: PanelTab) => setPrefs(lead ? { leadTab: id } : { panelTab: id as Prefs["panelTab"] });
   return (
     <aside className="panel">
-      <div className="panel-tabs" role="tablist">
-        {TABS.filter(([id]) => lead || id !== "tasks").map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={panelTab === id} onClick={() => pick(id)}>
-            {label}
-            {id === "tasks" && open > 0 && <small>{open}</small>}
-            {id === "changes" && !!p.w.changes?.files && <small>{p.w.changes.files}</small>}
-            {id === "environment" && p.blocked.length > 0 && <small className="warn">{p.blocked.length}</small>}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Beside the agent" value={panelTab} onChange={pick} items={TABS.filter(([id]) => lead || id !== "tasks").map(([value, label]) => ({
+        value, label,
+        count: value === "tasks" ? open : value === "changes" ? p.w.changes?.files : value === "environment" ? p.blocked.length : undefined,
+        tone: value === "environment" ? "needs" : undefined,
+      }))} />
       <PanelBody {...p} tab={panelTab} />
     </aside>
   );
@@ -87,20 +83,10 @@ export function Panel(p: PanelProps) {
 
 export function PanelBody({ tab, ...p }: PanelProps & { tab: PanelTab }) {
   if (tab === "tasks") return <div className="panel-body"><TasksPanel w={p.w} commits={p.commits} reloadRepo={p.reloadRepo} /></div>;
-  if (p.w.state !== "running") return <p className="muted pad">This shows up once the workspace runs.</p>;
+  if (p.w.state !== "running") return <Hint>This shows up once the workspace runs.</Hint>;
   if (tab === "files") return <div className="panel-body"><FileTree w={p.w} open={p.openFile} current={p.currentFile} /></div>;
   if (tab === "environment") return <div className="panel-body"><Environment {...p} /></div>;
   return <div className="panel-body"><ChangesPanel {...p} /></div>;
-}
-
-export function Section({ title, side, children, folded }: { title: string; side?: ReactNode; children: ReactNode; folded?: boolean }) {
-  const [open, setOpen] = useState(!folded);
-  return (
-    <section className="section">
-      <div className="section-title"><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDown /> : <ChevronRight />}{title}</button>{side}</div>
-      {open && children}
-    </section>
-  );
 }
 
 // ── Changes ──────────────────────────────────────────────────────────────
@@ -123,7 +109,7 @@ function ChangesPanel({ w, diff, commits, reloadRepo, viewed, showChange, openFi
       )}
       <Section title={diff?.files.length ? plural(diff.files.length, "changed file") : "Changes"} side={seen > 0 ? <span className="muted">{seen} viewed</span> : undefined}>
         {!diff && <div className="pad"><Spinner /></div>}
-        {diff?.files.length === 0 && <p className="muted pad">Nothing has changed since the branch started.</p>}
+        {diff?.files.length === 0 && <Hint>Nothing has changed since the branch started.</Hint>}
         <ul className="rows">
           {diff?.files.map((f) => (
             <li key={f.path}><button type="button" className={`file-row ${viewed.has(f) ? "seen" : ""}`} onClick={() => showChange(f.path)}>
@@ -136,7 +122,7 @@ function ChangesPanel({ w, diff, commits, reloadRepo, viewed, showChange, openFi
         </ul>
       </Section>
       <Section title={commits?.length ? plural(commits.length, "commit") : "Commits"}>
-        {commits && !commits.length && <p className="muted pad">None on this branch yet.</p>}
+        {commits && !commits.length && <Hint>None on this branch yet.</Hint>}
         <ul className="rows">{commits?.map((c, i) => (
           <li key={c.id}>
             {line.publishedIndex === i && <div className="published-divider">Published</div>}
@@ -166,7 +152,7 @@ function Environment({ w, host, blocked, look, openPort }: PanelProps) {
   const app = useApp();
   return (
     <>
-      {narrow && app.harnesses.find((h) => h.id === w.harness)?.switches && <Section title="Model"><div className="pad"><AgentModel w={w} trigger={(model, p) => <button type="button" className="pick" {...p}><span>{model}</span><ChevronDown className="chev" /></button>} /></div></Section>}
+      {narrow && app.harnesses.find((h) => h.id === w.harness)?.switches && <Section title="Model"><div className="pad"><AgentModel w={w} trigger={(model, p) => <Pick {...p}>{model}</Pick>} /></div></Section>}
       <Section title="Ports"><Ports w={w} preview={openPort} /></Section>
       {app.devices.length > 0 && <Section title="Hardware" side={<span className="muted">On your machine</span>}><Hardware w={w} /></Section>}
 
@@ -180,19 +166,19 @@ function Environment({ w, host, blocked, look, openPort }: PanelProps) {
       </Section>
 
       <Section title="Isolation" side={<Act kind="ghost" icon={RefreshCw} aria-label="Check again" data-tip="Check again" run={() => attempt(() => rpc("workspace.audit", { id: w.id }))} />}>
-        {!w.audit ? <p className="muted pad">Not checked yet.</p> : (
+        {!w.audit ? <Hint>Not checked yet.</Hint> : (
           <details className="audit" open={failed.length > 0}>
-            <summary className={failed.length ? "bad" : "good"}>{failed.length ? <ShieldX /> : <ShieldCheck />}<span>{failed.length ? `${plural(failed.length, "check")} failed` : `All ${checks.length} checks pass`}</span><time>{ago(w.audit.at)}</time><ChevronRight className="chev" /></summary>
+            <summary className={failed.length ? "bad" : "good"}><StatusSign tone={auditLook(w.audit).tone} /><span>{failed.length ? `${plural(failed.length, "check")} failed` : `All ${checks.length} checks pass`}</span><time>{ago(w.audit.at)}</time><ChevronRight className="chev" /></summary>
             {w.audit.containers.map((c) => (
-              <div key={c.name}><h4>{ROLE[c.role][0]}</h4><ul>{c.checks.map((k) => <li key={k.id} className={k.ok ? "" : "bad"} title={k.found}>{k.ok ? <Check /> : <CircleAlert />}{k.label}</li>)}</ul></div>
+              <div key={c.name}><h4>{ROLE[c.role][0]}</h4><ul>{c.checks.map((k) => <li key={k.id} className={k.ok ? "" : "bad"} title={k.found}><StatusDot look={checkLook(k.ok)} />{k.label}</li>)}</ul></div>
             ))}
           </details>
         )}
       </Section>
 
       <Section title="Network" side={<span className="muted">{NETWORK[w.egress.mode]}</span>}>
-        {w.egress.mode === "open" && <p className="muted pad">It reaches the internet and whatever {host?.name ?? "the host"} can reach, but no other workspace.</p>}
-        {w.egress.mode === "public" && <p className="muted pad">Private addresses, the host's network and cloud metadata are closed.</p>}
+        {w.egress.mode === "open" && <Hint>It reaches the internet and whatever {host?.name ?? "the host"} can reach, but no other workspace.</Hint>}
+        {w.egress.mode === "public" && <Hint>Private addresses, the host's network and cloud metadata are closed.</Hint>}
         {w.egress.mode === "allowlist" && <Allowlist w={w} />}
         {blocked.length > 0 && <>
           <h4 className="pad-x">Blocked</h4>
@@ -229,7 +215,7 @@ function Allowlist({ w }: { w: Workspace }) {
         {w.egress.allow.map((a) => <li key={a} className="net-row"><Check /><span>{a}</span><IconButton icon={X} label={`Remove ${a}`} onClick={() => void put(w.egress.allow.filter((x) => x !== a))} /></li>)}
       </ul>
       <form className="inline-add" onSubmit={async (e) => { e.preventDefault(); const rule = text.trim(); if (rule && (await put([...w.egress.allow, rule])).ok) setText(""); }}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a host: api.example.com" aria-label="Add a host" /><IconButton icon={Plus} label="Add" type="submit" /></form>
-      <p className="muted pad small">The harness's own hosts and the common package registries are always allowed.</p>
+      <Hint small>The harness's own hosts and the common package registries are always allowed.</Hint>
     </>
   );
 }

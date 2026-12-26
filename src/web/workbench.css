@@ -2,12 +2,13 @@
 .split { display: grid; min-width: 0; min-height: 0; }
 .group { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 .tabs { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px; background: var(--frame); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
-.tab { position: relative; display: flex; align-items: center; height: 27px; border-radius: 6px; color: var(--dim); flex: none; max-width: 210px; }
+.tab { position: relative; display: flex; align-items: center; height: 27px; border-radius: var(--radius-s); color: var(--dim); flex: none; max-width: 210px; }
 .tab > button:first-child { display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 9px; min-width: 0; }
 .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab svg { width: 14px; height: 14px; }
 .tab small { color: var(--faint); font-variant-numeric: tabular-nums; }
-.tab small.bad { color: var(--red); }
+.tab small.tab-over { display: inline-flex; align-items: center; gap: 4px; color: var(--tone); }
+.tab small.tab-over svg { width: 11px; height: 11px; }
 .tab:hover { background: var(--hover); }
 .tab.on { background: var(--hover); color: var(--text); }
 .focused .tab.on { background: var(--select); }

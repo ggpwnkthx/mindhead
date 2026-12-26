@@ -51,7 +51,8 @@ bun run scripts/shot.ts '#/w/w_dark' dark.png --width 1440 --height 900 --theme 
 It starts a demo of its own on a free port, opens the route in headless Chromium and
 writes a PNG. `--wait` says how long to give the page after it has loaded (2500 ms).
 Errors of the page are printed. Routes are the window's: `#/`, `#/w/<workspace id>`,
-`#/settings/logins`, `#/settings/projects/p_shop`.
+`#/settings/logins`, `#/settings/projects/p_shop`,
+`#/p/<project id>/board`. [UI.md](UI.md) says what to look at.
 
 No root is needed. A Chromium on `PATH` is used, or the one in `MINDHEAD_CHROMIUM`.
 Otherwise the first run downloads Playwright's (about 100 MB), and on Debian and Ubuntu

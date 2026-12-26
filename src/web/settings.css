@@ -1,8 +1,8 @@
 .settings { display: grid; grid-template-columns: 200px minmax(0, 1fr); background: var(--work); height: 100%; }
 .settings > nav { border-right: 1px solid var(--line); padding: 14px 8px; overflow: auto; }
 .settings > nav h1 { padding: 0 9px 10px; }
-.settings > nav h2 { padding: 16px 9px 4px; font-size: 12px; font-weight: 500; color: var(--faint); }
-.settings > nav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border-radius: 6px; color: var(--dim); text-decoration: none; overflow: hidden; white-space: nowrap; }
+.settings > nav h2 { padding: 16px 9px 4px; font-size: var(--size-s); font-weight: 500; color: var(--faint); }
+.settings > nav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border-radius: var(--radius-s); color: var(--dim); text-decoration: none; overflow: hidden; white-space: nowrap; }
 .settings > nav a:hover { background: var(--hover); }
 .settings > nav a[aria-current] { background: var(--select); color: var(--text); }
 .settings-body { overflow: auto; }
@@ -12,7 +12,7 @@
 .model-picks { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .harness { border-top: 1px solid var(--line); padding: 16px 0 14px; display: grid; gap: 6px; }
 .harness h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.harness h2 .muted, .harness h2 .spin { font-size: 12.5px; font-weight: 400; }
+.harness h2 .muted, .harness h2 .spin { font-size: var(--size-s); font-weight: 400; }
 .harness p { max-width: 76ch; }
 .harness > p:not(.notice, .muted) { color: var(--dim); }
 .harness dl { display: grid; margin-top: 6px; }
@@ -22,9 +22,8 @@
 .harness dd { color: var(--dim); max-width: 66ch; }
 .checks { display: grid; gap: 4px; }
 .checks li { display: flex; gap: 8px; color: var(--dim); }
-.checks svg { width: 14px; height: 14px; color: var(--green); margin-top: 2px; }
-.checks .bad svg { color: var(--amber); }
-.repos { border: 1px solid var(--line); border-radius: 8px; }
+.checks svg { margin-top: 3px; }
+.repos { border: 1px solid var(--line); border-radius: var(--radius-m); }
 .repos li { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; }
 .repos li + li { border-top: 1px solid var(--line); }
 .repos svg { width: 15px; height: 15px; color: var(--faint); flex: none; }

@@ -1,14 +1,15 @@
 /** Where one starts: a box for the next task, what needs an answer, and what the others are up to. */
 
-import { ArrowRight, Check, CircleAlert, IdCard, LoaderCircle, Server } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import type { InboxItem } from "../shared/types.ts";
 import { Counts } from "./changes.tsx";
-import { loginTrouble, SignInDialog } from "./logins.tsx";
+import { SignInDialog } from "./logins.tsx";
+import { hostLook, loginLook, loginTrouble, workspaceLook } from "./status.ts";
 import { ago, attempt, bytes, fullTitle, go, plural, rpc, statusOf, summary, useApp, useClock, useSeen } from "./store.ts";
 import { AddProject } from "./settings.tsx";
 import { StartBox } from "./start.tsx";
-import { Act, Button, StatusDot } from "./ui.tsx";
+import { Act, Banner, Button, List, ListRow, StatusIcon } from "./ui.tsx";
 import { Ask } from "./workspace.tsx";
 import "./home.css";
 
@@ -32,24 +33,24 @@ export function Home() {
           <section><h2>Needs you</h2>
             <div className="asks">
               {open.map((i) => <Ask key={i.id} item={i} name={nameOf(i)} showChange={() => go(`/w/${i.workspaceId}`)} />)}
-              {logins.map((l) => <a key={l.id} className="banner wait" href="#/settings/logins"><IdCard /><div className="grow"><b>{l.name}'s login</b><p>{l.trouble}</p></div><ArrowRight /></a>)}
-              {waiting.map((w) => <a key={w.id} className="banner wait" href={`#/w/${w.id}`}><StatusDot status="waiting" /><div className="grow"><b>{fullTitle(w)}</b><p>{summary(w, "waiting")}</p></div><ArrowRight /></a>)}
+              {logins.map((l) => <Banner key={l.id} tone="needs" look={loginLook(l)} href="#/settings/logins" actions={<ArrowRight />}><b>{l.name}'s login</b><p>{l.trouble}</p></Banner>)}
+              {waiting.map((w) => <Banner key={w.id} tone="needs" look={workspaceLook("waiting")} href={`#/w/${w.id}`} actions={<ArrowRight />}><b>{fullTitle(w)}</b><p>{summary(w, "waiting")}</p></Banner>)}
             </div>
           </section>
         )}
         {recent.length > 0 && (
           <section><h2>Recent</h2>
-            <ul className="recent">{recent.map((w) => {
+            <List>{recent.map((w) => {
               const status = statusOf(w, seen[w.id]);
-              return <li key={w.id}><a href={`#/w/${w.id}`}><StatusDot status={status} /><b>{fullTitle(w)}</b><span className="line">{summary(w, status)}</span>{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}<time>{w.state === "running" ? ago(w.agent.since) : ""}</time></a></li>;
-            })}</ul>
+              return <ListRow key={w.id} href={`#/w/${w.id}`} look={workspaceLook(status)} title={fullTitle(w)} note={summary(w, status)} side={<>{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}<time>{w.state === "running" ? ago(w.agent.since) : ""}</time></>} />;
+            })}</List>
           </section>
         )}
         <section><h2>Hosts</h2>
-          <ul className="host-strip">{app.hosts.map((h) => {
+          <List>{app.hosts.map((h) => {
             const count = app.workspaces.filter((w) => w.hostId === h.id && w.state === "running").length;
-            return <li key={h.id} className={h.state}><a href="#/settings/hosts"><Server /><b>{h.name}</b><span>{h.state === "online" ? `${h.facts!.engine === "podman" ? "Podman" : "Docker"}, ${h.facts!.cpus} CPUs, ${bytes(h.facts!.memoryBytes)}` : h.state === "connecting" ? "Connecting" : "Offline"}</span>{count > 0 && <em>{plural(count, "agent")}</em>}</a></li>;
-          })}</ul>
+            return <ListRow key={h.id} href="#/settings/hosts" look={hostLook(h)} title={h.name} note={h.state === "online" ? `${h.facts!.engine === "podman" ? "Podman" : "Docker"}, ${h.facts!.cpus} CPUs, ${bytes(h.facts!.memoryBytes)}` : hostLook(h).label} side={count > 0 && <span className="muted">{plural(count, "agent")}</span>} />;
+          })}</List>
         </section>
       </div>
     </main>
@@ -68,13 +69,13 @@ function Welcome() {
       <div className="home-in welcome">
         <h1>Set up Mindhead</h1>
         <ol>
-          <li className={online ? "done" : trying ? "" : "bad"}>
-            {online ? <Check /> : trying ? <LoaderCircle className="spin" /> : <CircleAlert />}
+          <li>
+            <StatusIcon look={online ? hostLook(online) : trying ? hostLook({ state: "connecting" }) : hostLook({ state: "offline" })} />
             <div><h3>{online ? `${online.facts!.engine === "podman" ? "Podman" : "Docker"} is ready` : trying ? "Looking for Podman or Docker" : "No container engine answers"}</h3>
               {online ? <p>{online.facts!.nesting.ok ? "Agents can run containers of their own, too." : `Agents can't run containers of their own here: ${online.facts!.nesting.reason}`}</p> : !trying && <><p>{trouble?.error}</p><div className="row"><Act run={() => attempt(() => rpc("host.probe", { id: "local" }))}>Look again</Act><a className="btn ghost" href="#/settings/hosts">Use another machine</a></div></>}</div>
           </li>
-          <li className={signedIn.length ? "done" : ""}>
-            {signedIn.length ? <Check /> : <span className="n">2</span>}
+          <li>
+            {signedIn.length ? <StatusIcon look={loginLook(signedIn[0]!)} /> : <span className="n">2</span>}
             <div><h3>{signedIn.length ? `Signed in to ${signedIn.map((l) => l.name).join(", ")}` : "Sign in"}</h3><p>Once each, for every agent on every host. Mindhead keeps the logins on this machine and hands out copies.</p>
               <div className="row">{app.logins.filter((l) => ["anthropic", "openai", "github"].includes(l.id) && !l.signedIn && l.ways.length).map((l) => <Button key={l.id} disabled={!online} onClick={() => setSignIn(l.id)}>{l.name}</Button>)}<a className="btn ghost" href="#/settings/logins">Others, or an API key</a></div></div>
           </li>

@@ -9,7 +9,7 @@ import { type FileDiff, parseDiff } from "./diff.ts";
 import { branchStatus } from "./repo.ts";
 import { useRepoRead } from "./repo-view.tsx";
 import { attempt, loadStored, message, plural, rpc, saveStored, setPrefs, toast, useApp, usePrefs } from "./store.ts";
-import { Act, Button, Confirm, copy, IconButton, keyName, Menu, Segmented, Spinner, isMod } from "./ui.tsx";
+import { Act, Button, Confirm, copy, Empty, Hint, IconButton, isMod, keyName, Loading, Menu, Notice, Segmented, Toolbar } from "./ui.tsx";
 import "./changes.css";
 
 /** A file with more changed lines than this starts out folded. */
@@ -72,11 +72,8 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
   const branchLabel = showBranch && <span className="tab-branch" title={branch}><GitBranch aria-hidden="true" /><code>{branch}</code></span>;
   if (!diff || !files.length) return (
     <div className="changes">
-      {branchLabel && <div className="toolbar">{branchLabel}</div>}
-      <div className="fill center">{!diff
-        ? error ? <p className="muted">{error}</p> : <Spinner>Reading the changes</Spinner>
-        : <div className="nothing"><h3>No changes yet</h3><p>Edits show up here while the agent makes them, committed or not.</p></div>}
-      </div>
+      {branchLabel && <Toolbar>{branchLabel}</Toolbar>}
+      {diff ? <Empty title="No changes yet">Edits show up here while the agent makes them, committed or not.</Empty> : error ? <Empty>{error}</Empty> : <Loading>Reading the changes</Loading>}
     </div>
   );
   const allFolded = files.every(isFolded);
@@ -97,15 +94,15 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
   return (
     <NoteContext value={{ w, writing, setWriting, restore }}>
       <div className="changes">
-        <div className="toolbar">
+        <Toolbar>
           <span className="file-count">{plural(files.length, "file")} <Counts add={sum(files, "additions")} del={sum(files, "deletions")} /></span>
           {branchLabel}<span className="grow" />
           <IconButton icon={allFolded ? ChevronsUpDown : ChevronsDownUp} label={allFolded ? "Unfold all" : "Fold all"} onClick={() => setFolded(Object.fromEntries(files.map((f) => [f.path, !allFolded])))} />
           <IconButton icon={WrapText} label="Wrap long lines" active={wrap} onClick={() => setPrefs({ wrap: !wrap })} />
           <Segmented label="Diff layout" value={mode} onChange={(diff) => setPrefs({ diff })} options={[{ value: "unified", label: "One column", icon: Rows3 }, { value: "split", label: "Side by side", icon: Columns2 }]} />
-        </div>
+        </Toolbar>
         <div className={`files ${wrap ? "wrap" : ""}`} ref={list}>
-          {diff.truncated && <p className="notice">This is only the first part; the whole diff is too long to show.</p>}
+          {diff.truncated && <Notice>This is only the first part; the whole diff is too long to show.</Notice>}
           {files.map((f) => {
             const fold = isFolded(f);
             const mine = notes.filter((n) => n.path === f.path);
@@ -170,8 +167,8 @@ function Outbox({ w, notes }: { w: Workspace; notes: ReviewNote[] }) {
 
 const FileBody = memo(function FileBody({ file, mode, notes }: { file: FileDiff; mode: "unified" | "split"; notes: ReviewNote[]; writing?: string }) {
   const hunks = useMemo(() => paint(file), [file]);
-  if (file.binary) return <p className="muted pad">This file isn't text.</p>;
-  if (!hunks.length) return <p className="muted pad">{file.status === "renamed" ? "Only its name changed." : "It's empty."}</p>;
+  if (file.binary) return <Hint>This file isn't text.</Hint>;
+  if (!hunks.length) return <Hint>{file.status === "renamed" ? "Only its name changed." : "It's empty."}</Hint>;
   const span = mode === "unified" ? 3 : 4;
   return (
     <table className={`diff ${mode}`}>

@@ -1,4 +1,4 @@
-dialog { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--raise); color: var(--text); padding: 0; width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); box-shadow: var(--shadow); overflow: visible; }
+dialog { border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--raise); color: var(--text); padding: 0; width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); box-shadow: var(--shadow); overflow: visible; }
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: var(--veil); }
 dialog.wide { width: min(740px, calc(100vw - 24px)); }

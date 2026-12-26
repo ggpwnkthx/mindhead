@@ -51,7 +51,7 @@ export function Archived({ app, here, onMenu }: { app: AppState; here?: string; 
         {list.map((w) => (
           <div key={w.id} className={`ws stopped ${here === w.id ? "here" : ""}`} onContextMenu={(e) => { e.preventDefault(); onMenu(w, e.clientX, e.clientY); }}>
             <a href={`#/w/${w.id}`} title={`${project(w)}\n${w.branch}\nArchived ${new Date(w.archivedAt!).toLocaleString()}`}>
-              <StatusDot status="stopped" />
+              <StatusDot look={{ tone: "stopped", label: "Archived" }} />
               <span className="ws-name">{titleOf(w)}</span>
               <span className="ws-where"><time dateTime={new Date(w.archivedAt!).toISOString()}>{ago(w.archivedAt!)}</time></span>
               <span className="ws-line">{project(w)} · {w.branch}</span>

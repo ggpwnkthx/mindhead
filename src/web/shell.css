@@ -1,5 +1,5 @@
 .toasts { position: fixed; right: 14px; bottom: 38px; display: grid; gap: 8px; z-index: 60; justify-items: end; }
-.toast { display: flex; align-items: flex-start; gap: 6px; background: var(--raise); border: 1px solid var(--line-strong); border-radius: 9px; box-shadow: var(--shadow); padding: 6px 6px 6px 14px; max-width: min(440px, calc(100vw - 28px)); animation: rise .14s ease-out; }
+.toast { display: flex; align-items: flex-start; gap: 6px; background: var(--raise); border: 1px solid var(--line-strong); border-radius: var(--radius-m); box-shadow: var(--shadow); padding: 6px 6px 6px 14px; max-width: min(440px, calc(100vw - 28px)); animation: rise .14s ease-out; }
 .toast p { padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
 .toast.bad { border-left: 3px solid var(--red); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }

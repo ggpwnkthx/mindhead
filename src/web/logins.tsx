@@ -1,26 +1,17 @@
 /** Signing in: once per provider, for every agent on every host that can use it. */
 
-import { Check, ChevronDown, Copy, Ellipsis, ExternalLink, FolderGit2, GitBranch, Plus } from "lucide-react";
+import { Copy, Ellipsis, ExternalLink, FolderGit2, GitBranch, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppState, GitHost, LoginInfo, Protocol } from "../shared/types.ts";
+import { day, loginLook, loginTrouble } from "./status.ts";
 import { ago, attempt, bytes, rpc, useApp, useClock } from "./store.ts";
 import { toBase64 } from "./base64.ts";
 import { TerminalPane } from "./terminal.tsx";
-import { Act, Button, Confirm, copy, Dialog, Field, IconButton, type Item, Menu, Segmented, Spinner } from "./ui.tsx";
+import { Act, Button, Confirm, copy, Dialog, Field, Group, IconButton, type Item, Menu, Notice, PageHead, Pick, Segmented, Spinner, StatusDot, StatusIcon } from "./ui.tsx";
 import { UsageMeters } from "./usage.tsx";
 import "./logins.css";
 
-const day = (at: number) => new Date(at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
-const SOON = 14 * 86_400_000;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
-
-/** What a person should do something about. */
-export function loginTrouble(l: LoginInfo): string | undefined {
-  if (!l.signedIn || (l.use === "key" && l.key)) return undefined;
-  if (l.problem) return l.problem;
-  if (!l.renews && l.expiresAt && l.expiresAt < Date.now() + SOON) return l.expiresAt < Date.now() ? "It has run out. Sign in again." : `It runs out on ${day(l.expiresAt)}. Sign in again before that.`;
-  return undefined;
-}
 
 /** The providers a harness works with. */
 export const loginsOf = (app: AppState, harness: string) => app.logins.filter((l) => l.harnesses.some((h) => h.id === harness));
@@ -49,23 +40,19 @@ export function Logins() {
   const others = app.logins.filter((l) => l.group === "other");
   return (
     <>
-      <h1>Logins</h1>
-      <p className="lead">Sign in to each service once. Mindhead keeps the login on its own machine, renews it there, and hands it to every agent that can use it, on every host.</p>
-      <section className="set">
-        <h2>Models</h2>
+      <PageHead title="Logins">Sign in to each service once. Mindhead keeps the login on its own machine, renews it there, and hands it to every agent that can use it, on every host.</PageHead>
+      <Group title="Models">
         {models.filter((l) => !more.includes(l)).map((l) => <ProviderLogin key={l.id} login={l} />)}
         <Last action={<Menu align="end" search="Find a provider" items={[...more.map((l): Item => ({ label: l.name, note: `For ${list(l.harnesses.map((h) => h.name))}`, run: () => setAdding(l) })), "line", { label: "Another one", note: "Any that speaks OpenAI's or Anthropic's protocol, your own server included", always: true, run: () => setAdding("models") }]} trigger={(p) => <Button icon={Plus} {...p}>Add a provider</Button>} />}>{more.slice(0, 4).map((l) => l.name).join(", ")} and {more.length > 4 ? `${more.length - 4} others` : "any other"}, with an API key.</Last>
-      </section>
-      <section className="set">
-        <h2>Git</h2>
+      </Group>
+      <Group title="Git">
         {app.logins.filter((l) => l.group === "git").map((l) => <GitLogin key={l.id} login={l} />)}
         <Last action={<Button icon={Plus} onClick={() => setAdding("git")}>Add a git host</Button>}>GitLab, Codeberg, Bitbucket, or a server of your own. Mindhead clones, pushes and opens pull requests with these from its own machine. An agent gets one only if you choose its project here.</Last>
-      </section>
-      <section className="set">
-        <h2>Other services</h2>
+      </Group>
+      <Group title="Other services">
         {others.map((l) => <OtherLogin key={l.id} login={l} />)}
         <Last action={<Button icon={Plus} onClick={() => setAdding("service")}>Add a service</Button>}>A package registry, a container registry, a cloud: whatever your agents' tools sign in to with a file in their home folder.</Last>
-      </section>
+      </Group>
       {adding === "service" ? <ServiceDialog onClose={() => setAdding(undefined)} /> : adding === "git" ? <GitDialog onClose={() => setAdding(undefined)} /> : adding === "models" ? <ModelsDialog onClose={() => setAdding(undefined)} /> : adding && <KeyDialog provider={adding.id} onClose={() => setAdding(undefined)} />}
     </>
   );
@@ -98,7 +85,7 @@ function ProviderLogin({ login: l }: { login: LoginInfo }) {
   return (
     <div className="set-row">
       <div>
-        <b>{l.name}</b>
+        <b><StatusDot look={loginLook(l)} />{l.name}</b>
         {l.signedIn && (l.use === "login" || !l.key) && <small><Who l={l} />{names("login") && <> For {names("login")}.</>}</small>}
         {l.mine && <small>{l.mine.url}, {l.mine.models.length > 2 ? `${l.mine.models.length} models` : list(l.mine.models)}.</small>}
         {l.key && names("key") && <small>API key. For {names("key")}.</small>}
@@ -163,7 +150,7 @@ function GitLogin({ login: l }: { login: LoginInfo }) {
   return (
     <div className="set-row">
       <div>
-        <b>{l.name}</b>
+        <b><StatusDot look={loginLook(l)} />{l.name}</b>
         <small>{l.signedIn ? <><Who l={l} /> {l.git!.kind === "other" ? "Mindhead clones and pushes with it." : `Mindhead clones, pushes and opens ${l.git!.kind === "gitlab" ? "merge" : "pull"} requests with it.`}</> : "Not signed in. Mindhead uses what git and gh on its machine are signed in with, if anything."}</small>
         {gets("login") && <small>{gets("login")} agents get it for Copilot's models, and can do with it whatever you can.</small>}
         {l.gitOnly && <small>It is for git only: no agent gets it for models.</small>}
@@ -189,7 +176,7 @@ function OtherLogin({ login: l }: { login: LoginInfo }) {
   const [out, setOut] = useState(false);
   return (
     <div className="set-row">
-      <div><b>{l.name}</b><small><code>{l.files?.map((f) => `~/${f}`).join(", ")}</code></small></div>
+      <div><b><StatusDot look={loginLook(l)} />{l.name}</b><small><code>{l.files?.map((f) => `~/${f}`).join(", ")}</code></small></div>
       <div className="set-control"><Projects value={l.projects ?? []} onChange={(projects) => void attempt(() => rpc("login.update", { id: l.id, projects }))} />
         <More l={l} items={[{ label: "Sign out", note: "On every host at once", danger: true, run: () => setOut(true) }]} /></div>
       {out && <SignOut l={l} onClose={() => setOut(false)} />}
@@ -204,7 +191,7 @@ function Projects({ value, onChange, who }: { value: "all" | string[]; onChange(
   const label = `${who ? "Git: " : ""}${names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0]?.replace(/^Every/, who ? "every" : "Every") ?? (who ? "only Mindhead" : "No project"))}`;
   const ids = value === "all" ? [] : value;
   return (
-    <Menu sticky align="end" trigger={(p) => <button type="button" className="pick" aria-label={`For: ${label}`} {...p}><FolderGit2 /><span>{label}</span><ChevronDown className="chev" /></button>} items={[
+    <Menu sticky align="end" trigger={(p) => <Pick icon={FolderGit2} aria-label={`For: ${label}`} {...p}>{label}</Pick>} items={[
       { title: who ? "Whose agents may use git with it themselves" : "Whose agents get it" },
       ...(who ? [{ label: "None, only Mindhead", note: "Agents publish through Mindhead, which asks you", checked: names.length === 0, run: () => onChange([]) }] : []),
       { label: "Every project", checked: value === "all", run: () => onChange("all") },
@@ -272,9 +259,9 @@ function RoomDialog({ l, way, server, title, near, pick, onClose }: { l: LoginIn
     <Dialog size="wide" title={title} onClose={onClose}>
       {pick}
       {(chosen.note || l.harnesses.length > 0) && <p>{chosen.note} {server ? "For cloning, pushing and pull requests." : l.git ? (l.gitOnly ? "For cloning, pushing and pull requests. It is for git only, so no agent gets it for models." : `For cloning, pushing and pull requests, and for Copilot's models in ${list(l.harnesses.filter((h) => h.account).map((h) => h.name))}.`) : `For ${list(l.harnesses.filter((h) => h.account).map((h) => h.name))}.`}</p>}
-      {chosen.callback && !near && <p className="notice">This way only works in a browser on the machine Mindhead runs on.</p>}
-      {l.caution && !server && <p className="notice">{l.caution}</p>}
-      {failed ? <div className="notice bad"><p>{failed}</p><Button onClick={() => setAgain(again + 1)}>Try again</Button></div>
+      {chosen.callback && !near && <Notice>This way only works in a browser on the machine Mindhead runs on.</Notice>}
+      {l.caution && !server && <Notice>{l.caution}</Notice>}
+      {failed ? <Notice tone="failed"><p>{failed}</p><Button onClick={() => setAgain(again + 1)}>Try again</Button></Notice>
         : !room || room.state === "making" ? <p><Spinner>{room?.detail ?? "Getting a room ready"}</Spinner></p>
         : <div className="sign-in-steps">
             {room.code && <span className="device-code"><code>{room.code}</code><IconButton icon={Copy} label="Copy the code" onClick={() => void attempt(() => copy(room.code!), "Copied")} /></span>}
@@ -288,7 +275,7 @@ function RoomDialog({ l, way, server, title, near, pick, onClose }: { l: LoginIn
 }
 
 function SignedIn({ as, children }: { as?: string; children: ReactNode }) {
-  return <div className="signed-in"><Check /><div><b>Signed in{as ? ` as ${as}` : ""}</b><p>{children}</p></div></div>;
+  return <div className="signed-in"><StatusIcon look={{ tone: "done", label: "Signed in" }} /><div><b>Signed in{as ? ` as ${as}` : ""}</b><p>{children}</p></div></div>;
 }
 
 // ── Git hosts ────────────────────────────────────────────────────────────
@@ -330,15 +317,15 @@ function TokenForm({ address, onClose, onBack }: { address: string; onClose(): v
   const gitOnly = app.logins.find((l) => l.id === done?.id)?.gitOnly;
   if (done) return <><SignedIn as={done.account}>Mindhead uses it for {app.projects.length ? "your" : "the"} projects on {host!.host}. {gitOnly ? "It is for git only, so no agent gets it for models." : users.length > 0 && `${list(users)} agents have it, too, for Copilot's models.`} {done.note}</SignedIn><div className="row end"><Button kind="primary" onClick={onClose}>Done</Button></div></>;
   const back = onBack && <Button kind="ghost" onClick={onBack}>Back</Button>;
-  if (!host) return error ? <><p className="notice bad">{error}</p><div className="row">{back}</div></> : <p><Spinner>Asking {address}</Spinner></p>;
+  if (!host) return error ? <><Notice tone="failed">{error}</Notice><div className="row">{back}</div></> : <p><Spinner>Asking {address}</Spinner></p>;
   return (
     <form className="token-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <p>{host.kind === "other" ? "Mindhead can clone from it and push to it. It doesn't know this kind of server well enough for pull requests and issues." : <>{host.name === host.host && <>This is {host.kind === "gitlab" ? "GitLab" : host.kind === "gitea" ? "Gitea or Forgejo" : host.kind === "github" ? "GitHub Enterprise" : "Bitbucket"}. </>}Make a token there and paste it here. It needs: {host.needs}.</>}</p>
-      {host.url.startsWith("http:") && <p className="notice">This address isn't encrypted. Everybody on the way there can read the token.</p>}
+      {host.url.startsWith("http:") && <Notice>This address isn't encrypted. Everybody on the way there can read the token.</Notice>}
       <div className="row">{host.tokenPage && <a className="btn" href={host.tokenPage} target="_blank" rel="noreferrer"><ExternalLink />Make a token</a>}{enterprise && <Button onClick={() => setBrowser(true)}>Sign in with a code instead</Button>}</div>
       {host.asksUser && <Field label={host.asksUser}><input value={user} autoComplete="off" onChange={(e) => setUser(e.target.value)} /></Field>}
       <Field label={host.kind === "other" ? "Token or password" : "Token"}><input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} /></Field>
-      {error && <p className="notice bad">{error}</p>}
+      {error && <Notice tone="failed">{error}</Notice>}
       <div className="row end">{back}<Act kind="primary" disabled={!token.trim() || (!!host.asksUser && !user.trim())} run={send}>Sign in</Act></div>
     </form>
   );
@@ -443,6 +430,6 @@ function ServiceRoom({ projectId, onRoom, onFound }: { projectId?: string; onRoo
     return () => clearInterval(timer);
   }, [id]);
   const failed = error ?? (room?.state === "failed" ? room.detail : room && !here ? "The terminal was closed." : undefined);
-  if (failed) return <p className="notice bad">{failed}</p>;
+  if (failed) return <Notice tone="failed">{failed}</Notice>;
   return id ? <div className="room-terminal"><TerminalPane workspace={id} terminal={room!.terminal!} shown focus={false} onFocus={() => {}} /></div> : <p><Spinner>{room?.detail ?? "Getting a room ready"}</Spinner></p>;
 }

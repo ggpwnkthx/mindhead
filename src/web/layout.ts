@@ -2,9 +2,14 @@
 
 import type { SearchHit, TerminalInfo } from "../shared/types.ts";
 
+export const VIEW_KINDS = ["chat", "timeline", "tests"] as const;
+export type ViewKind = (typeof VIEW_KINDS)[number];
+
 export type Tab =
   | { id: string; kind: "terminal"; terminal: string }
   | { id: "changes"; kind: "changes" }
+  /** The views of the agent's own work. There is one of each. */
+  | { id: ViewKind; kind: ViewKind }
   | { id: string; kind: "file"; path: string }
   | { id: string; kind: "port"; port: number }
   | { id: string; kind: "passage"; hit: SearchHit };
@@ -20,6 +25,7 @@ const newId = (kind: string) => `${kind}${Date.now().toString(36)}${(counter++).
 
 export const terminalTab = (id: string): Tab => ({ id: `t:${id}`, kind: "terminal", terminal: id });
 export const changesTab: Tab = { id: "changes", kind: "changes" };
+export const viewTab = (kind: ViewKind): Tab => ({ id: kind, kind });
 export const fileTab = (path: string): Tab => ({ id: `f:${path}`, kind: "file", path });
 export const portTab = (port: number): Tab => ({ id: `p:${port}`, kind: "port", port });
 
@@ -89,10 +95,17 @@ export function open(layout: Layout, tab: Tab, where: "here" | "beside" = "here"
   const here = focused(layout);
   if (where === "here" || !here.tabs.length) return insert(layout, here.id, tab);
   const all = groups(layout.root);
-  const showsTerminal = (g: Group) => g.tabs.find((t) => t.id === g.active)?.kind === "terminal";
+  // The chat is the same conversation as the terminal, so it is watched just the same.
+  const watched = (g: Group) => ["terminal", "chat"].includes(g.tabs.find((t) => t.id === g.active)?.kind ?? "");
   // One split is usually enough; a third column only comes when it's asked for.
-  const beside = all.find((g) => !showsTerminal(g)) ?? all.find((g) => !g.tabs.some((t) => t.id.startsWith("t:agent-")));
+  const beside = all.find((g) => !watched(g)) ?? all.find((g) => !g.tabs.some((t) => t.id.startsWith("t:agent-")));
   return beside ? insert(layout, beside.id, tab) : splitOff(layout, here.id, tab, "right", 0.46);
+}
+
+/** Show one of the agent's views: the chat in the place of the agent's terminal, the others beside it. `agent` is that terminal's id. */
+export function openView(layout: Layout, kind: ViewKind, agent?: string): Layout {
+  const home = kind === "chat" && agent && !groupOf(layout, kind) ? groupOf(layout, `t:${agent}`) : undefined;
+  return open(home ? activate(layout, home.id) : layout, viewTab(kind), kind === "chat" ? "here" : "beside");
 }
 
 export function close(layout: Layout, tabId: string): Layout {
@@ -150,4 +163,28 @@ export function reconcile(layout: Layout, terminals: TerminalInfo[]): Layout {
     if (t.kind !== "agent" && before) next = { ...activate(next, home.id, before), focus };
   }
   return next;
+}
+
+/**
+ * A layout as it was stored, by this version or another one. A tab of a kind
+ * that isn't known here is left out, and what isn't a layout at all is a new one.
+ */
+export function restore(stored: unknown): Layout {
+  const layout = stored as Partial<Layout> | null | undefined;
+  if (!layout?.root) return empty();
+  const known = new Set<string>(["terminal", "changes", "file", "port", "passage", ...VIEW_KINDS]);
+  try {
+    const clean = (node: Node): Node | undefined => {
+      if (node.type === "group") {
+        const tabs = node.tabs.filter((t) => known.has(t.kind));
+        if (tabs.length === node.tabs.length) return node;
+        return tabs.length ? { ...node, tabs, active: tabs.some((t) => t.id === node.active) ? node.active : tabs[0]!.id } : undefined;
+      }
+      const [a, b] = [clean(node.a), clean(node.b)];
+      return a && b ? { ...node, a, b } : (a ?? b);
+    };
+    return withRoot({ root: layout.root, focus: layout.focus ?? "" }, clean(layout.root));
+  } catch {
+    return empty();
+  }
 }

@@ -9,6 +9,7 @@
 .set-row:last-child { border-bottom: 0; }
 .set-row > div:first-child { flex: 1; min-width: 0; }
 .set-row b { display: block; font-weight: 400; }
+.set-row b:has(.status) { display: flex; align-items: center; gap: 7px; }
 .set-row small { display: block; color: var(--faint); }
 .set-control { flex: none; display: flex; justify-content: flex-end; min-width: 0; }
 .set-control:has(> input, > textarea) { width: 300px; }

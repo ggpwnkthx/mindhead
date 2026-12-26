@@ -5,15 +5,14 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
 import type { AppState, PromptTemplate, SavedCommand, Workspace } from "../shared/types.ts";
 import { attempt, firstLine, rpc, titleOf, toast, useApp } from "./store.ts";
-import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, keyName, type Item, Menu, Row, Switch } from "./ui.tsx";
+import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, type Item, keyName, Menu, PageHead, Pick, Row, Switch } from "./ui.tsx";
 
 // ── The settings page ────────────────────────────────────────────────────
 
 export function Snippets() {
   return (
     <>
-      <h1>Templates</h1>
-      <p className="lead">The things you type again and again. A template is a prompt with blanks to fill in; a command is something to run in a workspace's shell. Both can be for every project or for some.</p>
+      <PageHead title="Templates">The things you type again and again. A template is a prompt with blanks to fill in; a command is something to run in a workspace's shell. Both can be for every project or for some.</PageHead>
       <Templates />
       <Commands />
     </>
@@ -145,7 +144,7 @@ function ScopePick({ label, value, onChange }: { label: string; value: Scope; on
   const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.name);
   const shown = value === "all" ? "Every project" : names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "No project";
   return (
-    <Menu sticky align="end" trigger={(p) => <button type="button" className="pick" aria-label={`${label}: ${shown}`} {...p}><FolderGit2 /><span>{shown}</span><ChevronDown className="chev" /></button>} items={[
+    <Menu sticky align="end" trigger={(p) => <Pick icon={FolderGit2} aria-label={`${label}: ${shown}`} {...p}>{shown}</Pick>} items={[
       { label: "Every project", checked: value === "all", run: () => { if (value !== "all") onChange("all"); } },
       { label: "No project", note: "Keep it without offering it anywhere", checked: value !== "all" && !ids.length, run: () => { if (value === "all" || ids.length) onChange([]); } },
       ...(projects.length ? ["line" as const, ...projects.map((p): Item => ({ label: p.name, checked: ids.includes(p.id), run: () => onChange(ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id]) }))] : []),

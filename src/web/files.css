@@ -1,10 +1,10 @@
-.file-tab, .port-tab { height: 100%; display: flex; flex-direction: column; }
+.file-tab { height: 100%; display: flex; flex-direction: column; }
 .crumbs { display: flex; align-items: center; color: var(--dim); overflow: hidden; }
 .crumbs span { display: inline-flex; align-items: center; white-space: nowrap; }
 .crumbs span:last-child { color: var(--text); }
 .crumbs svg { width: 13px; height: 13px; color: var(--faint); }
 .editor { flex: 1; min-height: 0; }
-.cm-editor { height: 100%; background: var(--work); color: var(--text); font-size: 12.5px; }
+.cm-editor { height: 100%; background: var(--work); color: var(--text); font-size: var(--size-s); }
 .cm-editor.cm-focused { outline: 0; }
 .cm-editor .cm-scroller { font-family: var(--mono); line-height: 1.6; }
 .cm-editor .cm-gutters { background: var(--work); color: var(--faint); border: 0; }

@@ -3,8 +3,9 @@
 import { useState } from "react";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
 import { byNeed, fullest, inWords, isLimited, levelOf, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
+import { usageLook } from "./status.ts";
 import { ago, attempt, go, rpc, useApp, useClock } from "./store.ts";
-import { Act, Button, Dialog } from "./ui.tsx";
+import { Act, Button, Dialog, StatusSign } from "./ui.tsx";
 import "./usage.css";
 
 const nameOf = (app: AppState, id: string) => app.logins.find((l) => l.id === id)?.name ?? id;
@@ -69,7 +70,7 @@ export function UsageFoot() {
           ].join("\n");
           return (
             <button key={u.provider} type="button" className={`use ${level} ${used === undefined ? "plain" : ""}`} data-tip={tip} aria-label={`${nameOf(app, u.provider)}: ${level === "limited" ? "turning requests away" : full ? `${full.label}, ${windowText(full)}` : "nothing known"}`} onClick={() => setOpen(true)}>
-              <span className="use-name">{nameOf(app, u.provider)}</span>
+              <span className="use-name">{(level === "near" || level === "limited") && <StatusSign tone={usageLook(u).tone} size={11} />}{nameOf(app, u.provider)}</span>
               {used !== undefined && <Bar w={full} limited={level === "limited"} />}
               <span className="use-value">{what}</span>
             </button>

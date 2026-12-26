@@ -1,8 +1,9 @@
 .use-list { display: grid; margin-bottom: 3px; }
-.use { display: grid; grid-template-columns: minmax(0, 1fr) 40px 44px; align-items: center; gap: 8px; width: 100%; height: 22px; padding: 0 9px; border-radius: 6px; font-size: 12px; color: var(--dim); }
+.use { display: grid; grid-template-columns: minmax(0, 1fr) 40px 44px; align-items: center; gap: 8px; width: 100%; height: 22px; padding: 0 9px; border-radius: var(--radius-s); font-size: var(--size-s); color: var(--dim); }
 .use.plain { grid-template-columns: minmax(0, 1fr) max-content; }
 .use:hover { background: var(--hover); color: var(--text); }
 .use-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.use-name .sign { display: inline-block; vertical-align: -1px; margin-right: 6px; }
 .use-value { text-align: right; font-variant-numeric: tabular-nums; }
 .use.near .use-value { color: var(--amber); }
 .use.limited, .use.limited .use-value { color: var(--red); }
@@ -12,7 +13,7 @@
 .use.limited .meter-bar i, .meter-bar.full i { background: var(--red); }
 .usage { display: grid; gap: 4px; margin-top: 7px; }
 .usage b { font-weight: 500; }
-.meter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(50px, 120px) max-content max-content; align-items: center; gap: 10px; font-size: 12px; color: var(--dim); }
+.meter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(50px, 120px) max-content max-content; align-items: center; gap: 10px; font-size: var(--size-s); color: var(--dim); }
 .meter-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meter-value { color: var(--text); font-variant-numeric: tabular-nums; }
 .meter-resets { color: var(--faint); white-space: nowrap; }

@@ -1,10 +1,9 @@
-.room-terminal { position: relative; height: clamp(240px, 42vh, 400px); border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.room-terminal { position: relative; height: clamp(240px, 42vh, 400px); border: 1px solid var(--line-strong); border-radius: var(--radius-m); overflow: hidden; }
 .sign-in-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .sign-in-steps form { flex: 1; min-width: 280px; }
 .sign-in-steps form input { flex: 1; min-width: 0; }
-.device-code { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 12px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.device-code { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-m); }
 .device-code code { font-size: 19px; letter-spacing: .06em; }
 .signed-in { display: flex; gap: 12px; }
-.signed-in > svg { width: 20px; height: 20px; color: var(--green); flex: none; }
 .row.end { justify-content: flex-end; }
 .token-form, .add-project { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
