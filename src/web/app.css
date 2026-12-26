@@ -70,8 +70,9 @@
 
 .workspace { display: flex; flex-direction: column; background: var(--frame); height: 100%; overflow: hidden; }
 .ws-head { display: flex; align-items: center; gap: 8px; height: var(--bar); padding: 0 8px 0 14px; flex: none; }
-.ws-head h1 { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-head .state { color: var(--faint); white-space: nowrap; }
+/* The name is what one looks for: the state beside it gives way first, and only then the name. */
+.ws-head h1 { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; max-width: 45%; }
+.ws-head .state { color: var(--faint); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1000 auto; }
 .ws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
 .banner { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px 9px 14px; border-top: 1px solid var(--line); background: var(--hover); flex: none; }
 .banner > svg { margin-top: 5px; color: var(--dim); }
