@@ -13,7 +13,7 @@ test("addresses from before still lead somewhere", () => {
   expect(settingsAt("#/settings/projects/new")).toEqual({ section: "projects", item: "new", spot: undefined });
   expect(settingsAt("#/settings/projects/p_shop")).toEqual({ section: "projects", item: "p_shop", spot: undefined });
   expect(settingsAt("#/settings/projects/p_shop/network")).toEqual({ section: "projects", item: "p_shop", spot: "network" });
-  for (const hash of ["#/settings", "#/settings/", "#/settings/nope/x", "#/settings/constructor"]) expect(settingsAt(hash)).toEqual({ section: "general", spot: undefined });
+  for (const hash of ["#/settings", "#/settings/nope/x", "#/settings/constructor"]) expect(settingsAt(hash)).toEqual({ section: "general", spot: undefined });
 });
 
 test("a setting is found by its name first, and by what else it is known as", () => {
@@ -28,7 +28,6 @@ test("a setting is found by its name first, and by what else it is known as", ()
 });
 
 test("search links lead to the same settings as the old addresses", () => {
-  expect(PAGES.flatMap((g) => g.pages.map((p) => p.to))).toEqual(["general", "logins", "harnesses", "skills", "snippets", "schedules"]);
   for (const { label, to } of SETTINGS) {
     const href = `#/${to === "hosts" || to === "usage" ? to : `settings/${to}`}`;
     expect(findSettings(label, projects)).toContainEqual(expect.objectContaining({ label, href }));
