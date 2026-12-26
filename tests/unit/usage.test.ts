@@ -1,6 +1,6 @@
 /** Usage: what each service says, what Mindhead sees, and how often it asks. Stand-ins answer for every service. */
 
-import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { paths } from "../../src/core/paths.ts";
@@ -71,10 +71,9 @@ const SPENT: Record<string, () => unknown> = {
 };
 
 let app: ControllerType;
-let server: ReturnType<typeof Bun.serve>;
 let answer: (path: string, req: Request) => Response;
 const asked: { method: string; path: string; auth: string | null; beta: string | null; account: string | null }[] = [];
-/** Half a minute later, so that "look now" asks again. */
+/** Let "look now" ask again. */
 const later = () => (app.usage as any).asked.clear();
 
 const workspace = (id: string, harness: string, model?: string): WorkspaceConfig => ({
@@ -94,21 +93,25 @@ function signedIn(): void {
   for (const [name, key] of [["OPENROUTER_API_KEY", "or-key"], ["DEEPSEEK_API_KEY", "ds-key"], ["MOONSHOT_API_KEY", "ms-key"], ["MINIMAX_API_KEY", "mm-key"], ["KIMI_API_KEY", "kimi-key"]] as const) app.secrets.set("all", name, key);
 }
 
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+  const path = new URL(req.url).pathname;
+  asked.push({ method: req.method, path, auth: req.headers.get("authorization"), beta: req.headers.get("anthropic-beta"), account: req.headers.get("chatgpt-account-id") });
+  return answer(path, req);
+} });
+for (const id of Object.keys(addresses)) addresses[id] = `${server.url}/${id}`;
+afterAll(() => { server.stop(true); Object.assign(addresses, real); });
+
 beforeEach(() => {
   for (const file of [paths.secretsFile(), paths.loginsFile(), paths.database()]) rmSync(file, { force: true });
   asked.length = 0;
   answer = (path) => Response.json((SAYS[path] ?? (() => ({})))());
-  server = Bun.serve({ port: 0, fetch: (req) => { const path = new URL(req.url).pathname; asked.push({ method: req.method, path, auth: req.headers.get("authorization"), beta: req.headers.get("anthropic-beta"), account: req.headers.get("chatgpt-account-id") }); return answer(path, req); } });
-  for (const id of Object.keys(addresses)) addresses[id] = `${server.url}/${id}`;
   app = new Controller();
 });
 
 afterEach(() => {
   app.store.close();
-  server.stop(true);
   // Whatever happened: Mindhead only ever asks, and never sends a service anything to answer.
   expect(asked.filter((a) => a.method !== "GET")).toEqual([]);
-  Object.assign(addresses, real);
   // A test that made the clock stand still leaves it as it was.
   setSystemTime();
 });
@@ -519,7 +522,7 @@ test("what Mindhead sees is kept apart, and ends when the agent gets through", a
 
   // The same line on the screen next time is the same news.
   // The clock moves on first: without that, a time that was wrongly taken anew could come out the same.
-  await Bun.sleep(5);
+  setSystemTime(Date.now() + 1000);
   const seenAt = usage("anthropic").at;
   await tick();
   expect(usage("anthropic").at).toBe(seenAt);

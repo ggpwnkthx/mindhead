@@ -58,7 +58,10 @@ test("reads a real pytest JUnit report, including escaped details", () => {
   });
 });
 
-test("prefers Jest JSON when the console is unavailable", () => {
+test("Jest totals come from the summary or a JSON report without console output", () => {
+  // A passing Jest run can have only the summary, without any case lines.
+  const summary = "Test Suites: 1 passed, 1 total\nTests: 1 skipped, 2 passed, 3 total";
+  expect(parseTestOutput(summary, "npm test")?.totals).toEqual({ passed: 2, failed: 0, skipped: 1 });
   const run = parseTestOutput("", "jest", fixture("report.json"));
   expect(run?.totals).toEqual({ passed: 1, failed: 1, skipped: 1 });
   expect(run?.cases[1]?.message).toContain("Expected duplicate to be rejected");

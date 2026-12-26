@@ -1,30 +1,35 @@
 /** Services with models: who reads whose key, Claude Code and Codex on other models, and services of one's own. */
 
 import { About } from "../../src/core/about.ts";
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tempDir } from "../home.ts";
 import { join } from "node:path";
-import { accountsOf, CLAUDE_SETTINGS, forgetHarnesses, harness, harnesses, launchArgv } from "../../src/core/harnesses.ts";
+import { accountsOf, harness, harnesses, launchArgv } from "../../src/core/harnesses.ts";
 import { LoginStore, Logins } from "../../src/core/logins.ts";
 import { carriedOver, fitted, named } from "../../src/core/models.ts";
 import { paths } from "../../src/core/paths.ts";
 import { deleteOwn, described, providers, putOwn, services } from "../../src/core/providers.ts";
 import { Secrets } from "../../src/core/store.ts";
 
-const temp = () => mkdtempSync(join(tmpdir(), "mindhead-test-"));
-/** As if nobody had added anything. The way in is putting something and taking it away. */
-const clean = () => { rmSync(paths.providersFile(), { force: true }); forgetHarnesses(); const x = putOwn({ name: "x9x", speaks: "chat", url: "https://x.example", models: ["m"] }); deleteOwn(x.id); rmSync(paths.providersFile(), { force: true }); };
-beforeEach(clean);
-afterEach(clean);
+// Writing through the service API also invalidates the cached providers and harnesses.
+afterEach(() => {
+  const file = paths.providersFile();
+  if (!existsSync(file)) return;
+  rmSync(file);
+  const x = putOwn({ name: "x9x", speaks: "chat", url: "https://x.example", models: ["m"] });
+  deleteOwn(x.id);
+  rmSync(file);
+});
 
 function central() {
-  const secrets = new Secrets(join(temp(), "secrets.json"));
+  const dir = tempDir("providers-");
+  const secrets = new Secrets(join(dir, "secrets.json"));
   const app: any = { secrets, changed: () => {}, usesModel: () => undefined, workspaces: { all: () => [] }, hosts: { config: (id: string) => ({ logins: id !== "distrusted" }) } };
   // As it comes with Mindhead, without a catalog.
   app.about = new About(app);
   const logins = app.logins = new Logins(app);
-  (logins as any).store = new LoginStore(join(temp(), "logins.json"));
+  (logins as any).store = new LoginStore(join(dir, "logins.json"));
   const w = (id: string, more: object = {}) => ({ harness: id, projectId: "p", hostId: "h", ...more }) as any;
   return { secrets, logins, w, env: (id: string, more?: object) => logins.env(w(id, more), fitted(w(id, more)).h), given: (id: string, more?: object) => (logins as any).given(w(id, more)) };
 }
@@ -105,7 +110,6 @@ test("Codex on somebody else's models, also when it goes on", () => {
 test("harnesses add nothing of their own to commits and pull requests", () => {
   const off = { commit: "", pr: "", sessionUrl: false };
   // Claude Code is told at every start, also when it runs on another service's model.
-  expect(CLAUDE_SETTINGS.attribution).toEqual(off);
   for (const h of [harness("claude"), fitted({ harness: "claude", model: "minimax/MiniMax-M4" }).h]) {
     expect(JSON.parse(h.args[h.args.indexOf("--settings") + 1]!).attribution).toEqual(off);
   }
@@ -115,10 +119,6 @@ test("harnesses add nothing of their own to commits and pull requests", () => {
   expect(JSON.parse(harness("crush").seed![".config/crush/crush.json"]!)).toEqual({ options: { attribution: { trailer_style: "none", generated_with: false } } });
   // Codex has no setting for it, on its command line or in its config, and refuses a key it doesn't know.
   expect(JSON.stringify([harness("codex").args, harness("codex").resume, harness("codex").seed])).not.toMatch(/attribution/i);
-});
-
-test("one entry for each harness, whatever keys there are", () => {
-  expect([...harnesses().keys()]).toEqual(["claude", "codex", "opencode", "gemini", "pi", "copilot", "qwen", "crush", "shell"]);
 });
 
 test("a model has one name, however it was asked for", () => {
@@ -184,7 +184,7 @@ test("a conversation that has another model is told to leave it", () => {
 });
 
 test("Codex goes on with its last conversation, and takes it along to another service", async () => {
-  const home = temp();
+  const home = tempDir("sessions-");
   const dir = join(home, ".codex/sessions/2026/12/24");
   const A = "01a2aaeb-22ce-7401-b650-4e657a417710", B = "01a2aaeb-9db1-77a1-a630-0882c1dd029d";
   const write = (id: string, about: object, lines: object[], at: number) => {
@@ -231,6 +231,7 @@ test("what 0.7 called a harness of its own", () => {
 
 test("a service of one's own", () => {
   const { secrets, logins, given, env, w } = central();
+  const programs = new Set(harnesses().keys());
   const chat = putOwn({ name: "Our gateway", speaks: "chat", url: "llm.corp.example/v1/chat/completions/", models: ["big", " small ", "big"] });
   expect(chat).toMatchObject({ id: "our-gateway", keys: ["OUR_GATEWAY_API_KEY"], own: { url: "https://llm.corp.example/v1", models: ["big", "small"] }, hosts: ["llm.corp.example"] });
   const claude = putOwn({ name: "4 Claude", speaks: "anthropic", url: "https://llm.corp.example/anthropic/v1/", models: ["c"] });
@@ -250,6 +251,8 @@ test("a service of one's own", () => {
     expect(part).toMatchObject({ at: "provider.our-gateway", value: { npm: "@ai-sdk/openai-compatible", options: { baseURL: "https://llm.corp.example/v1", apiKey: "{env:OUR_GATEWAY_API_KEY}" }, models: { big: {}, small: {} } } });
     expect(JSON.stringify(part)).not.toContain("secret");
   }
+  // A service and its key give the existing programs more models.
+  expect(new Set(harnesses().keys())).toEqual(programs);
   expect(env("pi")).toEqual({ OUR_GATEWAY_API_KEY: "secret" });
   expect(described(chat, "pi")!.value).toMatchObject({ baseUrl: "https://llm.corp.example/v1", api: "openai-completions", apiKey: "$OUR_GATEWAY_API_KEY" });
   // OpenCode wants Anthropic's address with the version, the others without.

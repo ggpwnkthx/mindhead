@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, utimesSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tempDir } from "../home.ts";
 import { join } from "node:path";
 import { gitEnv, filesFor, type GitLogin, isAt, parseRemote, serverUrl } from "../../src/core/forges.ts";
 import { accountsOf, harness, harnesses } from "../../src/core/harnesses.ts";
@@ -10,7 +10,7 @@ import { Secrets } from "../../src/core/store.ts";
 import { Logins } from "../../src/guest/logins.ts";
 import { AgentStatus } from "../../src/guest/status.ts";
 
-const temp = () => mkdtempSync(join(tmpdir(), "mindhead-test-"));
+const temp = () => tempDir("logins-");
 const b64 = (value: unknown) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64");
 const jwt = (payload: object) => `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.sig`;
 const DAY = 86_400;
@@ -21,12 +21,12 @@ const auth = (exp: number, refresh = "r1") => ({ ".codex/auth.json": b64({ auth_
 const read = (files: Record<string, string>) => JSON.parse(Buffer.from(files[".codex/auth.json"]!, "base64").toString());
 
 test("workspaces get a login without the part that renews it", () => {
-  const files = auth(now + 5 * DAY);
+  const files = auth(now + 5 * DAY, "private-refresh-token");
   const given = read(forWorkspaces(files, openai));
   expect(given.tokens.refresh_token).toBe("");
   expect(given.tokens.access_token).toBe(read(files).tokens.access_token);
   expect(given.last_refresh).toBe("x");
-  expect(JSON.stringify(forWorkspaces(files, openai))).not.toContain(b64("r1").slice(0, 3) + "MSI");
+  expect(JSON.stringify(given)).not.toContain("private-refresh-token");
   // Others don't change when they are renewed, so they go out whole.
   const google = { ".gemini/oauth_creds.json": b64({ refresh_token: "1//x" }) };
   expect(forWorkspaces(google, providers().get("google")!.account)).toEqual(google);
@@ -91,7 +91,7 @@ test("logins that 0.4 kept by harness become the provider's", () => {
 });
 
 test("one login, in the words of every harness that can use it", () => {
-  const files = auth(now + 5 * DAY);
+  const files = auth(now + 5 * DAY, "private-refresh-token");
   const access = read(files).tokens.access_token;
   const as = (id: string) => { const how = accountsOf(harness(id)).openai!; return "value" in how ? { at: how.at, value: converted(how.value, { files }, openai) as any } : how; };
   expect(as("codex")).toEqual({ files: true });
@@ -268,8 +268,8 @@ test("providers and harnesses fit together", () => {
     for (const name of h.secrets) if (name !== "CLAUDE_CODE_OAUTH_TOKEN") expect([...providers().values()].filter((p) => p.keys?.includes(name))).toHaveLength(1);
   }
   // Subscriptions that a provider keeps to its own program go to no other.
-  const users = (id: string) => [...harnesses().values()].filter((h) => id in accountsOf(h)).map((h) => h.id);
-  expect([users("anthropic"), users("google"), users("openai"), users("github")]).toEqual([["claude"], ["gemini"], ["codex", "opencode", "pi", "crush"], ["opencode", "pi", "copilot", "crush"]]);
+  const users = (id: string) => [...harnesses().values()].filter((h) => id in accountsOf(h)).map((h) => h.id).sort();
+  expect([users("anthropic"), users("google"), users("openai"), users("github")]).toEqual([["claude"], ["gemini"], ["codex", "crush", "opencode", "pi"], ["copilot", "crush", "opencode", "pi"]]);
 });
 
 test("addresses of repositories and of servers", () => {
@@ -372,7 +372,7 @@ test("in a workspace: a sign-in by hand is told from one that was sent, and stay
   expect(existsSync(join(home, ".x/token"))).toBe(false);
 });
 
-test("in a workspace: links aren't followed, settings are added to, new files are found", async () => {
+test("in a workspace: links aren't followed, settings are added to, new files are found", () => {
   const home = temp();
   const outside = join(temp(), "secret");
   writeFileSync(outside, "not yours");
@@ -384,14 +384,10 @@ test("in a workspace: links aren't followed, settings are added to, new files ar
   logins.put("a", [{ id: "g", rev: "1", files: {}, settings: { ".gemini/settings.json": { security: { auth: { selectedType: "oauth" } } } } }]);
   expect(JSON.parse(readFileSync(join(home, ".gemini/settings.json"), "utf8"))).toEqual({ ui: { theme: "x" }, security: { folderTrust: { enabled: false }, auth: { selectedType: "oauth" } } });
 
-  // Only what is written next may count as newer: wait until a file written now is stamped later than
-  // the newest one there. A file is stamped by a clock that can run a few milliseconds behind the one
-  // that says "now", so that is what is waited for, in a folder that isn't looked at.
-  const [newest] = logins.changed(0);
-  const since = statSync(join(home, newest!.path)).mtimeMs;
-  const probe = join(home, ".tmp/probe");
-  mkdirSync(join(home, ".tmp"));
-  do { writeFileSync(probe, ""); await Bun.sleep(1); } while (statSync(probe).mtimeMs <= since);
+  // A file stamped exactly at the cutoff isn't new.
+  const settings = join(home, ".gemini/settings.json");
+  utimesSync(settings, 1, 1);
+  const since = statSync(settings).mtimeMs;
   mkdirSync(join(home, ".config/gh"), { recursive: true });
   mkdirSync(join(home, ".cache"));
   for (const [path, text] of [[".config/gh/hosts.yml", "token"], [".cache/big", "x"], [".bash_history", "gh auth login"], [".empty", ""]] as const) writeFileSync(join(home, path), text);
