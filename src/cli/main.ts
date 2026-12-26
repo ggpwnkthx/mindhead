@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Crew, crewOf, type SentHow, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
@@ -16,6 +16,9 @@ import { VERSION } from "../version.ts";
 import { missingLine } from "../shared/skills.ts";
 import { fill, forProject, knownFor } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
+import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
+import { sentLine } from "../shared/sent.ts";
+import { wideLine } from "../shared/wide.ts";
 import { cacheText, entryOf, tokens, turnText } from "../shared/timers.ts";
 import { readSkill } from "./skills.ts";
 
@@ -51,6 +54,9 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
                        is saved, its tasks and conversation go
   mindhead tasks [--project p] [--now]      what it has planned, and where that stands; --now as below
+                       [--wide]             also where each is: its workspace's name and id, how many attempts,
+                       the host, and the step that one which is starting is at
+  mindhead tasks --problems [--project p]   instead, what doesn't add up between its tasks and workspaces
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
                        [--containers] [--network open|public|allowlist] [--allow a,b] [--issue n]
@@ -133,7 +139,7 @@ const { values: flags, positionals } = (() => {
       args: process.argv.slice(2).map((arg, i, all) => (arg === "--agents" && all[0] === "project" && all[1] === "rm" ? "--agents=on" : arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
       allowPositionals: true,
       options: {
-        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
+        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, problems: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
@@ -319,13 +325,19 @@ async function main(): Promise<void> {
       const s = await state();
       const p = await project(s);
       const tasks = s.tasks.filter((t) => t.projectId === p.id);
+      if (flags.problems) {
+        const lead = s.workspaces.find((w) => w.projectId === p.id && w.role === "orchestrator");
+        return console.log(problemsOf(tasks, s.workspaces, lead?.id, Date.now()).map((x) => x.text).join("\n") || NO_PROBLEMS);
+      }
       if (!tasks.length) return console.log("No tasks.");
       const paused = crewOf(p).paused;
       if (paused) console.log(paused === "limit" ? "Paused after many new agents in a row. Let it go on with: mindhead orchestrate --resume\n" : "Paused. Let it go on with: mindhead orchestrate --resume\n");
+      const now = rightNow(tasks.map((t) => (t.state === "running" ? s.workspaces.find((x) => x.id === t.workspaceId) : undefined)));
+      const under = tasks.map((t, i) => [...(flags.wide ? [wideLine(t, s.workspaces.find((x) => x.id === t.workspaceId), (id) => s.hosts.find((h) => h.id === id)?.name)] : []), ...(now[i + 1] ?? [])]);
       return table([["TASK", "STATE", "AGENT", "HOST", "AFTER", ""], ...tasks.map((t) => {
         const w = s.workspaces.find((x) => x.id === t.workspaceId);
         return [t.name, t.state, `${t.harness}${w && w.state === "running" ? `: ${w.agent.state}` : ""}`, s.hosts.find((h) => h.id === w?.hostId)?.name ?? "", t.after.join(","), (t.note ?? t.report ?? t.brief).split("\n")[0]!.slice(0, 80)];
-      })], rightNow(tasks.map((t) => (t.state === "running" ? s.workspaces.find((x) => x.id === t.workspaceId) : undefined))));
+      })], Object.fromEntries(under.map((lines, i) => [i + 1, lines])));
     }
     case "attach": {
       if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("attach needs a terminal; mindhead read and mindhead send work without one");
@@ -342,7 +354,7 @@ async function main(): Promise<void> {
       const typed = args.slice(1).join(" ");
       const text = flags.template ? [await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? "")), typed].filter((x) => x.trim()).join("\n\n") : typed;
       if (!text.trim()) throw new Error("what should be sent?");
-      return sayIfLater(await call("agent.say", { id: w.id, text }));
+      return console.log(sentLine(await call("agent.say", { id: w.id, text })));
     }
     case "template": {
       const s = await state();
@@ -373,7 +385,7 @@ async function main(): Promise<void> {
       const w = await workspace(args[0]);
       const text = flags.queue || args.slice(1).join(" ");
       if (!text) throw new Error('what should be said? mindhead say <workspace> "<text>", or --queue "<text>" to line it up');
-      if (!flags.queue) return sayIfLater(await call("agent.say", { id: w.id, text }));
+      if (!flags.queue) return console.log(sentLine(await call("agent.say", { id: w.id, text })));
       await call("queue.add", { workspaceId: w.id, text });
       return console.log(`Lined up for ${w.name}. See: mindhead queue ${w.name}`);
     }
@@ -744,7 +756,7 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
   if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, to: Number(rest[1]) - 1 }));
   if (what === "now") {
     const how = await call("queue.send", { workspaceId: w.id, id: at(rest[0]).id });
-    return how === "later" ? sayIfLater(how) : console.log(`Sent to ${w.name} now.`);
+    return console.log(how === "sent" ? `Sent to ${w.name} now.` : sentLine(how));
   }
   if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id }));
   if (what === "clear") return void (await call("queue.clear", { workspaceId: w.id }));
@@ -812,11 +824,6 @@ async function usage(now: boolean): Promise<void> {
     return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), "", "", "", state]];
   });
   table([["PROVIDER", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
-}
-
-/** Typed at once, there is nothing to tell. */
-function sayIfLater(how: SentHow): void {
-  if (how === "later") console.log("It is still starting; it gets this after its task.");
 }
 
 /** What was said, by workspace, newest first. */

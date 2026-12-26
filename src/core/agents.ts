@@ -16,10 +16,13 @@ import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsa
 import { doing, since } from "../shared/adopted.ts";
 import { attemptLines, reasonLines } from "../shared/attempts.ts";
 import { expectLine, expectShort } from "../shared/expect.ts";
+import { fromWorkspace, historyLines } from "../shared/history.ts";
 import { nowOf, nowParts } from "../shared/now.ts";
+import { problemsOf } from "../shared/problems.ts";
 import { noteBeside, removalLine } from "../shared/removals.ts";
 import { signalsOf, tripped } from "../shared/signals.ts";
 import { usageLine } from "../shared/usage.ts";
+import { wideLine } from "../shared/wide.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
@@ -129,7 +132,9 @@ export class AgentApi {
     const { projectId } = caller;
     const task = () => orchestrators.task(projectId, p.name);
     switch (command) {
-      case "status": return this.crewStatus(caller);
+      case "status":
+        if (p.problems === true) return { problems: problemsOf(orchestrators.tasks(projectId), workspaces.all(), caller.id, Date.now()).map((x) => x.text) };
+        return this.crewStatus(caller);
       case "spawn": {
         const list = Array.isArray(p.after) ? p.after.map(String) : [];
         const made = orchestrators.plan(caller, {
@@ -146,7 +151,7 @@ export class AgentApi {
         return {
           tasks: all.map((t) => {
             const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
-            return { name: t.name, workspace: w && w.name !== t.name ? w.name : undefined, adopted: !!t.adopted, stands: orchestrators.stands(t), agent: w && t.state === "running" ? doing(w) : undefined, expect: expectShort(t), signals: tripped(signalsOf(t, w, all)).length || undefined, harness: t.harness, host: w && hosts.get(w.hostId), brief: t.brief.split("\n")[0]!.slice(0, 80), now: p.now === true && t.state === "running" ? rightNow(w).join(" · ") || undefined : undefined };
+            return { name: t.name, workspace: w && w.name !== t.name ? w.name : undefined, adopted: !!t.adopted, stands: orchestrators.stands(t), agent: w && t.state === "running" ? doing(w) : undefined, expect: expectShort(t), signals: tripped(signalsOf(t, w, all)).length || undefined, harness: t.harness, host: w && hosts.get(w.hostId), brief: t.brief.split("\n")[0]!.slice(0, 80), now: p.now === true && t.state === "running" ? rightNow(w).join(" · ") || undefined : undefined, wide: p.wide === true ? wideLine(t, w, (id) => hosts.get(id)) : undefined };
           }),
           others: others.map((w) => ({ name: w.name, branch: w.branch, state: w.state === "running" ? w.agent.state : w.state, brief: (w.prompt ?? "").split("\n")[0]!.slice(0, 80), now: p.now === true ? rightNow(w).join(" · ") || undefined : undefined })),
         };
@@ -162,7 +167,9 @@ export class AgentApi {
         const lines = tripped(signalsOf(t, w, orchestrators.tasks(projectId))).map((s) => (s.evidence.command || s.evidence.error ? quote(s.text) : s.text));
         const signals = lines.length || (t.state === "running" && w?.state === "running" && w.vitals) ? lines : undefined;
         const attempts = attemptLines(t, (id) => hosts.get(id)).map(({ line, more }) => (more && more !== reasonLines(t.note ?? "")[1] ? `${line}\n${quote(more, 1500)}` : line));
-        return { attempts, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, expect: expectLine(t), now: t.state === "running" ? rightNow(w) : undefined, signals, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
+        // A line for each entry, and each entry is on one line.
+        const history = p.history === true ? historyLines(t, { hostName: (id) => hosts.get(id), now: Date.now() }).map((line, i) => (fromWorkspace(t.history![i]!) ? quote(line) : line)) : undefined;
+        return { attempts, history, entries: t.history?.length ?? 0, task: t.name, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, expect: expectLine(t), now: t.state === "running" ? rightNow(w) : undefined, signals, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
           workspace: w && `Its workspace is ${w.name} (${w.id}): ${doing(w)}, on ${this.app.hosts.config(w.hostId).name}, made ${since(w.createdAt)}.`,
           adopted: t.adopted && `Mindhead adopted it ${since(t.adopted.at)}, with the workspace ${t.adopted.from}: ${t.adopted.because}.`,
           brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };

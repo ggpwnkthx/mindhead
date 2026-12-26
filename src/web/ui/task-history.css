@@ -1,0 +1,4 @@
+/* In a task's details: no line of its own below it, and the edge of what is around it. */
+.task-history .section { border-bottom: 0; padding: 0; }
+.task-history .section-title { padding: 0; font-size: var(--size-s); }
+.task-history ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); max-height: 240px; overflow: auto; list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere; color: var(--dim); font-size: var(--size-s); font-variant-numeric: tabular-nums; }

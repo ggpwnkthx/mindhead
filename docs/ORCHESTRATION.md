@@ -116,6 +116,37 @@ The times go on by themselves, except those in the status line: they are from wh
 up to about 40 seconds ago. The orchestrator has it too, as
 `mindhead ls --now` and in `mindhead show`, so it doesn't have to read a terminal for it.
 
+### What happened to a task
+
+Each task keeps a history, its last 200 entries: each start with its steps, what was said to its agent,
+its questions, reports and answers, what the orchestrator was told, and what became of its workspace, each
+with when and who caused it. `mindhead show <task> --history` prints it for the orchestrator, and
+`mindhead show` says how long it is. In the window it is under "History" in the task's details, in the
+Tasks tab and on the board.
+
+`mindhead send` says how a message was delivered: typed into the running agent, kept until the agent has
+started and heard its task, or that the agent wasn't running and was started with it. `mindhead send` and
+`mindhead say` on your machine say the same.
+
+### What doesn't add up
+
+```sh
+mindhead tasks --wide             # also each task's workspace with its id, attempts, host, and the step it starts at
+mindhead tasks --problems         # what doesn't fit together
+```
+
+The orchestrator has the same as `mindhead ls --wide` and `mindhead status --problems`. The second one lists:
+
+- a task that is running without a workspace, with no start under way or one that got to none in 10 minutes;
+- a workspace of the orchestrator that no task points at, unless it is archived or being removed;
+- a workspace that has been starting, or on its way out, for more than 10 minutes. Mindhead counts from when it
+  saw that begin, so after a restart of Mindhead from there;
+- a task whose workspace has another name, which is so when the name was taken;
+- a workspace that a task left behind when it was started over, if it is still there after 10 minutes, or is
+  gone and the task's history doesn't say that it was removed.
+
+It only looks. When there is nothing it says "Nothing stands out."
+
 ### Signals
 
 Between finishing, asking and failing to start, an agent can get nowhere without anyone

@@ -15,6 +15,7 @@ import { taskLook } from "./status.ts";
 import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen, statusOf, summary } from "./store.ts";
 import { Act, Badge, Hint, IconButton, type Item, Menu, Pick, Section, StatusDot, Toolbar } from "./ui.tsx";
 import { RightNow } from "./ui/right-now.tsx";
+import { TaskHistory } from "./ui/task-history.tsx";
 import { SignalBadge, SignalList } from "./ui/task-signals.tsx";
 import { PROJECT_TAB } from "./views.ts";
 import "./orchestrator.css";
@@ -113,6 +114,7 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
           {note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{note.slice(0, 8000)}</pre></>}
           {starts && <><h4>Starts</h4><pre>{starts}</pre></>}
           {removal && <><h4>Its workspace</h4><pre>{removal}</pre></>}
+          <TaskHistory task={t} />
           {t.state !== "done" && t.state !== "dropped" && <div className="row"><Act run={() => attempt(() => rpc("task.drop", { id: t.id }), `Dropped ${t.name}`)}>Drop this task</Act></div>}
         </div>
       )}

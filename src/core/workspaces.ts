@@ -59,7 +59,7 @@ export interface CreateParams {
 }
 
 /** What is known about a workspace right now; none of it is stored. */
-interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "vitals" | "audit"> {
+interface Live extends Pick<Workspace, "state" | "stateAt" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "vitals" | "audit"> {
   link?: Link;
   /** A job that changes the containers; the next one waits for it. */
   job?: Promise<unknown>;
@@ -192,6 +192,7 @@ export class Workspaces {
   private update(id: string, patch: Partial<Live>): void {
     const live = this.live.get(id);
     if (!live) return;
+    if (patch.state && patch.state !== live.state) live.stateAt = Date.now();
     Object.assign(live, patch);
     this.app.changed();
   }
@@ -1382,7 +1383,7 @@ function unless<T>(signal: AbortSignal, job: Promise<T>): Promise<T> {
 }
 
 function fresh(state: Workspace["state"], detail?: string): Live {
-  return { state, detail, agent: none(), terminals: [], ports: [] };
+  return { state, stateAt: Date.now(), detail, agent: none(), terminals: [], ports: [] };
 }
 
 /** What the workspace met when it asked its engine. */

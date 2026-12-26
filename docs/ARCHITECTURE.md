@@ -237,6 +237,7 @@ without the workspace.
 | What an agent did, as chat and timeline | [shared/activity.ts](../src/shared/activity.ts), [core/activity.ts](../src/core/activity.ts), [guest/activity.ts](../src/guest/activity.ts), [web/views/chat.tsx](../src/web/views/chat.tsx), [web/views/timeline.tsx](../src/web/views/timeline.tsx) |
 | What a running agent was seen doing, and the signals made of it | [guest/vitals.ts](../src/guest/vitals.ts), [shared/signals.ts](../src/shared/signals.ts) |
 | What a running agent is doing right now | [guest/status-line.ts](../src/guest/status-line.ts), [shared/now.ts](../src/shared/now.ts), [web/ui/right-now.tsx](../src/web/ui/right-now.tsx) |
+| What happened to a task, and what doesn't add up | [shared/history.ts](../src/shared/history.ts), [shared/problems.ts](../src/shared/problems.ts), [web/ui/task-history.tsx](../src/web/ui/task-history.tsx) |
 | Test runs | [shared/tests.ts](../src/shared/tests.ts), [guest/tests.ts](../src/guest/tests.ts), reading results [guest/test-results.ts](../src/guest/test-results.ts), [web/views/tests.tsx](../src/web/views/tests.tsx) |
 | Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx) |
 | The preview's view: picking, errors, screenshots | [web/views/preview.tsx](../src/web/views/preview.tsx), [web/views/preview](../src/web/views/preview) |

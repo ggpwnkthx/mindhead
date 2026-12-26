@@ -89,6 +89,13 @@ function words(e: TaskEvent, { hostName, now }: Look): string {
   }
 }
 
+/** Does an entry's line have words out of the workspace in it, its agent's or an error's? For an agent that reads it, they have to be marked as such. */
+export function fromWorkspace(e: TaskEvent): boolean {
+  if (e.what === "asked" || e.what === "reported") return true;
+  if (e.what === "stopped") return !!e.detail.text;
+  return e.what === "start-failed" || (e.what === "told" && !!e.detail.reason);
+}
+
 /** A line for each entry, the oldest first: "12m ago (14:02:11)  started by mindhead: workspace api (w_ab12) on host-a, claude opus". A host that `hostName` doesn't know is called by its id. */
 export const historyLines = (task: Pick<Task, "history">, look: Look): string[] =>
   (task.history ?? []).map((e) => `${since(e.at, look.now)} (${clock(e.at, look.now)})  ${words(e, look)}`);
