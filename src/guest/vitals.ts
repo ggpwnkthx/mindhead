@@ -14,7 +14,7 @@ import { readsSteps, type ActivityEvent, type ToolCall } from "../shared/activit
 import { withoutControls } from "../shared/plain.ts";
 import { cut } from "../shared/quote.ts";
 import type { Vitals } from "../shared/signals.ts";
-import type { RepoSummary } from "../shared/types.ts";
+import type { AgentState, RepoSummary } from "../shared/types.ts";
 import { Session, sessionFiles, type Format } from "./activity.ts";
 import { breaks, openFile } from "./files.ts";
 import { MAX_FILE } from "./transcripts.ts";
@@ -25,12 +25,14 @@ const LATELY_MS = 60 * 60_000;
 const ANYWAY_MS = 30_000;
 /** What moves all the time, the last output and the tokens, is told this often at most. */
 const STEADY_MS = 30_000;
-/** So much of a record is read in one go. */
+/** So much of a record is read in one go. A line that is longer is passed over: to parse it would hold up the terminals. */
 const CHUNK = 1024 * 1024;
 /** Far more than an agent does in an hour, or leaves open at once. */
 const MAX_RUNS = 2000;
 const MAX_OPEN = 200;
 const MAX_TEXT = 500;
+/** So much before the place where a record was read to tells whether it is still the same one. */
+const MARK = 256;
 
 type Call = ActivityEvent & ToolCall;
 interface Seen { key: string; text: string; at: number; ms?: number }
@@ -57,7 +59,7 @@ export class Conversation {
 
   /** `whole`: it is read from its beginning. `changedAt`: when the diff last changed. */
   constructor(id: string, private readonly format: Format, private readonly whole = true, private changedAt?: number) {
-    this.session = new Session(id, format);
+    this.session = new Session(id, format, MAX_OPEN);
     if (whole && format === "claude") this.tokens = 0;
   }
 
@@ -77,9 +79,14 @@ export class Conversation {
     }
     const done = this.open.filter((c) => c.ok !== undefined);
     if (done.length) this.open = this.open.filter((c) => c.ok === undefined);
-    if (this.open.length > MAX_OPEN) this.open.shift();
+    if (this.open.length > MAX_OPEN) this.open = this.open.slice(-MAX_OPEN);
     for (const call of done) this.finished(call);
     this.count(text);
+  }
+
+  /** A line was too long to read. It may have been the result of anything that is open, so nobody knows whether that still runs. */
+  skipped(): void {
+    this.open = [];
   }
 
   /** The diff is different now. What was spent before that led to it. */
@@ -191,6 +198,9 @@ interface Reading {
   /** Where the next line begins, and how large the file was. */
   next: number;
   size: number;
+  mtime: number;
+  /** The last bytes before `next`. A file can be written anew and be as long as before, even with the inode of the old one. */
+  mark: Buffer;
   /** What comes next is the rest of a line whose beginning wasn't read. */
   torn: boolean;
   of: Conversation;
@@ -199,6 +209,8 @@ interface Reading {
 /** The agent's vitals, kept up to date and told when there is something new in them. */
 export class AgentVitals {
   private agent?: Agent;
+  private state: AgentState = "none";
+  /** Since when silence counts; see Vitals. */
   private output?: number;
   private diff?: { empty: boolean; rev?: string };
   private changedAt?: number;
@@ -216,6 +228,7 @@ export class AgentVitals {
   /** The agent's harness was started, by the name of its program. */
   launched(harness: string): void {
     this.agent = { harness, at: this.clock(), running: true };
+    this.state = "starting";
     this.reading = this.output = undefined;
     this.stirred = true;
     this.told = { at: 0, all: "", steps: "" };
@@ -232,6 +245,25 @@ export class AgentVitals {
     if (!solicited) this.output = this.clock();
   }
 
+  /** What the agent is doing, whenever that may be different. Tell this before the state itself, so that nobody sees the new state with the silence of the old one. */
+  status(state: AgentState): void {
+    const before = this.state;
+    this.state = state;
+    if (state !== before && (state === "working" || before === "waiting")) this.listen();
+  }
+
+  /** It was given a prompt. */
+  prompted(): void {
+    this.listen();
+  }
+
+  /** From here on it can be expected to say something. */
+  private listen(): void {
+    if (!this.agent?.running) return;
+    this.output = this.clock();
+    this.send(this.now()!);
+  }
+
   /** What the repository looks like, whenever that is different. */
   changed(s: RepoSummary): void {
     const now = { empty: !s.files && !s.ahead, rev: s.rev };
@@ -243,6 +275,9 @@ export class AgentVitals {
     // The first time that this is known, it may have been like that for long. Nobody can tell, so it counts from here.
     this.changedAt = this.clock();
     for (const of of [this.reading?.of, this.starting]) of?.changed(this.changedAt);
+    // Right away: whoever sees the new diff must not go by the tokens that led to it.
+    const vitals = this.now();
+    if (vitals) this.send(vitals);
   }
 
   /** As far as it is known now. Nothing before there is an agent. */
@@ -271,61 +306,69 @@ export class AgentVitals {
       this.stirred = false;
       this.lookedAt = this.clock();
       try {
-        await this.read(agent);
+        const reading = await this.read(agent);
+        // Also when there is none any more: what a record said that is gone holds no longer.
+        if (this.agent === agent) this.reading = reading;
       } catch {
-        // The agent can do anything to its record. The next look tries again.
+        // The agent can do anything to its record. The next look tries again, from the start.
+        if (this.agent === agent) this.reading = undefined;
+        this.stirred = true;
       } finally {
         this.looking = false;
       }
       if (this.agent !== agent) return;
     }
     const now = this.now()!;
-    const steps = JSON.stringify([now.command, now.repeats, now.errors]);
-    const all = JSON.stringify({ ...now, at: 0 });
+    const { all, steps } = facts(now);
     if (all === this.told.all || (steps === this.told.steps && now.at - this.told.at < STEADY_MS)) return;
-    this.told = { at: now.at, all, steps };
-    this.tell(now);
+    this.send(now);
   }
 
-  /** The conversation that was written to last is the agent's, if that was since the harness started. */
-  private async read(agent: Agent): Promise<void> {
+  private send(vitals: Vitals): void {
+    this.told = { at: vitals.at, ...facts(vitals) };
+    this.tell(vitals);
+  }
+
+  /** The conversation that was written to last is the agent's, if that was since the harness started. None if there is no such record. */
+  private async read(agent: Agent): Promise<Reading | undefined> {
     const files = (await sessionFiles(this.home, agent.harness)).filter((f) => !this.helpers.has(f.file));
     const rest = breaks();
-    for (const { file, kind } of files.slice(0, 8)) {
+    for (const { file, kind } of files) {
       const { mtimeMs, size, ino } = lstatSync(file);
-      if (mtimeMs < agent.at) return;
+      if (mtimeMs < agent.at) return undefined;
       const known = this.reading;
-      const goesOn = known?.file === file && known.ino === ino && size >= known.size && size - known.next <= MAX_FILE;
-      if (goesOn && size === known.size) return;
+      const same = known?.file === file && known.ino === ino && size >= known.size;
+      if (same && size === known.size && mtimeMs === known.mtime) return known;
+      const goesOn = same && size - known.next <= MAX_FILE && marked(known);
       const from = goesOn ? known.next : Math.max(0, size - MAX_FILE);
-      const reading: Reading = goesOn ? known : { file, ino, next: from, size: -1, torn: from > 0, of: new Conversation(Bun.hash(file).toString(16), kind, from === 0, this.changedAt) };
+      const reading: Reading = goesOn ? known : { file, ino, next: from, size: -1, mtime: 0, mark: Buffer.alloc(0), torn: from > 0, of: new Conversation(Bun.hash(file).toString(16), kind, from === 0, this.changedAt) };
       this.starting = goesOn ? undefined : reading.of;
       try {
         await this.lines(reading, size, rest);
       } finally {
         this.starting = undefined;
       }
-      if (this.agent !== agent) return;
+      if (this.agent !== agent) return undefined;
       if (reading.of.helper) {
         this.helpers.add(file);
         continue;
       }
-      this.reading = reading;
-      return;
+      reading.mtime = mtimeMs;
+      return reading;
     }
+    return undefined;
   }
 
-  /** Reads up to `to`. The last line stays for the next time if it isn't finished. */
+  /** Reads up to `to`, or until it turns out to be a helper's. The last line stays for the next time if it isn't finished. */
   private async lines(reading: Reading, to: number, rest: ReturnType<typeof breaks>): Promise<void> {
     const { fd, ino } = openFile(reading.file);
     try {
       if (ino !== reading.ino) throw new Error("file changed");
-      let chunk = CHUNK;
-      while (reading.next < to) {
-        const buffer = Buffer.alloc(Math.min(chunk, to - reading.next));
+      while (reading.next < to && !reading.of.helper) {
+        const buffer = Buffer.alloc(Math.min(CHUNK, to - reading.next));
         if (readSync(fd, buffer, 0, buffer.length, reading.next) !== buffer.length) throw new Error("file changed");
         let i = 0;
-        for (let nl = buffer.indexOf(10); nl >= 0; nl = buffer.indexOf(10, i)) {
+        for (let nl = buffer.indexOf(10); nl >= 0 && !reading.of.helper; nl = buffer.indexOf(10, i)) {
           const at = reading.next + i;
           if (!reading.torn) reading.of.line(buffer.toString("utf8", i, nl), at);
           reading.torn = false;
@@ -333,10 +376,17 @@ export class AgentVitals {
           const pause = rest();
           if (pause) await pause;
         }
+        if (!i) {
+          if (buffer.length < CHUNK) break;
+          // Its end, whenever that comes, is passed over like the rest of a line whose beginning wasn't read.
+          if (!reading.torn) reading.of.skipped();
+          reading.torn = true;
+          i = buffer.length;
+        }
         reading.next += i;
-        if (i) chunk = CHUNK;
-        else if (buffer.length < chunk) break;
-        else chunk *= 2;
+        reading.mark = Buffer.concat([reading.mark, buffer.subarray(Math.max(0, i - MARK), i)]).subarray(-MARK);
+        const pause = rest();
+        if (pause) await pause;
       }
       reading.size = to;
     } finally {
@@ -345,6 +395,19 @@ export class AgentVitals {
   }
 }
 
+/** Is what was read of it still there? */
+function marked({ file, ino, next, mark }: Reading): boolean {
+  const opened = openFile(file);
+  try {
+    const now = Buffer.alloc(mark.length);
+    return opened.ino === ino && readSync(opened.fd, now, 0, now.length, next - now.length) === now.length && now.equals(mark);
+  } finally {
+    closeSync(opened.fd);
+  }
+}
+
+/** What tells whether there is something new: in all of it, and in what doesn't move all the time. */
+const facts = (vitals: Vitals) => ({ all: JSON.stringify({ ...vitals, at: 0 }), steps: JSON.stringify([vitals.command, vitals.repeats, vitals.errors]) });
 const number = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
 const hash = (text: string) => Bun.hash(text).toString(36);
 const lately = (list: Seen[], now: number) => list.filter((s) => s.at >= now - LATELY_MS);

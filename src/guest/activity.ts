@@ -56,7 +56,8 @@ export class Session {
   helper = false;
   private last?: { kind: string; text: string; at: number; source: string };
 
-  constructor(readonly session: string, readonly format: Format) {}
+  /** `maxCalls`: how many calls without a result are kept, the newest ones. Whoever reads a part of a file has its size for a limit; one that is kept for as long as a conversation goes on needs this. */
+  constructor(readonly session: string, readonly format: Format, private readonly maxCalls = Infinity) {}
 
   line(line: string, offset: number, thinking = false) {
     if (this.helper) return;
@@ -100,6 +101,7 @@ export class Session {
       const c: Call = { ...base(), kind: "tool", name: str(name).slice(0, 128), tool: category(str(name)), title: title.replace(/\s+/g, " ").slice(0, 300), input: show(input) };
       if (c.tool === "edit") edit(c, args, str(input));
       if (str(id)) this.calls.set(str(id).slice(0, 256), c);
+      if (this.calls.size > this.maxCalls) this.calls.delete(this.calls.keys().next().value!);
       this.events.push(c);
     };
     const result = (id: unknown, output: unknown, failed = false) => {

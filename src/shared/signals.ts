@@ -23,11 +23,16 @@ const MINUTE = 60_000;
 export interface Vitals {
   /** When it looked. */
   at: number;
-  /** When the agent's terminal last put something out by itself, not because somebody typed or resized it. */
+  /**
+   * Since when silence counts: when the agent's terminal last put something out
+   * by itself, not because somebody typed or resized it. Or, if that was later,
+   * when the agent last began to work, stopped waiting for somebody or was given
+   * a prompt: it had no reason to say anything before.
+   */
   output?: number;
   /** A command of the agent that hasn't finished yet, the oldest if several. Not one that it put into the background, like a dev server: it doesn't wait for that. */
   command?: { text: string; since: number };
-  /** The finished command it repeated most, of the runs that ended in the last hour. A run counts for the time it took, and for a minute at least: by number alone, a few "git status" would hide three runs of a long test suite. `ms`: how long one run took, typically. `first` and `last`: when the first and the last of them ended. */
+  /** The finished command it repeated most, of the runs that ended in the last hour. A run counts for the time one typically takes, and for a minute at least: by number alone, a few "git status" would hide three runs of a long test suite. `ms`: how long one run took, typically: the one in the middle, so that a single run that hung or had to build everything first doesn't count for much. `first` and `last`: when the first and the last of them ended. */
   repeats?: { text: string; times: number; ms?: number; first: number; last: number };
   /** The failing output it saw most often in the last hour: a short excerpt, without what differs each time (times, paths of temporary files). */
   errors?: { text: string; times: number; first: number; last: number };
@@ -84,7 +89,7 @@ export const THRESHOLDS = {
   sleepMs: 5 * MINUTE,
   /** Twice is a check after a fix. The third run is the first that says something, if the runs are long enough. */
   repeats: 3,
-  /** What the runs of a repeated command have to take together: a quarter of the hour that is looked at. */
+  /** How often one run's typical time has to come to this: a quarter of the hour that is looked at. Not the sum of what the runs took, which a single slow one could fill alone. */
   repeatsMs: 15 * MINUTE,
   /** However short a command is, or if nobody knows how long it takes. Type checks and "git status" come up ten times in an hour of good work. */
   repeatsAnyway: 15,
@@ -145,14 +150,25 @@ function median(list: number[]): number {
 }
 
 /**
- * Every signal that can be told of a task, tripped or not. None unless its
- * agent can be at work, and none whose facts are missing.
+ * Every signal that can be told of a task, tripped or not. None unless the task
+ * and its workspace are running, and none whose facts are missing.
+ *
+ * "idle" doesn't mean that nothing runs: a harness without a spinner is idle
+ * after a few silent seconds, also in the middle of a command. So what the
+ * agent's state means depends on the signal:
+ * - quiet: while it works or is idle. One that waits for somebody is silent
+ *   with good reason, and one that starts or has ended has nothing to say.
+ * - long-command: a command that is open in the harness's record is evidence by
+ *   itself, so whenever there is a harness that can wait for it. Except while a
+ *   question of the agent's is open: then the command is the one that asks.
+ * - overtime: goes by the task's own clock, which knows when to stand still.
+ * - the others: what it did before still counts, whatever it does now.
  */
 export function signalsOf(task: Task, workspace: Workspace | undefined, tasks: Task[], now = Date.now(), thresholds: Thresholds = THRESHOLDS): Signal[] {
   if (task.state !== "running" || workspace?.state !== "running") return [];
   const { vitals, agent } = workspace;
-  // While it waits for somebody or has ended its turn, time says nothing about it. What it did before that still does.
-  const working = agent.state === "working";
+  const speaks = agent.state === "working" || agent.state === "idle";
+  const runs = speaks || (agent.state === "waiting" && !agent.asks);
   const out: Signal[] = [];
   const add = (kind: SignalKind, value: number, threshold: number, text: string, evidence: Evidence, since?: number) => out.push({ kind, tripped: value >= threshold, value, threshold, since, evidence, text });
 
@@ -162,14 +178,14 @@ export function signalsOf(task: Task, workspace: Workspace | undefined, tasks: T
     const { command, repeats, errors, stalled } = vitals;
     const commandMs = command && (sleeps(command.text) >= thresholds.sleepMs ? thresholds.sleepMs : thresholds.commandMs);
 
-    if (working && vitals.output !== undefined) {
-      // It was silent while it waited, too, and that doesn't count. The supervisor says since when it works, so that is its clock as well.
-      const since = here(Math.max(vitals.output, agent.since));
+    if (speaks && vitals.output !== undefined) {
+      // Not agent.since: that was cut to the clock here, and can't be converted.
+      const since = here(vitals.output);
       const ms = now - since;
       // Many commands print nothing until they are done, so while one runs the silence is no news before the command is.
       add("quiet", ms, Math.max(thresholds.quietMs, commandMs ?? 0), `no output for ${span(ms)}${command ? `, on one command: ${line(command.text)}` : ""}`, { ms, command: command?.text }, since);
     }
-    if (working && command) {
+    if (runs && command) {
       const since = here(command.since);
       const ms = now - since;
       add("long-command", ms, commandMs!, `on one command for ${span(ms)}: ${line(command.text)}`, { command: command.text, ms }, since);
@@ -195,7 +211,7 @@ export function signalsOf(task: Task, workspace: Workspace | undefined, tasks: T
     }
   }
 
-  const others = working && task.ran ? comparable(task, tasks) : undefined;
+  const others = task.ran ? comparable(task, tasks) : undefined;
   if (others) {
     const ms = ranFor(task.ran!, now);
     // An orchestrator that expects more has its reasons.

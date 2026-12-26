@@ -2,6 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { comparable, signalLines, signalsOf, THRESHOLDS, tripped, type SignalKind, type Vitals } from "../../src/shared/signals.ts";
+import * as untrusted from "../../src/core/untrusted.ts";
 import type { Task, Workspace } from "../../src/shared/types.ts";
 
 const NOW = new Date(2026, 5, 1, 12).getTime();
@@ -38,8 +39,8 @@ test("quiet: silent for five minutes while it works", () => {
   expect(at(5 * MINUTE)).toEqual({ kind: "quiet", tripped: true, value: 5 * MINUTE, threshold: 5 * MINUTE, since: ago(5 * MINUTE), evidence: { ms: 5 * MINUTE, command: undefined }, text: "no output for 5m 00s" });
 });
 
-test("quiet: the time it waited or was idle before doesn't count", () => {
-  expect(signal("quiet", workspace({ output: ago(60 * MINUTE) }, agent("working", ago(MINUTE))))).toMatchObject({ tripped: false, value: MINUTE });
+test("quiet: goes by what the supervisor says, not by when the state began, which is on another clock", () => {
+  for (const since of [ago(MINUTE), ago(60 * MINUTE), NOW]) expect(signal("quiet", workspace({ output: ago(6 * MINUTE) }, agent("working", since)))).toMatchObject({ tripped: true, value: 6 * MINUTE });
 });
 
 test("quiet: a command that prints nothing explains the silence for as long as it may take", () => {
@@ -124,12 +125,29 @@ test("overtime: not before half an hour, however quick the others were", () => {
   expect([at(30 * MINUTE - 1), at(30 * MINUTE)]).toEqual([false, true]);
 });
 
-test("one that waits, is idle or has ended isn't measured by time, but what it did before still counts", () => {
+test("what each state of the agent means for each signal", () => {
   const t = task({ ran: { ms: 600 * MINUTE } });
   const others = [20, 20, 20].map((m) => done(m));
-  const kinds = (state: Workspace["agent"]["state"]) => signalsOf(t, workspace(everything, agent(state)), others, NOW).map((s) => s.kind);
-  expect(kinds("working")).toEqual(["quiet", "long-command", "repeated-command", "repeated-error", "no-progress", "overtime"]);
-  for (const state of ["waiting", "idle", "exited", "starting", "none"] as const) expect(kinds(state)).toEqual(["repeated-command", "repeated-error", "no-progress"]);
+  const kinds = (a: Partial<Workspace["agent"]>) => signalsOf(t, workspace(everything, { agent: { since: NOW, state: "working", ...a } }), others, NOW).map((s) => s.kind);
+  // What it did before counts always, and the task's clock goes on whatever the agent does.
+  const always: SignalKind[] = ["repeated-command", "repeated-error", "no-progress", "overtime"];
+  for (const state of ["working", "idle"] as const) expect(kinds({ state })).toEqual(["quiet", "long-command", ...always]);
+  // It is silent because it waits, but a command that is open runs all the same.
+  expect(kinds({ state: "waiting" })).toEqual(["long-command", ...always]);
+  // Here the open command is "mindhead ask" itself.
+  for (const asks of ["agent", "person"] as const) expect(kinds({ state: "waiting", asks })).toEqual(always);
+  for (const state of ["exited", "starting", "none"] as const) expect(kinds({ state })).toEqual(always);
+});
+
+test("a silent sleep 590 under a harness that went idle after five seconds", () => {
+  const at = (ms: number) => signalLines(signalsOf(task(), workspace({ output: ago(ms), command: { text: "sleep 590", since: ago(ms) } }, agent("idle", ago(ms - 5 * SECOND))), [], NOW));
+  expect(at(5 * MINUTE - 1)).toEqual([]);
+  expect(at(6 * MINUTE)).toEqual(["no output for 6m 00s, on one command: sleep 590", "on one command for 6m 00s: sleep 590"]);
+});
+
+test("an idle agent whose record can't be read is quiet after five minutes", () => {
+  const at = (ms: number) => signalLines(signalsOf(task(), workspace({ output: ago(ms) }, agent("idle", ago(ms - 5 * SECOND))), [], NOW));
+  expect([at(5 * MINUTE - 1), at(5 * MINUTE)]).toEqual([[], ["no output for 5m 00s"]]);
 });
 
 test("nothing is said of a task or a workspace that isn't running", () => {
@@ -167,6 +185,19 @@ test("the clocks of the supervisor and the controller may differ, and time goes 
     expect([by["long-command"]!.value, by["long-command"]!.tripped]).toEqual([16 * MINUTE, true]);
     expect([by["repeated-command"]!.since, by["repeated-error"]!.since]).toEqual([ago(46 * MINUTE), ago(46 * MINUTE)]);
     expect(by["no-progress"]!.text).toBe("240k tokens since the diff last changed 35m ago");
+  }
+});
+
+test("clocks ten minutes apart: one second into work is one second, through the checks of the controller", () => {
+  const real = Date.now();
+  for (const off of [-10 * MINUTE, 10 * MINUTE]) {
+    const at = real + off;
+    const w = (silent: number) => workspace(undefined, {
+      agent: untrusted.agentStatus({ state: "working", since: at - SECOND }),
+      vitals: { ...untrusted.vitals({ at, output: at - silent })!, got: real },
+    });
+    expect(signal("quiet", w(SECOND), task(), [], real)).toMatchObject({ tripped: false, value: SECOND });
+    expect(signal("quiet", w(6 * MINUTE), task(), [], real)).toMatchObject({ tripped: true, value: 6 * MINUTE });
   }
 });
 

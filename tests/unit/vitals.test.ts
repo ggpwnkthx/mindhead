@@ -1,15 +1,17 @@
 /** What the supervisor sees of its agent, from recorded lines and with a clock that is passed in, and how it gets to the controller. */
 
-import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { appendFileSync, mkdirSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Controller } from "../../src/core/controller.ts";
 import { Link } from "../../src/core/link.ts";
 import * as untrusted from "../../src/core/untrusted.ts";
 import type { Engine } from "../../src/engine/engine.ts";
+import { Supervisor } from "../../src/guest/supervisor.ts";
 import { AgentVitals, Conversation } from "../../src/guest/vitals.ts";
-import type { Vitals } from "../../src/shared/signals.ts";
-import type { RepoSummary, WorkspaceConfig } from "../../src/shared/types.ts";
+import { Session } from "../../src/guest/activity.ts";
+import { signalsOf, tripped, type Vitals } from "../../src/shared/signals.ts";
+import type { RepoSummary, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import { tempDir } from "../home.ts";
 
 const SECOND = 1000;
@@ -150,6 +152,32 @@ test("pi and Copilot: commands, but no tokens", () => {
   expect([pi.tokens, pi.stalled, copilot.tokens]).toEqual([undefined, undefined, undefined]);
 });
 
+test("a repeated command goes by what one run typically takes, not by the sum", () => {
+  const c = read(run(0, 20 * MINUTE, "make") + run(21 * MINUTE, 22 * MINUTE, "make") + run(23 * MINUTE, 24 * MINUTE, "make"));
+  const v = { at: at(24 * MINUTE), got: at(24 * MINUTE), repeats: c.repeats(at(24 * MINUTE)) };
+  expect(v.repeats).toMatchObject({ times: 3, ms: MINUTE });
+  // The runs took 22 minutes together, but only the first was slow.
+  expect(signalsOf({ state: "running" } as Task, { state: "running", agent: { state: "working", since: 1 }, vitals: v } as Workspace, [], at(24 * MINUTE))).toMatchObject([{ kind: "repeated-command", threshold: 15, tripped: false }]);
+});
+
+test("calls that never get a result don't pile up, and what a reader of a part sees stays as it is", () => {
+  const calls = (n: number) => Array.from({ length: n }, (_, i) => starts(i, `c${i}`, `cmd ${i}`)).join("");
+  const c = read(calls(1000));
+  expect((c as any).session.calls.size).toBe(200);
+  expect((c as any).open).toHaveLength(200);
+  // The oldest that is still known, and it still gets its result.
+  expect(c.command()?.text).toBe("cmd 800");
+  feed(c, ends(2000, "c800"));
+  expect(c.command()?.text).toBe("cmd 801");
+  // One line can hold many.
+  const many = read(says(0, "assistant", Array.from({ length: 500 }, (_, i) => ({ type: "tool_use", id: `m${i}`, name: "Bash", input: { command: `cmd ${i}` } }))));
+  expect((many as any).open).toHaveLength(200);
+
+  const view = new Session("abc", "claude");
+  (calls(1000) + ends(2000, "c0")).trimEnd().split("\n").forEach((l, i) => view.line(l, i));
+  expect(view.events[0]).toMatchObject({ title: "cmd 0", ok: true });
+});
+
 // ── The supervisor's side ────────────────────────────────────────────────
 
 const home = tempDir("vitals-");
@@ -230,6 +258,137 @@ test("the diff: catching up with the origin is no change, an edit is, and one fr
   expect(again.now()).toMatchObject({ tokens: 14_500, stalled: { tokens: 500, since: at(9000) } });
 });
 
+test("a diff that changed is told at once, so that no signal goes by the tokens from before", async () => {
+  const v = watch();
+  v.changed(summary());
+  now = 1000;
+  write(SESSION, says(500, "user", "go") + answers(900, "m1", 300_000));
+  await v.look();
+  expect(told).toHaveLength(1);
+  // What the controller has when it hears of the change: the vitals came first.
+  const signals = (changes: RepoSummary) => tripped(signalsOf({ state: "running" } as Task, { state: "running", agent: { state: "working", since: 1 }, changes, vitals: { ...told.at(-1)!, got: at(now) } } as unknown as Workspace, [], at(now)));
+  expect(signals(summary())).toEqual([]);
+  now = 3000;
+  const first = summary({ files: 1, rev: "r1" });
+  v.changed(first);
+  expect(told).toHaveLength(2);
+  expect(told[1]!.stalled).toEqual({ tokens: 0, since: at(3000) });
+  expect(signals(first)).toEqual([]);
+  // The same again is nothing new.
+  v.changed(first);
+  await v.look();
+  expect(told).toHaveLength(2);
+});
+
+test("silence counts from when it began to work, stopped waiting or was given a prompt, and that is told at once", () => {
+  const v = watch("gemini");
+  now = 1000;
+  v.activity(false);
+  now = 6000;
+  v.status("idle");
+  // Going idle is no sign of life.
+  expect(v.now()!.output).toBe(at(1000));
+  expect(told).toEqual([]);
+  now = 20 * MINUTE;
+  v.status("working");
+  expect(told).toEqual([{ at: at(now), output: at(now) }]);
+  now = 21 * MINUTE;
+  v.status("working");
+  expect(told).toHaveLength(1);
+  v.status("waiting");
+  expect(told).toHaveLength(1);
+  now = 50 * MINUTE;
+  v.status("idle");
+  expect(told.at(-1)!.output).toBe(at(50 * MINUTE));
+  now = 70 * MINUTE;
+  v.prompted();
+  expect(told.at(-1)!.output).toBe(at(70 * MINUTE));
+  now = 71 * MINUTE;
+  v.exited();
+  v.prompted();
+  expect(told.at(-1)!.output).toBe(at(70 * MINUTE));
+});
+
+test("a command is forgotten with the record that named it: removed, truncated, written anew, or a newer conversation", async () => {
+  const OTHER = ".claude/projects/-workspace/b.jsonl";
+  const path = join(home, SESSION);
+  const old = says(500, "user", "go") + starts(600, "a", "sleep 590");
+  const ways: Record<string, [() => void, string | undefined]> = {
+    removed: [() => rmSync(path), undefined],
+    truncated: [() => { truncateSync(path, 0); utimesSync(path, at(now) / 1000, at(now) / 1000); }, undefined],
+    "written anew, longer": [() => write(SESSION, says(1500, "user", "go on") + starts(1600, "b", "make") + says(1700, "assistant", "x".repeat(1000)), true), "make"],
+    "written anew, as long": [() => write(SESSION, old.replace("sleep 590", "sleep 591"), true), "sleep 591"],
+    "another file in its place": [() => { rmSync(path); write(SESSION, says(1500, "user", "x".repeat(1000))); }, undefined],
+    "a newer conversation": [() => write(OTHER, says(1500, "user", "hello")), undefined],
+  };
+  for (const [way, [change, command]] of Object.entries(ways)) {
+    rmSync(join(home, ".claude"), { recursive: true, force: true });
+    now = 0;
+    const v = watch();
+    now = 1000;
+    write(SESSION, old);
+    const { size } = statSync(path);
+    await v.look();
+    expect(v.now()!.command?.text).toBe("sleep 590");
+    now = 2000;
+    change();
+    if (way.endsWith("as long")) expect(statSync(path).size).toBe(size);
+    v.activity(false);
+    await v.look();
+    expect([way, v.now()!.command?.text]).toEqual([way, command]);
+    expect([way, told.at(-1)!.command?.text]).toEqual([way, command]);
+  }
+});
+
+test("a harness that started over doesn't inherit the command of the one before", async () => {
+  const v = watch();
+  now = 1000;
+  write(SESSION, says(500, "user", "go") + starts(600, "a", "sleep 590"));
+  await v.look();
+  expect(v.now()!.command?.text).toBe("sleep 590");
+  now = 2000;
+  v.launched("claude");
+  expect(v.now()!.command).toBeUndefined();
+  // It goes on with the same record.
+  now = 3000;
+  write(SESSION, says(2500, "assistant", "Hello"));
+  await v.look();
+  expect(v.now()!.command).toBeUndefined();
+});
+
+test("a line that is too long is passed over, and nothing that it may have ended is taken to run on", async () => {
+  const v = watch();
+  now = 1000;
+  write(SESSION, says(400, "user", "go") + starts(500, "a", "make"));
+  await v.look();
+  expect(v.now()!.command?.text).toBe("make");
+  const line = spyOn(Session.prototype, "line");
+  try {
+    const long = ends(600, "a", "x".repeat(5 * 1024 * 1024));
+    now = 2000;
+    // It gets there in two parts.
+    write(SESSION, long.slice(0, 3 * 1024 * 1024));
+    v.activity(false);
+    await v.look();
+    expect(v.now()!.command).toBeUndefined();
+    now = 3000;
+    write(SESSION, long.slice(3 * 1024 * 1024) + answers(2500, "m1", 5000) + starts(2600, "b", "bun test"));
+    v.activity(false);
+    await v.look();
+    expect(v.now()).toMatchObject({ tokens: 5000, command: { text: "bun test", since: at(2600) } });
+    expect(line.mock.calls.every(([text]) => text.length < 1024 * 1024)).toBe(true);
+    // One that is just short enough is read.
+    now = 4000;
+    write(SESSION, ends(3500, "b", "x".repeat(1024 * 1024 - 1000)));
+    v.activity(false);
+    await v.look();
+    expect(v.now()!.command).toBeUndefined();
+    expect(line).toHaveBeenCalledTimes(3);
+  } finally {
+    line.mockRestore();
+  }
+});
+
 test("only a conversation since the start counts, and after the end no command runs", async () => {
   write(SESSION, says(0, "user", "old") + starts(0, "a", "old"));
   now = 1000;
@@ -274,6 +433,20 @@ test("a harness whose record can't be read: what its terminal does", async () =>
   v.changed(summary());
   await v.look();
   expect(told).toEqual([{ at: at(1000), output: at(1000) }]);
+});
+
+test("the supervisor tells the vitals before the diff and the state they belong to", async () => {
+  const s = new Supervisor({ id: "w1", name: "api", seed: {} } as any) as any;
+  const events: string[] = [];
+  s.broadcast = (event: string) => events.push(event);
+  const told = () => events.splice(0);
+  s.vitals.launched("claude");
+  s.changes.tell(summary({ files: 1, rev: "r1" }));
+  expect(told()).toEqual(["vitals", "changes"]);
+  s.status.hook("claude", { hook_event_name: "PostToolUse" });
+  expect(told()).toEqual(["vitals", "agent"]);
+  await s.startTurn("Go on");
+  expect(told()).toEqual(["vitals"]);
 });
 
 // ── The controller's side ────────────────────────────────────────────────
