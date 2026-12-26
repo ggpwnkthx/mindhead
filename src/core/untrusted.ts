@@ -52,7 +52,15 @@ export function ports(raw: unknown): ListeningPort[] {
 
 export function changes(raw: any): Workspace["changes"] {
   if (!raw || typeof raw !== "object") return undefined;
-  return { files: count(raw.files), additions: count(raw.additions), deletions: count(raw.deletions), dirty: raw.dirty === true, ahead: count(raw.ahead) };
+  const commit = (value: unknown) => { try { return commitId(value); } catch { return undefined; } };
+  return {
+    files: count(raw.files), additions: count(raw.additions), deletions: count(raw.deletions), dirty: raw.dirty === true, ahead: count(raw.ahead),
+    // An older supervisor says nothing of these.
+    branch: typeof raw.branch === "string" ? plain(raw.branch, 250).replace(/\s/g, "") : undefined,
+    head: commit(raw.head),
+    base: commit(raw.base),
+    rev: plain(raw.rev, 100) || undefined,
+  };
 }
 
 export function kernel(raw: any): Record<string, string> {

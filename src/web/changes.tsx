@@ -1,11 +1,13 @@
 /** What the agent changed, to read and to comment on, next to the agent itself. */
 
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Copy, Ellipsis, FileText, MessageSquarePlus, Rows3, SendHorizontal, Undo2, WrapText } from "lucide-react";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Copy, Ellipsis, FileText, GitBranch, MessageSquarePlus, Rows3, SendHorizontal, Undo2, WrapText } from "lucide-react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { hunkRef } from "../guest/hunks.ts";
 import type { ReviewNote, Workspace } from "../shared/types.ts";
 import { type PaintedLine, paint, sideBySide, type Span } from "./code.ts";
 import { type FileDiff, parseDiff } from "./diff.ts";
+import { branchStatus } from "./repo.ts";
+import { useRepoRead } from "./repo-view.tsx";
 import { attempt, loadStored, message, plural, rpc, saveStored, setPrefs, toast, useApp, usePrefs } from "./store.ts";
 import { Act, Button, Confirm, copy, IconButton, keyName, Menu, Segmented, Spinner, isMod } from "./ui.tsx";
 
@@ -16,22 +18,14 @@ const LONG = 800;
 
 export interface Diff { files: FileDiff[]; truncated: boolean }
 
+const readDiff = (id: string) => rpc("repo.diff", { id });
+
 export function useDiff(w: Workspace): { diff?: Diff; error?: string; reload(): void } {
-  const [got, setGot] = useState<{ text: string; truncated: boolean }>();
-  const [error, setError] = useState<string>();
-  const turn = useRef(0);
-  const load = useCallback(() => {
-    const mine = ++turn.current;
-    rpc("repo.diff", { id: w.id }).then(
-      (d) => { if (mine === turn.current) { setGot((old) => (old?.text === d.text ? old : d)); setError(undefined); } },
-      (e) => { if (mine === turn.current) setError(String(e.message ?? e)); },
-    );
-  }, [w.id]);
-  // Follows along while the agent works.
-  const mark = JSON.stringify(w.changes);
-  useEffect(() => { if (w.state === "running") load(); }, [load, mark, w.state]);
-  const diff = useMemo(() => got && { files: parseDiff(got.text), truncated: got.truncated }, [got]);
-  return { diff, error, reload: load };
+  const { result, error, reload } = useRepoRead(w, readDiff);
+  const text = result?.data.text;
+  const truncated = result?.data.truncated ?? false;
+  const diff = useMemo(() => text === undefined ? undefined : { files: parseDiff(text), truncated }, [text, truncated]);
+  return { diff, error, reload };
 }
 
 /** What a file's changes are, in short, so that "viewed" ends when they change. */
@@ -56,7 +50,7 @@ type Hunk = FileDiff["hunks"][number];
 interface Ctx { w: Workspace; writing?: string; setWriting(key: string | undefined): void; restore(path: string, hunk: Hunk): Promise<void> }
 const NoteContext = createContext<Ctx>(undefined!);
 
-export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile }: { w: Workspace; diff?: Diff; error?: string; reload(): void; reveal?: { path: string; n: number }; viewed: ReturnType<typeof useViewed>; openFile(path: string): void }) {
+export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, showBranch = true }: { w: Workspace; diff?: Diff; error?: string; reload(): void; reveal?: { path: string; n: number }; viewed: ReturnType<typeof useViewed>; openFile(path: string): void; showBranch?: boolean }) {
   const app = useApp();
   const { diff: mode, wrap } = usePrefs();
   const notes = app.notes.filter((n) => n.workspaceId === w.id);
@@ -73,8 +67,17 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile }:
     requestAnimationFrame(() => list.current?.querySelector(`[data-path="${CSS.escape(reveal.path)}"]`)?.scrollIntoView({ block: "start" }));
   }, [reveal]);
 
-  if (!diff) return <div className="fill center">{error ? <p className="muted">{error}</p> : <Spinner>Reading the changes</Spinner>}</div>;
-  if (!files.length) return <div className="fill center"><div className="nothing"><h3>No changes yet</h3><p>Edits show up here while the agent makes them, committed or not.</p></div></div>;
+  const branch = branchStatus(w).branch;
+  const branchLabel = showBranch && <span className="tab-branch" title={branch}><GitBranch aria-hidden="true" /><code>{branch}</code></span>;
+  if (!diff || !files.length) return (
+    <div className="changes">
+      {branchLabel && <div className="toolbar">{branchLabel}</div>}
+      <div className="fill center">{!diff
+        ? error ? <p className="muted">{error}</p> : <Spinner>Reading the changes</Spinner>
+        : <div className="nothing"><h3>No changes yet</h3><p>Edits show up here while the agent makes them, committed or not.</p></div>}
+      </div>
+    </div>
+  );
   const allFolded = files.every(isFolded);
   // One hunk goes back to what it was; the rest of the file stays as the agent left it.
   const restore = async (path: string, hunk: Hunk) => {
@@ -94,7 +97,8 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile }:
     <NoteContext value={{ w, writing, setWriting, restore }}>
       <div className="changes">
         <div className="toolbar">
-          <span className="grow">{plural(files.length, "file")} <Counts add={sum(files, "additions")} del={sum(files, "deletions")} /></span>
+          <span className="file-count">{plural(files.length, "file")} <Counts add={sum(files, "additions")} del={sum(files, "deletions")} /></span>
+          {branchLabel}<span className="grow" />
           <IconButton icon={allFolded ? ChevronsUpDown : ChevronsDownUp} label={allFolded ? "Unfold all" : "Fold all"} onClick={() => setFolded(Object.fromEntries(files.map((f) => [f.path, !allFolded])))} />
           <IconButton icon={WrapText} label="Wrap long lines" active={wrap} onClick={() => setPrefs({ wrap: !wrap })} />
           <Segmented label="Diff layout" value={mode} onChange={(diff) => setPrefs({ diff })} options={[{ value: "unified", label: "One column", icon: Rows3 }, { value: "split", label: "Side by side", icon: Columns2 }]} />

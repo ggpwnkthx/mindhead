@@ -19,6 +19,7 @@ import { AgentStatus, QUIET_MS } from "./status.ts";
 import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
 import * as hunks from "./hunks.ts";
+import { Changes } from "./changes.ts";
 import { Checkpoints } from "./checkpoints.ts";
 import { Limits } from "./limits.ts";
 import { Logins } from "./logins.ts";
@@ -78,9 +79,7 @@ export class Supervisor {
   private readonly started = Date.now();
   private nextTerminal = 1;
   private ports = "";
-  private changes = "";
-  private summary?: object;
-  private active = true;
+  private readonly changes = new Changes((summary) => this.broadcast("changes", summary));
   private readonly checkpoints = new Checkpoints();
   /** Which harness the agent terminal runs. */
   private harness: "claude" | "codex" | "generic" = "generic";
@@ -172,7 +171,7 @@ export class Supervisor {
 
     setInterval(() => this.checkPorts(), 2500);
     setInterval(() => this.endTurnIfQuiet(), 1000);
-    setInterval(() => void this.checkChanges(), 3000);
+    setInterval(() => { if (repo.isReady()) void this.changes.tick(); }, 3000);
     if (this.config.signedOut) setInterval(() => void this.checkSignIn(new RegExp(this.config.signedOut!, "i")), 2000);
     process.on("SIGTERM", () => this.stop());
     process.on("SIGINT", () => this.stop());
@@ -233,7 +232,7 @@ export class Supervisor {
           agent: this.agentNow(this.status),
           ports: this.openPorts(),
           ready: repo.isReady(),
-          changes: this.summary,
+          changes: this.changes.summary,
           kernel: kernelFacts(),
           confirms: true,
           devices: true,
@@ -243,19 +242,20 @@ export class Supervisor {
       // Labels can't be changed. This is where another controller finds the name.
       case "rename": this.config.name = String(p.name); return;
       case "repo.init": return repo.init(p);
-      case "repo.status": return repo.status();
+      // Told to everybody as well, so that nobody goes on with something older than this answer.
+      case "repo.status": return this.changes.look();
       case "repo.diff": return repo.diff(p);
-      case "repo.commit": return repo.commit(p).finally(() => void this.checkChanges(true));
-      case "repo.discard": return repo.discard(p).finally(() => void this.checkChanges(true));
-      case "repo.restore": return hunks.restore(this.tree, p).finally(() => void this.checkChanges(true));
+      case "repo.commit": return repo.commit(p).finally(() => this.lookAtChanges());
+      case "repo.discard": return repo.discard(p).finally(() => this.lookAtChanges());
+      case "repo.restore": return hunks.restore(this.tree, p).finally(() => this.lookAtChanges());
       case "repo.log": return repo.log();
       case "repo.snapshot": return repo.snapshot();
-      case "repo.base": return repo.setBase(p).finally(() => void this.checkChanges(true));
+      case "repo.base": return repo.setBase(p).finally(() => this.lookAtChanges());
       case "checkpoint.list": return this.checkpoints.list();
       case "checkpoint.take": return this.checkpoints.take({ why: p.why === "before" || p.why === "after" ? p.why : "hand", prompt: typeof p.prompt === "string" ? p.prompt : undefined, label: typeof p.label === "string" ? p.label : undefined, always: p.always === true });
       case "checkpoint.diff": return this.checkpoints.diff({ n: Number(p.n), to: p.to === undefined || p.to === null ? undefined : Number(p.to) });
       case "checkpoint.plan": return this.checkpoints.plan(Number(p.n));
-      case "checkpoint.restore": return this.checkpoints.restore({ n: Number(p.n), branch: p.branch === true }).finally(() => void this.checkChanges(true));
+      case "checkpoint.restore": return this.checkpoints.restore({ n: Number(p.n), branch: p.branch === true }).finally(() => this.lookAtChanges());
       case "term.open":
         // A prompt that goes in with the command starts a turn as the agent starts: what the code was before it is kept before that.
         if (p.kind === "agent" && p.prompt) await this.startTurn(p.prompt);
@@ -383,10 +383,10 @@ export class Supervisor {
         // One that was closed to start another ends when the other is there already.
         if (t.kind === "agent" && ![...this.terminals.values()].some((o) => o !== t && o.kind === "agent" && o.running)) this.status.exited(t.exitCode);
         this.broadcast("terminals", this.list());
-        void this.checkChanges(true);
+        this.lookAtChanges();
       },
       activity: (t, solicited) => {
-        this.active = true;
+        this.changes.stir();
         this.status.activity(t, solicited);
       },
       attention: (t, message) => this.status.attention(t, message),
@@ -508,37 +508,9 @@ export class Supervisor {
     if (agent) this.status.setShown(pattern.test(await agent.visible()));
   }
 
-  private checking = false;
-  private lastCheck = 0;
-
-  /** Only looks when something was going on, or once in a while. */
-  private async checkChanges(force = false): Promise<void> {
-    if (this.checking || !repo.isReady()) return;
-    if (!force && !this.active && Date.now() - this.lastCheck < 30_000) return;
-    this.checking = true;
-    this.active = false;
-    this.lastCheck = Date.now();
-    try {
-      const s = await repo.status();
-      const summary = {
-        files: s.files.length,
-        additions: s.files.reduce((n, f) => n + f.additions, 0),
-        deletions: s.files.reduce((n, f) => n + f.deletions, 0),
-        dirty: s.dirty,
-        ahead: s.ahead,
-        branch: s.branch,
-      };
-      const now = JSON.stringify([summary, s.head, s.files]);
-      if (now !== this.changes) {
-        this.changes = now;
-        this.summary = summary;
-        this.broadcast("changes", summary);
-      }
-    } catch {
-      // The repository can be in the middle of anything.
-    } finally {
-      this.checking = false;
-    }
+  /** Something was just done to the repository. */
+  private lookAtChanges(): void {
+    if (repo.isReady()) void this.changes.look().catch(() => {});
   }
 }
 

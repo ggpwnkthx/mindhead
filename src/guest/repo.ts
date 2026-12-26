@@ -6,9 +6,9 @@
  * repository can make git execute stays in the container.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync, statSync, utimesSync } from "node:fs";
-import { randomUUID } from "node:crypto";
-import type { ChangedFile, RepoStatus } from "../shared/types.ts";
+import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync, readFileSync, statSync, utimesSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import type { ChangedFile, RepoStatus, RepoSummary } from "../shared/types.ts";
 
 export const WORKSPACE = "/workspace";
 const MIRROR = "/mindhead/repo";
@@ -31,19 +31,32 @@ export async function git(args: string[], opts: GitOptions = {}): Promise<string
 
 /** What git wrote, as it wrote it: for a patch that is to go back to git unchanged. */
 export async function gitBytes(args: string[], opts: GitOptions = {}): Promise<Uint8Array> {
+  const proc = start(args, opts);
+  const [out, err] = await Promise.all([new Response(proc.stdout).bytes(), new Response(proc.stderr).text()]);
+  if ((await proc.exited) !== 0 && !opts.allowFailure) throw new Error(err.trim() || `git ${args[0]} failed`);
+  return out;
+}
+
+/** A hash of what git wrote, without ever holding all of it. */
+async function gitHash(args: string[], opts: GitOptions = {}): Promise<string> {
+  const proc = start(args, opts);
+  const hash = createHash("sha256");
+  const [, err] = await Promise.all([(async () => { for await (const chunk of proc.stdout) hash.update(chunk); })(), new Response(proc.stderr).text()]);
+  if ((await proc.exited) !== 0) throw new Error(err.trim() || `git ${args[0]} failed`);
+  return hash.digest("hex");
+}
+
+function start(args: string[], opts: GitOptions) {
   // Mindhead's own bookkeeping must work whatever the repository is set up to do,
   // most of all when it is saving the work before a workspace goes away.
   const quiet = opts.hooks ? [] : ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
-  const proc = Bun.spawn(["git", ...quiet, ...args], {
+  return Bun.spawn(["git", ...quiet, ...args], {
     cwd: opts.cwd ?? WORKSPACE,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C.UTF-8", ...opts.env },
     stdin: opts.stdin === undefined ? "ignore" : typeof opts.stdin === "string" ? new TextEncoder().encode(opts.stdin) : opts.stdin,
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [out, err] = await Promise.all([new Response(proc.stdout).bytes(), new Response(proc.stderr).text()]);
-  if ((await proc.exited) !== 0 && !opts.allowFailure) throw new Error(err.trim() || `git ${args[0]} failed`);
-  return out;
 }
 
 export function isReady(): boolean {
@@ -98,22 +111,59 @@ export async function withEverything<T>(run: (env: Record<string, string>) => Pr
 
 export const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
 
-export async function status(): Promise<RepoStatus> {
-  const from = await base();
+export async function status(cwd?: string): Promise<RepoStatus> {
+  const from = await base(cwd);
   const [branch, head, ahead, porcelain] = await Promise.all([
-    git(["symbolic-ref", "--short", "-q", "HEAD"], { allowFailure: true }),
-    git(["rev-parse", "HEAD"]),
-    git(["rev-list", "--count", `${from}..HEAD`]),
-    git(["status", "--porcelain", "-z"]),
+    git(["symbolic-ref", "--short", "-q", "HEAD"], { allowFailure: true, cwd }).then((out) => out.trim()),
+    git(["rev-parse", "HEAD"], { cwd }).then((out) => out.trim()),
+    git(["rev-list", "--count", `${from}..HEAD`], { cwd }),
+    git(["status", "--porcelain", "-z"], { cwd }),
   ]);
-  const files = await withEverything(async (env) => {
-    const [names, numbers] = await Promise.all([
-      git([...DIFF, "--name-status", "-z", from], { env }),
-      git([...DIFF, "--numstat", "-z", from], { env }),
+  const { files, content } = await withEverything(async (env) => {
+    const [names, numbers, content] = await Promise.all([
+      git([...DIFF, "--name-status", "-z", from], { env, cwd }),
+      git([...DIFF, "--numstat", "-z", from], { env, cwd }),
+      // Not `write-tree`: an index with `-N` has nothing of what isn't staged, and one with everything added leaves an object in the repository for each state a file was ever seen in.
+      // The full ids are what tells one binary file from another.
+      gitHash([...DIFF, "--full-index", "-U0", from], { env, cwd }),
     ]);
-    return combine(names, numbers);
-  }, ["-N"]);
-  return { branch: branch.trim(), head: head.trim(), base: from, ahead: Number(ahead), dirty: porcelain.length > 0, files };
+    return { files: combine(names, numbers), content };
+  }, ["-N"], cwd);
+  const rev = createHash("sha256").update(JSON.stringify([head, branch, from, content])).digest("hex").slice(0, 40);
+  return { branch, head, base: from, ahead: Number(ahead), dirty: porcelain.length > 0, files, rev };
+}
+
+/** What the controller is told of it, every time any of it changes. */
+export function summary(s: RepoStatus): RepoSummary {
+  return {
+    files: s.files.length,
+    additions: s.files.reduce((n, f) => n + f.additions, 0),
+    deletions: s.files.reduce((n, f) => n + f.deletions, 0),
+    dirty: s.dirty,
+    ahead: s.ahead,
+    branch: s.branch,
+    head: s.head,
+    base: s.base,
+    rev: s.rev,
+  };
+}
+
+/**
+ * Whether HEAD, the branch it is on, the index or the base may have moved, for
+ * the price of a few stats: this differs whenever one of their files was
+ * written. What is only edited doesn't show here.
+ */
+export function stamp(cwd = WORKSPACE): string {
+  const dir = `${cwd}/.git`;
+  let head = "";
+  try { head = readFileSync(`${dir}/HEAD`, "utf8").trim(); } catch { /* there is none yet */ }
+  const on = /^ref: (refs\/.+)$/.exec(head)?.[1];
+  // The last one is all there is to see where refs are kept in tables.
+  const files = ["index", ...(on ? [on] : []), "packed-refs", BASE_REF, "reftable/tables.list"];
+  return JSON.stringify([head, ...files.map((file) => {
+    const st = statSync(`${dir}/${file}`, { bigint: true, throwIfNoEntry: false });
+    return st ? `${st.ino} ${st.size} ${st.mtimeNs} ${st.ctimeNs}` : "";
+  })]);
 }
 
 const STATUS = { A: "added", M: "modified", D: "deleted", R: "renamed", C: "added", T: "modified" } as const;

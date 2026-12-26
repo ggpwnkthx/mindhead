@@ -1,11 +1,12 @@
 /** Checkpoints in the side panel: what the code was at each moment, and the way back. */
 
 import { BookmarkPlus, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Checkpoint, Workspace } from "../shared/types.ts";
 import type { ApiResult } from "../server/api.ts";
 import { ChangesTab, type Diff, useViewed } from "./changes.tsx";
 import { parseDiff } from "./diff.ts";
+import { revOf } from "./repo.ts";
 import { ago, attempt, message, plural, rpc, toast, useClock } from "./store.ts";
 import { Act, Button, Choice, Dialog, IconButton, Row, Spinner, Switch } from "./ui.tsx";
 
@@ -31,9 +32,13 @@ export function Checkpoints({ w, openFile }: { w: Workspace; openFile(path: stri
   const [label, setLabel] = useState("");
   const [all, setAll] = useState(false);
   useClock();
-  const load = useCallback(() => { rpc("checkpoint.list", { id: w.id }).then(setList, () => {}); }, [w.id]);
+  const turn = useRef(0);
+  const load = useCallback(() => {
+    const mine = ++turn.current;
+    rpc("checkpoint.list", { id: w.id }).then((next) => { if (mine === turn.current) setList(next); }, () => {});
+  }, [w.id]);
   // A turn begins or ends, or files change: there may be another one.
-  const mark = `${w.agent.state} ${w.agent.since} ${JSON.stringify(w.changes)}`;
+  const mark = `${w.agent.state} ${w.agent.since} ${revOf(w)}`;
   useEffect(() => { load(); }, [load, mark]);
   const take = async () => {
     if ((await attempt(() => rpc("checkpoint.take", { id: w.id, label: label.trim() || undefined }), (c) => `Checkpoint ${c.n} taken`)).ok) { setLabel(""); setAdding(false); load(); }
@@ -91,7 +96,7 @@ function LookDialog({ w, at, all, openFile, onClose }: { w: Workspace; at: Check
           <span className="muted">to</span>
           <Choice label="Compare with" value={to} options={options} onChange={setTo} />
         </div>
-        {diff ? <ChangesTab w={w} diff={diff} error={error} reload={() => setAgain(again + 1)} viewed={viewed} openFile={openFile} /> : error ? <p className="muted pad">{error}</p> : <div className="pad"><Spinner>Reading the changes</Spinner></div>}
+        {diff ? <ChangesTab showBranch={false} w={w} diff={diff} error={error} reload={() => setAgain(again + 1)} viewed={viewed} openFile={openFile} /> : error ? <p className="muted pad">{error}</p> : <div className="pad"><Spinner>Reading the changes</Spinner></div>}
       </div>
     </Dialog>
   );

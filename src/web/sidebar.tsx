@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronRight, CirclePlay, CircleStop, Ellipsis, FolderPlus, GitPullRequest, Pencil, Pin, Plus, RefreshCw, Search, Server, Settings, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { newest, type AppState, type Workspace } from "../shared/types.ts";
+import { useCommits } from "./repo-view.tsx";
 import { Counts } from "./changes.tsx";
 import { inProject, pinnedFirst } from "./organize.ts";
 import { Archived, organizeItems } from "./organize.tsx";
@@ -19,6 +20,8 @@ export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?
   const [folded, setFolded] = useStored<Record<string, boolean>>("folded", {});
   const [menu, setMenu] = useState<{ x: number; y: number; w: Workspace }>();
   const [dialog, setDialog] = useState<{ kind: "rename" | "remove" | "publish" | "update"; w: Workspace }>();
+  const publishing = dialog?.kind === "publish" ? app.workspaces.find((w) => w.id === dialog.w.id) : undefined;
+  const { commits } = useCommits(publishing);
   const status = (w: Workspace) => statusOf(w, seen[w.id]);
   const needs = app.workspaces.filter((w) => !w.archivedAt && ["waiting", "failed"].includes(status(w)));
   const pinned = pinnedFirst(app.workspaces);
@@ -54,7 +57,7 @@ export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?
       {dialog?.kind === "rename" && <RenameDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "update" && <UpdateDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && <RemoveDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
-      {dialog?.kind === "publish" && <PublishDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
+      {publishing && <PublishDialog w={publishing} commits={commits} onClose={() => setDialog(undefined)} />}
     </nav>
   );
 }
@@ -82,7 +85,7 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
         <span className="ws-name">{titleOf(w)}</span>
         <span className="ws-where">{host && host.id !== "local" && <span>{host.name}</span>}<TurnTimer w={w} /></span>
         <span className="ws-line">{summary(w, status)}</span>
-        <span className="ws-meta"><CacheTimer w={w} />{w.pinnedAt && <Pin aria-label="Pinned" />}{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
+        <span className="ws-meta"><CacheTimer w={w} />{w.pinnedAt && <Pin aria-label="Pinned" />}{!!queued?.items.length && <span className={`ws-queued ${queued.paused ? "paused" : ""}`} data-tip={queued.paused ? `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting, on hold` : `${queued.items.length} message${queued.items.length === 1 ? "" : "s"} waiting to be sent`} aria-label={`${queued.items.length} queued`}>{queued.items.length}</span>}{w.pr && <GitPullRequest className={w.pr.state.toLowerCase()} aria-label={`Pull request ${w.pr.number}, ${w.pr.state.toLowerCase()}`} />}{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</span>
       </a>
       <IconButton icon={Ellipsis} label="More" className="on-hover" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />
     </div>

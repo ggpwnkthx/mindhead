@@ -1,29 +1,39 @@
 /** Publishing and removing a workspace. */
 
 import { useEffect, useState } from "react";
-import { newest, type Workspace } from "../shared/types.ts";
+import { newest, type Commit, type Workspace } from "../shared/types.ts";
+import { branchOf, branchStatus } from "./repo.ts";
 import { attempt, go, plural, rpc, toast, useApp } from "./store.ts";
 import { Act, Button, Confirm, Dialog, Field } from "./ui.tsx";
 
-export function PublishDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
+export function PublishDialog({ w, commits, onClose }: { w: Workspace; commits?: Commit[]; onClose(): void }) {
   const forge = useApp().forges[w.projectId];
   const what = forge?.pr ?? "pull request";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [branch, setBranch] = useState(w.branch);
+  // Where it is pushed is Mindhead's to say, not the workspace's: an agent that switched to a branch of another name doesn't decide where its commits go.
+  const [branch, setBranch] = useState(() => w.role ? "" : w.branch);
+  const here = branchOf(w);
+  const { unpublished } = branchStatus(w, commits);
+  const ahead = w.changes?.ahead;
+  const count = w.origin ? unpublished : ahead;
+  const open = w.pr?.state === "OPEN" ? w.pr : undefined;
   const run = async () => {
-    const r = await attempt(() => rpc("workspace.publish", { id: w.id, title: title || undefined, body: body || undefined, branch }));
+    const r = await attempt(() => rpc("workspace.publish", { id: w.id, title: title || undefined, body: body || undefined, branch: branch.trim() || undefined }));
     if (!r.ok) return;
     toast(r.value.message, r.value.url ? { action: { label: "Open", run: () => window.open(r.value.url, "_blank", "noreferrer") } } : {});
     onClose();
   };
   return (
-    <Dialog title={w.pr?.state === "OPEN" ? `Update ${what} ${w.pr.number}` : "Publish"} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!w.changes?.ahead} run={run}>{w.pr?.state === "OPEN" ? "Push" : "Publish"}</Act></>}>
-      <p>{w.changes?.ahead ? <>Pushes {plural(w.changes.ahead, "commit")} from this machine, where the logins for git are.</> : "There are no commits yet. Commit the changes first."}</p>
+    <Dialog title={open ? `Update ${what} ${open.number}` : "Publish"} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!ahead || (open && unpublished === 0)} run={run}>{open ? "Push" : "Publish"}</Act></>}>
+      <p>{unpublished === 0 && w.origin?.published ? "There are no new commits to publish."
+        : !ahead ? "There are no commits yet. Commit the changes first."
+        : <>Pushes {count === undefined ? "commits" : plural(count, "commit")} from this machine, where the logins for git are.</>}</p>
       {w.changes?.dirty && !!w.changes.ahead && <p className="notice">Some changes aren't committed and won't be part of it.</p>}
-      <Field label="Branch"><input value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
+      {!w.role && here !== w.branch && <p className="notice">{here ? <>The workspace has <code>{here}</code> checked out.</> : "The workspace has no branch checked out."} What is there now is pushed to the branch below.</p>}
+      <Field label="Branch"><input placeholder={w.role ? "Mindhead picks a branch per piece of work" : undefined} value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
       {forge && !forge.api && forge.kind !== "other" && <p className="notice">Mindhead can open the {what}, too, once you <a href="#/settings/logins" onClick={onClose}>sign in to {forge.name}</a>.</p>}
-      {forge?.api && w.pr?.state !== "OPEN" && <>
+      {forge?.api && !open && <>
         <Field label={`Title of the ${what}`} hint="Left empty, title and description come from the commits."><input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="Description"><textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
       </>}

@@ -9,6 +9,8 @@ import { Hardware } from "./devices.tsx";
 import { AgentModel } from "./models.tsx";
 import { TasksPanel } from "./orchestrator.tsx";
 import { FileTree } from "./files.tsx";
+import { branchOf, branchStatus } from "./repo.ts";
+import { BranchLine } from "./repo-view.tsx";
 import { Ports } from "./ports.tsx";
 import { ago, attempt, bytes, plural, type Prefs, rpc, setPrefs, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
 import { Act, Button, copy, IconButton, Spinner } from "./ui.tsx";
@@ -45,6 +47,8 @@ export interface PanelProps {
   w: Workspace;
   host?: Host;
   diff?: Diff;
+  commits?: Commit[];
+  reloadRepo(): void;
   viewed: ReturnType<typeof useViewed>;
   blocked: Blocked[];
   look(): void;
@@ -81,7 +85,7 @@ export function Panel(p: PanelProps) {
 }
 
 export function PanelBody({ tab, ...p }: PanelProps & { tab: PanelTab }) {
-  if (tab === "tasks") return <div className="panel-body"><TasksPanel w={p.w} /></div>;
+  if (tab === "tasks") return <div className="panel-body"><TasksPanel w={p.w} commits={p.commits} reloadRepo={p.reloadRepo} /></div>;
   if (p.w.state !== "running") return <p className="muted pad">This shows up once the workspace runs.</p>;
   if (tab === "files") return <div className="panel-body"><FileTree w={p.w} open={p.openFile} current={p.currentFile} /></div>;
   if (tab === "environment") return <div className="panel-body"><Environment {...p} /></div>;
@@ -102,26 +106,25 @@ export function Section({ title, side, children, folded }: { title: string; side
 
 const LETTER = { added: "A", modified: "M", deleted: "D", renamed: "R" } as const;
 
-function ChangesPanel({ w, diff, viewed, showChange, openFile }: PanelProps) {
+function ChangesPanel({ w, diff, commits, reloadRepo, viewed, showChange, openFile }: PanelProps) {
   const notes = useApp().notes.filter((n) => n.workspaceId === w.id && !n.sentAt);
   const [text, setText] = useState("");
-  const [commits, setCommits] = useState<Commit[]>();
-  const mark = JSON.stringify(w.changes);
-  useEffect(() => { rpc("repo.log", { id: w.id }).then(setCommits, () => {}); }, [w.id, mark]);
-  if (!diff) return <div className="pad"><Spinner /></div>;
-  const seen = diff.files.filter(viewed.has).length;
+  const line = branchStatus(w, commits);
+  const seen = diff?.files.filter(viewed.has).length ?? 0;
   return (
     <>
+      <BranchLine w={w} commits={commits} reload={reloadRepo} />
       {w.changes?.dirty && (
         <div className="commit">
           <textarea rows={text.includes("\n") ? 4 : 1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Commit message" aria-label="Commit message" />
           <Act icon={Check} disabled={!text.trim()} run={async () => { if ((await attempt(() => rpc("repo.commit", { id: w.id, message: text }), "Committed")).ok) setText(""); }}>Commit all</Act>
         </div>
       )}
-      <Section title={diff.files.length ? plural(diff.files.length, "changed file") : "Changes"} side={seen > 0 ? <span className="muted">{seen} viewed</span> : undefined}>
-        {!diff.files.length && <p className="muted pad">Nothing has changed since the branch started.</p>}
+      <Section title={diff?.files.length ? plural(diff.files.length, "changed file") : "Changes"} side={seen > 0 ? <span className="muted">{seen} viewed</span> : undefined}>
+        {!diff && <div className="pad"><Spinner /></div>}
+        {diff?.files.length === 0 && <p className="muted pad">Nothing has changed since the branch started.</p>}
         <ul className="rows">
-          {diff.files.map((f) => (
+          {diff?.files.map((f) => (
             <li key={f.path}><button type="button" className={`file-row ${viewed.has(f) ? "seen" : ""}`} onClick={() => showChange(f.path)}>
               <FileName path={f.path} old={f.oldPath} />
               {notes.some((n) => n.path === f.path) && <i className="noted" data-tip="Has notes that aren't sent" />}
@@ -133,7 +136,12 @@ function ChangesPanel({ w, diff, viewed, showChange, openFile }: PanelProps) {
       </Section>
       <Section title={commits?.length ? plural(commits.length, "commit") : "Commits"}>
         {commits && !commits.length && <p className="muted pad">None on this branch yet.</p>}
-        <ul className="rows">{commits?.map((c) => <li key={c.id} className="commit-row"><span title={c.subject}>{c.subject}</span><code>{c.id.slice(0, 7)}</code><time>{ago(c.at)}</time></li>)}</ul>
+        <ul className="rows">{commits?.map((c, i) => (
+          <li key={c.id}>
+            {line.publishedIndex === i && <div className="published-divider">Published</div>}
+            <div className="commit-row"><span title={c.subject}>{c.subject}</span><code>{c.id.slice(0, 7)}</code><time>{ago(c.at)}</time></div>
+          </li>
+        ))}</ul>
       </Section>
       <Section title="Checkpoints"><Checkpoints w={w} openFile={openFile} /></Section>
     </>
@@ -148,6 +156,8 @@ export const NETWORK = { open: "Open network", public: "Public internet only", a
 function Environment({ w, host, blocked, look, openPort }: PanelProps) {
   useClock();
   const usage = useUsage(w, true);
+  const branch = branchOf(w);
+  const branchRef = branch || w.changes?.head;
   const roles = (["workspace", "engine", "egress"] as const).filter((r) => r === "workspace" || (r === "engine" ? w.nested : w.egress.mode !== "open"));
   const checks = w.audit?.containers.flatMap((c) => c.checks) ?? [];
   const failed = checks.filter((c) => !c.ok);
@@ -194,7 +204,8 @@ function Environment({ w, host, blocked, look, openPort }: PanelProps) {
 
       <Section title="Details" folded>
         <dl className="facts">
-          <dt>Branch</dt><dd><code>{w.branch}</code><IconButton icon={Copy} label="Copy" onClick={() => void copy(w.branch)} /></dd>
+          <dt>Branch</dt><dd><code>{branchStatus(w).branch}</code>{branchRef && <IconButton icon={Copy} label="Copy branch or commit" onClick={() => void copy(branchRef)} />}</dd>
+          {branch !== w.branch && <><dt>Configured branch</dt><dd><code>{w.branch}</code><IconButton icon={Copy} label="Copy configured branch" onClick={() => void copy(w.branch)} /></dd></>}
           <dt>Started from</dt><dd><code>{w.base.slice(0, 10)}</code></dd>
           <dt>Image</dt><dd>{w.image || "Mindhead's own"}</dd>
           <dt>Limits</dt><dd>{[w.limits.memoryMb && `${w.limits.memoryMb} MB`, w.limits.cpus && `${w.limits.cpus} CPUs`, `${w.limits.pids} processes`].filter(Boolean).join(", ")}</dd>

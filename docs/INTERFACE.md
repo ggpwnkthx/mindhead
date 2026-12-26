@@ -14,6 +14,23 @@ environment: containers and what they use, the isolation checks, the network and
 what it turned away, ports. Under the commits are the checkpoints: the moments the
 code can go back to. See [WORKSPACES.md](WORKSPACES.md#going-back).
 
+At the top of Changes, and above an orchestrator's tasks, is the branch that's
+checked out and how many commits it has of its own. If Git is at a commit
+directly, it says “detached at” and gives the commit. Environment, under
+Details, also shows the configured branch when it differs.
+
+“Not published” means Mindhead has no record of a push from this workspace.
+“Published as” gives the branch that has the current commit. In the commit list,
+the Published line marks the commit Mindhead pushed. Commits above it are the
+ones still to publish. “Merged” means the origin has the published work and
+there are no newer commits to send. If the last push is known but the commit
+list can't tell how much is new, the line gives the last published branch.
+
+“Behind by” counts the commits the origin's main branch has gained since this
+branch left it. The agent can use `mindhead sync` to fetch them, then merge them in.
+The refresh button checks the changes, the origin and the pull request again.
+If the origin can't be reached, the line shows when it was last checked.
+
 To review, open a change, click a line, write a note, and send all notes at once.
 
 To take one change back, point at it and press Restore, at the top right of it; the

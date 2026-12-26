@@ -12,6 +12,8 @@ import { AgentModel } from "./models.tsx";
 import { unarchive } from "./organize.tsx";
 import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
 import { OpenButton } from "./ports.tsx";
+import { branchOf, branchStatus } from "./repo.ts";
+import { useCommits } from "./repo-view.tsx";
 import { MessageBox } from "./queue.tsx";
 import { ConversationSearch, PassageTab, useWanted } from "./search.tsx";
 import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
@@ -76,6 +78,9 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   useEffect(() => { if (wanted && laidOut) { setWanted(undefined); act(wanted); } }, [wanted, laidOut]);
 
   const { diff, error, reload } = useDiff(w);
+  const { commits, reload: reloadCommits } = useCommits(w);
+  const reloadRepo = () => { reload(); reloadCommits(); };
+  const { unpublished } = branchStatus(w, commits);
   const viewed = useViewed(w.id);
   const { blocked, look } = useBlocked(w);
   const [reveal, setReveal] = useState<{ path: string; n: number }>();
@@ -119,7 +124,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
     return () => window.removeEventListener("mindhead-snippet", onSnippet);
   });
 
-  const panelProps = { w, host, diff, viewed, blocked, look, showChange, openFile, openPort: (port: number) => setLayout((l) => open(l, portTab(port), "beside")), currentFile: active?.kind === "file" ? active.path : undefined };
+  const panelProps = { w, host, diff, commits, reloadRepo, viewed, blocked, look, showChange, openFile, openPort: (port: number) => setLayout((l) => open(l, portTab(port), "beside")), currentFile: active?.kind === "file" ? active.path : undefined };
   return (
     <main className="workspace">
       <header className="ws-head">
@@ -131,7 +136,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         <span className="grow" />
         {running && !narrow && <OpenButton w={w} />}
         {!!w.changes?.files && !narrow && <button type="button" className="btn ghost" data-tip={`Review the changes  ${keyName("G")}`} onClick={() => showChange()}><FileDiff />Review <Counts add={w.changes.additions} del={w.changes.deletions} /></button>}
-        {w.pr && <PullRequest w={w} />}
+        {w.pr && <PullRequest w={w} unpublished={unpublished} />}
         {running && w.pr?.state !== "OPEN" && !narrow && !asked && <Button icon={GitPullRequest} onClick={() => setDialog("publish")}>Publish</Button>}
         {w.state === "stopped" && (w.archivedAt ? <Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act> : <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>)}
         <IconButton icon={Search} label="Search this conversation" onClick={() => setFinding(true)} />
@@ -154,7 +159,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
       {dialog === "rename" && <RenameDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "update" && <UpdateDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "remove" && <RemoveDialog w={w} onClose={() => setDialog(undefined)} />}
-      {dialog === "publish" && <PublishDialog w={w} onClose={() => setDialog(undefined)} />}
+      {dialog === "publish" && <PublishDialog w={w} commits={commits} onClose={() => setDialog(undefined)} />}
       {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
       {passage && <Dialog title="What was said" onClose={() => setPassage(undefined)}><PassageTab hit={passage} /></Dialog>}
       {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
@@ -162,13 +167,13 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   );
 }
 
-function PullRequest({ w }: { w: Workspace }) {
+function PullRequest({ w, unpublished }: { w: Workspace; unpublished?: number }) {
   const pr = w.pr!;
   const forge = useApp().forges[w.projectId];
   return (
-    <Menu align="end" trigger={(p) => <button type="button" className={`btn ${pr.state.toLowerCase()}`} {...p}><GitPullRequest />#{pr.number}</button>} items={[
+    <Menu align="end" trigger={(p) => <button type="button" className={`btn ${pr.state.toLowerCase()}`} data-tip={`${forge?.pr ?? "Pull request"} #${pr.number} · ${pr.state.toLowerCase()}`} {...p}><GitPullRequest />#{pr.number}</button>} items={[
       { label: `Open on ${forge?.name ?? "its page"}`, run: () => window.open(pr.url, "_blank", "noreferrer") },
-      { label: "Push new commits", disabled: !w.changes?.ahead, run: () => void attempt(() => rpc("workspace.publish", { id: w.id }), (r) => r.message) },
+      { label: "Push new commits", disabled: !w.changes?.ahead || unpublished === 0, run: () => void attempt(() => rpc("workspace.publish", { id: w.id, branch: w.role ? undefined : w.origin?.published?.branch }), (r) => r.message) },
       { label: "Send the feedback to the agent", note: "Failing checks and review comments", run: () => void attempt(async () => {
         const { feedback, status } = await rpc("workspace.pr", { id: w.id });
         if (feedback) await rpc("agent.say", { id: w.id, text: feedback });
@@ -316,11 +321,13 @@ function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
   const usage = useUsage(w, w.state === "running");
   const total = usage?.reduce((n, u) => ({ cpu: n.cpu + u.cpu, memory: n.memory + u.memoryBytes }), { cpu: 0, memory: 0 });
   const env = () => setPrefs({ panel: true, panelTab: "environment" });
+  const branch = branchOf(w);
+  const branchRef = branch || w.changes?.head;
   const NetIcon = { open: Globe, public: ShieldHalf, allowlist: Lock }[w.egress.mode];
   return (
     <footer className="statusbar">
       <button type="button" onClick={env} data-tip={host?.facts ? `${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}` : undefined}><Server />{host?.name}</button>
-      <button type="button" onClick={() => { void copy(w.branch); toast("Copied the branch's name"); }} data-tip="Copy the branch's name"><GitBranch />{w.branch}</button>
+      <button type="button" disabled={!branchRef} onClick={() => { if (branchRef) { void copy(branchRef); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch />{branchStatus(w).branch}</button>
       <AgentModel w={w} trigger={(model, p) => <button type="button" data-tip={`${w.version ? `${app.harnesses.find((h) => h.id === w.harness)?.name} ${w.version}. ` : ""}Started with this model. Click to switch`} {...p}><Bot />{app.harnesses.find((h) => h.id === w.harness)?.name}, {model === "Default model" ? "default model" : model}</button>} />
       {w.audit && <button type="button" className={w.audit.ok ? "" : "bad"} onClick={env}>{w.audit.ok ? <ShieldCheck /> : <ShieldX />}{w.audit.ok ? "Isolated" : "Not isolated"}</button>}
       <button type="button" onClick={env}><NetIcon />{NETWORK[w.egress.mode]}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
