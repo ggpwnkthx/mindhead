@@ -377,6 +377,8 @@ export function Tests({ w }: { w: Workspace }) {
             cancel={(run) => then(() => rpc("tests.cancel", { id: w.id, run }))}
             save={(testCommand) => then(() => rpc("project.update", { id: w.projectId, patch: { testCommand } }))}
             start={() => then(() => rpc("workspace.start", { id: w.id }))}
+            // The file tab can't go to a line yet. It is passed all the same, so that
+            // this is the one place to look at when `Shown` learns to take it.
             open={(path, line) => { const shown = { tab: "file" as const, path, line }; openTab(w.id, shown); }}
           />
         </>
