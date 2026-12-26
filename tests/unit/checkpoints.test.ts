@@ -193,8 +193,14 @@ test("moving the branch back, and when that is refused", async () => {
   expect(await sh("git rev-parse refs/mindhead/checkpoints/2^")).toBe(head);
   expect(await sh("git log --format=%s refs/mindhead/checkpoints/2^ -2")).toBe("Third\nSecond");
 
+  // Undoing it goes forward again, commits and files.
+  expect((await checkpoints.restore({ n: done.undo.n, branch: true })).moved).toBe(true);
+  expect(await sh("git rev-parse HEAD")).toBe(head);
+  expect(read("file.txt")).toBe("three\n");
+  expect(await work()).toBe("");
+
   // One that was pushed, or merged somewhere else, isn't taken off the branch.
-  await sh("git reset -q --hard HEAD@{1} && git branch merged && git update-ref refs/remotes/origin/main HEAD");
+  await sh("git branch merged && git update-ref refs/remotes/origin/main HEAD");
   const published = await checkpoints.plan(one.n);
   expect(published.move.ok).toBe(false);
   expect(published.move.why).toContain("already on merged, origin/main");

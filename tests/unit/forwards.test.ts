@@ -107,13 +107,17 @@ test("addresses last, and are closed while nothing runs", async () => {
   expect(first.forwards.all()).toHaveLength(1);
   await first.set("api", "running");
   expect(await hear(port)).toBe(`api:${port}`);
+  // A number that moves to another workspace is that one's from then on.
+  await first.set("web", "running");
+  await first.forwards.to("api", port, port + 10_000);
+  await first.settled();
   first.stop();
   expect(await hear(port)).toBe("refused");
 
   const second = mindhead(db, ["web", "api"]);
   await second.settled();
-  expect([await hear(port), await hear(port + 10_000)]).toEqual([`api:${port}`, `web:${port}`]);
-  second.forwards.forget("api");
+  expect([await hear(port), await hear(port + 10_000)]).toEqual([`web:${port}`, `api:${port}`]);
+  second.forwards.forget("web");
   await second.settled();
   expect(await hear(port)).toBe("refused");
 });

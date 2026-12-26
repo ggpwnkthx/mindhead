@@ -1,7 +1,10 @@
-/** Both ends of a tunnel, with real sockets, and a link between them that can be watched. */
+/** Both ends of a tunnel, with real sockets, and between them a link that can be watched, or the real one. */
 
 import { afterEach, expect, test } from "bun:test";
 import { connect, createServer, type Server, type Socket } from "node:net";
+import { Duplex } from "node:stream";
+import { Link } from "../../src/core/link.ts";
+import type { Engine } from "../../src/engine/engine.ts";
 import { type Frame, Kind } from "../../src/shared/protocol.ts";
 import { Share, Tunnel, WINDOW } from "../../src/shared/tunnel.ts";
 
@@ -107,6 +110,42 @@ test("whoever doesn't read holds up only the sender", async () => {
   expect(sent).toBeLessThan(400 * 65536);
   client.destroy();
   await until(() => link.over === 2);
+});
+
+/** What a workspace says at the other end of a link, run here as a program of its own. */
+const WORKSPACE = `
+  import { connect } from "node:net";
+  import { Peer, PROTOCOL_VERSION } from "${new URL("../../src/shared/protocol.ts", import.meta.url).pathname}";
+  import { Share, Tunnel } from "${new URL("../../src/shared/tunnel.ts", import.meta.url).pathname}";
+  const tunnels = new Map(), share = new Share();
+  const peer = new Peer((data) => process.stdout.write(data), {
+    onRequest(method, p) {
+      if (method === "hello") return { protocol: PROTOCOL_VERSION, confirms: true };
+      const tunnel = new Tunnel(peer, p.channel, true, share, () => tunnels.delete(p.channel));
+      tunnels.set(p.channel, tunnel);
+      tunnel.use(connect({ host: "127.0.0.1", port: p.port, allowHalfOpen: true }));
+    },
+    onBinary: (frame) => tunnels.get(frame.channel)?.frame(frame),
+  });
+  process.stdin.on("data", (data) => peer.feed(data));
+`;
+
+test("a reader that stalls holds up no other connection on the link", async () => {
+  const target = await listen((s) => s.once("data", (first) => void s.end(String(first) === "much" ? Buffer.alloc(3 * WINDOW) : `heard ${first}`)));
+  const engine = { execArgv: () => [process.execPath, "-e", WORKSPACE] } as unknown as Engine;
+  const link = new Link(engine, "none", { up() {}, down() {} } as any);
+  open.push(link);
+  // Asks for much and never gets rid of any of it. Behind a real socket, the kernel would take megabytes first.
+  const stalled = new Duplex({ read() {}, write() {} });
+  stalled.push("much");
+  void link.tunnel(stalled as Socket, target);
+  // All that may be on the way has arrived.
+  await until(() => stalled.writableLength >= WINDOW);
+  const local = await listen((s) => void link.tunnel(s, target), { pauseOnConnect: true, allowHalfOpen: true });
+  const other = await dial(local);
+  const answer = everything(other);
+  other.write("hello");
+  expect((await answer).data.toString()).toBe("heard hello");
 });
 
 test("a connection that breaks there breaks here, too", async () => {
