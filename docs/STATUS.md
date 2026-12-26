@@ -128,10 +128,15 @@ once without a login, and all are there: seven answer 401, MiniMax's answers 200
 with "invalid api key" in it, and Anthropic's answered 429. Whether
 OpenAI's and GitHub's addresses answer the kind of login Mindhead holds (a Codex
 sign-in, a `gh` login without a Copilot scope) is untested; where one refuses,
-Mindhead says so and goes by what it sees. A `claude setup-token` login has only the
-scope to send messages, and Claude Code doesn't ask the usage address without another
-one; that Mindhead then reads the limits off a message is written from the source of
-Claude Code 2.1.112 and the header names in 2.1.358, and was tried with stand-ins only. What Kimi's
+Mindhead says so and goes by what it sees. For a `claude setup-token`
+login, the numbers come from what Claude Code gives its status line. That was tried for
+real with 2.1.358: a signed-in session on a plan ran Mindhead's command, and its 5-hour and
+weekly numbers went through a supervisor started for that and came out of Mindhead's usage
+module. That a status line in `--settings` goes before a project's own, and that one
+that prints nothing leaves no trace on the screen, was seen as well. That the
+numbers are missing until the first answer is what Claude Code's documentation says. Not
+tried: the same in a workspace that Mindhead made, a window that is full, and the usage address
+with such a login; the refusal is a stand-in's. What Kimi's
 address answers was read out of kimi-cli's source. The MiniMax address only knows
 keys of a plan, its documentation says. What Mindhead sees on an agent's screen was
 tried with made-up screen text; no agent was turned away for real, and the wording

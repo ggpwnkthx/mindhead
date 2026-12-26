@@ -413,6 +413,7 @@ export class Workspaces {
         const restarted = now.launchedAt !== undefined && now.bootedAt !== undefined && now.bootedAt !== hello.started;
         this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
         this.watchCache(id, hello.agent);
+        this.app.usage.reported(id, hello.limits);
         // Something may have changed while it was out of reach.
         if (live?.state === "running" || live?.state === "unreachable") {
           void this.app.logins.give(id).catch(() => {});
@@ -442,6 +443,7 @@ export class Workspaces {
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
       changes: (changes) => this.update(id, { changes }),
+      limits: (told) => this.app.usage.reported(id, told),
       turn: (text) => this.app.search.keep(id, { by: "agent", own: true }, text, 4000),
       request: (command, params) => this.app.agents.handle(id, command, params),
       device: (port) => this.app.devices.open(id, port),

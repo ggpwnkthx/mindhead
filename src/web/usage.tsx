@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
-import { byNeed, fullest, inWords, isLimited, levelOf, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
+import { byNeed, fullest, inWords, isLimited, levelOf, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
 import { ago, attempt, go, rpc, useApp, useClock } from "./store.ts";
 import { Act, Button, Dialog } from "./ui.tsx";
 
@@ -23,7 +23,7 @@ const lastKnown = (u: ProviderUsage) => (u.at ? (ago(u.at) === "now" ? "just now
 function limitedLine(u: ProviderUsage): string {
   const left = u.limitedUntil ? u.limitedUntil - Date.now() : 0;
   const until = !u.limitedUntil ? "" : left < 86_400_000 ? ` until ${new Date(u.limitedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ` for ${inWords(left)}`;
-  return `Turning requests away${until}, ${u.limitedBy === "seen" ? `as Mindhead saw on an agent's screen${u.why ? `: “${u.why}”` : ""}` : "the service says"}`;
+  return `Turning requests away${until}, ${u.limitedBy === "seen" ? `as Mindhead saw on an agent's screen${u.why ? `: “${u.why}”` : ""}` : limitedSays(u)}`;
 }
 
 function Bar({ w, limited }: { w?: UsageWindow; limited?: boolean }) {
@@ -88,7 +88,7 @@ export function UsageDialog({ onClose }: { onClose(): void }) {
   const list = [...app.usage].sort(byNeed);
   return (
     <Dialog size="wide" title="Usage" onClose={onClose} footer={<><Button kind="ghost" onClick={() => { onClose(); go("/settings/logins"); }}>Logins</Button><Act kind="primary" run={() => attempt(() => rpc("usage.refresh"), "Asked every service that can tell")}>Look now</Act></>}>
-      <p>How much of each plan or key is used up. Mindhead asks a service every few minutes while something runs on it. Where a service tells nothing, it goes by what agents run into.</p>
+      <p>How much of each plan or key is used up. Mindhead asks a service every few minutes while something runs on it. What Claude's plan has used, Claude Code tells with its answers. Where a service tells nothing, Mindhead goes by what agents run into.</p>
       {!list.length && <p className="muted">Nothing is known yet.</p>}
       {list.map((u) => (
         <section key={u.provider} className="usage">

@@ -80,9 +80,13 @@ export function usageLine(u: ProviderUsage, now = Date.now()): string {
   return windows.length ? `${windows.join(", ")}; ${state}` : state;
 }
 
+/** Who says that a service turns requests away, unless Mindhead saw it. */
+export const limitedSays = (u: ProviderUsage): string => (u.limitedBy === "agent" ? "Claude Code says" : "the service says");
+
 /** Who says what, for a person. */
 export const SOURCE: Record<ProviderUsage["source"], string> = {
   service: "measured by the service",
+  agent: "told by Claude Code",
   seen: "seen by Mindhead",
   unknown: "nothing known",
 };

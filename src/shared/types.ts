@@ -349,13 +349,13 @@ export interface ProviderUsage {
   limited?: boolean;
   /** Until when, when that is known. */
   limitedUntil?: number;
-  /** Who says so: the service itself, or Mindhead, which saw an agent being turned away. */
-  limitedBy?: "service" | "seen";
+  /** Who says so: the service itself, Claude Code, or Mindhead, which saw an agent being turned away. */
+  limitedBy?: "service" | "agent" | "seen";
   /** What Mindhead saw, when it is Mindhead that says so. */
   why?: string;
-  /** Where the numbers come from: the service's own, what Mindhead saw on an agent's screen, or nothing yet. */
-  source: "service" | "seen" | "unknown";
-  /** When the service last answered, or when Mindhead saw what it saw. */
+  /** Where the numbers come from: the service's own, what Claude Code in a workspace told, what Mindhead saw on an agent's screen, or nothing yet. */
+  source: "service" | "agent" | "seen" | "unknown";
+  /** When the service last answered, when an agent last told, or when Mindhead saw what it saw. */
   at: number;
   /** Why the service couldn't be asked the last time. */
   problem?: string;

@@ -17,7 +17,7 @@ import { services } from "./providers.ts";
 const HOOK = "/opt/mindhead/bin/mindhead hook claude";
 const hook = (matcher?: string) => [{ ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: HOOK, timeout: 10 }] }];
 
-/** Claude Code tells the supervisor itself when it starts, stops and needs somebody. */
+/** Claude Code tells the supervisor itself when it starts, stops and needs somebody, and with its status line how much of its plan is used. */
 export const CLAUDE_SETTINGS = {
   hooks: {
     UserPromptSubmit: hook(),
@@ -28,6 +28,8 @@ export const CLAUDE_SETTINGS = {
     StopFailure: hook(),
     SessionEnd: hook(),
   },
+  // It prints nothing, so there is no line to see. A project's own status line doesn't come up next to this one.
+  statusLine: { type: "command", command: `${HOOK}-status` },
   skipDangerousModePermissionPrompt: true,
   // Commits and pull requests are the person's, without a line of Claude Code's own.
   attribution: { commit: "", pr: "", sessionUrl: false },
