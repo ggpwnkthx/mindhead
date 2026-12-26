@@ -52,8 +52,9 @@ line below the cards. A card has:
   schema"), and what keeps a task from starting though its turn has come: room, a host, or a
   service that turns requests away.
 
-**Room** has a meter for each plan that something runs on, with its fullest limit, and each
-host with its agents. It is quiet until a plan runs short or a host is offline. More is
+**Room** has a meter for each plan that something runs on whose limit is known, with its
+fullest limit, and what is left in words for a plan whose limit isn't known. Each host has
+its agents. It is quiet until a plan runs short or a host is offline. More is
 under [Hosts and usage](#hosts-and-usage).
 
 Without a project, Overview has the four steps to set Mindhead up: the container engine,
