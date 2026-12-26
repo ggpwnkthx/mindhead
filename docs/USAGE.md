@@ -36,7 +36,9 @@ services in the list have no such address that is documented. There Mindhead
 goes by what it sees.
 
 **With a login made by `claude setup-token`**, which is the one Mindhead offers,
-Anthropic's usage address refuses to tell. The numbers then come from the Claude
+Anthropic's usage address isn't expected to tell: such a login may only send
+messages, and Claude Code itself doesn't ask the address with one. (That it
+refuses was not tried with a real login.) The numbers then come from the Claude
 Code agents that run anyway: Claude Code gets them with every answer and hands
 them to its status line command, and Mindhead gives it one that passes them on.
 That costs nothing, and Mindhead never sends Anthropic a message itself.
