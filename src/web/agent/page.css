@@ -9,6 +9,7 @@
 .fact-line > button > span { overflow: hidden; text-overflow: ellipsis; }
 .fact-line .say-model { color: inherit; }
 .fact-line .pick { height: 22px; padding: 0 8px; border: 0; color: inherit; font-size: inherit; }
+.agent .agent-signals { flex: none; max-height: 25vh; overflow: auto; padding: var(--space-2) var(--space-4); }
 .agent-tabs { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); flex: none; }
 .agent-tabs > .btn { height: 26px; padding: 0 8px; font-weight: 400; }
 .agent-tabs > .btn[aria-pressed="true"] { background: var(--select); color: var(--text); }

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
@@ -43,6 +43,39 @@ test("while a question is open there is one box, and it is the one for the answe
   // Also with the conversation beside another tab.
   expect(times(page("w_dark", { at: "changes" }), 'aria-label="Your answer"')).toBe(1);
   expect(times(page("w_checkout"), 'aria-label="Message the agent"')).toBe(1);
+});
+
+test("a task row shows a signal with its evidence once the threshold is reached", () => {
+  const now = Date.UTC(2026, 0, 1);
+  const of = demoState({ now });
+  const checkout = of.workspaces.find((w) => w.id === "w_checkout")!;
+  checkout.vitals = { at: now, got: now, output: now - 290_000 };
+  const clock = spyOn(Date, "now").mockReturnValue(now);
+  const row = () => page("w_lead", { at: "tasks", of }).split('<li class="task ').find((part) => part.includes("<b>checkout-ui</b>"))!.split("</li>")[0]!;
+  try {
+    expect(row()).not.toContain("signal");
+    clock.mockReturnValue(now + 10_000);
+    expect(row()).toContain('data-tip="no output for 5m 00s"');
+    expect(row()).toContain(">1 signal</span>");
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("the agent's evidence is visible on a phone as text", () => {
+  const now = Date.UTC(2026, 0, 1);
+  const of = demoState({ now });
+  const checkout = of.workspaces.find((w) => w.id === "w_checkout")!;
+  checkout.vitals!.command!.text = "sleep 590; cat <log>";
+  const clock = spyOn(Date, "now").mockReturnValue(now);
+  try {
+    const html = page("w_checkout", { wide: 390, of });
+    expect(html).toContain('aria-label="Task signals"');
+    expect(html).toContain("sleep 590; cat &lt;log&gt;</li>");
+    expect(page("w_payments", { wide: 390, of })).not.toContain('aria-label="Task signals"');
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test("one that doesn't run has one button for that, in the header, and says why it doesn't", () => {
