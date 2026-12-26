@@ -742,6 +742,15 @@ export interface Task {
   told?: string;
   /** Its service turns requests away until then, so it waits although its turn has come. */
   held?: { provider: string; until: number };
+  /** How long the orchestrator thinks it takes, in milliseconds. Once its agent has been running for longer, it is told, and nothing else happens. */
+  expect?: number;
+  /**
+   * For how long its agent has been running, kept only with `expect`: `ms`
+   * from before, and what goes on since `since`, which is absent while the
+   * time doesn't count. `told`: the orchestrator heard that it takes longer.
+   * All of it is dropped when the task starts over.
+   */
+  ran?: { ms: number; since?: number; told?: boolean };
   /** Nobody planned it here: Mindhead made it for a workspace of the orchestrator (`from`, its id) that it found without a task. */
   adopted?: { at: number; from: string; because: "no task pointed at it" };
 }
