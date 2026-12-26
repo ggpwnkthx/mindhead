@@ -1,1 +1,125 @@
-.chat { height: 100%; background: var(--work); }
+.chat { height: 100%; display: flex; flex-direction: column; background: var(--work); }
+.chat > .fill { flex: 1; }
+.chat-frame { position: relative; flex: 1; min-height: 0; }
+/* The rows are kept in place by hand. The browser doing the same would move them twice. */
+.chat-scroll { height: 100%; overflow-y: auto; overflow-anchor: none; padding: 0 var(--space-4); }
+.chat-scroll:focus-visible { outline-offset: -2px; }
+.chat-older, .chat-rows, .chat-end { max-width: 820px; margin: 0 auto; }
+.chat-older { padding-top: var(--space-4); }
+.chat-end { padding: var(--space-2) 0 var(--space-5); }
+/* A margin would fall out of what is measured. */
+.chat-row { padding: 5px 0; }
+.chat-row.first { padding-top: var(--space-5); }
+.chat-jump { position: absolute; bottom: var(--space-3); left: 50%; transform: translateX(-50%); background: var(--raise); box-shadow: var(--shadow); }
+.chat .chat-jump:hover { background: var(--raise); border-color: var(--blue); }
+.chat-now { display: flex; align-items: center; gap: var(--space-2); color: var(--dim); font-variant-numeric: tabular-nums; }
+.chat-end .banner, .chat-asked .banner { border: 1px solid var(--line); border-radius: var(--radius-m); }
+.chat-end .banner[data-tone="needs"], .chat-asked .banner[data-tone="needs"] { border-color: var(--amber-line); }
+
+/* ── What was said ────────────────────────────────────────────────── */
+
+.chat-text, .chat-said { position: relative; }
+.chat-said { overflow-wrap: anywhere; border-radius: var(--radius-l); padding: 9px 13px; }
+.chat-said[data-by="person"] { width: fit-content; max-width: 85%; margin-left: auto; background: var(--select); }
+.chat-said[data-by="person"] p { white-space: pre-wrap; }
+.chat-said:not([data-by="person"]) { border: 1px solid var(--line); background: var(--frame); }
+.chat-said > header { display: flex; align-items: center; gap: 6px; margin-bottom: var(--space-1); color: var(--dim); font-size: var(--size-s); }
+.chat-said > header svg { width: 14px; height: 14px; }
+.chat-long { max-height: 220px; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+.chat-tools { position: absolute; z-index: 1; top: -13px; right: 0; display: flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--raise); opacity: 0; pointer-events: none; }
+.chat-tools .icon-btn { width: 24px; height: 24px; }
+.chat-tools .icon-btn svg { width: 14px; height: 14px; }
+.chat time { color: var(--faint); font-size: var(--size-s); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chat-now time { color: inherit; font-size: inherit; }
+:is(.chat-text, .chat-said):is(:hover, :focus-within) > .chat-tools { opacity: 1; pointer-events: auto; }
+/* Where nothing hovers they are always there, below the text and without a box. */
+@media (hover: none) {
+  .chat-tools { position: static; opacity: 1; pointer-events: auto; justify-content: flex-end; padding: 0; border: 0; background: none; }
+  .chat-text > .chat-tools { justify-content: flex-start; }
+  /* A remark between two steps isn't worth a row of buttons. */
+  .chat-row:has(+ .chat-row > .chat-steps) > .chat-text > .chat-tools { display: none; }
+}
+
+/* ── Its text ─────────────────────────────────────────────────────── */
+
+.chat-md { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; line-height: 1.55; overflow-wrap: anywhere; }
+.chat-md p { white-space: pre-line; }
+.chat-md :is(h3, h4, h5, h6) { margin-top: var(--space-1); color: var(--text); font-size: var(--size-m); font-weight: 600; }
+.chat-md .level-1 { font-size: var(--size-write); }
+.chat-md .level-2 { font-size: var(--size-l); }
+.chat-md strong { font-weight: 600; }
+.chat-md :is(ul, ol) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding-left: 21px; }
+.chat-md ul { list-style: disc; }
+.chat-md ol { list-style: decimal; }
+.chat-md li { white-space: pre-line; }
+.chat-md li::marker { color: var(--faint); }
+.chat-md li > :is(ul, ol, p, .chat-code, blockquote) { margin-top: 3px; white-space: normal; }
+.chat-md li.task { list-style: none; margin-left: -19px; }
+.chat-md li.task input { margin-right: 6px; vertical-align: -2px; }
+.chat-md blockquote { display: grid; gap: 6px; padding-left: var(--space-3); border-left: 2px solid var(--line-strong); color: var(--dim); }
+.chat-md :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: var(--hover); }
+.chat-md hr { width: 100%; }
+.chat-table { overflow-x: auto; }
+.chat-table table { border-collapse: collapse; }
+.chat-table :is(th, td) { padding: 5px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.chat-table th { background: var(--hover); font-weight: 500; }
+.chat-file { overflow-wrap: anywhere; text-align: left; }
+.chat-code { border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--field); overflow: hidden; }
+.chat-code > header { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 3px 0 10px; color: var(--faint); font-size: var(--size-s); }
+.chat-code .icon-btn { width: 24px; height: 24px; }
+.chat-code .icon-btn svg { width: 14px; height: 14px; }
+.chat-code pre { max-height: 420px; overflow: auto; padding: 2px 10px 9px; white-space: pre; overflow-wrap: normal; tab-size: 4; }
+.chat-code pre:focus-visible, .chat-table:focus-visible { outline-offset: -2px; }
+.chat-code pre .add { background: var(--add); }
+.chat-code pre .del { background: var(--cut); }
+
+/* ── What it did ──────────────────────────────────────────────────── */
+
+.chat-steps { color: var(--dim); }
+.chat-step-sum, .chat-step-line { display: flex; align-items: center; gap: var(--space-2); min-height: 26px; border-radius: var(--radius-s); }
+.chat-step-sum { width: 100%; padding: 0 6px 0 2px; }
+.chat-step-sum > span:not(.chat-failed) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-step-sum:hover, .chat-step-line:hover { background: var(--hover); }
+.chat-step-line { padding-right: 6px; }
+.chat-step-line > button:first-child { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 26px; padding-left: 2px; border-radius: var(--radius-s); }
+.chat-step-line > button:first-child:last-child, .chat-step-line > button:not(:has(+ .chat-file)):first-child { flex: 1; }
+.chat-step-line > button:first-child > span { flex: none; }
+.chat-step-line code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.chat-step-line .chat-file { flex: 0 1 auto; min-width: 0; margin-left: -1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: .92em; }
+.chat-step-line .chat-file + * { margin-left: auto; }
+.chat :is(.chat-step-sum, .chat-step-line) svg.lucide { width: 14px; height: 14px; color: var(--faint); }
+.chat-failed { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.chat-steps ol { padding-left: 0; }
+.chat-step-sum + ol { padding-left: var(--space-3); margin-left: 8px; border-left: 1px solid var(--line); }
+.chat-step-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: 3px 0 var(--space-2) 23px; }
+.chat-step-body .chat-code pre { max-height: 300px; }
+.chat-change { max-height: 420px; overflow: auto; padding: 5px 0; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--field); font: 12px/1.55 var(--mono); }
+.chat-change > div { width: max-content; min-width: 100%; }
+.chat-change > div > div { padding-right: 10px; white-space: pre; tab-size: 4; }
+.chat-change i { display: inline-block; width: 22px; color: var(--faint); font-style: normal; text-align: center; user-select: none; }
+.chat-change p { padding: 2px 10px; color: var(--faint); }
+.chat-change .add { background: var(--add); }
+.chat-change .del { background: var(--cut); }
+.chat-change .add .changed { background: var(--add-strong); }
+.chat-change .del .changed { background: var(--cut-strong); }
+
+/* ── What was asked, and small things ─────────────────────────────── */
+
+.chat-asked .banner { background: none; }
+.chat-asked .banner[data-tone="needs"] { background: var(--amber-bg); }
+.chat-asked .banner .chat-md p { padding: 0; max-height: none; max-width: none; }
+.chat-asked .banner form { margin-top: var(--space-2); }
+.chat-asked-who { display: flex; align-items: baseline; gap: var(--space-2); }
+.chat-reply { margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--line-strong); }
+.chat-reply > b { margin-right: var(--space-2); }
+.chat-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); color: var(--faint); font-size: var(--size-s); overflow-wrap: anywhere; }
+.chat-task { display: inline-flex; align-items: center; gap: 5px; }
+
+@media (max-width: 760px) {
+  .chat-scroll { padding: 0 var(--space-3); }
+  .chat-said[data-by="person"] { max-width: 92%; }
+  .chat-step-sum, .chat-step-line, .chat-step-line > button:first-child { min-height: 34px; }
+  .chat-step-body { padding-left: 0; }
+  .chat :is(.chat-code, .chat-tools) .icon-btn { width: 32px; height: 30px; }
+  .chat-code > header { height: 32px; }
+}

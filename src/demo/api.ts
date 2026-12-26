@@ -8,11 +8,10 @@
  * machine, a service or a file.
  */
 
-import { page } from "../shared/activity.ts";
-import { activityFixture } from "./activity.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
 import type { DemoBackend } from "./backend.ts";
+import { DemoConversations } from "./conversations.ts";
 import * as repo from "./repo.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
@@ -24,6 +23,7 @@ const base64 = (text: string) => Buffer.from(text).toString("base64");
 
 export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
   const change = demo.change.bind(demo);
+  const conversations = new DemoConversations(demo);
   let ids = 0;
   const newId = (kind: string) => `${kind}_demo${++ids}`;
   const project = (id: string) => {
@@ -88,7 +88,7 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
     "preview.open": (p) => { demo.workspace(p.id); return { url: `http://localhost:${previewPort}/`, origin: `http://localhost:${previewPort}` }; },
     "preview.close": none,
 
-    "activity.list": (p) => page(activityFixture(undefined, demo.workspace(p.id).name), p, "full"),
+    "activity.list": (p) => conversations.list(p),
 
     "host.add": (p) => change((s) => put(s.hosts, { id: newId("h"), name: p.name || p.target, ssh: { target: p.target, port: p.port, identityFile: p.identityFile }, engine: p.engine, state: "offline", error: "The demo connects to no machine." })),
     "host.update": (p) => change(() => Object.assign(host(p.id), p)),
@@ -161,7 +161,7 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
       edit(p.id, { terminals: [t, ...demo.workspace(p.id).terminals.filter((x) => x.kind !== "agent")], agent: { state: p.prompt ? "working" : "idle", since: Date.now() } });
       return t;
     },
-    "agent.say": (p) => void edit(p.id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } }),
+    "agent.say": (p) => (conversations.say(p.id, p.text), void edit(p.id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } })),
     "agent.read": (p) => {
       const w = demo.workspace(p.id);
       const t = w.terminals.find((x) => x.kind === "agent");
@@ -185,6 +185,8 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
     "queue.clear": (p) => change(() => void (queue(p.workspaceId).items = [])),
     "queue.pause": (p) => change(() => void (queue(p.workspaceId).paused = p.paused)),
     "queue.send": (p) => change(() => {
+      const text = p.text ?? queue(p.workspaceId).items.find((m) => m.id === p.id)?.text;
+      if (text) conversations.say(p.workspaceId, text);
       if (p.id) drop(queue(p.workspaceId).items, p.id);
       demo.workspace(p.workspaceId).agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
     }),
