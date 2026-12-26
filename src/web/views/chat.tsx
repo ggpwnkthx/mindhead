@@ -13,6 +13,7 @@ import { type Talk, RowView, TalkContext } from "./chat/rows.tsx";
 import { anchorAt, isAtEnd, offsets, topFor, visible, wantsOlder } from "./chat/scroll.ts";
 import { groupTurns, type Row, rowsOf, withoutTwins } from "./chat/turns.ts";
 import { openTab, usePolled, useStatus } from "./kit.ts";
+import { workspaceLook } from "../status.ts";
 import "./chat.css";
 
 export { insertIntoComposer } from "./chat/composer.ts";
@@ -61,9 +62,10 @@ function Partly({ w }: { w: Workspace }) {
 /** Below the newest row: what is going on right now. */
 function Now({ w, asks, error }: { w: Workspace; asks: boolean; error?: string }) {
   const { turnTimer } = usePrefs();
-  const { status, look } = useStatus()(w);
+  const { status } = useStatus()(w);
   if (error) return <Notice tone="failed">What is new can't be read. {error}</Notice>;
-  if (status === "working" && w.agent.state !== "idle") return <p className="chat-now" role="status"><StatusDot look={look} quiet />{turnTimer && w.agent.turn ? <TurnTimer w={w} /> : since(status, w.agent.since)}</p>;
+  // Also with a question open: it may go on with something else until it has the answer.
+  if (w.state === "running" && !w.agent.signedOut && (w.agent.state === "working" || w.agent.state === "starting")) return <p className="chat-now" role="status"><StatusDot look={workspaceLook("working")} quiet />{turnTimer && w.agent.turn ? <TurnTimer w={w} /> : since("working", w.agent.since)}</p>;
   // A permission or a menu, which only its own program can show. A question that came the proper way is a row above.
   if (status === "waiting" && w.agent.state === "waiting" && !asks) return <Banner tone="needs" icon={MessageCircleQuestionMark} actions={<Button kind="primary" onClick={() => openTab(w.id, { tab: "agent" })}>Open the terminal</Button>}><p>It waits in its terminal.{w.agent.message && <span>{w.agent.message}</span>}</p></Banner>;
   return null;

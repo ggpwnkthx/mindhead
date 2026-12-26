@@ -1,12 +1,13 @@
 /** The UI's copy of the state, and what this browser remembers for itself. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { type AppState, crewOf, type Task, type Workspace } from "../shared/types.ts";
+import type { AppState, Workspace } from "../shared/types.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
+import { progressOf, statusIn, summaryIn } from "./attention.ts";
 import { ago } from "./format.ts";
 import { parseRoute, type Route } from "./route.ts";
-import { openTasks, type Status, workspaceLook, workspaceStatus } from "./status.ts";
-export { ago, plural } from "./format.ts";
+import { type Status, workspaceLook } from "./status.ts";
+export { ago, firstLine, plural } from "./format.ts";
 
 // ── What this browser remembers ──────────────────────────────────────────
 
@@ -241,38 +242,19 @@ export async function attempt<T>(job: () => Promise<T>, done?: string | ((r: T) 
 // ── What to make of a workspace ──────────────────────────────────────────
 
 export type { Status } from "./status.ts";
-export const statusOf = (w: Workspace, seenAt: number | undefined): Status => workspaceStatus(w, seenAt, store.get().state);
+/** With what waits for the person in it, as everywhere. */
+export const statusOf = (w: Workspace, seenAt: number | undefined): Status => statusIn(current(), w, seenAt);
 
 /** "3 at work, 1 to check, 2 next", or nothing when there is nothing left to do. */
-export function progress(projectId: string): string {
-  const open = openTasks(store.get().state?.tasks ?? [], projectId);
-  const count = (...states: Task["state"][]) => open.filter((t) => states.includes(t.state)).length;
-  return [[count("running"), "at work"], [count("review"), "to check"], [count("failed"), "failed"], [count("waiting"), "next"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ");
-}
+export const progress = (projectId: string): string => progressOf(store.get().state?.tasks ?? [], projectId);
 
 /** Its name for a command line is in the way where everybody knows which project this is. */
 export const titleOf = (w: Pick<Workspace, "role" | "name">) => (w.role ? "Orchestrator" : w.name);
 export const fullTitle = (w: Workspace) => (w.role ? `Orchestrator of ${store.get().state?.projects.find((p) => p.id === w.projectId)?.name ?? "a project"}` : w.name);
 
-/** The one sentence that says the most about it. */
-export function summary(w: Workspace, status: Status): string {
-  if (status === "building") return w.state === "removing" ? "Removing" : (w.progress?.steps.find((s) => s.state === "doing")?.label ?? "Setting up");
-  if (status === "failed" || status === "lost") return firstLine(w.detail) || workspaceLook(status).label;
-  if (w.agent.signedOut && w.state === "running") return "Not signed in";
-  if (w.role && w.agent.state !== "waiting") {
-    if (status === "waiting") return "Paused after many new agents";
-    const line = progress(w.projectId);
-    const paused = crewOf(store.get().state!.projects.find((p) => p.id === w.projectId)!).paused;
-    if (line && status !== "stopped" && status !== "done") return paused ? `Paused: ${line}` : line;
-  }
-  if (status === "waiting" || status === "held") return firstLine(w.agent.message) || "Waiting for an answer";
-  if (status === "stopped") return w.state === "stopped" ? "Stopped" : "The agent has ended";
-  if (status === "working") return firstLine(w.prompt) || "Working";
-  return firstLine(w.agent.message) || firstLine(w.prompt) || "Waiting for a task";
-}
+/** The one sentence that says the most about it: what it needs, if it needs something, and what it is at otherwise. */
+export const summary = (w: Workspace, status: Status): string => summaryIn(current(), w, status);
 
-/** Without Markdown's marks, which only make sense when they're rendered. */
-export const firstLine = (text: string | undefined) => (text ?? "").trim().split("\n")[0]!.replace(/[*`]+|^#+ |(?<!\w)_|_(?!\w)/g, "");
 /** "Working for 5m", "Ready, 5m ago". */
 export function since(status: Status, at: number): string {
   const time = ago(at);

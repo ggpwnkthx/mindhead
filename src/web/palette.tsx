@@ -5,10 +5,8 @@ import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
 import type { Workspace } from "../shared/types.ts";
-import { statusIn } from "./attention.ts";
-import { lineOf } from "./needs.tsx";
 import { archive, pin, unarchive } from "./organize.tsx";
-import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen } from "./store.ts";
+import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { VIEW_KINDS } from "./layout.ts";
 import { openProject, openProjectSettings, openTab } from "./nav.ts";
 import { PROJECT_VIEWS } from "./route.ts";
@@ -35,12 +33,12 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
 
   const entries = useMemo<Entry[]>(() => {
     const order: Status[] = ["waiting", "failed", "done", "working", "held", "building", "ready", "lost", "stopped"];
-    const spaces = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusIn(app, w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    const spaces = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
     const running = here?.state === "running";
     // The tabs aren't here, so a saved command or a template is asked for by the workspace itself.
     const ask = (detail: { template?: string; command?: string; here?: boolean }) => window.dispatchEvent(new CustomEvent("mindhead-snippet", { detail }));
     return [
-      ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: lineOf(app, w, status), look: workspaceLook(status), run: () => go(`/w/${w.id}`) })),
+      ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), look: workspaceLook(status), run: () => go(`/w/${w.id}`) })),
       ...(here ? [
         ...(here.archivedAt ? [{ id: "back", group: fullTitle(here), label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
           ...(running ? [

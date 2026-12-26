@@ -3,9 +3,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { Workspace } from "../shared/types.ts";
 import { BIG_CACHE, cacheState, cacheTip, countdown, entryOf, span, tokens, turnState } from "../shared/timers.ts";
-import { statusIn } from "./attention.ts";
 import { type Status, workspaceLook } from "./status.ts";
-import { ago, go, titleOf, useApp, usePrefs, useSeen } from "./store.ts";
+import { ago, go, statusOf, titleOf, useApp, usePrefs, useSeen } from "./store.ts";
 import "./timers.css";
 
 // ── One clock for every timer ────────────────────────────────────────────
@@ -125,7 +124,7 @@ export function CacheAlerts() {
   const app = useApp();
   const seen = useSeen();
   const { cacheTimer } = usePrefs();
-  const waiting = app.workspaces.filter((w) => w.state === "running" && (entryOf(w.agent)?.tokens ?? 0) >= BIG_CACHE && statusIn(app, w, seen[w.id]) === "waiting");
+  const waiting = app.workspaces.filter((w) => w.state === "running" && (entryOf(w.agent)?.tokens ?? 0) >= BIG_CACHE && statusOf(w, seen[w.id]) === "waiting");
   const now = useNow(cacheTimer && waiting.length > 0);
   useEffect(() => {
     for (const w of waiting) {

@@ -1,11 +1,13 @@
 /**
  * What waits for a person, and what to do next with an agent. The sidebar, Home,
- * an agent's page and the shortcut that goes to the next one all ask here, so
- * that they agree. Nothing of React or the browser, so that it can be tested.
+ * a project's page and its views, an agent's page and the shortcut that goes to
+ * the next one all ask here, so that they agree. In a component that is
+ * statusOf() and summary() of the store, and useStatus() in a view. Nothing of React or the browser, so that it can be tested.
  */
 
-import { crewOf, type AppState, type InboxItem, type TerminalInfo, type Workspace } from "../shared/types.ts";
-import { type Status, workspaceStatus } from "./status.ts";
+import { crewOf, type AppState, type InboxItem, type Task, type TerminalInfo, type Workspace } from "../shared/types.ts";
+import { firstLine } from "./format.ts";
+import { openTasks, type Status, workspaceLook, workspaceStatus } from "./status.ts";
 
 type App = Pick<AppState, "projects" | "tasks" | "workspaces" | "inbox">;
 
@@ -85,6 +87,31 @@ export function needText(need: Need, w: Workspace): string {
     case "failed": return w.detail || "Couldn't be started";
     case "setup": return "The setup command failed";
   }
+}
+
+/** "3 at work, 1 to check, 2 next", or nothing when there is nothing left to do. */
+export function progressOf(tasks: readonly Task[], projectId: string): string {
+  const open = openTasks(tasks, projectId);
+  const count = (...states: Task["state"][]) => open.filter((t) => states.includes(t.state)).length;
+  return [[count("running"), "at work"], [count("review"), "to check"], [count("failed"), "failed"], [count("waiting"), "next"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ");
+}
+
+/** The one sentence about an agent: what it needs, if it needs something, and what it is at otherwise. */
+export function summaryIn(app: App, w: Workspace, status: Status): string {
+  const need = needsOf(app, w)[0];
+  const asked = need && firstLine(needText(need, w));
+  if (asked) return asked;
+  if (status === "building") return w.state === "removing" ? "Removing" : (w.progress?.steps.find((s) => s.state === "doing")?.label ?? "Setting up");
+  if (status === "failed" || status === "lost") return firstLine(w.detail) || workspaceLook(status).label;
+  if (w.role && w.agent.state !== "waiting") {
+    const line = progressOf(app.tasks, w.projectId);
+    const project = app.projects.find((p) => p.id === w.projectId);
+    if (line && status !== "stopped" && status !== "done") return project && crewOf(project).paused ? `Paused: ${line}` : line;
+  }
+  if (status === "waiting" || status === "held") return firstLine(w.agent.message) || "Waiting for an answer";
+  if (status === "stopped") return w.state === "stopped" ? "Stopped" : "The agent has ended";
+  if (status === "working") return firstLine(w.prompt) || "Working";
+  return firstLine(w.agent.message) || firstLine(w.prompt) || "Waiting for a task";
 }
 
 // ── What to do next ──────────────────────────────────────────────────────

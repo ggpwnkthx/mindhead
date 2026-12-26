@@ -3,7 +3,7 @@
 import { Archive, ArchiveRestore, Bot, ListChecks, CirclePlay, CornerDownLeft, Ellipsis, ExternalLink, Files, FileDiff, GitBranch, GitPullRequest, Globe, IdCard, Lock, MessageSquareReply, PanelRight, PencilLine, Play, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, SquareTerminal, Upload, type LucideIcon, ChevronLeft, CornerLeftUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppState, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
-import { type Next, nextStep, needsOf, statusIn, type Step as NextStep } from "./attention.ts";
+import { type Next, nextStep, needsOf, type Step as NextStep } from "./attention.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { FileTab, FileTree } from "./files.tsx";
@@ -22,7 +22,7 @@ import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { SendTemplate } from "./snippets.tsx";
 import { PROJECT_VIEWS, projectPath } from "./route.ts";
 import { auditLook, pullLook, stepLook, workspaceLook } from "./status.ts";
-import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
+import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Timers } from "./timers.tsx";
 import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, Notice, PullIcon, Resizer, Spinner, StatusDot, StatusSign } from "./ui.tsx";
@@ -36,7 +36,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const narrow = useNarrow();
   const { panel, panelWidth } = usePrefs();
   const seen = useSeen();
-  const status = statusIn(app, w, seen[w.id]);
+  const status = statusOf(w, seen[w.id]);
   const host = app.hosts.find((h) => h.id === w.hostId);
   const [dialog, setDialog] = useState<"rename" | "remove" | "publish" | "update">();
   const [finding, setFinding] = useState(false);

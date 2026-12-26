@@ -6,11 +6,9 @@ import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../sh
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { BranchLine } from "./repo-view.tsx";
-import { statusIn } from "./attention.ts";
-import { lineOf } from "./needs.tsx";
 import { PROJECT_VIEWS, projectPath, projectSettingsPath } from "./route.ts";
 import { taskLook } from "./status.ts";
-import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen } from "./store.ts";
+import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen, statusOf, summary } from "./store.ts";
 import { Act, Hint, IconButton, type Item, Menu, Pick, Section, StatusDot, Toolbar } from "./ui.tsx";
 import { PROJECT_PAGES } from "./views.ts";
 import "./orchestrator.css";
@@ -74,10 +72,10 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const seen = useSeen();
   const [open, setOpen] = useState(false);
   const w = app.workspaces.find((x) => x.id === t.workspaceId);
-  const status = w && statusIn(app, w, seen[w.id]);
+  const status = w && statusOf(w, seen[w.id]);
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
   const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
-    : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : lineOf(app, w, status))
+    : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
     : t.state === "review" ? `To be checked: ${firstLine(t.report)}`
     : t.state === "done" ? firstLine(t.report) || "Done"
     : firstLine(t.note) || "Dropped";

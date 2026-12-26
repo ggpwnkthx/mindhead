@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
-import { type Status, workspaceStatus } from "../../src/web/status.ts";
+import { statusIn } from "../../src/web/attention.ts";
+import type { Status } from "../../src/web/status.ts";
 import { type Card, cardsOf, COLUMNS, columnOf, movesOf, whyWaiting, workOf } from "../../src/web/views/board-model.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -10,8 +11,8 @@ const STATES: Task["state"][] = ["waiting", "running", "review", "failed", "done
 
 const app = demoState();
 const shop = new Set(["p_shop"]);
-const statusIn = (state: AppState) => (w: Workspace) => workspaceStatus(w, undefined, state);
-const cards = cardsOf(app, shop, statusIn(app));
+const statusFor = (state: AppState) => (w: Workspace) => statusIn(state, w, undefined);
+const cards = cardsOf(app, shop, statusFor(app));
 const named = (name: string, list: Card[] = cards) => list.find((c) => (c.task?.name ?? c.w!.name) === name)!;
 
 test("an agent without a task is in the column for its status", () => {
@@ -25,8 +26,8 @@ test("a task without an agent is in the column for its state", () => {
 test("every status with every task state has a column, and what waits for the person always shows", () => {
   for (const status of STATUSES) for (const task of [undefined, ...STATES]) {
     expect(COLUMNS).toContain(columnOf({ task, status }));
-    expect(columnOf({ task, status, asked: true })).toBe("needs");
-    expect(columnOf({ task, status, archived: true, asked: true })).toBe("done");
+    expect(columnOf({ task, status: "waiting" })).toBe("needs");
+    expect(columnOf({ task, status, archived: true })).toBe("done");
   }
 });
 
@@ -61,9 +62,13 @@ test("a task and its workspace are one card, and each is on the board once", () 
 test("the demo's work is where one expects it", () => {
   const expected: Record<string, string> = { "e2e-tests": "planned", "checkout-ui": "working", payments: "working", "inventory-sync": "check", "email-receipts": "needs", "dark-mode": "needs", "search-claude": "check", "cart-service": "done" };
   expect(Object.fromEntries(Object.keys(expected).map((n): [string, string] => [n, named(n).column]))).toEqual(expected);
-  const atlas = cardsOf(app, new Set(["p_atlas"]), statusIn(app));
-  expect(named("order-pagination", atlas)).toMatchObject({ column: "needs", publish: { id: "i_publish" } });
+  const atlas = cardsOf(app, new Set(["p_atlas"]), statusFor(app));
+  expect(named("order-pagination", atlas)).toMatchObject({ column: "needs", needs: [{ kind: "publish", item: { id: "i_publish" } }] });
   expect(named("flaky-test", atlas).column).toBe("idle");
+  // One that a question can't reach right now is shown as that, as in the list.
+  const away = structuredClone(app);
+  away.workspaces.find((w) => w.id === "w_dark")!.state = "unreachable";
+  expect(named("dark-mode", cardsOf(away, shop, statusFor(away)))).toMatchObject({ column: "idle", needs: [] });
 });
 
 test("cards keep their order when their state changes", () => {
@@ -71,7 +76,7 @@ test("cards keep their order when their state changes", () => {
   for (const w of busy.workspaces) w.agent.since = Math.random() * Date.now();
   busy.workspaces.reverse();
   const order = (list: Card[]) => list.map((c) => c.key);
-  expect(order(cardsOf(busy, shop, statusIn(app)))).toEqual(order(cards));
+  expect(order(cardsOf(busy, shop, statusFor(app)))).toEqual(order(cards));
 });
 
 test("a card can only be dragged where that means something", () => {
@@ -83,9 +88,9 @@ test("a card can only be dragged where that means something", () => {
   // It asked something: stopped, it would still be waiting for the answer.
   expect(movesOf(named("dark-mode"))).toEqual({ done: "archive" });
   expect(movesOf(named("sale-banner"))).toEqual({ idle: "bringBack" });
-  expect(movesOf(named("flaky-test", cardsOf(app, new Set(["p_atlas"]), statusIn(app))))).toEqual({ done: "archive", working: "start" });
+  expect(movesOf(named("flaky-test", cardsOf(app, new Set(["p_atlas"]), statusFor(app))))).toEqual({ done: "archive", working: "start" });
   // Nothing can ever be dragged into being planned, asked about or checked.
-  for (const c of cardsOf(app, new Set(app.projects.map((p) => p.id)), statusIn(app))) for (const column of ["planned", "needs", "check"] as const) expect(movesOf(c)[column]).toBeUndefined();
+  for (const c of cardsOf(app, new Set(app.projects.map((p) => p.id)), statusFor(app))) for (const column of ["planned", "needs", "check"] as const) expect(movesOf(c)[column]).toBeUndefined();
 });
 
 test("a planned task says what it waits for", () => {

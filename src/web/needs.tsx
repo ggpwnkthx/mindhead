@@ -6,13 +6,13 @@
 
 import { Check, Play, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { crewOf, type AppState, type InboxItem, type Workspace } from "../shared/types.ts";
+import { crewOf, type InboxItem, type Workspace } from "../shared/types.ts";
 import { hasEnded, type Need, needsOf, needText, openItems, wishOf } from "./attention.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { openTab, openWorkspace } from "./nav.ts";
 import { workspacePath } from "./route.ts";
-import { type Look, type Status, workspaceLook } from "./status.ts";
-import { attempt, firstLine, fullTitle, rpc, setPrefs, summary, useApp, useNarrow, usePrefs } from "./store.ts";
+import { type Look, workspaceLook } from "./status.ts";
+import { attempt, fullTitle, rpc, setPrefs, useApp, useNarrow, usePrefs } from "./store.ts";
 import { Act, Banner, Button, Menu } from "./ui.tsx";
 import "./needs.css";
 
@@ -46,12 +46,6 @@ export function Waiting({ w }: { w: Workspace }) {
       {dialog}
     </div>
   );
-}
-
-/** The one sentence about an agent in a list: what it needs, if it needs something, and what it is at otherwise. */
-export function lineOf(app: AppState, w: Workspace, status: Status): string {
-  const need = needsOf(app, w)[0];
-  return (need && firstLine(needText(need, w))) || summary(w, status);
 }
 
 export const keyOf = (need: Need) => ("item" in need ? need.item.id : need.kind);

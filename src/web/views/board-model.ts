@@ -5,6 +5,7 @@
 
 import { clockAt } from "../../shared/usage.ts";
 import { crewOf, type AppState, type InboxItem, type Task, type Workspace } from "../../shared/types.ts";
+import { type Need, needsOf, openItems } from "../attention.ts";
 import type { Status } from "../status.ts";
 
 /** In the order a piece of work goes through them. */
@@ -30,20 +31,18 @@ export function workOf(w: Pick<Workspace, "changes" | "origin" | "pr">): Work {
 export interface Facts {
   /** The task's state, where the card is of one. */
   task?: Task["state"];
-  /** Its workspace's, where there is one. */
+  /** Its workspace's, where there is one. What waits for the person is in it. */
   status?: Status;
   archived?: boolean;
-  /** A question or a publish request waits for the person. */
-  asked?: boolean;
   /** It reported that it finished, and that wasn't marked as read. */
   reported?: boolean;
   work?: Work;
 }
 
 /** Exactly one column for any of them. The first rule that fits counts. */
-export function columnOf({ task, status, archived, asked, reported, work = "none" }: Facts): Column {
+export function columnOf({ task, status, archived, reported, work = "none" }: Facts): Column {
   if (archived) return "done";
-  if (asked || status === "waiting" || status === "failed" || task === "failed") return "needs";
+  if (status === "waiting" || status === "failed" || task === "failed") return "needs";
   if (task === "waiting") return "planned";
   // Setting up, or going away.
   if (status === "building") return "working";
@@ -74,31 +73,30 @@ export interface Card {
   column: Column;
   /** In Done, what is folded away. */
   folded?: "dropped" | "archived";
-  /** What waits for the person's answer. */
-  ask?: InboxItem;
-  publish?: InboxItem;
+  /** What waits for the person, the most pressing first. The same as on the agent's own page and in the list. */
+  needs: Need[];
+  /** It asked the person something. That is still so when it is stopped, or put away and brought back. */
+  asked?: boolean;
   report?: InboxItem;
   /** A question it put to another agent. */
   askedAgent?: InboxItem;
 }
 
-type State = Pick<AppState, "workspaces" | "tasks" | "inbox">;
+type State = Pick<AppState, "workspaces" | "tasks" | "inbox" | "projects">;
 
 /** A task and its workspace are one card. In an order that doesn't change while things happen. */
 export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (w: Workspace) => Status): Card[] {
   const spaces = new Map(app.workspaces.filter((w) => projectIds.has(w.projectId)).map((w) => [w.id, w]));
-  const open = app.inbox.filter((i) => i.answeredAt === undefined);
   const card = (key: string, projectId: string, task: Task | undefined, w: Workspace | undefined): Card => {
-    const mine = w ? open.filter((i) => i.workspaceId === w.id) : [];
-    const ask = mine.find((i) => i.kind === "ask" && i.to === "user");
-    const publish = mine.find((i) => i.kind === "publish" && i.to === "user");
-    const report = mine.find((i) => i.kind === "report" && i.to === "user");
-    const askedAgent = mine.find((i) => i.kind === "ask" && i.to !== "user");
+    const needs = w ? needsOf(app, w) : [];
+    const mine = w ? openItems(app, w) : [];
+    const report = mine.find((i) => i.kind === "report");
+    const askedAgent = w && app.inbox.find((i) => i.workspaceId === w.id && i.kind === "ask" && i.to !== "user" && i.answeredAt === undefined);
     const status = w && statusOf(w);
     const archived = !!w?.archivedAt;
-    const column = columnOf({ task: task?.state, status, archived, asked: !!(ask || publish), reported: !!report, work: w && workOf(w) });
+    const column = columnOf({ task: task?.state, status, archived, reported: !!report, work: w && workOf(w) });
     const folded = column !== "done" ? undefined : archived ? "archived" : task?.state === "dropped" ? "dropped" : undefined;
-    return { key, projectId, task, w, status, column, folded, ask, publish, report, askedAgent };
+    return { key, projectId, task, w, status, column, folded, needs, asked: mine.some((i) => i.kind !== "report"), report, askedAgent };
   };
   const out: Card[] = [];
   const taken = new Set<string>();
@@ -125,10 +123,11 @@ const isOpen = (t: Task) => t.state !== "done" && t.state !== "dropped";
 export function movesOf(c: Card): Partial<Record<Column, Move>> {
   const moves: Partial<Record<Column, Move>> = {};
   const { w, task } = c;
-  const facts: Facts = { task: task?.state, asked: !!(c.ask || c.publish), reported: !!c.report, work: w && workOf(w) };
+  const facts: Facts = { task: task?.state, reported: !!c.report, work: w && workOf(w) };
+  const stopped: Facts = { ...facts, status: c.asked ? "waiting" : "stopped" };
   const busy = w?.state === "creating" || w?.state === "removing";
   if (w?.archivedAt) {
-    if (columnOf({ ...facts, status: "stopped" }) === "idle") moves.idle = "bringBack";
+    if (columnOf(stopped) === "idle") moves.idle = "bringBack";
     return moves;
   }
   if (c.column !== "done") {
@@ -136,7 +135,7 @@ export function movesOf(c: Card): Partial<Record<Column, Move>> {
     else if (w && !busy) moves.done = "archive";
   }
   if (w && (w.state === "stopped" || w.state === "error") && c.column !== "working") moves.working = "start";
-  if (w?.state === "running" && c.column !== "idle" && columnOf({ ...facts, status: "stopped" }) === "idle") moves.idle = "stop";
+  if (w?.state === "running" && c.column !== "idle" && columnOf(stopped) === "idle") moves.idle = "stop";
   return moves;
 }
 
