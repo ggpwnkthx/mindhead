@@ -88,6 +88,43 @@ not ok 1 - inventory
   expect(readTAP("TAP version 13\nBail out! missing environment")?.errored).toBe(true);
 });
 
+test("a TAP suite that fails while its tests pass is a failure of its own", () => {
+  // From Node's runner: one suite whose "after" hook throws, one test that throws after its subtest.
+  const tap = readTAP(fixture("node.suite-failed.tap"));
+  expect(tap?.totals).toEqual({ passed: 4, failed: 2, skipped: 0 });
+  expect(tap?.cases.filter((c) => c.state === "failed")).toMatchObject([
+    { name: "inventory", message: "Teardown left a lock behind", durationMs: 1, location: { file: "/workspace/inventory/inventory.test.js", line: 2 } },
+    { name: "parent", message: "Parent broke after its child", location: { line: 3 } },
+  ]);
+  // In a suite that is in another one it is said once, and a failure that is only noted as still to do isn't one.
+  const nested = (outer: string) => readTAP(`TAP version 13
+# Subtest: outer
+    # Subtest: inner
+        ok 1 - child
+        1..1
+    not ok 1 - inner
+    1..1
+${outer}
+1..1
+`);
+  expect(nested("not ok 1 - outer")?.totals).toEqual({ passed: 1, failed: 1, skipped: 0 });
+  expect(nested("not ok 1 - outer")?.cases[1]).toMatchObject({ suite: "outer", name: "inner", state: "failed" });
+  expect(readTAP("TAP version 13\n# Subtest: a\n    ok 1 - b\n    1..1\nnot ok 1 - a # TODO later\n1..1")?.totals).toEqual({ passed: 1, failed: 0, skipped: 0 });
+});
+
+test("a run that ended with an error is never passed, and counts that don't show why aren't given as the whole truth", async () => {
+  const { cwd, runs, finished } = tracker();
+  writeFileSync(join(cwd, "all-ok"), "TAP version 13\nok 1 - saves\n1..1\n");
+  const failed = finished();
+  runs.start("cat all-ok; exit 1");
+  expect(await failed).toMatchObject({ state: "failed", exitCode: 1, countsKnown: false, totals: { passed: 1, failed: 0 } });
+  writeFileSync(join(cwd, "one-bad"), fixture("node.suite-failed.tap"));
+  // The other way around the failure counts as well: "|| true" doesn't mend a test.
+  const hidden = finished();
+  runs.start("cat one-bad; true");
+  expect(await hidden).toMatchObject({ state: "failed", exitCode: 0, countsKnown: true, totals: { failed: 2 } });
+});
+
 test("reads the Go JSON event stream", () => {
   const failed = readGoJSON(fixture("go.failed.jsonl"));
   expect(failed?.totals).toEqual({ passed: 1, failed: 1, skipped: 1 });

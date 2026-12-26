@@ -211,7 +211,7 @@ export function readTAP(source: string, framework: TestFramework = "tap"): TestR
   const text = boundedLines(source);
   if (!/^TAP version \d+\b/m.test(text) && !/^1\.\.\d+\b/m.test(text)) return;
   const out = results(framework);
-  const suites: { indent: number; name: string; cases: number }[] = [];
+  const suites: { indent: number; name: string; cases: number; failed: number }[] = [];
   let last: TestCase | undefined;
   let indent = 0;
   let count = 0;
@@ -220,7 +220,7 @@ export function readTAP(source: string, framework: TestFramework = "tap"): TestR
     const sub = /^(\s*)# Subtest:\s*(.+)/.exec(line);
     if (sub) {
       while (suites.at(-1) && suites.at(-1)!.indent >= sub[1]!.length) suites.pop();
-      suites.push({ indent: sub[1]!.length, name: sub[2]!, cases: count });
+      suites.push({ indent: sub[1]!.length, name: sub[2]!, cases: count, failed: out.totals.failed });
     }
     const test = /^( *)(not ok|ok)(?:\s+\d+)?(?:\s+-)?(?:\s+(.*))?$/.exec(line);
     if (test) {
@@ -228,8 +228,10 @@ export function readTAP(source: string, framework: TestFramework = "tap"): TestR
       let parent: (typeof suites)[number] | undefined;
       while (suites.at(-1) && suites.at(-1)!.indent >= indent) parent = suites.pop();
       last = undefined;
-      if (parent && parent.cases < count) continue;
       const [, name, directive] = /^(.*?)(?:\s*#\s*(SKIP|TODO)\b.*)?$/i.exec(test[3] ?? "")!;
+      // A suite only sums up its tests, unless it failed and none of them did: a hook of it, or what it does itself.
+      const byItself = test[2] === "not ok" && !directive && parent?.failed === out.totals.failed;
+      if (parent && parent.cases < count && !byItself) continue;
       last = { name: name?.trim() || `Test ${count + 1}`, suite: suites.map((s) => s.name).join(" > ") || undefined,
         state: directive ? "skipped" : test[2] === "ok" ? "passed" : "failed" };
       add(out, last);
