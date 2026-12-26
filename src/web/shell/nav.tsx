@@ -1,6 +1,7 @@
 /** The way around: the six sections on every page, and the agents at hand. In a narrower window it is a rail of icons, and on a phone a bar at the bottom. */
 
 import { Bot, ChartColumn, Ellipsis, FolderGit2, Inbox, LayoutDashboard, Plus, Search, Settings, type LucideIcon } from "lucide-react";
+import { createContext, use } from "react";
 import { inboxOf } from "../inbox.ts";
 import { newAgent } from "../nav.ts";
 import { atHand } from "../organize.ts";
@@ -23,18 +24,21 @@ const SECTIONS: Record<Section, { label: string; short?: string; icon: LucideIco
 /** Which section a page is inside of. */
 const OF: Record<Route["page"], Section> = { overview: "overview", inbox: "inbox", agents: "agents", workspace: "agents", projects: "projects", project: "projects", hosts: "hosts", usage: "hosts", settings: "settings" };
 
-export function Nav({ onFind }: { onFind(): void }) {
+/** What opens the search. The window itself has it, and every bar on a phone leads to it. */
+export const FindContext = createContext<() => void>(() => {});
+
+export function Nav() {
+  const onFind = use(FindContext);
   const app = useApp();
   const seen = useSeen();
   const route = useRoute();
   const narrow = useNarrow();
   const here = OF[route.page];
   const waiting = inboxOf(app, seen).needs.length;
-  const find: Item = { label: "Search", icon: Search, run: onFind };
   if (narrow) {
     // Those two have their own tabs there.
     if (route.page === "workspace" || route.page === "project") return null;
-    return <PhoneBar label="Sections" here={here} extra={[find]} items={(Object.keys(SECTIONS) as Section[]).map((value) => ({ ...SECTIONS[value], value, count: value === "inbox" ? waiting : undefined, tone: "needs" }))} />;
+    return <PhoneBar label="Sections" here={here} items={(Object.keys(SECTIONS) as Section[]).map((value) => ({ ...SECTIONS[value], value, count: value === "inbox" ? waiting : undefined, tone: "needs" }))} />;
   }
   const open = route.page === "workspace" ? route.id : undefined;
   const agents = app.workspaces.filter((w) => !w.archivedAt).length;
@@ -68,15 +72,16 @@ export function Nav({ onFind }: { onFind(): void }) {
 /** What is in the bar itself on a phone. The rest is one step further, under More. */
 const IN_BAR = 4;
 
-/** The bar at the bottom on a phone: the sections, or the tabs of the page one is on. */
-export function PhoneBar<T extends string>({ label, here, items, extra = [] }: { label: string; here: T; items: (TabItem<T> & { short?: string })[]; extra?: Item[] }) {
+/** The bar at the bottom on a phone: the sections, or the tabs of the page one is on. The search is under More on all of them. */
+export function PhoneBar<T extends string>({ label, here, items }: { label: string; here: T; items: (TabItem<T> & { short?: string })[] }) {
+  const onFind = use(FindContext);
   const rest = items.slice(IN_BAR);
   const inRest = rest.find((t) => t.value === here);
   const More = inRest?.icon ?? Ellipsis;
   return (
     <nav className="phone-bar" aria-label={label} data-part="nav">
       {items.slice(0, IN_BAR).map((t) => <a key={t.value} href={t.href} aria-current={t.value === here ? "page" : undefined}>{t.icon && <t.icon />}<span>{t.short ?? t.label}{!!t.count && <small data-tone={t.tone}>{t.count}</small>}</span></a>)}
-      {rest.length + extra.length > 0 && <Menu align="end" trigger={(p) => <button type="button" aria-current={inRest ? "page" : undefined} {...p}><More /><span>{inRest?.short ?? inRest?.label ?? "More"}</span></button>} items={[...rest.map((t): Item => ({ label: t.count ? `${t.label}, ${t.count}` : t.label, icon: t.icon, checked: t.value === here, run: () => go(t.href!.slice(1)) })), ...extra]} />}
+      <Menu align="end" trigger={(p) => <button type="button" aria-current={inRest ? "page" : undefined} {...p}><More /><span>{inRest?.short ?? inRest?.label ?? "More"}</span></button>} items={[...rest.map((t): Item => ({ label: t.count ? `${t.label}, ${t.count}` : t.label, icon: t.icon, checked: t.value === here, run: () => go(t.href!.slice(1)) })), ...(rest.length ? ["line" as const] : []), { label: "Search", icon: Search, run: onFind }]} />
     </nav>
   );
 }

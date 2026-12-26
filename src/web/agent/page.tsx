@@ -16,12 +16,12 @@ import { SendTemplate } from "../snippets.tsx";
 import { auditLook, pullLook, workspaceLook } from "../status.ts";
 import { attempt, go, markSeen, progress, rpc, setPrefs, since, statusOf, titleOf, toast, useApp, useAtLeast, useNarrow, usePrefs, useSeen } from "../store.ts";
 import { TurnFact } from "../timers.tsx";
-import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, keyName, Menu, PullIcon, Resizer, StatusSign, Tabs } from "../ui.tsx";
+import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, keyName, Menu, PullIcon, Resizer, shortcut, StatusSign, Tabs } from "../ui.tsx";
 import { AGENT_TAB } from "../views.ts";
 import { AskBar } from "./ask-bar.tsx";
 import { whenBack } from "./away.tsx";
 import { HarnessModel } from "./composer.tsx";
-import { alongRow, Conversation } from "./conversation.tsx";
+import { Conversation } from "./conversation.tsx";
 import { useBlocked } from "./environment.tsx";
 import { type TabProps, useRepo } from "./kit.ts";
 import { useAgentMenu } from "./menu.tsx";
@@ -89,7 +89,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
   };
   useOrders(w.id, (o: Order) => {
     switch (o.do) {
-      case "publish": case "rename": case "update": case "stop": case "remove": menu.ask(o.do, w); return true;
+      case "rename": case "update": case "stop": case "remove": menu.ask(o.do, w); return true;
       case "find": setFinding(true); return true;
       case "template": setSending(app.templates.find((t) => t.id === o.template)); return true;
       case "show": return show(o.hit);
@@ -100,7 +100,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mine = (run: () => void) => { e.preventDefault(); (e as KeyboardEvent & { mindhead?: boolean }).mindhead = true; run(); };
+      const mine = (run: () => void) => shortcut(e, run);
       if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.code === "Backquote" && running) return mine(() => (w.terminals.some((t) => t.kind === "shell") ? go(workspacePath(w.id, "shell")) : void startShell(w)));
       if (!isMod(e)) return;
       if (e.code === "KeyG") mine(() => go(workspacePath(w.id, tab === "changes" ? "conversation" : "changes")));
@@ -128,9 +128,9 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={menu.items(w)} />
       </Header>
       {!narrow && <Facts w={w} blocked={blocked.list.length} />}
-      <AskBar w={w} />
+      <AskBar w={w} talking={tab === "conversation"} />
       {!narrow && (
-        <div className="agent-tabs" onKeyDown={alongRow}>
+        <div className="agent-tabs">
           <Tabs label={`Of ${titleOf(w)}`} value={tab} items={items.map(({ icon: _, ...t }) => t)} />
           {room && <Button kind="ghost" icon={PanelLeft} aria-pressed={beside} data-tip={`Keep the conversation beside the other tabs  ${keyName("\\")}`} onClick={() => setPrefs({ beside: !beside })}>Beside</Button>}
         </div>

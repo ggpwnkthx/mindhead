@@ -1,11 +1,11 @@
 // First, so that what a component says about its own look comes after what all of them share.
-import { Act, Empty, isMod, Loading, Notice, Spinner, Tooltips } from "./ui.tsx";
+import { Act, Empty, isMod, Loading, Notice, shortcut, Spinner, Tooltips } from "./ui.tsx";
 import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-ext-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
 import "@fontsource/ibm-plex-sans/latin-600.css";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ProjectConfig, Workspace } from "../shared/types.ts";
 import { AgentPage } from "./agent/page.tsx";
@@ -17,7 +17,7 @@ import { atHand } from "./organize.ts";
 import { archive } from "./organize.tsx";
 import { AgentsPage } from "./pages/agents.tsx";
 import { HostsAndUsage } from "./pages/hosts.tsx";
-import { InboxPage } from "./pages/inbox.tsx";
+import { InboxPage, nextEntry } from "./pages/inbox.tsx";
 import { Overview } from "./pages/overview.tsx";
 import { ProjectPage } from "./pages/project.tsx";
 import { ProjectsPage } from "./pages/projects.tsx";
@@ -25,7 +25,7 @@ import { Palette } from "./palette.tsx";
 import { enterPage, nextPart } from "./parts.ts";
 import { pathOf, type Route, workspacePath } from "./route.ts";
 import { SettingsView } from "./settings.tsx";
-import { Nav } from "./shell/nav.tsx";
+import { FindContext, Nav } from "./shell/nav.tsx";
 import { StartDialog } from "./start.tsx";
 import { attempt, dismiss, fullTitle, go, signIn, start, useApp, useNarrow, useRoute, useSeen, useStore, useToasts } from "./store.ts";
 import { CacheAlerts } from "./timers.tsx";
@@ -59,6 +59,7 @@ function Shell({ lost }: { lost: boolean }) {
   const narrow = useNarrow();
   const [creating, setCreating] = useState<{ project?: string }>();
   const [finding, setFinding] = useState(false);
+  const find = useCallback(() => setFinding(true), []);
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
   const project = app.projects.find((p) => p.id === (route.page === "project" ? route.id : here?.projectId));
   // Without a project there is nothing to start one for, and Overview says how to get one.
@@ -66,11 +67,12 @@ function Shell({ lost }: { lost: boolean }) {
   useNewAgent(onNew);
   const { needs } = inboxOf(app, seen);
 
-  /** The next thing in the Inbox. On an agent's page that has something itself, that comes first. */
+  /** The next thing in the Inbox, which knows itself what it shows. On an agent's page that has something itself, that comes first. */
   const onward = () => {
     const own = here ? needs.filter((e) => e.kind === "need" && e.w.id === here.id) : [];
     if (here && own.length && !document.activeElement?.closest('[data-part="answer"]')) return order(here.id, { do: "answer" });
-    const next = after(needs, own.at(-1)?.key ?? (route.page === "inbox" ? route.item : undefined));
+    if (route.page === "inbox" && nextEntry()) return;
+    const next = after(needs, own.at(-1)?.key);
     go(pathOf({ page: "inbox", item: next?.key }));
   };
 
@@ -92,10 +94,8 @@ function Shell({ lost }: { lost: boolean }) {
       // In a text field with something in it, the arrows are for the text.
       const field = (e.target as Element).closest?.<HTMLInputElement>("input, textarea:not(.xterm-helper-textarea), .cm-content");
       if (!run || (e.code.startsWith("Arrow") && field && field.value !== "")) return;
-      e.preventDefault();
-      // The terminal looks for this and leaves the key alone.
-      (e as KeyboardEvent & { mindhead?: boolean }).mindhead = true;
-      run();
+      // Of all of these only the one that closes the search is the search's own.
+      shortcut(e, run, { over: finding && e.code === "KeyK" });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -113,10 +113,12 @@ function Shell({ lost }: { lost: boolean }) {
   return (
     <>
       <SignIns>
-        <div className="shell">
-          <Nav onFind={() => setFinding(true)} />
-          <Current route={route} here={here} project={project} />
-        </div>
+        <FindContext value={find}>
+          <div className="shell">
+            <Nav />
+            <Current route={route} here={here} project={project} />
+          </div>
+        </FindContext>
       </SignIns>
       {creating && <StartDialog {...creating} onClose={() => setCreating(undefined)} />}
       {finding && <Palette here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}

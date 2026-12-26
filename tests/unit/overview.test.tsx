@@ -27,7 +27,7 @@ test("four counts, each a way into its list; what needs somebody is as long as t
   const waiting = inboxOf(state, {}).needs.length;
   expect(text(tiles)).toContain(`${waiting} need you`);
   // The navigation says the same number.
-  expect(renderToStaticMarkup(<Nav onFind={() => {}} />)).toContain(`aria-label="Inbox, ${waiting} for you"`);
+  expect(renderToStaticMarkup(<Nav />)).toContain(`aria-label="Inbox, ${waiting} for you"`);
 });
 
 test("worth watching doesn't repeat what is in the Inbox", () => {

@@ -108,7 +108,8 @@ test("a planned task says what it waits for", () => {
 let state = app;
 let narrow = false;
 const calls: string[] = [];
-standIn({ useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
+let went = "";
+standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
@@ -176,9 +177,19 @@ test("the menu has what can be dragged, and what else there is for the state", (
   state = app;
   const labels = (name: string) => menuOf(app, named(name), () => {}, () => {}).flatMap((i) => (i !== "line" && "run" in i ? [i.label] : []));
   expect(labels("e2e-tests")).toEqual(["Drop the task"]);
-  expect(labels("dark-mode")).toEqual(expect.arrayContaining(["Open", "Answer", "Review changes", "Publish", "Stop", "Archive"]));
+  expect(labels("dark-mode")).toEqual(expect.arrayContaining(["Open", "Answer", "Review and publish", "Stop", "Archive"]));
+  // One that doesn't run can't publish, but its changes are there to read.
+  expect(menuOf(app, { ...named("dark-mode"), w: { ...named("dark-mode").w!, state: "stopped" } }, () => {}, () => {})).toContainEqual(expect.objectContaining({ label: "Review changes" }));
   expect(labels("email-receipts")).toEqual(expect.arrayContaining(["Start", "Drop the task"]));
   expect(labels("sale-banner")).toEqual(["Bring back", "Remove"]);
+});
+
+test("publishing from the board leads to the agent's changes, and asks nothing in place", () => {
+  state = app;
+  const asked: unknown[] = [];
+  for (const i of menuOf(app, named("dark-mode"), (d) => asked.push(d), () => {})) if (i !== "line" && "run" in i && /publish/i.test(i.label)) i.run();
+  expect(went).toBe("/w/w_dark/changes");
+  expect(asked).toEqual([]);
 });
 
 test("stopping an agent in the middle of a turn is asked about first", () => {

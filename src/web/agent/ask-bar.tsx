@@ -23,7 +23,8 @@ function ownEntries(app: ReturnType<typeof useApp>, w: Workspace, seen: Record<s
     (entry.w.id === w.id || (entry.need.kind === "publish" && entry.need.item.workspaceId === w.id && !w.archivedAt)));
 }
 
-export function AskBar({ w }: { w: Workspace }) {
+/** `talking` while the conversation is in front, which has the whole of a report already. */
+export function AskBar({ w, talking }: { w: Workspace; talking?: boolean }) {
   const app = useApp();
   const seen = useSeen();
   const route = useRoute();
@@ -99,7 +100,7 @@ export function AskBar({ w }: { w: Workspace }) {
         } /> : <EntryView key={entry.key} entry={entry} whose={false} onDone={done} settled={settled} />}
         {settled && needs.length < 2 && <Button onClick={() => pick(next)}>{next ? "Next entry" : "Close"}</Button>}
       </div> : <>
-        {reports.map((item) => <Report key={item.id} item={item} w={w} />)}
+        {reports.map((item) => <Report key={item.id} item={item} w={w} brief={talking} />)}
         <AskedAnother w={w} />
         <PausedByHand w={w} />
         {w.state === "running" && w.agent.ownLogin && !w.agent.signedOut && <OwnLogin w={w} />}

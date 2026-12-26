@@ -12,8 +12,8 @@ import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { branchOf } from "./repo.ts";
 import { placePart, workspacePath } from "./route.ts";
 import { hostLook, loginLook, loginTrouble, type Look, testLook, workspaceLook } from "./status.ts";
-import { attempt, current, markSeen, plural, rpc, useApp } from "./store.ts";
-import { Act, Banner, Button, Hint, Menu, Spinner, StatusBadge } from "./ui.tsx";
+import { attempt, current, firstLine, markSeen, plural, rpc, useApp } from "./store.ts";
+import { Act, Banner, Button, Hint, Menu, Spinner, StatusBadge, StatusDot } from "./ui.tsx";
 import "./needs.css";
 
 const NEEDS = workspaceLook("waiting");
@@ -112,8 +112,11 @@ function ChangedFiles({ w }: { w: Workspace }) {
   );
 }
 
-/** It finished and said how it went. Nothing waits for that. */
-export function Report({ item, w, onDone }: { item: InboxItem; w?: Workspace; onDone?(): void }) {
+/** It finished and said how it went. Nothing waits for that. `brief` is one line, for where all of it can be read below. */
+export function Report({ item, w, onDone, brief }: { item: InboxItem; w?: Workspace; onDone?(): void; brief?: boolean }) {
+  if (brief) return (
+    <div className="waits-brief"><StatusDot look={workspaceLook("done")} quiet /><b>It finished</b><span>{firstLine(plain(item.body, 500))}</span><GotIt item={item} mark={w && (() => markSeen(w.id))} onDone={onDone} /></div>
+  );
   return <Finished w={w} item={item} onDone={onDone} />;
 }
 
@@ -145,23 +148,30 @@ export function OpenAgent({ w }: { w: Workspace }) {
   return <a className="btn ghost" href={agentHref(w.id)}>Open agent <ChevronRight aria-hidden="true" /></a>;
 }
 
+/** What came of a check that changed nothing. Always in the page, so that a screen reader follows it. */
+const Said = ({ children }: { children: ReactNode }) => <p className="waits-said" role="status">{children}</p>;
+
 function TroubledLogin({ login, trouble, onDone, settled }: { login: LoginInfo; trouble: string; onDone?(): void; settled?: boolean }) {
   const ask = use(SignInContext);
   const look = loginLook(login);
+  const [said, setSaid] = useState("");
   const renew = async () => {
+    setSaid("");
     const result = await attempt(async () => {
       if (!await rpc("login.renew", { id: login.id })) return false;
       const live = (await rpc("state")).logins.find((l) => l.id === login.id);
       return !live || !loginTrouble(live);
     });
-    if (result.ok && result.value) onDone?.();
+    if (!result.ok) return;
+    if (result.value) onDone?.();
+    else setSaid("That didn't help. It still needs a new sign-in.");
   };
   const afterClose = () => {
     const live = current().logins.find((l) => l.id === login.id);
     if (!live || !loginTrouble(live)) onDone?.();
   };
   if (settled) return <Waits look={workspaceLook("done")} title="This entry is dealt with" />;
-  return <Waits tone="needs" look={look} title={look.label} actions={<>
+  return <Waits tone="needs" look={look} title={look.label} form={<Said>{said}</Said>} actions={<>
     <a className="btn ghost" href="#/settings/logins">Logins</a>
     {login.renews && <Act run={renew}>Renew login</Act>}
     {(login.ways.length > 0 || login.keyName) && <Button kind="primary" data-next="" onClick={() => ask({ sign: login.id, afterClose })}>Sign in to {plain(login.name, 200)}</Button>}
@@ -171,17 +181,21 @@ function TroubledLogin({ login, trouble, onDone, settled }: { login: LoginInfo; 
 function OfflineHost({ host, agents, onDone, settled }: { host: Host; agents: number; onDone?(): void; settled?: boolean }) {
   const live = useApp().hosts.find((h) => h.id === host.id);
   const resolved = !live || live.state === "online";
+  const [said, setSaid] = useState("");
   const check = async () => {
+    setSaid("");
     const result = await attempt(async () => {
       await rpc("host.probe", { id: host.id });
       const checked = (await rpc("state")).hosts.find((h) => h.id === host.id);
-      return !checked || checked.state === "online";
+      return checked && checked.state !== "online" ? checked.state : undefined;
     });
-    if (result.ok && result.value) onDone?.();
+    if (!result.ok) return;
+    if (!result.value) onDone?.();
+    else setSaid(`Checked just now. It is still ${result.value}.`);
   };
   if (settled && resolved) return <Waits look={workspaceLook("done")} title="This entry is dealt with" />;
   const look = hostLook(live ?? host);
-  return <Waits tone={look.tone === "failed" ? "failed" : undefined} look={look} title={look.label} actions={<>
+  return <Waits tone={look.tone === "failed" ? "failed" : undefined} look={look} title={look.label} form={<Said>{said}</Said>} actions={<>
     <a className="btn ghost" href="#/hosts">Hosts</a>
     <Act kind="primary" icon={RefreshCw} data-next="" run={check}>Check host</Act>
   </>}>{plural(agents, "agent")} on it.{live?.error && <>{"\n"}{plain(live.error, 4000)}</>}</Waits>;

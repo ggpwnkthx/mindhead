@@ -2,13 +2,15 @@
 
 import { ChevronDown, LoaderCircle, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { alongRow } from "./keys.ts";
 import "./controls.css";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { icon?: LucideIcon; kind?: "primary" | "plain" | "ghost" | "danger"; busy?: boolean; keys?: string };
 
-export function Button({ icon: Icon, kind = "plain", busy, children, className = "", keys, disabled, ...rest }: ButtonProps) {
+/** While it is busy it can't be pressed, but it isn't `disabled`: that would take the keyboard away from it. */
+export function Button({ icon: Icon, kind = "plain", busy, children, className = "", keys, disabled, onClick, ...rest }: ButtonProps) {
   return (
-    <button type="button" className={`btn ${kind} ${className}`} disabled={disabled || busy} aria-busy={busy} {...rest}>
+    <button type="button" className={`btn ${kind} ${className}`} disabled={disabled && !busy} aria-disabled={busy || undefined} aria-busy={busy} onClick={busy ? (e) => e.preventDefault() : onClick} {...rest}>
       {busy ? <LoaderCircle className="spin" /> : Icon && <Icon />}
       {children}
       {keys && <kbd>{keys}</kbd>}
@@ -41,7 +43,7 @@ export function Pick({ icon: Icon, children, className = "", ...rest }: ButtonHT
 }
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; icon?: LucideIcon }[]; onChange(value: T): void; label: string }) {
-  return <div className="segmented" role="radiogroup" aria-label={label}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === value} data-tip={o.icon ? o.label : undefined} aria-label={o.label} onClick={() => onChange(o.value)}>{o.icon ? <o.icon /> : o.label}</button>)}</div>;
+  return <div className="segmented" role="radiogroup" aria-label={label} onKeyDown={alongRow}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === value} data-tip={o.icon ? o.label : undefined} aria-label={o.label} onClick={() => onChange(o.value)}>{o.icon ? <o.icon /> : o.label}</button>)}</div>;
 }
 
 export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange(on: boolean): void; label: string; disabled?: boolean }) {

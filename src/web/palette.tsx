@@ -11,7 +11,7 @@ import { stop } from "./dialogs.tsx";
 import { order } from "./orders.ts";
 import { archive, pin, unarchive } from "./organize.tsx";
 import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
-import { openProject, openProjectSettings } from "./nav.ts";
+import { openProject, openProjectSettings, openTab } from "./nav.ts";
 import { AGENT_TABS, PROJECT_TABS, projectSettingsPath, READINGS, workspacePath } from "./route.ts";
 import { findSettings, PAGES } from "./settings-index.ts";
 import { type Look, workspaceLook } from "./status.ts";
@@ -63,7 +63,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
         ...(here.archivedAt ? [{ id: "back", group: mine, label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
           ...(running ? [
             { id: "shell", group: mine, label: "New shell", icon: SquareTerminal, run: () => void startShell(here) },
-            { id: "publish", group: mine, label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => order(here.id, { do: "publish" }) },
+            { id: "publish", group: mine, label: "Publish", note: "Under Changes: push the branch and open a pull request", icon: GitPullRequest, run: () => openTab(here.id, { tab: "changes" }) },
             { id: "stop", group: mine, label: "Stop", icon: CircleStop, run: () => stop(here, () => order(here.id, { do: "stop" })) },
             ...forProject(app.commands, here.projectId).flatMap((c): Entry[] => [
               { id: `run-${c.id}`, group: mine, label: `Run ${c.name}`, note: c.command, icon: SquareTerminal, run: () => order(here.id, { do: "command", command: c.id }) },
