@@ -135,6 +135,12 @@ A changed shared skill can replace that copy; a folder the workspace made itself
 alone, unless it is an exact copy of the shared skill and the workspace has lost its record
 of what it was given.
 
+**Only an orchestrator gives out skills.** It can give any skill in your library to a task
+it plans, without asking, also one you shared with another project or with nobody. So
+don't keep in a skill what an agent of another project mustn't read. It sees each skill's name and
+description, but can't add or change one, nor give one to an agent that is running. The
+controller refuses the same from every other agent, whatever its command line sends.
+
 **Agents can't renew a ChatGPT login.** They get it without the refresh token. What
 an agent could send away is the current access token, good for up to ten days. It
 isn't as strict elsewhere: a Gemini or GitHub login is whole in every workspace that gets it,

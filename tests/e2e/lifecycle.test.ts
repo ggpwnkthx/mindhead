@@ -828,6 +828,49 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       }
     }, 900_000);
 
+    test("a skill for one task: there before its first turn, only for its agent, and its orchestrator hears when it goes", async () => {
+      const at = '"$HOME/.agents/skills/lone-notes"';
+      const skill = (body: string) => ({ projects: [], files: { "SKILL.md": btoa(`---\nname: lone-notes\ndescription: Take notes alone.\n---\n${body}\n`), "bin/run": btoa("#!/bin/sh\necho lone-ran\n") }, exec: ["bin/run"] });
+      const spawn = (name: string, line: string, more = "") => `$ mindhead spawn --name ${name} ${more} $'${`$ ${line}`.replaceAll("'", "\\'")}'`;
+      app.skills.put(skill("First"));
+      try {
+        const lead = (await app.orchestrators.begin(projectId, [
+          "$ mindhead skill ls; mindhead spawn --skill nope x 2>&1",
+          spawn("taught", `mindhead report "first turn: $(grep -x First ${at}/SKILL.md) $(${at}/bin/run) $(mindhead spawn --skill lone-notes x 2>&1 | head -1)"`, "--skill lone-notes"),
+          spawn("plain", `test -e ${at} && mindhead report "has it" || mindhead report "has none"`),
+        ].join("\n"))).id;
+        const heard = (what: string) => until(`it hears: ${what}`, async () => (await screen(lead)).replace(/\s+/g, " ").includes(what), 120_000).catch(async (err) => { throw new Error(`${err.message}\n${await screen(lead)}`); });
+        await until("the orchestrator runs", () => state(lead).state === "running", 900_000).catch(stuck);
+        await heard("Take notes alone. (has files that can run)");
+        await heard('there is no skill "nope" in the library');
+        await heard("Its agent gets the skill lone-notes.");
+        await heard("> first turn: First lone-ran mindhead: --skill is for a project's orchestrator");
+        await heard("> has none");
+        const id = app.orchestrators.task(projectId, "taught").workspaceId!;
+        const sees = (what: string, body: string) => until(what, async () => {
+          const engine = app.hosts.engine(hostId);
+          const main = (await engine.list()).find((c) => c.labels["mindhead.workspace"] === id && c.labels["mindhead.role"] === "workspace")!;
+          return (await engine.exec(["exec", main.name, "sh", "-c", body], { allowFailure: true })).code === 0;
+        });
+        app.skills.put(skill("Second"));
+        await sees("a change reaches the running agent", `grep -qx Second ${at}/SKILL.md`);
+        // A Mindhead that is started again, and a workspace that is, still know it.
+        app.stop();
+        await boot();
+        await until("the workspace is back", () => state(id).state === "running");
+        await app.workspaces.stop(id);
+        app.skills.put(skill("Third"));
+        await app.workspaces.start(id);
+        await sees("it is there after a stop and a start", `grep -qx Third ${at}/SKILL.md`);
+        app.skills.remove("lone-notes");
+        await sees("a deleted one is taken away", `test ! -e ${at}`);
+        await heard("taught's agent hasn't got a skill that you gave it: > lone-notes: it isn't in the library any more");
+      } finally {
+        if (app.skills.all().some((s) => s.id === "lone-notes")) app.skills.remove("lone-notes");
+        await app.orchestrators.remove(projectId, { agents: true, force: true });
+      }
+    }, 900_000);
+
     test("one sign-in for every agent on every host, renewed in one place", async () => {
       const { logins } = app;
       const info = () => logins.all().find((l) => l.id === "script")!;

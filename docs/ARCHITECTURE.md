@@ -103,7 +103,8 @@ gives the harness the login with an access token that looks spent, in a containe
 its own, and waits for the new one to appear.
 
 **Skills follow logins over the link.** [skills.ts](../src/core/skills.ts) keeps a
-person's library on the controller and sends each workspace the skills for its project;
+person's library on the controller and sends each workspace the skills for its project and
+those its orchestrator gave its task, in one plan (`skillsFor` decides what is in it);
 [guest/skills.ts](../src/guest/skills.ts) puts them where its harness looks. Not an image
 layer or a volume on the host: changes reach running agents, on any host, with nothing
 left on the host outside the workspace.
