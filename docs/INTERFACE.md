@@ -1,173 +1,203 @@
 # The window
 
-The window has three levels.
+At the left are six sections. They are there on every page.
 
-| Level | What it shows | How to get there |
-| --- | --- | --- |
-| The app | [Home](#home), [settings](#settings) | the house at the top of the list on the left; Settings at its foot |
-| A project | its agents, [board and graph](ORCHESTRATION.md#the-board-and-the-graph) of the tasks, [comparison](#comparing-agents) | click the project's name in the list |
-| An agent | terminals, [chat](#chat), [timeline](#timeline), changes, [tests](#tests), files, [previews](#previews) | click the agent |
+| Section | What it shows |
+| --- | --- |
+| [Overview](#overview) | how many agents need you, are at work, have finished or are idle; the box for the next task |
+| [Inbox](#inbox) | everything that waits for you, and what has finished |
+| [Agents](#agents) | all of them in a table, to filter and to sort |
+| [Projects](#projects) | each project with its agents, [board and graph](ORCHESTRATION.md#the-board-and-the-graph), [comparison](#comparing-agents) and settings |
+| [Hosts and usage](#hosts-and-usage) | the machines agents run on, and how much of each plan is used up |
+| [Settings](#settings) | this window, logins and keys, harnesses, skills, templates, schedules |
 
-Whatever you were looking at has an address, so Back and Forward work. The search
-(⌘K, Ctrl+Shift+K) goes to any of it, and does most things too: it opens an agent's
-views, starts and stops it, runs your saved commands, sends a template, opens a port,
-switches the theme. Type the name of a setting and it takes you to that setting.
+Above them are Search and New agent. Below them, **At hand** has up to eight agents that
+are a click away: the one you have open, the ones you pinned, those that need you and those
+at work. In a window narrower than 1100 pixels only the icons of the sections are left.
 
-## The list of agents
+An agent's page and a project's page have tabs, which are always in the same place.
+Whatever you are looking at has an address, so Back and Forward work, and you can keep or
+send a link to a changed file or an entry of the Inbox.
 
-On the left are your agents, by project. An amber ! means one needs you: a question,
-a request to publish, a sign-in. A green tick means it finished since you last looked.
-A turning ring is at work, a ring with two bars waits for another agent, an open green
-ring is ready for more, a grey square is stopped, a red cross has failed, and a ? can't
-be reached. The same signs mean the same wherever you see them.
+Search (⌘K, Ctrl+Shift+K) goes to any of it, and does most things too: it opens an agent's
+tabs, stops it, runs your saved commands, sends a template, opens a port, switches the
+theme. Type the name of a setting and it takes you to that setting.
 
-At the top, a button says how many need you and goes to the next one. Pinned agents
-stay above the projects; the ones you archived wait at the foot of the list. See
-[WORKSPACES.md](WORKSPACES.md#pinning-and-archiving). Right-click an agent, or use the
-button that shows when you point at it, to publish, rename, stop, pin, archive or
-remove it. The arrow before a project's name folds its list; agents that need you stay
-in view. Below the list are how much of each plan is used up ([USAGE.md](USAGE.md))
-and the hosts that are offline.
+The same signs mean the same everywhere. An amber ! means it needs you: a question, a
+request to publish, a sign-in. A green tick means it finished since you last looked. A
+turning ring is at work, a ring with two bars waits for another agent, an open green ring
+is ready for more, a grey square is stopped, a red cross has failed, and a ? can't be
+reached.
 
-## Home
+## Overview
 
-![Home: what needs an answer, with the answer box and the Publish button right there, the box for the next task, the agents at work, and the list of agents by project on the left](home.png)
+![Overview: how many agents need you, are at work, have finished or are idle, the box for the next task, the agents at work, the projects, and what is worth watching](overview.png)
 
-Home is what needs you, and then everything else. Under "Needs you" you answer a
-question, review or publish, and sign in without opening the agent. Below are the box
-for the next task, the agents at work, the ones that finished with their reports, your
-projects with a way into each of their views, and the hosts. Without a project, Home
-lists the steps to set Mindhead up.
+The four counts at the top lead to what they count: the first to the Inbox, the others to
+the table of agents. Below are the box for the next task, the agents at work and your
+projects. "Worth watching" is there when a plan is nearly used up or a host isn't online.
 
-The box for the next task says in one line what the agent will start with. "Change"
-opens it: one agent or an orchestrator, the harness and model, the host, the network,
-containers, the branch to start from and a name. What you don't change comes from the
-project's settings.
+Without a project, Overview has the four steps to set Mindhead up: the container engine,
+signing in, a project, and the first task.
 
-## A project
+### Starting an agent
 
-A project's page has its progress and four views:
+The box is on Overview, and "New agent" (⌘J, Ctrl+Shift+J) opens it on any other page. It
+starts one of three things:
 
-- **Agents**: its agents as a tree, each with what it is doing and how much it changed.
+- **One agent**, for one task.
+- **Several to compare**: two to four agents that get the same task, each on a harness you
+  pick. Once they are started you are on the page that [compares](#comparing-agents) them.
+- **Orchestrator**, which plans the work and has other agents do it. See
+  [ORCHESTRATION.md](ORCHESTRATION.md).
+
+"Templates" puts in a prompt you keep ([TEMPLATES.md](TEMPLATES.md)), "From issue" takes
+the task from the project's issues. The line below says what the agent will start with.
+Press it to choose the harness, the model, the host, the network, containers, the branch to
+start from and a name for this agent only. What you don't change comes from the project's
+settings.
+
+## Inbox
+
+![The Inbox: at the left what needs you and what has finished, at the right an agent's question with the box for the answer and the task it was given](inbox.png)
+
+**Needs you** has everything that waits for a person: questions, requests to publish,
+agents that aren't signed in or couldn't be started, a setup that failed, an orchestrator
+that stopped to ask whether to go on, a login that needs renewing, a host that is offline
+with agents on it. The amber number next to Inbox is how many there are.
+
+Choose an entry, and at the right is what it is about and what settles it: the box for the
+answer, Publish and Decline with the changed files, "Sign in", "Try again". You don't have
+to open the agent, but "Open agent" does. Once an entry is settled the next one comes up.
+⌘. (Ctrl+Shift+.) goes to the next entry from any page.
+
+**Finished** has the agents that are done, with their reports. Nothing there waits for you,
+so it isn't counted. "Got it" clears an entry. One without a report also goes when you look
+at the agent.
+
+## Agents
+
+![All agents in a table: name, project, what each is doing, harness, host, changes, tests, pull request, waiting messages and time, with tabs above for those that need you, are at work, finished, idle or archived](agents.png)
+
+The tabs narrow the table to the agents that need you, are at work, finished, idle or
+[archived](WORKSPACES.md#pinning-and-archiving). "Find" looks for words, and there are
+filters for the project, the harness and the host. Press a column's name to sort by it,
+again for the other way round, and a third time for the order it had. The filters and the
+order are kept. A wide window shows more columns.
+
+The "…" at the end of a row has what you can do with that agent: rename, stop or start,
+pin, archive, remove. Tick several rows to stop or archive them together, or, with two to
+four of one project, to compare them.
+
+## Projects
+
+The table has every project with its agents by state, what its orchestrator is at, and its
+branch. "Add a project" takes a git URL or a folder, and then shows the settings of the new
+project. A project's page has five tabs:
+
+- **Overview**: its orchestrator, with the goal, how many tasks are done, its last message
+  and a box to tell it something; or a button that starts one. Below are the project's
+  agents.
 - **Board**: every agent and every planned task as a card, in columns by what it
   needs. See [ORCHESTRATION.md](ORCHESTRATION.md#the-board-and-the-graph).
 - **Graph**: the orchestrator's tasks and what waits for what.
 - **Compare**: agents side by side. See [below](#comparing-agents).
+- **Settings**: what its new agents start with. See [below](#settings).
 
-At the top right are the orchestrator (or a button that starts one), the project's
-settings and New agent.
+## Hosts and usage
+
+**Hosts** lists the machines your agents run on. "Add a host" connects another one over SSH
+([GETTING-STARTED.md](GETTING-STARTED.md)). A host's menu checks the connection and shows
+the details: whether logins may be used there, its isolation and images, and what can be
+cleaned up.
+
+**Usage** has how much of each plan or key is used up and when it starts over. See
+[USAGE.md](USAGE.md).
 
 ## An agent
 
-![An agent at work: its terminal with two messages lined up under it, its shell in a second tab, and on the right the changed files, commits and checkpoints](agent.png)
+![An agent at work with Changes open: at the left the chat with two messages lined up, at the right the changed files, commits and checkpoints next to the diff](agent.png)
 
-The header has the agent's name, what it is doing, and one button for the next thing to
-do with it: Answer, Review, Publish, Sign in, Try again and so on. When its last test run
-failed, is running or couldn't run, that stands next to it. The "…" menu has the rest:
-Chat, Timeline, Tests and Changes, a search of this conversation, its open ports, its
-pull request, and what you can do with the agent itself. Below the header is whatever
-waits for you, with the answer box or the buttons.
+At the top are the agent's name and state, and a button when there is one thing to do about
+its state: Start, Try again, Bring back. The "…" menu has the rest of what you can do with
+the agent, a search of its conversation, and its pull request. Below are the facts: the
+project, the host, the branch (click it to copy it), the network and how much it turned
+away, whether the isolation was checked, and how long its turn has been running.
 
-In the middle are tabs: the agent's terminal, shells, Chat, Timeline, Tests, Changes,
-files and previews. The + button adds a shell, one of the views, or a preview of a port
-that something listens on. Files are opened from the side panel. Drag a tab to an edge
-to split, or use the button at the end of the tabs. Every workspace remembers its layout.
+When it waits for you, a bar below that has the question or the request, with the same form
+as in the Inbox. It is there whichever tab you are on.
 
-At the bottom, the status bar has the host, the branch, the harness and model, the
-isolation check, the network and what it turned away, the timers and the CPU and memory
-in use.
+| Tab | What is in it |
+| --- | --- |
+| [Conversation](#the-conversation) | what was said and done, and the box to write in |
+| Tasks | for an orchestrator: what is at work, what is next and what is finished |
+| [Changes](#changes) | the diff, commits, checkpoints, and publishing |
+| [Tests](#tests) | what passed and what failed |
+| [Preview](#previews) | the ports, and the pages the agent built |
+| [Files](#files-and-shells) | everything in its workspace |
+| [Shell](#files-and-shells) | terminals of your own in there |
+| Environment | the network, the isolation checks, containers and what they use, [hardware](HARDWARE.md), and details |
 
-On the right is the side panel:
+A number on a tab says what is in it: changed files, failed tests, addresses the network
+turned away.
 
-- **Tasks**, for an orchestrator: what is at work, what is next and what is finished.
-- **Changes**: the changed files, a commit button for what isn't committed, the commits,
-  and the checkpoints, the moments the code can go back to. See
-  [WORKSPACES.md](WORKSPACES.md#going-back).
-- **Files**: the file tree.
-- **Environment**: ports, the network, the isolation checks, containers and what they
-  use, boards, and details of the workspace.
+**Beside** (⌘\\, Ctrl+Shift+\\) keeps the conversation at the left while you are on another
+tab, so that you can read the changes and say what should be different. It needs a window of
+at least 1100 pixels, and is on by itself from 1440. Drag the line between the two to give
+either more room.
 
-A file that is named together with a line, in the chat, at a failed test or in an
-error's stack, opens at that line and marks it.
+An agent that is stopped, archived or out of reach has the same tabs. Conversation says why
+it isn't running and shows what Mindhead kept: what was said to it, and its last words of
+each turn. Tests has its results, and an orchestrator's Tasks can be read. The other tabs
+need it started.
 
-An agent that is stopped, archived or out of reach still has a Chat tab and a Tests tab,
-with what Mindhead kept: what was said to it, its last words of each turn, and its test
-results.
+## The conversation
 
-### The branch
+![An agent's chat: its answer with code and a table, a message, the steps it took since, and its question, with the box for the answer above the tabs](chat.png)
 
-At the top of Changes, and above an orchestrator's tasks, is the branch that's
-checked out and how many commits it has of its own. If Git is at a commit
-directly, it says “detached at” and gives the commit. Environment, under
-Details, also shows the configured branch when it differs.
+There are three ways to read it, and the window remembers which one you picked last.
 
-“Not published” means Mindhead has no record of a push from this workspace.
-“Published as” gives the branch that has the current commit. In the commit list,
-the Published line marks the commit Mindhead pushed. Commits above it are the
-ones still to publish. “Merged” means the origin has the published work and
-there are no newer commits to send. If the last push is known but the commit
-list can't tell how much is new, the line gives the last published branch.
-
-“Behind by” counts the commits the origin's main branch has gained since this
-branch left it. The agent can use `mindhead sync` to fetch them, then merge them in.
-The refresh button checks the changes, the origin and the pull request again.
-If the origin can't be reached, the line shows when it was last checked.
-
-### Reviewing changes
-
-Review, or ⌘G (Ctrl+Shift+G), opens the changes: one column or side by side, with a box
-per file to tick off what you have seen. Click a line, write a note, and send all notes
-at once.
-
-To take one change back, point at it and press Restore, at the top right of it; the
-Tab key gets there too. Those lines go back to what they were before the agent
-changed them, and the rest of the file stays as it is. Undo in the note that follows
-brings them back. Nothing is committed for you: it is one more change in the
-workspace, for the agent or for you to commit, and the agent isn't told. If the file
-changed since you looked at it, nothing is touched.
-
-## Chat
-
-![An agent's chat: its answer with a list, code and a table, your message, the steps it took since, and its question with a box for the answer](chat.png)
-
-The chat is the same conversation as in the terminal, laid out to read: what you, other
-agents and Mindhead said to it, what it answered, and the steps it took in between.
-Open it from the "…" menu, the + of the tabs or the search. It takes the place of the
-terminal's tab group, and the message box stays below.
-
-Steps are folded into a line each, or one line for several. Unfold one for the command,
-its output or the edit. Its questions, requests to publish and reports are there as
-well, and you answer them there. Point at a message, or select part of it, to copy it
-or quote it in your own. ⌘F (Ctrl+F) searches the conversation.
+**Chat** is laid out to read: what you, other agents and Mindhead said to the agent, what it
+answered, and the steps it took in between. Steps are folded into a line each, or one line
+for several. Unfold one for the command, its output or the edit. Point at a message, or
+select part of it, to copy it or quote it in your own. ⌘F (Ctrl+F) searches the
+conversation.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
-read for Claude Code, Codex, Pi and GitHub Copilot CLI. For the others, and for an agent
-that isn't running, the chat says so and shows what Mindhead itself knows. When the agent
-waits at a prompt in its terminal, it says that too, with a button to go there.
+read for Claude Code, Codex, Pi and GitHub Copilot CLI. For the others, the terminal is
+shown first, and the chat has what Mindhead itself knows. When the agent waits at a prompt
+in its terminal, the chat says so, with a button to go there.
 
-## Timeline
+**Terminal** is the harness itself, as if you had started it. Everything you type there
+goes to it.
 
-The timeline is the same history by turn: for each, how long it took, the commands,
+**Timeline** is the same history by turn: for each, how long it took, the commands,
 the files edited, the test runs and the questions, and whether something failed. Open a
 turn for its events. A bar above jumps to a time, a box filters by words, "Filters" by
 kind or to errors only, and "Files touched" lists every file and shows what happened to
 it. From a checkpoint in it you can restore the code.
 
+A file that is named together with a line, in the chat, at a failed test or in an
+error's stack, opens at that line and marks it.
+
 ## Talking to an agent while it works
 
-Under the agent's terminal is a message box. Enter sends at once when the agent
-is idle; when it is at work the button says **Queue** instead, and the message
-waits. It goes in when the agent has finished the turn it is in: it has to have
+Under the chat and the terminal is a message box. Below it is the model, which
+you can switch there where the harness allows it. Enter sends at once when the agent is
+idle; when it is at work the button says **Queue** instead, and the message waits. It goes in when the agent has finished the turn it is in: it has to have
 started on it and come back to idle, so a model that thinks for a while isn't
 talked over. One message per turn, each after the last. Shift+Enter is a new line.
+
+While a question waits for your answer, the box makes room for it. "Say something else"
+brings it back.
 
 What you have written and not sent stays in the box while you look at other tabs and
 other agents, until you reload the window. The same goes for an answer you have begun.
 
 What waits is listed above the box. There you can edit a message, drag it or use
 Alt+↑ and Alt+↓ to move it, send one now (which interrupts, if the agent is at
-work), remove it, pause the queue, or clear it. A small number in the list on the
-left shows how many messages wait for an agent.
+work), remove it, pause the queue, or clear it. In the table of agents, a small number
+shows how many messages wait for each.
 
 The queue holds, and says why, while the agent waits in its terminal or for an
 answer from you or another agent, isn't signed in, or its workspace is stopped.
@@ -199,16 +229,83 @@ Typing straight into the terminal is unchanged.
 
 What you type again and again can be kept: prompts with blanks to fill in, and
 shell commands for a workspace. Templates are in the box for a new agent, in the
-message box under an agent and in the search; commands are in the search and in a
-menu at the end of the tabs. See [TEMPLATES.md](TEMPLATES.md).
+message box under an agent and in the search; commands are in the search and under
+"Saved commands" in the Shell tab. See [TEMPLATES.md](TEMPLATES.md).
+
+## Changes
+
+⌘G (Ctrl+Shift+G) opens the changes, and pressed again goes back to the conversation. The
+files are at the left, the diff is at the right, in one column or side by side.
+
+### The branch
+
+At the top of Changes is the branch that's checked out and how many commits it has of
+its own. If Git is at a commit directly, it says “detached at” and gives the commit.
+Environment, under Details, also shows the configured branch when it differs.
+
+“Not published” means Mindhead has no record of a push from this workspace.
+“Published as” gives the branch that has the current commit. In the commit list,
+the Published line marks the commit Mindhead pushed. Commits above it are the
+ones still to publish. “Merged” means the origin has the published work and
+there are no newer commits to send. If the last push is known but the commit
+list can't tell how much is new, the line gives the last published branch.
+
+“Behind by” counts the commits the origin's main branch has gained since this
+branch left it. The agent can use `mindhead sync` to fetch them, then merge them in.
+The refresh button checks the changes, the origin and the pull request again.
+If the origin can't be reached, the line shows when it was last checked.
+
+### Reviewing
+
+Tick "Viewed" at a file you are done with: it folds, and gets a tick in the list. Click a
+line and write a note. Notes wait at the bottom, where you can add something for all of it,
+until you send them to the agent together.
+
+To take one change back, point at it and press Restore, at the top right of it; the
+Tab key gets there too. Those lines go back to what they were before the agent
+changed them, and the rest of the file stays as it is. Undo in the note that follows
+brings them back. Nothing is committed for you: it is one more change in the
+workspace, for the agent or for you to commit, and the agent isn't told. If the file
+changed since you looked at it, nothing is touched.
+
+### Committing and publishing
+
+What isn't committed yet can be committed below the list of files: write a message and
+press "Commit all". The commits are listed below that, and then the checkpoints, the moments
+the code can go back to. See [WORKSPACES.md](WORKSPACES.md#going-back).
+
+**Publish** pushes the branch from this machine, where your git logins are, and can open a
+pull request. For a branch that has an open one the button says Push. It is only here, so
+you have the changes in front of you when you press it. When the agent itself asks to
+publish, Publish and Decline are above the diff, and in the Inbox.
+
+## Tests
+
+The Tests tab runs a workspace's tests and shows what passed and what failed. The
+command is the project's test command ([CONFIGURATION.md](CONFIGURATION.md#projects)).
+Without one Mindhead guesses from the repository, and offers to keep the guess; where it
+can't guess, you type it there.
+
+A run shows the counts, how long it took and who started it, and what is newly failing
+or fixed since the run before. Failed tests come first, each with its message, output and
+the line it failed at. Send one, or all that failed, to the agent. Earlier runs are one
+click away, and a test that keeps changing between passing and failing is marked as
+flaky. The last 20 runs are kept, and can be read while the workspace is stopped. Test
+runs that Claude Code starts itself are recorded as well; those of other harnesses
+aren't.
+
+Mindhead reads the results of Bun, Jest, Vitest, Mocha, pytest, `go test`, Cargo, and
+TAP and JUnit output. Of anything else you get the exit status and the output. A run is
+stopped after ten minutes.
 
 ## Previews
 
-A port that serves web pages can be shown next to the agent: pick it under + of the
-tabs, or "Preview" in the port's menu under Environment. Above the page are back,
-forward, reload, the path, a button for a browser tab of its own, and the size of the
-page: as large as there is room, or a phone's, a tablet's or a desktop's. Previews work
-when you look from the machine Mindhead runs on.
+The Preview tab starts with the ports something listens on. Pick one that serves web
+pages to see it there; when there is only one, it opens by itself. Above the page are
+the port, which leads to the others, a button for a browser tab of its own, back,
+forward, reload, the path, and the size of the page: as large as there is room, or a
+phone's, a tablet's or a desktop's. Previews work when you look from the machine
+Mindhead runs on.
 
 To do this, Mindhead adds a script of its own to the pages the preview shows. The port
 itself, and a browser tab of it, are untouched. If the script couldn't get into a page,
@@ -236,32 +333,60 @@ the repository, and the message says where it is and what is drawn on it. "Add t
 message" puts that into the message box, for you to go on writing. The last eight
 captures are kept until you reload the window.
 
-## Tests
+## Trying out what an agent built
 
-The Tests tab runs a workspace's tests and shows what passed and what failed. The
-command is the project's test command ([CONFIGURATION.md](CONFIGURATION.md#projects)).
-Without one Mindhead guesses from the repository, and offers to keep the guess; where it
-can't guess, you type it there.
+Whatever listens in a workspace is listed in the agent's Preview tab: dev servers, databases,
+published ports of containers. Press Open, or Connect for a database, and it is on this
+machine's `localhost`, for browsers, `psql`, a debugger or your own scripts. It makes no
+difference whether the workspace is here or on another host.
 
-A run shows the counts, how long it took and who started it, and what is newly failing
-or fixed since the run before. Failed tests come first, each with its message, output and
-the line it failed at. Send one, or all that failed, to the agent. Earlier runs are one
-click away, and a test that keeps changing between passing and failing is marked as
-flaky. The last 20 runs are kept, and can be read while the workspace is stopped. Test
-runs that Claude Code starts itself are recorded as well; those of other harnesses
-aren't.
+![An agent's dev server in the Preview tab, next to its conversation, with the menu of its ports open: a web page, a database, and what can be done with the port](ports.png)
 
-Mindhead reads the results of Bun, Jest, Vitest, Mocha, pytest, `go test`, Cargo, and
-TAP and JUnit output. Of anything else you get the exit status and the output. A run is
-stopped after ten minutes.
+```sh
+mindhead ports                           # what listens in every workspace, and where that is here
+mindhead forward checkout                # all of its ports
+mindhead forward checkout 3000 5432      # some
+mindhead forward checkout 3000:8080      # at a number of your choice
+mindhead forward checkout 3000 --off
+mindhead project set shop --ports 3000,5432    # open by themselves in every agent of a project
+```
+
+- **Links work.** When an agent or a dev server prints `http://localhost:5173`, a
+  click on it opens that port, whatever its number is here. Hot reload works, too.
+- **Several agents, one port.** The first one's 3000 is `localhost:3000`, the next
+  one's 13000, then 23000. If something insists on 3000, like the callback of a
+  sign-in, choose "Put it on localhost:3000", or `mindhead forward search 3000:3000`.
+  The agent that had it gets another number.
+- **Cookies.** Browsers share them between all ports of `localhost`, so signing in to
+  one agent's version signs you out of the other's. "Open as checkout.localhost" gives
+  each its own. Chrome, Edge and Firefox know such names.
+- **They stay.** A port has the same address again after its workspace or Mindhead was
+  restarted. While a workspace is stopped, its ports are closed.
+
+It goes through the connection that Mindhead has to the workspace anyway. Nothing is
+published on the host. Only TCP, and only to `localhost` of the machine Mindhead runs
+on. If Mindhead runs on a server and you sit elsewhere, run it on your own computer as
+well and add that server as a host: it finds the agents that are there.
+
+## Files and shells
+
+**Files** has the tree of the workspace and one file to read or change. ⌘S (Ctrl+S) saves.
+What you haven't saved is kept while you look at something else, with a dot at the file in
+the tree, and the browser asks before it closes the window over it. If the agent changed
+the file in the meantime, you choose between your text and the one on the disk.
+
+**Shell** has terminals of your own in the workspace, one in front, and the output of the
+project's setup command. "Saved commands" runs one of [yours](TEMPLATES.md#terminal-commands).
 
 ## Comparing agents
 
-Give several agents the same task, on different harnesses or models, and look at them
-next to each other: open the project, then Compare. Pick two to four agents, or take one
-of the groups it suggests: those with the same prompt, or the tasks of an orchestrator.
+Give several agents the same task with "Several to compare" in the
+[box for a new agent](#starting-an-agent), and look at them next to each other in the
+project's Compare tab. It opens with the group that fits best. Pick two to four agents
+yourself, or take another group it suggests: those with the same prompt, or the tasks of an
+orchestrator.
 
-![Three agents that were given the same task, side by side: status, harness and model, time, changes, commits, tests, and buttons to open, review, publish, archive or keep one](compare.png)
+![Three agents that were given the same task, side by side: status, changes, tests, buttons to open, archive or keep one, harness and model, time and commits, and the changed files below](compare.png)
 
 The table has each one's status, harness and model, host, use of CPU and memory, time,
 turns, changes, commits, test results and last message. Below are the files they
@@ -270,35 +395,38 @@ have started from the same commit. "Keep this one" archives the others. Nothing 
 
 ## Settings
 
-Settings are in three groups: Mindhead (general and shortcuts), for every agent (logins
-and keys, skills, templates, hosts, harnesses, schedules) and one page per project. "Find
-a setting" searches all of them, and so does ⌘K.
+Settings has what holds for all of Mindhead: how this window looks and when it notifies you,
+logins and keys, harnesses, skills, templates and schedules. "Find a setting" searches the
+projects' settings too, and so does ⌘K.
 
-A project's page has what new agents start with, the setup and test commands, the main
-branch, image, ports and limits, the skills and boards its agents get, whether they may
-publish without asking, and its orchestrator. What you choose for one agent goes before
-the project's setting.
+What holds for one project is in the Settings tab of its page: what new agents start with,
+the setup and test commands, the main branch, image, ports and limits, the skills and boards
+its agents get, whether they may publish without asking, and its orchestrator. What you
+choose for one agent goes before the project's setting.
 
 ## Shortcuts
 
-Everything else you type in a terminal goes to the terminal, plain Ctrl included.
+Everything else you type in a terminal goes to the terminal, plain Ctrl included. While a
+dialog or a menu is open, these do nothing to the page behind it.
 
 | | Mac | Elsewhere |
 | --- | --- | --- |
-| Find an agent or a command | ⌘K | Ctrl+Shift+K |
+| Search | ⌘K | Ctrl+Shift+K |
 | New agent | ⌘J | Ctrl+Shift+J |
-| The next one that needs you | ⌘. | Ctrl+Shift+. |
-| Agent above, below (outside a text box) | ⌘↑, ⌘↓ | Ctrl+Shift+↑, Ctrl+Shift+↓ |
-| Archive the agent you have open | ⌘E | Ctrl+Shift+E |
+| The next thing in the Inbox | ⌘. | Ctrl+Shift+. |
+| Agent above, below, of those at hand (outside a text box) | ⌘↑, ⌘↓ | Ctrl+Shift+↑, Ctrl+Shift+↓ |
+| On to the next part of the page: sections, tabs, content, message box | ⌘; | Ctrl+Shift+; |
 
-With a running agent open:
+The last one is also the way out of a terminal, which has the Tab key for itself.
+
+With an agent open:
 
 | | Mac | Elsewhere |
 | --- | --- | --- |
-| Review the changes | ⌘G | Ctrl+Shift+G |
-| New shell | ⌃` | Ctrl+` |
-| Shell to the right | ⌘D | Ctrl+Shift+D |
-| Side panel | ⌘\\ | Ctrl+Shift+\\ |
+| The changes, and back to the conversation | ⌘G | Ctrl+Shift+G |
+| The conversation beside the other tabs | ⌘\\ | Ctrl+Shift+\\ |
+| The Shell tab, with a new shell if there is none | ⌃` | Ctrl+` |
+| Archive it | ⌘E | Ctrl+Shift+E |
 | Search the conversation, in the chat | ⌘F | Ctrl+F |
 | Pick an element, in a preview | ⌘B | Ctrl+Shift+B |
 | Screenshot of the visible page, in a preview | ⌘Y | Ctrl+Shift+Y |
@@ -308,6 +436,9 @@ In particular places:
 
 | Where | Keys |
 | --- | --- |
+| Tabs, tables, the Inbox | arrows move, Home and End go to the ends, Enter opens |
+| A table with boxes to tick | Space ticks the row |
+| Agents, Settings | / goes to the box that filters |
 | Message box | Enter sends or queues, Shift+Enter is a new line |
 | A waiting message | Alt+↑, Alt+↓ move it |
 | A note on a changed line | ⌘Enter (Ctrl+Enter) adds it |
@@ -317,18 +448,18 @@ In particular places:
 
 ## The timers beside an agent
 
-Beside each agent is the time that matters for it right now.
+An agent's page has the times that matter for it right now.
 
-- **Its turn.** While it works: how long the turn has been running. Afterwards: how
+- **Its turn**, in the facts below its name. While it works: how long the turn has been running. Afterwards: how
   long that turn took, until the next one begins.
-- **Its prompt cache.** Once it is idle or waiting for you: how long until the
+- **Its prompt cache**, below the message box. Once it is idle or waiting for you: how long until the
   service that serves its model lets its cached context go cold. After that the
   next message sends the whole context again, pays for all of it, and is slower.
   The countdown is quiet, turns amber in its last minute, says "cold" for a
   moment, and is gone. The tooltip says how much context a cold start costs.
 
-Both are in the status bar of an agent as well, and in `mindhead ls` as a TIMER
-column. Settings, under General, turns each of them off.
+The table of agents has both as well, the cache only when it is about to go cold or just
+has, and `mindhead ls` has them as a TIMER column. Settings, under General, turns each of them off.
 
 The countdown is an estimate, counted from the agent's last request. Claude Code
 and Codex keep a record of their conversation, which says when that request went
@@ -367,7 +498,7 @@ mindhead search cursor --workspace checkout     # one agent
 
 Hits come newest first, grouped by agent. Each says who said it (you, the agent, Mindhead), what
 it was, when, and shows the words around the match. Enter opens the agent: a hit from a terminal
-goes to its line and marks the word there, any other is shown next to the agent as it was said.
+goes to its line and marks the word there, any other is shown as it was said.
 What you type into an agent's terminal yourself is found as well: it is in the harness's
 transcript.
 
@@ -378,44 +509,10 @@ Of a large transcript the newest 16 MB are read, 48 MB of all its sessions toget
 result says when that wasn't all of it. Tool calls and their results aren't searched, and neither
 is what a harness other than Claude Code and Codex wrote down.
 
-## Trying out what an agent built
-
-Whatever listens in a workspace is listed under Environment: dev servers, databases,
-published ports of containers. Press Open, or Connect for a database, and it is on this
-machine's `localhost`, for browsers, `psql`, a debugger or your own scripts. It makes no
-difference whether the workspace is here or on another host.
-
-![An agent's dev server previewed next to its terminal, and under Environment its ports, what the network turned away and the isolation checks](ports.png)
-
-```sh
-mindhead ports                           # what listens in every workspace, and where that is here
-mindhead forward checkout                # all of its ports
-mindhead forward checkout 3000 5432      # some
-mindhead forward checkout 3000:8080      # at a number of your choice
-mindhead forward checkout 3000 --off
-mindhead project set shop --ports 3000,5432    # open by themselves in every agent of a project
-```
-
-- **Links work.** When an agent or a dev server prints `http://localhost:5173`, a
-  click on it opens that port, whatever its number is here. Hot reload works, too.
-- **Several agents, one port.** The first one's 3000 is `localhost:3000`, the next
-  one's 13000, then 23000. If something insists on 3000, like the callback of a
-  sign-in, choose "Put it on localhost:3000", or `mindhead forward search 3000:3000`.
-  The agent that had it gets another number.
-- **Cookies.** Browsers share them between all ports of `localhost`, so signing in to
-  one agent's version signs you out of the other's. "Open as checkout.localhost" gives
-  each its own. Chrome, Edge and Firefox know such names.
-- **They stay.** A port has the same address again after its workspace or Mindhead was
-  restarted. While a workspace is stopped, its ports are closed.
-
-It goes through the connection that Mindhead has to the workspace anyway. Nothing is
-published on the host. Only TCP, and only to `localhost` of the machine Mindhead runs
-on. If Mindhead runs on a server and you sit elsewhere, run it on your own computer as
-well and add that server as a host: it finds the agents that are there.
-
 ## On a phone
 
-You get one thing at a time. An agent has a bar at the bottom: Agent (its terminal, with
-the message box and the keys a phone lacks), Chat, Tasks for an orchestrator, Changes,
-and More for the timeline, tests, files and environment. See
+You get one thing at a time. The bar at the bottom has Overview, Inbox, Agents, Projects and,
+under More, the rest. On an agent's or a project's page the bar has the tabs of that page
+instead, and the arrow at the top left leads back to the table. The terminal has the keys a
+phone lacks. See
 [GETTING-STARTED.md](GETTING-STARTED.md#on-a-phone-or-from-another-computer).

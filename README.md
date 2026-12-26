@@ -3,7 +3,7 @@
 Run coding agents in parallel, each in its own locked-down container, on this
 machine or on any machine you can reach over SSH.
 
-![An orchestrator: its terminal, and beside it its tasks, those at work, those that come next and those that are finished](docs/orchestrator.png)
+![An orchestrator: at the left its conversation, at the right its tasks, those at work, those that come next and those that are finished](docs/orchestrator.png)
 
 Give Mindhead a task and it starts an agent in a workspace of its own: a
 container with the code, the toolchain and nothing else. Start ten of them. Each
@@ -36,7 +36,9 @@ Crush.
 ## In the window
 
 - **Follow an agent** in its terminal, as a chat, or as a timeline of what it did.
-- **See all the work** on a board, and what waits for what in a task graph.
+- **See what needs you** in one Inbox: questions, requests to publish, sign-ins.
+  Answer there, and the next one comes up.
+- **See all the work** in a table or on a board, and what waits for what in a task graph.
 - **Preview what it built**, pick an element or draw on a screenshot, and send
   that with the page's errors back to it.
 - **Run the tests**, see what newly fails, and send the failures to the agent.
@@ -78,7 +80,7 @@ After that a new one takes a second or two. `mindhead --help` has every command.
 | | |
 | --- | --- |
 | [Getting started](docs/GETTING-STARTED.md) | other machines, another computer, a phone |
-| [The window](docs/INTERFACE.md) | chat, reviewing changes, previews, tests, comparing agents, shortcuts |
+| [The window](docs/INTERFACE.md) | overview, Inbox, chat, reviewing changes, previews, tests, comparing agents, shortcuts |
 | [Logins and models](docs/LOGINS.md) | signing in once, which model, git hosts |
 | [Usage](docs/USAGE.md) | how much of each plan or key is used up, rate limits |
 | [Skills](docs/SKILLS.md) | instructions and files shared with agents |

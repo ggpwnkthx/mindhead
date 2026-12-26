@@ -8,9 +8,9 @@ home and nested images are volumes that last.
 
 Two things keep a long list of workspaces usable.
 
-**Pin** keeps a workspace at the top of the list, above the projects, in the order
-you pinned them. Pin and unpin from a workspace's menu, from the search (⌘K,
-Ctrl+Shift+K) for the one you have open, or with:
+**Pin** keeps an agent under "At hand", below the sections at the left, whatever it
+is doing. Pin and unpin from an agent's "…" menu, from the search (⌘K, Ctrl+Shift+K)
+for the one you have open, or with:
 
 ```sh
 mindhead pin checkout
@@ -20,10 +20,8 @@ mindhead unpin checkout
 **Archive** is for one you are done with for now but don't want to lose. It is
 stopped as `mindhead stop` stops it: the containers go, the volumes with its code
 and home stay, and its work is fetched into the project's mirror first, uncommitted
-files included. Then it leaves the list, the home page, "the
-next one that needs you" and `mindhead ls`. It waits at the foot of the list under
-Archived, with a box to search in once there are several; each shows its name,
-project, branch, when it was archived and what it changed.
+files included. Then it leaves the table of agents, Overview, the Inbox and
+`mindhead ls`. It waits under Agents, in the Archived tab, where "Find" searches it.
 
 ```sh
 mindhead archive checkout
@@ -31,9 +29,9 @@ mindhead ls --archived
 mindhead unarchive checkout      # back in the list, stopped; start it like any other
 ```
 
-In the window, a workspace's menu has Pin and Archive, the search has both for the
+In the window, an agent's menu has Pin and Archive, the search has both for the
 workspace you have open, and ⌘E (Ctrl+Shift+E elsewhere) archives it. Removing
-works from the Archived list as from anywhere else. An archived agent can still be
+works from the Archived tab as from anywhere else. An archived agent can still be
 opened: its chat and its test results stay readable.
 
 Nothing is sent to an archived workspace, its forwarded ports are closed, and it
@@ -75,7 +73,7 @@ How this is safe is in [SECURITY.md](SECURITY.md).
 
 With `public` and `allowlist` there is no other way out, not even DNS. Programs
 have to use the proxy settings in the environment; what ignores them gets
-nowhere. Environment, in an agent's side panel, lists what was turned away, and on an
+nowhere. An agent's Environment tab lists what was turned away, and on an
 allowlist allows it with a click.
 
 The default is `open`, because it is the only one where everything works. For
@@ -96,17 +94,17 @@ Mindhead keeps checkpoints of a workspace's code: the exact state of the files a
 moment, uncommitted and untracked ones included, ignored ones not. One is taken
 automatically before each turn, when a prompt is given to the agent, and when a turn
 ends, as long as something changed since the last one. You can take one yourself with
-"Checkpoint now" in the side panel, or with `mindhead checkpoint <workspace> [label]`.
+"Checkpoint now" in the Changes tab, or with `mindhead checkpoint <workspace> [label]`.
 
 A checkpoint is a git commit under `refs/mindhead/checkpoints/<n>` in the workspace's
 own repository, made without touching the branch, the index or the files, so the agent
 doesn't notice. The newest 40 automatic ones are kept; the ones taken by hand are never
 thinned.
 
-In the side panel, under Changes, the checkpoints are listed below the commits: when
+In the Changes tab, the checkpoints are listed below the commits: when
 each was taken, why, and the first line of the prompt that followed. Click one to see
 what changed since then, or compare it with another. The agent's
-[timeline](INTERFACE.md#timeline) shows them between its other events, and restores from
+[timeline](INTERFACE.md#the-conversation) shows them between its other events, and restores from
 there too.
 
 Restoring puts the files and what git has staged back to that checkpoint. A checkpoint

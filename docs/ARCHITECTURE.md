@@ -192,7 +192,7 @@ Mindhead only says when it has gone cold, and when it is gone.
 | --- | --- |
 | What a container may be | [engine/spec.ts](../src/engine/spec.ts), checked by [engine/audit.ts](../src/engine/audit.ts) |
 | How a workspace is made, started, archived, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
-| Pinning and archiving in the window | [web/organize.tsx](../src/web/organize.tsx); what the list shows is in [web/organize.ts](../src/web/organize.ts) |
+| Pinning and archiving in the window | [web/organize.tsx](../src/web/organize.tsx); what is at hand is in [web/organize.ts](../src/web/organize.ts) |
 | Images | [images/](../images), built by [engine/images.ts](../src/engine/images.ts) |
 | Harnesses, and the logins each takes | [core/harnesses.ts](../src/core/harnesses.ts) |
 | What harnesses and models are good for | [core/harnesses.ts](../src/core/harnesses.ts), [core/about.ts](../src/core/about.ts) |
@@ -207,16 +207,17 @@ Mindhead only says when it has gone cold, and when it is gone.
 | Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md) |
-| What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), its box [web/queue.tsx](../src/web/queue.tsx) |
+| What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), its box [web/agent/composer.tsx](../src/web/agent/composer.tsx) |
 | Which models an orchestrator's agents may use | [core/allowed.ts](../src/core/allowed.ts), picked in [web/allowed.tsx](../src/web/allowed.tsx) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
 | Noticing what changed in a repository | [guest/changes.ts](../src/guest/changes.ts), [guest/repo.ts](../src/guest/repo.ts) |
 | How a branch stands to the origin: behind, published, merged | [core/origins.ts](../src/core/origins.ts) |
-| The window: agents, tabs, side panel | [web/sidebar.tsx](../src/web/sidebar.tsx), [web/workbench.tsx](../src/web/workbench.tsx), [web/panel.tsx](../src/web/panel.tsx); splitting is plain functions in [web/layout.ts](../src/web/layout.ts) |
+| The window: its frame, sections and pages | [web/main.tsx](../src/web/main.tsx), [web/shell/nav.tsx](../src/web/shell/nav.tsx), [web/pages](../src/web/pages); an agent's page and its tabs [web/agent](../src/web/agent) |
+| What needs somebody, and the Inbox | [web/attention.ts](../src/web/attention.ts), [web/inbox.ts](../src/web/inbox.ts), answered in [web/needs.tsx](../src/web/needs.tsx) |
 | Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |
 | Putting single hunks back | [guest/hunks.ts](../src/guest/hunks.ts) |
 | Checkpoints of a workspace's code | [core/checkpoints.ts](../src/core/checkpoints.ts), in a workspace [guest/checkpoints.ts](../src/guest/checkpoints.ts), their timeline [web/checkpoints.tsx](../src/web/checkpoints.tsx) |
-| A project's page, its views and those of an agent | [web/project.tsx](../src/web/project.tsx), [web/views.ts](../src/web/views.ts), [web/views](../src/web/views); going there [web/route.ts](../src/web/route.ts), [web/nav.ts](../src/web/nav.ts) |
+| The tabs of a project and of an agent | [web/views.ts](../src/web/views.ts), [web/views](../src/web/views); going there [web/route.ts](../src/web/route.ts), [web/nav.ts](../src/web/nav.ts) |
 | What state something is in, and its sign | [web/status.ts](../src/web/status.ts), drawn in [web/ui/status.tsx](../src/web/ui/status.tsx) |
 | Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx), how to use them [UI.md](UI.md) |
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |

@@ -3,9 +3,10 @@
 How much of each plan or key is used up, when it starts over, and whether a
 service is turning requests away right now.
 
-- **In the sidebar's foot**, under the list of agents: for every service something
-  runs on, the window that is fullest. Amber from 80% on, red when the service
-  turns requests away. Hover for every window, click for all of it.
+- **Under Hosts and usage, in the Usage tab**: every service, with all of its limits.
+  Amber from 80% on, red when the service turns requests away. "Ask again" asks them all.
+- **On Overview**, under "Worth watching": only what is nearly used up, or turns requests
+  away.
 - **In Settings, Logins and keys**, on each provider's card: the same meters with their reset
   times. "Look now" in the card's menu asks again.
 - **On the command line**:
@@ -85,7 +86,7 @@ rate limits isn't taken for a limit.
   Anthropic's a day while agents tell. After a new sign-in it is asked at once.
 - What a service said is kept in Mindhead's database, across restarts. A service
   that can't be reached doesn't take the numbers away.
-- "Look now" asks at once, but not more often than every half minute per
+- "Ask again" and "Look now" ask at once, but not more often than every half minute per
   service.
 
 ## For other parts of Mindhead
