@@ -103,11 +103,27 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
 
   const workspaces: Workspace[] = [
     ws({ id: "w_lead", name: "storefront-lead", projectId: "p_shop", role: "orchestrator", model: "opus", prompt: "Build checkout end to end: cart, payments, receipts and tests.", createdAt: ago(9 * HOUR), agent: idle(4, "cart-service is merged. checkout-ui and payments are under way; inventory-sync is ready for me to check.", { cache: { at: ago(4 * MIN), ttlMs: HOUR, tokens: 142_000, model: "claude-opus" } }), ports: [{ port: 5173, loopback: true, by: "vite" }] }),
-    ws({ id: "w_checkout", name: "checkout-ui", projectId: "p_shop", parentId: "w_lead", model: "sonnet", prompt: "Build the checkout form on top of the cart API.", agent: working(7), terminals: [terminal("w_checkout", "agent"), terminal("w_checkout", "shell", 2)], ports: [{ port: 5173, loopback: true, by: "vite" }, { port: 5432, loopback: false, by: "postgres" }] }),
-    ws({ id: "w_payments", name: "payments", projectId: "p_shop", parentId: "w_lead", harness: "codex", prompt: "Take payments with Stripe for the cart's total.", agent: { state: "waiting", asks: "agent", since: ago(11 * MIN), message: "Should refunds be part of this task, or a later one?", turn: { at: ago(25 * MIN) } } }),
+    ws({
+      id: "w_checkout", name: "checkout-ui", projectId: "p_shop", parentId: "w_lead", model: "sonnet", prompt: "Build the checkout form on top of the cart API.", agent: working(39),
+      terminals: [terminal("w_checkout", "agent"), terminal("w_checkout", "shell", 2)], ports: [{ port: 5173, loopback: true, by: "vite" }, { port: 5432, loopback: false, by: "postgres" }],
+      vitals: {
+        at: now, got: now, output: ago(9 * MIN),
+        command: { text: "sleep 590", since: ago(9 * MIN) },
+        repeats: { text: "bun run test:e2e", times: 3, ms: 9.5 * MIN, first: ago(28.5 * MIN), last: ago(9.5 * MIN) },
+        errors: { text: "Timed out waiting for the checkout receipt", times: 4, first: ago(37 * MIN), last: ago(9.5 * MIN) },
+      },
+    }),
+    ws({
+      id: "w_payments", name: "payments", projectId: "p_shop", parentId: "w_lead", harness: "codex", prompt: "Take payments with Stripe for the cart's total.",
+      agent: { state: "waiting", asks: "agent", since: ago(11 * MIN), message: "Should refunds be part of this task, or a later one?", turn: { at: ago(25 * MIN) } },
+      vitals: { at: now, got: now, output: ago(11 * MIN), tokens: 22_000, stalled: { tokens: 1600, since: ago(15 * MIN) } },
+    }),
     ws({ id: "w_inventory", name: "inventory-sync", projectId: "p_shop", parentId: "w_lead", prompt: "Report which products are out of stock.", agent: idle(18, "Done. syncStock() reports the products that are out of stock; tests pass.") }),
     ws({ id: "w_email", name: "email-receipts", projectId: "p_shop", parentId: "w_lead", harness: "opencode", prompt: "Send a receipt after a paid order.", state: "error", detail: ["the workspace didn't answer: its container exited with code 1", "Step: Create the containers. Waited: 8.1 s.", "Error: the connection ended", "Container mindhead-w_email exited with code 1.", "At that moment on this machine: 4 workspaces starting, with this one, load 21.4 on 16 CPUs, 3.2 GB of memory free, 0.0 GB free for volumes.", "Its last output:\nmkdir: cannot create directory '/home/agent/.config': no space left on device"].join("\n"), agent: { state: "none", since: ago(40 * MIN) }, changes: undefined, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 1200 }, { id: "repository", label: "Send the repository", state: "done", ms: 3400 }, { id: "containers", label: "Create the containers", state: "failed", ms: 8100 }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Creating mindhead-w_email\nError: writing blob: no space left on device\n" } }),
-    ws({ id: "w_invoices", name: "invoices", projectId: "p_shop", parentId: "w_lead", prompt: "Make a PDF invoice for a paid order.", createdAt: ago(3 * HOUR), agent: working(5) }),
+    ws({
+      id: "w_invoices", name: "invoices", projectId: "p_shop", parentId: "w_lead", prompt: "Make a PDF invoice for a paid order.", createdAt: ago(3 * HOUR), agent: working(5),
+      vitals: { at: now, got: now, output: ago(30_000), tokens: 450_000, stalled: { tokens: 430_000, since: ago(95 * MIN) } },
+    }),
     ws({ id: "w_search_claude", name: "search-claude", projectId: "p_shop", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(9, "Search is in. Every word of the query has to match the name or a tag, and there are tests for it.") }),
     ws({ id: "w_search_codex", name: "search-codex", projectId: "p_shop", harness: "codex", model: "gpt-5.5", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: working(3), version: "0.98.0" }),
     ws({ id: "w_search_opencode", name: "search-opencode", projectId: "p_shop", harness: "opencode", model: "openrouter/qwen3-coder", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(31, "Added a small search() that matches on the product name."), version: "1.4.2" }),
@@ -130,9 +146,9 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
   const task = (t: Pick<Task, "name" | "brief" | "state"> & Partial<Task>): Task => ({ id: `t_${t.name}`, projectId: "p_shop", after: [], harness: "claude", at: ago(8 * HOUR), ...t });
   const done = (name: string, report: string, endedAgo: number, extra: Partial<Task> = {}): Task => task({ name, brief: report, state: "done", report, startedAt: ago(endedAgo + HOUR), endedAt: ago(endedAgo), changes: { files: 3, additions: 120, deletions: 14 }, ...extra });
   const tasks: Task[] = [
-    done("api-contract", "Wrote the cart API's types and the endpoints it needs.", 7 * HOUR, { brief: "Define the cart and order API the other tasks build on." }),
-    done("db-schema", "Added the orders and order_lines tables with a migration.", 6 * HOUR, { brief: "Add the tables for orders.", harness: "codex" }),
-    done("cart-service", "The cart merges equal lines and keeps a total. Tests pass.", 2 * HOUR, { brief: "Implement the cart service against the API contract.", after: ["api-contract", "db-schema"] }),
+    done("api-contract", "Wrote the cart API's types and the endpoints it needs.", 7 * HOUR, { brief: "Define the cart and order API the other tasks build on.", ran: { ms: 18 * MIN } }),
+    done("db-schema", "Added the orders and order_lines tables with a migration.", 6 * HOUR, { brief: "Add the tables for orders.", harness: "codex", ran: { ms: 23 * MIN } }),
+    done("cart-service", "The cart merges equal lines and keeps a total. Tests pass.", 2 * HOUR, { brief: "Implement the cart service against the API contract.", after: ["api-contract", "db-schema"], ran: { ms: 19 * MIN } }),
     task({ name: "checkout-ui", brief: "Build the checkout form on top of the cart API.", state: "running", after: ["api-contract", "cart-service"], workspaceId: "w_checkout", model: "sonnet", startedAt: ago(40 * MIN), expect: 30 * MIN, ran: { ms: 0, since: ago(39 * MIN), told: true } }),
     task({ name: "payments", brief: "Take payments with Stripe for the cart's total.", state: "running", after: ["cart-service"], harness: "codex", workspaceId: "w_payments", startedAt: ago(30 * MIN) }),
     task({ name: "inventory-sync", brief: "Report which products are out of stock.", state: "review", after: ["db-schema"], workspaceId: "w_inventory", startedAt: ago(90 * MIN), report: "Done. syncStock() reports the products that are out of stock; tests pass.", changes: { files: 1, additions: 4, deletions: 0 } }),
@@ -141,7 +157,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { at: ago(45 * MIN), workspaceId: "w_email", workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(40 * MIN), how: "failed", why: "Its workspace couldn't be made: no space left on device", step: "containers" },
     ] }),
     // Another Mindhead planned it, and this one found its workspace.
-    task({ name: "invoices", brief: "Make a PDF invoice for a paid order.", state: "running", workspaceId: "w_invoices", at: ago(3 * HOUR), startedAt: ago(3 * HOUR), adopted: { at: ago(50 * MIN), from: "w_invoices", because: "no task pointed at it" } }),
+    task({ name: "invoices", brief: "Make a PDF invoice for a paid order.", state: "running", workspaceId: "w_invoices", at: ago(3 * HOUR), startedAt: ago(3 * HOUR), ran: { ms: 155 * MIN, since: ago(5 * MIN) }, adopted: { at: ago(50 * MIN), from: "w_invoices", because: "no task pointed at it" } }),
     task({ name: "e2e-tests", brief: "Test a whole purchase in a browser.", state: "waiting", after: ["checkout-ui", "payments"] }),
     task({ name: "load-test", brief: "Find out how many checkouts a second it takes.", state: "waiting", after: ["e2e-tests"], hostId: "h_build" }),
     task({ name: "translations", brief: "Translate the checkout to German and French.", state: "waiting", after: ["api-contract"], harness: "codex", held: { provider: "OpenAI", until: now + 2 * HOUR } }),

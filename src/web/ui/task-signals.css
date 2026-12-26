@@ -1,0 +1,9 @@
+.signal-list {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-4);
+  list-style: disc;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  font-size: var(--size-s);
+}

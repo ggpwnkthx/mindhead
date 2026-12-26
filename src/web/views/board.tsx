@@ -5,6 +5,7 @@
 
 import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { inboxOf } from "../inbox.ts";
 import { Counts } from "../changes.tsx";
@@ -17,6 +18,7 @@ import { workspaceLook } from "../status.ts";
 import { needText } from "../attention.ts";
 import { ago, attempt, firstLine, go, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useSeen, useStored } from "../store.ts";
 import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
+import { SignalBadge } from "../ui/task-signals.tsx";
 import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, whyWaiting, workOf } from "./board-model.ts";
 import { newAgent, openTab, openWorkspace, useStatus, useTaskLook } from "./kit.ts";
 import "./board.css";
@@ -203,6 +205,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
   const taskLook = useTaskLook();
   const [open, setOpen] = useState(false);
   const { w, task } = c;
+  const signals = task ? signalLines(signalsOf(task, w, app.tasks)) : [];
   const name = cut(task?.name ?? titleOf(w!), 200);
   const archived = !!w?.archivedAt;
   // A task's badge speaks for its task, unless its agent is why the card is where it is.
@@ -234,6 +237,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       {line && <p className="board-line">{line}</p>}
       <div className="board-badges">
         <StatusBadge look={look}>{archived ? "Archived" : undefined}</StatusBadge>
+        <SignalBadge lines={signals} />
         {(work === "merged" || work === "published") && <Badge>{work === "merged" ? "Merged" : "Published"}</Badge>}
         {adopted && <Badge tip={adopted}>Adopted</Badge>}
         {w?.pr && <PullIcon pr={w.pr} />}

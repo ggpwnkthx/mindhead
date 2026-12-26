@@ -7,6 +7,7 @@ import { DemoBackend } from "../../src/demo/backend.ts";
 import { unified } from "../../src/demo/diff.ts";
 import { files, workOf } from "../../src/demo/repo.ts";
 import { demoState } from "../../src/demo/state.ts";
+import { signalsOf, tripped } from "../../src/shared/signals.ts";
 import type { AppState, Task } from "../../src/shared/types.ts";
 import { statusIn } from "../../src/web/attention.ts";
 import { parseDiff } from "../../src/web/diff.ts";
@@ -54,6 +55,18 @@ test("there is a task in every state, and their order makes sense", () => {
   for (const t of state.tasks) visit(t, []);
   // Something that is under way or done can't come after something that isn't done.
   for (const t of state.tasks) if (["running", "review", "done"].includes(t.state)) for (const name of t.after) expect(byName.get(name)!.state).toBe("done");
+});
+
+test("running demo tasks show every kind of signal, and one shows none", () => {
+  const now = Date.UTC(2026, 0, 1);
+  const { tasks, workspaces } = demoState({ now });
+  const examples = tasks.filter((t) => t.state === "running").map((t) => {
+    const w = workspaces.find((w) => w.id === t.workspaceId)!;
+    expect(w.vitals).toBeDefined();
+    return tripped(signalsOf(t, w, tasks, now)).map((s) => s.kind);
+  });
+  expect(new Set(examples.flat())).toEqual(new Set(["quiet", "long-command", "repeated-command", "repeated-error", "no-progress", "overtime"]));
+  expect(examples).toContainEqual([]);
 });
 
 test("three agents got the same prompt, each on a harness of its own", () => {
