@@ -1,6 +1,6 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { Archive, ArchiveRestore, BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, NotebookPen, PanelRight, Pin, PinOff, Plus, Search, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, Keyboard, Moon, NotebookPen, PanelRight, Pin, PinOff, Plus, Search, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
@@ -10,7 +10,8 @@ import { archive, pin, unarchive } from "./organize.tsx";
 import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { VIEW_KINDS } from "./layout.ts";
 import { openProject, openProjectSettings, openTab } from "./nav.ts";
-import { PROJECT_VIEWS } from "./route.ts";
+import { PROJECT_VIEWS, projectSettingsPath } from "./route.ts";
+import { findSettings, PAGES } from "./settings-index.ts";
 import { type Look, workspaceLook } from "./status.ts";
 import { AGENT_VIEWS, PROJECT_PAGES } from "./views.ts";
 import { knownIn, shellInFront } from "./snippets.tsx";
@@ -19,7 +20,15 @@ import { ConversationSearch } from "./search.tsx";
 import { Dialog, keyName, StatusDot } from "./ui.tsx";
 import "./palette.css";
 
-interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; look?: Look; keys?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
+interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; look?: Look; keys?: string; /** Where it leads, for what the settings list as well. */ href?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
+
+const SETTINGS_PAGES: Record<(typeof PAGES)[number]["pages"][number]["to"], { icon: LucideIcon; note?: string }> = {
+  general: { icon: Settings }, shortcuts: { icon: Keyboard },
+  logins: { icon: IdCard, note: "Services, Git hosts, and keys, for every agent on every host" },
+  skills: { icon: BookOpen, note: "Share instructions and files with agents" },
+  snippets: { icon: NotebookPen, note: "Prompts and commands you keep" },
+  hosts: { icon: Server }, harnesses: { icon: Bot }, schedules: { icon: CalendarClock },
+};
 
 export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace; /** The project one is in, on its page or with one of its agents. */ projectId?: string; onClose(): void; onNew(project?: string): void }) {
   const app = useApp();
@@ -79,19 +88,17 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
       { id: "home", group: "Mindhead", label: "Home", icon: House, run: () => go("/") },
       { id: "panel", group: "Mindhead", label: prefs.panel ? "Hide the side panel" : "Show the side panel", icon: PanelRight, keys: keyName("\\"), run: () => setPrefs({ panel: !prefs.panel }) },
       { id: "theme", group: "Mindhead", label: prefs.theme === "light" ? "Dark theme" : "Light theme", icon: prefs.theme === "light" ? Moon : Sun, run: () => setPrefs({ theme: prefs.theme === "light" ? "dark" : "light" }) },
-      { id: "settings", group: "Settings", label: "General", icon: Settings, run: () => go("/settings/general") },
-      { id: "hosts", group: "Settings", label: "Hosts", icon: Server, run: () => go("/settings/hosts") },
-      { id: "logins", group: "Settings", label: "Logins", note: "Sign in to a service, for every agent on every host", icon: IdCard, run: () => go("/settings/logins") },
-      { id: "skills", group: "Settings", label: "Skills", note: "Share instructions and files with agents", icon: BookOpen, run: () => go("/settings/skills") },
-      { id: "snippets", group: "Settings", label: "Templates", note: "Prompts and commands you keep", icon: NotebookPen, run: () => go("/settings/snippets") },
-      { id: "keys", group: "Settings", label: "Keys", icon: KeyRound, run: () => go("/settings/keys") },
-      { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, run: () => go("/settings/projects/new") },
-      ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Settings of ${p.name}`, icon: FolderGit2, run: () => openProjectSettings(p.id) })),
+      ...PAGES.flatMap((g) => [...g.pages]).map((p): Entry => ({ id: `set-${p.to}`, group: "Settings", label: p.label, ...SETTINGS_PAGES[p.to], href: `#/settings/${p.to}`, run: () => go(`/settings/${p.to}`) })),
+      { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, href: "#/settings/projects/new", run: () => go("/settings/projects/new") },
+      ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Settings of ${p.name}`, icon: FolderGit2, href: `#${projectSettingsPath(p.id)}`, run: () => openProjectSettings(p.id) })),
     ];
   }, [app, here, projectId, prefs, seen]);
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = entries.filter((e) => words.every((w) => `${e.label} ${e.note ?? ""} ${e.group}`.toLowerCase().includes(w)));
+  // Every single setting too, but only once words were typed: there are many. Not a second time what leads to the same place.
+  const places = new Set(hits.map((e) => e.href));
+  hits.push(...findSettings(query, app.projects, projectId).filter((f) => !places.has(f.href)).slice(0, 20).map((f): Entry => ({ id: `${f.href} ${f.label}`, group: "Settings", label: f.label, note: `Settings, ${f.where}`, icon: Settings, run: () => go(f.href.slice(1)) })));
   if (words.length) hits.sort((a, b) => Number(b.label.toLowerCase().startsWith(words[0]!)) - Number(a.label.toLowerCase().startsWith(words[0]!)));
   const shown = hits.slice(0, 40);
   // Nothing to go to or to do: the words may be in a conversation.

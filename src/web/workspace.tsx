@@ -1,8 +1,9 @@
 /** One workspace: what it says, what it runs, what it changed. */
 
-import { Archive, ArchiveRestore, Bot, ListChecks, CirclePlay, CornerDownLeft, Ellipsis, ExternalLink, Files, FileDiff, GitBranch, GitPullRequest, Globe, IdCard, Lock, MessageSquareReply, PanelRight, PencilLine, Play, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, SquareTerminal, Upload, type LucideIcon, ChevronLeft, CornerLeftUp } from "lucide-react";
+import { Archive, ArchiveRestore, Bot, ListChecks, CirclePlay, CornerDownLeft, Ellipsis, ExternalLink, Files, FileDiff, GitBranch, GitPullRequest, Globe, IdCard, MessageSquareReply, PanelRight, PencilLine, Play, RefreshCw, Search, Server, ShieldCheck, SquareTerminal, Upload, type LucideIcon, ChevronLeft, CornerLeftUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppState, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
+import { NET_ICON, networkName } from "./agent-settings.tsx";
 import { useInChat } from "./answers.tsx";
 import { canOnlyRead, type Next, nextStep, needsOf, type Step as NextStep } from "./attention.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
@@ -13,7 +14,7 @@ import { AgentModel } from "./models.tsx";
 import { openTab, openWorkspace, type Shown, useShown } from "./nav.ts";
 import { Waiting } from "./needs.tsx";
 import { archive, unarchive } from "./organize.tsx";
-import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
+import { Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
 import { openItems } from "./ports.tsx";
 import { branchOf, branchStatus } from "./repo.ts";
 import { useCommits } from "./repo-view.tsx";
@@ -321,14 +322,14 @@ function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
   const env = () => setPrefs({ panel: true, panelTab: "environment" });
   const branch = branchOf(w);
   const branchRef = branch || w.changes?.head;
-  const NetIcon = { open: Globe, public: ShieldHalf, allowlist: Lock }[w.egress.mode];
+  const NetIcon = NET_ICON[w.egress.mode];
   return (
     <footer className="statusbar">
       <button type="button" onClick={env} data-tip={host?.facts ? `${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}` : undefined}><Server />{host?.name}</button>
       <button type="button" disabled={!branchRef} onClick={() => { if (branchRef) { void copy(branchRef); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch />{branchStatus(w).branch}</button>
       <AgentModel w={w} trigger={(model, p) => <button type="button" data-tip={`${w.version ? `${app.harnesses.find((h) => h.id === w.harness)?.name} ${w.version}. ` : ""}Started with this model. Click to switch`} {...p}><Bot />{app.harnesses.find((h) => h.id === w.harness)?.name}, {model === "Default model" ? "default model" : model}</button>} />
       {w.audit && <button type="button" className={w.audit.ok ? "" : "bad"} onClick={env}><StatusSign tone={auditLook(w.audit).tone} />{auditLook(w.audit).label}</button>}
-      <button type="button" onClick={env}><NetIcon />{NETWORK[w.egress.mode]}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
+      <button type="button" onClick={env}><NetIcon />{networkName(w.egress.mode)}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
       <Timers w={w} />
       <span className="grow" />
       {total && total.memory > 0 && <button type="button" onClick={env} data-tip="All its containers together">{total.cpu.toFixed(0)}% CPU, {bytes(total.memory)}</button>}

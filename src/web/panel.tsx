@@ -3,6 +3,7 @@
 import { Ban, Bot, Box, Check, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Blocked, Commit, ContainerUsage, Host, Workspace } from "../shared/types.ts";
+import { networkName } from "./agent-settings.tsx";
 import { Checkpoints } from "./checkpoints.tsx";
 import { Counts, type Diff, FileName, type useViewed } from "./changes.tsx";
 import { Hardware } from "./devices.tsx";
@@ -142,7 +143,6 @@ const ROLE: Record<ContainerUsage["role"], { name: string; note: string; icon: L
   engine: { name: "Container engine", note: "Runs the containers the agent starts. It is this agent's own", icon: Box },
   egress: { name: "Network gate", note: "The only way out. It lets through what is allowed", icon: ShieldCheck },
 };
-export const NETWORK = { open: "Open network", public: "Public internet only", allowlist: "Allowlist" } as const;
 
 /** Each part says at its right how things stand, and in a sentence what it is about. What is rarely wanted starts out folded. */
 function Environment({ w, host, blocked, look, openPort }: PanelProps) {
@@ -163,7 +163,7 @@ function Environment({ w, host, blocked, look, openPort }: PanelProps) {
         <Ports w={w} preview={openPort} />
       </Section>
 
-      <Section title="Network" side={blocked.length ? <StatusBadge look={{ tone: "needs", label: `${blocked.length} blocked` }} /> : <span className="muted">{NETWORK[w.egress.mode]}</span>}>
+      <Section title="Network" side={blocked.length ? <StatusBadge look={{ tone: "needs", label: `${blocked.length} blocked` }} /> : <span className="muted">{networkName(w.egress.mode)}</span>}>
         <Hint small>{{ open: `It reaches the internet and whatever ${host?.name ?? "its host"} can reach, but no other agent.`, public: "It reaches the internet. Private addresses, its host's network and cloud metadata are closed.", allowlist: "It only reaches the hosts listed here, those its harness needs, and the common package registries." }[w.egress.mode]}</Hint>
         {blocked.length > 0 && <>
           <h4 className="pad-x">Turned away</h4>
