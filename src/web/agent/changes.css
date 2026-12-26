@@ -1,25 +1,39 @@
-.agent-changes { height: 100%; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
-.agent-changes > .panel-body { border-right: 1px solid var(--line); background: var(--frame); }
-.agent-changes .file-row { padding-left: 14px; }
-.agent-changes :is(.commit-row, .published-divider) { padding-left: 14px; }
-.file-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 12px 0 26px; }
-.file-row:hover { background: var(--hover); }
-.file-row .path { flex: 1; }
-.file-row .path b { font-weight: 400; }
-.file-row.seen .path b { color: var(--faint); }
-.letter { width: 11px; font: 500 11px/1 var(--mono); text-align: center; color: var(--dim); }
-.letter.added { color: var(--green); }
-.letter.deleted { color: var(--red); }
-.noted { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
-.commit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 10px; border-bottom: 1px solid var(--line); }
-.commit textarea { resize: none; }
-.commit-row { display: flex; gap: 10px; align-items: baseline; padding: 4px 12px 4px 26px; }
-.commit-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.published-divider { display: flex; align-items: center; gap: 7px; padding: 3px 12px 0 26px; color: var(--faint); font-size: var(--size-xs); }
-.published-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.commit-row code, .commit-row time { color: var(--faint); font-size: var(--size-xs); }
-
+.agent-changes { height: 100%; min-width: 0; display: flex; flex-direction: column; }
+.agent-changes > .branch-line { flex: none; background: var(--frame); }
+.agent-changes > .changes { flex: 1; min-height: 0; }
+.agent-changes .changes-requests { max-height: 32%; flex: none; overflow: auto; border-bottom: 1px solid var(--line); }
+.agent-changes .changes-requests .banner p { overflow-wrap: anywhere; }
+.agent-changes .changes-index { border-bottom: 1px solid var(--line); }
+.agent-changes .changes-index > header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--space-3); }
+.agent-changes .changes-index > header span { font-size: var(--size-s); }
+.agent-changes .changes-file { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--space-6); padding: 0 var(--space-3); }
+.agent-changes .changes-file:hover { background: var(--hover); }
+.agent-changes .changes-file[aria-current] { background: var(--select); box-shadow: inset 2px 0 var(--blue); }
+.agent-changes .changes-file .path { flex: 1; }
+.agent-changes .changes-file .path b { font-weight: 400; }
+.agent-changes .changes-file-mark { display: grid; place-items: center; width: var(--size-s); height: var(--size-s); flex: none; border: 1px solid var(--line-strong); border-radius: var(--space-1); color: var(--dim); }
+.agent-changes .changes-file-mark svg { width: var(--size-xs); height: var(--size-xs); }
+.agent-changes .changes-file-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.agent-changes .changes-noted { width: var(--space-1); height: var(--space-1); border-radius: 50%; background: var(--blue); }
+.agent-changes .changes-commit { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.agent-changes .changes-commit .btn { justify-self: start; }
+.agent-changes .changes-commit textarea { resize: vertical; }
+.agent-changes .changes-commit-row { display: flex; gap: var(--space-2); align-items: baseline; padding: var(--space-1) var(--space-3); }
+.agent-changes .changes-commit-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-changes .changes-published { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); color: var(--faint); font-size: var(--size-xs); }
+.agent-changes .changes-published::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.agent-changes .changes-commit-row code, .agent-changes .changes-commit-row time { color: var(--faint); font-size: var(--size-xs); white-space: nowrap; }
+.agent-changes .changes-index > .changes-index-bar { align-items: center; justify-content: start; flex-wrap: nowrap; padding: 0 var(--space-2); min-height: var(--bar); }
+.agent-changes .changes-picker { margin-right: auto; white-space: nowrap; }
+.agent-changes .changes-picker[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.agent-changes .compact .changes-index, .agent-changes .compact .changes-history { background: var(--frame); }
+.agent-changes .compact .changes-index { position: sticky; top: 0; z-index: 3; }
+.agent-changes .compact .changes-index > div { max-height: 28dvh; overflow-y: auto; }
+.agent-changes .compact .changes-history { border-top: 1px solid var(--line); }
 @media (max-width: 760px) {
-  .agent-changes { display: flex; flex-direction: column; }
-  .agent-changes > :last-child { flex: 1; min-height: 0; border-right: 0; }
+  .agent-changes .compact .changes-history .section-title { min-height: var(--bar); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-changes .spin { animation: none; }
 }

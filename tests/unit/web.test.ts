@@ -46,3 +46,22 @@ test("side by side: what was removed stands next to what replaced it", () => {
     ["const kept = 2;", "const kept = 2;"],
   ]);
 });
+
+test("file addresses use the actual paths for quoted deletions, binary files and renames", () => {
+  const face = "😀";
+  const files = parseDiff(String.raw`diff --git "a/a/old\t${face}.tsx" "b/a/old\t${face}.tsx"
+deleted file mode 100644
+--- "a/a/old\t${face}.tsx"
++++ /dev/null
+@@ -1 +0,0 @@
+-old
+diff --git "a/a/binary\tname" "b/a/binary\tname"
+Binary files "a/a/binary\tname" and "b/a/binary\tname" differ
+diff --git a/a/old.ts b/b/new.ts
+similarity index 100%
+rename from a/old.ts
+rename to b/new.ts
+`);
+  expect(files.map((file) => file.path)).toEqual(["a/old\t😀.tsx", "a/binary\tname", "b/new.ts"]);
+  expect(files[2]!.oldPath).toBe("a/old.ts");
+});
