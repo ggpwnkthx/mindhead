@@ -173,9 +173,10 @@ export class Origins {
     try {
       await this.update(project, this.app.mirror(project).begun ? BY_ITSELF : {}).catch(() => {});
       await this.countAll(projectId);
+      // Only for those that run: the others are asked about when somebody looks at them or they come up.
       for (const w of this.workspaces(projectId)) {
         if (this.ending.signal.aborted) return;
-        if (this.pr(w)?.state === "OPEN") await this.app.askPr(w.id).catch(() => {});
+        if (this.app.workspaces.get(w.id).state === "running" && this.pr(w)?.state === "OPEN") await this.app.askPr(w.id).catch(() => {});
       }
     } finally {
       this.busy.delete(projectId);

@@ -379,6 +379,9 @@ export class Controller {
     await this.origins.update(project);
     if ((await mirror.count(w.base, ref, project.defaultBranch)) === 0) throw new Error("there are no commits to publish yet");
     // An orchestrator works on one thing after another, and each gets a branch of its own.
+    // Whether the last one's pull request was merged meanwhile decides if that branch goes on, so that is asked first.
+    const last = w.role && !p.branch ? this.origins.published(id) : undefined;
+    if (last && this.store.prs.get(`${id}/${last.branch}`)?.state === "OPEN") await this.askPr(id, `${id}/${last.branch}`).catch(() => {});
     const branch = p.branch || (w.role ? await this.branchFor(w, ref, p.title) : w.branch);
     const key = w.role ? `${id}/${branch}` : id;
     if (branch === project.defaultBranch) throw new Error(`Mindhead doesn't push to ${project.defaultBranch} itself; pick another branch`);

@@ -11,7 +11,9 @@ export function PublishDialog({ w, commits, onClose }: { w: Workspace; commits?:
   const what = forge?.pr ?? "pull request";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [branch, setBranch] = useState(() => w.role ? "" : branchOf(w));
+  // Where it is pushed is Mindhead's to say, not the workspace's: an agent that switched to a branch of another name doesn't decide where its commits go.
+  const [branch, setBranch] = useState(() => w.role ? "" : w.branch);
+  const here = branchOf(w);
   const { unpublished } = branchStatus(w, commits);
   const ahead = w.changes?.ahead;
   const count = w.origin ? unpublished : ahead;
@@ -28,6 +30,7 @@ export function PublishDialog({ w, commits, onClose }: { w: Workspace; commits?:
         : !ahead ? "There are no commits yet. Commit the changes first."
         : <>Pushes {count === undefined ? "commits" : plural(count, "commit")} from this machine, where the logins for git are.</>}</p>
       {w.changes?.dirty && !!w.changes.ahead && <p className="notice">Some changes aren't committed and won't be part of it.</p>}
+      {!w.role && here !== w.branch && <p className="notice">{here ? <>The workspace has <code>{here}</code> checked out.</> : "The workspace has no branch checked out."} What is there now is pushed to the branch below.</p>}
       <Field label="Branch"><input placeholder={w.role ? "Mindhead picks a branch per piece of work" : undefined} value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
       {forge && !forge.api && forge.kind !== "other" && <p className="notice">Mindhead can open the {what}, too, once you <a href="#/settings/logins" onClick={onClose}>sign in to {forge.name}</a>.</p>}
       {forge?.api && !open && <>
