@@ -90,6 +90,10 @@ export function createApi(app: Controller) {
     "port.open": async (p: { id: string; port: number; localPort?: number }) => ({ localPort: await app.forwards.to(p.id, p.port, p.localPort) }),
     "port.close": (p: { id: string; port: number }) => app.forwards.close(p.id, p.port),
 
+    /** The address to show in the window's preview. Opens the port, too, if it isn't. */
+    "preview.open": (p: { id: string; port: number }) => app.previews.to(p.id, p.port),
+    "preview.close": (p: { id: string; port: number }) => app.previews.close(p.id, p.port),
+
     "device.share": (p: { id: string; workspaceId?: string; projectId?: string; on: boolean }) => app.devices.share(p),
 
     "note.add": (p: Omit<ReviewNote, "id" | "at" | "sentAt">) => app.addNote(p),

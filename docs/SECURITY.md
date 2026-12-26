@@ -214,6 +214,10 @@ don't carry the token, since command lines and histories get read. They carry a
 code that works once, within ten minutes. Previews are under another host
 name (`localhost`, where Mindhead is `127.0.0.1`), so they can't read Mindhead's
 storage. A page from a workspace that you open is still a page the agent wrote.
+The preview puts a script of Mindhead's into the pages it shows, to pick elements, take
+pictures and collect errors. It holds no secret and answers only to Mindhead's windows,
+but the page can say anything in its name. Look at what comes from there before you
+send it to an agent.
 
 **Ports of a workspace open on your loopback only when you say so:** one by one, or by
 number for a project. An agent can't open one, and neither can a host whose workspaces

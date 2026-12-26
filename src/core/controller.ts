@@ -9,6 +9,7 @@ import { AgentApi } from "./agents.ts";
 import { Checkpoints } from "./checkpoints.ts";
 import { Devices } from "./devices.ts";
 import { Forwards } from "./forwards.ts";
+import { Previews } from "./preview.ts";
 import * as forges from "./forges.ts";
 import { harness, harnesses } from "./harnesses.ts";
 import { Hosts, LOCAL } from "./hosts.ts";
@@ -52,6 +53,7 @@ export class Controller {
   readonly hosts = new Hosts(this);
   readonly agents = new AgentApi(this);
   readonly forwards = new Forwards(this);
+  readonly previews = new Previews(this);
   readonly devices = new Devices(this);
   readonly schedules = new Schedules(this);
   readonly messenger = new Messenger(this);
@@ -77,6 +79,7 @@ export class Controller {
     this.logins.start();
     this.usage.start();
     this.forwards.start();
+    this.previews.start();
     this.devices.start();
     this.forgesChanged();
   }
@@ -97,6 +100,7 @@ export class Controller {
     this.orchestrators.stop();
     this.hosts.stop();
     this.schedules.stop();
+    this.previews.stop();
     this.forwards.stop();
     this.devices.stop();
     this.workspaces.closeAll();
@@ -137,6 +141,7 @@ export class Controller {
       rooms: this.logins.roomInfo(),
       secrets: this.secrets.list(),
       forwards: this.forwards.all(),
+      previews: this.previews.all(),
       devices: this.devices.all(),
     };
   }
