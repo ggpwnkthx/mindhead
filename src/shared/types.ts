@@ -303,6 +303,8 @@ export interface SkillAssessment extends Assessor {
   unread?: string[];
   /** It is over the limit, so another model wouldn't do either. */
   tooLarge?: true;
+  /** A model looked at it and answered in form. Without it, "unclear" says that none did. */
+  answered?: true;
   findings: SkillFinding[];
   at: number;
 }
@@ -314,8 +316,8 @@ export interface PendingAssessment extends Partial<Assessor> {
   /** Whose logins and models it goes by. */
   projectId: string;
   skill: PublicSkill;
-  /** Picked by the orchestrator, which is told the result. */
-  asked?: true;
+  /** Whose orchestrators asked for it, each by its own name for the content. They are told the result. */
+  askers?: { projectId: string; skill: PublicSkill }[];
   at: number;
 }
 

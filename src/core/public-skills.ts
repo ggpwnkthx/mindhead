@@ -20,6 +20,7 @@ import { crewOf, type PublicSkill, type SkillDecision, type SkillRuns, type Task
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
 import { isScript, whatRuns } from "./skill-runs.ts";
+import { hadAgent } from "./workspaces.ts";
 
 /** A public skill's content, by its `rev`: once, however many tasks and projects have it. */
 export interface KeptSkill extends Pick<GivenSkill, "files" | "exec"> { id: string }
@@ -35,6 +36,9 @@ export const isPublic = (id: string): boolean => id.includes("/");
 
 const key = (projectId: string, rev: string) => `${projectId}/${rev}`;
 
+/** A start that ends because a public skill of its task may not go to an agent now. It didn't fail. */
+export class Barred extends Error {}
+
 export class PublicSkills {
   constructor(private readonly app: Controller) {}
 
@@ -45,8 +49,9 @@ export class PublicSkills {
    * asked again each time, so what a person changes holds at once.
    *
    * With assessment on, that comes first. Then, where a person has to approve,
-   * they are asked with the result. Where all are allowed, an agent gets one
-   * that nothing was found in, and a person is asked about any other.
+   * they are asked with the result, and only an approval from after it counts.
+   * Where all are allowed, an agent gets one that nothing was found in, and a
+   * person is asked about any other.
    */
   waitsFor(projectId: string, skill: Pick<PublicSkill, "id" | "repository" | "rev">): Waits {
     const { publicSkills, assessSkills } = crewOf(this.app.project(projectId));
@@ -58,8 +63,8 @@ export class PublicSkills {
     if (!assessSkills) return { for: said || publicSkills === "allow" ? "nothing" : "approval" };
     const result = this.app.assessments.of(skill.rev);
     if (!result) return { for: "assessment" };
-    // They approved it before anybody knew what is in it, so they are asked again.
-    const approved = said && !(result.verdict === "found" && result.at > said.at);
+    // One from before the result was given without it, whatever it is, so they are asked again.
+    const approved = said && said.at >= result.at;
     return { for: approved || (publicSkills === "allow" && result.verdict === "nothing") ? "nothing" : "approval" };
   }
 
@@ -83,6 +88,14 @@ export class PublicSkills {
   /** Those of a task that no model has looked over yet, though this project wants that. */
   unassessed(task: Pick<Task, "projectId" | "publicSkills">): PublicSkill[] {
     return (task.publicSkills ?? []).filter((s) => this.waitsFor(task.projectId, s).for === "assessment");
+  }
+
+  /** What keeps one of them from an agent at this moment, if something does. */
+  barred({ projectId, publicSkills }: Pick<Task, "projectId" | "publicSkills">): string | undefined {
+    for (const skill of publicSkills ?? []) {
+      const waits = this.waitsFor(projectId, skill);
+      if (waits.for !== "nothing") return waits.for === "refused" ? waits.why : `${skill.id} waits for ${waits.for === "approval" ? "the person's approval" : "its assessment"}`;
+    }
   }
 
   // ── For a task ─────────────────────────────────────────────────────────
@@ -131,9 +144,9 @@ export class PublicSkills {
     return !!this.app.store.keptSkills.get(skill.rev);
   }
 
-  /** What a workspace gets of them, for the delivery. */
-  given(w: Pick<WorkspaceConfig, "publicSkills">): GivenSkill[] {
-    return (w.publicSkills ?? []).flatMap(({ name, rev }) => {
+  /** What a workspace gets of them, for the delivery. Once its agent was started it keeps them; until then what a person allows now decides. */
+  given(w: Pick<WorkspaceConfig, "projectId" | "publicSkills" | "launchedAt" | "agentStart">): GivenSkill[] {
+    return (w.publicSkills ?? []).filter((s) => hadAgent(w) || this.waitsFor(w.projectId, s).for === "nothing").flatMap(({ name, rev }) => {
       const kept = this.app.store.keptSkills.get(rev);
       return kept ? [{ id: name, rev, files: kept.files, exec: kept.exec }] : [];
     });
@@ -177,7 +190,20 @@ export class PublicSkills {
   answer(itemId: string, approve: boolean, reason?: string): void {
     const item = this.app.store.inbox.get(itemId);
     if (!item?.skill || item.answeredAt !== undefined) throw new Error("that request was dealt with already");
+    // Assessment was switched on after it was asked. The entry goes, and one with the result may come.
+    const early = this.tooEarly(item.skill.projectId, item.skill);
+    if (early) {
+      const lead = this.app.orchestrators.of(item.skill.projectId);
+      if (lead) this.ask(lead);
+      throw new Error(`${early}. If you are still needed then, you are asked again, with the result`);
+    }
     this.decide(item.skill.projectId, item.skill.rev, approve, reason);
+  }
+
+  /** Why nobody can approve a content yet: it would be without the result, and not count. */
+  private tooEarly(projectId: string, { id, rev }: Pick<PublicSkill, "id" | "rev">): string | undefined {
+    const { assessments } = this.app;
+    return assessments.on(projectId) && !assessments.of(rev) ? `${id} has to be assessed first, since this project has that switched on` : undefined;
   }
 
   /** Also when nothing is asked: a person can change their mind. Without `approve` it is as if they had never said anything, so it is asked again. */
@@ -189,6 +215,8 @@ export class PublicSkills {
     const wait = before && this.waitsFor(projectId, before.skill).for === "approval";
     const found = items[0]?.skill ?? before?.skill;
     if (!found) throw new Error("no task of this project has asked for that skill");
+    const early = approve && this.tooEarly(projectId, found);
+    if (early) throw new Error(`${early}. Choose to be asked again instead`);
     const { id, name, repository, commit, path } = found;
     const skill: PublicSkill = { id, name, repository, commit, path, rev };
     const said = reason?.trim().slice(0, 2000) || undefined;

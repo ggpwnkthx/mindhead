@@ -1,4 +1,4 @@
-import { reservedSkill, checkSkillName, checkSkillPath, FIXED_SKILLS, skillWhen, type GivenSkill, type PersonalSkill, type SkillChange, type SkillPick } from "../shared/skills.ts";
+import { reservedSkill, checkSkillName, checkSkillPath, FIXED_SKILLS, SKILL_ID_MAX, skillWhen, type GivenSkill, type PersonalSkill, type SkillChange, type SkillPick } from "../shared/skills.ts";
 import type { SkillInfo, WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
@@ -60,7 +60,7 @@ const ownFolders = (w: Pick<WorkspaceConfig, "skills" | "skillCopies" | "publicS
 /** A list of skills from outside, by their ids. Whether there are such skills is for `wanted` to say. */
 export function skillList(value: unknown): string[] | undefined {
   if (value === undefined || value === null) return undefined;
-  if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !id.trim() || id.length > 200)) throw new Error("name the skills as a list");
+  if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !id.trim() || id.length > SKILL_ID_MAX)) throw new Error("name the skills as a list");
   return value;
 }
 
@@ -233,7 +233,7 @@ export class Skills {
    * they were approved. It goes out as one plan, because a workspace drops
    * whatever a plan leaves out. Of two with one folder name, the library's wins.
    */
-  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills" | "skillCopies" | "publicSkills">): GivenSkill[] {
+  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills" | "skillCopies" | "publicSkills" | "launchedAt" | "agentStart">): GivenSkill[] {
     const library = this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
     const plan = new Map<string, GivenSkill>(library.map((s) => [s.id, s]));
     // What a person picked for this one agent is kept as it was picked.

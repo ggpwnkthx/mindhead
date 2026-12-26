@@ -59,9 +59,10 @@ export class Assessments {
     return crew.assessSkills && crew.publicSkills !== "off";
   }
 
-  /** Whether an orchestrator may read a public skill's text: with assessment on, only after it, whatever came of it. */
+  /** Whether an orchestrator may read a public skill's text: with assessment on, only after a model looked at it, whatever it said. One that failed is no look. */
   mayRead(projectId: string, rev: string): boolean {
-    return !this.on(projectId) || !!this.of(rev);
+    const a = this.of(rev);
+    return !this.on(projectId) || (!!a && (a.verdict !== "unclear" || !!a.answered));
   }
 
   /** Who does it, or did, in words. */
@@ -127,12 +128,20 @@ export class Assessments {
     const { id, name, repository, commit, path, rev } = skill;
     const now = store.assessing.get(rev);
     // It was wanted for a project that is paused, and this one goes on.
-    if (now && !asked && now.projectId !== projectId && !this.jobs.has(rev) && crewOf(this.app.project(now.projectId)).paused) store.assessing.put({ id: rev, projectId, skill: now.skill, at: now.at });
+    if (now && !asked && now.projectId !== projectId && !this.jobs.has(rev) && crewOf(this.app.project(now.projectId)).paused) store.assessing.put({ id: rev, projectId, skill: now.skill, askers: now.askers, at: now.at });
     if (now && (!asked || this.jobs.has(rev))) return;
     if (!now && this.of(rev) && !(asked && this.again(rev))) return;
-    store.assessing.put({ id: rev, projectId, skill: { id, name, repository, commit, path, rev }, at: Date.now(), ...(asked ? { ...asked, asked: true } : {}) });
+    store.assessing.put({ id: rev, projectId, skill: { id, name, repository, commit, path, rev }, askers: now?.askers, at: Date.now(), ...asked });
+    if (asked) this.asks(projectId, skill);
     this.app.changed();
     this.next();
+  }
+
+  /** Notes that a project's orchestrator is to be told what comes of a pending one. */
+  private asks(projectId: string, { id, name, repository, commit, path, rev }: PublicSkill): void {
+    const now = this.app.store.assessing.get(rev)!;
+    const others = (now.askers ?? []).filter((a) => a.projectId !== projectId || a.skill.id !== id);
+    this.app.store.assessing.put({ ...now, askers: [...others, { projectId, skill: { id, name, repository, commit, path, rev } }] });
   }
 
   /** Might another try say more? */
@@ -147,8 +156,8 @@ export class Assessments {
     const crew = crewOf(this.app.project(projectId));
     if (crew.publicSkills !== "off" && !crew.assessSkills) throw new Error("this project doesn't have public skills assessed. Only the person can switch that on");
     if (!id.includes("/")) throw new Error(`only public skills are assessed, by their whole name, <owner>/<repo>/<name>. "${id}" would be one of the person's library`);
-    // What a task waits with comes first: its repository may have moved on.
-    let skill = orchestrators.tasks(projectId).filter((t) => t.state === "waiting").flatMap((t) => t.publicSkills ?? []).find((s) => s.id === id && publicSkills.has(s));
+    // What a task waits with comes first, unless that is done: its repository may have moved on.
+    let skill = orchestrators.tasks(projectId).filter((t) => t.state === "waiting").flatMap((t) => t.publicSkills ?? []).find((s) => s.id === id && publicSkills.has(s) && (!this.of(s.rev) || this.again(s.rev)));
     if (!skill || crew.publicSkills === "off") {
       const picked = await publicSkills.pick(projectId, [id]);
       skill = picked[0]!.skill;
@@ -163,7 +172,7 @@ export class Assessments {
     if (was && !this.again(rev)) return `${id} was assessed already, and the result is kept: ${this.outcome(was)}`;
     const running = this.jobs.has(rev);
     if (!running) this.want(projectId, skill, named ? who : {});
-    else store.assessing.put({ ...store.assessing.get(rev)!, asked: true });
+    else this.asks(projectId, skill);
     if (running) return `${id} is being assessed already, by ${this.who(store.assessing.get(rev)!)}. You are told the result.`;
     return `${id} is assessed by ${this.who(who)}${crew.paused ? " once the project goes on" : ""}. You are told the result.`;
   }
@@ -171,17 +180,27 @@ export class Assessments {
   /** Starts what waits, where there is room and a host. */
   next(): void {
     if (this.stopped) return;
-    for (const p of this.app.store.assessing.all()) {
-      if (this.jobs.size >= AT_ONCE) return;
-      if (this.jobs.has(p.id)) continue;
-      const project = this.app.store.projects.get(p.projectId);
-      if (!project || !this.on(p.projectId)) { this.app.store.assessing.delete(p.id); continue; }
-      const crew = crewOf(project);
+    for (const was of this.app.store.assessing.all()) {
+      if (this.jobs.has(was.id)) continue;
+      const p = this.heir(was);
+      if (!p) { this.app.store.assessing.delete(was.id); continue; }
+      if (p !== was) this.app.store.assessing.put(p);
+      if (this.jobs.size >= AT_ONCE) continue;
+      const crew = crewOf(this.app.project(p.projectId));
       if (crew.paused) continue;
       const host = crew.hosts.find((id) => this.app.hosts.all().some((h) => h.id === id && h.state === "online"));
       if (!host) continue;
       void this.run(p, host);
     }
+  }
+
+  /** A pending one, for another project that asked if its own is gone, is paused or has none assessed any more. Nothing if nobody is left who wants it. */
+  private heir(p: PendingAssessment): PendingAssessment | undefined {
+    const { projects } = this.app.store;
+    const left = [p, ...(p.askers ?? [])].filter((a) => projects.get(a.projectId) && this.on(a.projectId));
+    const next = left.find((a) => !crewOf(this.app.project(a.projectId)).paused) ?? left[0];
+    if (!next || next.projectId === p.projectId) return next && p;
+    return { id: p.id, projectId: next.projectId, skill: next.skill, askers: p.askers, at: p.at };
   }
 
   private async run(p: PendingAssessment, hostId: string): Promise<void> {
@@ -206,6 +225,7 @@ export class Assessments {
           const unread = q.unread.length ? { unread: q.unread } : {};
           result = verdict === "nothing" && q.unread.length ? { verdict: "unclear", findings, why: `it has files that aren't text, which no model has seen: ${q.unread.join(", ")}. Nothing was found in the others`, ...unread }
             : { verdict, findings, ...(verdict === "unclear" ? { why: "the model says that it can't tell" } : {}), ...unread };
+          result.answered = true;
         } finally {
           await room.close().catch(() => {});
         }
@@ -217,7 +237,7 @@ export class Assessments {
     // It is done anew at the next start.
     if (this.stopped) return;
     // Nor is it the skill's doing that its project was removed meanwhile.
-    if (!store.projects.get(p.projectId)) { store.assessing.delete(p.id); return this.next(); }
+    if (!store.projects.get(p.projectId)) return this.next();
     if (result.why) result.why = cut(withoutControls(result.why).replace(/\s+/g, " ").trim(), 600);
     this.finish(store.assessing.get(p.id) ?? p, { id: p.id, ...who, ...result, at: Date.now() });
   }
@@ -238,10 +258,14 @@ export class Assessments {
       const lead = orchestrators.of(projectId);
       if (!lead) continue;
       const waiting = orchestrators.tasks(projectId).filter((t) => t.state === "waiting" && t.publicSkills?.some((s) => s.rev === p.id));
-      if (this.on(projectId) && (waiting.length || (p.asked && p.projectId === projectId))) {
-        const waits = publicSkills.waitsFor(projectId, p.skill).for;
-        const next = !waiting.length ? "" : ` ${waiting.map((t) => t.name).join(" and ")} ${waits === "approval" ? "waits for the person to approve it" : waits === "nothing" ? "can have it" : "can't have it"}.`;
-        this.app.messenger.tell(lead.id, `The public skill ${p.skill.id} was assessed: ${this.outcome(result)}${next}`);
+      // The same content can be in several repositories, so each task has its own name for it.
+      const skills = new Map(waiting.flatMap((t) => t.publicSkills!.filter((s) => s.rev === p.id)).map((s) => [s.id, s]));
+      for (const a of p.askers ?? []) if (a.projectId === projectId) skills.set(a.skill.id, a.skill);
+      if (this.on(projectId)) for (const skill of skills.values()) {
+        const mine = waiting.filter((t) => t.publicSkills!.some((s) => s.rev === p.id && s.id === skill.id));
+        const waits = publicSkills.waitsFor(projectId, skill).for;
+        const next = !mine.length ? "" : ` ${mine.map((t) => t.name).join(" and ")} ${waits === "approval" ? "waits for the person to approve it" : waits === "nothing" ? "can have it" : "can't have it"}.`;
+        this.app.messenger.tell(lead.id, `The public skill ${skill.id} was assessed: ${this.outcome(result)}${next}`);
       }
       publicSkills.ask(lead);
     }
@@ -254,6 +278,14 @@ export class Assessments {
   /** A sentence for an orchestrator. What a model or a harness said in it is quoted. */
   outcome(a: SkillAssessment): string {
     return `${verdictWords(a)}, by ${this.who(a)}${a.why ? ` (${quoted(a.why, 600)})` : ""}.${a.verdict === "unclear" && !a.tooLarge ? " Another model may say more: mindhead skill assess <skill> --harness <harness> --model <model>." : ""}`;
+  }
+
+  /** Why an orchestrator can't read a public skill's text, where `mayRead` says no, and what it can do. */
+  unread({ id, rev }: Pick<PublicSkill, "id" | "rev">): string {
+    const a = this.of(rev);
+    if (this.app.store.assessing.get(rev)) return `${id} is being assessed. You can read it once a model has looked at it`;
+    if (!a) return `${id} has to be assessed before you can read it: mindhead skill assess ${id}`;
+    return `you can't read ${id}, because no model has looked at it. Its assessment: ${this.outcome(a)}${a.tooLarge ? " Another model wouldn't do either, so only the person can read it: they are asked if you plan a task with it." : ""}`;
   }
 
   /** For `mindhead show`: what is known of each public skill of a task, a line each and one for each finding. All that a stranger or a model wrote is quoted. */
@@ -281,7 +313,9 @@ export class Assessments {
     for (const id of left) await clearAnswerRoom(engine, id);
   }
 
+  /** After a project is gone: what was pending for it goes too, or on for another one that asked. */
   forgetProject(id: string): void {
-    this.app.store.assessing.deleteWhere((p) => p.projectId === id && !this.jobs.has(p.id));
+    for (const p of this.app.store.assessing.all()) if (p.askers?.some((a) => a.projectId === id)) this.app.store.assessing.put({ ...p, askers: p.askers.filter((a) => a.projectId !== id) });
+    this.next();
   }
 }

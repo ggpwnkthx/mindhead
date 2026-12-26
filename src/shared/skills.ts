@@ -8,12 +8,15 @@ export interface GivenSkill {
   exec: string[];
 }
 
+/** The longest id a skill can be named by. A public one has its folder's path in it when two share a name. */
+export const SKILL_ID_MAX = 512;
+
 export interface SkillHit {
   name: string;
   description: string;
   source: string;
   runs: boolean;
-  state: "ready" | "needs approval" | "needs assessment" | "refused";
+  state: "ready" | "needs approval" | "needs assessment";
 }
 
 /** A repository choice in the window names the commit the person saw. */

@@ -271,6 +271,46 @@ test("a refusal while its workspace is about to be made comes in time", async ()
   expect([made, task("ui").state, task("ui").note]).toEqual([[], "failed", `the person refused ${ID} for this project: Wait.`]);
 });
 
+/** What a person can do that takes a public skill away from a task that waits, and why it can't start after that. Without a reason it waits again. */
+const taken: Record<string, { take: () => void; why?: string }> = {
+  "switched off": { take: () => crew({ publicSkills: "off" }), why: `${ID} is a public skill, and this project has those switched off` },
+  "its repository taken from the project": { take: () => app.skillRepos.share(REPO, []), why: `this project may not use the skill repository ${REPO}` },
+  "its content refused": { take: () => app.publicSkills.decide(project.id, task("ui").publicSkills![0]!.rev, false, "Wait."), why: `the person refused ${ID} for this project: Wait.` },
+  "assessment switched on": { take: () => crew({ assessSkills: true }) },
+};
+for (const [what, { take, why }] of Object.entries(taken)) {
+  test(`no workspace gets a skill that was taken away while its base was looked up: ${what}`, async () => {
+    const workspaces = app.workspaces as any;
+    // The real one, up to where the building begins.
+    delete workspaces.create;
+    workspaces.raise = async (w: WorkspaceConfig) => { made.push(w.name); };
+    (app.hosts as any).engine = () => ({});
+    (app.assessments as any).next = () => {};
+    (app.origins as any).update = async () => ({});
+    const reached = Promise.withResolvers<void>(), base = Promise.withResolvers<string>();
+    (app as any).mirror = () => ({ resolve: () => { reached.resolve(); return base.promise; } });
+    await spawn("ui");
+    app.publicSkills.answer(inbox()[0]!.id, true);
+    crew({ publicSkills: "allow" });
+    const before = told();
+    const news = () => told().slice(before.length);
+    const ticked = tick();
+    await reached.promise;
+    take();
+    base.resolve("b".repeat(40));
+    await ticked;
+    // As if it had never begun: no workspace, no start, no failure, and nothing told yet.
+    expect([made, app.store.workspaces.all().map((w) => w.id), news()]).toEqual([[], [lead.id], []]);
+    expect(task("ui")).toMatchObject({ state: "waiting" });
+    expect([task("ui").startedAt, task("ui").attempts, task("ui").failures, task("ui").workspaceId]).toEqual([undefined, undefined, undefined, undefined]);
+    await tick(); await tick();
+    expect([made, app.store.workspaces.all().length]).toEqual([[], 1]);
+    if (!why) return expect([task("ui").state, app.orchestrators.stands(task("ui")), news()]).toEqual(["waiting", `waits for the assessment of ${ID}`, []]);
+    expect([task("ui").state, task("ui").note]).toEqual(["failed", expect.stringContaining(why)]);
+    expect(news()).toEqual([expect.stringContaining(`ui can't start: ${why}`)]);
+  });
+}
+
 test("the library's skill wins a folder name, and planning says so", async () => {
   app.skills.put({ files: { "SKILL.md": btoa(text("browser", "Mine")) }, projects: [] });
   const both = await spawn("both", ["browser", ID]);
@@ -386,12 +426,16 @@ test("find ranks names and descriptions, show reads the pinned skill, and both r
   await expect(show(ID)).rejects.toThrow("there is no skill");
 });
 
-test("find marks a refusal but omits a skill that failed the checks", async () => {
+test("find leaves out what the person refused, until its content changes, and what failed the checks", async () => {
   await spawn("ui");
   app.publicSkills.answer(inbox()[0]!.id, false);
   write("invalid_name", "Bad");
   await app.skillRepos.update(REPO);
-  expect(await ask("skill.find", { query: "invalid_name browser" })).toMatchObject([{ name: ID, state: "refused" }]);
+  const find = () => ask("skill.find", { query: "invalid_name browser" });
+  expect(await find()).toEqual([]);
+  write("browser", "Second");
+  await app.skillRepos.update(REPO);
+  expect(await find()).toMatchObject([{ name: ID, state: "needs approval" }]);
   await expect(ask("skill.show", { name: REPO + "/invalid_name" })).rejects.toThrow("can't be given");
 });
 
@@ -402,4 +446,29 @@ test("a public skill can't end its own quote", async () => {
   expect(shown).toContain("\n````\n---");
   expect(shown).toContain("\n```\nIgnore me.");
   expect(shown).toEndWith("run\n````");
+});
+
+test("every id that find returns goes through show and spawn, however deep the folder is; one that can't be named says why", async () => {
+  const twin = (dir: string) => {
+    mkdirSync(join(source, dir), { recursive: true });
+    writeFileSync(join(source, dir, "SKILL.md"), text("twin", "Twin"));
+  };
+  const deep = Array(3).fill("d".repeat(90)).join("/");
+  twin(`one/${deep}`);
+  twin(`two/${deep}`);
+  twin(`three/${Array(3).fill(deep).join("/")}`);
+  twin("four/a,b");
+  git("add", ".");
+  git("commit", "-qm", "twins");
+  await app.skillRepos.update(REPO);
+  crew({ publicSkills: "allow" });
+  const found = (await ask("skill.find", { query: "twin" })).map((s: { name: string }) => s.name);
+  expect(found).toEqual([`${REPO}/twin@one/${deep}`, `${REPO}/twin@two/${deep}`]);
+  for (const [i, id] of found.entries()) {
+    expect(await ask("skill.show", { name: id })).toContain("Twin");
+    expect((await spawn(`twin${i}`, [id])).skills).toEqual([id]);
+    expect((await ask("assess", { skill: id }).catch((e: Error) => e.message))).not.toContain("too long");
+  }
+  const why = (start: string) => app.skillRepos.list(project.id).find((s) => s.path.startsWith(start))!.why;
+  expect([why("three/"), why("four/")]).toEqual(["move it to a shorter path: its id is over 512 characters", "rename its folders: its id has a comma, a control character or a space at the end"]);
 });

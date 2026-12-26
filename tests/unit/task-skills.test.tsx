@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
-import type { ProjectConfig, Task, WorkspaceConfig } from "../../src/shared/types.ts";
+import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import { skillsIn } from "../../src/web/skills-data.ts";
 import { demoState } from "../../src/demo/state.ts";
 import { parseRoute } from "../../src/web/route.ts";
@@ -224,8 +224,8 @@ test("--skill and --no-skills say where they belong", () => {
 
 test("the window shows a workspace's skills, where each is from, and the one it hasn't got", () => {
   const w = shown.workspaces.find((x) => x.id === "w_checkout")!;
-  expect(skillsIn(shown, w)).toEqual([{ id: "webapp-testing", own: true }, { id: "release-notes", own: false }, { id: "stripe-testing", own: false }].map((s) => ({ ...s, why: undefined })));
-  expect(skillsIn({ ...shown, skills: [] }, w)).toEqual([{ id: "webapp-testing", own: true, why: "it isn't in the library any more" }]);
+  expect(skillsIn(shown, w)).toEqual([{ id: "example/agent-skills/forms", own: true, public: w.publicSkills![0] }, { id: "webapp-testing", own: true }, { id: "release-notes", own: false }, { id: "stripe-testing", own: false }].map((s) => ({ ...s, why: undefined })));
+  expect(skillsIn({ ...shown, skills: [] }, w).filter((s) => !s.public)).toEqual([{ id: "webapp-testing", own: true, why: "it isn't in the library any more" }]);
   const html = renderToStaticMarkup(<AgentEnvironment w={w} route={{ page: "workspace", id: w.id } as any} blocked={{ list: [], look() {} }} {...({} as any)} />);
   expect(html).toContain("Given by the orchestrator, for this task");
   expect(html).toContain("webapp-testing");
@@ -242,4 +242,41 @@ test("the window can give and take skills for an independent agent", () => {
   expect(html).toContain("example/tools/notes");
   expect(html).toContain("example/tools at abcdef0");
   expect(html).toContain("Take back");
+});
+
+test("the Environment tab shows a task's public skills, where each is from, and why one wasn't delivered", async () => {
+  const commit = "c".repeat(40);
+  const open = (name: string) => ({ id: `acme/skills/${name}`, name, repository: "acme/skills", commit, path: name, rev: `rev-${name}` });
+  for (const name of ["a11y", "forms"]) app.store.keptSkills.put({ id: `rev-${name}`, files: files(name), exec: [] });
+  answer = () => ({ need: [], skipped: ["forms"] });
+  const view = async (w: WorkspaceConfig) => {
+    app.store.workspaces.put(w);
+    await app.skills.give(w.id);
+    return (app.workspaces as any).view(w) as Workspace;
+  };
+  const only = await view(worker("wonly", { publicSkills: [open("a11y"), open("forms")] }));
+  const both = await view(worker("wboth", { skills: ["browser"], publicSkills: [open("a11y"), open("forms")] }));
+  const state = { ...shown, skills: app.skills.all(), tasks: [] };
+  const why = "move the workspace's own forms out of the skills folder";
+  expect(skillsIn(state, only).filter((s) => s.own).map((s) => [s.id, s.why])).toEqual([["acme/skills/a11y", undefined], ["acme/skills/forms", why]]);
+  expect(skillsIn(state, both).filter((s) => s.own).map((s) => [s.id, s.why])).toEqual([["acme/skills/a11y", undefined], ["acme/skills/forms", why], ["browser", undefined]]);
+  // A library skill that takes the folder name later is delivered in the public one's place.
+  app.skills.put({ files: files("a11y") });
+  await settled();
+  expect(skillsIn({ ...state, skills: app.skills.all() }, only).find((s) => s.id === "acme/skills/a11y")!.why).toBe("its agent gets the library's skill a11y, which has the same folder name");
+  const html = renderToStaticMarkup(<AgentEnvironment w={both} route={{ page: "workspace", id: both.id } as any} blocked={{ list: [], look() {} }} {...({} as any)} />);
+  expect(html).toContain("acme/skills at cccccccccc");
+  expect(html).toContain("move the workspace&#x27;s own forms out of the skills folder");
+  expect(html).not.toContain("Take back");
+});
+
+test("the demo shows a task's public skill in its workspace", () => {
+  const w = shown.workspaces.find((x) => x.id === "w_checkout")!;
+  const html = renderToStaticMarkup(<AgentEnvironment w={w} route={{ page: "workspace", id: w.id } as any} blocked={{ list: [], look() {} }} {...({} as any)} />);
+  expect(html).toContain("example/agent-skills at 4b1c6d0e9f");
+});
+
+test("the docs don't say that every change reaches a running agent", async () => {
+  const docs = (await Bun.file(new URL("../../docs/SKILLS.md", import.meta.url)).text()).replace(/\s+/g, " ");
+  expect(docs).toContain("Changes reach the files of running agents too, except for a skill that you gave to a [single agent](#a-skill-for-one-agent): it is kept as you picked it.");
 });
