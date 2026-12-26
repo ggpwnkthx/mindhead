@@ -126,7 +126,24 @@ facts are missing is left out. The commands and errors in them come out of the w
 `show` quotes each line that has one with `>`, like everything else an agent wrote. The Tasks
 tab of the window shows the signals too.
 
-For now they are only shown. The orchestrator isn't told, and nothing is stopped or changed.
+When a signal trips, Mindhead also tells the orchestrator, with the evidence. Signals that trip
+together come as one message:
+
+> tests-e2e may be stuck: on one command for 5m 02s: `sleep 590`. Ran the same command 3 times,
+> about 10m each: `bun test`. Nothing was stopped: look with "mindhead read tests-e2e" before you
+> do anything.
+
+It hears of each cause once per task: the kind of signal, with the command or the error it is
+about. It isn't told again when that goes on for longer, or goes away and comes back; another
+command or error is news. A silence during a command counts as the same cause as that command.
+After 20 causes it hears no more signals of that task, and a task that is started over begins
+with none. Nothing is told while you have paused the agents, and what still holds is told once they
+go on. Nor is it while the task waits for an answer or is being reviewed, or for an agent that has
+stopped or is stuck in its terminal, which the orchestrator hears of anyway.
+
+Nothing is stopped or changed. The orchestrator's guide says that it is a reason to look, not to
+interrupt: an agent that looks slow is often doing the right thing, and a nudge in the middle of a
+long run makes it slower. It sends a correction only when what it reads warrants one.
 
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a

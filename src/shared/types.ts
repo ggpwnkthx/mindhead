@@ -767,6 +767,8 @@ export interface Task {
   attempts?: { at: number; workspaceId?: string; workspaceName?: string; hostId?: string; harness: string; model?: string; ended?: number; how?: "failed" | "retried" | "dropped" | "done"; why?: string; step?: string; again?: boolean }[];
   /** What the orchestrator was last told about its agent, so that it hears of it once. */
   told?: string;
+  /** The causes of the signals that the orchestrator was told of, as `causesOf` names them, so that it hears of each once. Dropped when the task starts over. */
+  signalled?: string[];
   /** Its service turns requests away until then, so it waits although its turn has come. */
   held?: { provider: string; until: number };
   /** How long the orchestrator thinks it takes, in milliseconds. Once its agent has been running for longer, it is told, and nothing else happens. */
