@@ -4,7 +4,7 @@ import { addSkillFiles, changeSkillFile, composeSkill, fileText, folderSkill, ke
 
 const b64 = (text: string) => Buffer.from(text).toString("base64");
 const raw = (...bytes: number[]) => toBase64(Uint8Array.from(bytes));
-const filled = (size: number) => ({ path: "blob.bin", data: toBase64(new Uint8Array(size)), exec: false });
+const filled = (size: number) => ({ path: "blob.bin", data: Buffer.alloc(size).toString("base64"), exec: false });
 const md = "---\nname: notes\ndescription: Take notes.\n---\n# Notes\n";
 
 const fields = (text: string) => Bun.YAML.parse(parseSkill(text, { id: "", description: "" }).yaml);

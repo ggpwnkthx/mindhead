@@ -56,6 +56,14 @@ const AWAY_MS = 20_000;
 
 /** Somebody who changes both wires does so within this time, a slow network included. */
 const BOTH_MS = 400;
+/** How long each step into the loader is held, for the chip to see it. */
+const LOADER_MS = 100;
+
+/** How long the wires take. Only a test, which has a board made of software, has a reason to shorten them. */
+export interface WireTimings {
+  bothMs?: number;
+  loaderMs?: number;
+}
 
 /** Chips that only turn USB into a serial line. Whatever is behind them can't be anything else to this machine. */
 const ONLY_A_CABLE = new Set(["10c4", "1a86", "0403", "067b", "04e2"]);
@@ -69,7 +77,7 @@ export class Devices {
   /** What each workspace was told last, and by which start of its supervisor it was heard. */
   private readonly told = new Map<string, string>();
 
-  constructor(private readonly app: Controller, private readonly scan: () => Found[] = plugged) {}
+  constructor(private readonly app: Controller, private readonly scan: () => Found[] = plugged, private readonly timings: WireTimings = {}) {}
 
   start(): void {
     this.found = this.scan();
@@ -204,7 +212,7 @@ export class Devices {
           if (this.sessions.get(d.id) === session) this.sessions.delete(d.id);
           this.app.changed();
         },
-      });
+      }, this.timings);
       this.sessions.set(d.id, session);
       this.problems.delete(d.id);
       this.app.changed();
@@ -258,7 +266,7 @@ class Session {
   private held?: Timer;
   private over = false;
 
-  constructor(readonly workspaceId: string, private at: Found, private readonly devices: { find(last: Found): Found | undefined; over(): void }) {
+  constructor(readonly workspaceId: string, private at: Found, private readonly devices: { find(last: Found): Found | undefined; over(): void }, private readonly timings: WireTimings = {}) {
     this.connect(at);
     const session = this;
     this.rfc = new Rfc2217({
@@ -305,7 +313,7 @@ class Session {
     const held = this.up === RTS && up === (DTR | RTS);
     const toLoader = this.held && up === DTR;
     clearTimeout(this.held);
-    this.held = held ? setTimeout(() => { this.held = undefined; this.line?.wires(this.up); }, BOTH_MS) : undefined;
+    this.held = held ? setTimeout(() => { this.held = undefined; this.line?.wires(this.up); }, this.timings.bothMs ?? BOTH_MS) : undefined;
     this.up = up;
     if (held) return;
     if (toLoader && this.at.espressif) return void this.intoLoader();
@@ -314,9 +322,10 @@ class Session {
 
   /** esptool can't see what kind of port it has at the other end of a network, and takes the usual circuit for granted. */
   private async intoLoader(): Promise<void> {
-    for (const [up, ms] of [[0, 100], [DTR, 100], [DTR | RTS, 0], [RTS, 100]] as const) {
+    const ms = this.timings.loaderMs ?? LOADER_MS;
+    for (const [up, wait] of [[0, ms], [DTR, ms], [DTR | RTS, 0], [RTS, ms]] as const) {
       this.line?.wires(up);
-      await Bun.sleep(ms);
+      await Bun.sleep(wait);
     }
     // By now it has let go of DTR as well.
     this.up = 0;

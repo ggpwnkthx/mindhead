@@ -1,6 +1,6 @@
 /** Usage: what each service says, what Mindhead sees, and how often it asks. Stand-ins answer for every service. */
 
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { paths } from "../../src/core/paths.ts";
@@ -107,6 +107,8 @@ afterEach(() => {
   app.store.close();
   server.stop(true);
   Object.assign(addresses, real);
+  // A test that made the clock stand still leaves it as it was.
+  setSystemTime();
 });
 
 const usage = (id: string): ProviderUsage => app.usage.all().find((u) => u.provider === id)!;
@@ -238,6 +240,8 @@ test("a key that the plan's address doesn't know says so", async () => {
 });
 
 test("asking is rare, only about services in use, and backs off when it goes wrong", async () => {
+  // The clock stands still, so that a wait is exactly what was asked for, and half a minute can't go by between two looks.
+  setSystemTime(T0);
   signedIn();
   // Nothing runs on any of them yet.
   project("q", "shell");
@@ -263,10 +267,7 @@ test("asking is rare, only about services in use, and backs off when it goes wro
   (app.store.usage.get("openai") as any).nextAt = 0;
   await tick();
   const waits = [app.store.usage.get("anthropic")!, app.store.usage.get("openai")!, app.store.usage.get("minimax")!].map((k) => k.nextAt - Date.now());
-  expect(waits[0]).toBeGreaterThan(9 * MINUTE);
-  expect(waits[0]).toBeLessThan(10 * MINUTE);
-  expect(waits[1]).toBeGreaterThan(59 * MINUTE);
-  expect(waits[2]).toBeGreaterThan(4 * MINUTE);
+  expect(waits).toEqual([10 * MINUTE, 60 * MINUTE, 5 * MINUTE]);
   expect(asked).toHaveLength(5);
 
   // "Look now" asks at once, but not twice in half a minute.
@@ -340,6 +341,7 @@ test("what Mindhead sees is kept apart, and ends when the agent gets through", a
   expect(usage("anthropic").limitedUntil).toBe(until.getTime());
 
   // The same line on the screen next time is the same news.
+  // The clock moves on first: without that, a time that was wrongly taken anew could come out the same.
   await Bun.sleep(5);
   const seenAt = usage("anthropic").at;
   await tick();

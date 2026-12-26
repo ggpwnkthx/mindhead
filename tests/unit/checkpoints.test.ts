@@ -438,7 +438,8 @@ describe("the supervisor", () => {
     expect(kept).toEqual([{ why: "before", prompt: "Fix the login" }, { why: "before", prompt: "And the tests" }]);
     // And the turn ends once.
     await hook(s, { hook_event_name: "Stop", last_assistant_message: "Done" });
-    await Bun.sleep(10);
+    // What the end of a turn keeps is taken in its own time.
+    for (let i = 0; i < 1000 && kept.at(-1)?.why !== "after"; i++) await Bun.sleep(1);
     expect(kept.at(-1)).toEqual({ why: "after", prompt: undefined });
     expect(kept).toHaveLength(3);
   });

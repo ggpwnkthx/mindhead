@@ -93,7 +93,7 @@ test("a task that is waiting doesn't start on what is no longer allowed", async 
   o().update(project.id, { harnesses: ["claude", "codex"], allowedModels: { claude: ["sonnet", "opus"] } });
   const api = o().plan(lead, { brief: "a", name: "api", model: "opus" });
   const ui = o().plan(lead, { brief: "b", name: "ui", harness: "codex" });
-  const late = o().plan(lead, { brief: "c", name: "late", model: "opus", after: ["api"] });
+  o().plan(lead, { brief: "c", name: "late", model: "opus", after: ["api"] });
   const docs = o().plan(lead, { brief: "d", name: "docs" });
   // The person takes opus away, and Codex with it, while all four wait.
   o().update(project.id, { harnesses: ["claude"], allowedModels: { claude: ["sonnet"] } });

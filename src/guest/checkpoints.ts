@@ -93,8 +93,9 @@ export class Checkpoints {
     ].join("\n");
     const id = (await this.run(["commit-tree", tree, ...(head ? ["-p", head] : []), "-F", "-"], { stdin: message, env: MINDHEAD })).trim();
     await this.run(["update-ref", `${REFS}/${n}`, id]);
-    // What git records is in seconds; a listed one is read back from there.
-    const checkpoint: Listed = { n, id, tree, why: opts.why, at: Math.floor(Date.now() / 1000) * 1000, head, branch, prompt, label };
+    // What git records is in seconds, and it stamped the commit when it made it. What is told about one is read back from there, so that a checkpoint has one time however often it is asked for.
+    const at = Number((await this.run(["for-each-ref", "--format=%(committerdate:unix)", `${REFS}/${n}`])).trim()) * 1000;
+    const checkpoint: Listed = { n, id, tree, why: opts.why, at, head, branch, prompt, label };
     await this.thin([checkpoint, ...known]);
     return { taken: true, checkpoint: plain(checkpoint) };
   }

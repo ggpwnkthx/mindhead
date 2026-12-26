@@ -49,6 +49,8 @@ export class AgentStatus {
     private source: Source = "generic",
     /** What the agent said when a turn ended, in full. */
     private readonly said: (text: string) => void = () => {},
+    /** How long a stretch of output counts as one tick. Only a test has a reason to make it shorter. */
+    private readonly tickMs: number = TICK_MS,
   ) {
     setInterval(() => this.idleCheck(), 1000).unref();
   }
@@ -70,9 +72,9 @@ export class AgentStatus {
 
   activity(terminal: Terminal, solicited: boolean): void {
     if (terminal.kind !== "agent" || solicited) return;
-    const tick = Math.floor(Date.now() / TICK_MS);
+    const tick = Math.floor(Date.now() / this.tickMs);
     if (this.ticks.at(-1) !== tick) this.ticks.push(tick);
-    this.ticks = this.ticks.filter((t) => t > tick - WINDOW_MS / TICK_MS);
+    this.ticks = this.ticks.filter((t) => t > tick - WINDOW_MS / this.tickMs);
     if (this.ticks.length < BUSY_TICKS) return;
     this.lastBusy = Date.now();
     // Claude reports its own turns; its spinner says nothing new.
