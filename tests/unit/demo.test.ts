@@ -138,6 +138,7 @@ const PARAMS: Record<string, unknown> = {
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
   "skill.repo.add": { id: "demo/tools" }, "skill.repo.update": { id: "demo/tools" }, "skill.repo.copy": { id: "demo/tools/example", commit: "demo" },
   "skill.delete": { id: "release-notes" }, "skill.get": { id: "stripe-testing" }, "skill.put": { name: "x", files: { "SKILL.md": "" } }, "skill.update": { id: "release-notes", projects: [] },
+  "skill.give": { id: "w_dark", skill: "release-notes" }, "skill.take": { id: "w_dark", skill: "release-notes" },
   "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },
   "terminal.close": { id: "w_checkout", terminal: "shell-w_checkout-2" }, "terminal.shell": { id: "w_dark" },
   "tests.cancel": { id: "w_search_codex", run: "tr_s2" }, "tests.get": { id: "w_checkout", run: "tr_c5" }, "tests.list": { id: "w_checkout" }, "tests.run": { id: "w_docs" },
@@ -164,7 +165,9 @@ test("the demo answers every method the window calls", async () => {
     const demo = new DemoBackend(demoState());
     // A project without agents, so that it can be removed.
     demo.state().projects.push({ ...demo.state().projects[0]!, id: "p_fw_empty" });
-    const api = demoApi(demo, 1) as unknown as Record<string, ((p: unknown) => unknown) | undefined>;
+    const typed = demoApi(demo, 1);
+    if (method === "skill.take") await typed["skill.give"]({ id: "w_dark", skill: "release-notes" });
+    const api = typed as unknown as Record<string, ((p: unknown) => unknown) | undefined>;
     expect(api[method], `no canned answer for ${method} in src/demo/api.ts`).toBeDefined();
     try {
       // Through JSON, as over the wire.

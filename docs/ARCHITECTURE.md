@@ -104,7 +104,9 @@ its own, and waits for the new one to appear.
 
 **Skills follow logins over the link.** [skills.ts](../src/core/skills.ts) keeps a
 person's library on the controller and sends each workspace the skills for its project and
-those its orchestrator gave its task, in one plan (`skillsFor` decides what is in it);
+those given to it alone, in one plan (`skillsFor` decides what is in it).
+For an independent agent, the person's picks and the approved copies are kept together in
+its workspace record.
 [guest/skills.ts](../src/guest/skills.ts) puts them where its harness looks. Not an image
 layer or a volume on the host: changes reach running agents, on any host, with nothing
 left on the host outside the workspace.

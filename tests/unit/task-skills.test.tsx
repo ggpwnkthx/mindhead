@@ -226,4 +226,17 @@ test("the window shows a workspace's skills, where each is from, and the one it 
   const html = renderToStaticMarkup(<AgentEnvironment w={w} route={{ page: "workspace", id: w.id } as any} blocked={{ list: [], look() {} }} {...({} as any)} />);
   expect(html).toContain("Given by the orchestrator, for this task");
   expect(html).toContain("webapp-testing");
+  expect(html).toContain("skills are fixed when it starts");
+  expect(html).not.toContain("Give a skill");
+});
+
+test("the window can give and take skills for an independent agent", () => {
+  const w = shown.workspaces.find((x) => x.id === "w_dark")!;
+  const skill = { id: "notes", pick: "example/tools/notes", rev: "rev", source: { repository: "example/tools", commit: "abcdef0", path: "notes" } };
+  const given = { ...w, skills: [skill.pick], givenSkills: [skill] };
+  const html = renderToStaticMarkup(<AgentEnvironment w={given} route={{ page: "workspace", id: w.id } as any} blocked={{ list: [], look() {} }} {...({} as any)} />);
+  expect(html).toContain("Give a skill");
+  expect(html).toContain("example/tools/notes");
+  expect(html).toContain("example/tools at abcdef0");
+  expect(html).toContain("Take back");
 });
