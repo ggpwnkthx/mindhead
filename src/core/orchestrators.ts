@@ -12,6 +12,7 @@
  */
 
 import { crewOf, type Crew, type SentHow, type Host, type ProjectConfig, type ProviderUsage, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { adoptedLine, doing, since } from "../shared/adopted.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
@@ -495,13 +496,17 @@ export class Orchestrators {
     for (const w of this.app.store.workspaces.all()) {
       if (w.parentId !== lead.id || known.has(w.id) || w.archivedAt) continue;
       // On its way out, or never got as far as having an agent: nothing worth taking over.
-      const { state } = this.app.workspaces.get(w.id);
+      const now = this.app.workspaces.get(w.id);
+      const { state } = now;
       if (state === "removing" || ((state === "creating" || state === "error") && !w.launchedAt)) continue;
       // What runs on what this project doesn't allow isn't the orchestrator's to use, and with a list of models one that the harness picked can't be vouched for. It is left for a person.
       if (refused(crew, w.harness, w.model) || (allowedOf(crew, w.harness) && !w.model)) continue;
       const name = unique(w.name, (n) => this.tasks(lead.projectId).some((t) => t.name === n));
-      this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt });
+      const task = this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt, adopted: { at: Date.now(), from: w.id, because: "no task pointed at it" } });
       this.app.changed();
+      console.log(`adopted ${w.name} (${w.id}): ${task.adopted!.because}, is ${doing(now)}, made ${since(w.createdAt)}, listed as the task ${name}`);
+      // From here on a task points at it, so this is said once.
+      this.app.messenger.tell(lead.id, `${adoptedLine(task, { name: w.name, state: doing(now) })} If you didn't plan it, drop it with mindhead rm ${name}.`);
     }
   }
 

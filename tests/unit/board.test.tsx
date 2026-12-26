@@ -207,6 +207,20 @@ test("stopping an agent in the middle of a turn is asked about first", () => {
   expect(calls).toEqual(["workspace.stop w_checkout", "workspace.stop w_checkout"]);
 });
 
+test("a task that Mindhead adopted is marked on the board and in the Tasks tab, with why as the tip", async () => {
+  const says = "Mindhead found an agent of yours without a task, invoices (working, made 3h ago), and lists it as the task invoices.";
+  const mark = `<span class="badge" data-tip="${says}">Adopted</span>`;
+  const html = show();
+  expect(cardOf(html, "invoices")).toContain(mark);
+  expect(html.split(">Adopted<")).toHaveLength(2);
+  const { TasksPanel } = await import("../../src/web/orchestrator.tsx");
+  const tab = renderToStaticMarkup(<TasksPanel w={app.workspaces.find((w) => w.id === "w_lead")!} reloadRepo={() => {}} />);
+  expect(tab.split('<li class="task ').find((row) => row.includes("<b>invoices</b>"))).toContain(mark);
+  expect(tab.split(">Adopted<")).toHaveLength(2);
+  // Its workspace is gone, and with it the state.
+  expect(wordsOn(app.tasks.find((t) => t.name === "invoices")!, { ...app, workspaces: [] }).adopted).toContain("invoices (made 3h ago)");
+});
+
 test("a dropped task says who removed its workspace, and where its work is", () => {
   const task = app.tasks.find((t) => t.name === "legacy-cleanup")!;
   const { note, removal } = wordsOn(task, app);

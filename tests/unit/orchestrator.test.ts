@@ -8,6 +8,7 @@ import { turnedAway } from "../../src/core/usage.ts";
 import { draftAfter } from "../../src/guest/terminals.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
+const { board } = await import("../../src/guest/cli.ts");
 const { Controller } = await import("../../src/core/controller.ts");
 
 const project: ProjectConfig = { id: "p00000", name: "shop", source: "/nowhere", defaultBranch: "main", defaults: { host: "local", harness: "claude", nested: false, egress: { mode: "open", allow: [] }, limits: { pids: 100 } }, publish: "ask" };
@@ -358,6 +359,32 @@ test("a workspace that no task ever pointed at is adopted, but none that is goin
   worker("w6", "ill"); live("w6", "error");
   inner().recover(lead);
   expect(tasksNow()).toEqual(["api:running:w1", "ill:running:w6", "ui:running:w2"]);
+});
+
+test("an adopted task is marked, and the orchestrator and the log hear of it once", async () => {
+  const o = app.orchestrators;
+  (app.hosts as any).config = () => ({ id: "local", name: "this machine" });
+  // A task has the name already, so the adopted one gets another than its workspace.
+  o.plan(lead, { brief: "x", name: "api" });
+  running("ui", "w22222"); live("w22222", "stopped");
+  worker("w11111", "api", { createdAt: Date.now() - 3 * 3_600_000 }); live("w11111", "running");
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    inner().recover(lead);
+    inner().recover(lead);
+    expect(log.mock.calls).toEqual([["adopted api (w11111): no task pointed at it, is none, made 3h ago, listed as the task api-2"]]);
+  } finally { log.mockRestore(); }
+  expect(task("api-2").adopted).toEqual({ at: expect.any(Number), from: "w11111", because: "no task pointed at it" });
+  expect([task("api").adopted, task("ui").adopted]).toEqual([undefined, undefined]);
+  expect(told()).toEqual(["Mindhead found an agent of yours without a task, api (none, made 3h ago), and lists it as the task api-2. If you didn't plan it, drop it with mindhead rm api-2."]);
+
+  const rows = board((await app.agents.handle(lead.id, "ls", {})) as Parameters<typeof board>[0]).split("\n");
+  expect(rows.find((r) => r.startsWith("api-2"))).toStartWith("api-2 (workspace api) is being worked on (none, adopted)");
+  expect(rows.filter((r) => /adopted|\(workspace/.test(r))).toHaveLength(1);
+  const show = (name: string) => app.agents.handle(lead.id, "show", { name });
+  expect(await show("api-2")).toMatchObject({ workspace: "Its workspace is api (w11111): none, on this machine, made 3h ago.", adopted: "Mindhead adopted it just now, with the workspace w11111: no task pointed at it." });
+  expect(await show("ui")).toMatchObject({ workspace: expect.stringContaining("Its workspace is ui (w22222): stopped, on this machine, made "), adopted: undefined });
+  expect(await show("api")).toMatchObject({ workspace: undefined, adopted: undefined });
 });
 
 test("a task that is started over isn't started until its name is free", async () => {
