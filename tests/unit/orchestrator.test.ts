@@ -640,3 +640,15 @@ test("an agent that is turned away is told of once, with what else has room and 
   expect(told()).toEqual([first, `api was turned away by Anthropic until ${clockAt(Date.now() + 15 * MINUTE)}:\n> Error: 429 Too Many Requests\n${room}`]);
 }, 30_000);
 
+
+test("a start that Mindhead's end cut off doesn't leave the task without anybody, or give it a second one", () => {
+  const o = app.orchestrators as any;
+  const made = o.plan(lead, { brief: "Build it", name: "docs" });
+  const unmade = o.plan(lead, { brief: "Test it", name: "tests" });
+  for (const t of [made, unmade]) set(t, { state: "running", startedAt: 1 });
+  const brief = `Build it\n\n(You are one of several agents working on this project at the same time, each in a workspace of its own. The project's orchestrator gave you this task, "docs", and will review and merge your branch. Stay with your task, so that the branches fit together. Commit your work, then run: mindhead report "<what you did, how you checked it, what is left>". If you need a decision, run: mindhead ask "<question>".)`;
+  app.store.workspaces.put({ ...lead, id: "w44444", name: "docs", role: undefined, parentId: lead.id, prompt: brief });
+  o.reclaim(lead);
+  o.recover(lead);
+  expect(app.store.tasks.all().map((t) => `${t.name}:${t.state}:${t.workspaceId ?? "-"}`).sort()).toEqual(["docs:running:w44444", "tests:waiting:-"]);
+});

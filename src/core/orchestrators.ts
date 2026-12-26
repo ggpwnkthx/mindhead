@@ -452,6 +452,7 @@ export class Orchestrators {
     if (!lead || lead.archivedAt) return;
     this.busy.add(projectId);
     try {
+      this.reclaim(lead);
       this.recover(lead);
       this.clearLeft(projectId);
       for (const task of this.tasks(projectId)) if (ACTIVE.has(task.state)) this.watch(lead, task);
@@ -461,6 +462,23 @@ export class Orchestrators {
       console.error(`orchestrator of ${projectId}: ${err instanceof Error ? err.message : err}`);
     } finally {
       this.busy.delete(projectId);
+    }
+  }
+
+  /**
+   * A task that is being worked on by nobody: Mindhead ended while its
+   * workspace was being made. Only within a tick, where no start is under way.
+   * The workspace is taken back if it got as far as being written down, and the
+   * task waits for its turn again if not.
+   */
+  private reclaim(lead: WorkspaceConfig): void {
+    for (const task of this.tasks(lead.projectId)) {
+      if (task.state !== "running" || task.workspaceId) continue;
+      const claimed = new Set(this.app.store.tasks.all().flatMap((t) => [t.workspaceId, ...(t.leaving ?? [])]));
+      const made = this.app.store.workspaces.all().find((w) => w.parentId === lead.id && !claimed.has(w.id) && w.prompt === briefing(task).trim());
+      if (!made) { this.put(task.id, { state: "waiting", startedAt: undefined }); continue; }
+      this.put(task.id, { workspaceId: made.id, carried: undefined });
+      if (task.carried) this.app.queue.putIn(made.id, task.carried);
     }
   }
 
