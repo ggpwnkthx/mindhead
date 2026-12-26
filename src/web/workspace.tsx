@@ -14,7 +14,7 @@ import { AgentModel } from "./models.tsx";
 import { openTab, openWorkspace, type Shown, useShown } from "./nav.ts";
 import { Waiting } from "./needs.tsx";
 import { archive, unarchive } from "./organize.tsx";
-import { Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
+import { Panel, PanelBody, tabInPanel, useBlocked, useUsage } from "./panel.tsx";
 import { openItems } from "./ports.tsx";
 import { branchOf, branchStatus } from "./repo.ts";
 import { useCommits } from "./repo-view.tsx";
@@ -338,7 +338,7 @@ function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
   const host = app.hosts.find((h) => h.id === w.hostId);
   const usage = useUsage(w, w.state === "running");
   const total = usage?.reduce((n, u) => ({ cpu: n.cpu + u.cpu, memory: n.memory + u.memoryBytes }), { cpu: 0, memory: 0 });
-  const env = () => setPrefs({ panel: true, panelTab: "environment" });
+  const env = () => setPrefs({ panel: true, ...tabInPanel(w, "environment") });
   const branch = branchOf(w);
   const branchRef = branch || w.changes?.head;
   const NetIcon = NET_ICON[w.egress.mode];
