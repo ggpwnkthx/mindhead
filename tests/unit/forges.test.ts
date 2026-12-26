@@ -16,7 +16,7 @@ test("a server says what it is, and whose a token is", async () => {
   const host = await look(forge.url);
   expect(host).toMatchObject({ kind: "gitea", url: forge.url, tokenPage: `${forge.url}/user/settings/applications` });
   expect(await check(host, TOKEN)).toMatchObject({ account: "ada", login: { kind: "gitea", username: "ada", name: "Ada L", email: "ada@example.com" } });
-  expect(check(host, "bad")).rejects.toThrow("doesn't accept the login");
+  await expect(check(host, "bad")).rejects.toThrow("doesn't accept the login");
   // These are known without asking.
   expect(await look("gitlab.com")).toMatchObject({ kind: "gitlab", name: "GitLab", needs: "api" });
   expect(await look("https://bitbucket.org/")).toMatchObject({ kind: "bitbucket", asksUser: expect.any(String) });
@@ -42,7 +42,8 @@ test("a private repository: only with the login, there and back", async () => {
 
 test("a pull request, once per branch, and what people say to it", async () => {
   const f = { kind: "gitea" as const, url: forge.url, path: "ada/shop", token: TOKEN };
-  const p = { branch: "mindhead/x", base: "main", title: "Hello", body: "Closes #7" };
+  forge.git("-C", forge.dir, "branch", "topic");
+  const p = { branch: "topic", base: "main", title: "Hello", body: "Closes #7" };
   const made = await createPr(f, p);
   expect(made).toEqual({ number: 1, url: `${forge.url}/ada/shop/pulls/1` });
   expect(await createPr(f, p)).toEqual(made);
@@ -52,13 +53,12 @@ test("a pull request, once per branch, and what people say to it", async () => {
   expect(feedbackPrompt(status)).toContain("bob on a.txt:3: Here");
   expect(await issues(f)).toEqual([{ number: 7, title: "Say hello", body: "Politely.", url: `${forge.url}/ada/shop/issues/7`, labels: ["easy"], author: "bob", updatedAt: "2026-01-02T00:00:00.000Z", comments: 2 }]);
   expect(await repos({ kind: "gitea", url: forge.url, username: "ada" }, TOKEN)).toMatchObject([{ name: "ada/shop", url: forge.repo, private: true }]);
-  expect(issues({ ...f, token: "bad" })).rejects.toThrow("doesn't accept the login");
+  await expect(issues({ ...f, token: "bad" })).rejects.toThrow("doesn't accept the login");
 });
 
 const both = { number: 7, title: "Say hello", body: "Politely.", labels: ["easy"], updatedAt: "2026-01-02T00:00:00.000Z", comments: 2 };
 
 test("issues say who wrote them, when they changed, who has them, on each kind of server", async () => {
-  const seen: string[] = [];
   const answers: Record<string, unknown> = {
     "/api/v3/repos/ada/shop/issues": [
       { number: 7, title: "Say hello", body: "Politely.", html_url: "u7", labels: [{ name: "easy" }], user: { login: "bob" }, updated_at: "2026-01-02T00:00:00Z", comments: 2, assignees: [{ login: "ada" }, { login: "eve" }] },
@@ -68,7 +68,7 @@ test("issues say who wrote them, when they changed, who has them, on each kind o
     ],
     "/api/v4/projects/ada%2Fshop/issues": [{ iid: 7, id: 700, title: "Say hello", description: "Politely.", web_url: "u7", labels: ["easy"], author: { username: "bob" }, updated_at: "2026-01-02T00:00:00.000Z", user_notes_count: 2, assignees: [{ username: "ada" }] }],
   };
-  const server = Bun.serve({ port: 0, fetch: (req) => { const { pathname } = new URL(req.url); seen.push(pathname); return Response.json(answers[pathname] ?? {}, { status: answers[pathname] ? 200 : 404 }); } });
+  const server = Bun.serve({ port: 0, fetch: (req) => { const { pathname } = new URL(req.url); return Response.json(answers[pathname] ?? {}, { status: answers[pathname] ? 200 : 404 }); } });
   try {
     const f = { url: server.url.origin, path: "ada/shop", token: "t" };
     expect(await issues({ ...f, kind: "github" })).toStrictEqual([

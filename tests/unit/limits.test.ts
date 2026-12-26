@@ -1,7 +1,7 @@
 /** What Claude Code tells its status line, on its way out of the workspace. */
 
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import { CLAUDE_SETTINGS } from "../../src/core/harnesses.ts";
+import { harness } from "../../src/core/harnesses.ts";
 import { Supervisor } from "../../src/guest/supervisor.ts";
 
 const T0 = 1_798_255_641_000;
@@ -25,10 +25,6 @@ beforeEach(() => {
   (s as any).broadcast = (event: string, data: unknown) => told.push({ event, data });
 });
 afterEach(() => { setSystemTime(); });
-
-test("Claude Code is given a status line that tells the supervisor", () => {
-  expect(CLAUDE_SETTINGS.statusLine).toEqual({ type: "command", command: "/opt/mindhead/bin/mindhead hook claude-status" });
-});
 
 test("the limits are passed on when an answer changed them, not when the screen is drawn again", async () => {
   // Before the first answer there are none.
@@ -66,9 +62,15 @@ test("anything else in there is let be", async () => {
 });
 
 test("the command says nothing and doesn't fail, whatever it is given", async () => {
+  const { args } = harness("claude");
+  const { statusLine } = JSON.parse(args[args.indexOf("--settings") + 1]!);
+  expect(statusLine.type).toBe("command");
+  const [bin, ...command] = statusLine.command.split(" ");
+  expect(bin).toBe("/opt/mindhead/bin/mindhead");
+  expect(command).toEqual(["hook", "claude-status"]);
   const run = async (stdin: string) => {
-    const p = Bun.spawn([process.execPath, `${import.meta.dir}/../../src/guest/main.ts`, "hook", "claude-status"], { stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
+    const p = Bun.spawn([process.execPath, `${import.meta.dir}/../../src/guest/main.ts`, ...command], { stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
     return [await p.exited, await new Response(p.stdout).text(), await new Response(p.stderr).text()];
   };
-  expect(await Promise.all(["", "not json", "{}"].map(run))).toEqual([[0, "", ""], [0, "", ""], [0, "", ""]]);
+  for (const result of await Promise.all(["", "not json", "{}"].map(run))) expect(result).toEqual([0, "", ""]);
 });

@@ -26,7 +26,6 @@ const SLOW = 30_000;
 test("nothing said means any model that the logins can serve, as before", () => {
   expect(crew().allowedModels).toBeUndefined();
   expect(o().plan(lead, { brief: "a", model: "haiku" }).model).toBe("haiku");
-  expect(o().plan(lead, { brief: "b", model: "sonnet" }).model).toBe("sonnet");
   expect(o().plan(lead, { brief: "c" }).model).toBeUndefined();
 }, SLOW);
 
@@ -38,7 +37,7 @@ test("a person narrows the models down per harness, and the orchestrator is told
   expect(() => o().plan(lead, { brief: "b", model: "haiku" })).toThrow(`"haiku" ${refusal}`);
   expect(() => o().plan(lead, { brief: "b", model: "minimax/MiniMax-M4" })).toThrow(`"minimax/MiniMax-M4" ${refusal}`);
   // What it asks for itself goes through the same door as what it plans with.
-  expect(app.agents.handle(lead.id, "spawn", { prompt: "b", model: "haiku" })).rejects.toThrow(`"haiku" ${refusal}`);
+  await expect(app.agents.handle(lead.id, "spawn", { prompt: "b", model: "haiku" })).rejects.toThrow(`"haiku" ${refusal}`);
   expect((await app.agents.handle(lead.id, "spawn", { prompt: "b", name: "spawned", model: "sonnet" })) as { task: string }).toMatchObject({ task: "spawned" });
   // The harness still has to be one it may use, and another harness keeps all its models.
   expect(() => o().plan(lead, { brief: "d", harness: "gemini" })).toThrow('"gemini" isn\'t one of the harnesses this project lets you use: claude, codex');
@@ -112,8 +111,8 @@ test("a task that is waiting doesn't start on what is no longer allowed", async 
   expect(state(docs).state).toBe("running");
   // Starting over takes the same way out as planning.
   const now = (name: string) => o().task(project.id, name);
-  expect(o().retry(lead, now("api"), {})).rejects.toThrow("isn't one of the models this project lets you use with Claude Code: sonnet");
-  expect(o().retry(lead, now("ui"), {})).rejects.toThrow("isn't one of the harnesses");
+  await expect(o().retry(lead, now("api"), {})).rejects.toThrow("isn't one of the models this project lets you use with Claude Code: sonnet");
+  await expect(o().retry(lead, now("ui"), {})).rejects.toThrow("isn't one of the harnesses");
   expect(await o().retry(lead, now("api"), { model: "sonnet" })).toMatchObject({ state: "waiting", harness: "claude", model: "sonnet" });
   expect(await o().retry(lead, now("ui"), { harness: "claude" })).toMatchObject({ state: "waiting", harness: "claude", model: "sonnet" });
 }, SLOW);

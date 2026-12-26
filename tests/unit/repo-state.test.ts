@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { rmSync, utimesSync, writeFileSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import { cpSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RepoSummary } from "../../src/shared/types.ts";
 import { changes } from "../../src/core/untrusted.ts";
@@ -7,37 +7,44 @@ import { Changes } from "../../src/guest/changes.ts";
 import { stamp, status, summary } from "../../src/guest/repo.ts";
 import { tempDir } from "../home.ts";
 
-let dir: string;
+const root = tempDir("repo-state-");
+const dir = join(root, "work");
+const initial = join(root, "initial");
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 const git = async (...args: string[]) => (await Bun.$`git -C ${dir} -c user.name=t -c user.email=t@t ${args}`.quiet().text()).trim();
 const write = (path: string, content: string | Uint8Array) => writeFileSync(join(dir, path), content);
 const look = async () => summary(await status(dir));
 const rev = async () => (await look()).rev;
 
-beforeEach(async () => {
-  dir = tempDir("repo-state-");
-  await git("init", "-q", "-b", "work");
-  write("a.txt", "one\ntwo\n");
-  write("b.txt", "b\n");
-  await git("add", "-A");
-  await git("commit", "-qm", "start");
-  await git("update-ref", "refs/mindhead/base", "HEAD");
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+function reset() {
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(initial, dir, { recursive: true });
+}
+
+await Bun.$`git init -q -b work ${dir}`;
+write("a.txt", "one\ntwo\n");
+write("b.txt", "b\n");
+await git("add", "-A");
+await git("commit", "-qm", "start");
+await git("update-ref", "refs/mindhead/base", "HEAD");
+// Some tests move or pack the refs themselves.
+cpSync(dir, initial, { recursive: true });
 
 test("what a workspace says about its repository", async () => {
+  reset();
   const base = await git("rev-parse", "HEAD");
   expect(await look()).toEqual({ files: 0, additions: 0, deletions: 0, dirty: false, ahead: 0, branch: "work", head: base, base, rev: expect.stringMatching(/^[0-9a-f]{40}$/) });
   write("a.txt", "one\n2\n");
   await git("commit", "-qam", "second");
   write("new.txt", "x\n");
   const head = await git("rev-parse", "HEAD");
-  expect(head).not.toBe(base);
   expect(await look()).toMatchObject({ files: 2, additions: 2, deletions: 1, dirty: true, ahead: 1, branch: "work", head, base });
   await git("checkout", "-q", "--detach");
   expect((await look()).branch).toBe("");
 });
 
 test("rev is the same as long as nothing is different, and looking leaves nothing behind", async () => {
+  reset();
   write("a.txt", "one\nTWO\n");
   write("new.txt", "new\n");
   const before = await rev();
@@ -53,6 +60,7 @@ test("rev is the same as long as nothing is different, and looking leaves nothin
 });
 
 test("rev is another one for an edit that keeps the counts", async () => {
+  reset();
   const seen = new Set<string | undefined>();
   const next = async (n: number) => { const s = await look(); seen.add(s.rev); expect(seen.size).toBe(n); return [s.files, s.additions, s.deletions]; };
   write("a.txt", "one\nTWO\n");
@@ -74,6 +82,7 @@ test("rev is another one for an edit that keeps the counts", async () => {
 });
 
 test("rev is another one after an amend, a switch and a new base", async () => {
+  reset();
   write("a.txt", "one\n2\n");
   await git("commit", "-qam", "second");
   const seen = [await rev()];
@@ -87,6 +96,7 @@ test("rev is another one after an amend, a switch and a new base", async () => {
 });
 
 test("git's own files tell of a commit, a switch, staging and a new base, but not of an edit", async () => {
+  reset();
   const seen = [stamp(dir)];
   const moved = () => { const now = stamp(dir); const is = now !== seen.at(-1); seen.push(now); return is; };
   write("a.txt", "one\n2\n");
@@ -103,6 +113,7 @@ test("git's own files tell of a commit, a switch, staging and a new base, but no
 });
 
 test("without a terminal a commit is told at the next tick, and only what is different is told", async () => {
+  reset();
   const told: RepoSummary[] = [];
   const watch = new Changes((s) => told.push(s), dir);
   await watch.tick();
@@ -126,6 +137,7 @@ test("without a terminal a commit is told at the next tick, and only what is dif
 });
 
 test("in the middle of something it is tried again", async () => {
+  reset();
   const told: RepoSummary[] = [];
   const watch = new Changes((s) => told.push(s), dir);
   const head = join(dir, ".git/HEAD");

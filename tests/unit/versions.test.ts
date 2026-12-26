@@ -1,26 +1,22 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { OFFLINE } from "../home.ts";
 import { paths } from "../../src/core/paths.ts";
 import { harness } from "../../src/core/harnesses.ts";
-import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { latest } from "../../src/core/versions.ts";
 import { whatWentWrong } from "../../src/engine/engine.ts";
 import { newest } from "../../src/shared/types.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 
-let app: ControllerType;
 let answer: (name: string) => Response;
-let server: ReturnType<typeof Bun.serve>;
-beforeEach(() => {
-  server = Bun.serve({ port: 0, fetch: (req) => answer(decodeURIComponent(new URL(req.url).pathname)) });
-  writeFileSync(paths.configFile(), JSON.stringify({ build: { registry: server.url.href }, modelCatalog: "" }));
-  app = new Controller();
-});
-afterEach(() => {
-  for (const x of app.store.settings.all()) app.store.settings.delete(x.id);
-  app.store.close(); server.stop(true); writeFileSync(paths.configFile(), OFFLINE);
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => answer(decodeURIComponent(new URL(req.url).pathname)) });
+writeFileSync(paths.configFile(), JSON.stringify({ build: { registry: server.url.href }, modelCatalog: "" }));
+const app = new Controller();
+afterAll(() => {
+  app.store.close();
+  server.stop(true);
+  writeFileSync(paths.configFile(), OFFLINE);
 });
 
 test("the latest version, from the registry that images are built from", async () => {
