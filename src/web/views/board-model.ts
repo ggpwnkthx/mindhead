@@ -111,7 +111,9 @@ export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (
   for (const w of spaces.values()) if (!taken.has(w.id)) out.push(card(w.id, w.projectId, undefined, w));
   const made = (c: Card) => c.task?.at ?? c.w!.createdAt;
   const ended = (c: Card) => c.w?.archivedAt ?? c.task?.endedAt ?? made(c);
-  return out.sort((a, b) => (a.column === "done" && b.column === "done" ? ended(b) - ended(a) : made(a) - made(b)) || a.key.localeCompare(b.key));
+  // Done apart from the rest, so that the two orders never meet and it stays one order whatever the list came in.
+  const isDone = (c: Card) => Number(c.column === "done");
+  return out.sort((a, b) => isDone(a) - isDone(b) || (isDone(a) ? ended(b) - ended(a) : made(a) - made(b)) || a.key.localeCompare(b.key));
 }
 
 /** What a drag does. Each of them is in the card's menu too. */
