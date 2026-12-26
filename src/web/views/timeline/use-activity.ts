@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "react";
+import type { ActivityEvent, ActivityPage } from "../../../shared/activity.ts";
+import { rpc } from "../../store.ts";
+import { mergeEvents } from "./model.ts";
+
+interface History {
+  events: readonly ActivityEvent[];
+  coverage: ActivityPage["coverage"];
+  more: boolean;
+}
+
+const PAGE = 100;
+const POLL = 3000;
+
+/** The caller is keyed by agent. Each direction has its own cursor and can finish in either order. */
+export function useActivity(id: string) {
+  const [history, setHistory] = useState<History>();
+  const [error, setError] = useState(false);
+  const [olderError, setOlderError] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const actions = useRef({ reload: () => {}, older: () => {} });
+
+  useEffect(() => {
+    let gone = false, reading = false, paging = false;
+    let cursor: string | undefined;
+    let before: string | undefined;
+    let coverage: ActivityPage["coverage"] | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const read = async () => {
+      if (gone || reading || document.hidden) return;
+      clearTimeout(timer);
+      reading = true;
+      let catchUp = false;
+      try {
+        let page = await rpc("activity.list", { id, cursor, limit: PAGE });
+        if (gone) return;
+        // After fallback the controller cursor may be ahead of transcript events
+        // that couldn't be read. Read the recent transcript again.
+        const recovered = coverage === "messages" && page.coverage === "full";
+        if (recovered) page = await rpc("activity.list", { id, limit: PAGE });
+        if (gone) return;
+        const initial = cursor === undefined;
+        catchUp = !initial && !recovered && page.more && page.cursor !== cursor;
+        cursor = page.cursor;
+        coverage = page.coverage;
+        if (!before || recovered) before = page.events[0]?.id;
+        setHistory(old => {
+          if (old && !page.events.length && old.coverage === page.coverage) return old;
+          return {
+            events: mergeEvents(old?.events ?? [], page.events),
+            coverage: page.coverage,
+            more: initial || recovered ? page.more || !!old?.more : !!old?.more,
+          };
+        });
+        setError(false);
+      } catch {
+        if (!gone) setError(true);
+      } finally {
+        reading = false;
+        if (!gone) timer = setTimeout(read, catchUp ? 0 : POLL);
+      }
+    };
+
+    const older = async () => {
+      if (gone || paging || !before) return;
+      const boundary = before;
+      paging = true;
+      setOlderBusy(true);
+      setOlderError(false);
+      try {
+        const page = await rpc("activity.list", { id, before: boundary, limit: PAGE });
+        if (gone || before !== boundary) return;
+        const first = page.events[0]?.id;
+        const advanced = !!first && first < boundary;
+        if (advanced) before = first;
+        setHistory(old => old && ({
+          ...old, events: mergeEvents(old.events, page.events), more: advanced && page.more,
+        }));
+      } catch {
+        if (!gone) setOlderError(true);
+      } finally {
+        paging = false;
+        if (!gone) setOlderBusy(false);
+      }
+    };
+
+    actions.current = { reload: () => void read(), older: () => void older() };
+    void read();
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", read);
+    };
+  }, [id]);
+
+  return { history, error, olderError, olderBusy, reload: actions.current.reload, older: actions.current.older };
+}

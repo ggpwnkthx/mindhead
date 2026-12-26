@@ -88,3 +88,13 @@ test("a page in the preview looks like the worst of its errors, and can't be tol
   expect(previewLook("none")).toEqual({ tone: "ready", label: "No errors" });
   expect(previewLook(undefined).tone).toBe("unknown");
 });
+
+test("activity looks distinguish a running call from an unrecorded outcome", async () => {
+  const { activityLook } = await import("../../src/web/status.ts");
+  const tool = { id: "e", at: 1, kind: "tool", tool: "command", title: "bun test", name: "Bash", input: "" } as const;
+  expect(activityLook(tool, true)).toEqual(workspaceLook("working"));
+  expect(activityLook(tool)?.tone).toBe("unknown");
+  expect(activityLook({ ...tool, ok: false }, false, true)).toEqual(testLook("failed"));
+  expect(activityLook({ ...tool, ok: true })).toEqual(workspaceLook("done"));
+  expect(activityLook({ id: "p", at: 1, kind: "person", text: "Go on" })).toBeUndefined();
+});
