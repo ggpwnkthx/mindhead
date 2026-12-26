@@ -217,6 +217,11 @@ against a real server with two workspaces in its database. No workspace was arch
 on a real engine, and the pinned and archived lists in the window were not opened in a
 browser: there is none on the machine this was written on.
 
+What is said about a start that failed was tried with stand-ins for the host and the link, and
+its words for a container that exited, kept restarting, still ran or was missing against
+real containers of Podman 5.7. No real workspace was started for it: the Podman this was
+written with takes no build context from stdin, and there was no `/dev/net/tun`.
+
 Not tried: hosts with AppArmor (Ubuntu) or SELinux (Fedora) enforcing, Docker on
 cgroup v2, arm64, and a Mac or WSL as the machine Mindhead runs on. There is code for
 all of them. `mindhead doctor --deep` tells you in a minute or two whether a host is

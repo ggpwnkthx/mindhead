@@ -6,7 +6,7 @@
 
 import { TEST_HISTORY, testRunFrom, type TestRun } from "../shared/tests.ts";
 import { withoutControls } from "../shared/plain.ts";
-import type { AgentState, Commit, ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
+import type { AgentState, Commit, EngineAnswer, ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
 
 const text = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
 const count = (value: unknown, max = 1e9): number => (typeof value === "number" && Number.isFinite(value) ? Math.min(Math.max(0, Math.floor(value)), max) : 0);
@@ -70,6 +70,12 @@ export function testRuns(raw: unknown): TestRun[] | undefined {
 
 export function kernel(raw: any): Record<string, string> {
   return Object.fromEntries(["uid", "capEff", "capBnd", "noNewPrivs", "seccomp", "uidMap"].map((key) => [key, text(raw?.[key], 200)]));
+}
+
+/** An older supervisor only says yes or no. */
+export function engineAnswer(raw: any): EngineAnswer {
+  if (!raw || typeof raw !== "object") return { up: raw === true };
+  return { up: raw.up === true, open: typeof raw.open === "boolean" ? raw.open : undefined, error: plain(raw.error, 300).replace(/\s+/g, " ").trim() || undefined, ms: raw.ms === undefined ? undefined : count(raw.ms, 8.64e7) };
 }
 
 export function commits(raw: unknown): Commit[] {

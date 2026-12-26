@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { FROM_THERE, Kind, Peer, PROTOCOL_VERSION, type Frame } from "../shared/protocol.ts";
 import { Share, Tunnel } from "../shared/tunnel.ts";
 import type { TerminalInfo } from "../shared/types.ts";
+import { engineUp } from "./engine.ts";
 import { AgentStatus, QUIET_MS } from "./status.ts";
 import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
@@ -302,7 +303,8 @@ export class Supervisor {
       case "devices.put": return this.listenFor(new Set((p.ports as unknown[]).map(Number)));
       case "tcp.open": return this.connect(from, Number(p.channel), Number(p.port), p.confirms === true);
 
-      case "engine.wait": return engineUp();
+      // A controller from before asks without `details` and takes anything but a plain false for a yes.
+      case "engine.wait": return engineUp().then((answer) => (p?.details === true ? answer : answer.up));
 
       // From inside the workspace.
       case "hook": {
@@ -536,18 +538,6 @@ function dial(host: string, port: number): Promise<Socket> {
     socket.once("connect", () => done(socket));
     socket.once("error", fail);
   });
-}
-
-/** Does the workspace's own container engine answer yet? */
-async function engineUp(): Promise<boolean> {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    try {
-      if ((await fetch("http://127.0.0.1:2375/_ping", { signal: AbortSignal.timeout(2000) })).ok) return true;
-    } catch { /* not yet */ }
-    await Bun.sleep(150);
-  }
-  return false;
 }
 
 function baseEnv(): Record<string, string> {

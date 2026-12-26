@@ -12,7 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
-import type { AuditReport, Blocked, ContainerUsage, SentHow, Harness, InboxItem, ProjectConfig, Removal, RemovedWorkspace, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import type { AuditReport, Blocked, ContainerUsage, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
@@ -29,14 +29,14 @@ import { Link } from "./link.ts";
 import { quote } from "./messenger.ts";
 import { carriedOver, fitted, oneAtATime } from "./models.ts";
 import { opening } from "./orchestrators.ts";
-import { Progress } from "./progress.ts";
+import { LABELS, Progress } from "./progress.ts";
 import { providers } from "./providers.ts";
 import { newId, shortHash, slug, suggestName, unique } from "./names.ts";
 import { checkBranch, identity, isSource } from "./repos.ts";
-import { changes as changesOf, commitId } from "./untrusted.ts";
+import { explain, FailedStarts, lastLines, took, type Wait, WaitError } from "./starts.ts";
+import { changes as changesOf, commitId, engineAnswer, plain } from "./untrusted.ts";
 
 const OUT_NETWORK = "mindhead-out";
-const SETUP_LIMIT_MS = 15 * 60_000;
 
 export interface CreateParams {
   projectId: string;
@@ -101,8 +101,16 @@ export class Workspaces {
   idleMs = 60_000;
   /** For this long, a harness that was told to go on may still end because it has nothing to go on with. */
   resumeMs = 8000;
+  /** The setup command has this long. */
+  setupMs = 15 * 60_000;
+  /** For this long the host is asked about a start that failed. */
+  explainMs = 8000;
+  /** The clock that starts are timed with. */
+  now = () => Date.now();
+  readonly failed: FailedStarts;
 
   constructor(private readonly app: Controller) {
+    this.failed = new FailedStarts(() => app.changed());
     for (const config of app.store.workspaces.all()) this.live.set(config.id, fresh("unreachable", "Waiting for its host"));
   }
 
@@ -271,6 +279,41 @@ export class Workspaces {
     return !launchedAt && !agentStart && bringingUp !== false && live.state !== "error" && live.state !== "stopped";
   }
 
+  /** How many are starting on a host right now. One is "running" during the project's setup already, and still starting. */
+  starting(hostId: string): number {
+    return this.app.store.workspaces.all().filter((w) => {
+      const live = w.hostId === hostId && this.live.get(w.id);
+      return live && (live.state === "creating" || (!!live.rising && (live.state === "running" || live.state === "unreachable")));
+    }).length;
+  }
+
+  /** Something a bring-up waits for. If it fails, the error says how things stand with its container and its host. */
+  private async wait<T>(engine: Engine, config: WorkspaceConfig, signal: AbortSignal, wait: Wait, job: () => Promise<T>): Promise<T> {
+    const began = this.now();
+    try {
+      return await unless(signal, job());
+    } catch (err) {
+      // Called off: nobody wants to know.
+      if (signal.aborted) throw err;
+      const ms = this.now() - began;
+      let message: string;
+      try {
+        const moment = { host: this.app.store.hosts.get(config.hostId)?.name ?? config.hostId, starting: this.starting(config.hostId) };
+        message = await unless(signal, explain(engine, wait, err, ms, moment, this.explainMs));
+      } catch {
+        // Whatever is wrong with the explanation, the error itself has to come out.
+        throw err;
+      }
+      throw new Error(message, { cause: err });
+    }
+  }
+
+  /** The isolation check, as something a bring-up waits for. */
+  private async mustPass(id: string, roles: Parameters<Workspaces["audit"]>[1]): Promise<void> {
+    const report = await this.audit(id, roles).catch((err) => { throw new Error(`the isolation couldn't be checked: ${err instanceof Error ? err.message : err}`); });
+    if (!report.ok) throw new WaitError(describeFailure(report), { container: report.containers?.find((c) => c.checks.some((check) => !check.ok))?.name });
+  }
+
   /** Its first bring-up is over without an agent, and that is no accident: the next Mindhead leaves it at that. */
   private givenUp(id: string): void {
     const config = this.config(id);
@@ -347,32 +390,31 @@ export class Workspaces {
       signal.throwIfAborted();
 
       const link = this.connect(config, engine);
-      await unless(signal, link.waitUp());
+      await this.wait(engine, config, signal, { step: "containers", what: "the workspace didn't answer", container: n.main, comingUp: true }, () => link.waitUp().catch((err) => {
+        throw new WaitError(err instanceof Error ? err.message : String(err), { facts: link.problem ? [`The last try to reach it: ${plain(link.problem, 300)}`] : [] });
+      }));
 
       begin("isolation");
-      await unless(signal, this.audit(id, ["workspace", ...(open ? [] : (["egress"] as const))]));
-      const failed = this.live.get(id)?.audit;
-      if (failed && !failed.ok) throw new Error(describeFailure(failed));
+      await this.wait(engine, config, signal, { step: "isolation", container: n.main }, () => this.mustPass(id, ["workspace", ...(open ? [] : (["egress"] as const))]));
 
       begin("checkout");
       if (!link.hello?.ready) {
         const who = await unless(signal, identity(project, this.app.logins.person(project.source)));
-        await unless(signal, link.call("repo.init", { branch: config.branch, base: config.base, origin: project.source.startsWith("/") ? undefined : project.source, ...who }, 20 * 60_000));
+        const repo = { branch: config.branch, base: config.base, origin: project.source.startsWith("/") ? undefined : project.source, ...who };
+        await this.wait(engine, config, signal, { step: "checkout", what: "the code couldn't be checked out", container: n.main }, () => link.call("repo.init", repo, 20 * 60_000));
       }
 
       if (config.nested && nestedImage) {
         begin("engine");
         await this.startNested(engine, config, nestedImage, labels, repoVolume, open ? undefined : gateIp, signal);
-        await unless(signal, this.audit(id, ["workspace", "engine", ...(open ? [] : (["egress"] as const))]));
-        const after = this.live.get(id)?.audit;
-        if (after && !after.ok) throw new Error(describeFailure(after));
+        await this.wait(engine, config, signal, { step: "engine", container: n.engine }, () => this.mustPass(id, ["workspace", "engine", ...(open ? [] : (["egress"] as const))]));
       }
 
       if (first && project.setup) {
         // From here on there is something to look at.
         begin("setup");
         this.update(id, { state: "running" });
-        await unless(signal, this.runSetup(id, project.setup, signal));
+        await this.wait(engine, config, signal, { step: "setup", what: "the setup command didn't end", container: n.main }, () => this.runSetup(id, project.setup!, signal));
       }
       // Beside the setup: what a person wants run whenever a workspace of this project starts. The agent doesn't wait for it.
       signal.throwIfAborted();
@@ -387,14 +429,21 @@ export class Workspaces {
       // It didn't fail, and whoever called it off is next in the queue.
       if (signal.aborted) throw signal.reason;
       const message = err instanceof Error ? err.message : String(err);
-      progress.fail();
+      const step = progress.fail();
       // A workspace that failed its audit, or is half made, must not keep running.
       await this.halt(config).catch(() => {});
       if (signal.aborted) throw signal.reason;
       this.givenUp(id);
+      this.notedFailure(config, step, message);
       this.update(id, { state: "error", detail: message });
       throw err;
     }
+  }
+
+  private notedFailure(config: WorkspaceConfig, step: Step["id"] | undefined, message: string): void {
+    const reason = plain(message.split("\n")[0], 500);
+    this.failed.add({ at: Date.now(), hostId: config.hostId, workspaceId: config.id, workspaceName: config.name, step, reason });
+    console.log(`failed to start ${config.name} (${config.id}): on ${this.app.store.hosts.get(config.hostId)?.name ?? config.hostId}, at "${step ? LABELS[step] : "the beginning"}", ${reason}`);
   }
 
   private async syncRepo(engine: Engine, project: ProjectConfig, core: string, config: WorkspaceConfig, signal: AbortSignal): Promise<string> {
@@ -503,8 +552,10 @@ export class Workspaces {
     await engine.start(n.engine);
     signal.throwIfAborted();
     // Asked from the workspace's side, because that is the side that matters.
-    const up = await unless(signal, this.link(config.id).call<boolean>("engine.wait", {}, 60_000));
-    if (!up) throw new Error(`the nested container engine didn't start: ${(await engine.logs(n.engine, 8)) || "it said nothing"}`);
+    await this.wait(engine, config, signal, { step: "engine", what: "the nested container engine didn't start", container: n.engine, comingUp: true }, async () => {
+      const answer = await this.link(config.id).call("engine.wait", { details: true }, 60_000).then(engineAnswer);
+      if (!answer.up) throw new WaitError("engine.wait answered false", { facts: [seenFromInside(answer)] });
+    });
   }
 
   // ── The link ───────────────────────────────────────────────────────────
@@ -959,12 +1010,18 @@ export class Workspaces {
   private async runSetup(id: string, script: string, signal: AbortSignal): Promise<void> {
     const config = this.config(id);
     const terminal = await this.link(id).call<TerminalInfo>("term.open", { id: `setup-${newId()}`, kind: "setup", title: "Setup", argv: ["bash", "-lc", script], env: this.app.secrets.forWorkspace(config.projectId, []) });
-    const deadline = Date.now() + SETUP_LIMIT_MS;
-    while (Date.now() < deadline && !signal.aborted) {
+    const deadline = this.now() + this.setupMs;
+    while (!signal.aborted) {
       const now = this.live.get(id)?.terminals.find((t) => t.id === terminal.id);
-      if (!now || !now.running) break;
+      if (!now || !now.running) return;
+      if (this.now() >= deadline) break;
       await Bun.sleep(300);
     }
+    if (signal.aborted) return;
+    // What it says is in its terminal, not in the container's output.
+    let screen = "";
+    try { screen = lastLines(String(await this.link(id).call("term.read", { id: terminal.id, lines: 40 }, 5000) ?? "")); } catch { /* it may be out of reach */ }
+    throw new WaitError(`the setup command didn't end: still running after ${took(this.setupMs)}`, { facts: [screen ? `The command's last output:\n${screen}` : "The command's output is empty or couldn't be read."] });
   }
 
   /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. */
@@ -1262,6 +1319,7 @@ export class Workspaces {
   }
 
   closeAll(): void {
+    this.failed.stop();
     for (const [id, live] of this.live) {
       // Not a failure: the next Mindhead goes on with it.
       live.starts?.abort(new Error("Mindhead was ended"));
@@ -1290,6 +1348,12 @@ function unless<T>(signal: AbortSignal, job: Promise<T>): Promise<T> {
 
 function fresh(state: Workspace["state"], detail?: string): Live {
   return { state, detail, agent: none(), terminals: [], ports: [] };
+}
+
+/** What the workspace met when it asked its engine. */
+function seenFromInside({ open, error, ms }: EngineAnswer): string {
+  if (open === undefined) return "The workspace doesn't say what it saw (its image is an older one).";
+  return `Seen from the workspace: ${open ? "something listened on the engine's port, but gave no good answer" : "nothing listened on the engine's port"}${ms === undefined ? "" : `, for ${took(ms)}`}.${error ? ` Its last try: ${error}` : ""}`;
 }
 
 function describeFailure(report: AuditReport): string {

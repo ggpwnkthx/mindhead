@@ -192,6 +192,7 @@ Mindhead only says when it has gone cold, and when it is gone.
 | --- | --- |
 | What a container may be | [engine/spec.ts](../src/engine/spec.ts), checked by [engine/audit.ts](../src/engine/audit.ts) |
 | How a workspace is made, started, archived, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
+| What is said about a start that failed, and how many did | [core/starts.ts](../src/core/starts.ts) |
 | Pinning and archiving in the window | [web/organize.tsx](../src/web/organize.tsx); what is at hand is in [web/organize.ts](../src/web/organize.ts) |
 | Images | [images/](../images), built by [engine/images.ts](../src/engine/images.ts) |
 | Harnesses, and the logins each takes | [core/harnesses.ts](../src/core/harnesses.ts) |
