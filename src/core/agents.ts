@@ -13,6 +13,7 @@
  */
 
 import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { noteBeside, removalLine } from "../shared/removals.ts";
 import { usageLine } from "../shared/usage.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
@@ -75,7 +76,7 @@ export class AgentApi {
       case "rm": {
         const child = this.child(caller, p.name);
         const later = this.app.workspaces.lingers(child.id);
-        const removal = this.app.workspaces.remove(child.id, { by: "agent" });
+        const removal = this.app.workspaces.remove(child.id, { by: "agent", why: "with mindhead rm" });
         // Its start has to be called off first, and nobody is to wait for that. Only a failure is news then.
         if (later) void removal.catch((err) => this.app.messenger.tell(caller.id, `${child.name} couldn't be removed:\n${quote(err instanceof Error ? err.message : String(err), 1500)}\nIt is still there; see "mindhead ls".`));
         else await removal;
@@ -145,8 +146,9 @@ export class AgentApi {
       }
       case "show": {
         const t = task();
+        const removed = orchestrators.removalOf(t);
         const open = store.inbox.all().filter((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined);
-        return { name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: t.note, brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
+        return { name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: noteBeside(t.note, removed), removed: removed && removalLine(removed), brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
       }
       case "read": return orchestrators.with(task(), async (w) => ({ text: await workspaces.readAgent(w.id, Math.min(Number(p.lines) || 80, 1000)) }));
       case "diff": return orchestrators.with(task(), (w) => workspaces.link(w.id).call("repo.diff", {}));

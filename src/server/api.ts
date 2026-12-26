@@ -48,7 +48,7 @@ export function createApi(app: Controller) {
       if (p.archived === false) return (await ws.unarchive(p.id), {});
       return ws.archive(p.id);
     },
-    "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force, by: "person" }),
+    "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force, by: "person", why: "by hand" }),
     "workspace.audit": (p: { id: string }) => ws.auditNow(p.id),
     "workspace.blocked": (p: { id: string }) => ws.blocked(p.id),
     "workspace.allow": (p: { id: string; allow: EgressPolicy["allow"] }) => ws.setAllow(p.id, p.allow),
@@ -116,7 +116,7 @@ export function createApi(app: Controller) {
     },
     "orchestrator.update": (p: { projectId: string; crew: Partial<Crew> }) => app.orchestrators.update(p.projectId, p.crew),
     "orchestrator.pause": (p: { projectId: string; paused: boolean }) => app.orchestrators.pause(p.projectId, p.paused ? "person" : undefined),
-    "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, p)),
+    "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, { agents: p.agents, force: p.force })),
     /** A fresh one in place of one that works on nothing. Refuses by `leadBusy` in shared/lead.ts. */
     "orchestrator.reset": (p: { projectId: string }) => app.orchestrators.reset(p.projectId),
     "orchestrator.issues": (p: { projectId: string; numbers: number[] }) => app.orchestrators.issues(p.projectId, p.numbers),

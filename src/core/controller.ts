@@ -130,6 +130,7 @@ export class Controller {
       versions: { at: this.versions.at, problem: this.versions.problem },
       inbox: this.store.inbox.all(),
       tasks: this.store.tasks.all(),
+      removed: this.store.tasks.all().flatMap((t) => this.orchestrators.removalOf(t) ?? []),
       untold: this.messenger.waiting(),
       queued: this.queue.all(),
       notes: this.store.notes.all(),
@@ -323,7 +324,7 @@ export class Controller {
     };
     // First, and its tasks with it, so that it starts no more agents. If it stays, so do they.
     const lead = this.orchestrators.of(projectId);
-    if (lead) await take(lead, async () => (await this.orchestrators.remove(projectId, { force })).saved);
+    if (lead) await take(lead, async () => (await this.orchestrators.remove(projectId, { force, why: "with the whole project" })).saved);
     // Again until there are none: one may have been on its way when this began.
     while (!stuck.has(lead?.id ?? "")) {
       const left = this.store.workspaces.all().filter((w) => w.projectId === projectId && !stuck.has(w.id));

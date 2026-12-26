@@ -6,6 +6,7 @@ import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../sh
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { ResetLeadButton } from "./dialogs.tsx";
+import { wordsOn } from "./removal.ts";
 import { projectPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { taskLook } from "./status.ts";
@@ -76,12 +77,13 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const [open, setOpen] = useState(false);
   const w = app.workspaces.find((x) => x.id === t.workspaceId);
   const status = w && statusOf(w, seen[w.id]);
+  const { note, removal } = wordsOn(t, app);
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
   const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
     : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
     : t.state === "review" ? `To be checked: ${firstLine(t.report)}`
     : t.state === "done" ? firstLine(t.report) || "Done"
-    : firstLine(t.note) || "Dropped";
+    : firstLine(t.note) || removal || "Dropped";
   const harness = app.harnesses.find((h) => h.id === t.harness)?.name ?? t.harness;
   const changes = t.changes ?? w?.changes;
   return (
@@ -100,7 +102,8 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
           <p className="muted">{[`${harness}${t.model ? ` (${t.model})` : ""}`, w && `on ${app.hosts.find((h) => h.id === w.hostId)?.name}`, t.after.length > 0 && `after ${t.after.join(", ")}`].filter(Boolean).join(", ")}</p>
           <h4>Task</h4><pre>{t.brief.slice(0, 8000)}</pre>
           {t.report && <><h4>Report</h4><pre>{t.report.slice(0, 8000)}</pre></>}
-          {t.note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{t.note.slice(0, 8000)}</pre></>}
+          {note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{note.slice(0, 8000)}</pre></>}
+          {removal && <><h4>Its workspace</h4><pre>{removal}</pre></>}
           {t.state !== "done" && t.state !== "dropped" && <div className="row"><Act run={() => attempt(() => rpc("task.drop", { id: t.id }), `Dropped ${t.name}`)}>Drop this task</Act></div>}
         </div>
       )}

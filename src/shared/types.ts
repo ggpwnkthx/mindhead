@@ -678,6 +678,25 @@ export interface InboxItem {
   to: "user" | string;
 }
 
+/** Who wanted a workspace removed, and what for, as the end of a sentence: "to start it over". */
+export interface Removal {
+  by: "person" | "orchestrator" | "agent" | "mindhead";
+  why?: string;
+}
+
+/** What is still known of a workspace that is gone. */
+export interface RemovedWorkspace extends Removal {
+  id: string;
+  name: string;
+  /** The task that had it, if one did. */
+  taskId?: string;
+  at: number;
+  /** The state it was in when its removal was asked for. */
+  state: Workspace["state"];
+  /** The ref in the project's mirror that has its work. None: nothing was saved. */
+  saved?: string;
+}
+
 /** A piece of work the orchestrator planned. */
 export interface Task {
   id: string;
@@ -855,6 +874,8 @@ export interface AppState {
   models: Record<string, Record<string, ModelChoices>>;
   inbox: InboxItem[];
   tasks: Task[];
+  /** What became of the last workspace of a task, where that was removed. */
+  removed: RemovedWorkspace[];
   /** How many messages wait for an agent, by workspace. */
   untold: Record<string, number>;
   /** What a person has lined up for an agent, by workspace: what waits, whether a message would go in right now, and why not. */

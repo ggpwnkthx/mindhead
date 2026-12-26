@@ -114,7 +114,8 @@ plan, say in a few words which ones you picked and why.
 ```
 mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] "<task>"
 mindhead ls                          all tasks and where they stand, and other agents here
-mindhead show <name>                 a task's text, report and open question
+mindhead show <name>                 a task's text, report and open question. If its workspace
+                                     was removed: by whom, why, when, and where its work is saved
 mindhead diff <name>                 what it changed
 mindhead read <name> [--lines 80]    its terminal, as text
 mindhead send <name> "<text>"        tell it something, or send its work back

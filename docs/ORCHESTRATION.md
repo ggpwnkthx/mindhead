@@ -58,6 +58,13 @@ couldn't be started goes to the one Mindhead starts in its place; `mindhead retr
 it away with the work. The orchestrator hears of tasks by their names. Where a workspace is called
 something else, because another project has the name, it reads `docs (workspace docs-2)`.
 
+Mindhead writes down who removed a workspace: you, the orchestrator, another agent or
+Mindhead itself, with why, when, and the ref in the project's mirror that has its work, if
+it was saved. It keeps the last 200, also over a restart. When a task loses its workspace
+the orchestrator is told by whom and why, `mindhead show <task>` says it for the last
+workspace a task had, and so do the task's details in its Tasks tab, on the board and in the graph.
+Where it isn't known, nobody is named. The server prints a line for each as well.
+
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a
 model nobody allowed, and Mindhead can't see or check what they do.

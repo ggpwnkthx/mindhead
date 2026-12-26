@@ -31,7 +31,7 @@ test("everything refers to things that are there", () => {
   for (const id of [...Object.keys(state.queued), ...Object.keys(state.untold)]) expect(spaces.has(id)).toBe(true);
   for (const t of state.tasks) {
     expect(projects.has(t.projectId)).toBe(true);
-    if (t.workspaceId) expect(spaces.get(t.workspaceId)?.projectId).toBe(t.projectId);
+    if (t.workspaceId && !state.removed.some((r) => r.id === t.workspaceId && r.taskId === t.id)) expect(spaces.get(t.workspaceId)?.projectId).toBe(t.projectId);
   }
   expect(state.projects.length).toBeGreaterThanOrEqual(2);
   expect(state.workspaces.length).toBeGreaterThanOrEqual(12);

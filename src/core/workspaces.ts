@@ -12,7 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
-import type { AuditReport, Blocked, ContainerUsage, SentHow, Harness, InboxItem, ProjectConfig, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import type { AuditReport, Blocked, ContainerUsage, SentHow, Harness, InboxItem, ProjectConfig, Removal, RemovedWorkspace, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
@@ -74,19 +74,15 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   found?: boolean;
   /** A stopped container is started once more, only to fetch its work. Its link coming up then isn't a restart to repair. */
   saving?: boolean;
+  /** Where a removal saved its work that failed after that. Once it is started again there may be more. */
+  kept?: string;
   /** The terminal of an agent that was told to go on with a conversation it may not have. Until that is clear, nothing is said to it. */
   unsure?: string;
   /** What earlier gates turned away. A gate's log goes when its list changes and it is made again. */
   turnedAway?: Blocked[];
 }
 
-/** Who wanted a workspace removed, and what for, as the end of a sentence: "to start it over". */
-export interface Removal {
-  by: "person" | "orchestrator" | "agent" | "mindhead";
-  why?: string;
-}
-
-/** So many removals are remembered. Whoever has to know of one looks within seconds. */
+/** So many removals are remembered. */
 const REMOVALS = 200;
 
 const names = (id: string) => ({
@@ -101,7 +97,6 @@ const names = (id: string) => ({
 
 export class Workspaces {
   private readonly live = new Map<string, Live>();
-  private readonly removals = new Map<string, Removal & { name: string }>();
   /** Idle for this long, an agent isn't in the middle of a talk with somebody. */
   idleMs = 60_000;
   /** For this long, a harness that was told to go on may still end because it has nothing to go on with. */
@@ -118,7 +113,7 @@ export class Workspaces {
   }
 
   private view(config: WorkspaceConfig): Workspace {
-    const { link: _link, job: _job, rising: _rising, starts: _starts, going: _going, unsure: _unsure, ...live } = this.live.get(config.id) ?? fresh("unreachable");
+    const { link: _link, job: _job, rising: _rising, starts: _starts, going: _going, unsure: _unsure, kept: _kept, ...live } = this.live.get(config.id) ?? fresh("unreachable");
     const pr = this.app.origins.pr(config);
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
@@ -150,9 +145,18 @@ export class Workspaces {
     return found;
   }
 
-  /** Who removed a workspace that is gone, and what it was called; nothing if that was before Mindhead was started. */
-  removal(id: string): (Removal & { name: string }) | undefined {
-    return this.removals.get(id);
+  /** Who removed a workspace that is gone, why, and what became of its work; nothing if that isn't known, or if it was found again since. */
+  removal(id: string): RemovedWorkspace | undefined {
+    return this.app.store.workspaces.get(id) ? undefined : this.app.store.removed.get(id);
+  }
+
+  private remember(gone: RemovedWorkspace): void {
+    const { removed } = this.app.store;
+    // One that was found again on its host and is removed once more goes to the end.
+    removed.delete(gone.id);
+    removed.put(gone);
+    for (const old of removed.all().slice(0, -REMOVALS)) removed.delete(old.id);
+    console.log(`removed ${gone.name} (${gone.id}): by ${gone.by}, ${gone.why ? `${gone.why}, ` : ""}was ${gone.state}, saved ${gone.saved ?? "nothing"}`);
   }
 
   link(id: string): Link {
@@ -237,6 +241,7 @@ export class Workspaces {
     const live = this.live.get(config.id)!;
     const { signal } = (live.starts ??= new AbortController());
     live.rising = (live.rising ?? 0) + 1;
+    live.kept = undefined;
     try {
       await this.exclusive(config.id, () => this.bringUp(config, signal));
     } finally {
@@ -1172,6 +1177,7 @@ export class Workspaces {
   async remove(id: string, opts: Removal & { force?: boolean }): Promise<{ saved?: string }> {
     const config = this.config(id);
     const live = this.live.get(id)!;
+    const asked = live.state;
     this.givenUp(id);
     live.going = (live.going ?? 0) + 1;
     // Said at once, so that nobody takes it for one that starts, stopped or failed.
@@ -1183,7 +1189,7 @@ export class Workspaces {
       const before = live.state;
       const calledOff = before === "removing";
       const worked = hadAgent(this.config(id));
-      let saved: string | undefined;
+      let saved = live.kept;
       if (!opts.force && (worked || !calledOff)) {
         const down = before === "stopped" || calledOff;
         // Its container coming up is no restart to repair.
@@ -1209,6 +1215,7 @@ export class Workspaces {
           live.saving = false;
         }
       }
+      live.kept = saved;
       this.update(id, { state: "removing", detail: "Removing" });
       this.unlink(id);
       try {
@@ -1227,8 +1234,8 @@ export class Workspaces {
       }
       this.app.forwards.forget(id);
       this.app.devices.forget(id);
-      this.removals.set(id, { name: this.config(id).name, by: opts.by, why: opts.why });
-      if (this.removals.size > REMOVALS) this.removals.delete(this.removals.keys().next().value!);
+      const task = this.app.store.tasks.all().find((t) => t.workspaceId === id || t.leaving?.includes(id));
+      this.remember({ id, name: this.config(id).name, taskId: task?.id, by: opts.by, why: opts.why, at: Date.now(), state: calledOff ? asked : before, saved });
       this.app.store.workspaces.delete(id);
       this.app.store.testRuns.delete(id);
       this.app.skills.forgetWorkspace(id);
