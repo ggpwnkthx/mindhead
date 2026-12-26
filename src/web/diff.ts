@@ -18,14 +18,19 @@ export interface FileDiff {
 }
 
 /** Git puts names with odd characters in quotes, C style. */
-export function name(raw: string): string {
+export function name(raw: string, prefixed = true): string {
   let text = raw.replace(/\t$/, "");
   if (text.startsWith('"')) {
     const bytes: number[] = [];
     const body = text.slice(1, -1);
     const encoder = new TextEncoder();
     for (let i = 0; i < body.length; i++) {
-      if (body[i] !== "\\") { bytes.push(...encoder.encode(body[i]!)); continue; }
+      if (body[i] !== "\\") {
+        const point = body.codePointAt(i)!;
+        bytes.push(...encoder.encode(String.fromCodePoint(point)));
+        if (point > 0xffff) i++;
+        continue;
+      }
       const octal = /^[0-7]{3}/.exec(body.slice(i + 1))?.[0];
       if (octal) { bytes.push(Number.parseInt(octal, 8)); i += 3; continue; }
       bytes.push(({ n: 10, t: 9, r: 13 } as Record<string, number>)[body[i + 1]!] ?? body.charCodeAt(i + 1));
@@ -33,7 +38,7 @@ export function name(raw: string): string {
     }
     text = new TextDecoder().decode(new Uint8Array(bytes));
   }
-  return text.replace(/^[ab]\//, "");
+  return prefixed ? text.replace(/^[ab]\//, "") : text;
 }
 
 export function parseDiff(text: string): FileDiff[] {
@@ -59,8 +64,9 @@ export function parseDiff(text: string): FileDiff[] {
     }
     if (line.startsWith("diff --git ")) {
       // Only a guess, for files without content; the lines below know better.
-      const half = /^diff --git (?:a\/(.+) b\/\1|"?a\/.+? "?b\/(.+?)"?)$/.exec(line);
-      file = { path: half?.[1] ?? half?.[2] ?? "", status: "modified", binary: false, hunks: [], additions: 0, deletions: 0 };
+      const same = /^diff --git ("?)a\/(.+)\1 \1b\/\2\1$/.exec(line);
+      const fresh = same ? `${same[1]}b/${same[2]}${same[1]}` : / ("?b\/.+)$/.exec(line)?.[1];
+      file = { path: fresh ? name(fresh) : "", status: "modified", binary: false, hunks: [], additions: 0, deletions: 0 };
       hunk = undefined;
       files.push(file);
     } else if (!file) continue;
@@ -73,11 +79,11 @@ export function parseDiff(text: string): FileDiff[] {
       hunk = { header: title ?? "", lines: [] };
       file.hunks.push(hunk);
     } else if (line.startsWith("+++ ") && line !== "+++ /dev/null") file.path = name(line.slice(4));
-    else if (line.startsWith("--- ") && line !== "--- /dev/null") file.path ||= name(line.slice(4));
+    else if (line.startsWith("--- ") && line !== "--- /dev/null") file.path = name(line.slice(4));
     else if (line.startsWith("new file")) file.status = "added";
     else if (line.startsWith("deleted file")) file.status = "deleted";
-    else if (line.startsWith("rename from ")) { file.status = "renamed"; file.oldPath = name(line.slice(12)); }
-    else if (line.startsWith("rename to ")) file.path = name(line.slice(10));
+    else if (line.startsWith("rename from ")) { file.status = "renamed"; file.oldPath = name(line.slice(12), false); }
+    else if (line.startsWith("rename to ")) file.path = name(line.slice(10), false);
     else if (line.startsWith("Binary files")) file.binary = true;
   }
   return files;

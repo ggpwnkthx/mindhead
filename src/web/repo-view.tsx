@@ -1,5 +1,5 @@
 import { GitBranch, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Commit, Workspace } from "../shared/types.ts";
 import { branchStatus, revOf } from "./repo.ts";
 import { ago, attempt, message, rpc, useClock } from "./store.ts";
@@ -13,7 +13,7 @@ export function useRepoRead<T>(w: Workspace | undefined, read: (id: string) => P
   const running = w?.state === "running";
   const { head, base } = w?.changes ?? {};
   const [result, setResult] = useState<{ id: string; mark?: string; head?: string; base?: string; data: T }>();
-  const [error, setError] = useState<string>();
+  const [fault, setFault] = useState<{ id: string; text: string }>();
   const load = useRef<() => void>(undefined);
   const reload = useCallback(() => load.current?.(), []);
   useEffect(() => {
@@ -22,8 +22,8 @@ export function useRepoRead<T>(w: Workspace | undefined, read: (id: string) => P
     const look = () => {
       const mine = ++turn;
       read(id).then(
-        (data) => { if (mine === turn) { setResult({ id, mark, head, base, data }); setError(undefined); } },
-        (e) => { if (mine === turn) setError(message(e)); },
+        (data) => { if (mine === turn) { setResult({ id, mark, head, base, data }); setFault(undefined); } },
+        (e) => { if (mine === turn) setFault({ id, text: message(e) }); },
       );
     };
     load.current = look;
@@ -32,7 +32,7 @@ export function useRepoRead<T>(w: Workspace | undefined, read: (id: string) => P
     document.addEventListener("visibilitychange", visible);
     return () => { ++turn; load.current = undefined; document.removeEventListener("visibilitychange", visible); };
   }, [id, mark, head, base, running, read]);
-  return { result: result?.id === id ? result : undefined, error, reload };
+  return { result: result?.id === id ? result : undefined, error: fault?.id === id ? fault?.text : undefined, reload };
 }
 
 const readCommits = (id: string) => rpc("repo.log", { id });
@@ -45,7 +45,7 @@ export function useCommits(w?: Workspace) {
   return { commits, reload };
 }
 
-export function BranchLine({ w, commits, reload }: { w: Workspace; commits?: Commit[]; reload(): void }) {
+export function BranchLine({ w, commits, reload, actions }: { w: Workspace; commits?: Commit[]; reload(): void; actions?: ReactNode }) {
   const line = branchStatus(w, commits);
   return (
     <div className="branch-line">
@@ -59,9 +59,9 @@ export function BranchLine({ w, commits, reload }: { w: Workspace; commits?: Com
         </div>
         {line.stale && <OriginStale {...line.stale} />}
       </div>
-      {w.state === "running" && <Act kind="ghost" icon={RefreshCw} aria-label="Refresh repository" data-tip="Refresh changes, origin and pull request" run={async () => {
+      <div className="branch-actions">{w.state === "running" && <Act kind="ghost" icon={RefreshCw} aria-label="Refresh repository" data-tip="Refresh changes, origin and pull request" run={async () => {
         if ((await attempt(() => rpc("repo.refresh", { id: w.id }))).ok) reload();
-      }} />}
+      }} />}{actions}</div>
     </div>
   );
 }

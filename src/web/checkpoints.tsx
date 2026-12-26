@@ -1,4 +1,4 @@
-/** Checkpoints in the side panel: what the code was at each moment, and the way back. */
+/** Checkpoints in Changes: what the code was at each moment, and the way back. */
 
 import { BookmarkPlus, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { ChangesTab, type Diff, useViewed } from "./changes.tsx";
 import { parseDiff } from "./diff.ts";
 import { revOf } from "./repo.ts";
 import { ago, attempt, message, plural, rpc, toast, useClock } from "./store.ts";
-import { Act, Button, Choice, Dialog, Hint, IconButton, Notice, Row, Spinner, Switch, Toolbar } from "./ui.tsx";
+import { Act, Button, Choice, Dialog, Hint, IconButton, Notice, Row, Section, Spinner, Switch, Toolbar } from "./ui.tsx";
 import "./checkpoints.css";
 
 type Plan = ApiResult<"checkpoint.plan">;
@@ -25,8 +25,9 @@ function when(at: number): string {
 /** What a checkpoint was taken for, in a few words. */
 const about = (c: Checkpoint) => `${when(c.at)}, ${WHY[c.why].toLowerCase()}${c.label ? `: ${c.label}` : c.prompt ? `: ${c.prompt}` : ""}`;
 
-export function Checkpoints({ w, openFile }: { w: Workspace; openFile(path: string): void }) {
+export function Checkpoints({ w, openFile, folded }: { w: Workspace; openFile(path: string): void; folded?: boolean }) {
   const [list, setList] = useState<Checkpoint[]>();
+  const [error, setError] = useState<string>();
   const [looking, setLooking] = useState<Checkpoint>();
   const [restoring, setRestoring] = useState<Checkpoint>();
   const [adding, setAdding] = useState(false);
@@ -36,41 +37,47 @@ export function Checkpoints({ w, openFile }: { w: Workspace; openFile(path: stri
   const turn = useRef(0);
   const load = useCallback(() => {
     const mine = ++turn.current;
-    rpc("checkpoint.list", { id: w.id }).then((next) => { if (mine === turn.current) setList(next); }, () => {});
+    rpc("checkpoint.list", { id: w.id }).then(
+      (next) => { if (mine === turn.current) { setList(next); setError(undefined); } },
+      (err) => { if (mine === turn.current) setError(message(err)); },
+    );
   }, [w.id]);
   // A turn begins or ends, or files change: there may be another one.
   const mark = `${w.agent.state} ${w.agent.since} ${revOf(w)}`;
-  useEffect(() => { load(); }, [load, mark]);
+  useEffect(() => { load(); return () => { turn.current++; }; }, [load, mark]);
   const take = async () => {
     if ((await attempt(() => rpc("checkpoint.take", { id: w.id, label: label.trim() || undefined }), (c) => `Checkpoint ${c.n} taken`)).ok) { setLabel(""); setAdding(false); load(); }
   };
-  if (!list) return <div className="pad"><Spinner /></div>;
   return (
-    <>
-      {adding ? (
-        <form className="inline-add" onSubmit={(e) => { e.preventDefault(); void take(); }}>
-          <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setAdding(false); }} placeholder="What for? (optional)" aria-label="What the checkpoint is for" />
-          <Act icon={BookmarkPlus} kind="primary" run={take}>Take</Act>
-        </form>
-      ) : (
-        <div className="checkpoint-now"><Button kind="ghost" icon={BookmarkPlus} onClick={() => setAdding(true)}>Checkpoint now</Button></div>
-      )}
-      {!list.length && <Hint>None yet. One is taken before and after each turn, when something has changed.</Hint>}
-      <ol className="checkpoints">
-        {(all ? list : list.slice(0, FEW)).map((c) => (
-          <li key={c.n} className={c.why}>
-            <button type="button" className="checkpoint" onClick={() => setLooking(c)} data-tip={`See what changed since then\n${new Date(c.at).toLocaleString()}${ago(c.at) === "now" ? "" : `, ${ago(c.at)} ago`}`}>
-              <time dateTime={new Date(c.at).toISOString()}>{when(c.at)}</time>
-              <span><b>{WHY[c.why]}</b>{c.label && ` · ${c.label}`}{c.prompt && <small>{c.prompt}</small>}</span>
-            </button>
-            <IconButton icon={Undo2} label={`Restore to checkpoint ${c.n}`} onClick={() => setRestoring(c)} />
-          </li>
-        ))}
-      </ol>
-      {list.length > FEW && <div className="checkpoint-now"><Button kind="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${list.length}`}</Button></div>}
-      {looking && <LookDialog w={w} at={looking} all={list} openFile={openFile} onClose={() => setLooking(undefined)} />}
-      {restoring && <RestoreDialog w={w} n={restoring.n} onClose={() => setRestoring(undefined)} onDone={load} />}
-    </>
+    <Section folded={folded} title={list?.length ? `Checkpoints ${list.length}` : "Checkpoints"}>
+      {error && <div className="pad"><Notice tone="failed">{error} <Button onClick={load}>Try again</Button></Notice></div>}
+      {!list && !error && <div className="pad"><Spinner>Reading checkpoints</Spinner></div>}
+      {list && <>
+        {adding ? (
+          <form className="inline-add" onSubmit={(e) => { e.preventDefault(); void take(); }}>
+            <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setAdding(false); }} placeholder="What for? (optional)" aria-label="What the checkpoint is for" />
+            <Act icon={BookmarkPlus} kind="primary" run={take}>Take</Act>
+          </form>
+        ) : (
+          <div className="checkpoint-now"><Button kind="ghost" icon={BookmarkPlus} onClick={() => setAdding(true)}>Checkpoint now</Button></div>
+        )}
+        {!list.length && <Hint>None yet. One is taken before and after each turn, when something has changed.</Hint>}
+        <ol className="checkpoints">
+          {(all ? list : list.slice(0, FEW)).map((c) => (
+            <li key={c.n} className={c.why}>
+              <button type="button" className="checkpoint" onClick={() => setLooking(c)} data-tip={`See what changed since then\n${new Date(c.at).toLocaleString()}${ago(c.at) === "now" ? "" : `, ${ago(c.at)} ago`}`}>
+                <time dateTime={new Date(c.at).toISOString()}>{when(c.at)}</time>
+                <span><b>{WHY[c.why]}</b>{c.label && ` · ${c.label}`}{c.prompt && <small>{c.prompt}</small>}</span>
+              </button>
+              <IconButton icon={Undo2} label={`Restore to checkpoint ${c.n}`} onClick={() => setRestoring(c)} />
+            </li>
+          ))}
+        </ol>
+        {list.length > FEW && <div className="checkpoint-now"><Button kind="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${list.length}`}</Button></div>}
+        {looking && <LookDialog w={w} at={looking} all={list} openFile={openFile} onClose={() => setLooking(undefined)} />}
+        {restoring && <RestoreDialog w={w} n={restoring.n} onClose={() => setRestoring(undefined)} onDone={load} />}
+      </>}
+    </Section>
   );
 }
 
@@ -83,7 +90,12 @@ function LookDialog({ w, at, all, openFile, onClose }: { w: Workspace; at: Check
   useEffect(() => {
     setGot(undefined);
     setError(undefined);
-    rpc("checkpoint.diff", { id: w.id, n: at.n, ...(to === "now" ? {} : { to: Number(to) }) }).then(setGot, (e) => setError(message(e)));
+    let current = true;
+    rpc("checkpoint.diff", { id: w.id, n: at.n, ...(to === "now" ? {} : { to: Number(to) }) }).then(
+      (next) => { if (current) setGot(next); },
+      (err) => { if (current) setError(message(err)); },
+    );
+    return () => { current = false; };
   }, [w.id, at.n, to, again]);
   const diff: Diff | undefined = useMemo(() => got && { files: parseDiff(got.text), truncated: got.truncated }, [got]);
   // Not the same "viewed" as the changes tab: what was read here isn't what is there now.
@@ -97,7 +109,7 @@ function LookDialog({ w, at, all, openFile, onClose }: { w: Workspace; at: Check
           <span className="muted">to</span>
           <Choice label="Compare with" value={to} options={options} onChange={setTo} />
         </Toolbar>
-        {diff ? <ChangesTab showBranch={false} w={w} diff={diff} error={error} reload={() => setAgain(again + 1)} viewed={viewed} openFile={openFile} /> : error ? <Hint>{error}</Hint> : <div className="pad"><Spinner>Reading the changes</Spinner></div>}
+        {diff ? <ChangesTab showBranch={false} readOnly w={w} diff={diff} error={error} reload={() => setAgain(again + 1)} viewed={viewed} openFile={(path) => { onClose(); openFile(path); }} /> : error ? <Hint>{error}</Hint> : <div className="pad"><Spinner>Reading the changes</Spinner></div>}
       </div>
     </Dialog>
   );
