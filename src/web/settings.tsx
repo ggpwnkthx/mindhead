@@ -14,7 +14,7 @@ import { Skills, skillsOf } from "./skills.tsx";
 import { Snippets } from "./snippets.tsx";
 import { checkLook, hostLook } from "./status.ts";
 import { ago, attempt, bytes, go, plural, rpc, setPrefs, signInLink, titleOf, toast, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
-import { Act, Button, Card, Choice, Confirm, copy, Field, Group, Header, Hint, IconButton, Kbd, keyName, Level, List, ListRow, Notice, Page, PageHead, Pick, Row, Segmented, Spinner, StatusBadge, StatusDot, Switch } from "./ui.tsx";
+import { Act, Button, Card, Choice, Confirm, copy, ctrlName, Field, Group, Header, Hint, IconButton, Kbd, keyName, Level, List, ListRow, Notice, Page, PageHead, Pick, Row, Segmented, Spinner, StatusBadge, StatusDot, Switch } from "./ui.tsx";
 import "./settings.css";
 
 const ICONS: Record<string, LucideIcon> = { general: SlidersHorizontal, shortcuts: Keyboard, logins: IdCard, skills: BookOpen, snippets: NotebookPen, hosts: Server, harnesses: Bot, schedules: CalendarClock };
@@ -110,7 +110,7 @@ function General() {
 }
 
 function Shortcuts() {
-  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["Archive the agent you have open", keyName("E")], ["New shell", "Ctrl+`"], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")]];
+  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["Archive the agent you have open", keyName("E")], ["New shell", ctrlName("`")], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")]];
   return <><PageHead title="Shortcuts">Everything else goes to the terminal. Tabs can be dragged to another group, or to an edge to split.</PageHead><Group>{rows.map(([what, keys]) => <Row key={what} label={what}><Kbd>{keys}</Kbd></Row>)}</Group></>;
 }
 

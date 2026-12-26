@@ -17,7 +17,7 @@ import { AGENT_VIEWS, PROJECT_PAGES } from "./views.ts";
 import { knownIn, shellInFront } from "./snippets.tsx";
 import { portName, openPort, isHere } from "./ports.tsx";
 import { ConversationSearch } from "./search.tsx";
-import { Dialog, keyName, StatusDot } from "./ui.tsx";
+import { ctrlName, Dialog, keyName, mac, StatusDot } from "./ui.tsx";
 import "./palette.css";
 
 interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; look?: Look; keys?: string; /** Where it leads, for what the settings list as well. */ href?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
@@ -39,7 +39,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
   // What was typed so far is what to search for, once the search is picked.
   const [talk, setTalk] = useState<string>();
   // The keys do these in the workspace itself; from here they go the same way.
-  const press = (code: string, plain = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, ctrlKey: plain || !keyName("").startsWith("⌘"), shiftKey: !plain && !keyName("").startsWith("⌘"), metaKey: !plain && keyName("").startsWith("⌘"), bubbles: true }));
+  const press = (code: string, plain = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, ctrlKey: plain || !mac, shiftKey: !plain && !mac, metaKey: !plain && mac, bubbles: true }));
 
   const entries = useMemo<Entry[]>(() => {
     const order: Status[] = ["waiting", "failed", "done", "working", "held", "building", "ready", "lost", "stopped"];
@@ -53,7 +53,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
         ...(canOnlyRead(here) ? [{ id: "chat", group: fullTitle(here), label: "Open chat", note: AGENT_VIEWS.chat.note, icon: AGENT_VIEWS.chat.icon, run: () => openTab(here.id, { tab: "chat" }) }] : []),
         ...(here.archivedAt ? [{ id: "back", group: fullTitle(here), label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
           ...(running ? [
-            { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },
+            { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: ctrlName("`"), run: () => press("Backquote", true) },
             { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
             ...VIEW_KINDS.map((kind): Entry => ({ id: kind, group: fullTitle(here), label: `Open ${AGENT_VIEWS[kind].label.toLowerCase()}`, note: AGENT_VIEWS[kind].note, icon: AGENT_VIEWS[kind].icon, run: () => openTab(here.id, { tab: kind }) })),
             { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },

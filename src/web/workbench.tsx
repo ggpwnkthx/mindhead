@@ -12,7 +12,7 @@ import { PassageTab } from "./search.tsx";
 import { terminalLook } from "./status.ts";
 import { attempt, rpc, useApp } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
-import { Button, copy, Empty, Guard, IconButton, type Item, keyName, Menu, MenuList, Resizer, StatusSign } from "./ui.tsx";
+import { Button, copy, ctrlName, Empty, Guard, IconButton, type Item, keyName, Menu, MenuList, Resizer, StatusSign } from "./ui.tsx";
 import { AGENT_VIEWS } from "./views.ts";
 import { Preview } from "./views/preview.tsx";
 import "./workbench.css";
@@ -150,7 +150,7 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
           );
         })}
         <Menu trigger={(m) => <IconButton icon={Plus} label="New tab" {...m} />} items={[
-          { label: "Shell", note: "A terminal in the workspace", icon: SquareTerminal, keys: "Ctrl+`", run: () => { setLayout((l) => activate(l, group.id)); p.newShell(); } },
+          { label: "Shell", note: "A terminal in the workspace", icon: SquareTerminal, keys: ctrlName("`"), run: () => { setLayout((l) => activate(l, group.id)); p.newShell(); } },
           { label: "Changes", note: "What the agent changed", icon: DiffIcon, run: () => setLayout((l) => open(activate(l, group.id), changesTab)) },
           ...VIEW_KINDS.map((kind): Item => ({ label: AGENT_VIEWS[kind].label, note: AGENT_VIEWS[kind].note, icon: AGENT_VIEWS[kind].icon, run: () => setLayout((l) => open(activate(l, group.id), viewTab(kind))) })),
           ...(w.ports.length ? (["line", ...w.ports.map(({ port }): Item => ({ label: `Port ${port}`, note: "Preview what's running there", icon: Globe, run: () => setLayout((l) => open(activate(l, group.id), { id: `p:${port}`, kind: "port", port })) }))] satisfies Item[]) : []),
