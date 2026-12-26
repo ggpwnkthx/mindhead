@@ -128,12 +128,20 @@ export class Assessments {
     const { id, name, repository, commit, path, rev } = skill;
     const now = store.assessing.get(rev);
     // It was wanted for a project that is paused, and this one goes on.
-    if (now && !asked && now.projectId !== projectId && !this.jobs.has(rev) && crewOf(this.app.project(now.projectId)).paused) store.assessing.put({ id: rev, projectId, skill: now.skill, at: now.at });
+    if (now && !asked && now.projectId !== projectId && !this.jobs.has(rev) && crewOf(this.app.project(now.projectId)).paused) store.assessing.put({ id: rev, projectId, skill: now.skill, askers: now.askers, at: now.at });
     if (now && (!asked || this.jobs.has(rev))) return;
     if (!now && this.of(rev) && !(asked && this.again(rev))) return;
-    store.assessing.put({ id: rev, projectId, skill: { id, name, repository, commit, path, rev }, at: Date.now(), ...(asked ? { ...asked, asked: true } : {}) });
+    store.assessing.put({ id: rev, projectId, skill: { id, name, repository, commit, path, rev }, askers: now?.askers, at: Date.now(), ...asked });
+    if (asked) this.asks(projectId, skill);
     this.app.changed();
     this.next();
+  }
+
+  /** Notes that a project's orchestrator is to be told what comes of a pending one. */
+  private asks(projectId: string, { id, name, repository, commit, path, rev }: PublicSkill): void {
+    const now = this.app.store.assessing.get(rev)!;
+    const others = (now.askers ?? []).filter((a) => a.projectId !== projectId || a.skill.id !== id);
+    this.app.store.assessing.put({ ...now, askers: [...others, { projectId, skill: { id, name, repository, commit, path, rev } }] });
   }
 
   /** Might another try say more? */
@@ -164,7 +172,7 @@ export class Assessments {
     if (was && !this.again(rev)) return `${id} was assessed already, and the result is kept: ${this.outcome(was)}`;
     const running = this.jobs.has(rev);
     if (!running) this.want(projectId, skill, named ? who : {});
-    else store.assessing.put({ ...store.assessing.get(rev)!, asked: true });
+    else this.asks(projectId, skill);
     if (running) return `${id} is being assessed already, by ${this.who(store.assessing.get(rev)!)}. You are told the result.`;
     return `${id} is assessed by ${this.who(who)}${crew.paused ? " once the project goes on" : ""}. You are told the result.`;
   }
@@ -172,17 +180,27 @@ export class Assessments {
   /** Starts what waits, where there is room and a host. */
   next(): void {
     if (this.stopped) return;
-    for (const p of this.app.store.assessing.all()) {
-      if (this.jobs.size >= AT_ONCE) return;
-      if (this.jobs.has(p.id)) continue;
-      const project = this.app.store.projects.get(p.projectId);
-      if (!project || !this.on(p.projectId)) { this.app.store.assessing.delete(p.id); continue; }
-      const crew = crewOf(project);
+    for (const was of this.app.store.assessing.all()) {
+      if (this.jobs.has(was.id)) continue;
+      const p = this.heir(was);
+      if (!p) { this.app.store.assessing.delete(was.id); continue; }
+      if (p !== was) this.app.store.assessing.put(p);
+      if (this.jobs.size >= AT_ONCE) continue;
+      const crew = crewOf(this.app.project(p.projectId));
       if (crew.paused) continue;
       const host = crew.hosts.find((id) => this.app.hosts.all().some((h) => h.id === id && h.state === "online"));
       if (!host) continue;
       void this.run(p, host);
     }
+  }
+
+  /** A pending one, for another project that asked if its own is gone, is paused or has none assessed any more. Nothing if nobody is left who wants it. */
+  private heir(p: PendingAssessment): PendingAssessment | undefined {
+    const { projects } = this.app.store;
+    const left = [p, ...(p.askers ?? [])].filter((a) => projects.get(a.projectId) && this.on(a.projectId));
+    const next = left.find((a) => !crewOf(this.app.project(a.projectId)).paused) ?? left[0];
+    if (!next || next.projectId === p.projectId) return next && p;
+    return { id: p.id, projectId: next.projectId, skill: next.skill, askers: p.askers, at: p.at };
   }
 
   private async run(p: PendingAssessment, hostId: string): Promise<void> {
@@ -219,7 +237,7 @@ export class Assessments {
     // It is done anew at the next start.
     if (this.stopped) return;
     // Nor is it the skill's doing that its project was removed meanwhile.
-    if (!store.projects.get(p.projectId)) { store.assessing.delete(p.id); return this.next(); }
+    if (!store.projects.get(p.projectId)) return this.next();
     if (result.why) result.why = cut(withoutControls(result.why).replace(/\s+/g, " ").trim(), 600);
     this.finish(store.assessing.get(p.id) ?? p, { id: p.id, ...who, ...result, at: Date.now() });
   }
@@ -242,7 +260,7 @@ export class Assessments {
       const waiting = orchestrators.tasks(projectId).filter((t) => t.state === "waiting" && t.publicSkills?.some((s) => s.rev === p.id));
       // The same content can be in several repositories, so each task has its own name for it.
       const skills = new Map(waiting.flatMap((t) => t.publicSkills!.filter((s) => s.rev === p.id)).map((s) => [s.id, s]));
-      if (p.asked && p.projectId === projectId) skills.set(p.skill.id, p.skill);
+      for (const a of p.askers ?? []) if (a.projectId === projectId) skills.set(a.skill.id, a.skill);
       if (this.on(projectId)) for (const skill of skills.values()) {
         const mine = waiting.filter((t) => t.publicSkills!.some((s) => s.rev === p.id && s.id === skill.id));
         const waits = publicSkills.waitsFor(projectId, skill).for;
@@ -295,7 +313,9 @@ export class Assessments {
     for (const id of left) await clearAnswerRoom(engine, id);
   }
 
+  /** After a project is gone: what was pending for it goes too, or on for another one that asked. */
   forgetProject(id: string): void {
-    this.app.store.assessing.deleteWhere((p) => p.projectId === id && !this.jobs.has(p.id));
+    for (const p of this.app.store.assessing.all()) if (p.askers?.some((a) => a.projectId === id)) this.app.store.assessing.put({ ...p, askers: p.askers.filter((a) => a.projectId !== id) });
+    this.next();
   }
 }

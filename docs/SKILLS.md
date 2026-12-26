@@ -216,7 +216,8 @@ The task waits for the result. What follows from it:
   allows. Otherwise it is the cheapest of those, by the prices Mindhead knows. Claude Code and Codex can
   do it, and a harness of your own [that can answer one question](CONFIGURATION.md#configmindheadharnessesjson).
 - **Once for each content.** The result is kept by the hash of the files, with the model and the
-  date, for all projects. New content is assessed again. One that failed or is unclear can be tried again
+  date, for all projects. Each orchestrator that asked for it is told, by its own name for the skill, also if
+  another project's assessment of the same content was under way already. New content is assessed again. One that failed or is unclear can be tried again
   with another model.
 - **An approval is about a result.** One you gave before the result was there, say while assessment was off,
   doesn't count any more, whatever the result is: you are asked again, with it. Only where nothing was

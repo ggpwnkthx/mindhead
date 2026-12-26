@@ -93,6 +93,8 @@ async function settled(): Promise<SkillAssessment> {
   return structuredClone(app.assessments.of(rev())!);
 }
 
+const settled2 = async () => { for (let i = 0; i < 200 && app.store.assessing.all().length; i++) await Bun.sleep(2); };
+
 // ── What follows from a result ───────────────────────────────────────────
 
 const results: [string, () => string | Promise<string>, SkillAssessment["verdict"]][] = [["nothing", () => NOTHING, "nothing"], ["something", () => FOUND, "found"], ["a failure", () => Promise.reject(new Error("it broke")), "unclear"], ["no clear answer", () => '{"verdict":"unclear","findings":[]}', "unclear"]];
@@ -231,14 +233,20 @@ test("a skill that is too large, or that no harness can assess, isn't shown to t
   await expect(ask("skill.show", { name: ID })).rejects.toThrow(/200 kB.*only the person can read it/);
 });
 
-test("each project hears of its own task's skill, and what follows there", async () => {
-  // The same content from another repository, for another project.
-  const REPO2 = "zeta/copies", ID2 = `${REPO2}/browser`;
-  const project2 = { ...project, id: "passess2", name: "other", orchestrator: { ...project.orchestrator, publicSkills: "allow" as const } };
-  const lead2 = { ...lead, id: "wassess2", name: "other-orchestrator", projectId: project2.id };
+/** The same content from another repository, for another project. */
+const REPO2 = "zeta/copies", ID2 = `${REPO2}/browser`;
+const project2: ProjectConfig = { ...project, id: "passess2", name: "other", orchestrator: { ...project.orchestrator, publicSkills: "allow" } };
+const lead2: WorkspaceConfig = { ...lead, id: "wassess2", name: "other-orchestrator", projectId: project2.id };
+async function second(): Promise<void> {
   app.store.projects.put(project2);
   app.store.workspaces.put(lead2);
   await app.skillRepos.add(REPO2, [project2.id]);
+}
+const to = (id: string) => app.store.messages.all().filter((m) => m.to === id).map((m) => m.text);
+const assess2 = () => app.agents.handle(lead2.id, "assess", { skill: ID2 }) as Promise<{ told: string }>;
+
+test("each project hears of its own task's skill, and what follows there", async () => {
+  await second();
   const gate = Promise.withResolvers<string>();
   says = () => gate.promise;
   await spawn("ui");
@@ -246,9 +254,68 @@ test("each project hears of its own task's skill, and what follows there", async
   expect(app.store.assessing.all()).toHaveLength(1);
   gate.resolve(NOTHING);
   await settled();
-  const to = (id: string) => app.store.messages.all().filter((m) => m.to === id).map((m) => m.text);
   expect(to(lead.id)).toEqual([expect.stringMatching(new RegExp(`^The public skill ${ID} was assessed: .* ui waits for the person to approve it\\.$`))]);
   expect(to(lead2.id)).toEqual([expect.stringMatching(new RegExp(`^The public skill ${ID2} was assessed: .* theirs can have it\\.$`))]);
+});
+
+test("every project that asked is told once, by its own name for the skill, also if another's assessment was under way", async () => {
+  await second();
+  const heard = (id: string) => [expect.stringMatching(new RegExp(`^The public skill ${id} was assessed: [^]*safe, by Claude Code[^.]*\\.$`))];
+  // Under way for a project whose task waits.
+  let gate = Promise.withResolvers<string>();
+  says = () => gate.promise;
+  await spawn("ui");
+  expect((await assess2()).told).toBe(`${ID2} is being assessed already, by ${app.assessments.who(app.store.assessing.all()[0]!)}. You are told the result.`);
+  await assess2();
+  gate.resolve(NOTHING);
+  await settled();
+  expect(to(lead2.id)).toEqual(heard(ID2));
+  expect(to(lead.id)).toEqual([expect.stringContaining("ui waits for the person")]);
+  expect(opened).toHaveLength(1);
+  // Not started yet when the second one asks, and both only asked.
+  app.store.messages.deleteWhere(() => true);
+  write("Second");
+  await app.skillRepos.update(REPO);
+  await app.skillRepos.update(REPO2);
+  online = false;
+  await assess();
+  await assess2();
+  online = true;
+  says = () => NOTHING;
+  app.assessments.next();
+  await settled();
+  expect([to(lead.id), to(lead2.id)]).toEqual([heard(ID), heard(ID2)]);
+  expect(opened).toHaveLength(2);
+});
+
+test("who asked is still told when the project it runs for is paused, stops assessing or is removed", async () => {
+  await second();
+  const leaves: [string, () => void][] = [
+    ["paused", () => void crew({ paused: "person" })], ["off", () => void crew({ paused: undefined, assessSkills: false })],
+    ["removed", () => { app.store.workspaces.delete(lead.id); app.store.projects.delete(project.id); app.assessments.forgetProject(project.id); }],
+  ];
+  for (const [body, leave] of leaves) for (const running of [false, true]) {
+    if (running && body !== "removed") continue;
+    if (body === "removed") { app.store.projects.put(project); app.store.workspaces.put(lead); app.skillRepos.share(REPO, [project.id]); }
+    app.store.messages.deleteWhere(() => true);
+    write(`${body} ${running}`);
+    await app.skillRepos.update(REPO);
+    await app.skillRepos.update(REPO2);
+    const gate = Promise.withResolvers<string>();
+    says = () => gate.promise;
+    online = running;
+    // The first comes last, so that it is the one it would run for.
+    if (!running) await assess2();
+    await assess();
+    if (running) await assess2();
+    leave();
+    online = true;
+    says = () => NOTHING;
+    gate.resolve(NOTHING);
+    app.assessments.next();
+    await settled2();
+    expect([body, running, to(lead2.id)]).toEqual([body, running, [expect.stringContaining(`${ID2} was assessed: nothing found`)]]);
+  }
 });
 
 test("a refusal holds whatever a model says", async () => {

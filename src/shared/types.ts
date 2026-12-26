@@ -316,8 +316,8 @@ export interface PendingAssessment extends Partial<Assessor> {
   /** Whose logins and models it goes by. */
   projectId: string;
   skill: PublicSkill;
-  /** Picked by the orchestrator, which is told the result. */
-  asked?: true;
+  /** Whose orchestrators asked for it, each by its own name for the content. They are told the result. */
+  askers?: { projectId: string; skill: PublicSkill }[];
   at: number;
 }
 
