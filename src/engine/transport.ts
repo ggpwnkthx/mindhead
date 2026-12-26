@@ -24,6 +24,7 @@ export interface ExecOptions {
   allowFailure?: boolean;
   /** Added to the environment, for what must not be on a command line. Only for programs on this machine. */
   env?: Record<string, string>;
+  /** Give up when somebody doesn't want it any more. */
   signal?: AbortSignal;
   /** How long a command that was given up on is left before it is killed outright. */
   graceMs?: number;
@@ -169,7 +170,6 @@ export async function run(argv: string[], opts: ExecOptions = {}, name = argv.sl
       stdin: opts.stdin === undefined ? "ignore" : typeof opts.stdin === "string" ? new TextEncoder().encode(opts.stdin) : (opts.stdin as any),
       stdout: "pipe",
       stderr: "pipe",
-      signal: opts.signal,
       env: { ...process.env, ...opts.env },
     });
   } catch (err) {
@@ -187,12 +187,16 @@ export async function run(argv: string[], opts: ExecOptions = {}, name = argv.sl
     // What it started may live on and hold its output open: an ssh below a git. That must not hold us.
     setTimeout(() => { proc.kill("SIGKILL"); gaveUp.resolve(124); }, opts.graceMs ?? 1500);
   };
+  const calledOff = () => giveUp("it was called off");
+  if (opts.signal?.aborted) calledOff();
+  else opts.signal?.addEventListener("abort", calledOff, { once: true });
   const timer = opts.timeoutMs ? setTimeout(() => giveUp(`timed out after ${opts.timeoutMs! / 1000}s`), opts.timeoutMs) : undefined;
   const idle = opts.idleMs ? setInterval(() => { if (!late && Date.now() - last > opts.idleMs!) giveUp(`nothing happened for ${opts.idleMs! / 1000}s`); }, opts.idleCheckMs ?? 1000) : undefined;
   const collected = Promise.all((["stdout", "stderr"] as const).map((from) => collect(proc[from], (text) => { last = Date.now(); out[from] += text; }, opts.onLine)));
   const code = await Promise.race([collected.then(() => proc.exited), gaveUp.promise]);
   clearTimeout(timer);
   clearInterval(idle);
+  opts.signal?.removeEventListener("abort", calledOff);
   const result: ExecResult = {
     code: late ? 124 : code,
     stdout: out.stdout,

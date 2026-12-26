@@ -60,23 +60,31 @@ function start(args: string[], opts: GitOptions) {
 }
 
 export function isReady(): boolean {
-  return existsSync(`${WORKSPACE}/.git/HEAD`);
+  return ready(WORKSPACE);
 }
 
+/** There as long as the repository is only being set up. If that is cut off, it is done again from the start. */
+const UNFINISHED = ".git/mindhead-unfinished";
+const ready = (dir: string) => existsSync(`${dir}/.git/HEAD`) && !existsSync(`${dir}/${UNFINISHED}`);
+
 /** Set up the repository: objects are borrowed from the read-only mirror, everything else is its own. */
-export async function init(p: { branch: string; base: string; origin?: string; name?: string; email?: string }): Promise<void> {
-  if (isReady()) return;
-  await git(["init", "-q", "-b", p.branch, "."]);
-  mkdirSync(`${WORKSPACE}/.git/objects/info`, { recursive: true });
-  writeFileSync(`${WORKSPACE}/.git/objects/info/alternates`, `${MIRROR}/objects\n`);
+export async function init(p: { branch: string; base: string; origin?: string; name?: string; email?: string }, cwd = WORKSPACE, mirror = MIRROR): Promise<void> {
+  if (ready(cwd)) return;
+  if (existsSync(`${cwd}/${UNFINISHED}`)) rmSync(`${cwd}/.git`, { recursive: true, force: true });
+  mkdirSync(`${cwd}/.git`, { recursive: true });
+  writeFileSync(`${cwd}/${UNFINISHED}`, "");
+  await git(["init", "-q", "-b", p.branch, "."], { cwd });
+  mkdirSync(`${cwd}/.git/objects/info`, { recursive: true });
+  writeFileSync(`${cwd}/.git/objects/info/alternates`, `${mirror}/objects\n`);
   // Without a name git refuses to commit, and the agent would have to guess why.
-  await git(["config", "user.name", p.name || "Mindhead"]);
-  await git(["config", "user.email", p.email || "mindhead@localhost"]);
-  if (p.origin) await git(["remote", "add", "origin", p.origin]);
+  await git(["config", "user.name", p.name || "Mindhead"], { cwd });
+  await git(["config", "user.email", p.email || "mindhead@localhost"], { cwd });
+  if (p.origin) await git(["remote", "add", "origin", p.origin], { cwd });
   // The objects are all there already, so this only writes refs.
-  await git(["fetch", "-q", "--no-auto-gc", MIRROR, "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"]);
-  await git(["update-ref", BASE_REF, p.base]);
-  await git(["reset", "-q", "--hard", p.base]);
+  await git(["fetch", "-q", "--no-auto-gc", mirror, "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"], { cwd });
+  await git(["update-ref", BASE_REF, p.base], { cwd });
+  await git(["reset", "-q", "--hard", p.base], { cwd });
+  rmSync(`${cwd}/${UNFINISHED}`);
 }
 
 /** The origin moved on. What the branch changed is measured from where it left that, so this alone changes nothing. */

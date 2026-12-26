@@ -1,7 +1,7 @@
 /** The controller: everything the UI and the CLI can do, in one object. */
 
 import { EventEmitter } from "node:events";
-import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { type AppState, type SentHow, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { cut, dataFrom, quoted } from "../shared/quote.ts";
 import { testCommand } from "../shared/tests.ts";
 import { pruneImages } from "../engine/images.ts";
@@ -328,7 +328,7 @@ export class Controller {
     while (!stuck.has(lead?.id ?? "")) {
       const left = this.store.workspaces.all().filter((w) => w.projectId === projectId && !stuck.has(w.id));
       if (!left.length) break;
-      await Promise.all(left.map((w) => take(w, async () => { const { saved: ref } = await this.workspaces.remove(w.id, { force }); return ref ? [ref] : []; })));
+      await Promise.all(left.map((w) => take(w, async () => { const { saved: ref } = await this.workspaces.remove(w.id, { force, by: "person", why: "with the whole project" }); return ref ? [ref] : []; })));
     }
     if (stuck.size) throw new Error(`${name} stays, because not everything in it could be removed. ${[...stuck.values()].join("; ")}${saved.length ? ` What else was in it is gone, with its work saved as ${saved.join(", ")}` : ""}`);
     return saved;
@@ -349,13 +349,13 @@ export class Controller {
   }
 
   /** All notes that weren't sent yet, as one message to the agent. */
-  async sendNotes(workspaceId: string, extra?: string): Promise<number> {
+  async sendNotes(workspaceId: string, extra?: string): Promise<SentHow> {
     const notes = this.store.notes.all().filter((n) => n.workspaceId === workspaceId && !n.sentAt);
     if (!notes.length && !extra?.trim()) throw new Error("there are no notes to send");
-    await this.queue.say(workspaceId, reviewPrompt(notes, extra));
+    const how = await this.queue.say(workspaceId, reviewPrompt(notes, extra));
     for (const note of notes) this.store.notes.put({ ...note, sentAt: Date.now() });
     this.changed();
-    return notes.length;
+    return how;
   }
 
   // ── Inbox ──────────────────────────────────────────────────────────────
@@ -368,7 +368,7 @@ export class Controller {
     // Whoever asked may have stopped waiting for it: an orchestrator never
     // does, and a harness gives up on a command that takes too long.
     if (item.kind === "report" || this.agents.isListening(id)) return;
-    const what = item.kind === "ask" ? `Your question was answered:\n${quote(item.body, 600)}\nThe answer: ${answer}` : `About publishing${item.by ? ` ${this.store.workspaces.get(item.workspaceId)?.name ?? "it"}` : ""}: ${answer}`;
+    const what = item.kind === "ask" ? `Your question was answered:\n${quote(item.body, 600)}\nThe answer: ${answer}` : `About publishing${item.by ? ` ${this.orchestrators.nameOf(item.workspaceId) ?? "it"}` : ""}: ${answer}`;
     this.messenger.tell(item.by ?? item.workspaceId, what);
   }
 
@@ -378,7 +378,7 @@ export class Controller {
     this.answer(id, answer);
     if (item?.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) return;
     this.store.inbox.put({ ...this.store.inbox.get(id)!, answeredBy: "person" });
-    const name = this.store.workspaces.get(item.workspaceId)?.name ?? "an agent";
+    const name = this.orchestrators.nameOf(item.workspaceId) ?? "an agent";
     this.messenger.tell(item.to, `The person answered ${name}'s question themselves:\n${quote(item.body, 600)}\nTheir answer: ${answer}`);
   }
 

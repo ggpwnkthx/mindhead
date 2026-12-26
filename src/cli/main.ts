@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { type AppState, type Crew, crewOf, type SentHow, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
@@ -336,8 +336,7 @@ async function main(): Promise<void> {
       const typed = args.slice(1).join(" ");
       const text = flags.template ? [await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? "")), typed].filter((x) => x.trim()).join("\n\n") : typed;
       if (!text.trim()) throw new Error("what should be sent?");
-      await call("agent.say", { id: w.id, text });
-      return;
+      return sayIfLater(await call("agent.say", { id: w.id, text }));
     }
     case "template": {
       const s = await state();
@@ -368,7 +367,7 @@ async function main(): Promise<void> {
       const w = await workspace(args[0]);
       const text = flags.queue || args.slice(1).join(" ");
       if (!text) throw new Error('what should be said? mindhead say <workspace> "<text>", or --queue "<text>" to line it up');
-      if (!flags.queue) return void (await call("agent.say", { id: w.id, text }));
+      if (!flags.queue) return sayIfLater(await call("agent.say", { id: w.id, text }));
       await call("queue.add", { workspaceId: w.id, text });
       return console.log(`Lined up for ${w.name}. See: mindhead queue ${w.name}`);
     }
@@ -732,8 +731,8 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
   if (what === "edit") return void (await call("queue.update", { id: at(rest[0]).id, text: text(rest.slice(1).join(" ")) }));
   if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, to: Number(rest[1]) - 1 }));
   if (what === "now") {
-    await call("queue.send", { workspaceId: w.id, id: at(rest[0]).id });
-    return console.log(`Sent to ${w.name} now.`);
+    const how = await call("queue.send", { workspaceId: w.id, id: at(rest[0]).id });
+    return how === "later" ? sayIfLater(how) : console.log(`Sent to ${w.name} now.`);
   }
   if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id }));
   if (what === "clear") return void (await call("queue.clear", { workspaceId: w.id }));
@@ -801,6 +800,11 @@ async function usage(now: boolean): Promise<void> {
     return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), "", "", "", state]];
   });
   table([["PROVIDER", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
+}
+
+/** Typed at once, there is nothing to tell. */
+function sayIfLater(how: SentHow): void {
+  if (how === "later") console.log("It is still starting; it gets this after its task.");
 }
 
 /** What was said, by workspace, newest first. */

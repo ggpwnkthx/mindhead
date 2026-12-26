@@ -152,7 +152,7 @@ export async function ensureRun(engine: Engine, h: Harness, opts: Which & { imag
     opts.onLine?.(`Pulling ${opts.image}`);
     await engine.exec(["pull", opts.image], { onLine: opts.onLine, timeoutMs: 30 * 60_000 });
   }
-  const id = (await engine.exec(["image", "inspect", "--format", "{{.Id}}", opts.image])).stdout.trim();
+  const id = (await engine.exec(["image", "inspect", "--format", "{{.Id}}", opts.image], { timeoutMs: 30_000 })).stdout.trim();
   const files = { Dockerfile: runCustomFile, ...(await guestFiles()) };
   return make(engine, marked(recipe(`run-${h.id}`, files, { FROM: from, IMAGE: opts.image }, id), h, opts.version), "run", `Preparing ${opts.image}`, opts.onLine);
 }

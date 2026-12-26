@@ -33,7 +33,7 @@ beforeEach(() => {
   (app.workspaces as any).say = async (_id: string, text: string) => void atOnce.push(text);
 });
 afterEach(() => {
-  for (const c of [app.store.queued, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects]) for (const x of c.all()) c.delete(x.id);
+  for (const c of [app.store.queued, app.store.said, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects]) for (const x of c.all()) c.delete(x.id);
   for (const s of app.store.settings.all()) app.store.settings.delete(s.id);
   app.store.close();
 });

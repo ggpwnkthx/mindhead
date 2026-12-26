@@ -491,8 +491,10 @@ export interface WorkspaceConfig {
   launchedAt?: number;
   /** When the supervisor that agent runs under came up; a later one means the container was restarted. */
   bootedAt?: number;
-  /** When its agent was last started, and whether with its task, not to go on with a conversation. */
-  agentStart?: { at: number; fresh: boolean };
+  /** Until it is launched: is its first bring-up under way? If Mindhead ends in between, the next one goes on with it. Not once it has failed, or was stopped or removed. */
+  bringingUp?: boolean;
+  /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
+  agentStart?: { at: number; fresh: boolean; resumed?: boolean };
 }
 
 export interface TerminalInfo {
@@ -699,6 +701,15 @@ export interface Task {
    */
   state: "waiting" | "running" | "review" | "failed" | "done" | "dropped";
   workspaceId?: string;
+  /**
+   * Workspaces it had before and that are to be removed, which can take
+   * minutes. None of them is anybody's any more, and it isn't started again
+   * while one is there. They stay listed: a container that outlived its
+   * removal can be found on its host again.
+   */
+  leaving?: string[];
+  /** What was said to its agent before that could start, while Mindhead puts another workspace in the place of the one that failed. */
+  carried?: { items: QueuedMessage[]; paused?: boolean };
   report?: string;
   /** Why it failed or was dropped. */
   note?: string;
@@ -730,7 +741,14 @@ export interface QueuedMessage {
   /** Its place in the line. */
   pos: number;
   at: number;
+  /** Who said it, if it wasn't the person. */
+  by?: Said["by"];
+  /** It was meant to go in at once, but its agent was still starting: it goes before what was lined up, even if that is paused. */
+  first?: boolean;
 }
+
+/** What became of something said to an agent: typed, or kept until the agent has started and heard its task. */
+export type SentHow = "sent" | "later";
 
 /** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
 export interface Said {

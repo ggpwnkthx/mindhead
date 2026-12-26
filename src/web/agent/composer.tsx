@@ -9,7 +9,7 @@ import { clearDraft, draftOf, setDraft, useDraft, withInserted } from "../drafts
 import { AgentModel, modelName } from "../models.tsx";
 import { knownIn, TemplatePick, useBlanks } from "../snippets.tsx";
 import { useSay } from "../say.ts";
-import { attempt, plural, rpc, useApp, useNarrow } from "../store.ts";
+import { attempt, plural, rpc, sentWords, useApp, useNarrow } from "../store.ts";
 import { CacheLeft } from "../timers.tsx";
 import { Button, IconButton, Pick } from "../ui.tsx";
 import "./composer.css";
@@ -191,7 +191,7 @@ function Queued({ m, n, last, editing, onEdit, move }: { m: QueuedMessage; n: nu
       {editing ? <Button kind="primary" onClick={() => void save()}>Save</Button> : <>
         <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />
         <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
-        <IconButton icon={Send} label="Send now" onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), "Sent")} />
+        <IconButton icon={Send} label="Send now" onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />
       </>}
       <IconButton icon={editing ? X : Trash2} label={editing ? "Cancel" : "Remove"} onClick={() => (editing ? onEdit(undefined) : void attempt(() => rpc("queue.delete", { id: m.id })))} />
     </li>

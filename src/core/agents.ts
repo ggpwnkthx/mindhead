@@ -17,6 +17,7 @@ import { usageLine } from "../shared/usage.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
+import { quote } from "./messenger.ts";
 import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
 import { STARTS } from "./orchestrators.ts";
@@ -69,12 +70,16 @@ export class AgentApi {
         const child = this.child(caller, p.name);
         // What it said before is about the previous task.
         this.settle((i) => i.kind === "report" && i.workspaceId === child.id, "superseded");
-        await this.app.queue.say(child.id, text(p.text, "the text"), "agent");
-        return {};
+        return { how: await this.app.queue.say(child.id, text(p.text, "the text"), "agent") };
       }
       case "rm": {
-        await this.app.workspaces.remove(this.child(caller, p.name).id);
-        return {};
+        const child = this.child(caller, p.name);
+        const later = this.app.workspaces.lingers(child.id);
+        const removal = this.app.workspaces.remove(child.id, { by: "agent" });
+        // Its start has to be called off first, and nobody is to wait for that. Only a failure is news then.
+        if (later) void removal.catch((err) => this.app.messenger.tell(caller.id, `${child.name} couldn't be removed:\n${quote(err instanceof Error ? err.message : String(err), 1500)}\nIt is still there; see "mindhead ls".`));
+        else await removal;
+        return later ? { later } : {};
       }
       case "report": {
         // Whoever reads the report wants to know how much there is to look at.
@@ -95,7 +100,7 @@ export class AgentApi {
       case "inbox":
         return this.app.store.inbox.all()
           .filter((i) => i.to === caller.id && i.kind === "ask" && i.answeredAt === undefined)
-          .map((i) => ({ id: i.id, from: this.app.workspaces.config(i.workspaceId).name, body: i.body }));
+          .map((i) => ({ id: i.id, from: this.app.orchestrators.nameOf(i.workspaceId) ?? "an agent", body: i.body }));
       case "answer": {
         const item = this.app.store.inbox.get(String(p.id));
         if (!item || item.to !== caller.id || item.kind !== "ask") throw new Error("there is no such question for you");
@@ -141,20 +146,21 @@ export class AgentApi {
       case "show": {
         const t = task();
         const open = store.inbox.all().filter((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined);
-        return { name: t.name, stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: t.note, brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
+        return { name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: t.note, brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
       }
-      case "read": return { text: await workspaces.readAgent(orchestrators.worker(task()).id, Math.min(Number(p.lines) || 80, 1000)) };
-      case "diff": return workspaces.link(orchestrators.worker(task()).id).call("repo.diff", {});
-      case "take": return workspaces.handOver(orchestrators.worker(task()), caller.id);
-      case "send": return orchestrators.send(task(), text(p.text, "the text")).then(() => ({}));
+      case "read": return orchestrators.with(task(), async (w) => ({ text: await workspaces.readAgent(w.id, Math.min(Number(p.lines) || 80, 1000)) }));
+      case "diff": return orchestrators.with(task(), (w) => workspaces.link(w.id).call("repo.diff", {}));
+      case "take": return orchestrators.with(task(), (w) => workspaces.handOver(w, caller.id));
+      case "send": return orchestrators.send(task(), text(p.text, "the text")).then((how) => ({ how }));
       // With what is left to do, so that it notices when that is nothing.
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
       case "retry": {
         const t = task();
+        const later = !!t.workspaceId && workspaces.lingers(t.workspaceId);
         const next = await orchestrators.retry(caller, t, { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host") });
-        return { stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
+        return { ...(later ? { later } : {}), stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
       }
-      case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(() => ({ left: orchestrators.left(projectId) }));
+      case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(({ later }) => ({ ...(later ? { later } : {}), left: orchestrators.left(projectId) }));
       case "wait": throw new Error("you don't have to wait: end your turn, and Mindhead tells you when something happens");
       // Goes on by itself: the answer is told.
       case "ask": return { later: true, id: this.post(caller, "ask", text(p.question, "the question", 20_000), "user").id };
@@ -168,8 +174,7 @@ export class AgentApi {
         return {};
       }
       case "publish": {
-        const of = p.name ? orchestrators.worker(task()) : caller;
-        const answer = await this.publish(of, p, caller);
+        const answer = await (p.name ? orchestrators.with(task(), (w) => this.publish(w, p, caller)) : this.publish(caller, p, caller));
         return "id" in answer ? { later: true, id: answer.id } : answer;
       }
     }
