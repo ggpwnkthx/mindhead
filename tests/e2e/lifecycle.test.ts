@@ -865,7 +865,7 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
         await api["skill.give"]({ id: child, skill: "later-note" });
         await app.workspaces.say(id, "$ mindhead skill give later-note personal; mindhead skill take first-note personal; mindhead skill give first-note personal-child; mindhead skill take later-note personal-child");
         await ready(id, 3);
-        expect((await screen(id)).match(/mindhead: mindhead skill ls lists/g)).toHaveLength(4);
+        expect((await screen(id)).match(/mindhead: mindhead skill is for a project's orchestrator/g)).toHaveLength(4);
         expect(await has(id, "first-note")).toBe(true);
         expect(await has(child, "first-note")).toBe(false);
         expect(await has(child, "later-note")).toBe(true);
