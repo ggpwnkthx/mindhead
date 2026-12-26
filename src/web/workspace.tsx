@@ -7,7 +7,7 @@ import { NET_ICON, networkName } from "./agent-settings.tsx";
 import { useInChat } from "./answers.tsx";
 import { canOnlyRead, type Next, nextStep, needsOf, type Step as NextStep } from "./attention.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
-import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
+import { PublishDialog, RemoveDialog, StopDialog, UpdateDialog } from "./dialogs.tsx";
 import { FileTab, FileTree, type Place } from "./files.tsx";
 import { activate, changesTab, fileTab, focused, groupOf, type Layout, open, passageTab, portTab, reconcile, openView, restore, VIEW_KINDS, type ViewKind } from "./layout.ts";
 import { AgentModel } from "./models.tsx";
@@ -20,7 +20,7 @@ import { branchOf, branchStatus } from "./repo.ts";
 import { useCommits } from "./repo-view.tsx";
 import { MessageBox } from "./queue.tsx";
 import { ConversationSearch, PassageTab, useWanted } from "./search.tsx";
-import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
+import { type AskKind, RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { SendTemplate } from "./snippets.tsx";
 import { PROJECT_VIEWS, projectPath } from "./route.ts";
 import { auditLook, pullLook, stepLook, testLook, workspaceLook } from "./status.ts";
@@ -40,7 +40,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const seen = useSeen();
   const status = statusOf(w, seen[w.id]);
   const host = app.hosts.find((h) => h.id === w.hostId);
-  const [dialog, setDialog] = useState<"rename" | "remove" | "publish" | "update">();
+  const [dialog, setDialog] = useState<AskKind>();
   const [finding, setFinding] = useState(false);
   const running = w.state === "running";
   const project = app.projects.find((p) => p.id === w.projectId);
@@ -133,7 +133,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
 
   // The palette asks for these, since the dialogs are here.
   useEffect(() => {
-    const onAsk = (e: Event) => setDialog((e as CustomEvent<"publish" | "remove">).detail);
+    const onAsk = (e: Event) => setDialog((e as CustomEvent<"publish" | "remove" | "stop">).detail);
     window.addEventListener("mindhead", onAsk);
     return () => window.removeEventListener("mindhead", onAsk);
   }, []);
@@ -209,6 +209,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
       {!narrow && <StatusBar w={w} blocked={blocked.length} />}
       {dialog === "rename" && <RenameDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "update" && <UpdateDialog w={w} onClose={() => setDialog(undefined)} />}
+      {dialog === "stop" && <StopDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "remove" && <RemoveDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "publish" && <PublishDialog w={w} commits={commits} onClose={() => setDialog(undefined)} />}
       {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}

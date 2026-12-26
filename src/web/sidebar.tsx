@@ -12,7 +12,7 @@ import { workspaceLook } from "./status.ts";
 import { attempt, go, rpc, type Status, titleOf, useApp, useClock, useSeen, useStored, plural, useNarrow, statusOf, summary } from "./store.ts";
 import { Button, Count, Dialog, Field, Hint, IconButton, type Item, keyName, MenuList, PullIcon, StatusDot, StatusSign } from "./ui.tsx";
 import { CacheTimer, StateTime, useTimerTip } from "./timers.tsx";
-import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
+import { PublishDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "./dialogs.tsx";
 import { UsageFoot } from "./usage.tsx";
 import "./sidebar.css";
 
@@ -23,7 +23,7 @@ export function Sidebar({ here, home, project, onNew, onFind }: { here?: string;
   const narrow = useNarrow();
   const [folded, setFolded] = useStored<Record<string, boolean>>("folded", {});
   const [menu, setMenu] = useState<{ x: number; y: number; w: Workspace }>();
-  const [dialog, setDialog] = useState<{ kind: "rename" | "remove" | "publish" | "update"; w: Workspace }>();
+  const [dialog, setDialog] = useState<{ kind: AskKind; w: Workspace }>();
   const publishing = dialog?.kind === "publish" ? app.workspaces.find((w) => w.id === dialog.w.id) : undefined;
   const { commits } = useCommits(publishing);
   const status = (w: Workspace) => statusOf(w, seen[w.id]);
@@ -72,6 +72,7 @@ export function Sidebar({ here, home, project, onNew, onFind }: { here?: string;
       {menu && <MenuList at={menu} onClose={() => setMenu(undefined)} items={workspaceMenu(app, menu.w, (kind) => setDialog({ kind, w: menu.w }))} />}
       {dialog?.kind === "rename" && <RenameDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "update" && <UpdateDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
+      {dialog?.kind === "stop" && <StopDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && <RemoveDialog w={dialog.w} onClose={() => setDialog(undefined)} />}
       {publishing && <PublishDialog w={publishing} commits={commits} onClose={() => setDialog(undefined)} />}
     </nav>
@@ -116,7 +117,10 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
   );
 }
 
-export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: "rename" | "remove" | "publish" | "update") => void): Item[] {
+/** What the menu asks about first, each with a dialog. */
+export type AskKind = "rename" | "remove" | "publish" | "update" | "stop";
+
+export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: AskKind) => void): Item[] {
   const running = w.state === "running";
   const h = app.harnesses.find((x) => x.id === w.harness);
   const now = newest(h, w.hostId);
@@ -125,7 +129,7 @@ export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: "rename" 
   return [
     { label: "Publish", icon: GitPullRequest, disabled: !running, run: () => ask("publish") },
     ...(w.role ? [] : [{ label: "Rename", icon: Pencil, run: () => ask("rename") }]),
-    running ? { label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: w.id })) } : { label: "Start", icon: CirclePlay, disabled: w.state === "creating", run: () => void attempt(() => rpc("workspace.start", { id: w.id })) },
+    running ? { label: "Stop", icon: CircleStop, run: () => stop(w, () => ask("stop")) } : { label: "Start", icon: CirclePlay, disabled: w.state === "creating", run: () => void attempt(() => rpc("workspace.start", { id: w.id })) },
     ...(running && now && w.version !== now ? [{ label: `Update to ${h!.name} ${now}`, icon: RefreshCw, note: w.version && `It has ${w.version}`, run: () => ask("update") }] : []),
     ...organizeItems(w),
     "line",

@@ -107,7 +107,8 @@ test("a planned task says what it waits for", () => {
 
 let state = app;
 let narrow = false;
-standIn({ useApp: () => state, useNarrow: () => narrow });
+const calls: string[] = [];
+standIn({ useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
@@ -176,4 +177,21 @@ test("the menu has what can be dragged, and what else there is for the state", (
   expect(labels("dark-mode")).toEqual(expect.arrayContaining(["Open", "Answer", "Review changes", "Publish", "Stop", "Archive"]));
   expect(labels("email-receipts")).toEqual(expect.arrayContaining(["Start", "Drop the task"]));
   expect(labels("sale-banner")).toEqual(["Bring back", "Remove"]);
+});
+
+test("stopping an agent in the middle of a turn is asked about first", () => {
+  state = app;
+  const stop = (name: string, agent: Workspace["agent"]["state"]) => {
+    const c = named(name);
+    const asked: unknown[] = [];
+    const items = menuOf(app, { ...c, w: { ...c.w!, state: "running", agent: { ...c.w!.agent, state: agent } } }, (d) => asked.push(d), () => {});
+    for (const i of items) if (i !== "line" && "run" in i && i.label === "Stop") i.run();
+    return asked;
+  };
+  calls.length = 0;
+  for (const agent of ["starting", "working", "waiting"] as const) expect(stop("checkout-ui", agent)).toEqual([{ kind: "stop", id: "w_checkout" }]);
+  expect(calls).toEqual([]);
+  // Between turns there is nothing to lose.
+  for (const agent of ["idle", "exited"] as const) expect(stop("checkout-ui", agent)).toEqual([]);
+  expect(calls).toEqual(["workspace.stop w_checkout", "workspace.stop w_checkout"]);
 });

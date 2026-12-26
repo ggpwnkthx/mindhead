@@ -55,6 +55,25 @@ export function UpdateDialog({ w, onClose }: { w: Workspace; onClose(): void }) 
   );
 }
 
+/** At work, about to be, or waiting for a word in the middle of it. */
+const midTurn = (w: Workspace) => w.state === "running" && ["starting", "working", "waiting"].includes(w.agent.state);
+
+const stopNow = (w: Workspace) => attempt(() => rpc("workspace.stop", { id: w.id }));
+
+/** Stops it, or has a person asked first when that would cut a turn short. `ask` shows the StopDialog. */
+export function stop(w: Workspace, ask: () => void): void {
+  if (midTurn(w)) ask();
+  else void stopNow(w);
+}
+
+export function StopDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
+  return (
+    <Confirm title={w.role ? "Stop the orchestrator?" : `Stop ${w.name}?`} action="Stop" danger onClose={onClose} run={async () => (await stopNow(w)).ok}>
+      <p>{midTurn(w) ? "It is in the middle of a turn, which is cut short. " : ""}Its files and branch are safe. Start it again, and it picks up its last conversation.</p>
+    </Confirm>
+  );
+}
+
 export function RemoveDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
   return w.role ? <RemoveOrchestrator w={w} onClose={onClose} /> : <RemoveAgent w={w} onClose={onClose} />;
 }

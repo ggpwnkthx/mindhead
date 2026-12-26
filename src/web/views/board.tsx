@@ -8,11 +8,11 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { AnswerForm, PublishActs, useOther } from "../answers.tsx";
 import { Counts } from "../changes.tsx";
-import { PublishDialog, RemoveDialog, UpdateDialog } from "../dialogs.tsx";
+import { PublishDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
 import { projectPath, workspacePath } from "../route.ts";
 import { useCommits } from "../repo-view.tsx";
-import { RenameDialog, workspaceMenu } from "../sidebar.tsx";
+import { type AskKind, RenameDialog, workspaceMenu } from "../sidebar.tsx";
 import { workspaceLook } from "../status.ts";
 import { publishWords, wishOf } from "../attention.ts";
 import { ago, attempt, firstLine, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useStored } from "../store.ts";
@@ -38,7 +38,7 @@ interface Filters { everywhere?: boolean; kind?: string; harness?: string; host?
 /** Text of a workspace is shown cut off, and never more of it than this gets into the page. */
 const cut = (text: string, length = 300) => (text.length > length ? `${text.slice(0, length)}…` : text);
 
-type Dialogs = { kind: "rename" | "remove" | "publish" | "update"; id: string } | { kind: "drop" | "archive"; card: Card };
+type Dialogs = { kind: AskKind; id: string } | { kind: "drop" | "archive"; card: Card };
 
 export function Board({ projectId }: { projectId: string }) {
   const app = useApp();
@@ -94,7 +94,8 @@ export function Board({ projectId }: { projectId: string }) {
   const act = (card: Card, move: Move) => {
     if (move === "drop" || move === "archive") setDialog({ kind: move, card });
     else if (move === "bringBack") void unarchive(card.w!);
-    else void attempt(() => rpc(move === "start" ? "workspace.start" : "workspace.stop", { id: card.w!.id }));
+    else if (move === "stop") stop(card.w!, () => setDialog({ kind: "stop", id: card.w!.id }));
+    else void attempt(() => rpc("workspace.start", { id: card.w!.id }));
   };
   const drop = (column: Column) => {
     const move = moves[column];
@@ -147,6 +148,7 @@ export function Board({ projectId }: { projectId: string }) {
       {menu && open && <MenuList at={menu.at} onClose={() => setMenu(undefined)} items={menuOf(app, open, setDialog, act)} />}
       {dialog?.kind === "rename" && target && <RenameDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "update" && target && <UpdateDialog w={target} onClose={() => setDialog(undefined)} />}
+      {dialog?.kind === "stop" && target && <StopDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && target && <RemoveDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "publish" && target && <PublishDialog w={target} commits={commits} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "archive" && (
