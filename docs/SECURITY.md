@@ -135,6 +135,17 @@ A changed shared skill can replace that copy; a folder the workspace made itself
 alone, unless it is an exact copy of the shared skill and the workspace has lost its record
 of what it was given.
 
+**Only a person manages public skill repositories.** The controller fetches
+into a bare repository with hooks off. It reads git objects at a pinned
+commit and checks out and runs nothing. Links and submodules inside a skill
+rule it out. The workspace link offers no way to browse, copy or manage
+these skills. Project permissions are saved for later.
+
+Read the instructions and review the files before copying. The checks on
+names, paths and sizes say nothing about what a skill asks an agent to do.
+A copy goes into your library and can reach running agents at once, without
+approval or assessment. Updating the source leaves the copy alone.
+
 **Agents can't renew a ChatGPT login.** They get it without the refresh token. What
 an agent could send away is the current access token, good for up to ten days. It
 isn't as strict elsewhere: a Gemini or GitHub login is whole in every workspace that gets it,

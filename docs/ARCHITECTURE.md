@@ -108,6 +108,13 @@ person's library on the controller and sends each workspace the skills for its p
 layer or a volume on the host: changes reach running agents, on any host, with nothing
 left on the host outside the workspace.
 
+[skill-repos.ts](../src/core/skill-repos.ts) keeps each public skill source in
+its own bare repository. It uses the mirrors' git commands to fetch HEAD on
+add or update. The controller stores the commit, projects and skill listing
+in SQLite. It reads blobs at that commit for a preview or copy. The library
+and the listing use the same checks and content revision. A copy keeps its
+own files and a record of where they came from.
+
 **The model says which service.** Claude Code and Codex work with one service for as long
 as they run. A proxy in the workspace could hide that, but then every request to Anthropic
 or OpenAI would go through it as well, and it would have to keep up with both. So there is
