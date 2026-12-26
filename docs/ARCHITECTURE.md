@@ -64,6 +64,19 @@ from a controller that has never seen it.
 objects from a read-only volume, so a new one is quick and small and no two share
 a `.git`.
 
+**A workspace says when its repository is different, the controller says how it stands
+to the origin.** The supervisor ([guest/changes.ts](../src/guest/changes.ts)) looks every
+few seconds while a terminal is active or one of git's own files was written, and
+otherwise twice a minute. Next to the counts it tells HEAD, the branch, where the branch
+left the origin, and one value that differs whenever any of that or the content of a
+changed file does, because an edited line often leaves the counts as they were. What the
+origin has, and whether what was published is merged, isn't a workspace's to say.
+[origins.ts](../src/core/origins.ts) reads that from the mirror, from what Mindhead pushed
+itself and from the git host. Every two minutes it fetches the mirror of each project with
+a running workspace and asks about its open pull requests. An origin that can't be reached
+is said to be so, and what was known stays. A workspace's own refs aren't touched by any
+of this: what it builds on moves only with `mindhead sync`.
+
 **A login is a provider's, a harness only says how it wants it.** The table of
 [providers](../src/core/providers.ts) knows how to sign in and which program renews.
 Each [harness](../src/core/harnesses.ts) lists the accounts it takes and in what form:
@@ -169,6 +182,8 @@ Mindhead only says when it has gone cold, and when it is gone.
 | What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), its box [web/queue.tsx](../src/web/queue.tsx) |
 | Which models an orchestrator's agents may use | [core/allowed.ts](../src/core/allowed.ts), picked in [web/allowed.tsx](../src/web/allowed.tsx) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
+| Noticing what changed in a repository | [guest/changes.ts](../src/guest/changes.ts), [guest/repo.ts](../src/guest/repo.ts) |
+| How a branch stands to the origin: behind, published, merged | [core/origins.ts](../src/core/origins.ts) |
 | The window: agents, tabs, side panel | [web/sidebar.tsx](../src/web/sidebar.tsx), [web/workbench.tsx](../src/web/workbench.tsx), [web/panel.tsx](../src/web/panel.tsx); splitting is plain functions in [web/layout.ts](../src/web/layout.ts) |
 | Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |
 | Putting single hunks back | [guest/hunks.ts](../src/guest/hunks.ts) |
