@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, ExternalLink, MonitorSmartphone, MousePointerClick, RotateCw, Unplug } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type KeyboardEvent as Key, type RefObject } from "react";
 import type { Workspace } from "../../shared/types.ts";
-import { AWAY, isHere } from "../ports.tsx";
+import { AWAY, isHere, PortPick } from "../ports.tsx";
 import { type PickedElement, type PreviewControls, type PreviewError, usePreviewBridge } from "../preview-bridge.ts";
 import { useSay } from "../say.ts";
 import { previewLook } from "../status.ts";
@@ -196,18 +196,20 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
   const closeOnEscape = (e: Key) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); setTray(undefined); pickButton.current?.querySelector("button")?.focus(); } };
   const onLoad = useCallback(() => setLoaded(Date.now()), []);
 
-  if (error) return <Empty title="The port can't be opened" action={<Button onClick={again}>Try again</Button>}>{error}</Empty>;
+  // The way to another port is there also when this one can't be had.
+  if (error) return <div className="preview"><Toolbar><PortPick w={w} port={port} /></Toolbar><Empty title="The port can't be opened" action={<Button onClick={again}>Try again</Button>}>{error}</Empty></div>;
   const url = straight ? straight + at : origin && origin + at;
   const look = previewLook(off || !page.connected ? undefined : worstOf(errors));
   const errorWords = off || !page.connected ? look.label : countText(errors, ", ") || look.label;
   return (
     <div className="preview">
       <Toolbar onSubmit={(e) => { e.preventDefault(); goTo(String(new FormData(e.currentTarget).get("path"))); (document.activeElement as HTMLElement | null)?.blur(); }}>
+        <PortPick w={w} port={port} />
+        {url && <a className="btn preview-open" href={url} target="_blank" rel="noreferrer" data-tip="Open in a browser tab"><ExternalLink />Open</a>}
         <IconButton icon={ArrowLeft} label="Back" disabled={!page.connected || page.location?.canGoBack === false} onClick={page.back} />
         <IconButton icon={ArrowRight} label="Forward" disabled={!page.connected || page.location?.canGoForward === false} onClick={page.forward} />
         <IconButton icon={RotateCw} label="Reload" disabled={!origin} onClick={reload} />
-        <Address port={port} path={at} title={off ? undefined : page.location?.title} />
-        {url && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" aria-label="Open in a browser tab" data-tip="Open in a browser tab"><ExternalLink /></a>}
+        <Address path={at} title={off ? undefined : page.location?.title} />
         <div className="preview-tools">
           <Choice icon={MonitorSmartphone} label="Size of the page" value={size} onChange={setSize} options={(Object.keys(SIZES) as Size[]).map((value) => ({ value, label: SIZES[value].label, note: SIZES[value].note }))} />
           <span ref={pickButton} className="preview-pick">
@@ -238,11 +240,10 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
 }
 
 /** Follows the page, except while somebody types in it. */
-function Address({ port, path, title }: { port: number; path: string; title?: string }) {
+function Address({ path, title }: { path: string; title?: string }) {
   const [draft, setDraft] = useState<string>();
   return (
     <label className="address">
-      <span>localhost:{port}</span>
       <input name="path" value={draft ?? path} aria-label="Path" autoComplete="off" spellCheck={false} onChange={(e) => setDraft(e.target.value)} onBlur={() => setDraft(undefined)} onKeyDown={(e) => { if (e.key === "Escape") { setDraft(undefined); e.currentTarget.blur(); } }} />
       {title && <span className="address-title" title={title}>{title}</span>}
     </label>

@@ -40,7 +40,7 @@ const show = () => plain(renderToStaticMarkup(<Preview w={w} port={5173} />));
 beforeEach(() => {
   hostname = "localhost";
   stored = {};
-  state = { templates: [], commands: [], projects: [], queued: { w1: { items: [], ready: true } }, forwards: [{ workspaceId: "w1", port: 5173, localPort: 40002 }], previews: [{ workspaceId: "w1", port: 5173, url: `${ORIGIN}/`, origin: ORIGIN }] };
+  state = { workspaces: [], templates: [], commands: [], projects: [], queued: { w1: { items: [], ready: true } }, forwards: [{ workspaceId: "w1", port: 5173, localPort: 40002 }], previews: [{ workspaceId: "w1", port: 5173, url: `${ORIGIN}/`, origin: ORIGIN }] };
   page = { connected: true, picking: false, errors: [], location: { url: `${ORIGIN}/cart?a=1`, title: "Cart", canGoBack: true, canGoForward: false }, pick: async () => undefined, cancelPick: none, capture: async () => { throw new Error("no"); }, clearErrors: none, navigate: () => true, reload: none, back: none, forward: none };
 });
 

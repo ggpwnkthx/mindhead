@@ -4,7 +4,13 @@
 .tests .banner { border: 1px solid var(--line); border-radius: var(--radius-m); }
 .tests .card > header { flex-wrap: wrap; }
 .tests .card p, .tests .tests-changed li { overflow-wrap: anywhere; }
-.tests .tests-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.tests .tests-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tests .tests-cmd { flex: 0 1 auto; min-width: 0; color: inherit; }
+.tests .tests-cmd code { overflow-wrap: anywhere; }
+.tests .tests-counts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.tests .tests-facts { font-size: var(--size-s); font-variant-numeric: tabular-nums; margin-top: calc(-1 * var(--space-2)); }
+.tests .tests-next { overflow-wrap: anywhere; }
+.tests .tests-since .tests-changed { margin-top: var(--space-2); }
 .tests .hint { padding: 0 var(--space-1); }
 .tests .tests-changed h4 { display: flex; align-items: center; gap: 6px; }
 .tests .tests-changed ul { padding-left: 20px; }
