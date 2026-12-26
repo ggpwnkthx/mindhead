@@ -73,6 +73,16 @@ it with `mindhead rm`. `mindhead show` also says which workspace a task has, in 
 which host and since when, and `mindhead ls` names the workspace where it isn't called what the
 task is.
 
+When it knows roughly how long a task should take, the orchestrator can say so with
+`mindhead spawn --expect 20m` (or `90s`, `2h`, `1h30m`). Once the task's agent has been running for
+longer, Mindhead tells the orchestrator, once, for how long it has been running, what it is
+doing and what it changed so far. Nothing is stopped: it is a reason to look. Only the time the agent
+runs counts, from when its workspace is launched: not while the task waits for other tasks,
+for room or for a service, while its workspace is stopped or archived, while you have paused
+the agents, or while its work is being reviewed. A task that is started over keeps what was
+expected, and its time starts at zero. `mindhead show` and `mindhead ls` say both, and so do the task's details
+in the Tasks tab.
+
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a
 model nobody allowed, and Mindhead can't see or check what they do.

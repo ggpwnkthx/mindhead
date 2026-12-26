@@ -13,6 +13,7 @@
 
 import { crewOf, type Crew, type SentHow, type Host, type ProjectConfig, type ProviderUsage, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { adoptedLine, doing, since } from "../shared/adopted.ts";
+import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
@@ -222,7 +223,7 @@ export class Orchestrators {
     return found;
   }
 
-  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; harness?: string; model?: string; host?: string; from?: string }): Task {
+  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; harness?: string; model?: string; host?: string; from?: string; expect?: number }): Task {
     const crew = crewOf(this.app.project(lead.projectId));
     const all = this.tasks(lead.projectId);
     if (all.filter(isOpen).length >= MAX_OPEN) throw new Error(`there are ${MAX_OPEN} unfinished tasks already`);
@@ -235,9 +236,10 @@ export class Orchestrators {
       if (!t) throw new Error(`it can't come after "${before}", which isn't a task; plan that one first`);
       if (t.state === "dropped") throw new Error(`it can't come after ${before}, which was dropped`);
     }
+    if (p.expect !== undefined && !(Number.isSafeInteger(p.expect) && p.expect > 0)) throw new Error("the expected duration has to be more than zero");
     const task: Task = {
       id: newId(), projectId: lead.projectId, name, brief: p.brief, after: p.after ?? [], state: "waiting", at: Date.now(),
-      ...this.choice(lead.projectId, crew, p), from: p.from,
+      ...this.choice(lead.projectId, crew, p), from: p.from, expect: p.expect,
     };
     // The answer to the command says that it waits, so that it isn't said again when its turn comes.
     const held = this.held(task, crew);
@@ -382,7 +384,7 @@ export class Orchestrators {
     // All of it before the removal, which can take minutes: meanwhile it waits, and may be dropped.
     // The answer says what it waits for, so that it isn't told again.
     const held = this.held({ ...task, ...next }, crew);
-    const now = this.put(task.id, { ...next, state: "waiting", ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, held, told: held ? `held:${held.until}` : undefined });
+    const now = this.put(task.id, { ...next, state: "waiting", ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, held, told: held ? `held:${held.until}` : undefined });
     if (task.workspaceId) {
       const later = this.app.workspaces.lingers(task.workspaceId);
       const removal = this.clear(task.workspaceId, { by: "orchestrator", why: "to start it over" });
@@ -524,6 +526,7 @@ export class Orchestrators {
     }
     const who = this.called(task);
     const w = this.app.workspaces.get(config.id);
+    const ran = this.clock(task, w);
     const once = (key: string, text: string, patch: Partial<Task> = {}) => {
       if (task.told === key) return;
       this.put(task.id, { told: key, ...patch });
@@ -544,6 +547,14 @@ export class Orchestrators {
       this.app.store.inbox.put({ ...item, toldAt: Date.now() });
       this.app.changed();
       tell(`${who} asks:\n${quote(item.body)}\nAnswer with: mindhead answer ${name} "..."`);
+    }
+    // Whatever else is said of it: this is said once, and `told` belongs to the rest.
+    if (task.expect && ran?.since !== undefined && !ran.told && w.state === "running" && ranFor(ran) > task.expect) {
+      this.put(task.id, { ran: { ...ran, told: true } });
+      const c = w.changes;
+      const message = w.agent.message ? ` Its last message:\n${quote(w.agent.message, 1500)}\n` : " ";
+      const changed = !c ? "" : c.files ? `So far it changed ${c.files} file${c.files === 1 ? "" : "s"}, +${c.additions} -${c.deletions}. ` : "It hasn't changed anything so far. ";
+      tell(`${who} has been running for ${longerThan(ranFor(ran), task.expect)}. ${atWork(w.agent)}${message}${changed}Nothing was stopped: look with "mindhead read ${name}" if you want to.`);
     }
     if (open.some((i) => i.kind === "ask")) return;
 
@@ -570,6 +581,26 @@ export class Orchestrators {
     if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name}".`);
     if (w.agent.state === "idle") return once(`idle:${w.agent.since}`, `${who} stopped without a report.${said}Look with "mindhead read ${name}", then accept its work or tell it to go on.`);
     if (w.agent.state === "exited") return once(`exited:${w.agent.since}`, `${who}'s harness has ended.${said}"mindhead send ${name}" starts it again.`);
+  }
+
+  /**
+   * Keeps the time that the agent of a task with an expected duration has been
+   * running, from when its workspace was launched. It stands still while the
+   * workspace is stopped or archived, while a person has paused the agents, and
+   * while the work is the orchestrator's to review. Written down only when it
+   * starts or stops, so it goes on while Mindhead isn't running.
+   */
+  private clock(task: Task, w: Workspace): Task["ran"] {
+    // Of one that can't be reached nobody knows better, so what was so stays so.
+    if (!task.expect || !w.launchedAt || (w.state === "unreachable" && !w.archivedAt)) return task.ran;
+    if (!task.ran && w.state !== "running") return undefined;
+    const before = task.ran ?? { ms: 0, since: w.launchedAt };
+    const counts = task.state === "running" && w.state === "running" && !w.archivedAt && !crewOf(this.app.project(task.projectId)).paused;
+    if (task.ran && counts === (before.since !== undefined)) return before;
+    const now = Date.now();
+    const ran = counts ? { ...before, since: before.since ?? now } : { ...before, ms: ranFor(before, now), since: undefined };
+    this.put(task.id, { ran });
+    return ran;
   }
 
   /**
@@ -624,7 +655,7 @@ export class Orchestrators {
   private again(task: Task): boolean {
     if (task.failures) return false;
     const carried = (task.workspaceId && this.app.queue.takeOut(task.workspaceId)) || task.carried;
-    this.put(task.id, { failures: 1, state: "waiting", carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined });
+    this.put(task.id, { failures: 1, state: "waiting", carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined, ran: undefined });
     if (task.workspaceId) void this.clear(task.workspaceId, { by: "mindhead", why: "to start it over", force: true });
     return true;
   }
