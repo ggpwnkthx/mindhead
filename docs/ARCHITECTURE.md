@@ -118,6 +118,14 @@ in SQLite. It reads blobs at that commit for a preview or copy. The library
 and the listing use the same checks and content revision. A copy keeps its
 own files and a record of where they came from.
 
+[public-skills.ts](../src/core/public-skills.ts) decides about those that an orchestrator
+wants for a task. `waitsFor` says what a planned one waits for: nothing, an approval, or it
+was refused. It is asked again on every look at the tasks and right before a workspace is made,
+so the setting, the decisions and the repositories hold as they are then. Another thing to
+wait for goes in there. The content is stored by its hash when the task is planned, and decisions by project
+and hash. The Inbox entries follow from the waiting tasks, so a restart needs nothing special.
+[skill-runs.ts](../src/core/skill-runs.ts) finds what can run in one.
+
 **The model says which service.** Claude Code and Codex work with one service for as long
 as they run. A proxy in the workspace could hide that, but then every request to Anthropic
 or OpenAI would go through it as well, and it would have to keep up with both. So there is
@@ -225,6 +233,7 @@ without the workspace.
 | Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx), signing in [web/sign-in.tsx](../src/web/sign-in.tsx) |
 | How much of a plan or key is used up, rate limits | [core/usage.ts](../src/core/usage.ts), what to make of the numbers [shared/usage.ts](../src/shared/usage.ts), in the window [web/usage.tsx](../src/web/usage.tsx) |
 | Shared skills | [core/skills.ts](../src/core/skills.ts), in a workspace [guest/skills.ts](../src/guest/skills.ts), their page [web/skills.tsx](../src/web/skills.tsx) |
+| Public skills for a task | [core/public-skills.ts](../src/core/public-skills.ts), in the window [web/public-skill.tsx](../src/web/public-skill.tsx) |
 | Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md); what keeps it from being reset [shared/lead.ts](../src/shared/lead.ts) |

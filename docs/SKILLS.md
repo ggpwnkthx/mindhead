@@ -117,6 +117,51 @@ and the workspace's Environment tab, which lists the project's too.
 The skill that explains `mindhead` inside a workspace to an agent is in
 [ORCHESTRATION.md](ORCHESTRATION.md).
 
+## A public skill for one task
+
+The orchestrator can also give a task a skill from a [public repository](#public-repositories)
+that you picked for its project. `mindhead skill ls` in its workspace lists them after the
+library's, each with whether it is ready, needs approval or was refused:
+
+```sh
+mindhead spawn --name ui-tests --skill anthropics/skills/webapp-testing "Test the checkout page ..."
+```
+
+A public skill is a stranger's text and code, so you say how far that goes, for each project:
+
+| Public skills | |
+| --- | --- |
+| off | no agent gets one |
+| ask, unless you choose otherwise | you approve each content once, before the first agent gets it |
+| allow | any skill in the repositories you picked, also after an update |
+
+It is in the project's settings, at its orchestrator, or
+`mindhead orchestrate --project shop --public-skills allow`.
+
+- **What you approve is the content,** in that project: all of its files, by their hash. If an
+  update of the repository changes one, you are asked again.
+- **The request is in the Inbox.** It says which task wants the skill, from which repository and
+  commit, and shows its text and files as quotes. What can run comes first: scripts,
+  the commands in `SKILL.md` that Claude Code runs before its model reads it (``!`command` ``),
+  the tools that `allowed-tools` lets it use without asking, hooks, and characters that can't be seen.
+  These are found by looking for them; that nothing was found doesn't make a skill harmless.
+- **Its task waits, the others go on.** After your approval it starts by itself. If you
+  refuse, the task can't start with the skill, and the orchestrator hears why, in your words if
+  you gave a reason.
+- **A refusal stays,** also under allow. You aren't asked about that content again. To change
+  your mind, open the project's settings: "Decided about public skills" lists each
+  decision, to approve, to refuse, or to be asked again. Agents that have a skill keep it.
+- **The agent gets what you approved,** byte for byte. Mindhead keeps a copy from the moment
+  the task is planned, and doesn't look into the repository again. `mindhead retry` keeps that content;
+  with `--skill` the orchestrator takes what the repository has now.
+- **The library wins.** An agent has one folder for a name. If the library gives it a skill with
+  the same name, the public one is left out, and planning says so.
+- **Taking it away** stops new use: removing the repository, taking the project from it, or switching to
+  off. Tasks that still wait for one of its skills can't start with it, and the orchestrator is told.
+
+The orchestrator can't add a repository. It can suggest one with `mindhead ask`. No program looks
+a skill over for you yet.
+
 ## Public repositories
 
 In Settings > Skills, add a public git repository by its GitHub name or an
@@ -142,10 +187,11 @@ mindhead skill repo rm anthropics/skills
   Without that flag a new copy goes to every project. A replacement keeps
   the old projects. Use `--name` to keep both. The library remembers the
   repository, commit and folder the copy came from.
-- **Projects.** On `repo add`, `--project shop` saves permission for shop's
-  orchestrator. Leave it out for no projects. Use `repo share` to add a
-  project or give it `--off` to remove one. For now only a person can use
-  the repository. These choices have no bearing on library copies.
+- **Projects.** On `repo add`, `--project shop` lets shop's orchestrator give
+  its skills to tasks, [as far as the project allows](#a-public-skill-for-one-task).
+  Leave it out for no projects. Use `repo share` to add a
+  project or give it `--off` to remove one. These choices have no bearing on
+  library copies.
 - **Update.** The repository stays at the commit you added until you ask for
   an update. Mindhead tells you which skills are new, changed or gone.
   Updating or removing a repository leaves copies and running agents alone.

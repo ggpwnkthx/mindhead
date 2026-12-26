@@ -18,6 +18,7 @@ import { Hosts, LOCAL } from "./hosts.ts";
 import { newId, slug, unique } from "./names.ts";
 import { checkSource, isLocal, Mirror } from "./repos.ts";
 import { Logins } from "./logins.ts";
+import { PublicSkills } from "./public-skills.ts";
 import { SkillRepos } from "./skill-repos.ts";
 import { Skills } from "./skills.ts";
 import { Snippets } from "./snippets.ts";
@@ -51,6 +52,7 @@ export class Controller {
   readonly usage = new Usage(this);
   readonly skillRepos = new SkillRepos(this);
   readonly skills = new Skills(this);
+  readonly publicSkills = new PublicSkills(this);
   readonly snippets = new Snippets(this);
   readonly workspaces = new Workspaces(this);
   readonly checkpoints = new Checkpoints(this);
@@ -140,6 +142,7 @@ export class Controller {
       logins: this.logins.all(),
       usage: this.usage.all(),
       skillRepos: this.store.skillRepos.all(),
+      skillDecisions: this.store.skillDecisions.all(),
       skills: this.skills.all(),
       templates: this.snippets.templates(),
       commands: this.snippets.commands(),
@@ -307,6 +310,7 @@ export class Controller {
     this.logins.forgetProject(id);
     this.skillRepos.forgetProject(id);
     this.skills.forgetProject(id);
+    this.publicSkills.forgetProject(id);
     this.snippets.forgetProject(id);
     this.devices.forget(id);
     this.changed();
@@ -368,6 +372,7 @@ export class Controller {
   answer(id: string, answer: string, by: "orchestrator" | "person" = "orchestrator"): void {
     const item = this.store.inbox.get(id);
     if (!item || item.answeredAt !== undefined) return;
+    if (item.kind === "skill") throw new Error("approve or refuse that skill; an answer does neither");
     this.store.inbox.put({ ...item, answer, answeredAt: Date.now() });
     if (item.kind === "ask") this.orchestrators.answered(item.workspaceId, answer, by);
     this.changed();

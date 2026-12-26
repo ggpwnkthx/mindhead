@@ -937,6 +937,61 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       }
     }, 900_000);
 
+    test("a public skill for one task: it waits for the person, and gets what they approved", async () => {
+      const { SkillRepos } = await import("../../src/core/skill-repos.ts");
+      const source = join(home, "public-skills");
+      const at = '"$HOME/.agents/skills/web-check"';
+      const write = async (body: string) => {
+        mkdirSync(join(source, "skills/web-check/bin"), { recursive: true });
+        writeFileSync(join(source, "skills/web-check/SKILL.md"), `---\nname: web-check\ndescription: Check a page.\n---\n${body}\n`);
+        writeFileSync(join(source, "skills/web-check/bin/run"), `#!/bin/sh\necho ${body}-ran\n`, { mode: 0o755 });
+        await sh(source, "git init -q; git add -A && git -c user.name=T -c user.email=t@example.com commit -qm x");
+      };
+      // A repository on this machine in place of one on the web. Nothing else is stood in for.
+      const local = () => Object.assign(app, { skillRepos: new SkillRepos(app, (id) => ({ id, url: source }), () => join(home, "public-bare")) });
+      const spawn = (name: string, line: string, more = "") => `$ mindhead spawn --name ${name} ${more} $'${`$ ${line}`.replaceAll("'", "\\'")}'`;
+      const open = () => app.inbox().filter((i) => i.kind === "skill");
+      await write("First");
+      local();
+      try {
+        await app.skillRepos.add("acme/skills", [projectId]);
+        const lead = (await app.orchestrators.begin(projectId, [
+          "$ mindhead skill ls; mindhead status",
+          spawn("taught", `mindhead report "first turn: $(grep -x First ${at}/SKILL.md) $(${at}/bin/run) $(cat ${at}/SKILL.md ${at}/bin/run | sha256sum | cut -c1-16)"`, "--skill acme/skills/web-check"),
+          spawn("plain", `test -e ${at} && mindhead report "has it" || mindhead report "has none"`),
+        ].join("\n"))).id;
+        const heard = (what: string) => until(`it hears: ${what}`, async () => (await screen(lead)).replace(/\s+/g, " ").includes(what), 120_000).catch(async (err) => { throw new Error(`${err.message}\n${await screen(lead)}`); });
+        await until("the orchestrator runs", () => state(lead).state === "running", 900_000).catch(stuck);
+        await heard("acme/skills/web-check [needs approval] `Check a page.` (has files that can run)");
+        await heard("waits for the person to approve acme/skills/web-check");
+        // The other one goes on, and this one has no workspace.
+        await heard("> has none");
+        expect(app.orchestrators.task(projectId, "taught")).toMatchObject({ state: "waiting", workspaceId: undefined });
+        expect(open()).toHaveLength(1);
+        // Changed before anybody decided, and Mindhead is started again meanwhile.
+        const approved = await sh(source, "cat skills/web-check/SKILL.md skills/web-check/bin/run | sha256sum | cut -c1-16");
+        await write("Second");
+        await app.skillRepos.update("acme/skills");
+        app.stop();
+        await boot();
+        local();
+        await until("the orchestrator is back", () => state(lead).state === "running");
+        expect(open()).toHaveLength(1);
+        app.publicSkills.answer(open()[0]!.id, true);
+        await heard("The person approved the public skill acme/skills/web-check for this project.");
+        await heard(`> first turn: First First-ran ${approved}`);
+
+        await app.workspaces.say(lead, spawn("again", "true", "--skill acme/skills/web-check"));
+        await until("the new content is asked about", () => open().length === 1);
+        app.publicSkills.answer(open()[0]!.id, false, "Not this one.");
+        await heard("again can't start: the person refused acme/skills/web-check for this project: Not this one.");
+        expect(app.orchestrators.task(projectId, "again")).toMatchObject({ state: "failed", workspaceId: undefined });
+      } finally {
+        if (app.store.skillRepos.get("acme/skills")) app.skillRepos.remove("acme/skills");
+        await app.orchestrators.remove(projectId, { agents: true, force: true });
+      }
+    }, 900_000);
+
     test("one sign-in for every agent on every host, renewed in one place", async () => {
       const { logins } = app;
       const info = () => logins.all().find((l) => l.id === "script")!;

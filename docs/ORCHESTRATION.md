@@ -118,6 +118,13 @@ agent has them before its first turn, and the project's other agents don't get t
 once the agent starts. `mindhead retry` starts a new one, which keeps them unless `--skill` names
 others or `--no-skills` drops them. If one can't be delivered, or you delete it, the orchestrator is told.
 
+It can also give a skill from a public repository that you picked for the project:
+`mindhead spawn --skill anthropics/skills/webapp-testing`. Whether it may is a setting of the project,
+off, ask or allow, and `mindhead status` tells it which. Under ask, which it is unless you choose
+otherwise, the task waits until you approved that content in the Inbox, while the others go on. The
+orchestrator hears what you decide, with your reason if you refuse. Then it starts the task over with
+another skill or with none. More on that in [SKILLS.md](SKILLS.md#a-public-skill-for-one-task).
+
 ### What an agent is doing right now
 
 Nobody has to ask the orchestrator for that, and no model is called for it. For a running task

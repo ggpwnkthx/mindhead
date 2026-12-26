@@ -2,7 +2,6 @@ import { checkSkillName, checkSkillPath, FIXED_SKILLS, skillWhen, type GivenSkil
 import type { SkillInfo, WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
-import { shortHash } from "./names.ts";
 
 export { checkSkillPath };
 export interface StoredSkill extends GivenSkill, Omit<SkillInfo, "files" | "id" | "missing"> {}
@@ -31,6 +30,9 @@ function frontmatter(files: Record<string, string>, name?: string) {
   return { id, description: fields.description.trim(), license: typeof fields.license === "string" ? fields.license : undefined };
 }
 
+/** The whole hash: an approval goes by it, and of a short one a stranger could make a second content. */
+const revOf = (content: unknown) => new Bun.CryptoHasher("sha256").update(JSON.stringify(content)).digest("hex");
+
 /** Check and name a skill before it enters the library or a repository listing. */
 export function checkSkill(p: { name?: string; files: Record<string, string>; exec?: string[] }) {
   const paths = Object.keys(p.files ?? {}).sort();
@@ -49,8 +51,11 @@ export function checkSkill(p: { name?: string; files: Record<string, string>; ex
   if (Object.values(files).reduce((sum, data) => sum + Buffer.byteLength(data, "base64"), 0) > 4 * MB) throw new Error("keep a skill to 4 MB or less");
   const exec = [...new Set(p.exec)].sort();
   for (const path of exec) if (!Object.hasOwn(files, checkSkillPath(path))) throw new Error(`include the executable file ${path}`);
-  return { id, description, license, files, exec, rev: shortHash(JSON.stringify([files, exec])) };
+  return { id, description, license, files, exec, rev: revOf([files, exec]) };
 }
+
+/** The folders of what a workspace has on its own lists: a person's picks, and its task's library and public skills. */
+const ownFolders = (w: Pick<WorkspaceConfig, "skills" | "skillCopies" | "publicSkills">): string[] => [...(w.skills ?? []).map((pick) => w.skillCopies?.find((s) => s.pick === pick)?.id ?? pick), ...(w.publicSkills ?? []).map((s) => s.name)];
 
 /** A list of skills from outside, by their ids. Whether there are such skills is for `wanted` to say. */
 export function skillList(value: unknown): string[] | undefined {
@@ -136,8 +141,7 @@ export class Skills {
     if (!ids.length) return undefined;
     const unknown = ids.filter((id) => !this.app.store.skills.get(id));
     if (unknown.length) throw new Error(`there is no skill ${unknown.map((id) => `"${id}"`).join(" or ")} in the library; see mindhead skill ls`);
-    const h = harness(harnessId);
-    if (!h.skills) throw new Error(`${h.name} has no skills folder, so its agent can't get ${ids.join(", ")}; pick another harness, or leave the skills out`);
+    this.checkFolder(harnessId, ids);
     return ids;
   }
 
@@ -216,15 +220,23 @@ export class Skills {
     return { running };
   }
 
+  checkFolder(harnessId: string, ids: string[]): void {
+    const h = harness(harnessId);
+    if (ids.length && !h.skills) throw new Error(`${h.name} has no skills folder, so its agent can't get ${ids.join(", ")}; pick another harness, or leave the skills out`);
+  }
+
   /**
    * Everything a workspace gets, and the only place that decides it: what is
-   * shared with its project, and what is on its own list. It goes out as one
-   * plan, because a workspace drops whatever a plan leaves out.
+   * shared with its project, and what is on its own list, the public ones as
+   * they were approved. It goes out as one plan, because a workspace drops
+   * whatever a plan leaves out. Of two with one folder name, the library's wins.
    */
-  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills" | "skillCopies">): GivenSkill[] {
-    const shared = this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
-    const plan = new Map<string, GivenSkill>(shared.map((s) => [s.id, s]));
+  skillsFor(w: Pick<WorkspaceConfig, "projectId" | "skills" | "skillCopies" | "publicSkills">): GivenSkill[] {
+    const library = this.app.store.skills.all().filter((s) => s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id));
+    const plan = new Map<string, GivenSkill>(library.map((s) => [s.id, s]));
+    // What a person picked for this one agent is kept as it was picked.
     for (const s of w.skillCopies ?? []) if (w.skills?.includes(s.pick)) plan.set(s.id, s);
+    if (w.publicSkills?.length) for (const p of this.app.publicSkills.given(w)) if (!plan.has(p.id)) plan.set(p.id, p);
     return [...plan.values()];
   }
 
@@ -233,10 +245,8 @@ export class Skills {
     const errors = this.problems.get(id);
     if (!errors || this.giving.has(id)) return undefined;
     const w = this.app.store.workspaces.get(id);
-    return Object.fromEntries((w?.skills ?? []).flatMap((pick) => {
-      const name = w?.skillCopies?.find((s) => s.pick === pick)?.id ?? pick;
-      return errors.has(name) ? [[pick, errors.get(name)!]] : [];
-    }));
+    const own = [...(w?.skills ?? []).map((pick) => [pick, w?.skillCopies?.find((s) => s.pick === pick)?.id ?? pick] as const), ...(w?.publicSkills ?? []).map((s) => [s.name, s.name] as const)];
+    return Object.fromEntries(own.flatMap(([pick, name]) => (errors.has(name) ? [[pick, errors.get(name)!]] : [])));
   }
 
   /** Finish one delivery before taking the next snapshot of the library. */
@@ -252,9 +262,9 @@ export class Skills {
 
   private async send(id: string) {
     const w = this.app.workspaces.config(id);
-    const h = harness(w.harness), skills = this.skillsFor(w), own = (w.skills ?? []).map((pick) => w.skillCopies?.find((s) => s.pick === pick)?.id ?? pick);
+    const h = harness(w.harness), skills = this.skillsFor(w), own = ownFolders(w);
     if (!h.skills) return this.note(id, new Map(own.map((name) => [name, `${h.name} has no skills folder`])));
-    const errors = new Map(own.filter((name) => !skills.some((s) => s.id === name)).map((name) => [name, "it isn't in the library any more"]));
+    const errors = new Map(own.filter((name) => !skills.some((s) => s.id === name)).map((name) => [name, w.publicSkills?.some((s) => s.name === name) ? "Mindhead doesn't have the approved copy any more" : "it isn't in the library any more"]));
     try {
       // What is asked for goes one skill per request: a frame has a size limit, and the library has no limit.
       const link = this.app.workspaces.link(id), by = this.app.logins.store.by;
@@ -275,7 +285,7 @@ export class Skills {
   private note(id: string, errors: Map<string, string>): void {
     const w = this.app.store.workspaces.get(id);
     // One that was deleted is nobody's problem, except where a workspace's own list still names it.
-    for (const name of errors.keys()) if (!this.app.store.skills.get(name) && !w?.skills?.includes(name) && !w?.skillCopies?.some((s) => s.id === name)) errors.delete(name);
+    for (const name of errors.keys()) if (!this.app.store.skills.get(name) && !(w && ownFolders(w).includes(name))) errors.delete(name);
     if (w) this.problems.set(id, errors);
     else this.problems.delete(id);
     this.app.changed();

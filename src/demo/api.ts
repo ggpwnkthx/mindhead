@@ -18,6 +18,7 @@ import { DEMO_GUESSES, demoTests } from "./tests.ts";
 import { testRunSummary, type TestRun } from "../shared/tests.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { demoIssues } from "./issues.ts";
+import { demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
 import { auditOf, sha, terminal } from "./state.ts";
@@ -401,6 +402,13 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       answer(p.id, message);
       return p.approve ? message : "Declined.";
     },
+    "inbox.skill": (p) => {
+      const skill = demo.state().inbox.find((i) => i.id === p.id)?.skill;
+      if (!skill) throw new Error("that request was dealt with already");
+      answer(p.id, p.approve ? "Approved." : `Refused.${p.reason ? ` ${p.reason}` : ""}`);
+      const { projectId, ...rest } = skill;
+      change((s) => put(s.skillDecisions, { id: `${projectId}/${rest.rev}`, projectId, skill: rest, approved: p.approve, reason: p.approve ? undefined : p.reason || undefined, at: Date.now() }));
+    },
 
     "secret.set": (p) => change((s) => void (s.secrets.some((x) => x.scope === p.scope && x.name === p.name) || s.secrets.push({ scope: p.scope, name: p.name }))),
     "secret.delete": (p) => change((s) => void (s.secrets = s.secrets.filter((x) => x.scope !== p.scope || x.name !== p.name))),
@@ -418,6 +426,12 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "skill.repo.share": ({ id, projects }) => change((s) => { const repo = s.skillRepos.find((r) => r.id === id); if (repo) repo.projects = projects; }),
     "skill.repo.get": () => "---\nname: example\ndescription: A demo skill.\n---\n",
     "skill.repo.copy": (p) => change((s) => put(s.skills, { id: p.name ?? "example", description: "A demo skill.", source: { repository: p.id.split("/").slice(0, 2).join("/"), path: "example", commit: p.commit }, projects: p.projects ?? "all", at: Date.now(), files: [{ path: "SKILL.md", size: 60 }] })),
+    "skill.public.get": ({ rev }) => demoPublicSkill(rev),
+    "skill.public.decide": ({ projectId, rev, approve, reason }) => change((s) => {
+      const said = s.skillDecisions.find((d) => d.projectId === projectId && d.skill.rev === rev);
+      if (approve === undefined) drop(s.skillDecisions, said?.id ?? "");
+      else if (said) Object.assign(said, { approved: approve, reason: approve ? undefined : reason, at: Date.now() });
+    }),
     "skill.put": (p) => change((s) => put(s.skills, { id: p.name ?? "skill", description: "Added in the demo.", projects: p.projects ?? s.skills.find((x) => x.id === p.name)?.projects ?? "all", at: Date.now(), files: Object.entries(p.files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) })),
     "skill.get": (p) => {
       const skill = demo.state().skills.find((x) => x.id === p.id);
