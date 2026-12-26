@@ -132,7 +132,7 @@ const PARAMS: Record<string, unknown> = {
   "login.adopt": { workspaceId: "w_dark" }, "login.open": {}, "login.out": { id: "openai" }, "login.update": { id: "openai", use: "key" },
   "note.add": { workspaceId: "w_dark", path: "a", line: 1, side: "new", code: "", body: "x" }, "note.delete": { id: "n_1" }, "note.send": { id: "w_search_claude" },
   "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
-  "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 },
+  "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
   "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
   "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_dark", path: "a" },
