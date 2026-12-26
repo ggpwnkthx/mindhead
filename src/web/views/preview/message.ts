@@ -105,11 +105,13 @@ export const KINDS: Record<PreviewError["kind"], string> = {
 };
 export const kindOf = (e: PreviewError) => (e.kind === "console" ? `Console ${e.level}` : KINDS[e.kind]);
 
+const sameKey = (e: PreviewError) => JSON.stringify([e.kind, e.level, e.message, e.source, e.request]);
+
 /** The same mistake is one, however often the page lists it. */
 export function merged(errors: readonly PreviewError[]): PreviewError[] {
   const all = new Map<string, PreviewError>();
   for (const e of errors) {
-    const key = JSON.stringify([e.kind, e.level, e.message, e.source, e.request]);
+    const key = sameKey(e);
     const known = all.get(key);
     all.set(key, known ? { ...known, count: known.count + e.count, first: Math.min(known.first, e.first), last: Math.max(known.last, e.last) } : e);
   }
@@ -128,8 +130,15 @@ export function stackOf(e: PreviewError): string {
   return stack.startsWith(e.message) ? stack.slice(e.message.length).replace(/^\n/, "") : stack;
 }
 
-/** `itself` when nobody pressed a button for it. `files` as for elements, by the address in the stack. */
-export function errorsMessage(errors: readonly PreviewError[], here: Here, { files = new Map(), itself }: { files?: ReadonlyMap<string, string>; itself?: boolean } = {}): string {
+type ErrorsOptions = { files?: ReadonlyMap<string, string>; itself?: boolean };
+
+export const errorsMessage = (errors: readonly PreviewError[], here: Here, options?: ErrorsOptions): string => errorsTold(errors, here, options).text;
+
+/**
+ * The message, and which of the errors are in it: the others are only counted there, so the agent doesn't know them yet.
+ * `itself` when nobody pressed a button for it. `files` as for elements, by the address in the stack.
+ */
+export function errorsTold(errors: readonly PreviewError[], here: Here, { files = new Map(), itself }: ErrorsOptions = {}): { text: string; listed: PreviewError[] } {
   const all = merged(errors);
   const parts: string[] = [];
   let size = 0;
@@ -149,9 +158,11 @@ export function errorsMessage(errors: readonly PreviewError[], here: Here, { fil
   const pages = [...new Set(all.map((e) => e.page))];
   const left = all.length - parts.length;
   const where = pages.length === 1 && pages[0] ? `the page at ${quoted(asInside(pages[0], here), 500)}` : `the page on port ${here.port}`;
-  return withoutBlanks([
+  const inIt = new Set(all.slice(0, parts.length).map(sameKey));
+  const text = withoutBlanks([
     `${itself ? "Mindhead passes this on from the preview: " : "In the preview, "}${where} has ${itself ? "new errors" : countText(all)}. Find the cause and fix it. ${DATA} Line numbers are those of the code as the browser got it, which a build may have changed.`,
     ...parts,
     ...(left ? [`And ${left} more that ${left === 1 ? "isn't" : "aren't"} listed here.`] : []),
   ].join("\n\n"));
+  return { text, listed: errors.filter((e) => inIt.has(sameKey(e))) };
 }

@@ -1,5 +1,5 @@
 import { unquoted } from "./unquoted.ts";
-import { expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import { relative } from "node:path";
 import type { PickedElement, PreviewError } from "../../src/shared/preview.ts";
 import { blanks } from "../../src/shared/snippets.ts";
@@ -7,8 +7,9 @@ import { standIn } from "./fake-store.ts";
 
 standIn();
 const web = "../../src/web/views/preview";
-const { asInside, block, countText, errorsMessage, merged, MESSAGE_LIMITS, picksMessage, quoted } = (await import(`${web}/message.ts`)) as typeof import("../../src/web/views/preview/message.ts");
+const { asInside, block, countText, errorsMessage, errorsTold, merged, MESSAGE_LIMITS, picksMessage, quoted } = (await import(`${web}/message.ts`)) as typeof import("../../src/web/views/preview/message.ts");
 const { filtered, mayTell, remember, signOf, untold, worstOf } = (await import(`${web}/errors.ts`)) as typeof import("../../src/web/views/preview/errors.ts");
+const { Teller } = (await import(`${web}/telling.ts`)) as typeof import("../../src/web/views/preview/telling.ts");
 const { framesOf, locate, pathOf } = (await import(`${web}/places.ts`)) as typeof import("../../src/web/views/preview/places.ts");
 const { addressIn, pathIn } = (await import(`${web}/address.ts`)) as typeof import("../../src/web/views/preview/address.ts");
 const { fitted } = (await import(`${web}/stage.tsx`)) as typeof import("../../src/web/views/preview/stage.tsx");
@@ -131,6 +132,93 @@ test("nothing goes out by itself during a turn, or ahead of what a person lined 
   expect(mayTell("idle", { ready: true, paused: true, items: [] })).toBe(false);
   expect(mayTell("idle", { ready: true, items: [1] })).toBe(false);
   expect(mayTell("idle", undefined)).toBe(false);
+});
+
+test("what a message has no room for isn't said to be in it", () => {
+  const many = Array.from({ length: 30 }, (_, i) => error({ message: `broken ${"abcdefghijklmnopqrstuvwxyzABCDEF"[i]}` }));
+  const { text, listed } = errorsTold([...many, many[0]!], here);
+  expect(listed).toEqual([...many.slice(0, MESSAGE_LIMITS.errors), many[0]!]);
+  expect(text).toContain("And 10 more that aren't listed here.");
+  const long = Array.from({ length: 15 }, (_, i) => error({ message: `${i} ${"x".repeat(5000)}`, stack: "y".repeat(5000) }));
+  const said = errorsTold(long, here);
+  expect(said.listed.length).toBeLessThan(15);
+  expect(said.text).toContain(`And ${15 - said.listed.length} more`);
+});
+
+afterEach(() => { jest.useRealTimers(); });
+
+/** Something to pass errors on with, and what went out. `ready` ends the writing of a message. */
+function telling() {
+  jest.useFakeTimers();
+  const sent: string[][] = [];
+  let told: string[] = [];
+  let ready = () => {};
+  let slow = false;
+  const teller = new Teller([], (t) => { told = t; }, async (news, begin) => {
+    if (slow) await new Promise<void>((done) => { ready = done; });
+    const { listed } = errorsTold(news, here);
+    if (begin(listed)) sent.push(listed.map((e) => e.message));
+  });
+  const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+  return { teller, sent, told: () => told, wait: async (ms: number) => { jest.advanceTimersByTime(ms); await settle(); }, slowly: () => { slow = true; }, ready: async () => { ready(); await settle(); } };
+}
+const news = (...messages: string[]) => messages.map((message) => error({ message, first: Date.now(), last: Date.now() }));
+
+test("nothing goes out by itself unless it was switched on, and nothing after that", async () => {
+  const { teller, sent, told, wait } = telling();
+  const errors = news("a");
+  teller.look({ on: false, may: true, errors });
+  await wait(600_000);
+  expect(sent).toEqual([]);
+  teller.look({ on: true, may: true, errors: news("b") });
+  await wait(1000);
+  teller.look({ on: false, may: true, errors });
+  await wait(600_000);
+  teller.look({ on: true, may: true, errors: news("c") });
+  await wait(1000);
+  // The preview was closed.
+  teller.stop();
+  await wait(600_000);
+  expect(sent).toEqual([]);
+  expect(told()).toEqual([]);
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test("a message that is being written doesn't go out once it isn't wanted", async () => {
+  for (const change of ["off", "closed", "a turn began"] as const) {
+    const { teller, sent, told, wait, slowly, ready } = telling();
+    slowly();
+    const errors = news("a");
+    teller.look({ on: true, may: true, errors });
+    await wait(5000);
+    if (change === "closed") teller.stop();
+    else teller.look({ on: change !== "off", may: change === "off", errors });
+    await ready();
+    expect(sent).toEqual([]);
+    expect(told()).toEqual([]);
+    // It is still news after that turn.
+    if (change !== "a turn began") continue;
+    teller.look({ on: true, may: true, errors, turn: 2 });
+    await wait(5000);
+    await ready();
+    expect(sent).toEqual([["a"]]);
+  }
+});
+
+test("what didn't fit into a message is told after the next turn, and each error once", async () => {
+  const { teller, sent, wait } = telling();
+  const errors = news(..."abcdefghijklmnopqrstuvwxy");
+  teller.look({ on: true, may: true, errors, turn: 1 });
+  await wait(5000);
+  expect(sent.map((s) => s.length)).toEqual([20]);
+  teller.look({ on: true, may: false, errors, turn: 2 });
+  await wait(5000);
+  teller.look({ on: true, may: true, errors, turn: 2 });
+  await wait(5000);
+  teller.look({ on: true, may: true, errors, turn: 3 });
+  await wait(200_000);
+  expect(sent.flat().join("")).toBe("abcdefghijklmnopqrstuvwxy");
+  expect(sent).toHaveLength(2);
 });
 
 // ── Places in the code ───────────────────────────────────────────────────
