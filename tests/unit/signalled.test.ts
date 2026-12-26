@@ -1,6 +1,6 @@
 /** What the orchestrator is told when a signal trips: once for each cause, with the evidence. */
 
-import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import { causesOf, signalSentence, type Signal, type Vitals } from "../../src/shared/signals.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
@@ -177,6 +177,43 @@ test("a workspace that makes up commands can't go on forever", async () => {
   expect(told()).toHaveLength(20);
   await sees(on("sleep 600", 12));
   expect(told()).toHaveLength(20);
+});
+
+test("the message that reaches the limit has all that is new, and no more than 20 causes are kept", async () => {
+  set({ signalled: Array.from({ length: 19 }, (_, i) => `long-command:${i}`) });
+  await sees({ ...on("sleep 590", 12), ...repeated("bun test") });
+  expect(told()).toHaveLength(1);
+  expect(told()[0]).toContain("`sleep 590`");
+  expect(told()[0]).toContain("`bun test`");
+  expect(task().signalled).toHaveLength(20);
+  await tick();
+  await sees(on("sleep 900", 12));
+  expect(told()).toHaveLength(1);
+  expect(task().signalled).toHaveLength(20);
+});
+
+test("what couldn't be told is not marked as told, and the next tick tells it", async () => {
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const { messenger } = app;
+  const tell = messenger.tell.bind(messenger);
+  const failOnce = () => { messenger.tell = () => { messenger.tell = tell; throw new Error("it ended here"); }; };
+  try {
+    failOnce();
+    await sees(on("sleep 590", 12));
+    expect([told(), task().signalled, task().history]).toEqual([[], undefined, undefined]);
+    await tick();
+    expect(told()).toEqual([SLEEP]);
+    expect(task().history).toHaveLength(1);
+    // What is told once for a state goes the same way.
+    view = { ...view, state: "stopped" };
+    failOnce();
+    await tick();
+    expect(task().told).toBeUndefined();
+    await tick(); await tick();
+    expect(told()).toHaveLength(2);
+    expect(told()[1]).toStartWith("A person stopped api.");
+    expect(task()).toMatchObject({ told: "stopped", history: [{ what: "told" }, { what: "told" }] });
+  } finally { log.mockRestore(); }
 });
 
 test("what comes out of the workspace is quoted, and can't end the quote", () => {

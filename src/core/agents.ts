@@ -387,6 +387,7 @@ export class AgentApi {
     // A parent that is gone, or put away, can't answer, so a person has to.
     const target = to === "user" || (this.app.store.workspaces.get(to) && !this.app.store.workspaces.get(to)!.archivedAt) ? to : "user";
     const item = this.app.store.inbox.put({ id: newId(), workspaceId: from.id, kind, body, at: Date.now(), to: target, by });
+    this.app.orchestrators.posted(item);
     this.app.changed();
     return item;
   }

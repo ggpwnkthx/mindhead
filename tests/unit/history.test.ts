@@ -219,6 +219,85 @@ test("asked, answered, reported and accepted, and its workspace goes after that"
   ]);
 });
 
+test("what is asked and reported between two ticks is in there, once each and with its own time", async () => {
+  const id = await started();
+  (app.workspaces as any).countChanges = async () => {};
+  const from = task().history!.length;
+  const t = Date.now();
+  const { id: question } = await app.agents.handle(id, "ask", { question: "Cents?" }) as { id: string };
+  wait(SECOND);
+  await app.agents.handle(lead.id, "answer", { id: question, answer: "Yes" });
+  wait(SECOND);
+  await app.agents.handle(id, "report", { body: "First" });
+  wait(SECOND);
+  await app.agents.handle(id, "report", { body: "Second" });
+  wait(SECOND);
+  await app.agents.handle(id, "ask", { question: "And now?" });
+  wait(SECOND);
+  await tick(); await tick();
+  expect(task()).toMatchObject({ state: "review", report: "Second" });
+  expect(task().history!.slice(from).map((e) => [e.what, e.at - t, (e.detail as { text?: string }).text])).toEqual([
+    ["asked", 0, "Cents?"], ["answered", SECOND, "Yes"], ["reported", 2 * SECOND, "First"], ["reported", 3 * SECOND, "Second"], ["asked", 4 * SECOND, "And now?"],
+  ]);
+});
+
+/** Has `meanwhile` happen once, just before the next call of `name` gives its answer. */
+function during(target: any, name: string, meanwhile: () => Promise<unknown>) {
+  const real = target[name].bind(target);
+  target[name] = async (...args: unknown[]) => { target[name] = real; const out = await real(...args); await meanwhile(); return out; };
+}
+const drop = () => app.agents.handle(lead.id, "rm", { name: "api" });
+const retry = () => app.agents.handle(lead.id, "retry", { name: "api" });
+
+test("a message that is still being typed when its task is dropped or started over changes nothing about that", async () => {
+  await started();
+  during(app.workspaces, "say", retry);
+  expect(await send("one")).toEqual({ how: "sent" });
+  expect(task()).toMatchObject({ state: "waiting", workspaceId: undefined });
+  expect(events("sent")).toMatchObject([{ by: "orchestrator", detail: { text: "one", how: "sent" } }]);
+  await tick();
+  await settled(isLive);
+  during(app.workspaces, "say", drop);
+  expect(await send("two")).toEqual({ how: "sent" });
+  expect(task().state).toBe("dropped");
+  expect(events("sent")).toHaveLength(2);
+});
+
+test("a message goes on with a task that reported while it was typed", async () => {
+  const id = await started();
+  (app.workspaces as any).countChanges = async () => {};
+  during(app.workspaces, "say", async () => { await app.agents.handle(id, "report", { body: "Done" }); await tick(); expect(task().state).toBe("review"); });
+  await send("One more thing");
+  expect(task().state).toBe("running");
+});
+
+test("a task that is dropped or started over while it is being accepted isn't accepted", async () => {
+  const accept = () => app.agents.handle(lead.id, "accept", { name: "api" });
+  await started();
+  during(app.workspaces, "collect", retry);
+  await expect(accept()).rejects.toThrow("api was started over in the meantime");
+  expect(task()).toMatchObject({ state: "waiting", workspaceId: undefined });
+  await tick();
+  await settled(isLive);
+  // Later on, too: when the branches are compared.
+  const mirror = { isAncestor: async () => true };
+  (app as any).mirror = () => mirror;
+  during(mirror, "isAncestor", drop);
+  await expect(accept()).rejects.toThrow("api was dropped in the meantime");
+  expect(task().state).toBe("dropped");
+  expect(events("accepted")).toEqual([]);
+});
+
+test("a workspace that was made for nothing goes, and it says whether its task was dropped or started over", async () => {
+  for (const [meanwhile, why] of [[retry, "because its task was started over in the meantime"], [drop, "because its task was dropped in the meantime"]] as const) {
+    if (!app.store.tasks.all().length) app.orchestrators.plan(lead, { brief: "Build it", name: "api" });
+    during(app.workspaces, "create", meanwhile);
+    await tick();
+    await settled(() => events("workspace-removed").some((e) => (e.detail as { why?: string }).why === why));
+  }
+  expect(events("workspace-removed")).toHaveLength(2);
+});
+
 test("a workspace without a task is adopted, and one that a person removes says so", async () => {
   app.store.workspaces.put({ ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id, model: "opus", launchedAt: 1 });
   (app.workspaces as any).live.set("w11111", { state: "running", link: link("w11111"), agent: { state: "working", since: T0 }, terminals: [], ports: [] });
@@ -283,6 +362,11 @@ test("a start that Mindhead ended in is taken back by the next one", () => {
   app.store.workspaces.put({ ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id, prompt });
   inner().reclaim(lead);
   expect(lines().at(-1)).toBe("just now (14:00:00)  started by mindhead: workspace api (w11111) on host-a, claude (found after Mindhead was started again)");
+  // It ended after it had written the start down, but before the task had its workspace.
+  app.store.tasks.put({ ...task(), workspaceId: undefined });
+  inner().reclaim(lead);
+  expect(task().workspaceId).toBe("w11111");
+  expect(events("started")).toHaveLength(1);
 });
 
 test("an older day has its name, a host that is gone its id, and what is said can't break a line", () => {
