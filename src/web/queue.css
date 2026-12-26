@@ -15,7 +15,7 @@
 .queue-list textarea { flex: 1; min-width: 0; resize: none; }
 .queue-list .icon-btn { width: 24px; height: 24px; }
 .queue .say { display: flex; align-items: flex-end; gap: 6px; padding: 8px; }
-.queue .say textarea { resize: none; max-height: 132px; }
+.queue .say textarea { resize: none; max-height: min(240px, 35vh); }
 
 @media (max-width: 760px) {
   .say { display: flex; gap: 6px; align-items: flex-end; padding: 8px; border-top: 1px solid var(--line); }
