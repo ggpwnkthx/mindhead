@@ -105,7 +105,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
   const workspaces: Workspace[] = [
     ws({ id: "w_lead", name: "storefront-lead", projectId: "p_shop", role: "orchestrator", model: "opus", prompt: "Build checkout end to end: cart, payments, receipts and tests.", createdAt: ago(9 * HOUR), agent: idle(4, "cart-service is merged. checkout-ui and payments are under way; inventory-sync is ready for me to check.", { cache: { at: ago(4 * MIN), ttlMs: HOUR, tokens: 142_000, model: "claude-opus" } }), ports: [{ port: 5173, loopback: true, by: "vite" }] }),
     ws({
-      id: "w_checkout", name: "checkout-ui", projectId: "p_shop", parentId: "w_lead", model: "sonnet", prompt: "Build the checkout form on top of the cart API.", agent: working(39),
+      id: "w_checkout", name: "checkout-ui", projectId: "p_shop", parentId: "w_lead", model: "sonnet", skills: ["webapp-testing"], prompt: "Build the checkout form on top of the cart API.", agent: working(39),
       terminals: [terminal("w_checkout", "agent"), terminal("w_checkout", "shell", 2)], ports: [{ port: 5173, loopback: true, by: "vite" }, { port: 5432, loopback: false, by: "postgres" }],
       vitals: {
         at: now, got: now, output: ago(9 * MIN),
@@ -151,7 +151,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     done("api-contract", "Wrote the cart API's types and the endpoints it needs.", 7 * HOUR, { brief: "Define the cart and order API the other tasks build on.", ran: { ms: 18 * MIN } }),
     done("db-schema", "Added the orders and order_lines tables with a migration.", 6 * HOUR, { brief: "Add the tables for orders.", harness: "codex", ran: { ms: 23 * MIN } }),
     done("cart-service", "The cart merges equal lines and keeps a total. Tests pass.", 2 * HOUR, { brief: "Implement the cart service against the API contract.", after: ["api-contract", "db-schema"], ran: { ms: 19 * MIN } }),
-    task({ name: "checkout-ui", brief: "Build the checkout form on top of the cart API.", state: "running", after: ["api-contract", "cart-service"], workspaceId: "w_checkout", model: "sonnet", startedAt: ago(40 * MIN), expect: 30 * MIN, ran: { ms: 0, since: ago(39 * MIN), told: true } }),
+    task({ name: "checkout-ui", brief: "Build the checkout form on top of the cart API.", state: "running", after: ["api-contract", "cart-service"], workspaceId: "w_checkout", model: "sonnet", skills: ["webapp-testing"], startedAt: ago(40 * MIN), expect: 30 * MIN, ran: { ms: 0, since: ago(39 * MIN), told: true } }),
     task({ name: "payments", brief: "Take payments with Stripe for the cart's total.", state: "running", after: ["cart-service"], harness: "codex", workspaceId: "w_payments", startedAt: ago(30 * MIN) }),
     task({ name: "inventory-sync", brief: "Report which products are out of stock.", state: "review", after: ["db-schema"], workspaceId: "w_inventory", startedAt: ago(90 * MIN), report: "Done. syncStock() reports the products that are out of stock; tests pass.", changes: { files: 1, additions: 4, deletions: 0 } }),
     task({ name: "email-receipts", brief: "Send a receipt after a paid order.", state: "failed", after: ["cart-service"], harness: "opencode", workspaceId: "w_email", startedAt: ago(45 * MIN), failures: 2, note: "Its workspace couldn't be made: no space left on device", attempts: [
@@ -160,7 +160,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ] }),
     // Another Mindhead planned it, and this one found its workspace.
     task({ name: "invoices", brief: "Make a PDF invoice for a paid order.", state: "running", workspaceId: "w_invoices", at: ago(3 * HOUR), startedAt: ago(3 * HOUR), ran: { ms: 155 * MIN, since: ago(5 * MIN) }, adopted: { at: ago(50 * MIN), from: "w_invoices", because: "no task pointed at it" } }),
-    task({ name: "e2e-tests", brief: "Test a whole purchase in a browser.", state: "waiting", after: ["checkout-ui", "payments"] }),
+    task({ name: "e2e-tests", brief: "Test a whole purchase in a browser.", state: "waiting", after: ["checkout-ui", "payments"], skills: ["webapp-testing"] }),
     task({ name: "load-test", brief: "Find out how many checkouts a second it takes.", state: "waiting", after: ["e2e-tests"], hostId: "h_build" }),
     task({ name: "translations", brief: "Translate the checkout to German and French.", state: "waiting", after: ["api-contract"], harness: "codex", held: { provider: "OpenAI", until: now + 2 * HOUR } }),
     task({ name: "admin-orders", brief: "A page that lists orders for staff.", state: "waiting", after: ["db-schema"], hostId: "h_build" }),
@@ -251,6 +251,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     skills: [
       { id: "release-notes", description: "How we write release notes: short, for users, newest first.", projects: "all", at: ago(30 * DAY), files: [{ path: "SKILL.md", size: 412 }] },
       { id: "stripe-testing", description: "Test cards and webhooks for payments work.", projects: ["p_shop"], at: ago(6 * DAY), files: [{ path: "SKILL.md", size: 640 }, { path: "scripts/webhook.sh", size: 188 }], missing: [{ workspaceId: "w_payments", why: "a skill of the repository has the same name" }] },
+      // Shared with nobody: the orchestrator gives it to the tasks that need it.
+      { id: "webapp-testing", description: "Test a web page in a real browser, with screenshots.", projects: [], at: ago(4 * DAY), files: [{ path: "SKILL.md", size: 980 }, { path: "scripts/shoot.sh", size: 310 }] },
     ],
     templates: [
       { id: "tp_fix", name: "fix-issue", body: "Fix {{what}} on {{branch}}. Write a test that fails first.", projects: "all", at: ago(30 * DAY) },
