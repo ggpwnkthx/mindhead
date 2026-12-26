@@ -99,6 +99,7 @@ export class Supervisor {
   private prompt?: string;
   private promptAt = 0;
   private readonly status = new AgentStatus((s) => {
+    this.vitals.status(s.state);
     this.broadcast("agent", this.agentNow(s));
     if (s.state === "working") this.turn = true;
     // A harness that says itself when it is done says so here. One that is only watched ends by going quiet; see endTurnIfQuiet.
@@ -137,6 +138,7 @@ export class Supervisor {
     this.turn = true;
     this.prompt = prompt;
     this.promptAt = Date.now();
+    this.vitals.prompted();
     await this.checkpoint("before", prompt);
   }
 
