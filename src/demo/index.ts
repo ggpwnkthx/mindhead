@@ -30,8 +30,8 @@ export function createDemo(): Demo {
   const app = new DemoBackend(demoState({ previewPort: preview.port }));
   return {
     app,
-    api: demoApi(app, preview.port!),
+    api: demoApi(app, preview.port, preview.dataPort),
     assets: signedIn,
-    stop: () => preview.stop(true),
+    stop: () => preview.stop(),
   };
 }

@@ -185,3 +185,13 @@ export function pullLook(pr: { state: string }): Look {
   const state = pr.state.toLowerCase();
   return state === "open" ? look("ready", "Open") : state === "merged" ? look("done", "Merged") : state === "closed" ? look("stopped", "Closed") : look("unknown", state);
 }
+
+// ── A page in the preview ────────────────────────────────────────────────
+
+const PREVIEW = {
+  error: look("failed", "Error"),
+  warning: look("needs", "Warning"),
+  none: look("ready", "No errors"),
+};
+/** One entry of its errors, or the worst of them all. `undefined` when the page can't be asked. */
+export const previewLook = (worst: keyof typeof PREVIEW | undefined): Look => (worst ? PREVIEW[worst] : look("unknown", "Errors can't be seen"));

@@ -22,7 +22,8 @@ export type DemoApi = { [M in ApiMethod]: (params: ApiParams<M>) => ApiResult<M>
 
 const base64 = (text: string) => Buffer.from(text).toString("base64");
 
-export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
+/** `dataPort` answers with JSON, for a port that is no web page. */
+export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previewPort): DemoApi {
   const change = demo.change.bind(demo);
   let ids = 0;
   const newId = (kind: string) => `${kind}_demo${++ids}`;
@@ -76,6 +77,8 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
   const drop = <T extends { id: string }>(list: T[], id: string) => void list.splice(0, list.length, ...list.filter((x) => x.id !== id));
   const room = (p: { provider?: string; way?: number; hostId?: string }): RoomInfo => ({ id: newId("room"), provider: p.provider, name: p.provider ?? "A service", way: p.way ?? 0, hostId: p.hostId ?? "local", state: "making", detail: "The demo has no rooms to sign in in" });
   const none = () => {};
+  /** What listens there. The atlas project is an API, so its ports aren't pages. */
+  const behind = (p: { id: string }) => (demo.workspace(p.id).projectId === "p_atlas" ? dataPort : previewPort);
 
   return {
     "state": () => demo.state(),
@@ -84,9 +87,14 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
     "tests.run": () => { throw new Error("The demo has no workspace to run tests in"); },
     "tests.cancel": () => { throw new Error("The demo has no workspace to run tests in"); },
     "tests.get": () => { throw new Error("The demo has no test runs"); },
-    // The demo's page without the script in it: the tools stay off until the browser-tools task brings one.
-    "preview.open": (p) => { demo.workspace(p.id); return { url: `http://localhost:${previewPort}/`, origin: `http://localhost:${previewPort}` }; },
-    "preview.close": none,
+    // There is no proxy: the demo's page brings the script itself, see preview.ts.
+    "preview.open": (p) => change((s) => {
+      const origin = `http://localhost:${behind(p)}`;
+      if (!s.previews.some((x) => x.workspaceId === p.id && x.port === p.port)) s.previews.push({ workspaceId: p.id, port: p.port, url: `${origin}/`, origin });
+      if (!s.forwards.some((x) => x.workspaceId === p.id && x.port === p.port)) s.forwards.push({ workspaceId: p.id, port: p.port, localPort: behind(p) });
+      return { url: `${origin}/`, origin };
+    }),
+    "preview.close": (p) => change((s) => void (s.previews = s.previews.filter((x) => x.workspaceId !== p.id || x.port !== p.port))),
 
     "activity.list": (p) => page(activityFixture(undefined, demo.workspace(p.id).name), p, "full"),
 
@@ -233,12 +241,16 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
     "file.write": (p) => ({ path: p.path }),
 
     "port.open": (p) => change((s) => {
-      demo.workspace(p.id);
+      const localPort = behind(p);
       const open = s.forwards.find((f) => f.workspaceId === p.id && f.port === p.port);
-      if (!open) s.forwards.push({ workspaceId: p.id, port: p.port, localPort: previewPort });
-      return { localPort: open?.localPort ?? previewPort };
+      if (!open) s.forwards.push({ workspaceId: p.id, port: p.port, localPort });
+      return { localPort: open?.localPort ?? localPort };
     }),
-    "port.close": (p) => change((s) => void (s.forwards = s.forwards.filter((f) => f.workspaceId !== p.id || f.port !== p.port))),
+    "port.close": (p) => change((s) => {
+      const others = (f: { workspaceId: string; port: number }) => f.workspaceId !== p.id || f.port !== p.port;
+      s.forwards = s.forwards.filter(others);
+      s.previews = s.previews.filter(others);
+    }),
 
     "device.share": (p) => change((s) => {
       const d = s.devices.find((x) => x.id === p.id);
