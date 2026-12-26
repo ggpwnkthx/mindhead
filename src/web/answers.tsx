@@ -1,46 +1,73 @@
-/**
- * Answering what an agent asked: one form with one set of words, wherever it is
- * shown. What is around it is theirs.
- */
+/** The actions that answer an Inbox item, wherever that item is shown. */
 
 import { Check, GitPullRequest } from "lucide-react";
+import { useRef, useState } from "react";
 import type { InboxItem } from "../shared/types.ts";
 import { clearDraft, useDraft } from "./drafts.ts";
 import { openTab } from "./nav.ts";
 import { attempt, rpc, useApp } from "./store.ts";
 import { Act, Button } from "./ui.tsx";
+import "./answers.css";
 
-/** A box for an answer. Who gets it is said above. An answer that was begun in one place goes on in the other. */
-export function AnswerForm({ item, id, label = "Your answer", autoFocus, onDone }: { item: Pick<InboxItem, "id">; id?: string; /** For screen readers, where several are on one page. */ label?: string; autoFocus?: boolean; onDone?(): void }) {
+/** An answer that was begun in one place goes on in the other. */
+export function AnswerForm({ item, id, label = "Your answer", autoFocus, onDone, settled }: { item: Pick<InboxItem, "id">; id?: string; label?: string; autoFocus?: boolean; onDone?(): void; settled?: boolean }) {
   const draft = `answer ${item.id}`;
   const [text, setText] = useDraft(draft);
+  const sending = useRef(false);
+  const [busy, setBusy] = useState(false);
   const send = async () => {
-    if (!text.trim() || !(await attempt(() => rpc("inbox.answer", { id: item.id, answer: text }), "Answered")).ok) return;
-    clearDraft(draft, text);
-    onDone?.();
+    if (sending.current || settled || !text.trim()) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      if (!(await attempt(() => rpc("inbox.answer", { id: item.id, answer: text }), "Answered")).ok) return;
+      clearDraft(draft, text);
+      onDone?.();
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <input data-next="" id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" aria-label={label} autoFocus={autoFocus} />
-      <Act kind="primary" icon={Check} disabled={!text.trim()} run={send}>Answer</Act>
+    <form className="answer-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <input data-next="" id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" aria-label={label} autoFocus={autoFocus} readOnly={busy} />
+      <Button type="submit" kind="primary" icon={Check} busy={busy} disabled={settled || !text.trim()}>Answer</Button>
     </form>
   );
 }
 
-/** To let it publish or not, the likeliest last. `review` leads to the changes, where they aren't on the page already. */
-export function PublishActs({ item, review }: { item: Pick<InboxItem, "id" | "workspaceId">; review?: boolean }) {
-  const answer = (approve: boolean) => attempt(() => rpc("inbox.publish", { id: item.id, approve }), approve ? (m) => m : "Declined");
+/** Both decisions are explicit. Follow the branch when the diff is somewhere else. */
+export function PublishActs({ item, review, onDone }: { item: Pick<InboxItem, "id" | "workspaceId">; review?: boolean; onDone?(): void }) {
+  const deciding = useRef(false);
+  const [busy, setBusy] = useState<boolean>();
+  const answer = async (approve: boolean) => {
+    if (deciding.current) return;
+    deciding.current = true;
+    setBusy(approve);
+    try {
+      if ((await attempt(() => rpc("inbox.publish", { id: item.id, approve }), approve ? (m) => m : "Declined")).ok) onDone?.();
+    } finally {
+      deciding.current = false;
+      setBusy(undefined);
+    }
+  };
   return (
     <>
       {review && <Button kind="ghost" icon={GitPullRequest} onClick={() => openTab(item.workspaceId, { tab: "changes" })}>Review</Button>}
-      <Act run={() => answer(false)}>Decline</Act>
-      <Act kind="primary" run={() => answer(true)}>Publish</Act>
+      <Button busy={busy === false} disabled={busy !== undefined} onClick={() => void answer(false)}>Decline</Button>
+      <Button kind="primary" data-next={review ? undefined : ""} busy={busy === true} disabled={busy !== undefined} onClick={() => void answer(true)}>Publish</Button>
     </>
   );
 }
 
-/** For a report: nothing waits for that, and this puts it away. */
-export const GotIt = ({ item }: { item: Pick<InboxItem, "id"> }) => <Act run={() => attempt(() => rpc("inbox.answer", { id: item.id, answer: "read" }))}>Got it</Act>;
+export function GotIt({ item, onDone, mark }: { item?: Pick<InboxItem, "id">; onDone?(): void; mark?(): void }) {
+  const got = async () => {
+    if (item && !(await attempt(() => rpc("inbox.answer", { id: item.id, answer: "read" }))).ok) return;
+    mark?.();
+    onDone?.();
+  };
+  return <Act data-next="" run={got}>Got it</Act>;
+}
 
 /** An orchestrator may ask for one of its agents. Then this is whose branch it is. */
 export function useOther(item: InboxItem | undefined): string | undefined {
