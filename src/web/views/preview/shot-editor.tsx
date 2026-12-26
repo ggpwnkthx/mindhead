@@ -1,0 +1,325 @@
+import { Clipboard, Download, ListPlus, Send } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import type { Screenshot } from "../../preview-bridge.ts";
+import type { Say } from "../../say.ts";
+import { rpc, toast } from "../../store.ts";
+import { Button, Dialog, Field, Hint, Notice } from "../../ui.tsx";
+import { ShotDrawing } from "./shot-drawing.tsx";
+import { exportPng } from "./shot-export.ts";
+import { captureWords, shotMessage, type Method } from "./shot-message.ts";
+import {
+  addShape, between, bottom, center, clamp, commit, hitTest, INKS, inside, mark, markers, MAX_LABEL,
+  MAX_MARKERS, MAX_NOTE, MAX_POINTS, MAX_SHAPES, move, OUTLINE, redo, removeShape, replaceShape, resize, right,
+  strokeFor, undo, type Drawing, type ElementAt, type History, type Point, type Shape, type Tool,
+} from "./shot-model.ts";
+import { ShotToolbar, TOOLS } from "./shot-toolbar.tsx";
+import "./shot-editor.css";
+
+export interface Shot {
+  id: string;
+  picture: Screenshot;
+  src: string;
+  url: string;
+  method: Method;
+  history: History;
+  note: string;
+  /** The bridge picked the element this picture is of. */
+  picked?: ElementAt;
+}
+
+type Gesture = {
+  start: Point; end: Point; trail: Point[]; id: string; pointer?: number;
+  shape?: Shape; resize?: boolean;
+};
+
+type Action = "copy" | "download" | "send";
+const newPath = () => `/home/agent/.mindhead/screenshots/${crypto.randomUUID()}.png`;
+
+function imageDownload(png: Blob) {
+  const url = URL.createObjectURL(png);
+  const link = Object.assign(document.createElement("a"), { href: url, download: "preview.png" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canRetry, onRetry }: {
+  shot: Shot; say: Say; workspace: string; update(shot: Shot): void; onClose(): void; onTray(): void;
+  canRetry: boolean; onRetry?(): void;
+}) {
+  const [tool, setTool] = useState<Tool>("select");
+  const [ink, setInk] = useState<Shape["ink"]>(INKS[0].value);
+  const [zoom, setZoom] = useState(100);
+  const [selectedId, setSelected] = useState<string>();
+  const [cursor, setCursor] = useState<Point>();
+  const [gesture, setGesture] = useState<Gesture>();
+  const [busy, setBusy] = useState<Action>();
+  const [error, setError] = useState("");
+  const [path, setPath] = useState(newPath);
+  const board = useRef<SVGSVGElement>(null);
+  const textField = useRef<HTMLInputElement>(null);
+  const writing = useRef<string>(undefined);
+  const latest = useRef(shot);
+  latest.current = shot;
+  const running = useRef(false);
+  const [fit, setFit] = useState(1);
+  const wrap = useRef<HTMLDivElement>(null);
+  const { width, height } = shot.picture;
+  const { history } = shot;
+  const stroke = strokeFor(width, height);
+  const scale = fit * zoom / 100;
+  const unit = 1 / scale;
+  const marks = markers(history.now);
+  const selected = history.now.shapes.find((s) => s.id === selectedId);
+  const change = (next: Partial<Shot>) => {
+    latest.current = { ...latest.current, ...next };
+    update(latest.current);
+  };
+  const edit = (next: Drawing) => change({ history: commit(latest.current.history, next) });
+  const changeHistory = (op: typeof undo) => {
+    setGesture(undefined);
+    change({ history: op(latest.current.history) });
+  };
+  const remove = () => { if (selected) { edit(removeShape(history.now, selected.id)); setSelected(undefined); } };
+  useLayoutEffect(() => {
+    board.current?.focus({ preventScroll: true });
+    wrap.current!.closest(".dialog-body")!.scrollTop = 0;
+  }, []);
+  useEffect(() => {
+    const el = wrap.current!;
+    const measure = () => setFit(Math.min(1, el.clientWidth / width || 1, el.clientHeight / height || 1));
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [width, height]);
+  useEffect(() => {
+    if (tool === "select" && selected?.kind === "text" && !selected.text) textField.current?.focus();
+  }, [tool, selected?.id]);
+
+  const pick = (next: Tool) => {
+    setGesture(undefined);
+    setError("");
+    setTool(next);
+    board.current?.focus();
+    setCursor(center({ x: 0, y: 0, width, height }));
+  };
+  const color = (next: Shape["ink"]) => {
+    setInk(next);
+    if (tool === "select" && selected && next !== selected.ink) edit(replaceShape(history.now, { ...selected, ink: next }));
+  };
+
+  const start = (p: Point, pointer?: number): Gesture | undefined => {
+    const base = { start: p, end: p, trail: [p], id: crypto.randomUUID(), pointer };
+    if (tool === "select") {
+      const handle = selected && Math.hypot(right(selected.box) - p.x, bottom(selected.box) - p.y) <= unit * 12;
+      const shape = handle ? selected : hitTest(history.now.shapes, p, Math.max(unit * 6, stroke * 2), stroke);
+      setSelected(shape?.id);
+      return shape ? { ...base, shape, resize: !!handle } : undefined;
+    }
+    if (tool !== "crop" && (history.now.shapes.length >= MAX_SHAPES || (tool === "marker" && marks.length >= MAX_MARKERS))) {
+      setError(tool === "marker" && marks.length >= MAX_MARKERS ? "Ten numbered markers fit in a screenshot. Delete one to add another." : "The screenshot is full. Delete an annotation to add another.");
+      return undefined;
+    }
+    setError("");
+    return base;
+  };
+
+  const draft = (g: Gesture): Shape | undefined => {
+    const dx = g.end.x - g.start.x, dy = g.end.y - g.start.y;
+    if (tool === "select" && g.shape) {
+      return g.resize ? resize(g.shape, dx, dy, width, height) : move(g.shape, dx, dy, width, height);
+    }
+    if (tool === "select" || tool === "crop") return undefined;
+    const shape = mark(tool, { id: g.id, ink }, g.start, g.end, g.trail, history.now, stroke * 9);
+    if (shape.kind !== "text" && shape.kind !== "marker") return shape;
+    return move(shape, 0, 0, width, height);
+  };
+
+  const finish = (g: Gesture) => {
+    setGesture(undefined);
+    if (tool === "crop") {
+      const crop = between(g.start, g.end);
+      if (crop.width >= 2 && crop.height >= 2) edit({ ...history.now, crop });
+      return;
+    }
+    const s = draft(g);
+    if (!s) return;
+    if (tool === "select") {
+      if (g.end.x === g.start.x && g.end.y === g.start.y) return;
+      edit(replaceShape(history.now, s));
+    } else {
+      if ((s.kind === "rectangle" || s.kind === "ellipse" || s.kind === "redact") && (s.box.width < 2 || s.box.height < 2)) return;
+      if ((s.kind === "arrow" || s.kind === "freehand") && Math.max(s.box.width, s.box.height) < 2) return;
+      edit(addShape(history.now, s));
+      setSelected(s.id);
+      if (tool === "text") setTool("select");
+    }
+  };
+
+  const point = (e: PointerEvent<SVGSVGElement>): Point => {
+    const b = e.currentTarget.getBoundingClientRect();
+    return inside({ x: (e.clientX - b.left) * width / b.width, y: (e.clientY - b.top) * height / b.height }, width, height);
+  };
+  const extend = (g: Gesture, p: Point): Gesture => ({
+    ...g, end: p,
+    trail: tool === "freehand" && g.trail.length < MAX_POINTS && Math.hypot(g.end.x - p.x, g.end.y - p.y) >= unit ? [...g.trail, p] : g.trail,
+  });
+
+  const boardKey = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const p = cursor ?? center({ x: 0, y: 0, width, height });
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (dir) {
+      e.preventDefault();
+      const step = unit * (e.shiftKey && tool !== "select" ? 1 : 10);
+      const dx = dir[0]! * step, dy = dir[1]! * step;
+      if (tool === "select" && selected) {
+        const next = e.shiftKey ? resize(selected, dx, dy, width, height) : move(selected, dx, dy, width, height);
+        edit(replaceShape(history.now, next));
+      } else {
+        const next = inside({ x: p.x + dx, y: p.y + dy }, width, height);
+        setCursor(next);
+        if (gesture) setGesture(extend(gesture, next));
+        const rect = e.currentTarget.getBoundingClientRect(), room = wrap.current!.getBoundingClientRect();
+        const x = rect.left + next.x * scale, y = rect.top + next.y * scale;
+        wrap.current!.scrollBy(x < room.left ? x - room.left : Math.max(0, x - room.right + 8), y < room.top ? y - room.top : Math.max(0, y - room.bottom + 8));
+      }
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (gesture) finish(extend(gesture, p));
+      else {
+        const begun = start(p);
+        if (begun && (tool === "text" || tool === "marker")) finish(begun);
+        else if (tool !== "select") setGesture(begun);
+      }
+    }
+  };
+
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" && gesture) { e.preventDefault(); e.stopPropagation(); setGesture(undefined); return; }
+    if ((e.target as Element).closest("input,textarea,select,[contenteditable]")) return;
+    const key = e.key.toUpperCase();
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === "Z" || key === "Y")) {
+      e.preventDefault();
+      changeHistory(key === "Y" || e.shiftKey ? redo : undo);
+    } else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+      const choice = (Object.keys(TOOLS) as Tool[]).find((t) => TOOLS[t].key === key);
+      if (choice) { e.preventDefault(); pick(choice); }
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); remove(); }
+    }
+  };
+
+  const writeShape = (s: Shape) => {
+    const current = latest.current.history;
+    const drawing = replaceShape(current.now, s);
+    change({ history: writing.current === s.id ? { ...current, now: drawing } : commit(current, drawing) });
+    writing.current = s.id;
+  };
+
+  const composed = () => {
+    const s = latest.current;
+    return shotMessage({
+      page: s.picture, url: s.url, path, method: s.method, note: s.note, crop: s.history.now.crop,
+      marks: markers(s.history.now).map((marker) => ({ marker, element: s.picked })),
+    });
+  };
+
+  const handOff = async (action: Action) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(action);
+    setError("");
+    const text = composed();
+    const png = exportPng(shot.picture.png, shot.history.now);
+    let saved = false;
+    try {
+      if (action === "copy") {
+        if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+          void png.catch(() => {});
+          throw new Error("Image copy isn't available in this browser. Download the PNG instead.");
+        }
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+        toast("Copied screenshot");
+      } else if (action === "download") imageDownload(await png);
+      else {
+        const data = await (await png).bytes();
+        await rpc("file.write", { id: workspace, path, data: data.toBase64() });
+        saved = true;
+        if (!await say.send(text)) throw new Error("The PNG was saved, but the message couldn't be sent. Try again.");
+        if (say.now) toast("Sent screenshot to the agent");
+        setPath(newPath());
+      }
+    } catch {
+      void png.catch(() => {});
+      setError(action === "copy" ? "The browser couldn't copy the image. Download the PNG instead."
+        : action === "send" ? (saved ? "The PNG was saved, but the message couldn't be sent. Try again." : "The PNG couldn't be saved. Try again, or download it.") : "The PNG couldn't be downloaded. Try again.");
+    } finally { running.current = false; setBusy(undefined); }
+  };
+
+  const preview = gesture && draft(gesture);
+  const drawn = preview ? (gesture.shape ? replaceShape(history.now, preview).shapes : [...history.now.shapes, preview]) : history.now.shapes;
+  const crop = tool === "crop" && gesture ? between(gesture.start, gesture.end) : history.now.crop;
+  const open = () => { if (!running.current) onClose(); };
+  const labelled = selected?.kind === "text";
+  const actions = <div className="shot-editor-actions">
+    <Button icon={Clipboard} busy={busy === "copy"} disabled={!!busy} onClick={() => void handOff("copy")}>Copy PNG</Button>
+    <Button icon={Download} busy={busy === "download"} disabled={!!busy} onClick={() => void handOff("download")}>Download</Button>
+    <Button icon={say.now ? Send : ListPlus} kind="primary" busy={busy === "send"} disabled={!!busy} onClick={() => void handOff("send")}>{say.now ? "Send to the agent" : "Queue for the agent"}</Button>
+  </div>;
+  return <Dialog title="Annotate screenshot" size="wide" onClose={open} footer={actions}>
+    <div className="shot-editor" onKeyDown={keys} style={{ "--ink-outline": OUTLINE } as CSSProperties}>
+      <div className="shot-meta">
+        <span>{captureWords[shot.method]} · {shot.picture.viewport.width} × {shot.picture.viewport.height}</span>
+        <Button kind="ghost" onClick={onTray} disabled={!!busy}>View captures</Button>
+      </div>
+      {shot.picture.missing.length > 0 && <Notice>
+        <details><summary>The page capture is incomplete.</summary><ul>{shot.picture.missing.map((m, i) => <li key={i}>{m}</li>)}</ul></details>
+        {canRetry && <Button onClick={onRetry} disabled={!!busy}>Share this tab instead</Button>}
+      </Notice>}
+      <ShotToolbar {...{ tool, ink, zoom, pick, color, remove }} canUndo={!!history.past.length} canRedo={!!history.future.length} canDelete={!!selected}
+        magnify={(n) => setZoom(Math.round(clamp(n, 50, 400)))} undo={() => changeHistory(undo)} redo={() => changeHistory(redo)} />
+      <div className="shot-surface" ref={wrap}>
+        <svg className="shot-picture" data-tool={tool} ref={board} viewBox={`0 0 ${width} ${height}`} width={width * scale} height={height * scale}
+          tabIndex={0} role="application" aria-label="Screenshot drawing area" aria-describedby="shot-keys"
+          onKeyDown={boardKey} onBlur={() => { setCursor(undefined); setGesture(undefined); }}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || !e.isPrimary) return;
+            e.currentTarget.focus();
+            setCursor(undefined);
+            const g = start(point(e), e.pointerId);
+            if (g) e.currentTarget.setPointerCapture(e.pointerId);
+            setGesture(g);
+          }}
+          onPointerMove={(e) => { if (gesture?.pointer === e.pointerId) setGesture(extend(gesture, point(e))); }}
+          onPointerUp={(e) => { if (gesture?.pointer === e.pointerId) finish(extend(gesture, point(e))); }}
+          onLostPointerCapture={(e) => { if (gesture?.pointer === e.pointerId) setGesture(undefined); }}>
+          <image href={shot.src} width={width} height={height} />
+          <ShotDrawing {...{ width, height, stroke, crop, cursor, unit }} shapes={drawn} selected={tool === "select" ? preview ?? selected : undefined} />
+        </svg>
+      </div>
+      <details className="shot-keys" id="shot-keys"><summary>Drawing with the keyboard</summary><Hint>
+        Choose a tool. In the picture, use the arrow keys and Enter to place a mark or start and finish a shape. In Select, Enter picks a shape, the arrows move it, Shift with the arrows resizes it, and Delete removes it. Escape cancels a drawing in progress.
+      </Hint></details>
+      {history.now.crop && <Button kind="ghost" onClick={() => edit({ ...history.now, crop: undefined })}>Clear crop</Button>}
+      {labelled && <Field label="Text label"><input ref={textField} aria-label="Text label" value={selected.text} maxLength={MAX_LABEL} onBlur={() => { writing.current = undefined; }}
+        onChange={(e) => {
+          const text = e.target.value;
+          const box = { ...selected.box, width: Math.min(width, Math.max(selected.box.height, Array.from(text).length * selected.box.height * .43)) };
+          writeShape(move({ ...selected, text, box }, 0, 0, width, height));
+        }} /></Field>}
+      <Field label="Overall note"><textarea aria-label="Overall note" rows={2} maxLength={MAX_NOTE} value={shot.note} onChange={(e) => change({ note: e.target.value })} /></Field>
+      {marks.length > 0 && <ol className="shot-notes" aria-label="Numbered notes">{marks.map((s) => {
+        const element = shot.picked;
+        return <li key={s.id}>
+          <Button kind="ghost" aria-label={`Select marker ${s.number}`} aria-pressed={selectedId === s.id} onClick={() => { pick("select"); setSelected(s.id); setCursor(center(s.box)); }}>{s.number}</Button>
+          <Field label={`Note for marker ${s.number}`} hint={element?.selector ? element.selector.slice(0, 200) : undefined}>
+            <textarea aria-label={`Note for marker ${s.number}`} rows={1} maxLength={MAX_NOTE} value={s.note} onBlur={() => { writing.current = undefined; }} onChange={(e) => writeShape({ ...s, note: e.target.value })} />
+          </Field>
+        </li>;
+      })}</ol>}
+      <details className="shot-message"><summary>Message to the agent</summary><pre>{composed()}</pre></details>
+      {error && <Notice tone="failed">{error}</Notice>}
+      {say.why && <Hint>{say.why}</Hint>}
+    </div>
+  </Dialog>;
+}

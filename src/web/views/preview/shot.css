@@ -1,0 +1,16 @@
+.shot-trigger { display: inline-flex; gap: var(--space-1); }
+.shot-captures { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.shot-captures .shot-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.shot-captures .shot-capture { display: flex; align-items: center; gap: var(--space-1); }
+.shot-captures .shot-capture .list-row { min-width: 0; }
+.shot-captures .shot-capture .list-row > span { min-width: 0; }
+.shot-captures .shot-capture img {
+  width: var(--space-6);
+  height: var(--space-6);
+  flex: none;
+  object-fit: contain;
+  background: var(--work);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+.shot-captures .shot-capture .list-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

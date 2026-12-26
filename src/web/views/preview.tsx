@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, ExternalLink, MonitorSmartphone, MousePointerCli
 import { useCallback, useEffect, useRef, useState, type ComponentType, type KeyboardEvent as Key, type RefObject } from "react";
 import type { Workspace } from "../../shared/types.ts";
 import { AWAY, isHere } from "../ports.tsx";
-import { type PreviewControls, type PreviewError, usePreviewBridge } from "../preview-bridge.ts";
+import { type PickedElement, type PreviewControls, type PreviewError, usePreviewBridge } from "../preview-bridge.ts";
 import { useSay } from "../say.ts";
 import { previewLook } from "../status.ts";
 import { loadStored, message, plural, rpc, saveStored, toast, useApp, useStored } from "../store.ts";
@@ -16,6 +16,7 @@ import { countText, errorsMessage, type Here, MESSAGE_LIMITS, picksMessage } fro
 import { PickTray, usePicks } from "./preview/picks.tsx";
 import { filesFor } from "./preview/place.tsx";
 import { usePlaces } from "./preview/places.ts";
+import { Screenshots } from "./preview/shot.tsx";
 import { type Size, SIZES, Stage } from "./preview/stage.tsx";
 import { useTelling } from "./preview/telling.ts";
 import "./preview.css";
@@ -31,11 +32,12 @@ export interface ToolProps {
   frame: RefObject<HTMLIFrameElement | null>;
   /** The page itself, as far as it answers: `page.connected` says whether it does. */
   page: PreviewControls;
+  picked?: PickedElement;
   reload(): void;
 }
 
 /** More buttons for the toolbar, after picking and errors. Each is a component of its own, in a file of its own in preview/. The screenshot goes here. */
-const TOOLS: ComponentType<ToolProps>[] = [];
+const TOOLS: ComponentType<ToolProps>[] = [Screenshots];
 
 const NONE: PreviewError[] = [];
 
@@ -209,7 +211,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
           </span>
           {picks.all.length > 0 && <button type="button" className="btn ghost" aria-expanded={tray === "picks"} aria-label={`${plural(picks.all.length, "element")} picked`} data-tip="What you picked" onClick={() => toggle("picks")}><Count n={picks.all.length} label={plural(picks.all.length, "element")} />Picked</button>}
           <button type="button" className="btn ghost" aria-expanded={tray === "errors"} aria-label={`Errors of the page: ${errorWords}`} data-tip={errorWords} onClick={() => toggle("errors")}><StatusDot look={look} quiet />{errors.length || "Errors"}</button>
-          {url && TOOLS.map((Tool, i) => <Tool key={i} {...{ w, port, url, frame, page, reload }} />)}
+          {url && TOOLS.map((Tool, i) => <Tool key={i} {...{ w, port, url, frame, page, reload }} picked={picks.all.find((p) => p.id === fresh)?.element} />)}
         </div>
       </Toolbar>
       {page.picking && <p className="preview-hint" role="status">Click an element, or go there with the arrow keys and press Enter. Escape stops.</p>}
