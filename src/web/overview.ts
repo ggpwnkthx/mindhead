@@ -137,7 +137,8 @@ export function holdupsOf(app: Pick<AppState, "tasks" | "hosts" | "projects" | "
     // By what it is and not by its name: a host can be called anything. Two logins of a service can have limits that end at different times.
     const [key, what, href] = wait.on === "host" ? [`host ${wait.ids.toSorted().join(" ")}`, clean(wait.name), "#/hosts"]
       : wait.on === "service" ? [`service ${wait.name} ${clockAt(wait.until)}`, `${clean(wait.name)} until ${clockAt(wait.until)}`, "#/usage"]
-      : wait.on === "approval" ? [`approval ${wait.ids.join(" ")}`, `you to approve ${listed(wait.ids.map(clean))}`, "#/inbox"] : ["room", "room", board];
+      : wait.on === "approval" ? [`approval ${wait.ids.join(" ")}`, `you to approve ${listed(wait.ids.map(clean))}`, "#/inbox"]
+      : wait.on === "assessment" ? [`assessment ${wait.ids.join(" ")}`, `the assessment of ${listed(wait.ids.map(clean))}`, board] : ["room", "room", board];
     const n = (due.get(key)?.n ?? 0) + 1;
     due.set(key, { key: `for ${key}`, tone: "held", n, text: `${tasksWait(n)} for ${what}`, href });
   }

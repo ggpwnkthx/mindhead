@@ -361,7 +361,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }),
 
     "orchestrator.begin": (p) => begin(p),
-    "orchestrator.update": (p) => change(() => Object.assign(project(p.projectId), { orchestrator: { ...project(p.projectId).orchestrator, ...p.crew } satisfies Partial<Crew> })),
+    "orchestrator.update": (p) => change(() => Object.assign(project(p.projectId), { orchestrator: { ...project(p.projectId).orchestrator, ...p.crew, ...(p.crew.assessor ? { assessor: p.crew.assessor.harness ? p.crew.assessor : undefined } : {}) } satisfies Partial<Crew> })),
     "orchestrator.pause": (p) => change(() => { const config = project(p.projectId); config.orchestrator = { ...crewOf(config), paused: p.paused ? "person" : undefined }; }),
     "orchestrator.remove": (p) => change((s) => void (s.workspaces = s.workspaces.filter((w) => w.projectId !== p.projectId || !(w.role || (p.agents && w.parentId))))),
     "orchestrator.reset": (p) => {

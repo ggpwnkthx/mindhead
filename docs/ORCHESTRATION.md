@@ -112,6 +112,13 @@ in the Tasks tab.
 
 ### Skills for a task
 
+Mindhead gives only the orchestrator the `find-skills` skill. When planning,
+it can search with `mindhead skill find "browser testing"` and read a match
+with `mindhead skill show webapp-testing`. The search stays on the controller.
+It covers your library and the public skills you let the project use. The
+orchestrator is asked to prefer your library, check what the agent can run
+and say in the plan why it chose a skill. Most tasks need none.
+
 The orchestrator can give skills from your [library](SKILLS.md#a-skill-for-one-task) to a single
 task: `mindhead spawn --skill webapp-testing`. `mindhead skill ls` shows it what there is. The task's
 agent has them before its first turn, and the project's other agents don't get them. They are fixed
@@ -123,7 +130,8 @@ It can also give a skill from a public repository that you picked for the projec
 off, ask or allow, and `mindhead status` tells it which. Under ask, which it is unless you choose
 otherwise, the task waits until you approved that content in the Inbox, while the others go on. The
 orchestrator hears what you decide, with your reason if you refuse. Then it starts the task over with
-another skill or with none. More on that in [SKILLS.md](SKILLS.md#a-public-skill-for-one-task).
+another skill or with none. You can also have a model [assess](SKILLS.md#assessment) each one first: then the task
+waits for that, and the orchestrator can pick who does it with `mindhead skill assess`. More on that in [SKILLS.md](SKILLS.md#a-public-skill-for-one-task).
 
 ### What an agent is doing right now
 

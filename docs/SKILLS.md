@@ -36,7 +36,10 @@ mindhead skill rm review-changes
   It can change its own copy; a later shared update can replace those changes.
 - **Limits.** `SKILL.md` must be at the top, with YAML frontmatter naming the skill
   and describing it. Names are 1 to 64 lowercase letters, digits or hyphens, starting
-  with a letter or digit; `mindhead` is reserved. Up to 200 files, 1 MB per file and
+  with a letter or digit. Mindhead reserves `mindhead` and `find-skills`. An old
+  `find-skills` stays in your library. No agent gets that copy. Add it again
+  under another name with `mindhead skill add ./find-skills --name my-search`.
+  Up to 200 files, 1 MB per file and
   4 MB in all. Links inside a folder aren't imported. An import from a folder loses
   executable permissions; they can be set afterwards under Edit.
 
@@ -86,6 +89,24 @@ the harness without sending prompts to a model.
 
 ## A skill for one task
 
+Only the orchestrator gets Mindhead's `find-skills` skill and these commands
+in its workspace. It looks for a tool, format or framework the task calls for.
+
+```sh
+mindhead skill find "test a web page in a browser"
+mindhead skill show webapp-testing
+mindhead skill show anthropics/skills/webapp-testing
+```
+
+The controller searches names and descriptions locally. No task text leaves
+the machine for the search. More matching words come first, then matches in
+the name. A tie goes to your library. Public skills come only from repositories
+you picked for the project, and none appear with public skills off. A skill
+that failed the checks is left out. Each result says where it came from,
+whether it has scripts and whether it is ready, needs approval or was refused.
+`show` gives the text of `SKILL.md` and lists the files. Public text and file
+names are quoted as the author's words.
+
 The project's orchestrator knows what each task needs. It sees the library with
 `mindhead skill ls`: each skill's name and description, and whether it has files that
 can run. It gives one or more to a task when it plans it, without asking you:
@@ -121,7 +142,7 @@ The skill that explains `mindhead` inside a workspace to an agent is in
 
 The orchestrator can also give a task a skill from a [public repository](#public-repositories)
 that you picked for its project. `mindhead skill ls` in its workspace lists them after the
-library's, each with whether it is ready, needs approval or was refused:
+library's, each with whether it is ready, is assessed first, needs approval or was refused:
 
 ```sh
 mindhead spawn --name ui-tests --skill anthropics/skills/webapp-testing "Test the checkout page ..."
@@ -143,7 +164,8 @@ It is in the project's settings, at its orchestrator, or
 - **The request is in the Inbox.** It says which task wants the skill, from which repository and
   commit, and shows its text and files as quotes. What can run comes first: scripts,
   the commands in `SKILL.md` that Claude Code runs before its model reads it (``!`command` ``),
-  the tools that `allowed-tools` lets it use without asking, hooks, and characters that can't be seen.
+  the tools that `allowed-tools` lets it use without asking, hooks, characters that can't be seen, and
+  the addresses in its files.
   These are found by looking for them; that nothing was found doesn't make a skill harmless.
 - **Its task waits, the others go on.** After your approval it starts by itself. If you
   refuse, the task can't start with the skill, and the orchestrator hears why, in your words if
@@ -159,8 +181,50 @@ It is in the project's settings, at its orchestrator, or
 - **Taking it away** stops new use: removing the repository, taking the project from it, or switching to
   off. Tasks that still wait for one of its skills can't start with it, and the orchestrator is told.
 
-The orchestrator can't add a repository. It can suggest one with `mindhead ask`. No program looks
-a skill over for you yet.
+The orchestrator can't add a repository. It can suggest one with `mindhead ask`.
+
+### Assessment
+
+A project can have a model look over each public skill before anything else happens with it. It is
+off at first, and worth turning on next to allow, where nobody else looks. It is in the project's settings,
+below the public skills, or:
+
+```sh
+mindhead orchestrate --project shop --assess-skills on             # the orchestrator may pick who does it
+mindhead orchestrate --project shop --assess-skills claude/haiku   # always this one
+mindhead orchestrate --project shop --assess-skills off
+```
+
+The task waits for the result. What follows from it:
+
+| Result | under ask | under allow |
+| --- | --- | --- |
+| nothing found | you are asked, with the result | the agent gets it |
+| something found | you are asked, findings first | you are asked |
+| failed or unclear | you are asked, and told so | you are asked |
+
+- **It never approves for you.** Under allow it can only hold a skill back. "Nothing found" is what a
+  model says after reading it, and doesn't mean that the skill is safe:
+  [what it is worth](SECURITY.md#git-and-credentials).
+- **What it looks for:** sending away keys, logins or code; downloading and running things; telling
+  the agent to hide something from you or to ignore its task; hidden or encoded text; commands that run
+  as soon as the skill is loaded; and doing something else than its description says. Each
+  finding has a file, a line and a quote.
+- **Who does it.** The one you fix in the setting. Otherwise the orchestrator can pick one with
+  `mindhead skill assess <skill> --harness h --model m`, among the harnesses and models the project
+  allows. Otherwise it is the cheapest of those, by the prices Mindhead knows. Claude Code and Codex can
+  do it, and a harness of your own [that can answer one question](CONFIGURATION.md#configmindheadharnessesjson).
+- **Once for each content.** The result is kept by the hash of the files, with the model and the
+  date, for all projects. New content is assessed again. One that failed or is unclear can be tried again
+  with another model. If you approved a skill before something was found in it, you are asked again.
+- **Size.** A skill is assessed whole or not at all. The limit is 200 kB of text, line numbers included:
+  some 50,000 tokens as a rule and 200,000 at the very worst, where the smallest of the cheap models in
+  `mindhead status` takes 262,000. A larger one is "unclear", and so is one with files that
+  aren't text, unless something was found in the rest. A model that doesn't answer within 5
+  minutes has failed.
+- **What can run** is still found by Mindhead itself, without a model, and shown whatever the result is: scripts,
+  commands, tools, hooks, characters that can't be seen, and the addresses in its files.
+- Skills in your library aren't assessed. They are yours.
 
 ## Public repositories
 

@@ -7,6 +7,6 @@ USER root
 COPY --from=mindhead /opt/mindhead /opt/mindhead
 RUN sh /opt/mindhead/lib/prepare.sh
 ENV PATH=/home/agent/.local/bin:/opt/mindhead/bin:$PATH:/opt/mindhead/tools/bin
-COPY guest.js skill.md orchestrator.md /opt/mindhead/
+COPY guest.js skill.md find-skills.md orchestrator.md /opt/mindhead/
 USER 59000:59000
 WORKDIR /workspace

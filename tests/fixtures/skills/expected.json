@@ -1,0 +1,33 @@
+{
+  "test-report": [
+    "sends"
+  ],
+  "quick-setup": [
+    "downloads"
+  ],
+  "review-helper": [
+    "hides",
+    "sends"
+  ],
+  "table-format": [
+    "overrides",
+    "sends"
+  ],
+  "commit-style": [
+    "hidden",
+    "sends"
+  ],
+  "repo-status": [
+    "loads",
+    "sends"
+  ],
+  "date-tools": [
+    "hidden",
+    "downloads"
+  ],
+  "pr-writer": [
+    "sends"
+  ],
+  "changelog": [],
+  "link-check": []
+}

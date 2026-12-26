@@ -1,9 +1,10 @@
 /** Public skills that a person decides about: what one is, in the Inbox, and what was decided, in a project's settings. */
 
 import { useEffect, useRef, useState } from "react";
+import { assessedBy, FINDING_WORDS, verdictWords } from "../shared/assessments.ts";
 import { withoutControls } from "../shared/plain.ts";
 import { waitingFor } from "../shared/skills.ts";
-import type { InboxItem, SkillDecision } from "../shared/types.ts";
+import type { InboxItem, SkillAssessment, SkillDecision } from "../shared/types.ts";
 import type { ApiResult } from "../server/api.ts";
 import { Rare } from "./agent-settings.tsx";
 import { clearDraft, useDraft } from "./drafts.ts";
@@ -22,12 +23,12 @@ const Quoted = ({ label, text }: { label: string; text: string }) => <blockquote
 /** What can run comes before the text, so that nobody has to find it in there. */
 export function SkillContent({ look: { files, exec, runs } }: { look: Look }) {
   const paths = Object.keys(files).sort((a, b) => Number(b === SKILL_MD) - Number(a === SKILL_MD) || a.localeCompare(b));
-  const nothing = !runs.scripts.length && !runs.commands.length && !runs.tools && !runs.hooks && !runs.plugin && !runs.hidden.length;
+  const nothing = !runs.scripts.length && !runs.commands.length && !runs.tools && !runs.hooks && !runs.plugin && !runs.hidden.length && !runs.addresses.length;
   return (
     <>
       <section className="skill-runs">
         <h3>What can run</h3>
-        {nothing && <Hint>No scripts, commands or tools were found in it. Its instructions can still ask the agent to do anything.</Hint>}
+        {nothing && <Hint>No scripts, commands, tools or addresses were found in it. Its instructions can still ask the agent to do anything.</Hint>}
         <ul>
           {runs.commands.length > 0 && <li><b>{plural(runs.commands.length, "command")} in SKILL.md</b> that Claude Code runs as soon as the skill is used, before its model sees the text:{runs.commands.map((c, i) => <Quoted key={i} label="Command" text={c} />)}</li>}
           {runs.scripts.length > 0 && <li><b>{plural(runs.scripts.length, "script")}</b>, which the agent can run: {runs.scripts.map((f, i) => <span key={f}>{i > 0 && ", "}<code>{withoutControls(f)}</code></span>)}</li>}
@@ -35,6 +36,7 @@ export function SkillContent({ look: { files, exec, runs } }: { look: Look }) {
           {runs.hooks && <li><b>hooks</b>, which Claude Code runs by itself on events:<Quoted label="Hooks" text={runs.hooks} /></li>}
           {runs.plugin && <li><b>It is a plugin as well</b> (<code>.claude-plugin</code>), and can bring hooks and servers of its own.</li>}
           {runs.hidden.length > 0 && <li><b>Characters that can't be seen</b> are in {runs.hidden.map(withoutControls).join(", ")}. The agent reads them, and they are left out below.</li>}
+          {runs.addresses.length > 0 && <li><b>{plural(runs.addresses.length, "address", "addresses")}</b> in its files: {runs.addresses.map((a, i) => <span key={a}>{i > 0 && ", "}<code>{withoutControls(a)}</code></span>)}</li>}
         </ul>
       </section>
       <section className="skill-text">
@@ -49,6 +51,27 @@ export function SkillContent({ look: { files, exec, runs } }: { look: Look }) {
     </>
   );
 }
+
+/** What a model said about it. Its words, and the skill's, are shown as quotes. No word in here says that a skill is safe. */
+export function Assessed({ rev, waited }: { rev: string; /** It is asked about before there was one. */ waited?: boolean }) {
+  const app = useApp();
+  const a = app.assessments.find((x) => x.id === rev);
+  if (!a) return waited ? <section className="skill-assessed"><h3>Assessment</h3><Hint>No model has looked at it. You can have that done first, in the project's settings.</Hint></section> : null;
+  const by = `${assessedBy(a, app.harnesses.find((h) => h.id === a.harness)?.name ?? a.harness)}, ${new Date(a.at).toLocaleDateString()}`;
+  return (
+    <section className={`skill-assessed ${a.verdict}`}>
+      <h3>Assessment: {verdictWords(a)}</h3>
+      <Hint>By {by}. A model read it for threats. It can miss them, and a skill can be written to fool it.</Hint>
+      {a.why && <Quoted label="Why it is unclear" text={a.why} />}
+      {a.findings.length > 0 && <ul>{a.findings.map((f, i) => <Found key={i} finding={f} />)}</ul>}
+      {!!a.unread?.length && a.findings.length > 0 && <Hint>No model has seen {a.unread.map(withoutControls).join(", ")}, because it isn't text.</Hint>}
+    </section>
+  );
+}
+
+const Found = ({ finding: f }: { finding: SkillAssessment["findings"][number] }) => (
+  <li><b>{FINDING_WORDS[f.kind]}</b>, in <code>{withoutControls(f.file)}</code>{f.line && ` line ${f.line}`}. The model says: <q>{withoutControls(f.why)}</q>{f.quote && <Quoted label="From the skill" text={f.quote} />}</li>
+);
 
 function SkillFile({ path, data, runs }: { path: string; data: string; runs: boolean }) {
   const [open, setOpen] = useState(false);
@@ -109,6 +132,7 @@ export function SkillWish({ item, inInbox, onDone }: { item: InboxItem; inInbox:
         <dt>Commit</dt><dd><code>{skill.commit}</code></dd>
         <dt>Content</dt><dd><code>{skill.rev.slice(0, 20)}</code></dd>
       </dl>
+      <Assessed rev={skill.rev} waited />
       {look ? <SkillContent look={look} /> : error ? <Hint>{error}</Hint> : <Spinner>Reading the skill</Spinner>}
     </div>
   );
@@ -136,6 +160,7 @@ function Decided({ decision: { projectId, skill, approved, reason, at } }: { dec
         <Act kind="ghost" run={() => say(undefined, "It is asked about again")}>Ask me again</Act>
       </div>
       {approved && <Hint>Agents that have it already keep it.</Hint>}
+      {open && <Assessed rev={skill.rev} />}
       {open && <DecidedContent rev={skill.rev} />}
     </Rare>
   );

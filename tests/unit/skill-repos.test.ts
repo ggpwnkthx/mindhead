@@ -87,10 +87,9 @@ test("pins raw git objects and reports each refused folder without losing its ne
 
 test("neither guest commands nor agent requests on a workspace link manage skill repositories", async () => {
   for (const args of [["repo", "ls"], ["repo", "add", id], ["repo", "update", id], ["repo", "rm", id], ["add", id + "/notes"], ["give", "notes", "w"], ["take", "notes", "child"]]) {
-    const result = Bun.spawnSync([process.execPath, "-e", 'import {runCli} from "./src/guest/cli.ts"; await runCli("skill", ' + JSON.stringify(args) + ')']);
-    // An orchestrator can list skills there; nothing else of "skill" exists for an agent.
+    const result = Bun.spawnSync([process.execPath, "-e", 'import {runCli} from "./src/guest/cli.ts"; await runCli("skill", ' + JSON.stringify(args) + ')'], { env: { ...process.env, MINDHEAD_ROLE: "orchestrator" } });
     expect(result.exitCode).not.toBe(0);
-    expect(result.stderr.toString()).toContain("mindhead skill ls lists the skills you can give to a task");
+    expect(result.stderr.toString()).toContain("use mindhead skill ls, mindhead skill find");
   }
   const workspace = `
     import { Peer, PROTOCOL_VERSION } from "${new URL("../../src/shared/protocol.ts", import.meta.url).pathname}";

@@ -13,7 +13,7 @@ import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
-import { copyNotice, missingLine, skillChanges } from "../shared/skills.ts";
+import { copyNotice, reservedSkill, missingLine, skillChanges } from "../shared/skills.ts";
 import { fill, forProject, knownFor } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
@@ -50,6 +50,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        [--models h=m,m;h]   the only models its agents may use, per harness, like claude=opus,sonnet;codex;
                        a harness named without models may use any, and --models all takes every limit off
                        [--public-skills off|ask|allow]   skills of the public repositories picked for the project
+                       [--assess-skills on|off|claude/haiku]   has a model look each of them over first: one that the
+                       orchestrator picks, or else the cheapest it may use; or always the one you name
   mindhead orchestrate --pause | --resume
   mindhead orchestrate --issue 12,15 [--project p]   have it address open issues, up to 10 at once
   mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
@@ -156,7 +158,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, "public-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -696,6 +698,13 @@ async function projects([what, target]: string[]): Promise<void> {
   throw new Error("mindhead project add <git url | folder> | set <name> ... | rm <name> [--agents] [--force]");
 }
 
+/** "on" leaves the choice to the orchestrator, also after one was named. A model can have slashes of its own. */
+function assessing(value: string): Partial<Crew> {
+  if (value === "off") return { assessSkills: false };
+  const [harness, ...model] = value === "on" ? [""] : value.split("/");
+  return { assessSkills: true, assessor: { harness: harness!, model: model.join("/") || undefined } };
+}
+
 async function orchestrate(goal: string): Promise<void> {
   const s = await state();
   const p = await project(s);
@@ -712,6 +721,7 @@ async function orchestrate(goal: string): Promise<void> {
     ...(flags.hosts ? { hosts: await Promise.all(list(flags.hosts).map(async (name) => (await byName(s.hosts, name, "host")).id)) } : {}),
     ...(flags["at-once"] ? { atOnce: Number(flags["at-once"]) } : {}),
     ...(flags["public-skills"] ? { publicSkills: flags["public-skills"] as Crew["publicSkills"] } : {}),
+    ...(flags["assess-skills"] ? assessing(flags["assess-skills"]) : {}),
   };
   const there = s.workspaces.some((w) => w.projectId === p.id && w.role);
   if (flags.reset || flags.issue !== undefined) {
@@ -1056,7 +1066,11 @@ async function skill([what, target, id]: string[]): Promise<void> {
   const running = s.workspaces.some((w) => w.state === "running") ? " Running ones too." : "";
   /** Workspaces that should have a skill but didn't take it, one line each. */
   const missing = (k: Pick<SkillInfo, "missing">) => (k.missing ?? []).map((m) => missingLine(s.workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why));
-  const sayMissing = (k: Pick<SkillInfo, "missing">) => { for (const line of missing(k)) console.log(line); };
+  const sayMissing = (k: Pick<SkillInfo, "id" | "missing">) => {
+    const why = reservedSkill(k.id);
+    if (why) console.log(why);
+    for (const line of missing(k)) console.log(line);
+  };
   const has = (id: string, projects: SkillInfo["projects"]) => (projects === "all" || projects.length ? `Agents in ${who(projects)} have ${id} now, in all harnesses.${running}` : `No agent gets ${id} by itself now. An orchestrator can still give it to a task.`);
   if (what === "repo") {
     if (target === "ls") {

@@ -1,5 +1,5 @@
 import { BookOpen } from "lucide-react";
-import { FIXED_SKILLS, type SkillPick } from "../shared/skills.ts";
+import { FIXED_SKILLS, reservedSkill, type SkillPick } from "../shared/skills.ts";
 import type { Workspace } from "../shared/types.ts";
 import { skillsIn } from "./skills-data.ts";
 import { attempt, rpc, toast, useApp } from "./store.ts";
@@ -13,7 +13,7 @@ export function SkillPicker({ label, picked, onPick }: { label: string; picked?:
   return <Menu sticky={!!picked} search="Find a skill" empty="No skills. Add one in Settings > Skills"
     trigger={(p) => <Pick icon={BookOpen} {...p}>{label}{!!picked?.length && ` (${picked.length})`}</Pick>}
     items={[
-      ...app.skills.map((s) => ({ label: s.id, note: s.description, checked: checked(s.id), run: () => onPick(s.id) })),
+      ...app.skills.filter((s) => !reservedSkill(s.id)).map((s) => ({ label: s.id, note: s.description, checked: checked(s.id), run: () => onPick(s.id) })),
       ...app.skillRepos.flatMap((r) => r.skills.map((s) => ({ label: s.id, note: s.why ?? `${s.description} · ${s.commit.slice(0, 10)}${s.exec.length ? " · has files that can run" : ""}`, disabled: !!s.why, checked: checked(s.id), run: () => onPick({ id: s.id, commit: s.commit }) }))),
     ]} />;
 }
