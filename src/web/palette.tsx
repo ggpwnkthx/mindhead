@@ -1,14 +1,18 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, PanelRight, Plus, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CirclePlay, CircleStop, FileDiff, FolderGit2, GitPullRequest, Globe, House, IdCard, KeyRound, Moon, NotebookPen, PanelRight, Pin, PinOff, Plus, Search, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
+import { fill, forProject } from "../shared/snippets.ts";
 import type { Workspace } from "../shared/types.ts";
-import { attempt, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
+import { archive, pin, unarchive } from "./organize.tsx";
+import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, statusOf, summary, useApp, usePrefs, useSeen } from "./store.ts";
+import { knownIn, shellInFront } from "./snippets.tsx";
 import { portName, openPort, isHere } from "./ports.tsx";
+import { ConversationSearch } from "./search.tsx";
 import { Dialog, keyName, StatusDot } from "./ui.tsx";
 
-interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; status?: Status; keys?: string; run(): void }
+interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; status?: Status; keys?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
 
 export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose(): void; onNew(project?: string): void }) {
   const app = useApp();
@@ -16,26 +20,49 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
   const prefs = usePrefs();
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
+  // What was typed so far is what to search for, once the search is picked.
+  const [talk, setTalk] = useState<string>();
   // The keys do these in the workspace itself; from here they go the same way.
   const press = (code: string, plain = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, ctrlKey: plain || !keyName("").startsWith("⌘"), shiftKey: !plain && !keyName("").startsWith("⌘"), metaKey: !plain && keyName("").startsWith("⌘"), bubbles: true }));
 
   const entries = useMemo<Entry[]>(() => {
     const order: Status[] = ["waiting", "failed", "done", "working", "held", "building", "ready", "lost", "stopped"];
-    const spaces = app.workspaces.map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    const spaces = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
     const running = here?.state === "running";
+    // The tabs aren't here, so a saved command or a template is asked for by the workspace itself.
+    const ask = (detail: { template?: string; command?: string; here?: boolean }) => window.dispatchEvent(new CustomEvent("mindhead-snippet", { detail }));
     return [
       ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), status, run: () => go(`/w/${w.id}`) })),
       ...(here ? [
-        ...(running ? [
-          { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },
-          { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
-          { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
-          { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
-        ] : [{ id: "start", group: fullTitle(here), label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
+        ...(here.archivedAt ? [{ id: "back", group: fullTitle(here), label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
+          ...(running ? [
+            { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },
+            { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
+            { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
+            { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
+            ...forProject(app.commands, here.projectId).flatMap((c): Entry[] => [
+              { id: `run-${c.id}`, group: fullTitle(here), label: `Run ${c.name}`, note: c.command, icon: SquareTerminal, run: () => ask({ command: c.id }) },
+              ...(shellInFront.get() ? [{ id: `type-${c.id}`, group: fullTitle(here), label: `Type ${c.name} in the shell in front`, note: "Without pressing Enter", icon: SquareTerminal, run: () => ask({ command: c.id, here: true }) }] : []),
+            ]),
+            ...forProject(app.templates, here.projectId).map((t): Entry => ({
+              id: `tpl-${t.id}`, group: fullTitle(here), label: `Send template ${t.name} to this agent`, note: firstLine(fill(t.body, knownIn(app, here)).text), icon: NotebookPen,
+              run: () => {
+                const { text, left } = fill(t.body, knownIn(app, here));
+                // Nothing to fill in: it goes at once. Otherwise the workspace opens a box for the blanks.
+                if (left.length) ask({ template: t.id });
+                else void attempt(() => rpc("agent.say", { id: here.id, text }), `Sent to ${fullTitle(here)}`);
+              },
+            })),
+          ] : [{ id: "start", group: fullTitle(here), label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
+          { id: "pin", group: fullTitle(here), label: here.pinnedAt ? "Unpin" : "Pin", icon: here.pinnedAt ? PinOff : Pin, run: () => void pin(here) },
+          { id: "archive", group: fullTitle(here), label: "Archive", note: "Stops it and puts it out of the way", icon: Archive, keys: keyName("E"), run: () => void archive(here) },
+        ]),
         { id: "remove", group: fullTitle(here), label: "Remove", icon: Trash2, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "remove" })) },
       ] : []),
+      ...app.workspaces.filter((w) => w.archivedAt).map((w): Entry => ({ id: w.id, group: "Archived", label: fullTitle(w), note: ago(w.archivedAt!) === "now" ? "Archived just now" : `Archived ${ago(w.archivedAt!)} ago`, icon: Archive, run: () => go(`/w/${w.id}`) })),
       ...(isHere() ? spaces.flatMap(({ w }) => w.ports.filter((p) => !notWeb(p.port)).map((p): Entry => ({ id: `port-${w.id}-${p.port}`, group: "Ports", label: `Open ${p.port} of ${fullTitle(w)}`, note: portName(w, p), icon: Globe, run: () => void openPort(w.id, p.port) }))) : []),
       { id: "new", group: "Mindhead", label: "New agent", icon: Plus, keys: keyName("J"), run: () => onNew() },
+      { id: "talk", group: "Mindhead", label: "Search conversations", note: "Find words in what was said", icon: Search, keep: true, run: () => setTalk("") },
       ...app.projects.filter((p) => !app.workspaces.some((w) => w.projectId === p.id && w.role)).map((p): Entry => ({ id: `lead-${p.id}`, group: "Mindhead", label: `Start an orchestrator for ${p.name}`, note: "It plans the work and has other agents do it", icon: Bot, run: () => void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)) })),
       ...(app.projects.length > 1 ? app.projects.map((p): Entry => ({ id: `new-${p.id}`, group: "Mindhead", label: `New agent in ${p.name}`, icon: Plus, run: () => onNew(p.id) })) : []),
       { id: "home", group: "Mindhead", label: "Home", icon: House, run: () => go("/") },
@@ -45,6 +72,7 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
       { id: "hosts", group: "Settings", label: "Hosts", icon: Server, run: () => go("/settings/hosts") },
       { id: "logins", group: "Settings", label: "Logins", note: "Sign in to a service, for every agent on every host", icon: IdCard, run: () => go("/settings/logins") },
       { id: "skills", group: "Settings", label: "Skills", note: "Share instructions and files with agents", icon: BookOpen, run: () => go("/settings/skills") },
+      { id: "snippets", group: "Settings", label: "Templates", note: "Prompts and commands you keep", icon: NotebookPen, run: () => go("/settings/snippets") },
       { id: "keys", group: "Settings", label: "Keys", icon: KeyRound, run: () => go("/settings/keys") },
       { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, run: () => go("/settings/projects/new") },
       ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Project: ${p.name}`, icon: FolderGit2, run: () => go(`/settings/projects/${p.id}`) })),
@@ -55,16 +83,20 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
   const hits = entries.filter((e) => words.every((w) => `${e.label} ${e.note ?? ""} ${e.group}`.toLowerCase().includes(w)));
   if (words.length) hits.sort((a, b) => Number(b.label.toLowerCase().startsWith(words[0]!)) - Number(a.label.toLowerCase().startsWith(words[0]!)));
   const shown = hits.slice(0, 40);
-  const pick = (e: Entry | undefined) => { if (!e) return; onClose(); setTimeout(() => e.run()); };
+  // Nothing to go to or to do: the words may be in a conversation.
+  if (words.length && !shown.length) shown.push({ id: "talk-for", group: "", label: `Search conversations for “${query.trim()}”`, icon: Search, keep: true, run: () => setTalk(query) });
+  const pick = (e: Entry | undefined) => { if (!e) return; if (e.keep) return e.run(); onClose(); setTimeout(() => e.run()); };
   return (
     <Dialog size="top" onClose={onClose}>
       <div className="palette" onKeyDown={(e) => {
+        if (talk !== undefined) return;
         if (e.key === "ArrowDown") setAt((at + 1) % shown.length);
         else if (e.key === "ArrowUp") setAt((at - 1 + shown.length) % shown.length);
         else if (e.key === "Enter") pick(shown[at]);
         else return;
         e.preventDefault();
       }}>
+        {talk !== undefined ? <ConversationSearch here={here} initial={talk} onClose={onClose} /> : <>
         <input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setAt(0); }} placeholder="Search agents and commands" aria-label="Search agents and commands" role="combobox" aria-expanded="true" aria-controls="palette-list" />
         <div className="menu-items" id="palette-list" role="listbox">
           {shown.map((e, i) => [
@@ -77,6 +109,7 @@ export function Palette({ here, onClose, onNew }: { here?: Workspace; onClose():
           ])}
           {!shown.length && <p>Nothing found</p>}
         </div>
+        </>}
       </div>
     </Dialog>
   );

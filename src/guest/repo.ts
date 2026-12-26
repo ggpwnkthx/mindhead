@@ -6,35 +6,42 @@
  * repository can make git execute stays in the container.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync, statSync, utimesSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { ChangedFile, RepoStatus } from "../shared/types.ts";
 
 export const WORKSPACE = "/workspace";
 const MIRROR = "/mindhead/repo";
 const BASE_REF = "refs/mindhead/base";
-const MAX_DIFF = 4 * 1024 * 1024;
+export const MAX_DIFF = 4 * 1024 * 1024;
 
-interface GitOptions {
+export interface GitOptions {
   /** Let the repository's own hooks run. Only for what a person asked for. */
   hooks?: boolean;
   env?: Record<string, string>;
   allowFailure?: boolean;
-  stdin?: string;
+  stdin?: string | Uint8Array;
+  /** Another repository than the workspace's. Only the tests have one. */
+  cwd?: string;
 }
 
 export async function git(args: string[], opts: GitOptions = {}): Promise<string> {
+  return new TextDecoder().decode(await gitBytes(args, opts));
+}
+
+/** What git wrote, as it wrote it: for a patch that is to go back to git unchanged. */
+export async function gitBytes(args: string[], opts: GitOptions = {}): Promise<Uint8Array> {
   // Mindhead's own bookkeeping must work whatever the repository is set up to do,
   // most of all when it is saving the work before a workspace goes away.
   const quiet = opts.hooks ? [] : ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
   const proc = Bun.spawn(["git", ...quiet, ...args], {
-    cwd: WORKSPACE,
+    cwd: opts.cwd ?? WORKSPACE,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C.UTF-8", ...opts.env },
-    stdin: opts.stdin === undefined ? "ignore" : new TextEncoder().encode(opts.stdin),
+    stdin: opts.stdin === undefined ? "ignore" : typeof opts.stdin === "string" ? new TextEncoder().encode(opts.stdin) : opts.stdin,
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  const [out, err] = await Promise.all([new Response(proc.stdout).bytes(), new Response(proc.stderr).text()]);
   if ((await proc.exited) !== 0 && !opts.allowFailure) throw new Error(err.trim() || `git ${args[0]} failed`);
   return out;
 }
@@ -64,19 +71,24 @@ export async function setBase(p: { base: string }): Promise<void> {
   await git(["update-ref", BASE_REF, p.base]);
 }
 
-async function base(): Promise<string> {
-  const point = (await git(["merge-base", BASE_REF, "HEAD"], { allowFailure: true })).trim();
-  return point || (await git(["rev-parse", BASE_REF])).trim();
+async function base(cwd?: string): Promise<string> {
+  const point = (await git(["merge-base", BASE_REF, "HEAD"], { allowFailure: true, cwd })).trim();
+  return point || (await git(["rev-parse", BASE_REF], { cwd })).trim();
 }
 
 /** Runs with a copy of the index in which untracked files are known, so that they show up in diffs. */
-async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[]): Promise<T> {
+export async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[], cwd = WORKSPACE): Promise<T> {
   const index = `/tmp/mindhead-index-${randomUUID()}`;
   try {
-    const real = `${WORKSPACE}/.git/index`;
-    if (existsSync(real)) copyFileSync(real, index);
+    const real = `${cwd}/.git/index`;
+    if (existsSync(real)) {
+      copyFileSync(real, index);
+      // With its age: git takes a file written in the same moment as the index for unchanged only after reading it, and tells that moment by the index's own time. A copy that looks newer would hide such a change.
+      const { atime, mtime } = statSync(real);
+      utimesSync(index, atime, mtime);
+    }
     const env = { GIT_INDEX_FILE: index };
-    await git(["add", ...add, "."], { env, allowFailure: true });
+    await git(["add", ...add, "."], { env, allowFailure: true, cwd });
     return await run(env);
   } finally {
     rmSync(index, { force: true });
@@ -84,7 +96,7 @@ async function withEverything<T>(run: (env: Record<string, string>) => Promise<T
   }
 }
 
-const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
+export const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
 
 export async function status(): Promise<RepoStatus> {
   const from = await base();
@@ -139,12 +151,27 @@ export async function log(): Promise<{ id: string; subject: string; at: number }
 }
 
 export async function diff(p: { path?: string }): Promise<{ text: string; truncated: boolean }> {
-  const from = await base();
-  const text = await withEverything(
-    (env) => git([...DIFF, "-U4", from, ...(p.path ? ["--", p.path] : [])], { env }),
+  const out = await diffBytes(p);
+  // An end in the middle of a character would only show up as a garbled one.
+  const truncated = out.length > MAX_DIFF;
+  let end = truncated ? MAX_DIFF : out.length;
+  while (truncated && end > 0 && (out[end]! & 0xc0) === 0x80) end--;
+  return { text: new TextDecoder().decode(out.subarray(0, end)), truncated };
+}
+
+/** The diff as git writes it, for a patch made from it that goes back to git. */
+export async function diffBytes(p: { path?: string; cwd?: string } = {}): Promise<Uint8Array> {
+  const from = await base(p.cwd);
+  return withEverything(
+    (env) => gitBytes([...DIFF, "-U4", from, ...(p.path ? ["--", p.path] : [])], { env, cwd: p.cwd }),
     ["-N"],
+    p.cwd,
   );
-  return { text: text.slice(0, MAX_DIFF), truncated: text.length > MAX_DIFF };
+}
+
+/** Puts a patch into the working tree, or takes it out again. It fails, changing nothing, if it doesn't fit. */
+export async function applyPatch(patch: Uint8Array, reverse: boolean, cwd?: string): Promise<void> {
+  await git(["apply", "--whitespace=nowarn", ...(reverse ? ["-R"] : []), "-"], { stdin: patch, cwd });
 }
 
 export async function commit(p: { message: string }): Promise<{ head: string }> {

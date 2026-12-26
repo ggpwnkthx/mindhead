@@ -112,7 +112,7 @@ export class Forwards {
     const { forwards } = this.app.store;
     const all = new Map(this.app.workspaces.all().map((w) => [w.id, w]));
     // While the link is down, connections wait for it.
-    const runs = (id: string) => ["running", "unreachable"].includes(all.get(id)?.state ?? "");
+    const runs = (id: string) => { const w = all.get(id); return !!w && !w.archivedAt && ["running", "unreachable"].includes(w.state); };
     for (const [id, f] of [...this.open]) if (all.has(f.workspaceId) && !runs(f.workspaceId)) this.shut(id);
     for (const f of forwards.all()) {
       if (!f.off && runs(f.workspaceId) && !this.open.has(f.id)) this.remember(await this.listen(f.workspaceId, f.port, f.localPort));

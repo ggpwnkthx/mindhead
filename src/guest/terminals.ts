@@ -148,6 +148,12 @@ export class Terminal {
     return this.draft > 0 && Date.now() - this.lastInput < ABANDONED_MS;
   }
 
+  /** Do these keys send off something that was written? */
+  submits(data: Uint8Array): boolean {
+    const keys = Buffer.from(data).toString("utf8");
+    return this.draft > 0 && keys.includes("\r") && draftAfter(this.draft, keys) === 0;
+  }
+
   resize(cols: number, rows: number): void {
     cols = clamp(cols, 20, 500);
     rows = clamp(rows, 5, 300);
@@ -179,19 +185,25 @@ export class Terminal {
 
   /** The last lines as plain text, for agents that read each other. */
   async text(lines: number): Promise<string> {
+    const all = await this.lines();
+    while (all.length && !all.at(-1)!.text.trim()) all.pop();
+    return all.slice(-lines).map((l) => l.text).join("\n");
+  }
+
+  /** Everything on the screen and in the scrollback as plain text, oldest first; a wrapped line is one line, which starts at its first row. */
+  async lines(): Promise<{ at: number; text: string }[]> {
     this.flush();
     await new Promise<void>((done) => this.screen.write("", done));
     const buffer = this.screen.buffer.active;
-    const out: string[] = [];
+    const out: { at: number; text: string }[] = [];
     for (let i = 0; i < buffer.length; i++) {
       const line = buffer.getLine(i);
       if (!line) continue;
       const text = line.translateToString(true);
-      if (line.isWrapped && out.length) out[out.length - 1] += text;
-      else out.push(text);
+      if (line.isWrapped && out.length) out[out.length - 1]!.text += text;
+      else out.push({ at: i, text });
     }
-    while (out.length && !out.at(-1)!.trim()) out.pop();
-    return out.slice(-lines).join("\n");
+    return out;
   }
 
   /** What is on the screen right now, without what scrolled away. */

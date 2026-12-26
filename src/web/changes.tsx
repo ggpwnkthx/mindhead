@@ -2,10 +2,11 @@
 
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Copy, Ellipsis, FileText, MessageSquarePlus, Rows3, SendHorizontal, Undo2, WrapText } from "lucide-react";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { hunkRef } from "../guest/hunks.ts";
 import type { ReviewNote, Workspace } from "../shared/types.ts";
 import { type PaintedLine, paint, sideBySide, type Span } from "./code.ts";
 import { type FileDiff, parseDiff } from "./diff.ts";
-import { attempt, loadStored, plural, rpc, saveStored, setPrefs, useApp, usePrefs } from "./store.ts";
+import { attempt, loadStored, message, plural, rpc, saveStored, setPrefs, toast, useApp, usePrefs } from "./store.ts";
 import { Act, Button, Confirm, copy, IconButton, keyName, Menu, Segmented, Spinner, isMod } from "./ui.tsx";
 
 /** A file with more changed lines than this starts out folded. */
@@ -51,7 +52,8 @@ export function useViewed(id: string): { has(f: FileDiff): boolean; set(f: FileD
 
 // ── The tab ──────────────────────────────────────────────────────────────
 
-interface Ctx { w: Workspace; writing?: string; setWriting(key: string | undefined): void }
+type Hunk = FileDiff["hunks"][number];
+interface Ctx { w: Workspace; writing?: string; setWriting(key: string | undefined): void; restore(path: string, hunk: Hunk): Promise<void> }
 const NoteContext = createContext<Ctx>(undefined!);
 
 export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile }: { w: Workspace; diff?: Diff; error?: string; reload(): void; reveal?: { path: string; n: number }; viewed: ReturnType<typeof useViewed>; openFile(path: string): void }) {
@@ -74,8 +76,22 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile }:
   if (!diff) return <div className="fill center">{error ? <p className="muted">{error}</p> : <Spinner>Reading the changes</Spinner>}</div>;
   if (!files.length) return <div className="fill center"><div className="nothing"><h3>No changes yet</h3><p>Edits show up here while the agent makes them, committed or not.</p></div></div>;
   const allFolded = files.every(isFolded);
+  // One hunk goes back to what it was; the rest of the file stays as the agent left it.
+  const restore = async (path: string, hunk: Hunk) => {
+    const ref = hunkRef(hunk);
+    const undo = async () => { await attempt(() => rpc("repo.restore", { id: w.id, path, hunk: ref, undo: true }), "The change is back"); reload(); };
+    try {
+      await rpc("repo.restore", { id: w.id, path, hunk: ref });
+      reload();
+      toast(`Restored a change in ${path}`, { action: { label: "Undo", run: () => void undo() } });
+    } catch (err) {
+      // What was looked at may be old by now, so show the file as it is.
+      reload();
+      toast(message(err), { bad: true });
+    }
+  };
   return (
-    <NoteContext value={{ w, writing, setWriting }}>
+    <NoteContext value={{ w, writing, setWriting, restore }}>
       <div className="changes">
         <div className="toolbar">
           <span className="grow">{plural(files.length, "file")} <Counts add={sum(files, "additions")} del={sum(files, "deletions")} /></span>
@@ -155,10 +171,10 @@ const FileBody = memo(function FileBody({ file, mode, notes }: { file: FileDiff;
   return (
     <table className={`diff ${mode}`}>
       <colgroup>{mode === "unified" ? <><col className="num" /><col className="num" /><col /></> : <><col className="num" /><col className="half" /><col className="num" /><col className="half" /></>}</colgroup>
-      <tbody>
-        {hunks.map((lines, i) => [
-          <tr key={`h${i}`} className="gap"><td colSpan={span}>{file.hunks[i]!.header || (i || (lines[0]?.new ?? 1) > 1 ? "⋯" : "")}</td></tr>,
-          ...(mode === "unified"
+      {hunks.map((lines, i) => (
+        <tbody key={i} className="hunk">
+          <HunkHead file={file} n={i} first={lines[0]?.new ?? 1} span={span} />
+          {mode === "unified"
             ? lines.flatMap((l) => [<UnifiedRow key={keyOf(l)} line={l} path={file.path} />, <Notes key={`n${keyOf(l)}`} line={l} path={file.path} notes={notes} span={span} />])
             : sideBySide(lines).flatMap(({ left, right }, r) => [
                 <tr key={`${i}.${r}`}>
@@ -167,12 +183,28 @@ const FileBody = memo(function FileBody({ file, mode, notes }: { file: FileDiff;
                 </tr>,
                 ...(left && left.kind === "del" ? [<Notes key={`l${i}.${r}`} line={left} path={file.path} notes={notes} span={span} />] : []),
                 ...(right ? [<Notes key={`r${i}.${r}`} line={right} path={file.path} notes={notes} span={span} />] : []),
-              ])),
-        ])}
-      </tbody>
+              ])}
+        </tbody>
+      ))}
     </table>
   );
 });
+
+/** Above a hunk: what it is in, and a quiet way to restore it. */
+function HunkHead({ file, n, first, span }: { file: FileDiff; n: number; first: number; span: number }) {
+  const { restore } = useContext(NoteContext);
+  const [busy, setBusy] = useState(false);
+  const hunk = file.hunks[n]!;
+  const text = hunk.header || (n || first > 1 ? "⋯" : "");
+  return (
+    <tr className={`gap ${text ? "" : "quiet"}`}>
+      <td colSpan={span}>
+        {text}
+        <button type="button" className="restore" disabled={busy} aria-label={`Restore the change at line ${first}`} data-tip="Put these lines back as they were" onClick={async () => { setBusy(true); await restore(file.path, hunk); setBusy(false); }}>Restore</button>
+      </td>
+    </tr>
+  );
+}
 
 const place = (l: PaintedLine) => (l.kind === "del" ? { side: "old" as const, line: l.old! } : { side: "new" as const, line: l.new! });
 const keyOf = (l: PaintedLine) => { const p = place(l); return `${p.side}${p.line}`; };

@@ -118,6 +118,14 @@ as the catalog's, because they end up in an orchestrator's prompt. The notes on 
 are in [harnesses.ts](../src/core/harnesses.ts). Nothing of a person's goes in, so an
 orchestrator on any project reads the same.
 
+**Conversations are searched where they are.** What was said to an agent is small and is what a
+person looks for ("what did I tell it?"), so the controller keeps its own copy: the task, every
+message, and the last words of each turn ([search.ts](../src/core/search.ts)). What the agent
+wrote in between can be megabytes and stays in its workspace. Running ones are asked in
+parallel, with a short time limit, and answer with the passages around the words, from their
+harness's transcripts or from their terminal. A stopped workspace can't be asked, and the result
+says so rather than pretending that nothing is there.
+
 **The latest version is a fact, too.** [versions.ts](../src/core/versions.ts) asks the registry
 once per start and puts the answer into the image's recipe. So "is it current?" is the
 question whether an image with that name is there, as for everything else, and a version
@@ -127,29 +135,48 @@ the supervisor: it knows what else runs in there.
 **Tags are hashes.** An image is named after everything that went into it, so there
 is no "is it current?" and an upgrade builds next to what's in use.
 
+**A cache countdown is what is written down, or nothing.** The supervisor reads
+the time of the agent's last request, and how long the entry stays, from Claude
+Code's and Codex's own record of the conversation
+([guest/cache.ts](../src/guest/cache.ts)). Where the record doesn't say how long,
+[core/cache.ts](../src/core/cache.ts) takes what the service documents
+([providers.ts](../src/core/providers.ts)) and otherwise shows nothing: a
+countdown that is wrong in the direction of "still warm" costs a person a whole
+context. The window counts down by itself from the moment the entry arrives;
+Mindhead only says when it has gone cold, and when it is gone.
+
 ## Where things are
 
 | | |
 | --- | --- |
 | What a container may be | [engine/spec.ts](../src/engine/spec.ts), checked by [engine/audit.ts](../src/engine/audit.ts) |
-| How a workspace is made, started, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
+| How a workspace is made, started, archived, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
+| Pinning and archiving in the window | [web/organize.tsx](../src/web/organize.tsx); what the list shows is in [web/organize.ts](../src/web/organize.ts) |
 | Images | [images/](../images), built by [engine/images.ts](../src/engine/images.ts) |
 | Harnesses, and the logins each takes | [core/harnesses.ts](../src/core/harnesses.ts) |
 | What harnesses and models are good for | [core/harnesses.ts](../src/core/harnesses.ts), [core/about.ts](../src/core/about.ts) |
 | Which version of a harness | [core/versions.ts](../src/core/versions.ts) |
 | Which model, and whose | [core/models.ts](../src/core/models.ts), picking one [web/models.tsx](../src/web/models.tsx) |
 | Providers, and how to sign in to them | [core/providers.ts](../src/core/providers.ts) |
+| The timers beside an agent: what a record of a conversation says about the prompt cache | [shared/cache.ts](../src/shared/cache.ts), read in a workspace by [guest/cache.ts](../src/guest/cache.ts); how long an entry stays [core/cache.ts](../src/core/cache.ts); what is shown [shared/timers.ts](../src/shared/timers.ts), [web/timers.tsx](../src/web/timers.tsx) |
 | GitHub, GitLab, Gitea and the like | [core/forges.ts](../src/core/forges.ts) |
 | Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx) |
+| How much of a plan or key is used up, rate limits | [core/usage.ts](../src/core/usage.ts), what to make of the numbers [shared/usage.ts](../src/shared/usage.ts), in the window [web/usage.tsx](../src/web/usage.tsx) |
 | Shared skills | [core/skills.ts](../src/core/skills.ts), in a workspace [guest/skills.ts](../src/guest/skills.ts), their page [web/skills.tsx](../src/web/skills.tsx) |
+| Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md) |
+| What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), its box [web/queue.tsx](../src/web/queue.tsx) |
+| Which models an orchestrator's agents may use | [core/allowed.ts](../src/core/allowed.ts), picked in [web/allowed.tsx](../src/web/allowed.tsx) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
 | The window: agents, tabs, side panel | [web/sidebar.tsx](../src/web/sidebar.tsx), [web/workbench.tsx](../src/web/workbench.tsx), [web/panel.tsx](../src/web/panel.tsx); splitting is plain functions in [web/layout.ts](../src/web/layout.ts) |
 | Reviewing changes | [web/changes.tsx](../src/web/changes.tsx) |
+| Putting single hunks back | [guest/hunks.ts](../src/guest/hunks.ts) |
+| Checkpoints of a workspace's code | [core/checkpoints.ts](../src/core/checkpoints.ts), in a workspace [guest/checkpoints.ts](../src/guest/checkpoints.ts), their timeline [web/checkpoints.tsx](../src/web/checkpoints.tsx) |
 | Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx) |
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
+| Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |
 | API methods | [server/api.ts](../src/server/api.ts) |
 
 ## On a host

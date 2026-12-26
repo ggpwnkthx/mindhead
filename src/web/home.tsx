@@ -16,11 +16,13 @@ export function Home() {
   const seen = useSeen();
   useClock();
   if (!app.projects.length) return <Welcome />;
-  const open = app.inbox.filter((i) => i.to === "user" && i.answeredAt === undefined);
+  // A workspace that is put away is out of all of this, its open questions included.
+  const shown = app.workspaces.filter((w) => !w.archivedAt);
+  const open = app.inbox.filter((i) => i.to === "user" && i.answeredAt === undefined && shown.some((w) => w.id === i.workspaceId));
   const nameOf = (i: InboxItem) => { const w = app.workspaces.find((x) => x.id === (i.by ?? i.workspaceId)); return w ? fullTitle(w) : "An agent"; };
-  const waiting = app.workspaces.filter((w) => statusOf(w, seen[w.id]) === "waiting" && !open.some((i) => (i.by ?? i.workspaceId) === w.id));
+  const waiting = shown.filter((w) => statusOf(w, seen[w.id]) === "waiting" && !open.some((i) => (i.by ?? i.workspaceId) === w.id));
   const logins = app.logins.flatMap((l) => { const trouble = loginTrouble(l); return trouble ? [{ ...l, trouble }] : []; });
-  const recent = app.workspaces.toSorted((a, b) => b.agent.since - a.agent.since).filter((w) => !waiting.includes(w) && !open.some((i) => (i.by ?? i.workspaceId) === w.id)).slice(0, 8);
+  const recent = shown.toSorted((a, b) => b.agent.since - a.agent.since).filter((w) => !waiting.includes(w) && !open.some((i) => (i.by ?? i.workspaceId) === w.id)).slice(0, 8);
   return (
     <main className="home">
       <div className="home-in">

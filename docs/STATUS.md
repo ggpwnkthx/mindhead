@@ -2,9 +2,10 @@
 
 ## What it doesn't do (yet)
 
-Not here: a chat view next to the terminal, a design mode that picks elements in a
+Not here: a chat view next to the terminal, searching a stopped agent's own words beyond what it
+said at the end of its turns, a design mode that picks elements in a
 browser, issue trackers beyond git hosts, a native phone app with push, bots in chat
-apps, computer use and emulators, usage and several accounts per service, plugins, and
+apps, computer use and emulators, several accounts per service, plugins, and
 cloud VMs per workspace. Git LFS files and private submodules aren't fetched
 into workspaces.
 
@@ -27,6 +28,23 @@ real model has worked in Mindhead yet: how well one plans and reviews with the
 orchestrator's guide is untested. Codex did short turns. The other six harnesses
 haven't done one.
 
+Saying which models an orchestrator's agents may use was tried with unit tests only:
+planning, starting over, the model a task gets when it names none, tasks that wait
+while the list changes, agents without a task, and what `mindhead status` says.
+`mindhead orchestrate --models` was run against a made-up project without an engine.
+The pick in the window was built and rendered as markup, but not looked at in a
+browser. Nobody has read the new lines in the orchestrator's manual, so whether a real
+orchestrator leaves the building to the agents it starts, rather than to helpers of
+its own harness, is untested.
+
+Choosing a harness and model by usage was tried with unit tests only, with stand-in
+usage for the services: what `mindhead status` says about it, the warning when a task is
+planned or started over on a service that is limited or nearly used up, a task that
+waits until a limit ends, and the one message when an agent is turned away. No real
+orchestrator was seen choosing by it, and no real service's numbers were behind it.
+What the window's list of tasks says about a task that waits for a limit was not looked
+at in a browser.
+
 Nobody has signed in to a real account through Mindhead, for the same reason. The
 real sign-ins to Anthropic, OpenAI, Google and GitHub were followed up to the
 service's page. What comes after that was tried with made-up logins and stand-ins
@@ -43,6 +61,33 @@ Code and Codex also went from one service to another and back in the same conver
 Codex on the remote host, and each time the next one got what had been said before. The
 addresses and models come from the services' documentation in December 2026. For the
 others in the list, the key's name was read out of the programs and not tried.
+
+Timers. The fields of Claude Code's and Codex's records of a conversation were taken from
+the projects that read them for a cache timer (juzser/vam pull 524,
+mileschintw/claude-cache-timer) and from Anthropic's and OpenAI's documentation. No
+real account was at hand, so no live transcript was read. The reading was tried with
+sample lines, and with files: the end of a long record, one that ends in half a line,
+Codex's own conversation among the records of its helpers. Claude Code's time is
+taken from the prompt or tool result before the answer, because Anthropic counts an
+entry's life from the start of the request; whether Claude Code stamps those lines at
+that moment was not checked against a real record.
+
+How long an entry stays, where the record doesn't say, is what the service's own
+documentation says. The pages of Anthropic, OpenAI, Moonshot and Groq were read on 25
+December 2026. The other services in the list either name no time or have no page
+that could be found, so there is no countdown for them. Whether a harness's requests
+really keep a cache that long is untested, and so is whether OpenAI's 30 minutes hold
+for a Codex that is signed in with a ChatGPT account. For a harness that Mindhead
+only watches, the time is when it last printed something, which is later than its
+last request by however long the answer took.
+
+The supervisor's part was not run in a container: its end-to-end test is in
+tests/e2e, but this workspace's Podman is a remote client that can't take a build
+context or a seccomp profile from stdin, so no workspace could be started. The
+existing end-to-end tests fail there the same way. The window was looked at in
+Chromium with made-up workspaces: the rows, the status bar, the tooltip, the two
+switches under General, and a countdown that went cold and disappeared. Not tried:
+the notification, and a phone-sized window.
 
 New versions were tried with the real npm registry and an older Claude Code and Codex on both
 hosts. Idle agents came back in the new version and knew the conversation; those with a
@@ -74,11 +119,95 @@ The real `esptool` flashed 3 MB of firmware into it from Podman over SSH, in 70 
 instead of 66 without Mindhead, and the firmware's messages came back. Untested: `idf.py`,
 other boards, `espressif/idf` as an image, and Mindhead's code for a Mac's serial ports.
 
+Usage and rate limits were written from the services' documentation and from the
+harnesses' own sources: Claude Code 2.1.9 and 2.1.358, the Codex repository at the
+end of December 2026, kimi-cli and OpenCode's Copilot plugin. They were tried with
+stand-ins for the eight services that tell, in the unit tests and in the window, on
+both themes. No real account or key was asked. The eight addresses were each asked
+once without a login, and all are there: seven answer 401, MiniMax's answers 200
+with "invalid api key" in it, and Anthropic's answered 429. Whether Anthropic's,
+OpenAI's and GitHub's addresses answer the kind of login Mindhead holds (a `claude
+setup-token` token, a Codex sign-in, a `gh` login without a Copilot scope) is
+untested; where one refuses, Mindhead says so and goes by what it sees. What Kimi's
+address answers was read out of kimi-cli's source. The MiniMax address only knows
+keys of a plan, its documentation says. What Mindhead sees on an agent's screen was
+tried with made-up screen text; no agent was turned away for real, and the wording
+of real messages may differ.
+
+Searching conversations was tried with unit tests for the matching, the snippets, the transcript
+readers (with sample files of Claude Code's and Codex's sessions) and the terminal. Its
+end-to-end test passed on a real container with a scripted harness: a hit in the terminal names
+the line it is on, a transcript is read in preference to the terminal, what an agent says at the
+end of a turn is kept, and a stopped workspace says what wasn't searched. That test ran alone,
+with a local shim that is not part of the repository: the environment this was developed in has
+a nested Podman that takes neither a build context nor a seccomp profile from stdin, and no
+`/dev/net/tun`, so the end-to-end suite as it is doesn't run there. The window was looked at in
+headless Chromium, with seeded conversations and one running workspace: the palette, the search
+in an agent's header, the scope, a hit shown next to the agent, and a terminal hit going to its
+line with the word marked. Not tried: a real Claude Code or Codex session, a remote host, the
+phone layout and the light theme.
+
 Shared skills were tried with a stand-in harness in real containers: delivery, a
 running update and removal, a workspace's own folder, and a restart. No real harness
 was seen loading a shared skill, and the window's Skills page was not tried in a browser.
 
+Putting single hunks back was tried on temporary git repositories: a hunk of a file
+with several, committed and uncommitted changes together, renames, files without a
+newline at the end, CRLF (also with `core.autocrlf`), added and deleted files with
+their modes, a changed mode, names with quotes, tabs and letters beyond ASCII, bytes
+that are no text, a binary file, a file that changed after it was looked at, and undo.
+The Restore control was looked at in headless Chromium against a stand-in for the
+server, in one column, side by side, by keyboard and at a phone's size. It was not
+tried in the running window on a real workspace: the end-to-end test for it couldn't
+run on the machine this was written on, which has no `/dev/net/tun` for nested
+containers.
+
+Prompt templates and saved commands were tried in headless Chromium, at desktop and
+phone sizes, against a workspace that a test-only shim showed as running: a template
+picked in the box for a new agent and in the message box, its first blank selected and
+Tab going to the next, a start refused while a blank was left, saving what was written
+as a template, the Templates page, the menu of saved commands at the end of the tabs,
+the search, and the box for sending a template. From a command line, `mindhead
+template`, `mindhead new --template` and `mindhead run` were tried as far as a
+workspace that couldn't be made. No workspace could be started on the machine this was
+written on: its container engine is a remote Podman, which takes neither a build
+context nor a seccomp profile on stdin, so the end-to-end tests couldn't run there
+either. Not tried, then: a saved command running in a real workspace, whether in a
+shell of its own, typed into a shell or by itself when a workspace starts; `mindhead
+run` against one; and a template reaching a real agent. What those rest on was tried
+apart: the supervisor's terminal runs a command typed into a shell with Enter and
+leaves it at the prompt without.
+
+Checkpoints were tried with real git repositories in the unit tests: untracked, deleted and
+ignored files, a file that became a folder and a folder that became a file, taking one
+without touching the branch, the index or the files, nothing new when nothing changed,
+thinning to the newest 40 automatic ones, restoring and undoing a restore, and moving the
+branch back or being refused. The end-to-end test ran in a real workspace with a scripted
+agent: checkpoints before and after turns, one by hand, restoring refused while the agent
+was at work, restoring, the agent being told, undoing, and moving the branch back. The
+three `mindhead` commands for checkpoints were run against a real workspace as well. The
+window's Checkpoints section and its restore dialog were not tried in a browser; only
+that the dev server builds them.
+
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
+
+The queue of messages for an agent was tried with a stand-in agent in unit tests:
+one message per turn, holding with its reasons, pause, reordering, "send now", a
+restart of Mindhead, and the order between Mindhead's own news and the person's
+messages. `mindhead say --queue` and `mindhead queue` were tried against a
+running server, for a workspace that wasn't running. The message box was only
+rendered to markup in a unit test and the window's files were built; it was not
+looked at in a browser, dragging and Alt+↑/↓ included. No real agent has
+received a queued message, and whether a turn is seen as finished in time for
+every harness is as untested as the rest of what is read from the terminal.
+
+Pinning and archiving were tried on the controller alone: unit tests with stand-ins
+for hosts and links cover the order of the pinned ones, what is and isn't sent to an
+archived workspace, what an orchestrator and its agents see of it, and what is
+refused. `mindhead pin`, `unpin`, `archive`, `unarchive` and `ls --archived` were run
+against a real server with two workspaces in its database. No workspace was archived
+on a real engine, and the pinned and archived lists in the window were not opened in a
+browser: there is none on the machine this was written on.
 
 Not tried: hosts with AppArmor (Ubuntu) or SELinux (Fedora) enforcing, Docker on
 cgroup v2, arm64, and a Mac or WSL as the machine Mindhead runs on. There is code for

@@ -6,10 +6,13 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Home } from "./home.tsx";
+import { inProject, pinnedFirst } from "./organize.ts";
+import { archive } from "./organize.tsx";
 import { Palette } from "./palette.tsx";
 import { SettingsView } from "./settings.tsx";
 import { Sidebar, tree } from "./sidebar.tsx";
 import { StartDialog } from "./start.tsx";
+import { CacheAlerts } from "./timers.tsx";
 import { attempt, dismiss, fullTitle, go, setPrefs, signIn, start, statusOf, useApp, useNarrow, usePrefs, useRoute, useSeen, useStore, useToasts } from "./store.ts";
 import { Act, isMod, Resizer, Spinner, Tooltips } from "./ui.tsx";
 import { WorkspaceView } from "./workspace.tsx";
@@ -43,18 +46,19 @@ function Shell({ lost }: { lost: boolean }) {
   const [finding, setFinding] = useState(false);
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
   const onNew = (project?: string) => { if (app.projects.length) setCreating({ project }); else go("/"); };
-  const waiting = app.workspaces.filter((w) => ["waiting", "failed"].includes(statusOf(w, seen[w.id])));
+  const waiting = app.workspaces.filter((w) => !w.archivedAt && ["waiting", "failed"].includes(statusOf(w, seen[w.id])));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isMod(e)) return;
-      const list = app.projects.flatMap((p) => tree(app.workspaces.filter((w) => w.projectId === p.id)).map((x) => x.w.id));
+      const list = [...pinnedFirst(app.workspaces).map((w) => w.id), ...app.projects.flatMap((p) => tree(inProject(app.workspaces, p.id)).map((x) => x.w.id))];
       const at = here ? list.indexOf(here.id) : -1;
       const jump = (id: string | undefined) => id && go(`/w/${id}`);
       const run = {
         KeyK: () => setFinding((f) => !f),
         KeyJ: () => onNew(here?.projectId),
         Period: () => jump(waiting[(waiting.findIndex((w) => w.id === here?.id) + 1) % waiting.length]?.id),
+        KeyE: () => { if (here && !here.archivedAt) void archive(here); },
         ArrowDown: () => jump(list[(at + 1) % list.length]),
         ArrowUp: () => jump(list[(at - 1 + list.length) % list.length]),
       }[e.code];
@@ -85,6 +89,7 @@ function Shell({ lost }: { lost: boolean }) {
       {finding && <Palette here={here} onNew={onNew} onClose={() => setFinding(false)} />}
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
       <Toasts />
+      <CacheAlerts />
       <Tooltips />
     </>
   );

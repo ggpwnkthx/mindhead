@@ -5,13 +5,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Crew, crewOf, newest, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { byNeed, inWords, isLimited, SOURCE, windowText } from "../shared/usage.ts";
+import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
 import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
 import { missingLine } from "../shared/skills.ts";
+import { fill, forProject, knownFor } from "../shared/snippets.ts";
+import { cacheText, entryOf, tokens, turnText } from "../shared/timers.ts";
 import { readSkill } from "./skills.ts";
 
 const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any machine you can SSH to
@@ -37,18 +41,38 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        [--harness h] [--model m] what it runs on itself, when it is started
                        [--agents h,h] [--hosts h,h] [--at-once n]   what its agents may use; --agents claude:minimax,codex
                        has them start on MiniMax's model in Claude Code
+                       [--models h=m,m;h]   the only models its agents may use, per harness, like claude=opus,sonnet;codex;
+                       a harness named without models may use any, and --models all takes every limit off
   mindhead orchestrate --pause | --resume
   mindhead tasks [--project p]              what it has planned, and where that stands
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
                        [--containers] [--network open|public|allowlist] [--allow a,b] [--issue n]
+                       [--template name] [--set what=text]   start from a template; its blanks are asked for
   mindhead model [workspace] [<model>]      which there are, or have an agent go on with another one: opus,
                        minimax/MiniMax-M4, or just minimax. "default" leaves it to the harness again
   mindhead ls
+  mindhead ls --archived                    the ones that are put away
   mindhead attach <workspace> [--shell]     its terminal, right here; Ctrl-\\ leaves it
-  mindhead send <workspace> "<text>"
+  mindhead send <workspace> "<text>" [--template name] [--set what=text]   types it now, whatever the agent is doing
+  mindhead say <workspace> "<text>"         the same; --queue "<text>" lines it up instead: it goes in when the
+                       agent has finished the turn it is in, one message per turn
+  mindhead queue [<workspace>]              what is lined up, and why it waits
+  mindhead queue add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to>
+                       | now <workspace> <n> (at once) | rm <workspace> <n> | clear <workspace> | pause | resume
+  mindhead template                         prompt templates you keep, and which projects they are for
+  mindhead run <workspace> [<name>]         run a saved command there in a shell of its own: attaches in a terminal,
+                       prints what it said otherwise
   mindhead read <workspace> [--lines n]
+  mindhead search <words> [--project p] [--workspace w]   find words in what was said: tasks, messages, questions, answers,
+                       reports and what the agents wrote; "two words" in quotes are found together
   mindhead diff <workspace>
+  mindhead checkpoints <workspace>           the moments its code can go back to: before and after each turn, and by hand
+  mindhead checkpoint <workspace> [label]    take one now
+  mindhead restore <workspace> <n>           put the files and what git has staged back to checkpoint n; a checkpoint of
+                       [--move-branch] [--quiet] [--force]   now is taken first. The branch keeps its commits since
+                       then, which show as changes; --move-branch moves it back too. --quiet doesn't tell the
+                       agent, --force restores while the agent is in the middle of a turn
   mindhead audit <workspace>                how it is isolated, checked on the running containers
   mindhead pull <workspace> [--into folder] [--all]   its branch, in a repository of yours
   mindhead publish <workspace> [--title t] [--body b] [--branch b] [--force] [--no-pr]
@@ -59,8 +83,13 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead device share <device> <workspace> | --project p   lets an agent, or all of a project, use one, on
                        whatever host it is: flash, reset, monitor. <device> can also be a path. --off ends it
   mindhead start|stop <workspace>
+  mindhead pin|unpin <workspace>            keep one at the top of the list, or put it back
+  mindhead archive <workspace>              stop it and put it out of the way; its files and branch stay
+  mindhead unarchive <workspace>            bring it back, stopped
   mindhead rm <workspace> [--force]
 
+  mindhead usage [--now]                   how much of each plan or key is used up, and whether a service
+                       is turning requests away; --now asks every service that can tell
   mindhead login                            who is signed in, and what that is for
   mindhead login anthropic|openai|google    sign in once, for every agent that can use it, on every host
                        [--device]           with a code to enter in any browser, where there is that
@@ -96,13 +125,13 @@ const { values: flags, positionals } = (() => {
       args: process.argv.slice(2).map((arg, i, all) => (arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
       allowPositionals: true,
       options: {
-        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" },
+        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -194,6 +223,28 @@ function egress() {
 
 const on = (value: string | undefined) => (value === undefined ? undefined : !["off", "no", "false", "0"].includes(value));
 
+/** Who has something, in words: every project, the projects' names, or nobody. */
+const whose = (s: AppState, projects: "all" | string[]) => (projects === "all" ? "every project" : projects.map((id) => s.projects.find((p) => p.id === id)?.name ?? id).join(", ") || "nobody");
+
+/** A template's text with its blanks filled: what Mindhead knows, then --set, then what is asked for. */
+async function fromTemplate(s: AppState, key: string, known: Record<string, string | undefined>): Promise<string> {
+  const t = await byName(s.templates, key, "template");
+  const given: Record<string, string> = {};
+  for (const x of flags.set ?? []) {
+    const at = x.indexOf("=");
+    if (at < 1) throw new Error(`--set is what=text, not "${x}"`);
+    given[x.slice(0, at).trim()] = x.slice(at + 1);
+  }
+  const { left } = fill(t.body, { ...known, ...given });
+  if (left.length && !process.stdin.isTTY) throw new Error(`${t.name} has ${left.map((n) => `{{${n}}}`).join(", ")} left; fill each with --set ${left[0]}=...`);
+  for (const name of left) {
+    const answer = prompt(`${name}: `)?.trim();
+    if (!answer) throw new Error(`${t.name} has {{${name}}} left; fill it with --set ${name}=...`);
+    given[name] = answer;
+  }
+  return fill(t.body, { ...known, ...given }).text;
+}
+
 function table(rows: string[][]): void {
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => (r[i] ?? "").length)));
   for (const row of rows) console.log(row.map((cell, i) => (i === row.length - 1 ? cell : cell.padEnd(widths[i]!))).join("  ").trimEnd());
@@ -236,7 +287,7 @@ async function main(): Promise<void> {
       if (s.workspaces.length) console.log();
       return list(s);
     }
-    case "ls": return list(await state());
+    case "ls": return list(await state(), flags.archived ?? false);
     case "doctor": return (await import("./doctor.ts")).doctor(args[0], flags.deep ?? false);
     case "host": return host(args);
     case "project": return projects(args);
@@ -263,12 +314,76 @@ async function main(): Promise<void> {
       return attach(await ensureServer(), w.id, terminal);
     }
     case "model": return model(args);
-    case "send":
-      if (!args[1]) throw new Error("what should be sent?");
-      await call("agent.say", { id: (await workspace(args[0])).id, text: args.slice(1).join(" ") });
+    case "send": {
+      const s = await state();
+      const w = await workspace(args[0]);
+      const typed = args.slice(1).join(" ");
+      const text = flags.template ? [await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? "")), typed].filter((x) => x.trim()).join("\n\n") : typed;
+      if (!text.trim()) throw new Error("what should be sent?");
+      await call("agent.say", { id: w.id, text });
       return;
+    }
+    case "template": {
+      const s = await state();
+      if (!s.templates.length) return console.log("No templates yet. Add one under Templates in the window.");
+      return table([["TEMPLATE", "FOR", "TEXT"], ...s.templates.map((t) => [t.name, whose(s, t.projects), t.body.split("\n")[0]!.slice(0, 80)])]);
+    }
+    case "run": {
+      const s = await state();
+      const w = await workspace(args[0]);
+      const list = forProject(s.commands, w.projectId);
+      if (!args[1]) {
+        if (!list.length) return console.log("No saved commands for this workspace. Add one under Templates in the window.");
+        return table([["COMMAND", "RUNS"], ...list.map((c) => [c.name, c.command])]);
+      }
+      const c = await byName(list, args[1], "command");
+      // Without a terminal to sit at, the command runs to its end and what it said is printed.
+      if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        const { output, exitCode } = await call("command.run", { id: c.id, workspaceId: w.id, wait: true });
+        console.log(output);
+        if (exitCode) process.exitCode = exitCode;
+        return;
+      }
+      const { terminal } = await call("command.run", { id: c.id, workspaceId: w.id });
+      const { attach } = await import("./attach.ts");
+      return attach(await ensureServer(), w.id, terminal!.id);
+    }
+    case "say": {
+      const w = await workspace(args[0]);
+      const text = flags.queue || args.slice(1).join(" ");
+      if (!text) throw new Error('what should be said? mindhead say <workspace> "<text>", or --queue "<text>" to line it up');
+      if (!flags.queue) return void (await call("agent.say", { id: w.id, text }));
+      await call("queue.add", { workspaceId: w.id, text });
+      return console.log(`Lined up for ${w.name}. See: mindhead queue ${w.name}`);
+    }
+    case "queue": return queue(args);
     case "read": return console.log(await call("agent.read", { id: (await workspace(args[0])).id, lines: Number(flags.lines ?? 80) }));
+    case "search": return search(args);
     case "diff": return void process.stdout.write((await call("repo.diff", { id: (await workspace(args[0])).id })).text);
+    case "checkpoints": {
+      const list = await call("checkpoint.list", { id: (await workspace(args[0])).id });
+      if (!list.length) return console.log("None yet. One is taken before and after each turn, when something has changed.");
+      const today = (at: number) => new Date(at).toDateString() === new Date().toDateString();
+      return table([["N", "WHEN", "WHY", "PROMPT"], ...list.map((c) => [String(c.n), today(c.at) ? new Date(c.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), c.why === "hand" ? `by hand${c.label ? `: ${c.label}` : ""}` : c.why === "before" ? "before turn" : "after turn", c.prompt ?? ""])]);
+    }
+    case "checkpoint": {
+      const c = await call("checkpoint.take", { id: (await workspace(args[0])).id, label: args.slice(1).join(" ") || undefined });
+      return console.log(`Checkpoint ${c.n} taken. Put the files back to it with: mindhead restore ${args[0]} ${c.n}`);
+    }
+    case "restore": {
+      if (!/^\d+$/.test(args[1] ?? "")) throw new Error("mindhead restore <workspace> <n> [--move-branch] [--quiet] [--force]");
+      const w = await workspace(args[0]);
+      const n = Number(args[1]);
+      const plan = await call("checkpoint.plan", { id: w.id, n });
+      const { undo, moved, told } = await call("checkpoint.restore", { id: w.id, n, branch: flags["move-branch"] === true, tell: !flags.quiet, anyway: flags.force });
+      const since = plan.commits.length;
+      const lines = [`Restored ${w.name} to checkpoint ${n}.`];
+      if (moved) lines.push(since ? `The branch went back to where it was then, and ${since === 1 ? "its commit" : `its ${since} commits`} since then ${since === 1 ? "is" : "are"} kept in checkpoint ${undo}.` : "The branch went back to where it was then.");
+      else if (since) lines.push(`The branch stays where it is: ${since === 1 ? "its commit" : `its ${since} commits`} since then ${since === 1 ? "is" : "are"} kept, and what ${since === 1 ? "it" : "they"} changed shows as changes to commit.`);
+      if (undo) lines.push(`Checkpoint ${undo} holds how it was just before: mindhead restore ${args[0]} ${undo} undoes this.`);
+      if (told) lines.push("The agent is told, when it is between turns.");
+      return console.log(lines.join(" "));
+    }
     case "audit": {
       const report = await call("workspace.audit", { id: (await workspace(args[0])).id });
       for (const c of report.containers) {
@@ -338,10 +453,26 @@ async function main(): Promise<void> {
       return settled(w.id);
     }
     case "stop": return void (await call("workspace.stop", { id: (await workspace(args[0])).id }));
+    case "pin":
+    case "unpin": {
+      const now = await call("workspace.pin", { id: (await workspace(args[0])).id, pinned: command === "pin" });
+      return console.log(now.pinnedAt ? `Pinned ${now.name}.` : `Unpinned ${now.name}.`);
+    }
+    case "archive": {
+      const w = await workspace(args[0]);
+      const { saved } = await call("workspace.archive", { id: w.id });
+      return console.log(saved ? `Archived ${w.name}. Its work, uncommitted files included, is kept as ${saved} in the project's mirror.` : `Archived ${w.name}.`);
+    }
+    case "unarchive": {
+      const w = await workspace(args[0]);
+      await call("workspace.archive", { id: w.id, archived: false });
+      return console.log(`${w.name} is back in the list. Start it with: mindhead start ${w.name}`);
+    }
     case "rm": {
       const { saved } = await call("workspace.remove", { id: (await workspace(args[0])).id, force: flags.force });
       return console.log(saved ? `Removed. Its work, uncommitted files included, is kept as ${saved} in the project's mirror.` : "Removed.");
     }
+    case "usage": return usage(flags.now ?? false);
     case "login": {
       if (args[0] === "add") {
         const name = args.slice(1).join(" ");
@@ -407,13 +538,26 @@ function openWindow(link: string, tab: boolean): boolean {
   return Bun.which("xdg-open") ? start(["xdg-open", link]) : false;
 }
 
-function list(s: AppState): void {
-  if (!s.workspaces.length) return console.log("No workspaces yet.");
+function list(s: AppState, archived = false): void {
+  const all = s.workspaces.filter((w) => !!w.archivedAt === archived);
+  if (!all.length) return console.log(archived ? "No archived workspaces." : "No workspaces yet.");
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? "?";
-  table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "CHANGES"], ...s.workspaces.map((w) => [
-    w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId),
-    w.detail ?? (w.changes?.files ? `${w.changes.files} files +${w.changes.additions} -${w.changes.deletions}` : ""),
+  const changes = (w: Workspace) => (w.changes?.files ? `${w.changes.files} files +${w.changes.additions} -${w.changes.deletions}` : "");
+  if (archived) return table([["WORKSPACE", "ARCHIVED", "PROJECT", "BRANCH", "CHANGES"], ...all.toSorted((a, b) => b.archivedAt! - a.archivedAt!).map((w) => [w.name, new Date(w.archivedAt!).toLocaleString(), name(s.projects, w.projectId), w.branch, changes(w)])]);
+  table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "TIMER", "CHANGES"], ...all.map((w) => [
+    w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId), timer(w),
+    w.detail ?? changes(w),
   ])]);
+}
+
+/** What time matters for a workspace right now: its turn, and how long its prompt cache stays warm once it isn't working. */
+function timer(w: Workspace): string {
+  if (w.state !== "running") return "";
+  const now = Date.now();
+  const cache = entryOf(w.agent);
+  if (!cache || !["idle", "waiting"].includes(w.agent.state)) return turnText(w.agent, now) ?? "";
+  const cold = cacheText(cache, now);
+  return [turnText(w.agent, now), cold && `${cold}${cache.tokens ? ` (${tokens(cache.tokens)})` : ""}`].filter(Boolean).join(", ");
 }
 
 async function host([what, target]: string[]): Promise<void> {
@@ -491,18 +635,71 @@ async function orchestrate(goal: string): Promise<void> {
   const p = await project(s);
   if (flags.pause || flags.resume) return void (await call("orchestrator.pause", { projectId: p.id, paused: !!flags.pause }));
   const list = (value: string) => value.split(",").map((x) => x.trim()).filter(Boolean);
+  // Only the harnesses that are named change; "all" takes every limit off.
+  const limits = flags.models ? Object.fromEntries(flags.models.split(";").filter((x) => x.trim()).map((x) => { const at = x.indexOf("="); return [at < 0 ? x.trim() : x.slice(0, at).trim(), at < 0 ? [] : list(x.slice(at + 1))]; })) : undefined;
   const crew: Partial<Crew> = {
     ...(flags.harness ? { harness: flags.harness } : {}),
     ...(flags.model ? { model: flags.model } : {}),
     // "claude:minimax" is Claude Code, on MiniMax's model.
     ...(flags.agents ? { harnesses: list(flags.agents).map((x) => x.split(":")[0]!), models: Object.fromEntries(list(flags.agents).flatMap((x) => (x.includes(":") ? [[x.slice(0, x.indexOf(":")), x.slice(x.indexOf(":") + 1)]] : []))) } : {}),
+    ...(limits ? { allowedModels: flags.models === "all" ? {} : { ...crewOf(p).allowedModels, ...limits } } : {}),
     ...(flags.hosts ? { hosts: await Promise.all(list(flags.hosts).map(async (name) => (await byName(s.hosts, name, "host")).id)) } : {}),
     ...(flags["at-once"] ? { atOnce: Number(flags["at-once"]) } : {}),
   };
   const there = s.workspaces.some((w) => w.projectId === p.id && w.role);
   const w = await call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined });
-  if (there) return console.log(goal ? `Told ${w.name}.` : `${w.name} is there already. Look with: mindhead attach ${w.name}`);
+  if (there) {
+    if (goal) return console.log(`Told ${w.name}.`);
+    const now = crewOf((await state()).projects.find((x) => x.id === p.id)!);
+    console.log(`${w.name} is there already. Its agents may use ${now.harnesses.map((id) => { const allowed = now.allowedModels?.[id]; return `${s.harnesses.find((h) => h.id === id)?.name ?? id}${allowed?.length ? ` (${allowed.join(", ")})` : ""}`; }).join(", ")}. Look with: mindhead attach ${w.name}`);
+    return;
+  }
   return settled(w.id);
+}
+
+/** What a person lined up for an agent, and what to do with it. */
+const QUEUE_WORDS = new Set(["add", "edit", "move", "now", "rm", "clear", "pause", "resume"]);
+
+async function queue([what, key, ...rest]: string[]): Promise<void> {
+  const s = await state();
+  // No word, or just a workspace: what is lined up.
+  if (!what || !QUEUE_WORDS.has(what)) {
+    const some = what ? [await workspace(what)] : s.workspaces;
+    const rows = some.flatMap((w) => (s.queued[w.id]?.items ?? []).map((m, n) => [w.name, String(n + 1), m.text.split("\n")[0]!.slice(0, 80)]));
+    if (!rows.length) return console.log("Nothing is lined up.");
+    table([["WORKSPACE", "#", "MESSAGE"], ...rows]);
+    for (const w of some) {
+      const q = s.queued[w.id];
+      if (!q?.items.length) continue;
+      console.log(`${w.name}: ${q.paused ? "Paused. " : ""}${q.held ? `Holding: ${q.held}` : q.ready ? "The next one goes in now." : "Waiting for it to finish this turn."}`);
+    }
+    return;
+  }
+  const w = await workspace(key);
+  const items = s.queued[w.id]?.items ?? [];
+  const at = (n: string | undefined) => {
+    const item = items[Number(n) - 1];
+    if (!item) throw new Error(`there is no message ${n} in ${w.name}'s queue; see mindhead queue ${w.name}`);
+    return item;
+  };
+  const text = (t: string | undefined) => { if (!t?.trim()) throw new Error("what should it say?"); return t; };
+  if (what === "add") {
+    await call("queue.add", { workspaceId: w.id, text: text(rest.join(" ")) });
+    return console.log(`Lined up as number ${items.length + 1} for ${w.name}.`);
+  }
+  if (what === "edit") return void (await call("queue.update", { id: at(rest[0]).id, text: text(rest.slice(1).join(" ")) }));
+  if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, to: Number(rest[1]) - 1 }));
+  if (what === "now") {
+    await call("queue.send", { workspaceId: w.id, id: at(rest[0]).id });
+    return console.log(`Sent to ${w.name} now.`);
+  }
+  if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id }));
+  if (what === "clear") return void (await call("queue.clear", { workspaceId: w.id }));
+  if (what === "pause" || what === "resume") {
+    await call("queue.pause", { workspaceId: w.id, paused: what === "pause" });
+    return console.log(what === "pause" ? `Nothing more goes to ${w.name} from its queue until you resume it.` : `${w.name}'s queue goes on.`);
+  }
+  throw new Error('mindhead queue [<workspace>] | add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to> | now <workspace> <n> | rm <workspace> <n> | clear <workspace> | pause <workspace> | resume <workspace>');
 }
 
 async function model([which, wanted]: string[]): Promise<void> {
@@ -536,14 +733,69 @@ function listHarnesses(s: AppState, only?: string): void {
 async function create(prompt: string): Promise<void> {
   const s = await state();
   const p = await project(s);
+  const text = flags.template ? [await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch }), prompt].filter((x) => x.trim()).join("\n\n") : prompt;
   const common = {
     projectId: p.id, harness: flags.harness, model: flags.model === "default" ? "" : flags.model, name: flags.name, base: flags.base, image: flags.image,
     hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined,
     nested: on(flags.containers), egress: egress(),
     limits: { ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
   };
-  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: prompt || undefined });
+  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: text || undefined });
   return settled(w.id);
+}
+
+/** How much of each plan or key is used up, and whether a service is turning requests away. */
+async function usage(now: boolean): Promise<void> {
+  const s = await state();
+  const all = now ? await call("usage.refresh") : s.usage;
+  const name = (id: string) => s.logins.find((l) => l.id === id)?.name ?? id;
+  const ago = (at: number) => { const since = inWords(Date.now() - at); return at ? since === "now" ? ", just now" : `, ${since} ago` : ""; };
+  if (!all.length) return console.log("Nothing is known yet. Mindhead asks a service once something runs on it. Ask now with: mindhead usage --now");
+  const rows = [...all].sort(byNeed).flatMap((u) => {
+    const state = isLimited(u)
+      ? `turning requests away${u.limitedUntil ? ` for ${inWords(u.limitedUntil - Date.now())}` : ""} (${u.limitedBy === "seen" ? `seen by Mindhead${u.why ? `: "${u.why}"` : ""}` : "the service says"})`
+      : [SOURCE[u.source] + ago(u.at), u.problem, u.inUse ? "" : "not in use"].filter(Boolean).join("; ");
+    const windows = u.windows.map((w) => [w.label, windowText(w), w.resetsAt ? (w.resetsAt > Date.now() ? `in ${inWords(w.resetsAt - Date.now())}` : "now") : ""]);
+    return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), "", "", "", state]];
+  });
+  table([["PROVIDER", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
+}
+
+/** What was said, by workspace, newest first. */
+async function search(args: string[]): Promise<void> {
+  // What the shell kept together is a phrase, as if it were quoted in the search itself.
+  const text = args.map((a) => (/\s/.test(a) ? `"${a.replaceAll('"', "")}"` : a)).join(" ");
+  if (!text.trim()) throw new Error("what should be searched for? mindhead search <words> [--project p] [--workspace w]");
+  const s = await state();
+  const { hits, skipped, more } = await call("search", { query: text, projectId: flags.project ? (await byName(s.projects, flags.project, "project")).id : undefined, workspaceId: flags.workspace ? (await workspace(flags.workspace)).id : undefined });
+  const title = (id: string) => { const w = s.workspaces.find((x) => x.id === id); return w ? (w.role ? `Orchestrator of ${s.projects.find((p) => p.id === w.projectId)?.name}` : w.name) : id; };
+  const bold = process.stdout.isTTY;
+  const marked = (parts: SearchHit["snippet"]) => parts.map((p) => (p.hit ? (bold ? `\x1b[1m${p.text}\x1b[22m` : `«${p.text}»`) : p.text)).join("");
+  const when = (at: number | undefined) => { if (!at) return ""; const secs = Math.round((Date.now() - at) / 1000); return secs < 60 ? "just now" : secs < 3600 ? `${Math.floor(secs / 60)} min ago` : secs < 86400 ? `${Math.floor(secs / 3600)} h ago` : new Date(at).toLocaleDateString(); };
+  const who = { person: "You", agent: "Agent", mindhead: "Mindhead" };
+  const groups = new Map<string, SearchHit[]>();
+  for (const h of hits) groups.set(h.workspaceId, [...(groups.get(h.workspaceId) ?? []), h]);
+  // A blank line between the parts, and not before the first.
+  let began = false;
+  const apart = () => { if (began) console.log(); began = true; };
+  for (const [id, list] of groups) {
+    apart();
+    console.log(title(id));
+    table([["WHO", "WHEN", "WHAT", ""], ...list.map((h) => [who[h.by], when(h.at), h.kind, marked(h.snippet)])]);
+    const skip = skipped.find((x) => x.workspaceId === id);
+    if (skip) console.log(`  ${SKIPPED[skip.why]}`);
+  }
+  const others = skipped.filter((x) => !groups.has(x.workspaceId));
+  if (others.length) {
+    apart();
+    console.log("Not searched in full:");
+    for (const why of [...new Set(others.map((x) => x.why))]) {
+      const sentence = SKIPPED[why];
+      console.log(`  ${others.filter((x) => x.why === why).map((x) => title(x.workspaceId)).join(", ")}: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`);
+    }
+  }
+  if (more) { apart(); console.log(`${more} more matches weren't shown. Add words to narrow it down.`); }
+  if (!hits.length && !others.length) console.log("Nothing found.");
 }
 
 /** Who has a git login for models. */

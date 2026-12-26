@@ -1,13 +1,15 @@
 /** Settings. What can be saved at once is saved at once. */
 
-import { Bell, BookOpen, Bot, CalendarClock, Check, ChevronLeft, CircleAlert, Copy, FolderGit2, IdCard, KeyRound, Keyboard, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, BookOpen, Bot, CalendarClock, Check, ChevronLeft, CircleAlert, Copy, FolderGit2, IdCard, KeyRound, Keyboard, NotebookPen, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { newest, type Host, type ProjectConfig, type Schedule } from "../shared/types.ts";
+import { AllowedModels } from "./allowed.tsx";
 import { Logins } from "./logins.tsx";
 import { ProjectDevices } from "./devices.tsx";
 import { aboutModel, ModelPick } from "./models.tsx";
 import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
 import { ProjectSkills, Skills } from "./skills.tsx";
+import { Snippets } from "./snippets.tsx";
 import { NETWORKS } from "./start.tsx";
 import { ago, attempt, bytes, go, plural, rpc, setPrefs, signInLink, titleOf, toast, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
 import { Act, Button, Choice, Confirm, copy, Field, IconButton, keyName, Row, Segmented, Spinner, Switch } from "./ui.tsx";
@@ -25,6 +27,7 @@ export function SettingsView({ section, item }: { section: string; item?: string
         {link("harnesses", "Harnesses", Bot)}
         {link("logins", "Logins", IdCard)}
         {link("skills", "Skills", BookOpen)}
+        {link("snippets", "Templates", NotebookPen)}
         {link("keys", "Keys", KeyRound)}
         {link("schedules", "Schedules", CalendarClock)}
         {link("shortcuts", "Shortcuts", Keyboard)}
@@ -33,7 +36,7 @@ export function SettingsView({ section, item }: { section: string; item?: string
         {link("projects/new", "Add a project", Plus)}
       </nav>
       <div className="settings-body"><div className="settings-in">
-        {section === "hosts" ? <Hosts /> : section === "harnesses" ? <Harnesses /> : section === "logins" ? <Logins /> : section === "skills" ? <Skills /> : section === "keys" ? <Keys /> : section === "schedules" ? <Schedules /> : section === "shortcuts" ? <Shortcuts /> : section === "projects" ? (item && item !== "new" && app.projects.some((p) => p.id === item) ? <Project key={item} project={app.projects.find((p) => p.id === item)!} /> : <NewProject />) : <General />}
+        {section === "hosts" ? <Hosts /> : section === "harnesses" ? <Harnesses /> : section === "logins" ? <Logins /> : section === "skills" ? <Skills /> : section === "snippets" ? <Snippets /> : section === "keys" ? <Keys /> : section === "schedules" ? <Schedules /> : section === "shortcuts" ? <Shortcuts /> : section === "projects" ? (item && item !== "new" && app.projects.some((p) => p.id === item) ? <Project key={item} project={app.projects.find((p) => p.id === item)!} /> : <NewProject />) : <General />}
       </div></div>
     </main>
   );
@@ -60,6 +63,8 @@ function General() {
       <section className="set">
         <Row label="Theme" note="Terminals stay dark in both"><Segmented label="Theme" value={prefs.theme} onChange={(theme) => setPrefs({ theme })} options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "system", label: "System" }]} /></Row>
         <Row label="Terminal text size"><Choice label="Terminal text size" value={String(prefs.terminalSize)} onChange={(v) => setPrefs({ terminalSize: Number(v) })} options={["11", "12", "13", "14", "15", "16", "18"].map((v) => ({ value: v, label: `${v} px` }))} /></Row>
+        <Row label="Turn timer" note="Beside each agent: how long its turn has been running, and afterwards how long it took"><Switch label="Turn timer" on={prefs.turnTimer} onChange={(turnTimer) => setPrefs({ turnTimer })} /></Row>
+        <Row label="Prompt cache countdown" note="Beside each agent that isn't working: how long its service keeps its context. After that the next message sends the whole context again, and pays for all of it. An estimate."><Switch label="Prompt cache countdown" on={prefs.cacheTimer} onChange={(cacheTimer) => setPrefs({ cacheTimer })} /></Row>
         <Row label="Notifications" note={!supported ? "This browser has none" : permission === "denied" ? "Blocked in the browser's settings for this address" : "When an agent needs you or is done, and this window is in the background"}>
           {permission === "granted" ? <span className="ok"><Check />On</span> : <Button icon={Bell} disabled={!supported || permission === "denied"} onClick={() => void Notification.requestPermission().then(setPermission)}>Turn on</Button>}
         </Row>
@@ -73,7 +78,7 @@ function General() {
 }
 
 function Shortcuts() {
-  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["New shell", "Ctrl+`"], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")]];
+  const rows: [string, string][] = [["Search agents and commands", keyName("K")], ["New agent", keyName("J")], ["Go to the next one that needs you", keyName(".")], ["Agent above, below", `${keyName("↑")}, ${keyName("↓")}`], ["Review the changes", keyName("G")], ["Archive the agent you have open", keyName("E")], ["New shell", "Ctrl+`"], ["Shell to the right", keyName("D")], ["Side panel", keyName("\\")]];
   return <><h1>Shortcuts</h1><section className="set">{rows.map(([what, keys]) => <Row key={what} label={what}><kbd>{keys}</kbd></Row>)}</section><p className="muted">Everything else goes to the terminal. Tabs can be dragged to another group, or to an edge to split.</p></>;
 }
 
@@ -250,6 +255,7 @@ function Project({ project: p }: { project: ProjectConfig }) {
         <Row label="Its model" note={lead ? "From the next one on" : undefined}><ModelPick label="Its model" projectId={p.id} harnesses={[crew.harness]} value={{ [crew.harness]: crew.model }} onChange={(_, model) => void saveCrew({ model })} /></Row>
         <Row label="Its agents may use"><Several label="Its agents may use" value={crew.harnesses} options={harnesses} onChange={(harnesses) => void saveCrew({ harnesses })} /></Row>
         <Row label="Their models" note="It may pick another one for a task"><ModelPick label="Their models" projectId={p.id} harnesses={crew.harnesses} value={crew.models ?? {}} onChange={(harness, model) => void saveCrew({ models: { ...crew.models, [harness]: model } })} /></Row>
+        <Row label="Only these models" note="None picked: any that there is a login for"><div className="model-picks"><AllowedModels projectId={p.id} harnesses={crew.harnesses} value={crew.allowedModels ?? {}} onChange={(allowedModels) => void saveCrew({ allowedModels })} /></div></Row>
         <Row label="Its agents run on" note="With several, each goes where there is most room"><Several label="Its agents run on" value={crew.hosts} options={hosts} onChange={(hosts) => void saveCrew({ hosts })} /></Row>
         <Row label="At the same time" note="The others wait for their turn"><Choice label="Agents at the same time" value={String(crew.atOnce)} onChange={(v) => void saveCrew({ atOnce: Number(v) })} options={AT_ONCE} /></Row>
       </section>

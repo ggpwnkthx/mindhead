@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { ProjectConfig, Task, WorkspaceConfig } from "../../src/shared/types.ts";
 import { crewOf } from "../../src/shared/types.ts";
+import { clockAt, inWords } from "../../src/shared/usage.ts";
 import { quote } from "../../src/core/messenger.ts";
+import type { Known } from "../../src/core/usage.ts";
+import { turnedAway } from "../../src/core/usage.ts";
 import { draftAfter } from "../../src/guest/terminals.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
@@ -14,7 +17,12 @@ const lead: WorkspaceConfig = { id: "w00000", name: "shop-orchestrator", project
 // Never started: nothing here touches an engine.
 let app: ControllerType;
 beforeEach(() => { app = new Controller(); app.store.projects.put(project); app.store.workspaces.put(lead); });
-afterEach(() => { for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects]) for (const x of c.all()) c.delete(x.id); app.store.close(); });
+afterEach(() => {
+  for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.workspaces, app.store.projects, app.store.usage]) for (const x of c.all()) c.delete(x.id);
+  for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MINIMAX_API_KEY"]) app.secrets.delete("all", name);
+  for (const s of app.store.settings.all()) app.store.settings.delete(s.id);
+  app.store.close();
+});
 const set = (t: Task, patch: Partial<Task>) => app.store.tasks.put({ ...app.store.tasks.get(t.id)!, ...patch });
 
 test("a project without settings gets sensible ones, and only a person's choices widen them", () => {
@@ -221,3 +229,205 @@ test("all is merged, and nobody told the person", () => {
   remind();
   expect(told()).toEqual([]);
 });
+
+test("an agent that was archived while its host was away doesn't keep its orchestrator from being archived", async () => {
+  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
+  app.store.workspaces.put(worker);
+  // Its host can't be reached, so it is archived as it was seen last: unreachable.
+  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  await app.workspaces.archive(worker.id);
+  expect(app.workspaces.get(worker.id)).toMatchObject({ state: "unreachable", archivedAt: expect.any(Number) });
+  expect(app.orchestrators.runningUnder(lead)).toEqual([]);
+  await app.workspaces.archive(lead.id);
+  expect(app.store.workspaces.get(lead.id)!.archivedAt).toEqual(expect.any(Number));
+});
+
+test("archiving settles the question an agent left with its orchestrator, and tells it once", async () => {
+  const worker = { ...lead, id: "w11111", name: "api", role: undefined, parentId: lead.id };
+  app.store.workspaces.put(worker);
+  for (const id of [lead.id, worker.id]) (app.workspaces as any).live.set(id, { state: "unreachable", detail: "Waiting for its host", agent: { state: "none", since: 0 }, terminals: [], ports: [] });
+  (app.workspaces as any).get = (id: string) => ({ ...app.store.workspaces.get(id), state: "unreachable", agent: { state: "idle", since: Date.now() - 100_000 } });
+  const api = app.orchestrators.plan(lead, { brief: "a", name: "api" });
+  set(api, { state: "running", workspaceId: worker.id });
+  app.store.inbox.put({ id: "q1", workspaceId: worker.id, kind: "ask", body: "Cents or a string?", at: 1, to: lead.id });
+  app.store.inbox.put({ id: "q2", workspaceId: worker.id, kind: "ask", body: "And the rest?", at: 2, to: "user" });
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  await app.workspaces.archive(worker.id);
+  // The orchestrator's question is closed as archived, and it is told once. The person's is the person's to answer.
+  expect(app.store.inbox.all().map((i) => [i.id, i.answer, i.answeredAt !== undefined])).toEqual([["q1", "archived", true], ["q2", undefined, false]]);
+  expect(told()).toEqual(["api was archived by a person, so its question needs no answer:\n> Cents or a string?"]);
+  // What it hears next is that its agent is archived, and not that it asks something.
+  (app.orchestrators as any).watch(lead, task("api"));
+  expect(told().at(-1)).toBe(`A person archived api. Nothing is sent to it, and it takes no room. It goes on with "mindhead send api" once they bring it back and start it.`);
+  expect(app.orchestrators.stands(task("api"))).toBe("was archived");
+  // An answer to a question that is closed goes nowhere.
+  await expect(app.agents.handle(lead.id, "answer", { id: "q1", answer: "Cents" })).rejects.toThrow("there is no such open question");
+});
+
+// ── Choosing by usage ────────────────────────────────────────────────────
+
+const MINUTE = 60_000;
+/** Times that are always ahead of the clock of whoever runs this. */
+const T0 = Math.ceil(Date.now() / MINUTE) * MINUTE;
+/** What a service is taken to have said, without asking it. */
+const says = (id: string, known: Partial<Known>) => app.store.usage.put({ id, windows: [], at: Date.now(), nextAt: Date.now() + 60 * MINUTE, every: 5 * MINUTE, ...known });
+
+/** Claude Code on Anthropic and Codex on OpenAI, each able to be sent to MiniMax as well. */
+function signedIn(): void {
+  for (const [name, key] of [["ANTHROPIC_API_KEY", "ant"], ["OPENAI_API_KEY", "oai"], ["MINIMAX_API_KEY", "mm"]] as const) app.secrets.set("all", name, key);
+  app.orchestrators.update(project.id, { harnesses: ["claude", "codex"], models: { claude: "opus", codex: "gpt-6.3-astra" } });
+}
+const spawn = (p: object) => app.agents.handle(lead.id, "spawn", { prompt: "x", ...p }) as Promise<{ task: string; stands: string; dirty: boolean; paused: boolean; note?: string }>;
+const task = (name: string) => app.orchestrators.task(project.id, name);
+
+test("status says how full each plan is, in a line for each service and not for each model", async () => {
+  signedIn();
+  app.orchestrators.update(project.id, { allowedModels: { claude: ["opus", "sonnet", "minimax"] } });
+  says("anthropic", { windows: [{ label: "5-hour limit", usedPercent: 62, resetsAt: T0 + 120 * MINUTE }, { label: "Weekly limit", usedPercent: 31, resetsAt: T0 + 72 * 60 * MINUTE }] });
+  says("minimax", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  const in_ = (minutes: number) => inWords(T0 + minutes * MINUTE - Date.now());
+  // One agent at work on Anthropic, and one that waits in its terminal.
+  (app.workspaces as any).all = () => [
+    { id: "w1", harness: "claude", model: "opus", projectId: project.id, hostId: "local", state: "running", agent: { state: "working", since: 0 } },
+    { id: "w2", harness: "claude", model: "sonnet", projectId: project.id, hostId: "local", state: "running", agent: { state: "waiting", since: 0 } },
+    { id: "w3", harness: "claude", model: "haiku", projectId: project.id, hostId: "local", state: "running", agent: { state: "idle", since: 0 } },
+  ];
+  const status = (await app.agents.handle(lead.id, "status", {})) as { agents: { harnesses: { usage: Record<string, string> }[] } };
+  expect(status.agents.harnesses.map((h) => h.usage)).toEqual([
+    {
+      "Anthropic (opus, sonnet)": `5-hour limit 62% (starts over in ${in_(120)}), Weekly limit 31% (starts over in ${in_(4320)}); not limited; 2 agents running or waiting on it`,
+      "MiniMax (MiniMax-M4)": `limited until ${clockAt(T0 + 30 * MINUTE)}; 0 agents running or waiting on it`,
+    },
+    // Four of OpenAI's models and one of MiniMax's are on offer for Codex.
+    { "OpenAI (4 models)": "unknown; 0 agents running or waiting on it", "MiniMax (MiniMax-M4)": `limited until ${clockAt(T0 + 30 * MINUTE)}; 0 agents running or waiting on it` },
+  ]);
+}, 30_000);
+
+test("planning says when the service is limited or nearly used up, and what else has room", async () => {
+  signedIn();
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("openai", { windows: [{ label: "5-hour limit", usedPercent: 40, resetsAt: T0 + 60 * MINUTE }] });
+  says("minimax", { windows: [{ label: "5-hour limit", usedPercent: 91, resetsAt: T0 + 90 * MINUTE }] });
+  const at = (minutes: number) => clockAt(T0 + minutes * MINUTE);
+  // The default is limited, and something else has room: it is said, and nothing is switched.
+  expect(await spawn({ name: "api" })).toEqual({
+    task: "api", stands: `waits for Anthropic until ${at(30)}`, dirty: false, paused: false,
+    note: `Anthropic is turning requests away until ${at(30)}. You named no model, so it stays on the default, Claude Code with opus. With room: Codex with gpt-6.3-astra (OpenAI). For another, drop it with "mindhead rm api" and plan it again with --harness codex --model gpt-6.3-astra.`,
+  });
+  expect(task("api")).toMatchObject({ harness: "claude", model: "opus", state: "waiting" });
+  // Nearly used up is a warning, not a wait; what it asked for it gets.
+  expect(await spawn({ name: "ui", model: "minimax" })).toEqual({
+    task: "ui", stands: "starts right away", dirty: false, paused: false,
+    note: `MiniMax is nearly used up: 5-hour limit at 91%, which starts over at ${at(90)}. With room: Codex with gpt-6.3-astra (OpenAI). For another, drop it with "mindhead rm ui" and plan it again with --harness codex --model gpt-6.3-astra.`,
+  });
+  expect(task("ui")).toMatchObject({ harness: "claude", model: "minimax/MiniMax-M4" });
+  // What is fine is not mentioned.
+  expect(await spawn({ name: "docs", harness: "codex" })).toEqual({ task: "docs", stands: "starts right away", dirty: false, paused: false, note: undefined });
+  // Starting over is choosing again.
+  set(task("ui"), { state: "running" });
+  expect(await app.agents.handle(lead.id, "retry", { name: "ui" })).toEqual({ stands: "waits for room", note: `MiniMax is nearly used up: 5-hour limit at 91%, which starts over at ${at(90)}. With room: Codex with gpt-6.3-astra (OpenAI). For another, drop it with "mindhead rm ui" and plan it again with --harness codex --model gpt-6.3-astra.` });
+}, 30_000);
+
+test("a task waits for a limit to end instead of starting an agent that would fail at once", async () => {
+  signedIn();
+  const made: string[] = [];
+  (app.hosts as any).all = () => [{ id: "local", name: "This machine", state: "online", facts: { cpus: 4, nesting: { ok: true } } }];
+  (app.workspaces as any).get = () => ({ state: "running", agent: { state: "idle", since: 0 } });
+  (app.workspaces as any).collect = async () => ({ head: "abc" });
+  (app.workspaces as any).create = async (p: { name: string }) => { made.push(p.name); return { id: `w-${p.name}` }; };
+  const { orchestrators: o } = app;
+  const dispatch = () => (o as any).dispatch(lead);
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  const late = o.plan(lead, { brief: "b", name: "late" });
+  const ui = o.plan(lead, { brief: "c", name: "ui", harness: "codex" });
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("openai", { windows: [{ label: "5-hour limit", usedPercent: 40, resetsAt: T0 + 60 * MINUTE }] });
+  await dispatch();
+  // What is on another service goes ahead.
+  expect(made).toEqual(["ui"]);
+  expect([o.stands(task("api")), o.stands(task("late")), o.canStart(api)]).toEqual([`waits for Anthropic until ${clockAt(T0 + 30 * MINUTE)}`, `waits for Anthropic until ${clockAt(T0 + 30 * MINUTE)}`, false]);
+  expect(task("api")).toMatchObject({ state: "waiting", held: { provider: "Anthropic", until: T0 + 30 * MINUTE } });
+  // A task that comes to wait is told once, with what else has room.
+  const news = (name: string) => `${name} waits for Anthropic, which turns requests away until ${clockAt(T0 + 30 * MINUTE)}. It starts by itself then. With room: Codex with gpt-6.3-astra (OpenAI). For another, drop it with "mindhead rm ${name}" and plan it again with --harness codex --model gpt-6.3-astra.`;
+  expect(told()).toEqual([news("api"), news("late")]);
+  // One that is planned while it waits was told in the answer to that command.
+  const docs = o.plan(lead, { brief: "d", name: "docs" });
+  await dispatch();
+  await dispatch();
+  expect(told()).toHaveLength(2);
+  expect(o.stands(task("docs"))).toBe(`waits for Anthropic until ${clockAt(T0 + 30 * MINUTE)}`);
+  // The limit ends, and they start by themselves.
+  (app.store.usage.get("anthropic") as any).limited = false;
+  await dispatch();
+  expect(made).toEqual(["ui", "api", "late", "docs"]);
+  expect([task("api").state, task("api").held, o.stands(task("api"))]).toEqual(["running", undefined, "is being worked on"]);
+}, 30_000);
+
+test("a task planned without a model is held against the service it would really start on", () => {
+  for (const [name, key] of [["ANTHROPIC_API_KEY", "ant"], ["MINIMAX_API_KEY", "mm"]] as const) app.secrets.set("all", name, key);
+  const { orchestrators: o } = app;
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  expect(api.model).toBeUndefined();
+  // The person allows one model, after it was planned: it is what the task would be started with.
+  o.update(project.id, { allowedModels: { claude: ["minimax"] } });
+  const crew = crewOf(app.project(project.id));
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("minimax", {});
+  // Anthropic's limit is none of its business.
+  expect([o.stands(task("api")), o.canStart(task("api")), (o as any).usageOf(task("api"), crew)?.provider]).toEqual(["waits for room", true, "minimax"]);
+  // The other way round, it waits for MiniMax, although Anthropic has room.
+  says("anthropic", {});
+  says("minimax", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  expect([o.canStart(task("api")), (o as any).held(task("api"), crew)]).toEqual([false, { provider: "MiniMax", until: T0 + 30 * MINUTE }]);
+  // And what it is told names that model, not the one nobody wrote down.
+  expect(o.advice(task("api"), false)).toStartWith(`MiniMax is turning requests away until ${clockAt(T0 + 30 * MINUTE)}. You named no model, so it stays on the default, Claude Code with minimax/MiniMax-M4.`);
+}, 30_000);
+
+test("a task with no model of its own is held against the service of the project's model, which it would be started with", () => {
+  for (const [name, key] of [["ANTHROPIC_API_KEY", "ant"], ["MINIMAX_API_KEY", "mm"]] as const) app.secrets.set("all", name, key);
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, model: "minimax/MiniMax-M4" } });
+  const { orchestrators: o } = app;
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  expect(api.model).toBeUndefined();
+  says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+  says("minimax", {});
+  expect(o.canStart(api)).toBe(true);
+}, 30_000);
+
+test("an agent that is turned away is told of once, with what else has room and how to move the task", () => {
+  signedIn();
+  says("openai", { windows: [{ label: "5-hour limit", usedPercent: 40, resetsAt: T0 + 60 * MINUTE }] });
+  says("minimax", { windows: [{ label: "5-hour limit", usedPercent: 8, resetsAt: T0 + 60 * MINUTE }] });
+  const { orchestrators: o } = app;
+  const api = o.plan(lead, { brief: "a", name: "api" });
+  app.store.workspaces.put({ ...lead, id: "w1", name: "api", role: undefined, parentId: lead.id, model: "opus" });
+  set(api, { state: "running", workspaceId: "w1" });
+  const since = Date.now() - 60_000;
+  const text = "Claude usage limit reached. Try again in 30 minutes.";
+  const agent = { state: "waiting", message: text, since };
+  (app.workspaces as any).get = () => ({ ...app.store.workspaces.get("w1"), state: "running", agent });
+  const watch = () => (o as any).watch(lead, app.store.tasks.get(api.id));
+  // The usage module sees it on the agent's screen.
+  app.usage.watched("w1", agent as never);
+  watch();
+  // What else is allowed and has room, and how to move the task: the same harness first, with another service's model.
+  const room = "With room: Claude Code with minimax/MiniMax-M4 (MiniMax), Codex with gpt-6.3-astra (OpenAI), Codex with minimax/MiniMax-M4 (MiniMax). Move it with \"mindhead retry api --model minimax/MiniMax-M4\".";
+  const first = `api was turned away by Anthropic until ${clockAt(turnedAway(text)!.until!)}:\n> ${text}\n${room}`;
+  expect(told()).toEqual([first]);
+  watch(); watch();
+  expect(told()).toEqual([first]);
+  // It is on its desk until it does something about it.
+  expect([...(o as any).desk(lead).values()]).toEqual(["api has stopped without a report: look with mindhead read api, then accept its work, tell it to go on with mindhead send, or start it over with mindhead retry."]);
+  // A turn that gets through ends the limit, and being turned away again is news again.
+  agent.state = "working";
+  app.usage.watched("w1", { ...agent, since: Date.now() + 1000 } as never);
+  watch();
+  expect(told()).toEqual([first]);
+  agent.state = "waiting"; agent.message = "Error: 429 Too Many Requests"; agent.since = Date.now() - 30_000;
+  app.usage.watched("w1", agent as never);
+  watch();
+  // Nothing says when that ends, so it is taken to last a quarter of an hour.
+  expect(told()).toEqual([first, `api was turned away by Anthropic until ${clockAt(Date.now() + 15 * MINUTE)}:\n> Error: 429 Too Many Requests\n${room}`]);
+}, 30_000);
+

@@ -1,0 +1,257 @@
+/** Prompt templates and saved commands: what a person keeps, and where it is offered. */
+
+import { ChevronDown, Copy, FolderGit2, NotebookPen, Plus, SquarePen, SquareTerminal, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
+import type { AppState, PromptTemplate, SavedCommand, Workspace } from "../shared/types.ts";
+import { attempt, firstLine, rpc, titleOf, toast, useApp } from "./store.ts";
+import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, keyName, type Item, Menu, Row, Switch } from "./ui.tsx";
+
+// ── The settings page ────────────────────────────────────────────────────
+
+export function Snippets() {
+  return (
+    <>
+      <h1>Templates</h1>
+      <p className="lead">The things you type again and again. A template is a prompt with blanks to fill in; a command is something to run in a workspace's shell. Both can be for every project or for some.</p>
+      <Templates />
+      <Commands />
+    </>
+  );
+}
+
+function Templates() {
+  const { templates } = useApp();
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <header><h2>Prompt templates</h2>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a template</Button>}</header>
+      <p className="muted">Pick one in the box for a new agent, in the message box under an agent, or with the search. Its text goes in for you to edit. <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> are filled in for you; Tab goes from one of the other blanks to the next.</p>
+      {adding && <TemplateForm onClose={() => setAdding(false)} />}
+      {!adding && !templates.length && <p className="muted">None yet.</p>}
+      {templates.map((t) => <TemplateCard key={t.id} t={t} />)}
+    </>
+  );
+}
+
+function TemplateCard({ t }: { t: PromptTemplate }) {
+  const { templates } = useApp();
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  if (editing) return <TemplateForm t={t} onClose={() => setEditing(false)} />;
+  return (
+    <section className="card">
+      <header><h2 className="grow">{t.name}</h2>
+        <IconButton icon={SquarePen} label={`Edit ${t.name}`} onClick={() => setEditing(true)} />
+        <IconButton icon={Copy} label={`Duplicate ${t.name}`} onClick={() => void attempt(() => rpc("template.put", { name: freeName(templates, t.name), body: t.body, projects: t.projects }), "Copied")} />
+        <IconButton icon={Trash2} label={`Delete ${t.name}`} onClick={() => setRemoving(true)} />
+      </header>
+      <p>{t.body}</p>
+      <ScopeRow label="For" name={t.name} scope={t.projects} onChange={(projects) => rpc("template.put", { id: t.id, name: t.name, body: t.body, projects })} />
+      {removing && <Confirm title={`Delete ${t.name}?`} action="Delete" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("template.delete", { id: t.id }), "Deleted")).ok}><p>Mindhead forgets the template. Nothing else changes.</p></Confirm>}
+    </section>
+  );
+}
+
+function TemplateForm({ t, onClose }: { t?: PromptTemplate; onClose(): void }) {
+  const [name, setName] = useState(t?.name ?? "");
+  const [body, setBody] = useState(t?.body ?? "");
+  const [projects, setProjects] = useState<Scope>(t?.projects ?? "all");
+  const save = async () => { if ((await attempt(() => rpc("template.put", { id: t?.id, name, body, projects }), t ? "Saved" : "Template added")).ok) onClose(); };
+  return (
+    <section className="card">
+      <h2>{t ? `Edit ${t.name}` : "Add a template"}</h2>
+      <Field label="Name" hint="What you look for it by."><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Review my changes" /></Field>
+      <Field label="Prompt" hint={<>Leave a blank where you want to write something each time, like <code>{"{{what}}"}</code>. Mindhead fills in <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> itself.</>}><textarea className="mono" rows={8} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
+      <Row label="For"><ScopePick label={`Projects for ${name || "the template"}`} value={projects} onChange={setProjects} /></Row>
+      <div className="row"><Act kind="primary" disabled={!name.trim() || !body.trim()} run={save}>Save template</Act><Button kind="ghost" onClick={onClose}>Cancel</Button></div>
+    </section>
+  );
+}
+
+/** Keeps what somebody wrote as a template. */
+export function SaveTemplate({ body, onClose }: { body: string; onClose(): void }) {
+  const [name, setName] = useState("");
+  const save = async () => { if ((await attempt(() => rpc("template.put", { name, body, projects: "all" }), "Saved as a template")).ok) onClose(); };
+  return (
+    <Dialog title="Save as template" onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!name.trim()} run={save}>Save</Act></>}>
+      <Field label="Name" hint="It is for every project. Change that, or the text, under Settings."><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Review my changes" onKeyDown={(e) => e.key === "Enter" && name.trim() && void save()} /></Field>
+      <p className="muted">{body}</p>
+    </Dialog>
+  );
+}
+
+function Commands() {
+  const { commands } = useApp();
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <header><h2>Terminal commands</h2>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a command</Button>}</header>
+      <p className="muted">Shell commands you run in a workspace. They are in the menu at the end of the tabs and in the search. Each opens a shell of its own, named after the command.</p>
+      {adding && <CommandForm onClose={() => setAdding(false)} />}
+      {!adding && !commands.length && <p className="muted">None yet.</p>}
+      {commands.map((c) => <CommandCard key={c.id} c={c} />)}
+    </>
+  );
+}
+
+function CommandCard({ c }: { c: SavedCommand }) {
+  const { commands } = useApp();
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const save = (patch: Partial<Pick<SavedCommand, "projects" | "onStart">>) => void attempt(() => rpc("command.put", { id: c.id, name: c.name, command: c.command, ...patch }));
+  if (editing) return <CommandForm c={c} onClose={() => setEditing(false)} />;
+  return (
+    <section className="card">
+      <header><h2 className="grow">{c.name}</h2>
+        <IconButton icon={SquarePen} label={`Edit ${c.name}`} onClick={() => setEditing(true)} />
+        <IconButton icon={Copy} label={`Duplicate ${c.name}`} onClick={() => void attempt(() => rpc("command.put", { name: freeName(commands, c.name), command: c.command, projects: c.projects, onStart: c.onStart }), "Copied")} />
+        <IconButton icon={Trash2} label={`Delete ${c.name}`} onClick={() => setRemoving(true)} />
+      </header>
+      <p><code>{c.command}</code></p>
+      <ScopeRow label="For" name={c.name} scope={c.projects} onChange={(projects) => save({ projects })} />
+      <Row label="Run by itself" note="Whenever a workspace of its project starts, in a shell of its own, like the setup command"><Switch label={`Run ${c.name} by itself when a workspace starts`} on={!!c.onStart} onChange={(onStart) => save({ onStart })} /></Row>
+      {removing && <Confirm title={`Delete ${c.name}?`} action="Delete" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("command.delete", { id: c.id }), "Deleted")).ok}><p>Mindhead forgets the command. Shells that are running it go on.</p></Confirm>}
+    </section>
+  );
+}
+
+function CommandForm({ c, onClose }: { c?: SavedCommand; onClose(): void }) {
+  const [name, setName] = useState(c?.name ?? "");
+  const [command, setCommand] = useState(c?.command ?? "");
+  const [projects, setProjects] = useState<Scope>(c?.projects ?? "all");
+  const [onStart, setOnStart] = useState(!!c?.onStart);
+  const save = async () => { if ((await attempt(() => rpc("command.put", { id: c?.id, name, command, projects, onStart }), c ? "Saved" : "Command added")).ok) onClose(); };
+  return (
+    <section className="card">
+      <h2>{c ? `Edit ${c.name}` : "Add a command"}</h2>
+      <Field label="Name" hint="What the shell's tab and the menu show."><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Tests" /></Field>
+      <Field label="Command" hint="One line, as you would type it in the workspace's shell."><input className="mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="bun run test" spellCheck={false} onKeyDown={(e) => e.key === "Enter" && name.trim() && command.trim() && void save()} /></Field>
+      <Row label="For"><ScopePick label={`Projects for ${name || "the command"}`} value={projects} onChange={setProjects} /></Row>
+      <Row label="Run by itself" note="Whenever a workspace of its project starts, in a shell of its own, like the setup command"><Switch label="Run by itself when a workspace starts" on={onStart} onChange={setOnStart} /></Row>
+      <div className="row"><Act kind="primary" disabled={!name.trim() || !command.trim()} run={save}>Save command</Act><Button kind="ghost" onClick={onClose}>Cancel</Button></div>
+    </section>
+  );
+}
+
+function ScopeRow({ label, name, scope, onChange }: { label: string; name: string; scope: Scope; onChange(scope: Scope): unknown }) {
+  return <Row label={label} note={scope !== "all" && !scope.length ? "Kept, but offered nowhere." : undefined}><ScopePick label={`${label} ${name}`} value={scope} onChange={(next) => void attempt(async () => { await onChange(next); }, "Saved")} /></Row>;
+}
+
+/** Pick projects by name, or keep it for all projects, including future ones. */
+function ScopePick({ label, value, onChange }: { label: string; value: Scope; onChange(scope: Scope): void }) {
+  const { projects } = useApp();
+  const ids = value === "all" ? [] : value;
+  const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.name);
+  const shown = value === "all" ? "Every project" : names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "No project";
+  return (
+    <Menu sticky align="end" trigger={(p) => <button type="button" className="pick" aria-label={`${label}: ${shown}`} {...p}><FolderGit2 /><span>{shown}</span><ChevronDown className="chev" /></button>} items={[
+      { label: "Every project", checked: value === "all", run: () => { if (value !== "all") onChange("all"); } },
+      { label: "No project", note: "Keep it without offering it anywhere", checked: value !== "all" && !ids.length, run: () => { if (value === "all" || ids.length) onChange([]); } },
+      ...(projects.length ? ["line" as const, ...projects.map((p): Item => ({ label: p.name, checked: ids.includes(p.id), run: () => onChange(ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id]) }))] : []),
+    ]} />
+  );
+}
+
+/** A name like this one that nothing has yet: "X copy", "X copy 2", and so on. */
+function freeName(list: { name: string }[], base: string): string {
+  const taken = new Set(list.map((x) => x.name.toLowerCase()));
+  for (let n = 1; ; n++) {
+    const name = `${base.slice(0, 50).trimEnd()} copy${n > 1 ? ` ${n}` : ""}`;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+}
+
+// ── Picking a template ───────────────────────────────────────────────────
+
+/** The templates of a project, to put one into a box; and to keep what was written there. */
+export function TemplatePick({ projectId, onPick, onSave, canSave, compact }: { projectId: string; onPick(template: PromptTemplate): void; onSave?(): void; canSave?: boolean; /** Just the icon, for a narrow box. */ compact?: boolean }) {
+  const { templates } = useApp();
+  const list = forProject(templates, projectId);
+  if (!list.length && !onSave) return null;
+  return (
+    <Menu align={compact ? "start" : "end"} trigger={(p) => <button type="button" className="pick" aria-label="Templates" data-tip="Templates" {...p}><NotebookPen />{!compact && <><span>Templates</span><ChevronDown className="chev" /></>}</button>} items={[
+      ...(list.length ? [{ title: "Start from one" }, ...list.map((t): Item => ({ label: t.name, note: firstLine(t.body), run: () => onPick(t) }))] : [{ title: "No templates yet" }]),
+      ...(onSave ? ["line" as const, { label: "Save what I wrote as a template", icon: Plus, disabled: !canSave, run: onSave }] : []),
+    ]} />
+  );
+}
+
+/** What a template's known blanks become in a workspace. */
+export function knownIn(app: AppState, w: Workspace): Record<string, string> {
+  return knownFor(w, app.projects.find((p) => p.id === w.projectId)?.name ?? "");
+}
+
+/**
+ * In a box that may hold a template: the first blank is selected when one
+ * goes in, and Tab goes to the next. So a person writes over each blank
+ * instead of hunting for it.
+ */
+export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number): void {
+  useEffect(() => {
+    const el = area.current;
+    const first = el && picked ? nextBlank(el.value, 0) : undefined;
+    if (!el || !first) return;
+    el.focus();
+    el.setSelectionRange(first.start, first.end);
+  }, [picked]);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const blank = nextBlank(el.value, e.shiftKey ? el.selectionStart : el.selectionEnd, e.shiftKey);
+      if (!blank) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.setSelectionRange(blank.start, blank.end);
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  }, [area]);
+}
+
+/** Says so, and refuses, when a text with blanks in it would go out as it is. */
+export function blanksLeft(text: string): boolean {
+  const { left } = fill(text, {});
+  if (!left.length) return false;
+  toast(`Fill in ${left.map((name) => `{{${name}}}`).join(", ")} first`, { bad: true });
+  return true;
+}
+
+/** A template for a running agent, with its blanks to fill in or to change, before it is sent. */
+export function SendTemplate({ w, template, onClose }: { w: Workspace; template: PromptTemplate; onClose(): void }) {
+  const app = useApp();
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState(() => fill(template.body, knownIn(app, w)).text);
+  useBlanks(area, 1);
+  const send = async () => { if (!blanksLeft(text) && (await attempt(() => rpc("agent.say", { id: w.id, text }), `Sent to ${titleOf(w)}`)).ok) onClose(); };
+  return (
+    <Dialog title={`Send to ${titleOf(w)}`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!text.trim()} run={send} keys={keyName("Enter")}>Send</Act></>}>
+      <Field label={template.name} hint="Tab goes from one blank to the next. What you change here is only for this time."><textarea ref={area} rows={8} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && isMod(e)) { e.preventDefault(); void send(); } }} /></Field>
+    </Dialog>
+  );
+}
+
+// ── Running a saved command ──────────────────────────────────────────────
+
+/**
+ * The shell that is in front in the workspace being looked at, if typing
+ * into it would work. The search needs to know, since it isn't in the tabs.
+ */
+let inFront: string | undefined;
+export const shellInFront = {
+  get: () => inFront,
+  set(id: string | undefined) { if (id !== inFront) inFront = id; },
+};
+
+/** What a menu of saved commands shows: each of them for a new shell, and for the one in front where there is one. */
+export function commandItems(commands: SavedCommand[], inFront: boolean, run: (c: SavedCommand, where: "new" | "here") => void): Item[] {
+  if (!commands.length) return [];
+  const entry = (c: SavedCommand, where: "new" | "here"): Item => ({ label: c.name, note: c.command, icon: SquareTerminal, run: () => run(c, where) });
+  return [
+    ...(inFront ? [{ title: "Type it in this shell, without Enter" }, ...commands.map((c) => entry(c, "here"))] : []),
+    { title: "Run it in a new shell" },
+    ...commands.map((c) => entry(c, "new")),
+  ];
+}

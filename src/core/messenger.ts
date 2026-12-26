@@ -33,7 +33,9 @@ export class Messenger {
   }
 
   tell(to: string, text: string): void {
-    if (!this.app.store.workspaces.get(to)) return;
+    const w = this.app.store.workspaces.get(to);
+    // Nothing is sent to one that is put away; what it missed is not waiting for it.
+    if (!w || w.archivedAt) return;
     this.app.store.messages.put({ id: newId(), to, text, at: Date.now() });
     this.app.changed();
   }
@@ -59,12 +61,17 @@ export class Messenger {
     const w = this.app.store.workspaces.get(to);
     if (!w) return this.app.store.messages.deleteWhere((m) => m.to === to);
     if (!this.app.workspaces.listens(to) || this.app.orchestrators.isPaused(w)) return;
+    const batch = this.app.store.messages.all().filter((m) => m.to === to);
+    // The person's own queue has a say in when: see queue.ts.
+    if (!this.app.queue.take(to, Math.min(...batch.map((m) => m.at)))) return;
     this.busy.add(to);
+    let told = false;
     try {
-      const batch = this.app.store.messages.all().filter((m) => m.to === to);
       const text = this.app.orchestrators.envelope(w, batch.map((m) => m.text));
       const { taken } = await this.app.workspaces.link(to).call<{ taken: boolean }>("agent.tell", { text }, 20_000);
       if (taken !== true) return;
+      told = true;
+      this.app.search.keep(to, { by: "mindhead" }, text);
       for (const m of batch) this.app.store.messages.delete(m.id);
       this.resting.set(to, Date.now() + PAUSE_MS);
       this.app.changed();
@@ -72,6 +79,7 @@ export class Messenger {
       // It went away in the meantime. The messages are still here.
     } finally {
       this.busy.delete(to);
+      this.app.queue.release(to, told);
     }
   }
 }

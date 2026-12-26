@@ -12,11 +12,15 @@
  * results are told to it.
  */
 
-import { crewOf, type InboxItem, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { usageLine } from "../shared/usage.ts";
+import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
+import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
 import { STARTS } from "./orchestrators.ts";
+import { services } from "./providers.ts";
 import { VERSION } from "../version.ts";
 import { checkBranch } from "./repos.ts";
 
@@ -56,7 +60,7 @@ export class AgentApi {
     switch (command) {
       case "status": return this.status(caller);
       case "spawn": return this.spawn(caller, p);
-      case "ls": return this.children(caller).map((c) => brief(this.app.workspaces.get(c.id)));
+      case "ls": return this.children(caller).filter((c) => !c.archivedAt).map((c) => brief(this.app.workspaces.get(c.id)));
       case "read": return { text: await this.app.workspaces.readAgent(this.child(caller, p.name).id, Math.min(Number(p.lines) || 80, 1000)) };
       case "diff": return this.app.workspaces.link(this.child(caller, p.name).id).call("repo.diff", {});
       case "take": return this.app.workspaces.handOver(this.child(caller, p.name), caller.id);
@@ -65,7 +69,7 @@ export class AgentApi {
         const child = this.child(caller, p.name);
         // What it said before is about the previous task.
         this.settle((i) => i.kind === "report" && i.workspaceId === child.id, "superseded");
-        await this.app.workspaces.say(child.id, text(p.text, "the text"));
+        await this.app.queue.say(child.id, text(p.text, "the text"), "agent");
         return {};
       }
       case "rm": {
@@ -121,11 +125,11 @@ export class AgentApi {
           brief: text(p.prompt, "the task"), name: optional(p.name, "the name"), after: list, harness: optional(p.harness, "the harness"),
           model: optional(p.model, "the model"), host: optional(p.host, "the host"), from: !p.from || p.from === "here" ? undefined : text(p.from, "the branch", 200),
         });
-        return { task: made.name, stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller) };
+        return { task: made.name, stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: orchestrators.advice(made, !!(p.model || p.harness)) };
       }
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
-        const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id);
+        const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id && !w.archivedAt);
         return {
           tasks: orchestrators.tasks(projectId).map((t) => {
             const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
@@ -145,7 +149,11 @@ export class AgentApi {
       case "send": return orchestrators.send(task(), text(p.text, "the text")).then(() => ({}));
       // With what is left to do, so that it notices when that is nothing.
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
-      case "retry": return orchestrators.retry(caller, task(), { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host") }).then((t) => ({ stands: orchestrators.stands(t) }));
+      case "retry": {
+        const t = task();
+        const next = await orchestrators.retry(caller, t, { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host") });
+        return { stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
+      }
       case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(() => ({ left: orchestrators.left(projectId) }));
       case "wait": throw new Error("you don't have to wait: end your turn, and Mindhead tells you when something happens");
       // Goes on by itself: the answer is told.
@@ -179,19 +187,49 @@ export class AgentApi {
       agents: {
         atTheSameTime: crew.atOnce,
         notesOnModelsFrom: this.app.about.at ? new Date(this.app.about.at).toISOString().slice(0, 10) : `Mindhead ${VERSION}`,
-        harnesses: crew.harnesses.map((id) => {
-          const h = harness(id);
-          const works = this.app.hosts.all().some((host) => crew.hosts.includes(host.id) && this.app.logins.can({ harness: id, projectId: project.id, hostId: host.id }));
-          const at = { harness: id, projectId: project.id, hostId: crew.hosts[0]! };
-          const { list, usual, many } = this.app.logins.models(at);
-          const paid = { account: "with an account. Most are plans with limits, and then the prices below don't count", key: "by use, at the prices below" }[this.app.logins.paidWith(at) ?? "" as "key"];
-          const model = crew.models?.[id] ?? (id === project.defaults.harness ? project.defaults.model : undefined) ?? usual;
-          return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(list.length ? { models: Object.fromEntries(list.map((m) => [m.id, m.note ?? `At ${m.of}. Mindhead knows nothing more about it.`])) } : {}), ...(many ? { more: many } : {}) };
-        }),
+        harnesses: crew.harnesses.map((id) => this.harnessStatus(crew, project, id)),
         hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length })),
         ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${STARTS} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
     };
+  }
+
+  /** One harness that an orchestrator's agents may use. With a list of models from the person, only those are named, and the one they start with is one of them. */
+  private harnessStatus(crew: Crew, project: ProjectConfig, id: string) {
+    const h = harness(id);
+    const works = this.app.hosts.all().some((host) => crew.hosts.includes(host.id) && this.app.logins.can({ harness: id, projectId: project.id, hostId: host.id }));
+    const at = { harness: id, projectId: project.id, hostId: crew.hosts[0]! };
+    const { list, many } = this.app.logins.models(at);
+    const paid = { account: "with an account. Most are plans with limits, and then the prices below don't count", key: "by use, at the prices below" }[this.app.logins.paidWith(at) ?? "" as "key"];
+    const model = usualModel(this.app, project, crew, id, at.hostId);
+    const allowed = allowedOf(crew, id);
+    // One that a person allowed by its name isn't in the list that the logins give.
+    const models = allowed ? allowed.map((m) => list.find((x) => x.id === m) ?? { id: m, name: m, of: split(m).provider?.name ?? "" }) : list;
+    const usage = this.harnessUsage(crew, project, id);
+    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(many && !allowed ? { more: many } : {}), ...(Object.keys(usage).length ? { usage } : {}) };
+  }
+
+  /** What is known about the services that would serve this harness: a line for each, with how many agents are at work on it. */
+  private harnessUsage(crew: Crew, project: ProjectConfig, id: string): Record<string, string> {
+    const hostId = crew.hosts[0]!;
+    const by = new Map<string, { usage: ProviderUsage; models: string[] }>();
+    for (const model of modelsFor(this.app, project, crew, id, hostId)) {
+      const usage = this.app.usageFor({ harness: id, model, projectId: project.id, hostId });
+      if (!usage) continue;
+      const there = by.get(usage.provider) ?? { usage, models: [] };
+      there.models.push(model);
+      by.set(usage.provider, there);
+    }
+    // What is at work on a service is load on its plan, whoever's agents they are.
+    const busy = this.app.workspaces.all().filter((w) => w.state === "running" && (w.agent.state === "working" || w.agent.state === "waiting"));
+    return Object.fromEntries([...by].map(([provider, { usage, models }]) => {
+      const name = services().get(provider)?.name ?? provider;
+      // With one service for the harness there is nothing to tell apart. With several, which models are on which.
+      const named = models.filter((m) => !m.includes("<") && m !== provider).map((m) => (m.startsWith(`${provider}/`) ? m.slice(provider.length + 1) : m));
+      const which = by.size > 1 && named.length ? ` (${named.length > 3 ? `${named.length} models` : named.join(", ")})` : "";
+      const n = busy.filter((w) => this.app.usage.serving(w)?.id === provider).length;
+      return [`${name}${which}`, `${usageLine(usage)}; ${n} agent${n === 1 ? "" : "s"} running or waiting on it`];
+    }));
   }
 
   private status(caller: WorkspaceConfig) {
@@ -215,7 +253,7 @@ export class AgentApi {
   private async spawn(caller: WorkspaceConfig, p: any) {
     const prompt = text(p.prompt, "the task");
     if (caller.parentId && this.app.store.workspaces.get(caller.parentId)?.role) throw new Error("the project's orchestrator decides which agents are started. Do this yourself, or tell it with mindhead ask or mindhead report that the task should be split");
-    if (this.children(caller).length >= MAX_CHILDREN) throw new Error(`you have ${MAX_CHILDREN} workspaces already; remove one with "mindhead rm" first`);
+    if (this.children(caller).filter((c) => !c.archivedAt).length >= MAX_CHILDREN) throw new Error(`you have ${MAX_CHILDREN} workspaces already; remove one with "mindhead rm" first`);
     let depth = 1;
     for (let at = caller.parentId; at; at = this.app.store.workspaces.get(at)?.parentId) depth++;
     if (depth >= MAX_DEPTH) throw new Error("agents this far down can't start more agents");
@@ -307,14 +345,16 @@ export class AgentApi {
   private child(caller: WorkspaceConfig, name: unknown): WorkspaceConfig {
     const found = this.children(caller).find((w) => w.name === name || w.id === name);
     if (!found) throw new Error(`you haven't started a workspace called "${name}"`);
+    // An archived workspace is the person's to keep.
+    if (found.archivedAt) throw new Error(`${found.name} is archived; it stays until the person brings it back or removes it`);
     return found;
   }
 
   private post(from: WorkspaceConfig, kind: InboxItem["kind"], body: string, to: string, by?: string): InboxItem {
     // Only the latest of a kind counts.
     if (kind !== "ask") this.settle((i) => i.workspaceId === from.id && i.kind === kind, "superseded");
-    // A parent that is gone can't answer, so a person has to.
-    const target = to === "user" || this.app.store.workspaces.get(to) ? to : "user";
+    // A parent that is gone, or put away, can't answer, so a person has to.
+    const target = to === "user" || (this.app.store.workspaces.get(to) && !this.app.store.workspaces.get(to)!.archivedAt) ? to : "user";
     const item = this.app.store.inbox.put({ id: newId(), workspaceId: from.id, kind, body, at: Date.now(), to: target, by });
     this.app.changed();
     return item;

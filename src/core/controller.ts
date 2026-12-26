@@ -1,11 +1,12 @@
 /** The controller: everything the UI and the CLI can do, in one object. */
 
 import { EventEmitter } from "node:events";
-import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
 import { AgentApi } from "./agents.ts";
+import { Checkpoints } from "./checkpoints.ts";
 import { Devices } from "./devices.ts";
 import { Forwards } from "./forwards.ts";
 import * as forges from "./forges.ts";
@@ -15,13 +16,17 @@ import { newId, slug, unique } from "./names.ts";
 import { checkSource, Mirror } from "./repos.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
+import { Snippets } from "./snippets.ts";
 import type { Link } from "./link.ts";
 import { Messenger, quote } from "./messenger.ts";
 import { carriedOver, oneAtATime, reaches } from "./models.ts";
 import { isOpen, Orchestrators } from "./orchestrators.ts";
+import { Queue } from "./queue.ts";
 import { services } from "./providers.ts";
+import { ConversationSearch } from "./search.ts";
 import { Schedules } from "./schedules.ts";
 import { Secrets, Store } from "./store.ts";
+import { Usage } from "./usage.ts";
 import { Versions } from "./versions.ts";
 import { Workspaces } from "./workspaces.ts";
 
@@ -38,28 +43,36 @@ export class Controller {
   readonly about = new About(this);
   readonly versions = new Versions(this);
   readonly logins = new Logins(this);
+  readonly usage = new Usage(this);
   readonly skills = new Skills(this);
+  readonly snippets = new Snippets(this);
   readonly workspaces = new Workspaces(this);
+  readonly checkpoints = new Checkpoints(this);
   readonly hosts = new Hosts(this);
   readonly agents = new AgentApi(this);
   readonly forwards = new Forwards(this);
   readonly devices = new Devices(this);
   readonly schedules = new Schedules(this);
   readonly messenger = new Messenger(this);
+  readonly queue = new Queue(this);
   readonly orchestrators = new Orchestrators(this);
+  readonly search = new ConversationSearch(this);
   private readonly events = new EventEmitter().setMaxListeners(0);
   private readonly mirrors = new Map<string, Mirror>();
   private pending = false;
 
   start(): void {
     this.carryOver();
+    this.snippets.start();
     this.versions.start();
     this.about.start();
     this.hosts.start();
     this.schedules.start();
     this.orchestrators.start();
     this.messenger.start();
+    this.queue.start();
     this.logins.start();
+    this.usage.start();
     this.forwards.start();
     this.devices.start();
     this.forgesChanged();
@@ -74,7 +87,9 @@ export class Controller {
   stop(): void {
     this.versions.stop();
     this.logins.stop();
+    this.usage.stop();
     this.messenger.stop();
+    this.queue.stop();
     this.orchestrators.stop();
     this.hosts.stop();
     this.schedules.stop();
@@ -106,16 +121,30 @@ export class Controller {
       inbox: this.store.inbox.all(),
       tasks: this.store.tasks.all(),
       untold: this.messenger.waiting(),
+      queued: this.queue.all(),
       notes: this.store.notes.all(),
       schedules: this.schedules.all(),
       logins: this.logins.all(),
+      usage: this.usage.all(),
       skills: this.skills.all(),
+      templates: this.snippets.templates(),
+      commands: this.snippets.commands(),
       forges: Object.fromEntries(this.forges),
       rooms: this.logins.roomInfo(),
       secrets: this.secrets.list(),
       forwards: this.forwards.all(),
       devices: this.devices.all(),
     };
+  }
+
+  /**
+   * How much of the plan or key is used up that would serve this harness and
+   * model in this project, and whether the service turns requests away right
+   * now. `undefined` when no provider would serve it; `source: "unknown"` when
+   * one would and Mindhead knows nothing about its usage.
+   */
+  usageFor(w: { harness: string; model?: string; projectId: string; hostId?: string }): ProviderUsage | undefined {
+    return this.usage.for(w);
   }
 
   /** What there is that works with such a model. */
@@ -161,7 +190,7 @@ export class Controller {
     if (agent.state !== "waiting" && agent.state !== "idle" && agent.state !== "exited") return;
     const w = this.workspaces.config(workspaceId);
     // Another agent looks after this one, and hears of it.
-    if (w.parentId && this.store.workspaces.get(w.parentId)) return;
+    if (w.parentId && this.store.workspaces.get(w.parentId) && !this.store.workspaces.get(w.parentId)!.archivedAt) return;
     // An orchestrator ends its turn after every bit of news. It is done when nothing is left to do.
     if (w.role && agent.state === "idle" && this.orchestrators.tasks(w.projectId).some(isOpen)) return;
     const announcement: Announcement = { workspaceId, name: w.role ? `${this.project(w.projectId).name}'s orchestrator` : w.name, state: agent.state, message: agent.message };
@@ -251,13 +280,15 @@ export class Controller {
   }
 
   removeProject(id: string): void {
-    const count = this.store.workspaces.all().filter((w) => w.projectId === id).length;
-    if (count) throw new Error(`${count} workspace(s) still belong to it`);
+    const all = this.store.workspaces.all().filter((w) => w.projectId === id);
+    const kept = all.filter((w) => w.archivedAt).length;
+    if (all.length) throw new Error(`${all.length - kept} workspace(s) still belong to it${kept ? `, and ${kept} are archived: remove or bring back those too` : ""}`);
     this.store.projects.delete(id);
     this.store.schedules.deleteWhere((s) => s.projectId === id);
     this.store.tasks.deleteWhere((t) => t.projectId === id);
     this.logins.forgetProject(id);
     this.skills.forgetProject(id);
+    this.snippets.forgetProject(id);
     this.devices.forget(id);
     this.changed();
   }
@@ -280,7 +311,7 @@ export class Controller {
   async sendNotes(workspaceId: string, extra?: string): Promise<number> {
     const notes = this.store.notes.all().filter((n) => n.workspaceId === workspaceId && !n.sentAt);
     if (!notes.length && !extra?.trim()) throw new Error("there are no notes to send");
-    await this.workspaces.say(workspaceId, reviewPrompt(notes, extra));
+    await this.queue.say(workspaceId, reviewPrompt(notes, extra));
     for (const note of notes) this.store.notes.put({ ...note, sentAt: Date.now() });
     this.changed();
     return notes.length;
@@ -305,6 +336,7 @@ export class Controller {
     const item = this.store.inbox.get(id);
     this.answer(id, answer);
     if (item?.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) return;
+    this.store.inbox.put({ ...this.store.inbox.get(id)!, answeredBy: "person" });
     const name = this.store.workspaces.get(item.workspaceId)?.name ?? "an agent";
     this.messenger.tell(item.to, `The person answered ${name}'s question themselves:\n${quote(item.body, 600)}\nTheir answer: ${answer}`);
   }

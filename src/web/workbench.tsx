@@ -1,12 +1,15 @@
 /** Groups of tabs, split and sized as one likes. */
 
-import { ArrowLeft, Bot, Columns2, Copy, ExternalLink, FileDiff as DiffIcon, FileText, Globe, Hammer, Plus, RotateCw, Rows2, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bot, Columns2, Copy, ExternalLink, FileDiff as DiffIcon, FileText, Globe, Hammer, Play, Plus, RotateCw, Rows2, Search, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import type { TerminalInfo, Workspace } from "../shared/types.ts";
+import { forProject } from "../shared/snippets.ts";
+import type { SavedCommand, TerminalInfo, Workspace } from "../shared/types.ts";
 import { ChangesTab, type Diff, type useViewed } from "./changes.tsx";
 import { FileTab } from "./files.tsx";
 import { activate, close, type Edge, type Group, type Layout, move, type Node, open, changesTab, resize, splitOff, type Tab, terminalTab } from "./layout.ts";
 import { AWAY, isHere } from "./ports.tsx";
+import { commandItems, shellInFront } from "./snippets.tsx";
+import { PassageTab } from "./search.tsx";
 import { attempt, rpc, useApp } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Button, copy, IconButton, type Item, keyName, Menu, MenuList, Resizer } from "./ui.tsx";
@@ -55,6 +58,7 @@ export function tabLook(t: Tab, w: Workspace, harness: string | undefined): { ic
     case "changes": return { icon: DiffIcon, title: "Changes" };
     case "file": return { icon: FileText, title: t.path.split("/").at(-1)! };
     case "port": return { icon: Globe, title: `:${t.port}` };
+    case "passage": return { icon: Search, title: "Passage" };
   }
   const info = w.terminals.find((x) => x.id === t.terminal);
   return { icon: info?.kind === "agent" ? Bot : info?.kind === "setup" ? Hammer : SquareTerminal, title: info?.kind === "agent" ? (harness ?? info.title) : (info?.title ?? "Terminal"), info };
@@ -62,11 +66,22 @@ export function tabLook(t: Tab, w: Workspace, harness: string | undefined): { ic
 
 function GroupView({ group, ...p }: BenchProps & { group: Group }) {
   const { w, layout, setLayout } = p;
-  const harness = useApp().harnesses.find((h) => h.id === w.harness)?.name;
+  const app = useApp();
+  const harness = app.harnesses.find((h) => h.id === w.harness)?.name;
+  const mine = forProject(app.commands, w.projectId);
   const [edge, setEdge] = useState<Edge | "middle">();
   const [slot, setSlot] = useState<number>();
   const [menu, setMenu] = useState<{ x: number; y: number; tab: Tab }>();
   const isFocused = layout.focus === group.id;
+  // The shell that is in front in this group, if typing into it would work.
+  const front = w.terminals.find((t) => t.kind === "shell" && t.running && group.tabs.some((x) => x.id === group.active && x.kind === "terminal" && x.terminal === t.id));
+  // The search, which isn't in the tabs, types into the shell in front of the whole workspace.
+  const inFront = isFocused ? front?.id : undefined;
+  useEffect(() => {
+    if (inFront === undefined) return;
+    shellInFront.set(inFront);
+    return () => shellInFront.set(undefined);
+  }, [inFront, w.id]);
 
   /** Closing a tab closes a shell; the agent only leaves the screen. */
   const shut = (t: Tab) => {
@@ -123,6 +138,7 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
           ...(w.ports.length ? (["line", ...w.ports.map(({ port }): Item => ({ label: `Port ${port}`, note: "Preview what's running there", icon: Globe, run: () => setLayout((l) => open(activate(l, group.id), { id: `p:${port}`, kind: "port", port })) }))] satisfies Item[]) : []),
         ]} />
         <span className="grow" />
+        {mine.length > 0 && <Menu align="end" trigger={(m) => <IconButton icon={Play} label="Saved commands" {...m} />} items={commandItems(mine, !!front, (c, where) => void runCommand(w, setLayout, c, where, { shell: front?.id }))} />}
         <IconButton icon={Columns2} label="Shell to the right" keys={keyName("D")} onClick={() => { setLayout((l) => activate(l, group.id)); p.newShell("right"); }} />
       </div>
       <div className="group-body" onDragOver={overBody} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node)) setEdge(undefined); }} onDrop={(e) => { if (dragged) { e.preventDefault(); drop(edge && edge !== "middle" ? edge : group.tabs.length); } }}>
@@ -131,6 +147,7 @@ function GroupView({ group, ...p }: BenchProps & { group: Group }) {
           if (t.kind === "terminal") return <TerminalPane key={t.id} workspace={w.id} terminal={t.terminal} shown={shown} focus={isFocused} onFocus={() => { if (!isFocused) setLayout((l) => activate(l, group.id)); }} />;
           if (t.kind === "file") return <FileTab key={t.id} w={w} path={t.path} shown={shown} />;
           if (t.kind === "port") return shown && <PortTab key={t.id} w={w} port={t.port} />;
+          if (t.kind === "passage") return shown && <PassageTab key={t.id} hit={t.hit} />;
           return shown && <ChangesTab key={t.id} w={w} diff={p.diff} error={p.diffError} reload={p.reloadDiff} reveal={p.reveal} viewed={p.viewed} openFile={p.openFile} />;
         })}
         {!group.tabs.length && <div className="fill center"><Button icon={SquareTerminal} onClick={() => p.newShell()}>Open a shell</Button></div>}
@@ -180,10 +197,17 @@ export function PortTab({ w, port }: { w: Workspace; port: number }) {
   );
 }
 
-/** A new shell, next to what is there when an edge is given. */
-export async function startShell(w: Workspace, setLayout: BenchProps["setLayout"], edge?: Edge): Promise<void> {
-  const r = await attempt(() => rpc("terminal.shell", { id: w.id }));
+/** A new shell, next to what is there when an edge is given. `make` is what opens it, for a shell that starts with something. */
+export async function startShell(w: Workspace, setLayout: BenchProps["setLayout"], edge?: Edge, make: () => Promise<{ id: string }> = () => rpc("terminal.shell", { id: w.id })): Promise<void> {
+  const r = await attempt(make);
   if (!r.ok) return;
   const tab = terminalTab(r.value.id);
   setLayout((l) => (edge ? (l.root.type === "group" && !l.root.tabs.length ? open(l, tab) : splitOff(close(l, tab.id), l.focus, tab, edge)) : open(l, tab)));
+}
+
+/** A saved command: in a shell of its own, or typed into the one in front without pressing Enter. */
+export async function runCommand(w: Workspace, setLayout: BenchProps["setLayout"], c: SavedCommand, where: "new" | "here", opts: { shell?: string; edge?: Edge } = {}): Promise<void> {
+  const shell = where === "here" ? opts.shell ?? shellInFront.get() : undefined;
+  if (shell) return void (await attempt(() => rpc("command.run", { id: c.id, workspaceId: w.id, terminal: shell })));
+  await startShell(w, setLayout, opts.edge, async () => (await rpc("command.run", { id: c.id, workspaceId: w.id })).terminal!);
 }

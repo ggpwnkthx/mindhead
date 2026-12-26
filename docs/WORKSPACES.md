@@ -4,6 +4,51 @@ A workspace is a set of containers on a host: the agent's own, and whatever it
 needs next to it. Starting a stopped workspace makes its containers again; code,
 home and nested images are volumes that last.
 
+## Pinning and archiving
+
+Two things keep a long list of workspaces usable.
+
+**Pin** keeps a workspace at the top of the list, above the projects, in the order
+you pinned them. Pin and unpin from a workspace's menu, from the command palette
+for the one you have open, or with:
+
+```sh
+mindhead pin checkout
+mindhead unpin checkout
+```
+
+**Archive** is for one you are done with for now but don't want to lose. It is
+stopped as `mindhead stop` stops it: the containers go, the volumes with its code
+and home stay, and its work is fetched into the project's mirror first, uncommitted
+files included. Then it leaves the list, the recent agents on the home page, "the
+next one that needs you" and `mindhead ls`. It waits at the foot of the list under
+Archived, with a box to search in once there are several; each shows its name,
+project, branch, when it was archived and what it changed.
+
+```sh
+mindhead archive checkout
+mindhead ls --archived
+mindhead unarchive checkout      # back in the list, stopped; start it like any other
+```
+
+In the window, a workspace's menu has Pin and Archive, the palette has both for the
+workspace you have open, and ⌘E (Ctrl+Shift+E elsewhere) archives it. Removing
+works from the Archived list as from anywhere else.
+
+Nothing is sent to an archived workspace, its forwarded ports are closed, and it
+takes no room in an orchestrator's limits. Messages you lined up for it stay,
+since you wrote them, but its queue is paused: nothing is typed into it when it
+is started again, until you resume the queue.
+
+An orchestrator is told once when the workspace of one of its tasks is archived,
+as when one is stopped. A question that agent had asked it is closed as archived,
+so that it doesn't wait for an answer that can't be delivered. It can't remove or
+start over a workspace you archived. An orchestrator itself can be archived once
+nothing runs under it; agents you archived don't count.
+
+A host that can't be reached doesn't keep a workspace from being archived. It is
+stopped as soon as its host is back.
+
 ## Containers in a workspace
 
 With `--containers` (or the Containers button), `docker`, `podman` and `docker compose`
@@ -42,3 +87,39 @@ A workspace runs on a host: this machine, or any machine you added with
 
 Boards and other serial devices plugged into the machine Mindhead runs on can be
 given to an agent in any container, on any host: [HARDWARE.md](HARDWARE.md).
+
+## Going back
+
+Mindhead keeps checkpoints of a workspace's code: the exact state of the files at a
+moment, uncommitted and untracked ones included, ignored ones not. One is taken
+automatically before each turn, when a prompt is given to the agent, and when a turn
+ends, as long as something changed since the last one. You can take one yourself with
+"Checkpoint now" in the side panel, or with `mindhead checkpoint <workspace> [label]`.
+
+A checkpoint is a git commit under `refs/mindhead/checkpoints/<n>` in the workspace's
+own repository, made without touching the branch, the index or the files, so the agent
+doesn't notice. The newest 40 automatic ones are kept; the ones taken by hand are never
+thinned.
+
+In the side panel, next to the changed files and commits, the checkpoints are a
+timeline: when each was taken, why, and the first line of the prompt that followed.
+Click one to see what changed since then, or compare it with another.
+
+Restoring puts the files and what git has staged back to that checkpoint. A checkpoint
+of now is taken first, so restoring can itself be undone. The branch keeps the commits
+it has made since then, and what they changed shows as changes to commit. "Also move
+the branch back" takes them off the branch; that is refused when Mindhead can tell
+that they are already published or merged somewhere else. While the agent is in the
+middle of a turn, restoring asks first. By default the agent is told in one line that
+files were put back, so that it doesn't go on from a stale picture.
+
+```sh
+mindhead checkpoints checkout              # the timeline
+mindhead checkpoint checkout "before the big change"
+mindhead restore checkout 3                # put the files back
+mindhead restore checkout 3 --move-branch  # and the branch with them
+```
+
+Checkpoints live in the workspace's code volume. They are not collected into the
+project's mirror, and they go when the workspace is removed; what a removed workspace
+keeps is its branch and its uncommitted work.

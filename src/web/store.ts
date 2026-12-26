@@ -48,6 +48,10 @@ export interface Prefs {
   leadTab: "tasks" | "changes" | "files" | "environment";
   diff: "unified" | "split";
   wrap: boolean;
+  /** How long an agent's turn has been running, and how long the last one took. */
+  turnTimer: boolean;
+  /** How long the prompt cache of an agent that isn't working stays warm. */
+  cacheTimer: boolean;
   /** What was picked last for a project; it goes before the project's defaults. */
   picks: Record<string, { hostId?: string; harnesses?: string[]; models?: Record<string, string | undefined>; mode?: "agent" | "orchestrator" }>;
   lastProject?: string;
@@ -55,7 +59,7 @@ export interface Prefs {
   ownLogins?: string[];
 }
 
-const DEFAULTS: Prefs = { theme: "dark", terminalSize: 13, sidebar: true, sidebarWidth: 272, panel: true, panelWidth: 320, panelTab: "changes", leadTab: "tasks", diff: "unified", wrap: true, picks: {} };
+const DEFAULTS: Prefs = { theme: "dark", terminalSize: 13, sidebar: true, sidebarWidth: 272, panel: true, panelWidth: 320, panelTab: "changes", leadTab: "tasks", diff: "unified", wrap: true, turnTimer: true, cacheTimer: true, picks: {} };
 const prefs = new Cell<Prefs>({ ...DEFAULTS, ...load<Partial<Prefs>>("prefs", {}) }, "prefs");
 
 export const usePrefs = () => useCell(prefs);

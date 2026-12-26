@@ -12,17 +12,20 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
-import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, LABEL } from "../engine/engine.ts";
 import { auditContainer, auditKernel } from "../engine/audit.ts";
 import { ensureCore, ensureNestedEngine } from "../engine/images.ts";
 import { type ContainerSpec, NESTED_API, type Network } from "../engine/spec.ts";
 import { GATE_PORT } from "../guest/egress.ts";
+import { cacheOf } from "./cache.ts";
 import type { Controller } from "./controller.ts";
 import { loadConfig } from "./config.ts";
 import { accountsOf, harness as harnessOf, launchArgv } from "./harnesses.ts";
 import { Link } from "./link.ts";
+import { quote } from "./messenger.ts";
 import { carriedOver, fitted, oneAtATime } from "./models.ts";
 import { opening } from "./orchestrators.ts";
 import { Progress } from "./progress.ts";
@@ -58,8 +61,12 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   link?: Link;
   /** A job that changes the containers; the next one waits for it. */
   job?: Promise<unknown>;
+  /** When to say that the prompt cache entry went cold, and when it is gone; see `watchCache`. */
+  cacheGone?: Timer;
   /** Found on the host just now. It may have been renamed since its label was written. */
   found?: boolean;
+  /** A stopped container is started once more, only to fetch its work. Its link coming up then isn't a restart to repair. */
+  saving?: boolean;
   /** What earlier gates turned away. A gate's log goes when its list changes and it is made again. */
   turnedAway?: Blocked[];
 }
@@ -95,7 +102,7 @@ export class Workspaces {
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
-    return { ...config, ...live, agent, pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
+    return { ...config, ...live, agent: { ...agent, cache: cacheOf(config, agent) }, pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
   }
 
   get(id: string): Workspace {
@@ -124,7 +131,7 @@ export class Workspaces {
 
   link(id: string): Link {
     const link = this.live.get(id)?.link;
-    if (!link) throw new Error(`${this.config(id).name} isn't running`);
+    if (!link) throw new Error(this.config(id).archivedAt ? `${this.config(id).name} is archived; the person has to bring it back and start it first` : `${this.config(id).name} isn't running`);
     return link;
   }
 
@@ -181,6 +188,7 @@ export class Workspaces {
   /** Start a stopped workspace, or repair one: whatever is missing is made again. */
   start(id: string): Promise<void> {
     const config = this.config(id);
+    if (config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     this.update(id, { state: "creating", detail: "Starting" });
     return this.exclusive(id, () => this.bringUp(config));
   }
@@ -194,6 +202,8 @@ export class Workspaces {
 
   private async bringUp(config: WorkspaceConfig): Promise<void> {
     const { id } = config;
+    // The one before it in the queue may have put it away meanwhile.
+    if (this.config(id).archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     const first = !config.launchedAt;
     const progress = new Progress(config.nested, first && !!this.app.store.projects.get(config.projectId)?.setup, (p, detail) => this.update(id, { progress: p, detail }));
     const say = (line: string) => progress.log(line);
@@ -259,6 +269,8 @@ export class Workspaces {
         this.update(id, { state: "running" });
         await this.runSetup(id, project.setup);
       }
+      // Beside the setup: what a person wants run whenever a workspace of this project starts. The agent doesn't wait for it.
+      void this.app.snippets.onStart(id);
       progress.begin("agent");
       if (first) {
         await this.launch(id, { prompt: this.config(id).prompt });
@@ -400,6 +412,7 @@ export class Workspaces {
         const now = this.config(id);
         const restarted = now.launchedAt !== undefined && now.bootedAt !== undefined && now.bootedAt !== hello.started;
         this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
+        this.watchCache(id, hello.agent);
         // Something may have changed while it was out of reach.
         if (live?.state === "running" || live?.state === "unreachable") {
           void this.app.logins.give(id).catch(() => {});
@@ -407,7 +420,7 @@ export class Workspaces {
         }
         // The host or its engine was restarted. The agent's process is gone,
         // and a nested engine still holds the network of the old container.
-        if (restarted && live?.state !== "creating" && live?.state !== "removing") void this.start(id).catch(() => {});
+        if (restarted && !live?.saving && live?.state !== "creating" && live?.state !== "removing") void this.start(id).catch(() => {});
       },
       down: (reason) => {
         if (this.live.get(id)?.state === "running") this.update(id, { state: "unreachable", detail: reason });
@@ -416,6 +429,7 @@ export class Workspaces {
       agent: (agent) => {
         const { state: before, signedOut: was } = this.live.get(id)?.agent ?? none();
         this.update(id, { agent });
+        this.watchCache(id, agent);
         const { agentStart } = this.config(id);
         // It has finished a turn, so from now on there is a conversation to go back to.
         if (agentStart?.fresh && agent.state === "idle" && agent.message && !agent.signedOut) this.app.store.workspaces.put({ ...this.config(id), agentStart: { ...agentStart, fresh: false } });
@@ -423,10 +437,12 @@ export class Workspaces {
         if (agent.signedOut && !was) setTimeout(() => { const now = this.live.get(id); if (now?.state === "running" && now.agent.signedOut) this.app.logins.refused(this.config(id)); }, 3000);
         // Coming up to an empty prompt is not worth a notification.
         if (before !== agent.state && !(before === "starting" && agent.state === "idle")) this.app.announce(id, agent);
+        this.app.usage.watched(id, agent);
       },
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
       changes: (changes) => this.update(id, { changes }),
+      turn: (text) => this.app.search.keep(id, { by: "agent", own: true }, text, 4000),
       request: (command, params) => this.app.agents.handle(id, command, params),
       device: (port) => this.app.devices.open(id, port),
     });
@@ -436,8 +452,22 @@ export class Workspaces {
 
   private unlink(id: string): void {
     const live = this.live.get(id);
+    if (live) clearTimeout(live.cacheGone);
     live?.link?.close();
     if (live) live.link = undefined;
+  }
+
+  /** The window counts down by itself; this only says when the entry has gone cold, and when it is gone, so that nothing has to ask. */
+  private watchCache(id: string, agent: Live["agent"]): void {
+    const live = this.live.get(id);
+    if (!live) return;
+    clearTimeout(live.cacheGone);
+    live.cacheGone = undefined;
+    const cache = cacheOf(this.config(id), agent);
+    if (!cache) return;
+    const gone = () => { live.cacheGone = undefined; this.app.changed(); };
+    const cold = () => { gone(); live.cacheGone = setTimeout(gone, COLD_MS + 100).unref(); };
+    live.cacheGone = setTimeout(cold, Math.max(0, cache.at + cache.ttlMs - Date.now())).unref();
   }
 
   /** A host came up: see what is there and pick up the threads. */
@@ -455,9 +485,13 @@ export class Workspaces {
         continue;
       }
       if (mains.get(config.id)?.running) {
-        const link = this.connect(config, engine);
-        // Not without the kernel's word on it, which comes over the link.
-        void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {});
+        // One that was archived while its host was away.
+        if (config.archivedAt) await this.stop(config.id).catch(() => {});
+        else {
+          const link = this.connect(config, engine);
+          // Not without the kernel's word on it, which comes over the link.
+          void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {});
+        }
       } else if (live.state !== "error") {
         this.update(config.id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [] });
         if (config.restarting) void this.renew(config.id).catch(() => {});
@@ -524,6 +558,75 @@ export class Workspaces {
     if (name !== config.name && this.app.store.workspaces.all().some((w) => w.name === name)) throw new Error(`there is a workspace called ${name} already`);
     this.app.store.workspaces.put({ ...config, name });
     this.live.get(id)?.link?.call("rename", { name }).catch(() => {});
+    this.app.changed();
+    return this.get(id);
+  }
+
+  // ── Pinning and archiving ──────────────────────────────────────────────
+
+  /** To the top of the list, or back to where it was. */
+  pin(id: string, pinned = true): Workspace {
+    const config = this.config(id);
+    if (pinned && config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
+    // Later than the one pinned last, even when two are pinned in the same moment.
+    const latest = Math.max(0, ...this.app.store.workspaces.all().map((w) => w.pinnedAt ?? 0));
+    this.app.store.workspaces.put({ ...config, pinnedAt: pinned ? config.pinnedAt ?? Math.max(Date.now(), latest + 1) : undefined });
+    this.app.changed();
+    return this.get(id);
+  }
+
+  /**
+   * Stops a workspace and puts it out of the way. Its work is fetched into
+   * the mirror as well, uncommitted files included, and the volumes keep it
+   * whatever happens: so a host that can't be reached doesn't keep it from
+   * being archived, and that one is stopped when its host is back.
+   */
+  async archive(id: string): Promise<{ saved?: string }> {
+    const config = this.config(id);
+    const live = this.live.get(id)!;
+    if (config.archivedAt) return {};
+    if (live.state === "creating" || live.state === "removing") throw new Error(`${config.name} is busy; try again in a moment`);
+    const under = this.app.orchestrators.runningUnder(config);
+    if (under.length) throw new Error(`${config.role ? "its agents are" : "what it started is"} still running: ${under.join(", ")}. Stop or remove them first`);
+    return this.exclusive(id, async () => {
+      let saved: string | undefined;
+      let engine: Engine | undefined;
+      try { engine = this.app.hosts.engine(config.hostId); } catch { /* its host is away */ }
+      if (engine) {
+        this.update(id, { detail: "Archiving" });
+        live.saving = true;
+        try {
+          if (live.state === "stopped") {
+            await engine.start(names(id).main);
+            await this.connect(config, engine).waitUp();
+          }
+          if (this.link(id).hello?.ready) saved = (await this.collect(id, true)).ref;
+        } catch {
+          // The volumes keep its work; the mirror gets it the next time.
+        } finally {
+          live.saving = false;
+        }
+        await this.halt(config);
+      }
+      this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now() });
+      // What waited for it belongs to a moment that has passed.
+      this.app.store.messages.deleteWhere((m) => m.to === id);
+      this.app.queue.putAway(id);
+      // A question it left with another agent can't be answered any more. That is settled, and the other one is told, once.
+      for (const item of this.app.store.inbox.all()) {
+        if (item.workspaceId !== id || item.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) continue;
+        this.app.store.inbox.put({ ...item, answer: "archived", answeredAt: Date.now() });
+        this.app.messenger.tell(item.to, `${this.config(id).name} was archived by a person, so its question needs no answer:\n${quote(item.body, 600)}`);
+      }
+      if (engine) this.update(id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], progress: undefined });
+      else this.app.changed();
+      return { saved };
+    });
+  }
+
+  unarchive(id: string): Workspace {
+    const config = this.config(id);
+    if (config.archivedAt) this.app.store.workspaces.put({ ...config, archivedAt: undefined });
     this.app.changed();
     return this.get(id);
   }
@@ -623,7 +726,8 @@ export class Workspaces {
     // Skills reports delivery problems on the affected cards, not as a failed start.
     await this.app.skills.give(id).catch(() => {});
     this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh: !opts.resume }, switched: this.config(id).model !== config.model || undefined });
-    const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type });
+    // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
+    const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt });
     if (opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id, opts.orElse);
     return terminal;
   }
@@ -693,9 +797,12 @@ export class Workspaces {
     }
   }
 
-  async openShell(id: string): Promise<TerminalInfo> {
+  /** A new shell. With a command, the shell is named after it and runs it once it is ready for typing. */
+  async openShell(id: string, opts: { title?: string; command?: string } = {}): Promise<TerminalInfo> {
     const count = (this.live.get(id)?.terminals ?? []).filter((t) => t.kind === "shell").length;
-    return this.link(id).call("term.open", { id: `shell-${newId()}`, kind: "shell", title: count ? `Shell ${count + 1}` : "Shell", argv: ["bash", "-l"] });
+    const terminal = await this.link(id).call<TerminalInfo>("term.open", { id: `shell-${newId()}`, kind: "shell", title: opts.title ?? (count ? `Shell ${count + 1}` : "Shell"), argv: ["bash", "-l"] });
+    if (opts.command) await this.link(id).call("term.type", { id: terminal.id, text: opts.command, whenReady: true }, 60_000);
+    return terminal;
   }
 
   private async runSetup(id: string, script: string): Promise<void> {
@@ -709,19 +816,20 @@ export class Workspaces {
     }
   }
 
-  /** Say something to the agent, as if typed. Starts it when it isn't running. */
-  async say(id: string, text: string): Promise<void> {
+  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. */
+  async say(id: string, text: string, by: Said["by"] = "person"): Promise<void> {
     const agent = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
     if (!agent) {
       await this.launch(id, { resume: true });
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
       await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
-      return;
+      return this.app.search.keep(id, { by }, text);
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
     await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
+    this.app.search.keep(id, { by }, text);
   }
 
   async readAgent(id: string, lines: number): Promise<string> {
@@ -891,6 +999,9 @@ export class Workspaces {
       this.app.skills.forgetWorkspace(id);
       this.app.store.prs.deleteWhere((pr) => pr.id === id || pr.id.startsWith(`${id}/`));
       this.app.store.messages.deleteWhere((m) => m.to === id);
+      this.app.store.queued.deleteWhere((m) => m.workspaceId === id);
+      this.app.store.settings.delete(`queue:${id}`);
+      this.app.store.said.delete(id);
       this.app.store.settings.delete(`published:${id}`);
       this.app.store.settings.delete(`gate:${id}`);
       this.app.store.notes.deleteWhere((note) => note.workspaceId === id);

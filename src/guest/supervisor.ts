@@ -15,11 +15,14 @@ import { dirname, join, resolve } from "node:path";
 import { FROM_THERE, Kind, Peer, PROTOCOL_VERSION, type Frame } from "../shared/protocol.ts";
 import { Share, Tunnel } from "../shared/tunnel.ts";
 import type { TerminalInfo } from "../shared/types.ts";
-import { AgentStatus } from "./status.ts";
+import { AgentStatus, QUIET_MS } from "./status.ts";
 import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
+import * as hunks from "./hunks.ts";
+import { Checkpoints } from "./checkpoints.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
+import { inTerminal, inTranscripts } from "./search.ts";
 import { listeningPorts, others } from "./watchers.ts";
 
 export const SOCKET = "/run/mindhead/guest.sock";
@@ -77,18 +80,67 @@ export class Supervisor {
   private changes = "";
   private summary?: object;
   private active = true;
-  private readonly status = new AgentStatus((s) => this.broadcast("agent", this.agentNow(s)));
+  private readonly checkpoints = new Checkpoints();
+  /** Which harness the agent terminal runs. */
+  private harness: "claude" | "codex" | "generic" = "generic";
+  /** A turn is open from the moment a prompt is given until the agent is done with it. */
+  private turn = false;
+  /** The prompt that opened it, as far as it is known. */
+  private prompt?: string;
+  private promptAt = 0;
+  private readonly status = new AgentStatus((s) => {
+    this.broadcast("agent", this.agentNow(s));
+    if (s.state === "working") this.turn = true;
+    // A harness that says itself when it is done says so here. One that is only watched ends by going quiet; see endTurnIfQuiet.
+    else if (s.state === "idle" || s.state === "exited") void this.endTurn();
+  }, undefined, (text) => this.broadcast("turn", { text }));
 
   private readonly logins = new Logins(HOME);
 
   private readonly skills: Skills;
+
+  /** The repository as restoring a hunk needs it: the diff the window shows, and git to apply a patch. */
+  private readonly tree: hunks.Tree = { diff: () => repo.diffBytes({}), apply: repo.applyPatch };
 
   constructor(private readonly config: GuestConfig) {
     this.skills = new Skills(HOME, config.skills);
   }
 
   private agentNow(s: AgentStatus) {
-    return { state: s.state, message: s.message, since: s.since, signedOut: s.signedOut, ownLogin: s.ownLogin };
+    return { state: s.state, message: s.message, since: s.since, signedOut: s.signedOut, ownLogin: s.ownLogin, turn: s.turn, cache: s.cache };
+  }
+
+  /** Checkpoints must never get in the agent's way: a repository that is in the middle of something is left alone. */
+  private async checkpoint(why: "before" | "after", prompt?: string): Promise<void> {
+    if (!repo.isReady()) return;
+    try {
+      await this.checkpoints.take({ why, prompt });
+    } catch {
+      // The repository can be in the middle of anything.
+    }
+  }
+
+  /** A prompt is given to the agent: what the code is now is worth keeping. */
+  private async startTurn(prompt?: string): Promise<void> {
+    this.turn = true;
+    this.prompt = prompt;
+    this.promptAt = Date.now();
+    await this.checkpoint("before", prompt);
+  }
+
+  private async endTurn(): Promise<void> {
+    if (!this.turn) return;
+    this.turn = false;
+    await this.checkpoint("after");
+  }
+
+  /** A harness that doesn't say when it is done: nothing from its terminal for a while, and it isn't at work. */
+  private endTurnIfQuiet(): void {
+    const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
+    const { state } = this.status;
+    if (!agent || state === "working" || state === "waiting" || state === "starting") return;
+    if (Date.now() - Math.max(agent.lastOutput, this.promptAt) < QUIET_MS) return;
+    void this.endTurn();
   }
 
   start(): void {
@@ -116,6 +168,7 @@ export class Supervisor {
     }).listen(SOCKET);
 
     setInterval(() => this.checkPorts(), 2500);
+    setInterval(() => this.endTurnIfQuiet(), 1000);
     setInterval(() => void this.checkChanges(), 3000);
     if (this.config.signedOut) setInterval(() => void this.checkSignIn(new RegExp(this.config.signedOut!, "i")), 2000);
     process.on("SIGTERM", () => this.stop());
@@ -190,10 +243,19 @@ export class Supervisor {
       case "repo.diff": return repo.diff(p);
       case "repo.commit": return repo.commit(p).finally(() => void this.checkChanges(true));
       case "repo.discard": return repo.discard(p).finally(() => void this.checkChanges(true));
+      case "repo.restore": return hunks.restore(this.tree, p).finally(() => void this.checkChanges(true));
       case "repo.log": return repo.log();
       case "repo.snapshot": return repo.snapshot();
       case "repo.base": return repo.setBase(p).finally(() => void this.checkChanges(true));
-      case "term.open": return this.open(p);
+      case "checkpoint.list": return this.checkpoints.list();
+      case "checkpoint.take": return this.checkpoints.take({ why: p.why === "before" || p.why === "after" ? p.why : "hand", prompt: typeof p.prompt === "string" ? p.prompt : undefined, label: typeof p.label === "string" ? p.label : undefined, always: p.always === true });
+      case "checkpoint.diff": return this.checkpoints.diff({ n: Number(p.n), to: p.to === undefined || p.to === null ? undefined : Number(p.to) });
+      case "checkpoint.plan": return this.checkpoints.plan(Number(p.n));
+      case "checkpoint.restore": return this.checkpoints.restore({ n: Number(p.n), branch: p.branch === true }).finally(() => void this.checkChanges(true));
+      case "term.open":
+        // A prompt that goes in with the command starts a turn as the agent starts: what the code was before it is kept before that.
+        if (p.kind === "agent" && p.prompt) await this.startTurn(p.prompt);
+        return this.open(p);
       case "term.attach": return this.attach(from, p.id);
       case "term.detach": return this.detach(from, p.id);
       case "term.resize": return this.terminal(p.id).resize(p.cols, p.rows);
@@ -201,6 +263,8 @@ export class Supervisor {
       case "term.read": return this.terminal(p.id).text(Math.min(Number(p.lines) || 60, 2000));
       case "term.type": {
         const terminal = this.terminal(p.id);
+        // A prompt to the agent starts a turn: what the code is now is worth keeping.
+        if (terminal.kind === "agent" && p.submit !== false) await this.startTurn(String(p.text));
         if (p.whenReady) await terminal.settled();
         return terminal.type(String(p.text), p.submit !== false);
       }
@@ -211,6 +275,7 @@ export class Supervisor {
       case "login.look": return this.logins.look(p.files);
       case "login.changed": return this.logins.changed(this.started);
       case "others": return this.others();
+      case "search": return this.search(p);
       case "agent.tell": return { taken: await this.tell(String(p.text)) };
       case "fs.list": return listFolder(String(p.path));
       case "fs.read": return readBlob(String(p.path));
@@ -221,7 +286,15 @@ export class Supervisor {
       case "engine.wait": return engineUp();
 
       // From inside the workspace.
-      case "hook": return this.status.hook(String(p.source), p.data);
+      case "hook": {
+        // Claude Code says what the prompt was; the others only say when a turn is over.
+        if (p.source === "claude" && p.data?.hook_event_name === "UserPromptSubmit") {
+          const prompt = typeof p.data.prompt === "string" ? p.data.prompt : undefined;
+          // One that was typed, or went in with the command, is this same prompt and not a second.
+          if (!this.turn || prompt?.trim() !== this.prompt?.trim()) await this.startTurn(prompt);
+        }
+        return this.status.hook(String(p.source), p.data);
+      }
       case "agent": {
         const result = await this.forward(String(p.command), p.params);
         // The harness gave up on the command that waited for this. It still has to hear it.
@@ -232,9 +305,23 @@ export class Supervisor {
     throw new Error(`unknown request ${method}`);
   }
 
+  /** What was said in here. A harness that keeps transcripts is read first; otherwise the agent's terminal. */
+  private async search(p: any): Promise<unknown> {
+    const query = String(p?.query ?? "").slice(0, 300);
+    const limit = Math.min(Math.max(Math.floor(Number(p?.limit)) || 12, 1), 50);
+    const written = inTranscripts(HOME, query, limit);
+    if (written) return { source: "transcript", ...written };
+    const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent");
+    return { source: "terminal", ...(agent ? await inTerminal(agent, query, limit) : { hits: [], more: 0 }) };
+  }
+
   binary(from: Connection, frame: Frame): void {
     if (frame.kind === Kind.TermIn) {
-      for (const t of this.terminals.values()) if (t.n === frame.channel) t.input(frame.payload);
+      for (const t of this.terminals.values()) if (t.n === frame.channel) {
+        // Somebody typed something and pressed Enter. Claude Code tells what it was; for the others it can't wait for that.
+        if (t.kind === "agent" && this.harness !== "claude" && t.submits(frame.payload)) void this.startTurn();
+        t.input(frame.payload);
+      }
     } else from.tunnels.get(frame.channel)?.frame(frame);
   }
 
@@ -242,6 +329,7 @@ export class Supervisor {
   private async tell(text: string): Promise<boolean> {
     const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
     if (!agent || agent.composing || this.status.state !== "idle" || this.status.signedOut) return false;
+    await this.startTurn(text);
     await agent.type(text, true);
     return true;
   }
@@ -283,7 +371,7 @@ export class Supervisor {
     return found;
   }
 
-  private open(p: OpenOptions & { typeWhenReady?: string; status?: "claude" | "codex" | "generic" }): TerminalInfo {
+  private open(p: OpenOptions & { typeWhenReady?: string; /** A prompt that goes in with the command, as the controller tells. */ prompt?: string; status?: "claude" | "codex" | "generic" }): TerminalInfo {
     if (this.terminals.has(p.id)) throw new Error("that terminal exists already");
     const terminal = new Terminal(this.nextTerminal++, { ...p, env: { ...baseEnv(), ...p.env } }, {
       exit: (t) => {
@@ -301,7 +389,9 @@ export class Supervisor {
     this.terminals.set(p.id, terminal);
     if (p.kind === "agent") {
       this.status.launched(p.status ?? "generic");
-      if (p.typeWhenReady) void terminal.settled().then(() => terminal.type(p.typeWhenReady!, true));
+      this.harness = p.status ?? "generic";
+      // This is the one place that keeps what the code was before a prompt, whatever way the prompt comes.
+      if (p.typeWhenReady) void terminal.settled().then(async () => { await this.startTurn(p.typeWhenReady); return terminal.type(p.typeWhenReady!, true); });
     }
     this.broadcast("terminals", this.list());
     return terminal.info();

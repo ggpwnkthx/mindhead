@@ -87,6 +87,8 @@ export interface Crew {
   harnesses: string[];
   /** The model they start with, by harness, unless it asks for another. */
   models?: Record<string, string>;
+  /** The only models its agents may use, by harness. A harness that isn't named here may use any that the logins can serve. */
+  allowedModels?: Record<string, string[]>;
   /** Where its agents may run. Without a wish, a task goes to the one with the most room. */
   hosts: string[];
   /** This many agents at the same time. */
@@ -181,6 +183,27 @@ export interface SkillInfo {
   at: number;
 }
 
+/** A prompt a person keeps, with blanks like {{branch}} or {{what}} to fill in. */
+export interface PromptTemplate {
+  id: string;
+  name: string;
+  body: string;
+  /** Whose agents it is offered for. [] keeps it without anybody getting it. */
+  projects: "all" | string[];
+  at: number;
+}
+
+/** A shell command a person keeps, to run in a workspace. */
+export interface SavedCommand {
+  id: string;
+  name: string;
+  command: string;
+  projects: "all" | string[];
+  /** Runs by itself whenever a workspace of its project starts. */
+  onStart?: boolean;
+  at: number;
+}
+
 // ── Logins ───────────────────────────────────────────────────────────────
 
 /** Somebody to have an account with: a model provider, or a home for repositories. */
@@ -214,6 +237,8 @@ export interface Provider {
   codex?: { url: string; model: string };
   /** A person's own addition: no harness knows it, so each is told. */
   own?: { speaks: Protocol; url: string; models: string[] };
+  /** How long the service keeps a conversation's prompt cache after its last use, where its own documentation says so. */
+  cache?: { ttlMs: number; /** Where that is written down. */ doc: string; /** Only for models whose name matches this; without it, for all. */ models?: string };
 }
 
 /** OpenAI's older protocol, which nearly everything speaks; its newer one, which Codex needs; and Anthropic's, which Claude Code needs. */
@@ -310,6 +335,44 @@ export interface LoginInfo {
   mine?: { speaks: Protocol; url: string; models: string[] };
 }
 
+// ── Usage ────────────────────────────────────────────────────────────────
+
+/** How much of a plan or a key is used up, and whether its service turns requests away right now. */
+export interface ProviderUsage {
+  /** Whose: a provider's id. */
+  provider: string;
+  /** What is used up, each with when it starts over. */
+  windows: UsageWindow[];
+  /** The service turns requests away right now. */
+  limited?: boolean;
+  /** Until when, when that is known. */
+  limitedUntil?: number;
+  /** Who says so: the service itself, or Mindhead, which saw an agent being turned away. */
+  limitedBy?: "service" | "seen";
+  /** What Mindhead saw, when it is Mindhead that says so. */
+  why?: string;
+  /** Where the numbers come from: the service's own, what Mindhead saw on an agent's screen, or nothing yet. */
+  source: "service" | "seen" | "unknown";
+  /** When the service last answered, or when Mindhead saw what it saw. */
+  at: number;
+  /** Why the service couldn't be asked the last time. */
+  problem?: string;
+  /** An agent, or a project's own choice of model, runs on it. */
+  inUse?: boolean;
+}
+
+export interface UsageWindow {
+  label: string;
+  /** 0 to 100, or more when a window is used up and then some. */
+  usedPercent?: number;
+  used?: number;
+  limit?: number;
+  /** What is left of a balance that has no limit to use up. */
+  left?: number;
+  unit?: string;
+  resetsAt?: number;
+}
+
 /** Where a project's repository is, and what Mindhead can do there. */
 export interface ForgeInfo {
   kind: GitKind;
@@ -399,6 +462,10 @@ export interface WorkspaceConfig {
   limits: Limits;
   image: string;
   createdAt: number;
+  /** Set while it is pinned to the top of the list; the time says where among the pinned ones. */
+  pinnedAt?: number;
+  /** Set while it is put away: stopped, out of the lists, and nothing is sent to it. */
+  archivedAt?: number;
   /** When its agent got the prompt. Until then a start is still the first one. */
   launchedAt?: number;
   /** When the supervisor that agent runs under came up; a later one means the container was restarted. */
@@ -434,7 +501,18 @@ export interface Workspace extends WorkspaceConfig {
   /** Set while it is being made, and kept when that failed. */
   progress?: { steps: Step[]; log: string };
   /** `asks`: who it waits for, when it put a question with `mindhead ask`. `ownLogin`: somebody signed in in there. */
-  agent: { state: AgentState; message?: string; since: number; signedOut?: boolean; ownLogin?: boolean; asks?: "person" | "agent" };
+  agent: {
+    state: AgentState;
+    message?: string;
+    since: number;
+    signedOut?: boolean;
+    ownLogin?: boolean;
+    asks?: "person" | "agent";
+    /** The turn that is running, or the last one: when it began, and once it is over how long it took. */
+    turn?: { at: number; ms?: number };
+    /** The prompt cache its last request left at the service: when that request went out, how long the entry stays where its harness says so, how much of the context it holds, and which model. */
+    cache?: { at: number; ttlMs?: number; tokens?: number; model?: string };
+  };
   terminals: TerminalInfo[];
   ports: ListeningPort[];
   changes?: { files: number; additions: number; deletions: number; dirty: boolean; ahead: number };
@@ -457,6 +535,24 @@ export interface Commit {
   id: string;
   subject: string;
   at: number;
+}
+
+/** A moment's state of a workspace's code, kept as a git commit of Mindhead's own. */
+export interface Checkpoint {
+  /** Its number: refs/mindhead/checkpoints/<n>. */
+  n: number;
+  /** before: a prompt was given. after: a turn ended. hand: somebody asked for one. */
+  why: "before" | "after" | "hand";
+  at: number;
+  /** The commit. */
+  id: string;
+  /** The branch head it sat on, and the branch's name then. */
+  head: string;
+  branch: string;
+  /** The first line of the prompt that followed, where it is known. */
+  prompt?: string;
+  /** What somebody called it. */
+  label?: string;
 }
 
 // ── Audit ────────────────────────────────────────────────────────────────
@@ -507,6 +603,8 @@ export interface InboxItem {
   /** Set once somebody has dealt with it. */
   answer?: string;
   answeredAt?: number;
+  /** Who answered, when it was meant for an agent: the person did it in its place. */
+  answeredBy?: "person" | "agent";
   /** When the agent it is for was told. */
   toldAt?: number;
   /** The orchestrator that asked on another workspace's behalf; the answer goes there. */
@@ -549,6 +647,8 @@ export interface Task {
   failures?: number;
   /** What the orchestrator was last told about its agent, so that it hears of it once. */
   told?: string;
+  /** Its service turns requests away until then, so it waits although its turn has come. */
+  held?: { provider: string; until: number };
 }
 
 /** Something Mindhead wants to say to an agent, once that one can listen. */
@@ -557,6 +657,52 @@ export interface AgentMessage {
   to: string;
   text: string;
   at: number;
+}
+
+/** Something a person lined up for an agent: it goes in when the agent has finished the turn the one before started. */
+export interface QueuedMessage {
+  id: string;
+  workspaceId: string;
+  text: string;
+  /** Its place in the line. */
+  pos: number;
+  at: number;
+}
+
+/** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
+export interface Said {
+  /** Who said it. "agent" is this workspace's own agent, or another one, as `own` says. */
+  by: "person" | "agent" | "mindhead";
+  /** Its own agent said it when a turn ended; false when it was sent to it. (Older entries don't say, and are taken to be its own.) */
+  own: boolean;
+  text: string;
+  at: number;
+}
+
+/** One place where the words were found. */
+export interface SearchHit {
+  workspaceId: string;
+  by: "person" | "agent" | "mindhead";
+  /** What it is, in a word. */
+  kind: "task" | "message" | "question" | "answer" | "report" | "brief" | "note" | "terminal";
+  /** When it was said, if that is known. */
+  at?: number;
+  /** A line of it for a list, with the words that matched marked. */
+  snippet: { text: string; hit?: boolean }[];
+  /** More of it, as it was written, for when the hit is opened on its own. */
+  passage: { text: string; hit?: boolean }[];
+  /** Where it is on the agent's terminal, if it was found there. */
+  find?: { terminal: string; line: number; term: string };
+}
+
+export interface SearchResults {
+  /** Newest first. When there are more than fit, the newest of every workspace comes before the rest. */
+  hits: SearchHit[];
+  /** Workspaces whose agent's side wasn't searched in full, and why. */
+  skipped: { workspaceId: string; why: "stopped" | "offline" | "timeout" | "old" | "partial" }[];
+  /** How many matches there were beyond those returned. */
+  more: number;
+  tookMs: number;
 }
 
 export interface ReviewNote {
@@ -630,10 +776,16 @@ export interface AppState {
   tasks: Task[];
   /** How many messages wait for an agent, by workspace. */
   untold: Record<string, number>;
+  /** What a person has lined up for an agent, by workspace: what waits, whether a message would go in right now, and why not. */
+  queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }>;
   notes: ReviewNote[];
   schedules: Schedule[];
   logins: LoginInfo[];
+  /** How much of each plan or key is used up; by provider. */
+  usage: ProviderUsage[];
   skills: SkillInfo[];
+  templates: PromptTemplate[];
+  commands: SavedCommand[];
   /** By project. None for one that has no address to push to. */
   forges: Record<string, ForgeInfo>;
   rooms: RoomInfo[];

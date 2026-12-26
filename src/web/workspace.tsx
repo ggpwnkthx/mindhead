@@ -1,22 +1,27 @@
 /** One workspace: what it says, what it runs, what it changed. */
 
-import { ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
+import { ArchiveRestore, ArrowRight, Bot, Box, ChevronLeft, CornerLeftUp, ListChecks, CircleAlert, CircleCheck, CircleDashed, CirclePlay, CircleStop, Ellipsis, Files, GitBranch, GitPullRequest, Globe, IdCard, LoaderCircle, Lock, MessageCircleQuestionMark, PanelRight, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, ShieldX, SquareTerminal, FileDiff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { InboxItem, Step, Workspace } from "../shared/types.ts";
+import type { InboxItem, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { FileTab, FileTree } from "./files.tsx";
-import { activate, changesTab, empty, fileTab, focused, groups, type Layout, open, portTab, reconcile } from "./layout.ts";
+import { activate, changesTab, empty, fileTab, focused, groupOf, groups, type Layout, open, passageTab, portTab, reconcile } from "./layout.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { AgentModel } from "./models.tsx";
+import { unarchive } from "./organize.tsx";
 import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
 import { OpenButton } from "./ports.tsx";
+import { MessageBox } from "./queue.tsx";
+import { ConversationSearch, PassageTab, useWanted } from "./search.tsx";
 import { AskedOrchestrator, PausedBanner } from "./orchestrator.tsx";
 import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
+import { SendTemplate } from "./snippets.tsx";
 import { attempt, bytes, LABEL, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
-import { Act, Button, copy, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
-import { PortTab, startShell, Workbench } from "./workbench.tsx";
+import { Timers } from "./timers.tsx";
+import { Act, Button, copy, Dialog, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
+import { PortTab, runCommand, startShell, Workbench } from "./workbench.tsx";
 
 export function WorkspaceView({ w }: { w: Workspace }) {
   const app = useApp();
@@ -26,6 +31,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const status = statusOf(w, seen[w.id]);
   const host = app.hosts.find((h) => h.id === w.hostId);
   const [dialog, setDialog] = useState<"rename" | "remove" | "publish" | "update">();
+  const [finding, setFinding] = useState(false);
   const running = w.state === "running";
   const parent = app.workspaces.find((x) => x.id === w.parentId);
   // Its own request is right below, with the same button.
@@ -42,8 +48,32 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const key = `layout.${w.id}`;
   const [layout, setLayoutNow] = useState<Layout>(() => loadStored<Layout | undefined>(key, undefined) ?? empty());
   const setLayout = useCallback((change: (l: Layout) => Layout) => setLayoutNow((l) => { const next = change(l); saveStored(key, next); return next; }), [key]);
+
+  // A hit that was picked in a search: on the agent's terminal if it is open, next to it otherwise.
+  const layoutNow = useRef(layout);
+  layoutNow.current = layout;
+  const [passage, setPassage] = useState<SearchHit>();
+  // Without the tabs of a running workspace, there is only a dialog to show it in.
+  const show = (hit: SearchHit) => { if (narrow || !running) setPassage(hit); else setLayout((l) => open(l, passageTab(hit), "beside")); };
+  const act = (hit: SearchHit) => {
+    const tab = hit.find && running && !narrow ? groupOf(layoutNow.current, `t:${hit.find.terminal}`) : undefined;
+    if (!tab) return show(hit);
+    setLayout((l) => activate(l, tab.id, `t:${hit.find!.terminal}`));
+    window.dispatchEvent(new CustomEvent("mindhead:find", { detail: hit }));
+  };
+  // A hit for a workspace that isn't open yet comes before its tabs are laid out, which happens after the first render. It waits for them, or the agent would be put in front of it.
+  const [wanted, setWanted] = useState<SearchHit>();
+  useWanted(w.id, setWanted);
+  useEffect(() => {
+    // The terminal couldn't show it after all.
+    const onPassage = (e: Event) => show((e as CustomEvent<SearchHit>).detail);
+    window.addEventListener("mindhead:passage", onPassage);
+    return () => window.removeEventListener("mindhead:passage", onPassage);
+  });
   const terminals = w.terminals.map((t) => t.id + t.kind).join();
   useEffect(() => { if (running) setLayout((l) => reconcile(l, w.terminals)); }, [terminals, running]);
+  const laidOut = w.terminals.every((t) => groupOf(layout, `t:${t.id}`));
+  useEffect(() => { if (wanted && laidOut) { setWanted(undefined); act(wanted); } }, [wanted, laidOut]);
 
   const { diff, error, reload } = useDiff(w);
   const viewed = useViewed(w.id);
@@ -75,6 +105,20 @@ export function WorkspaceView({ w }: { w: Workspace }) {
     return () => window.removeEventListener("mindhead", onAsk);
   }, []);
 
+  // The search asks for these, since the tabs and the box for a template are here.
+  const [sending, setSending] = useState<PromptTemplate>();
+  useEffect(() => {
+    const onSnippet = (e: Event) => {
+      const { template, command, here } = (e as CustomEvent<{ template?: string; command?: string; here?: boolean }>).detail;
+      const c = command && app.commands.find((x) => x.id === command);
+      if (c) void runCommand(w, setLayout, c, here ? "here" : "new");
+      const t = template && app.templates.find((x) => x.id === template);
+      if (t) setSending(t);
+    };
+    window.addEventListener("mindhead-snippet", onSnippet);
+    return () => window.removeEventListener("mindhead-snippet", onSnippet);
+  });
+
   const panelProps = { w, host, diff, viewed, blocked, look, showChange, openFile, openPort: (port: number) => setLayout((l) => open(l, portTab(port), "beside")), currentFile: active?.kind === "file" ? active.path : undefined };
   return (
     <main className="workspace">
@@ -89,7 +133,8 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         {!!w.changes?.files && !narrow && <button type="button" className="btn ghost" data-tip={`Review the changes  ${keyName("G")}`} onClick={() => showChange()}><FileDiff />Review <Counts add={w.changes.additions} del={w.changes.deletions} /></button>}
         {w.pr && <PullRequest w={w} />}
         {running && w.pr?.state !== "OPEN" && !narrow && !asked && <Button icon={GitPullRequest} onClick={() => setDialog("publish")}>Publish</Button>}
-        {w.state === "stopped" && <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>}
+        {w.state === "stopped" && (w.archivedAt ? <Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act> : <Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act>)}
+        <IconButton icon={Search} label="Search this conversation" onClick={() => setFinding(true)} />
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More" {...p} />} items={workspaceMenu(app, w, setDialog)} />
         {!narrow && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
       </header>
@@ -98,7 +143,10 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         <Phone w={w} diff={diff} error={error} reload={reload} viewed={viewed} panelProps={panelProps} />
       ) : (
         <div className="ws-body" style={panel ? { gridTemplateColumns: `minmax(0, 1fr) 1px ${panelWidth}px` } : undefined}>
-          <Workbench {...{ w, layout, setLayout, diff, reveal, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
+          <div className="ws-main">
+            <Workbench {...{ w, layout, setLayout, diff, reveal, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
+            <MessageBox w={w} />
+          </div>
           {panel && <><Resizer dir="row" label="Resize the side panel" onDrag={(px) => setPrefs({ panelWidth: Math.min(640, Math.max(260, panelWidth - px)) })} /><Panel {...panelProps} /></>}
         </div>
       )}
@@ -107,6 +155,9 @@ export function WorkspaceView({ w }: { w: Workspace }) {
       {dialog === "update" && <UpdateDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "remove" && <RemoveDialog w={w} onClose={() => setDialog(undefined)} />}
       {dialog === "publish" && <PublishDialog w={w} onClose={() => setDialog(undefined)} />}
+      {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
+      {passage && <Dialog title="What was said" onClose={() => setPassage(undefined)}><PassageTab hit={passage} /></Dialog>}
+      {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
     </main>
   );
 }
@@ -232,6 +283,7 @@ function NotRunning({ w, onRemove }: { w: Workspace; onRemove(): void }) {
   useClock(1000);
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [w.progress?.log]);
+  if (w.archivedAt) return <div className="fill center"><div className="nothing"><h3>Archived</h3><p>Its files and branch are safe. Bring it back, and it can be started again.</p><Act icon={ArchiveRestore} run={() => unarchive(w)}>Bring back</Act></div></div>;
   if (w.state === "unreachable") return <div className="fill center"><div className="nothing"><h3><Spinner>Reconnecting</Spinner></h3><p>{w.detail}</p><p className="muted">The agent goes on working in the meantime.</p></div></div>;
   if (w.state === "stopped") return <div className="fill center"><div className="nothing"><h3>Stopped</h3><p>Its files and branch are safe. Start it, and the agent picks up its last conversation.</p><Act kind="primary" icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act></div></div>;
   if (w.state === "removing") return <div className="fill center"><Spinner>Removing</Spinner></div>;
@@ -273,6 +325,7 @@ function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
       {w.audit && <button type="button" className={w.audit.ok ? "" : "bad"} onClick={env}>{w.audit.ok ? <ShieldCheck /> : <ShieldX />}{w.audit.ok ? "Isolated" : "Not isolated"}</button>}
       <button type="button" onClick={env}><NetIcon />{NETWORK[w.egress.mode]}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
       {w.nested && <button type="button" onClick={env}><Box />Containers</button>}
+      <Timers w={w} />
       <span className="grow" />
       {total && total.memory > 0 && <button type="button" onClick={env} data-tip="All its containers together">{total.cpu.toFixed(0)}% CPU, {bytes(total.memory)}</button>}
     </footer>
@@ -287,10 +340,8 @@ function Phone({ w, diff, error, reload, viewed, panelProps }: { w: Workspace } 
   const [view, setView] = useState<View>("agent");
   const [file, setFile] = useState<string>();
   const [port, setPort] = useState<number>();
-  const [text, setText] = useState("");
   const agent = w.terminals.findLast((t) => t.kind === "agent") ?? w.terminals.at(-1);
   const views: [View, string, typeof SquareTerminal][] = [["agent", "Agent", SquareTerminal], ...(w.role ? [["tasks", "Tasks", ListChecks] as [View, string, typeof SquareTerminal]] : []), ["changes", w.changes?.files ? `Changes ${w.changes.files}` : "Changes", FileDiff], ["files", "Files", Files], ["environment", "Environment", ShieldCheck]];
-  const send = async () => { if (text.trim() && (await attempt(() => rpc("agent.say", { id: w.id, text }))).ok) setText(""); };
   return (
     <div className="phone">
       <div className="phone-body">
@@ -300,7 +351,7 @@ function Phone({ w, diff, error, reload, viewed, panelProps }: { w: Workspace } 
         {view === "files" && (file ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setFile(undefined)}>All files</Button><FileTab key={file} w={w} path={file} shown /></> : <div className="panel-body"><FileTree w={w} open={setFile} /></div>)}
         {view === "environment" && (port ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setPort(undefined)}>Environment</Button><PortTab w={w} port={port} /></> : <PanelBody {...panelProps} tab="environment" openPort={setPort} />)}
       </div>
-      {view === "agent" && <form className="say" onSubmit={(e) => { e.preventDefault(); void send(); }}><textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Message the agent" aria-label="Message the agent" /><IconButton icon={ArrowRight} label="Send" type="submit" disabled={!text.trim()} /></form>}
+      {view === "agent" && <MessageBox w={w} />}
       <nav className="phone-nav">{views.map(([id, label, Icon]) => <button key={id} type="button" aria-current={view === id} onClick={() => setView(id)}><Icon />{label}</button>)}</nav>
     </div>
   );

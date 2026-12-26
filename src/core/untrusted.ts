@@ -4,6 +4,7 @@
  * still has to have the shape the rest of the program expects.
  */
 
+import { withoutControls } from "../shared/plain.ts";
 import type { AgentState, Commit, ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
 
 const text = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
@@ -13,6 +14,11 @@ const list = (value: unknown, max: number): any[] => (Array.isArray(value) ? val
 const AGENT_STATES: AgentState[] = ["none", "starting", "working", "waiting", "idle", "exited"];
 
 export function agentStatus(raw: any): Workspace["agent"] {
+  const turn = raw?.turn && typeof raw.turn === "object" ? { at: Math.min(count(raw.turn.at, 8.64e15) || Date.now(), Date.now()), ...(raw.turn.ms === undefined ? {} : { ms: count(raw.turn.ms, 8.64e7) }) } : undefined;
+  const said = raw?.cache && typeof raw.cache === "object" ? raw.cache : undefined;
+  // A clock that runs ahead of this one would make a countdown too long.
+  const at = said ? Math.min(count(said.at, 8.64e15), Date.now()) : 0;
+  const cache = at ? { at, ...(said.ttlMs === undefined ? {} : { ttlMs: count(said.ttlMs, 8.64e7) }), ...(said.tokens === undefined ? {} : { tokens: count(said.tokens) }), ...(typeof said.model === "string" && /^[\w.\[\]-]{1,120}$/.test(said.model) ? { model: said.model } : {}) } : undefined;
   return {
     state: AGENT_STATES.includes(raw?.state) ? raw.state : "none",
     message: text(raw?.message, 500) || undefined,
@@ -20,6 +26,8 @@ export function agentStatus(raw: any): Workspace["agent"] {
     since: Math.min(count(raw?.since, 8.64e15) || Date.now(), Date.now()),
     signedOut: raw?.signedOut === true || undefined,
     ownLogin: raw?.ownLogin === true || undefined,
+    turn,
+    cache,
   };
 }
 
@@ -52,10 +60,47 @@ export function kernel(raw: any): Record<string, string> {
 }
 
 export function commits(raw: unknown): Commit[] {
-  return list(raw, 200).map((c) => ({ id: text(c.id, 64), subject: text(c.subject, 300), at: count(c.at, 8.64e15) }));
+  return list(raw, 200).map((c) => ({ id: plain(c.id, 64), subject: plain(c.subject, 300), at: count(c.at, 8.64e15) }));
 }
 
 export function commitId(raw: unknown): string {
   if (typeof raw !== "string" || !/^[0-9a-f]{40,64}$/.test(raw)) throw new Error("the workspace didn't name a commit");
   return raw;
+}
+
+/**
+ * Words out of a workspace as plain text: nothing that a terminal or a
+ * browser would act on, and not more than `max`.
+ */
+export function plain(raw: unknown, max: number): string {
+  return typeof raw === "string" ? withoutControls(raw).slice(0, max) : "";
+}
+
+/**
+ * A time out of a workspace: never after now, since its clock may run ahead,
+ * and never so far off that a calendar can't show it.
+ */
+export function time(raw: unknown): number {
+  return Math.min(count(raw, 8.64e15), Date.now());
+}
+
+/** A diff out of a workspace, as the window and the CLI get it: plain text, and whether it was cut. */
+export function diff(raw: unknown): { text: string; truncated: boolean } {
+  const said = raw as { text?: unknown; truncated?: unknown } | null;
+  return { text: plain(said?.text, 4 * 1024 * 1024), truncated: said?.truncated === true };
+}
+
+/** What a workspace says it found in its agent's own words, checked and cut down. */
+export function found(raw: unknown, max: number): { by: "person" | "agent"; text: string; at?: number; find?: { terminal: string; line: number; term: string } }[] {
+  return list(raw, max).flatMap((h) => {
+    const text = plain(h?.text, 1200);
+    if (!text || (h.by !== "person" && h.by !== "agent")) return [];
+    const at = time(h.at);
+    const f = h.find;
+    const term = plain(f?.term, 300);
+    const find = f && typeof f.terminal === "string" && /^[\w-]{1,64}$/.test(f.terminal) && term
+      ? { terminal: f.terminal, line: count(f.line, 100_000), term }
+      : undefined;
+    return [{ by: h.by as "person" | "agent", text, ...(at ? { at } : {}), ...(find ? { find } : {}) }];
+  });
 }

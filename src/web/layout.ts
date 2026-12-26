@@ -1,12 +1,13 @@
 /** How a workspace's tabs are arranged: groups of tabs, split as often as wanted. Plain data, so it can be stored and tested. */
 
-import type { TerminalInfo } from "../shared/types.ts";
+import type { SearchHit, TerminalInfo } from "../shared/types.ts";
 
 export type Tab =
   | { id: string; kind: "terminal"; terminal: string }
   | { id: "changes"; kind: "changes" }
   | { id: string; kind: "file"; path: string }
-  | { id: string; kind: "port"; port: number };
+  | { id: string; kind: "port"; port: number }
+  | { id: string; kind: "passage"; hit: SearchHit };
 
 export interface Group { type: "group"; id: string; tabs: Tab[]; active?: string }
 export interface Split { type: "split"; id: string; dir: "row" | "column"; ratio: number; a: Node; b: Node }
@@ -21,6 +22,16 @@ export const terminalTab = (id: string): Tab => ({ id: `t:${id}`, kind: "termina
 export const changesTab: Tab = { id: "changes", kind: "changes" };
 export const fileTab = (path: string): Tab => ({ id: `f:${path}`, kind: "file", path });
 export const portTab = (port: number): Tab => ({ id: `p:${port}`, kind: "port", port });
+
+/** Short and steady, so that the same hit is the same tab. */
+function hash(text: string): string {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+/** Something that was found in a conversation, shown next to the agent. */
+export const passageTab = (hit: SearchHit): Tab => ({ id: `q:${hit.workspaceId}:${hit.at ?? 0}:${hash(hit.snippet.map((p) => p.text).join(""))}`, kind: "passage", hit });
 
 export function empty(): Layout {
   const group: Group = { type: "group", id: newId("g"), tabs: [] };

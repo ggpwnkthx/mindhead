@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Workspace } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
+import { hunkRef } from "../../src/guest/hunks.ts";
+import { parseDiff } from "../../src/web/diff.ts";
 import { startForge, TOKEN } from "../forge.ts";
 
 const home = mkdtempSync(join(tmpdir(), "mindhead-e2e-"));
@@ -51,6 +53,10 @@ writeFileSync(join(home, "config/harnesses.json"), JSON.stringify([{
   // One that comes from npm, in versions, and says itself when its turn is over.
   id: "versioned", name: "Versioned", npm: "json5", bin: "versioned", prompt: { via: "arg" }, resume: ["--continue"], status: "codex", secrets: [], domains: [], about: "A person's own words",
   install: `cat > $PREFIX/bin/versioned <<'EOS'\n#!/bin/bash\nv() { /opt/mindhead/tools/bin/node /opt/mindhead/harness/bin/json5 --version; }\n[ "$1" = --version ] && { v; exit; }\n[ "$1" = --continue ] && { echo CONTINUED; shift; }\necho "VERSION $(v)"\nidle() { mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"There"}'; }\nsleep 1; idle\nwhile IFS= read -r l; do case "$l" in "$ "*) eval "\${l:2}" ;; esac; idle; done\nEOS\nchmod 755 $PREFIX/bin/versioned`,
+}, {
+  // Codex in name only, on OpenAI's service: it works for a moment, says its turn is over, and keeps a record of the conversation.
+  id: "recorded", name: "Recorded", bin: "recorded", prompt: { via: "arg" }, resume: ["--continue"], status: "codex", native: "openai", secrets: [], domains: [],
+  install: `cat > $PREFIX/bin/recorded <<'EOS'\n#!/bin/bash\n[ "$1" = --version ] && { echo recorded 1; exit; }\nwhile IFS= read -r l; do for i in 1 2 3 4; do echo ".$i"; sleep 0.5; done; mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"There"}'; done\nEOS\nchmod 755 $PREFIX/bin/recorded`,
 }]));
 
 const { Controller } = await import("../../src/core/controller.ts");
@@ -515,6 +521,15 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       const { text } = await app.workspaces.link(id).call<{ text: string }>("repo.diff", {});
       expect(text).toContain("+two");
       expect(text).toContain("new file.txt");
+      // One hunk goes back the way it was, and Undo brings it back again.
+      const link = app.workspaces.link(id);
+      const diff = async () => (await link.call<{ text: string }>("repo.diff", {})).text;
+      const hunk = hunkRef(parseDiff(text).find((f) => f.path === "file.txt")!.hunks[0]!);
+      await link.call("repo.restore", { path: "file.txt", hunk });
+      expect(await diff()).not.toContain("+two");
+      await link.call("repo.restore", { path: "file.txt", hunk, undo: true });
+      expect(await diff()).toContain("+two");
+      await expect(link.call("repo.restore", { path: "../file.txt", hunk })).rejects.toThrow("only files in the workspace");
       app.addNote({ workspaceId: id, path: "file.txt", line: 2, side: "new", code: "two", body: "why two?" });
       expect(await app.sendNotes(id)).toBe(1);
       await until("the note arrives", async () => (await screen(id)).includes("why two?"));
@@ -523,6 +538,115 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await app.workspaces.link(id).call("repo.commit", { message: "Two\n\nBecause." });
       await until("it's clean", () => state(id).changes?.dirty === false && state(id).changes?.ahead === 1);
     }, 60_000);
+
+    test("checkpoints: before and after each turn, by hand, and putting the files back", async () => {
+      const id = await make("checkpoints", ["echo two >> file.txt", "echo new > 'new file.txt'"]);
+      await ready(id, 1);
+      const link = app.workspaces.link(id);
+      const list = () => app.checkpoints.list(id);
+      const file = async (path: string) => Buffer.from((await link.call<{ data: string }>("fs.read", { path })).data, "base64").toString();
+      const ended = async (n: number, after: number) => {
+        await ready(id, n);
+        await until(`turn ${n} is kept`, async () => { const now = await list(); return now[0]!.n > after && now[0]!.why === "after"; });
+        return (await list())[0]!;
+      };
+
+      // The first turn: what it was before, and what it left.
+      const first = await ended(1, 0);
+      expect((await list()).map((c) => [c.why, c.prompt])).toEqual([["after", undefined], ["before", "$ echo two >> file.txt"]]);
+      expect(await file("file.txt")).toBe("one\ntwo\n");
+
+      // A second turn, with a commit in it. Nothing had changed when it began, so nothing was taken then.
+      await app.workspaces.say(id, "$ echo three >> file.txt; git commit -qam 'Add three'");
+      const second = await ended(2, first.n);
+      expect((await list()).map((c) => [c.n, c.why])).toEqual([[3, "after"], [2, "after"], [1, "before"]]);
+      expect(second.head).not.toBe(first.head);
+      expect((await app.checkpoints.diff(id, first.n, second.n)).text).toContain("+three");
+      expect((await app.checkpoints.diff(id, second.n)).text).toBe("");
+
+      // One by hand, then a turn that makes a mess of it.
+      const hand = await app.checkpoints.take(id, "before the experiment");
+      expect(hand).toMatchObject({ n: 4, why: "hand", label: "before the experiment" });
+      await app.workspaces.say(id, "$ echo four >> file.txt; rm 'new file.txt'; echo later > later.txt; for i in $(seq 12); do echo busy; sleep 0.3; done");
+      // In the middle of the turn it asks first, and doesn't touch anything.
+      await until("it is at work", () => state(id).agent.state === "working");
+      await expect(app.checkpoints.restore(id, { n: hand.n })).rejects.toThrow("in the middle of a turn");
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\nfour\n");
+      await ended(3, hand.n);
+
+      // The branch keeps its commit; what it has that the checkpoint hasn't shows as changes.
+      const done = await app.checkpoints.restore(id, { n: hand.n });
+      expect(done).toMatchObject({ n: hand.n, undo: hand.n + 2, moved: false, told: true });
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\n");
+      expect(await file("new file.txt")).toBe("new\n");
+      await expect(link.call("fs.read", { path: "later.txt" })).rejects.toThrow();
+      expect((await link.call<{ subject: string }[]>("repo.log")).map((c) => c.subject)).toEqual(["Add three"]);
+      await until("the changes show up", () => state(id).changes?.dirty === true);
+      await until("the agent is told", async () => (await screen(id)).includes(`put back to how they were at checkpoint ${hand.n}`));
+
+      // Undo the restore, and everything is as the turn left it.
+      const undone = await app.checkpoints.restore(id, { n: done.undo, tell: false });
+      expect(undone.told).toBe(false);
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\nfour\n");
+      expect(await file("later.txt")).toBe("later\n");
+      await expect(link.call("fs.read", { path: "new file.txt" })).rejects.toThrow();
+
+      // Back to the first turn, with the branch moved back as well: its commit is off the branch but not lost.
+      const back = await app.checkpoints.restore(id, { n: first.n, branch: true, tell: false });
+      expect(back.moved).toBe(true);
+      expect((await link.call<{ subject: string }[]>("repo.log")).map((c) => c.subject)).toEqual([]);
+      expect(await file("file.txt")).toBe("one\ntwo\n");
+      // It is where the checkpoint of before has it: going back to that one brings it back.
+      expect((await app.checkpoints.diff(id, first.n, back.undo)).text).toContain("+four");
+      await app.checkpoints.restore(id, { n: back.undo, branch: true, tell: false });
+      expect((await link.call<{ subject: string }[]>("repo.log")).map((c) => c.subject)).toEqual(["Add three"]);
+      expect(await file("file.txt")).toBe("one\ntwo\nthree\nfour\n");
+    }, 300_000);
+
+    test("search: what was said, in the terminal and in a transcript", async () => {
+      const id = await make("search", ["echo the-login-redirect-is-fixed"]);
+      await until("it ran", async () => (await screen(id)).includes("the-login-redirect-is-fixed"));
+      await app.workspaces.say(id, "$ echo a second line about the login");
+      await until("it ran too", async () => (await screen(id)).includes("a second line about the login"));
+
+      // A harness that keeps no transcripts is searched in its terminal, and says where a hit is.
+      const terminal = await app.search.find({ query: "login redirect", workspaceId: id });
+      const onScreen = terminal.hits.filter((h) => h.kind === "terminal");
+      expect(onScreen.length).toBeGreaterThan(0);
+      expect(onScreen[0]).toMatchObject({ by: "agent", find: { terminal: expect.any(String), term: "login" } });
+      // The line it names is that line of the terminal.
+      const second = await app.search.find({ query: "second line", workspaceId: id });
+      const where = second.hits.find((h) => h.kind === "terminal")!.find!;
+      expect((await screen(id)).split("\n")[where.line]).toContain("a second line about the login");
+      // What was sent to it is kept, and says who sent it.
+      const sent = second.hits.filter((h) => h.kind === "message");
+      expect(sent.map((h) => h.by)).toEqual(["person"]);
+      expect(sent.every((h) => h.snippet.some((p) => p.hit && p.text === "second"))).toBe(true);
+      expect(terminal.skipped).toEqual([]);
+
+      // A harness's own transcript is read first.
+      const lines = [
+        { type: "user", message: { role: "user", content: "Please fix the login" }, timestamp: new Date().toISOString() },
+        { type: "assistant", message: { role: "assistant", content: [{ type: "thinking", thinking: "Safari login" }, { type: "text", text: "The login redirect is fixed in Safari." }] }, timestamp: new Date().toISOString() },
+      ].map((l) => JSON.stringify(l)).join("\n");
+      await app.workspaces.link(id).call("fs.write", { path: "/home/agent/.claude/projects/-workspace/s1.jsonl", data: Buffer.from(lines).toString("base64") });
+      const written = await app.search.find({ query: "safari", workspaceId: id });
+      expect(written.hits.map((h) => [h.by, h.kind, h.snippet.map((p) => p.text).join("")])).toEqual([["agent", "message", "The login redirect is fixed in Safari."]]);
+      expect(written.skipped).toEqual([]);
+
+      // What it said at the end of a turn is kept by the controller, with the rest.
+      await app.workspaces.say(id, `$ mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"All done, the zebra is crossing."}'`);
+      await until("the turn is kept", () => app.store.said.get(id)!.said.some((s) => s.by === "agent"));
+
+      // One that is stopped says what wasn't searched, and what it said at the end of its turns is still found.
+      await app.workspaces.stop(id);
+      const stopped = await app.search.find({ query: "safari", workspaceId: id });
+      expect(stopped.hits).toEqual([]);
+      expect(stopped.skipped).toEqual([{ workspaceId: id, why: "stopped" }]);
+      const kept = await app.search.find({ query: "zebra", workspaceId: id });
+      expect(kept.hits.map((h) => [h.by, h.kind, h.snippet.map((p) => p.text).join("")])).toEqual([["agent", "message", "All done, the zebra is crossing."], ["person", "message", `$ mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"All done, the zebra is crossing."}'`]]);
+      await app.workspaces.remove(id, { force: true });
+    }, 300_000);
 
     test("network: only what is listed, only public addresses", async () => {
       const script = [
@@ -676,6 +800,25 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await until("it's back", () => state(serving).state === "running" && !app.store.workspaces.get(serving)!.restarting);
       for (const id of [idle, serving, working, fallback]) await app.workspaces.remove(id, { force: true });
     }, 900_000);
+
+    test("timers: a turn is timed, and what the agent's record says about its cache reaches the state", async () => {
+      const id = await make("timers", [], { harness: "recorded", prompt: undefined });
+      const now = new Date().toISOString();
+      const record = [
+        { timestamp: now, type: "session_meta", payload: { id: "019b1f7c-3b4a-7c2d-9f10-2a4b6c8d0e11", source: "cli" } },
+        { timestamp: now, type: "turn_context", payload: { model: "gpt-6.2-sol" } },
+        { timestamp: now, type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: 120_000, cached_input_tokens: 118_000, output_tokens: 300 } } } },
+      ].map((line) => JSON.stringify(line)).join("\n") + "\n";
+      await app.workspaces.link(id).call("fs.write", { path: "/home/agent/.codex/sessions/2026/12/25/rollout-2026-12-25T10-00-00-019b1f7c-3b4a-7c2d-9f10-2a4b6c8d0e11.jsonl", data: Buffer.from(record).toString("base64") });
+      await app.workspaces.say(id, "go");
+      await until("the cache is in the state", () => state(id).agent.cache?.tokens === 120_000, 30_000).catch(stuck);
+      const { agent } = state(id);
+      // Codex's record says when and how much; how long is what OpenAI documents for the model it names.
+      expect(agent).toMatchObject({ state: "idle", cache: { ttlMs: 30 * 60_000, tokens: 120_000 } });
+      expect(Date.now() - agent.cache!.at).toBeLessThan(60_000);
+      expect(agent.turn!.ms).toBeGreaterThan(0);
+      await app.workspaces.remove(id, { force: true });
+    }, 300_000);
 
     test("skills follow their projects, and the agent keeps its own", async () => {
       const root = '"$HOME/.agents/skills"', notes = `${root}/shared-notes`, own = `${root}/own-notes`;

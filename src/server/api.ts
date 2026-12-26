@@ -3,6 +3,7 @@
 import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import type { CreateParams } from "../core/workspaces.ts";
+import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
 import * as untrusted from "../core/untrusted.ts";
 
@@ -38,6 +39,11 @@ export function createApi(app: Controller) {
     "workspace.others": (p: { id: string }) => ws.others(p.id),
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),
+    "workspace.pin": (p: { id: string; pinned?: boolean }) => ws.pin(p.id, p.pinned),
+    "workspace.archive": async (p: { id: string; archived?: boolean }): Promise<{ saved?: string }> => {
+      if (p.archived === false) return (await ws.unarchive(p.id), {});
+      return ws.archive(p.id);
+    },
     "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force }),
     "workspace.audit": (p: { id: string }) => ws.auditNow(p.id),
     "workspace.blocked": (p: { id: string }) => ws.blocked(p.id),
@@ -47,17 +53,33 @@ export function createApi(app: Controller) {
     "workspace.pr": (p: { id: string }) => app.refreshPr(p.id),
 
     "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
-    "agent.say": (p: { id: string; text: string }) => ws.say(p.id, p.text),
+    "agent.say": (p: { id: string; text: string }) => app.queue.say(p.id, p.text),
     "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
+    "search": (p: { query: string; projectId?: string; workspaceId?: string }) => app.search.find(p),
+
+    "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
+    "queue.update": (p: { id: string; text: string }) => app.queue.update(p.id, p.text),
+    "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
+    "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
+    "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
+    "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
+    "queue.send": (p: { workspaceId: string; id?: string; text?: string }) => app.queue.send(p),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
 
     "repo.status": (p: { id: string }) => ws.link(p.id).call<RepoStatus>("repo.status"),
-    "repo.diff": (p: { id: string; path?: string }) => ws.link(p.id).call<{ text: string; truncated: boolean }>("repo.diff", { path: p.path }),
+    "repo.diff": async (p: { id: string; path?: string }) => untrusted.diff(await ws.link(p.id).call("repo.diff", { path: p.path })),
     "repo.log": async (p: { id: string }) => untrusted.commits(await ws.link(p.id).call("repo.log")),
     "repo.commit": (p: { id: string; message: string }) => ws.link(p.id).call<{ head: string }>("repo.commit", { message: p.message }, 10 * 60_000),
     "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),
+    "repo.restore": (p: { id: string; path: string; hunk: HunkRef; undo?: boolean }) => ws.link(p.id).call("repo.restore", { path: p.path, hunk: p.hunk, undo: p.undo }),
+
+    "checkpoint.list": (p: { id: string }) => app.checkpoints.list(p.id),
+    "checkpoint.take": (p: { id: string; label?: string }) => app.checkpoints.take(p.id, p.label),
+    "checkpoint.diff": (p: { id: string; n: number; to?: number }) => app.checkpoints.diff(p.id, p.n, p.to),
+    "checkpoint.plan": (p: { id: string; n: number }) => app.checkpoints.plan(p.id, p.n),
+    "checkpoint.restore": (p: { id: string; n: number; branch?: boolean; tell?: boolean; anyway?: boolean }) => app.checkpoints.restore(p.id, p),
 
     "file.list": (p: { id: string; path: string }) => ws.link(p.id).call<{ name: string; dir: boolean; size: number }[]>("fs.list", { path: p.path }),
     "file.read": (p: { id: string; path: string }) => ws.link(p.id).call<{ data: string; size: number }>("fs.read", { path: p.path }),
@@ -95,6 +117,12 @@ export function createApi(app: Controller) {
     "skill.update": (p: { id: string; projects: "all" | string[] }) => app.skills.update(p.id, p),
     "skill.delete": (p: { id: string }) => app.skills.remove(p.id),
 
+    "template.put": (p: Parameters<typeof app.snippets.putTemplate>[0]) => app.snippets.putTemplate(p),
+    "template.delete": (p: { id: string }) => app.snippets.deleteTemplate(p.id),
+    "command.put": (p: Parameters<typeof app.snippets.putCommand>[0]) => app.snippets.putCommand(p),
+    "command.delete": (p: { id: string }) => app.snippets.deleteCommand(p.id),
+    "command.run": (p: { id: string; workspaceId: string; terminal?: string; wait?: boolean }) => app.snippets.run(p),
+
     "login.open": (p: { provider?: string; way?: number; server?: string; projectId?: string; hostId?: string }) => app.logins.open(p),
     "login.close": (p: { room: string }) => app.logins.close(p.room),
     "login.send": (p: { room: string; text: string }) => app.logins.send(p.room, p.text),
@@ -109,6 +137,7 @@ export function createApi(app: Controller) {
     "login.models": (p: { id: string }) => app.logins.askModels(p.id),
     "login.renew": (p: { id: string }) => app.logins.renew(p.id),
     "login.out": (p: { id: string }) => app.logins.signOut(p.id),
+    "usage.refresh": (p: { provider?: string }) => app.usage.refresh(p.provider),
 
     "harness.update": (p: { id?: string }) => app.updateHarness(p.id),
 

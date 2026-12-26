@@ -13,6 +13,10 @@
  *
  * Which harness knows which service, and what it calls the key, was read out
  * of the programs themselves: OpenCode 1.19, Pi and Crush 1.2.
+ *
+ * Where a service's own documentation says how long it keeps a conversation's
+ * prompt cache, that is beside it as `cache`, with the page it is written on.
+ * The timers count down from it; see core/cache.ts.
  */
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -40,6 +44,8 @@ const BUILT_IN: Provider[] = [
     keys: ["ANTHROPIC_API_KEY"],
     readers: all("ANTHROPIC_API_KEY"),
     keyPage: "https://platform.claude.com/settings/keys",
+    // "By default, the cache has a 5-minute lifetime. The cache is refreshed for no additional cost each time the cached content is used."
+    cache: { ttlMs: 5 * 60_000, doc: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" },
   },
   {
     id: "openai",
@@ -61,6 +67,8 @@ const BUILT_IN: Provider[] = [
     keys: ["OPENAI_API_KEY"],
     readers: all("OPENAI_API_KEY"),
     keyPage: "https://platform.openai.com/api-keys",
+    // "GPT-5.6 and later: '30m' (default), Minimum lifetime 30 minutes ... OpenAI may retain entries longer." Earlier models: "around 5 to 10 minutes of inactivity, up to one hour", so for those nothing is counted.
+    cache: { ttlMs: 30 * 60_000, doc: "https://platform.openai.com/docs/guides/prompt-caching", models: "^gpt-(5\\.6|[6-9])" },
   },
   {
     id: "google",
@@ -121,6 +129,8 @@ const BUILT_IN: Provider[] = [
   {
     id: "moonshot", name: "Moonshot AI (Kimi)", called: { opencode: "moonshotai", pi: "moonshotai" }, keys: ["MOONSHOT_API_KEY"], readers: all("MOONSHOT_API_KEY"), hosts: ["api.moonshot.ai"], keyPage: "https://platform.moonshot.ai/console/api-keys",
     claude: { url: "https://api.moonshot.ai/anthropic", model: "kimi-k3[1m]", env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "1000000" } },
+    // "The Chat Completions API and Responses API write to the cache with a 5m TTL by default ... each hit resets the validity to 5 minutes."
+    cache: { ttlMs: 5 * 60_000, doc: "https://platform.moonshot.ai/docs/guide/context-caching" },
   },
   {
     id: "deepseek", name: "DeepSeek", keys: ["DEEPSEEK_API_KEY"], readers: all("DEEPSEEK_API_KEY"), hosts: ["api.deepseek.com"], keyPage: "https://platform.deepseek.com/api_keys",
@@ -135,7 +145,9 @@ const BUILT_IN: Provider[] = [
   { id: "opencode", name: "OpenCode Zen", keys: ["OPENCODE_API_KEY"], readers: all("OPENCODE_API_KEY"), hosts: ["opencode.ai"], keyPage: "https://opencode.ai/auth" },
   { id: "xai", name: "xAI", keys: ["XAI_API_KEY"], readers: all("XAI_API_KEY"), hosts: ["api.x.ai"], keyPage: "https://console.x.ai" },
   { id: "mistral", name: "Mistral", keys: ["MISTRAL_API_KEY"], readers: all("MISTRAL_API_KEY"), hosts: ["api.mistral.ai"], keyPage: "https://console.mistral.ai/api-keys" },
-  { id: "groq", name: "Groq", keys: ["GROQ_API_KEY"], readers: all("GROQ_API_KEY"), hosts: ["api.groq.com"], keyPage: "https://console.groq.com/keys" },
+  { id: "groq", name: "Groq", keys: ["GROQ_API_KEY"], readers: all("GROQ_API_KEY"), hosts: ["api.groq.com"], keyPage: "https://console.groq.com/keys",
+    // "All cached data automatically expires after 2 hours without use."
+    cache: { ttlMs: 2 * 60 * 60_000, doc: "https://console.groq.com/docs/prompt-caching" } },
   { id: "cerebras", name: "Cerebras", keys: ["CEREBRAS_API_KEY"], readers: all("CEREBRAS_API_KEY"), hosts: ["api.cerebras.ai"], keyPage: "https://cloud.cerebras.ai" },
   { id: "huggingface", name: "Hugging Face", keys: ["HF_TOKEN"], readers: all("HF_TOKEN"), hosts: ["router.huggingface.co"], keyPage: "https://huggingface.co/settings/tokens" },
   { id: "fireworks", name: "Fireworks AI", called: { opencode: "fireworks-ai", pi: "fireworks" }, keys: ["FIREWORKS_API_KEY"], readers: all("FIREWORKS_API_KEY"), hosts: ["api.fireworks.ai"], keyPage: "https://app.fireworks.ai/settings/users/api-keys" },
