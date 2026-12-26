@@ -13,7 +13,7 @@ import * as forges from "./forges.ts";
 import { harness, harnesses } from "./harnesses.ts";
 import { Hosts, LOCAL } from "./hosts.ts";
 import { newId, slug, unique } from "./names.ts";
-import { checkSource, Mirror } from "./repos.ts";
+import { checkSource, isLocal, Mirror } from "./repos.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
 import { Snippets } from "./snippets.ts";
@@ -411,9 +411,12 @@ export class Controller {
     const project = this.project(w.projectId);
     const mirror = this.mirror(project);
     const last = this.origins.published(w.id);
-    if (last && (await mirror.isAncestor(last.head, ref)) && !(await mirror.isAncestor(last.head, project.defaultBranch))) return last.branch;
-    const subject = (await mirror.log(w.base, ref, project.defaultBranch)).split("\x1e").map((c) => c.trim().split("\n")[0]!).filter(Boolean).at(-1);
     const known = await mirror.branches();
+    // A branch that is gone at the origin, or whose pull request was merged, is finished there, however it was merged.
+    // A project that is a folder here is pushed to that folder's own origin, whose branches the mirror doesn't see.
+    const over = !!last && ((!isLocal(project.source) && !known.includes(last.branch)) || this.store.prs.get(`${w.id}/${last.branch}`)?.state === "MERGED");
+    if (last && !over && (await mirror.isAncestor(last.head, ref)) && !(await mirror.isAncestor(last.head, project.defaultBranch))) return last.branch;
+    const subject = (await mirror.log(w.base, ref, project.defaultBranch)).split("\x1e").map((c) => c.trim().split("\n")[0]!).filter(Boolean).at(-1);
     return unique(`mindhead/${slug(title || subject || w.name)}`, (b) => known.includes(b) || b === last?.branch);
   }
 
