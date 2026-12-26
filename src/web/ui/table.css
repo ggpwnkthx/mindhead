@@ -15,10 +15,9 @@
 
 @media (max-width: 760px) {
   .table, .table tbody { display: block; }
-  /* Sorting isn't there on a phone yet; what is ticked can still be ticked one by one. */
+  .table-order { display: flex; justify-content: end; padding: var(--space-2); }
   .table colgroup, .table thead { display: none; }
-  .table td > :is(.status, input) { vertical-align: middle; }
-.table tbody tr { display: flex; flex-wrap: wrap; align-items: center; min-height: 48px; padding: 5px 10px; }
+  .table tbody tr { display: flex; flex-wrap: wrap; align-items: center; min-height: 48px; padding: 5px 10px; }
   .table td { height: auto; padding: 2px 0; }
   .table td[data-phone="none"] { display: none; }
   .table .table-tick { padding: 8px 12px 8px 2px; }

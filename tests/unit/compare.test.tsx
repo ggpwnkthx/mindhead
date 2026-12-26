@@ -54,7 +54,8 @@ test("refuse unknown, binary, partial, deleted, renamed and differently based re
   expect(typeof against(patch("a\n", "old\n"), patch("b\n", "different\n"))).toBe("string");
 });
 
-standIn({ useApp: () => state });
+import { parseRoute } from "../../src/web/route.ts";
+standIn({ useApp: () => state, useRoute: () => parseRoute(globalThis.location?.hash ?? "#/p/p_shop/compare") });
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = await import(server) as typeof import("react-dom/server");
 const { Compare } = await import("../../src/web/views/compare.tsx");
@@ -79,4 +80,11 @@ test("the linked comparison renders the demo, including only known tests and ind
     if (previous) Object.defineProperty(globalThis, "location", previous);
     else Reflect.deleteProperty(globalThis, "location");
   }
+});
+
+test("Compare starts with attempts at the same prompt", () => {
+  const html = renderToStaticMarkup(<Compare projectId="p_shop" />);
+  const heading = html.split("<thead>")[1]!.split("</thead>")[0]!;
+  for (const w of search) expect(heading).toContain(w.name);
+  expect(heading).not.toContain("checkout-ui");
 });

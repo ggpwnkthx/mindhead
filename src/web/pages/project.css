@@ -1,0 +1,5 @@
+.project-plan { overflow-wrap: anywhere; }
+.project-plan > header, .project-actions { flex-wrap: wrap; }
+.project-message, .project-progress, .project-actions { display: flex; gap: var(--space-2); align-items: center; }
+.project-progress progress { min-width: 0; width: 45%; accent-color: var(--blue); }
+.project-message textarea { flex: 1; min-width: 0; resize: vertical; }

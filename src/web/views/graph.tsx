@@ -6,7 +6,7 @@ import { withoutControls } from "../../shared/plain.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
 import type { Look } from "../status.ts";
-import { ago, message, plural, rpc, useApp, useStore } from "../store.ts";
+import { ago, message, plural, rpc, useApp, useNarrow, useStore } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
 import { openWorkspace, useProject, useTaskLook } from "./kit.ts";
@@ -48,7 +48,8 @@ function ProjectGraph({ projectId }: { projectId: string }) {
 function TaskPlan({ tasks }: { tasks: Task[] }) {
   const { workspaces } = useApp();
   const taskLook = useTaskLook();
-  const [outline, setOutline] = useState(false);
+  const narrow = useNarrow();
+  const [outline, setOutline] = useState(narrow);
   const [foldIndependent, setFoldIndependent] = useState(false);
   const [foldFinished, setFoldFinished] = useState(false);
   const [selected, setSelected] = useState<string>();

@@ -3,12 +3,13 @@
 import { FolderGit2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ProjectConfig } from "../../shared/types.ts";
-import { ago, attempt, rpc, useApp } from "../store.ts";
+import { ago, attempt, rpc, useApp, useNarrow } from "../store.ts";
 import { Act, Spinner } from "../ui.tsx";
 import "./add-project.css";
 
 /** By address, or picked from what the git logins can see. */
 export function AddProject({ onAdded }: { onAdded?(p: ProjectConfig): void }) {
+  const narrow = useNarrow();
   const app = useApp();
   const [source, setSource] = useState("");
   const [found, setFound] = useState<{ name: string; url: string; host: string; at?: string; private?: boolean }[]>();
@@ -20,7 +21,7 @@ export function AddProject({ onAdded }: { onAdded?(p: ProjectConfig): void }) {
   return (
     <div className="add-project">
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (source.trim()) void add(); }}>
-        <input autoFocus value={source} onChange={(e) => setSource(e.target.value)} placeholder={hosts ? "Search your repositories, or give an address" : "git@github.com:you/project.git"} aria-label="Git URL or folder" />
+        <input autoFocus={!narrow} value={source} onChange={(e) => setSource(e.target.value)} placeholder={hosts ? "Search your repositories, or give an address" : "git@github.com:you/project.git"} aria-label="Git URL or folder" />
         <Act kind="primary" disabled={!/[/:]/.test(source)} run={() => add()}>Add project</Act>
       </form>
       {hosts && !found && <p><Spinner>Looking for your repositories</Spinner></p>}

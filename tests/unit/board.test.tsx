@@ -123,7 +123,7 @@ const cardOf = (html: string, name: string) => html.split('<li class="board-card
 
 test("the board has its columns, with a card for every piece of work", () => {
   const html = show();
-  expect(columnsOf(html)).toEqual([...COLUMNS]);
+  expect(columnsOf(html)).toEqual(COLUMNS.filter(c => c !== "idle"));
   for (const c of cards.filter((c) => !c.folded)) expect(html).toContain(`data-card="${c.task?.name ?? (c.w!.role ? "Orchestrator" : c.w!.name)}"`);
   // Folded away until asked for.
   expect(html).toContain("Dropped and archived, 2");
@@ -131,19 +131,21 @@ test("the board has its columns, with a card for every piece of work", () => {
   expect(html).toContain('href="#/p/p_shop/graph"');
 });
 
-test("a card says what it is, and takes the answer to its question", () => {
+test("a card says what it is, and links to the Inbox without a form", () => {
   const html = show();
   const dark = cardOf(html, "dark-mode");
   expect(dark).toContain('href="#/w/w_dark"');
   expect(dark).toContain("Should the theme follow the system setting until someone picks one?");
-  expect(dark).toContain('aria-label="Your answer to dark-mode"');
+  expect(dark).toContain('href="#/inbox/i_dark"');
+  expect(html).not.toContain("<form");
   expect(dark).toContain("Claude Code");
   expect(dark).toContain("this machine");
   expect(cardOf(html, "payments")).toContain("Asked the orchestrator");
   expect(cardOf(html, "e2e-tests")).toContain("After checkout-ui and payments");
   expect(cardOf(html, "inventory-sync")).toContain("The orchestrator checks it");
   const publish = cardOf(show("p_atlas"), "order-pagination");
-  for (const words of ["Wants to publish", "Review", "Decline", "Publish"]) expect(publish).toContain(words);
+  expect(publish).toContain('href="#/inbox/i_publish"');
+  expect(publish).not.toContain("Decline");
 });
 
 test("without tasks there is no column for planned ones, and an empty project says how to start", () => {
