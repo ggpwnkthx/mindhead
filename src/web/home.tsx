@@ -3,14 +3,14 @@
 import { ArrowRight, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Workspace } from "../shared/types.ts";
-import { type Need, needsOf, openItems, statusIn, tally } from "./attention.ts";
+import { type Need, needsOf, openItems, tally } from "./attention.ts";
 import { Counts } from "./changes.tsx";
 import { SignInDialog } from "./logins.tsx";
 import { newAgent } from "./nav.ts";
-import { keyOf, lineOf, NeedItem, Report, useSignIn } from "./needs.tsx";
+import { keyOf, NeedItem, Report, useSignIn } from "./needs.tsx";
 import { PROJECT_VIEWS, projectPath, workspacePath } from "./route.ts";
 import { hostLook, loginLook, loginTrouble, workspaceLook, type Status } from "./status.ts";
-import { ago, attempt, bytes, fullTitle, plural, rpc, useApp, useClock, useSeen } from "./store.ts";
+import { ago, attempt, bytes, fullTitle, plural, rpc, useApp, useClock, useSeen, statusOf, summary } from "./store.ts";
 import { AddProject } from "./settings.tsx";
 import { StartBox } from "./start.tsx";
 import { Act, Banner, Button, Header, Hint, Level, List, ListRow, Page, PageHead, StatusBadge, StatusIcon } from "./ui.tsx";
@@ -27,7 +27,7 @@ export function Home() {
   useClock();
   if (!app.projects.length) return <Welcome />;
   // One that is put away is out of all of this, its open questions included.
-  const all = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusIn(app, w, seen[w.id]) })).toSorted((a, b) => b.w.agent.since - a.w.agent.since);
+  const all = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => b.w.agent.since - a.w.agent.since);
   const which = (...of: Status[]) => all.filter((x) => of.includes(x.status));
   // Questions and the like before what went wrong: an answer is quick, and somebody goes on at once.
   const wrong = (n: Need) => Number(n.kind === "failed" || n.kind === "setup");
@@ -89,7 +89,7 @@ function Agents({ title, list, empty, children }: { title: string; list: { w: Wo
       {!list.length && !children && <Hint>{empty}</Hint>}
       <List>{(whole ? list : list.slice(0, FEW)).map(({ w, status }) => {
         const project = app.projects.find((p) => p.id === w.projectId)?.name;
-        return <ListRow key={w.id} href={`#${workspacePath(w.id)}`} look={workspaceLook(status)} title={fullTitle(w)} note={lineOf(app, w, status)} side={<>{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}<span className="of-project-name">{project}</span><time>{w.state === "running" ? ago(w.agent.since) : ""}</time></>} />;
+        return <ListRow key={w.id} href={`#${workspacePath(w.id)}`} look={workspaceLook(status)} title={fullTitle(w)} note={summary(w, status)} side={<>{!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}<span className="of-project-name">{project}</span><time>{w.state === "running" ? ago(w.agent.since) : ""}</time></>} />;
       })}</List>
       {list.length > FEW && <Button kind="ghost" className="all" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show fewer" : `Show all ${list.length}`}</Button>}
     </section>

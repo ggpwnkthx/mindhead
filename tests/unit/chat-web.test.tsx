@@ -1,5 +1,5 @@
-import { fakeStore } from "./fake-store.ts";
-import { expect, mock, test } from "bun:test";
+import { standIn } from "./fake-store.ts";
+import { expect, test } from "bun:test";
 import type { ActivityEvent } from "../../src/shared/activity.ts";
 import type { InboxItem, Workspace } from "../../src/shared/types.ts";
 
@@ -7,25 +7,18 @@ import type { InboxItem, Workspace } from "../../src/shared/types.ts";
 let inbox: Partial<InboxItem>[] = [];
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const lead = { ...w, id: "w0", name: "lead", role: "orchestrator" } as Workspace;
-mock.module("../../src/web/store.ts", () => fakeStore({
-  useApp: () => ({ inbox, workspaces: [lead, w], templates: [], commands: [], projects: [], queued: {}, forwards: [] }),
-  current: () => ({ workspaces: [w], forwards: [] }),
-  attempt: async (job: () => Promise<unknown>) => { await job(); return { ok: true }; },
-  rpc: async () => ({}),
-  go: () => {}, useClock: () => {}, useSeen: () => ({}), statusOf: (x: Workspace) => (x.state === "stopped" ? "stopped" : "working"), ago: () => "5m", toast: () => {},
-  useNarrow: () => false, usePrefs: () => ({ turnTimer: false }), since: () => "Working for 5m",
-  firstLine: (text?: string) => text ?? "",
-  message: String, fullTitle: (x: Workspace) => x.name,
-  titleOf: (x: Workspace) => (x.role ? "Orchestrator" : x.name),
-  plural: (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
-}));
+standIn({
+  useApp: () => ({ inbox, workspaces: [lead, w], templates: [], commands: [], projects: [], tasks: [], queued: {}, forwards: [] }),
+  statusOf: (x: Workspace) => (x.state === "stopped" ? "stopped" : "working"), ago: () => "5m", since: () => "Working for 5m",
+});
 
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx");
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
-const { quoted, withInserted } = await import("../../src/web/views/chat/composer.ts");
+const { quoted } = await import("../../src/web/views/chat/composer.ts");
 const { Conversation, conversationOf } = await import("../../src/web/views/chat/conversation.ts");
+const { answersInChat, useInChat } = await import("../../src/web/answers.tsx");
 const { Chat } = await import("../../src/web/views/chat.tsx");
 const { groupTurns, rowsOf } = await import("../../src/web/views/chat/turns.ts");
 
@@ -33,7 +26,7 @@ let n = 0;
 const ev = (kind: ActivityEvent["kind"], rest: object = {}) => ({ id: `e${++n}`, at: 1, session: "s", kind, ...rest }) as unknown as ActivityEvent;
 const tool = (kind: string, rest: object = {}) => ev("tool", { tool: kind, name: kind, title: "x", input: "{}", ok: true, output: "", ...rest });
 function show(events: ActivityEvent[], { open = false, working = false } = {}): string {
-  const context = { w, isOpen: () => open, setOpen: () => {}, drafts: new Map<string, string>() };
+  const context = { w, isOpen: () => open, setOpen: () => {} };
   return renderToStaticMarkup(<TalkContext value={context}>{rowsOf(groupTurns(events), working).map((row) => <RowView key={row.key} row={row} />)}</TalkContext>).replace(/<svg.*?<\/svg>/gs, "");
 }
 const md = (text: string) => renderToStaticMarkup(<Markdown id="w1" text={text} />).replace(/<svg.*?<\/svg>/gs, "");
@@ -56,7 +49,7 @@ test("code has its colours, and a button to copy it", () => {
   expect(md("```diff\n-a\n+b\n```")).toContain('class="add"');
   expect(["bash", "Dockerfile", "c++", "src/a.rs", ""].map(nameFor)).toEqual(["x.sh", "Dockerfile", "x.cpp", "src/a.rs", "x."]);
   // A path in backticks opens the file; other code doesn't.
-  expect(md("`src/a.ts:12`")).toContain('title="Open src/a.ts"');
+  expect(md("`src/a.ts:12`")).toContain('title="Open src/a.ts, line 12"');
   expect(md("`a.b` `and/or` `/etc/x.conf`")).not.toContain("<button");
 });
 
@@ -141,14 +134,14 @@ test("a wish to publish is approved where it is, and a report is a report", () =
   const e = ev("publish-request", { inboxId: "i1", by: "agent", text: "Cursor" });
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: JSON.stringify({ title: "Cursor", branch: "x/y", body: "Closes #1" }) }];
   const html = show([e]);
-  for (const text of [">Review</button>", ">Decline</button>", ">Publish</button>", "The agent wants to publish its branch", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
+  for (const text of [">Review</button>", ">Decline</button>", ">Publish</button>", "The agent wants to publish: Cursor", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
   // Its body comes from the workspace, and may be anything.
   for (const body of ["not json", "null", "[]", '{"title":{"a":1}}']) { inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body }]; expect(show([e])).toContain("Cursor"); }
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: "{}", answeredAt: 5, answer: "Not approved. Later." }];
   expect(show([e])).toContain("Not approved. Later.");
   expect(show([e])).not.toContain(">Publish</button>");
   inbox = [{ id: "i2", workspaceId: "w1", kind: "report", to: "user", body: "All done" }];
-  expect(show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })])).toContain(">Done</button>");
+  expect(show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })])).toContain(">Got it</button>");
 });
 
 test("the small things get a word", () => {
@@ -158,10 +151,8 @@ test("the small things get a word", () => {
   expect(html.match(/Worked/g)).toHaveLength(1);
 });
 
-test("what is put into the message box goes below what is there", () => {
+test("a quote has a mark on every line, and room below it", () => {
   expect(quoted("a\n\nb\n")).toBe("> a\n>\n> b\n\n");
-  expect(withInserted("", "x")).toBe("x");
-  expect(withInserted("before \n", "x")).toBe("before\n\nx");
 });
 
 /** The whole view, for a workspace whose record was read once. */
@@ -192,4 +183,18 @@ test("of a long conversation only the end is in the page at first", async () => 
   expect(html).toContain("Answer 2999.");
   expect(html).not.toContain("Answer 1000.");
   expect(html.match(/data-row=/g)!.length).toBeLessThan(80);
+});
+
+test("the page knows which questions the chat in front has a form for", () => {
+  const Has = ({ of }: { of: string }) => <>{[...(useInChat(of)?.items ?? [])].join() || "none"}</>;
+  const has = (of: string) => renderToStaticMarkup(<Has of={of} />);
+  expect(has("w1")).toBe("none");
+  const first = answersInChat({ workspaceId: "w1", items: new Set(["i1"]), show: () => {} });
+  expect([has("w1"), has("w2")]).toEqual(["i1", "none"]);
+  // The next one is there before the last one leaves.
+  const second = answersInChat({ workspaceId: "w1", items: new Set(["i2"]), show: () => {} });
+  first();
+  expect(has("w1")).toBe("i2");
+  second();
+  expect(has("w1")).toBe("none");
 });

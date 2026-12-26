@@ -1,18 +1,20 @@
 /** One workspace: what it says, what it runs, what it changed. */
 
-import { Archive, ArchiveRestore, Bot, ListChecks, CirclePlay, CornerDownLeft, Ellipsis, ExternalLink, Files, FileDiff, GitBranch, GitPullRequest, Globe, IdCard, Lock, MessageSquareReply, PanelRight, PencilLine, Play, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, SquareTerminal, Upload, type LucideIcon, ChevronLeft, CornerLeftUp } from "lucide-react";
+import { Archive, ArchiveRestore, Bot, ListChecks, CirclePlay, CornerDownLeft, Ellipsis, ExternalLink, Files, FileDiff, GitBranch, GitPullRequest, Globe, IdCard, MessageSquareReply, PanelRight, PencilLine, Play, RefreshCw, Search, Server, ShieldCheck, SquareTerminal, Upload, type LucideIcon, ChevronLeft, CornerLeftUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppState, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
-import { type Next, nextStep, needsOf, statusIn, type Step as NextStep } from "./attention.ts";
+import { NET_ICON, networkName } from "./agent-settings.tsx";
+import { useInChat } from "./answers.tsx";
+import { canOnlyRead, type Next, nextStep, needsOf, type Step as NextStep } from "./attention.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
-import { FileTab, FileTree } from "./files.tsx";
+import { FileTab, FileTree, type Place } from "./files.tsx";
 import { activate, changesTab, fileTab, focused, groupOf, type Layout, open, passageTab, portTab, reconcile, openView, restore, VIEW_KINDS, type ViewKind } from "./layout.ts";
 import { AgentModel } from "./models.tsx";
 import { openTab, openWorkspace, type Shown, useShown } from "./nav.ts";
 import { Waiting } from "./needs.tsx";
 import { archive, unarchive } from "./organize.tsx";
-import { NETWORK, Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
+import { Panel, PanelBody, useBlocked, useUsage } from "./panel.tsx";
 import { openItems } from "./ports.tsx";
 import { branchOf, branchStatus } from "./repo.ts";
 import { useCommits } from "./repo-view.tsx";
@@ -22,10 +24,10 @@ import { RenameDialog, workspaceMenu } from "./sidebar.tsx";
 import { SendTemplate } from "./snippets.tsx";
 import { PROJECT_VIEWS, projectPath } from "./route.ts";
 import { auditLook, pullLook, stepLook, workspaceLook } from "./status.ts";
-import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
+import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Timers } from "./timers.tsx";
-import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, Notice, PullIcon, Resizer, Spinner, StatusDot, StatusSign } from "./ui.tsx";
+import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, Notice, PullIcon, Resizer, Spinner, StatusDot, StatusSign, Tabs } from "./ui.tsx";
 import { AGENT_VIEWS, PROJECT_PAGES } from "./views.ts";
 import { Preview } from "./views/preview.tsx";
 import { runCommand, startShell, Workbench } from "./workbench.tsx";
@@ -36,7 +38,7 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const narrow = useNarrow();
   const { panel, panelWidth } = usePrefs();
   const seen = useSeen();
-  const status = statusIn(app, w, seen[w.id]);
+  const status = statusOf(w, seen[w.id]);
   const host = app.hosts.find((h) => h.id === w.hostId);
   const [dialog, setDialog] = useState<"rename" | "remove" | "publish" | "update">();
   const [finding, setFinding] = useState(false);
@@ -89,18 +91,24 @@ export function WorkspaceView({ w }: { w: Workspace }) {
   const { blocked, look } = useBlocked(w);
   const [reveal, setReveal] = useState<{ path: string; n: number }>();
   const showChange = (path?: string) => { setLayout((l) => open(l, changesTab, "beside")); if (path) setReveal({ path, n: Date.now() }); };
-  const openFile = (path: string) => setLayout((l) => open(l, fileTab(path), "beside"));
+  // Without a line it stays where it was read, or starts at the top when it is opened anew.
+  const [places, setPlaces] = useState<Record<string, Place>>({});
+  const openFile = (path: string, line?: number) => { setPlaces((all) => ({ ...all, [path]: { path, line } })); setLayout((l) => open(l, fileTab(path), "beside")); };
   const agent = w.terminals.findLast((t) => t.kind === "agent");
   const showView = (kind: ViewKind) => setLayout((l) => openView(l, kind, agent?.id));
 
   // From a card, a graph or the palette: a tab of this agent. A phone shows one thing at a time and has no tabs.
   const [wantedTab, setWantedTab] = useState<Shown>();
-  useShown(w.id, running && (narrow || laidOut), (shown) => {
+  // One that doesn't run has no tabs, but its conversation can be read.
+  const [reading, setReading] = useState(false);
+  useEffect(() => { if (running) setReading(false); }, [running]);
+  useShown(w.id, running ? narrow || laidOut : canOnlyRead(w), (shown) => {
+    if (!running) return shown.tab === "chat" ? setReading(true) : undefined;
     if (narrow) return setWantedTab({ ...shown });
     switch (shown.tab) {
       case "agent": { const id = `t:${agent?.id}`; return setLayout((l) => { const g = groupOf(l, id); return g ? activate(l, g.id, id) : l; }); }
       case "changes": return showChange(shown.path);
-      case "file": return openFile(shown.path);
+      case "file": return openFile(shown.path, shown.line);
       case "port": return setLayout((l) => open(l, portTab(shown.port), "beside"));
       case "terminal": return setLayout((l) => { const id = `t:${shown.terminal}`; const g = groupOf(l, id); return g ? activate(l, g.id, id) : l; });
       default: return showView(shown.tab);
@@ -146,11 +154,14 @@ export function WorkspaceView({ w }: { w: Workspace }) {
 
   // What the header offers. What waits is right below it, with everything there is to do about it, so for that it goes there.
   const page = useRef<HTMLElement>(null);
+  const inChat = useInChat(w.id);
   const next = nextStep(app, w, status, { reviewed: !!diff?.files.length && diff.files.every(viewed.has), unpublished });
   const take = async (step: NextStep): Promise<unknown> => {
     switch (step) {
       case "answer": case "signIn": case "goOn": {
-        const there = page.current?.querySelector<HTMLElement>(".needs-strip [data-next]");
+        const asked = needsOf(app, w, true).find((n) => n.kind === "question");
+        if (step === "answer" && asked && inChat?.items.has(asked.item.id)) return inChat.show(asked.item.id);
+        const there = page.current?.querySelector<HTMLElement>(".needs-strip > :not([hidden]) [data-next]");
         there?.focus();
         return there?.matches("input") ? undefined : there?.click();
       }
@@ -179,16 +190,16 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         note={w.archivedAt ? "Archived" : running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : workspaceLook(status).label}
       >
         {next && <NextButton w={w} next={next} run={() => take(next.step)} />}
-        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={agentMenu(app, w, { narrow, unpublished, ask: setDialog, find: () => setFinding(true), review: () => showChange(), view: showView })} />
+        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={agentMenu(app, w, { narrow, unpublished, ask: setDialog, find: () => setFinding(true), review: () => showChange(), view: running ? showView : () => setReading(true) })} />
         {!narrow && running && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
       </Header>
       <Waiting w={w} />
-      {!running ? <NotRunning w={w} onRemove={() => setDialog("remove")} /> : narrow ? (
+      {!running ? <NotRunning w={w} reading={reading} onRead={setReading} onRemove={() => setDialog("remove")} /> : narrow ? (
         <Phone w={w} diff={diff} error={error} reload={reload} viewed={viewed} panelProps={panelProps} asked={wantedTab} reveal={reveal} />
       ) : (
         <div className="ws-body" style={panel ? { gridTemplateColumns: `minmax(0, 1fr) 1px ${panelWidth}px` } : undefined}>
           <div className="ws-main">
-            <Workbench {...{ w, layout, setLayout, diff, reveal, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
+            <Workbench {...{ w, layout, setLayout, diff, reveal, places, viewed, openFile, newShell }} diffError={error} reloadDiff={reload} />
             <MessageBox w={w} />
           </div>
           {panel && <><Resizer dir="row" label="Resize the side panel" onDrag={(px) => setPrefs({ panelWidth: Math.min(640, Math.max(260, panelWidth - px)) })} /><Panel {...panelProps} /></>}
@@ -237,7 +248,7 @@ function agentMenu(app: AppState, w: Workspace, on: { narrow: boolean; unpublish
   const views: Item[] = running && !on.narrow ? [
     ...VIEW_KINDS.map((kind): Item => ({ label: AGENT_VIEWS[kind].label, icon: AGENT_VIEWS[kind].icon, run: () => on.view(kind) })),
     { label: "Changes", icon: FileDiff, keys: keyName("G"), run: on.review },
-  ] : [];
+  ] : canOnlyRead(w) ? [{ label: AGENT_VIEWS.chat.label, icon: AGENT_VIEWS.chat.icon, run: () => on.view("chat") }] : [];
   const pages: Item[] = w.role ? PROJECT_VIEWS.filter((v) => v !== "agents").map((v) => ({ label: `${PROJECT_PAGES[v].label} of the project`, icon: PROJECT_PAGES[v].icon, run: () => { location.hash = `#${projectPath(w.projectId, v)}`; } })) : [];
   return [
     ...views,
@@ -260,7 +271,20 @@ function agentMenu(app: AppState, w: Workspace, on: { narrow: boolean; unpublish
 
 // ── While it doesn't run ─────────────────────────────────────────────────
 
-function NotRunning({ w, onRemove }: { w: Workspace; onRemove(): void }) {
+/** What there is to know and to do about it, and next to that its conversation, where there can be one. */
+function NotRunning({ reading, onRead, ...p }: { w: Workspace; reading: boolean; onRead(on: boolean): void; onRemove(): void }) {
+  const { w } = p;
+  if (!canOnlyRead(w)) return <WhyNot {...p} />;
+  const { View } = AGENT_VIEWS.chat;
+  return (
+    <div className="ws-away">
+      <Tabs label="Of this agent" value={reading ? "chat" : "state"} onChange={(v) => onRead(v === "chat")} items={[{ value: "state", label: w.archivedAt ? "Archived" : workspaceLook(w.state === "stopped" ? "stopped" : "lost").label }, { value: "chat", label: AGENT_VIEWS.chat.label, icon: AGENT_VIEWS.chat.icon }]} />
+      <div>{reading ? <Guard><View w={w} /></Guard> : <WhyNot {...p} />}</div>
+    </div>
+  );
+}
+
+function WhyNot({ w, onRemove }: { w: Workspace; onRemove(): void }) {
   useClock(1000);
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [w.progress?.log]);
@@ -298,14 +322,14 @@ function StatusBar({ w, blocked }: { w: Workspace; blocked: number }) {
   const env = () => setPrefs({ panel: true, panelTab: "environment" });
   const branch = branchOf(w);
   const branchRef = branch || w.changes?.head;
-  const NetIcon = { open: Globe, public: ShieldHalf, allowlist: Lock }[w.egress.mode];
+  const NetIcon = NET_ICON[w.egress.mode];
   return (
     <footer className="statusbar">
       <button type="button" onClick={env} data-tip={host?.facts ? `${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}` : undefined}><Server />{host?.name}</button>
       <button type="button" disabled={!branchRef} onClick={() => { if (branchRef) { void copy(branchRef); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch />{branchStatus(w).branch}</button>
       <AgentModel w={w} trigger={(model, p) => <button type="button" data-tip={`${w.version ? `${app.harnesses.find((h) => h.id === w.harness)?.name} ${w.version}. ` : ""}Started with this model. Click to switch`} {...p}><Bot />{app.harnesses.find((h) => h.id === w.harness)?.name}, {model === "Default model" ? "default model" : model}</button>} />
       {w.audit && <button type="button" className={w.audit.ok ? "" : "bad"} onClick={env}><StatusSign tone={auditLook(w.audit).tone} />{auditLook(w.audit).label}</button>}
-      <button type="button" onClick={env}><NetIcon />{NETWORK[w.egress.mode]}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
+      <button type="button" onClick={env}><NetIcon />{networkName(w.egress.mode)}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</button>
       <Timers w={w} />
       <span className="grow" />
       {total && total.memory > 0 && <button type="button" onClick={env} data-tip="All its containers together">{total.cpu.toFixed(0)}% CPU, {bytes(total.memory)}</button>}
@@ -323,14 +347,14 @@ const PHONE: Record<View, { label: string; icon: LucideIcon }> = { ...AGENT_VIEW
 
 function Phone({ w, diff, error, reload, viewed, panelProps, asked, reveal: revealed }: { w: Workspace; /** What was asked for from elsewhere. A new object each time. */ asked?: Shown } & Pick<Parameters<typeof ChangesTab>[0], "diff" | "error" | "reload" | "viewed" | "reveal"> & { panelProps: Parameters<typeof Panel>[0] }) {
   const [view, setView] = useState<View>("agent");
-  const [file, setFile] = useState<string>();
+  const [file, setFile] = useState<Place>();
   const [port, setPort] = useState<number>();
   /** Another terminal than the agent's, because somebody was sent there. */
   const [other, setOther] = useState<string>();
   const [reveal, setReveal] = useState(revealed);
   useEffect(() => {
     if (!asked) return;
-    if (asked.tab === "file") { setFile(asked.path); setView("files"); }
+    if (asked.tab === "file") { setFile({ path: asked.path, line: asked.line }); setView("files"); }
     else if (asked.tab === "port") { setPort(asked.port); setView("environment"); }
     else if (asked.tab === "changes") { if (asked.path) setReveal({ path: asked.path, n: Date.now() }); setView("changes"); }
     // There is room for one terminal: the agent's, or the one that was asked for until the agent is wanted again.
@@ -347,8 +371,8 @@ function Phone({ w, diff, error, reload, viewed, panelProps, asked, reveal: reve
         {view === "agent" && (agent ? <TerminalPane key={agent.id} workspace={w.id} terminal={agent.id} shown focus={false} onFocus={() => {}} /> : <Empty title="The agent isn't running" action={<Act run={() => attempt(() => rpc("agent.launch", { id: w.id, resume: true }))}>Continue its conversation</Act>}>Start it here, and it goes on where it was.</Empty>)}
         {Rest && <Guard key={view}><Rest w={w} /></Guard>}
         {view === "tasks" && <PanelBody {...panelProps} tab="tasks" />}
-        {view === "changes" && <ChangesTab w={w} diff={diff} error={error} reload={reload} reveal={reveal} viewed={viewed} openFile={(p) => { setFile(p); setView("files"); }} />}
-        {view === "files" && (file ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setFile(undefined)}>All files</Button><FileTab key={file} w={w} path={file} shown /></> : <div className="panel-body"><FileTree w={w} open={setFile} /></div>)}
+        {view === "changes" && <ChangesTab w={w} diff={diff} error={error} reload={reload} reveal={reveal} viewed={viewed} openFile={(path) => { setFile({ path }); setView("files"); }} />}
+        {view === "files" && (file ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setFile(undefined)}>All files</Button><FileTab key={file.path} w={w} path={file.path} place={file} shown /></> : <div className="panel-body"><FileTree w={w} open={(path) => setFile({ path })} /></div>)}
         {view === "environment" && (port ? <><Button kind="ghost" icon={ChevronLeft} onClick={() => setPort(undefined)}>Environment</Button><Guard><Preview w={w} port={port} /></Guard></> : <PanelBody {...panelProps} tab="environment" openPort={setPort} />)}
       </div>
       {view === "agent" && <MessageBox w={w} />}

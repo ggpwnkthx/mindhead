@@ -4,15 +4,16 @@
  * what can be done, the likeliest last. What counts is decided in attention.ts.
  */
 
-import { Check, Play, RefreshCw } from "lucide-react";
+import { Play, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { crewOf, type AppState, type InboxItem, type Workspace } from "../shared/types.ts";
-import { hasEnded, type Need, needsOf, needText, openItems, wishOf } from "./attention.ts";
+import { crewOf, type InboxItem, type Workspace } from "../shared/types.ts";
+import { AnswerForm, GotIt, PublishActs, useInChat, useOther } from "./answers.tsx";
+import { hasEnded, type Need, needsOf, needText, openItems, publishWords, wishOf } from "./attention.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { openTab, openWorkspace } from "./nav.ts";
 import { workspacePath } from "./route.ts";
-import { type Look, type Status, workspaceLook } from "./status.ts";
-import { attempt, firstLine, fullTitle, rpc, setPrefs, summary, useApp, useNarrow, usePrefs } from "./store.ts";
+import { type Look, workspaceLook } from "./status.ts";
+import { attempt, fullTitle, rpc, setPrefs, useApp, useNarrow, usePrefs } from "./store.ts";
 import { Act, Banner, Button, Menu } from "./ui.tsx";
 import "./needs.css";
 
@@ -34,10 +35,12 @@ export function Waiting({ w }: { w: Workspace }) {
   // The page itself says what went wrong, with the steps and the log.
   const needs = needsOf(app, w, true).filter((n) => n.kind !== "failed");
   const [signIn, dialog] = useSignIn();
+  const inChat = useInChat(w.id);
   const reports = w.archivedAt ? [] : openItems(app, w, true).filter((i) => i.kind === "report");
   return (
     <div className="needs-strip">
-      {needs.map((need) => <NeedItem key={keyOf(need)} w={w} need={need} signIn={signIn} />)}
+      {/* Out of sight rather than out of the page: coming back, it would take the keyboard from whoever is typing. */}
+      {needs.map((need) => <div key={keyOf(need)} hidden={"item" in need && inChat?.items.has(need.item.id)}><NeedItem w={w} need={need} signIn={signIn} /></div>)}
       {hasEnded(w) && <Ended w={w} />}
       {reports.map((item) => <Report key={item.id} item={item} />)}
       <AskedAnother w={w} />
@@ -46,12 +49,6 @@ export function Waiting({ w }: { w: Workspace }) {
       {dialog}
     </div>
   );
-}
-
-/** The one sentence about an agent in a list: what it needs, if it needs something, and what it is at otherwise. */
-export function lineOf(app: AppState, w: Workspace, status: Status): string {
-  const need = needsOf(app, w)[0];
-  return (need && firstLine(needText(need, w))) || summary(w, status);
 }
 
 export const keyOf = (need: Need) => ("item" in need ? need.item.id : need.kind);
@@ -87,38 +84,25 @@ export function NeedItem({ w, need, who, signIn }: { w: Workspace; need: Need; w
 
 const goOn = (w: Workspace) => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: false }));
 
-/** A box for an answer, and who gets it is said above. */
-function Answer({ item, autoFocus, onDone }: { item: InboxItem; autoFocus?: boolean; onDone?(): void }) {
-  const [text, setText] = useState("");
-  const send = async () => { if (text.trim() && (await attempt(() => rpc("inbox.answer", { id: item.id, answer: text }), "Answered")).ok) onDone?.(); };
-  return <form onSubmit={(e) => { e.preventDefault(); void send(); }}><input data-next="" value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" aria-label="Your answer" autoFocus={autoFocus} /><Act kind="primary" icon={Check} disabled={!text.trim()} run={send}>Answer</Act></form>;
-}
-
 function Question({ item, who }: { item: InboxItem; who?: Workspace }) {
   const narrow = useNarrow();
-  return <Waits tone="needs" who={who} title="It asks you" form={<Answer item={item} autoFocus={!who && !narrow} />}>{item.body}</Waits>;
+  return <Waits tone="needs" who={who} title="It asks you" form={<AnswerForm item={item} autoFocus={!who && !narrow} />}>{item.body}</Waits>;
 }
 
 function Wants({ item, who }: { item: InboxItem; who?: Workspace }) {
-  const { title, body, branch } = wishOf(item);
-  // An orchestrator may ask for one of its agents.
-  const other = useApp().workspaces.find((x) => item.by && x.id === item.workspaceId)?.name;
-  const answer = (approve: boolean) => attempt(() => rpc("inbox.publish", { id: item.id, approve }), approve ? (m) => m : "Declined");
+  const wish = wishOf(item);
+  const { body, branch } = wish;
+  const other = useOther(item);
   return (
-    <Waits
-      tone="needs" who={who} title={<>Wants to publish{other ? ` ${other}` : ""}{title ? `: ${title}` : other ? "" : " its branch"}</>}
-      actions={<>
-        {who && <Button kind="ghost" onClick={() => openTab(item.workspaceId, { tab: "changes" })}>Review</Button>}
-        <Act run={() => answer(false)}>Decline</Act>
-        <Act kind="primary" run={() => answer(true)}>Publish</Act>
-      </>}
-    >{(branch || body) && <>{branch && <>As <code>{branch}</code>{body && "\n"}</>}{body}</>}</Waits>
+    <Waits tone="needs" who={who} title={publishWords(wish, other)} actions={<PublishActs item={item} review={!!who} />}>
+      {(branch || body) && <>{branch && <>As <code>{branch}</code>{body && "\n"}</>}{body}</>}
+    </Waits>
   );
 }
 
 /** It finished and said how it went. Nothing waits for that, so it isn't in amber. */
 export function Report({ item, who }: { item: InboxItem; who?: Workspace }) {
-  return <Waits look={workspaceLook("done")} who={who} title="It finished" actions={<Act run={() => attempt(() => rpc("inbox.answer", { id: item.id, answer: "read" }))}>Got it</Act>}>{item.body}</Waits>;
+  return <Waits look={workspaceLook("done")} who={who} title="It finished" actions={<GotIt item={item} />}>{item.body}</Waits>;
 }
 
 function Ended({ w }: { w: Workspace }) {
@@ -150,7 +134,7 @@ function AskedAnother({ w }: { w: Workspace }) {
   if (!item || w.archivedAt) return null;
   const who = app.workspaces.find((x) => x.id === item.to);
   return (
-    <Waits look={workspaceLook("held")} title={`It asks ${who?.role ? "the orchestrator" : (who?.name ?? "another agent")}`} actions={!answering && <Button onClick={() => setAnswering(true)}>Answer it yourself</Button>} form={answering && <Answer key={item.id} item={item} autoFocus onDone={() => setAnswering(false)} />}>{item.body}</Waits>
+    <Waits look={workspaceLook("held")} title={`It asks ${who?.role ? "the orchestrator" : (who?.name ?? "another agent")}`} actions={!answering && <Button onClick={() => setAnswering(true)}>Answer it yourself</Button>} form={answering && <AnswerForm key={item.id} item={item} autoFocus onDone={() => setAnswering(false)} />}>{item.body}</Waits>
   );
 }
 

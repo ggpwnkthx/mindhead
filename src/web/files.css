@@ -21,3 +21,5 @@
 .tree-row svg { width: 14px; height: 14px; color: var(--faint); }
 .tree-row i { width: 14px; }
 .tree-row span { overflow: hidden; text-overflow: ellipsis; }
+/* The line somebody was sent to, from a test, a stack or a message. */
+.editor .cm-line.cm-place { background: var(--select); box-shadow: inset 2px 0 var(--blue); }

@@ -3,14 +3,13 @@
 import { ChevronDown, ChevronRight, CirclePlay, CircleStop, Ellipsis, FolderPlus, GitPullRequest, Pencil, Pin, Plus, RefreshCw, Search, Server, Settings, Trash2, House } from "lucide-react";
 import { useState } from "react";
 import { newest, type AppState, type Workspace } from "../shared/types.ts";
-import { needing, statusIn, tally } from "./attention.ts";
-import { lineOf } from "./needs.tsx";
+import { needing, tally } from "./attention.ts";
 import { useCommits } from "./repo-view.tsx";
 import { inProject, pinnedFirst } from "./organize.ts";
 import { Archived, organizeItems } from "./organize.tsx";
 import { projectPath } from "./route.ts";
 import { workspaceLook } from "./status.ts";
-import { attempt, go, rpc, type Status, titleOf, useApp, useClock, useSeen, useStored, plural, useNarrow } from "./store.ts";
+import { attempt, go, rpc, type Status, titleOf, useApp, useClock, useSeen, useStored, plural, useNarrow, statusOf, summary } from "./store.ts";
 import { Button, Count, Dialog, Field, Hint, IconButton, type Item, keyName, MenuList, PullIcon, StatusDot, StatusSign } from "./ui.tsx";
 import { CacheTimer, StateTime, useTimerTip } from "./timers.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
@@ -27,7 +26,7 @@ export function Sidebar({ here, home, project, onNew, onFind }: { here?: string;
   const [dialog, setDialog] = useState<{ kind: "rename" | "remove" | "publish" | "update"; w: Workspace }>();
   const publishing = dialog?.kind === "publish" ? app.workspaces.find((w) => w.id === dialog.w.id) : undefined;
   const { commits } = useCommits(publishing);
-  const status = (w: Workspace) => statusIn(app, w, seen[w.id]);
+  const status = (w: Workspace) => statusOf(w, seen[w.id]);
   const needs = needing(app);
   const pinned = pinnedFirst(app.workspaces);
   const row = (w: Workspace, depth = 0) => <Row key={w.id} w={w} status={status(w)} here={here === w.id} depth={depth} onMenu={(x, y) => setMenu({ x, y, w })} />;
@@ -97,7 +96,7 @@ function Row({ w, status, here, depth, onMenu }: { w: Workspace; status: Status;
   const host = app.hosts.find((h) => h.id === w.hostId);
   const harness = app.harnesses.find((h) => h.id === w.harness)?.name ?? w.harness;
   const queued = app.queued[w.id];
-  const line = lineOf(app, w, status);
+  const line = summary(w, status);
   const changes = w.changes?.files ? `${plural(w.changes.files, "file")} changed, +${w.changes.additions} −${w.changes.deletions}` : undefined;
   return (
     <div className={`ws ${here ? "here" : ""} ${status}`} style={{ paddingLeft: 10 + depth * 14 }} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>

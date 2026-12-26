@@ -1,11 +1,13 @@
 /**
  * What waits for a person, and what to do next with an agent. The sidebar, Home,
- * an agent's page and the shortcut that goes to the next one all ask here, so
- * that they agree. Nothing of React or the browser, so that it can be tested.
+ * a project's page and its views, an agent's page and the shortcut that goes to
+ * the next one all ask here, so that they agree. In a component that is
+ * statusOf() and summary() of the store, and useStatus() in a view. Nothing of React or the browser, so that it can be tested.
  */
 
-import { crewOf, type AppState, type InboxItem, type TerminalInfo, type Workspace } from "../shared/types.ts";
-import { type Status, workspaceStatus } from "./status.ts";
+import { crewOf, type AppState, type InboxItem, type Task, type TerminalInfo, type Workspace } from "../shared/types.ts";
+import { firstLine } from "./format.ts";
+import { openTasks, type Status, workspaceLook, workspaceStatus } from "./status.ts";
 
 type App = Pick<AppState, "projects" | "tasks" | "workspaces" | "inbox">;
 
@@ -63,28 +65,56 @@ export function statusIn(app: App, w: Workspace, seenAt: number | undefined): St
 
 export interface Wish { title?: string; body?: string; branch?: string }
 
-/** What a request to publish says. An agent wrote it, so nothing in it is taken for granted. */
+/** What a request to publish says. An agent wrote it, so nothing in it is taken for granted, and it is only so long. */
 export function wishOf(item: Pick<InboxItem, "body">): Wish {
   try {
     const got = JSON.parse(item.body) as Record<string, unknown> | null;
-    const text = (key: string) => (typeof got?.[key] === "string" && got[key] ? (got[key] as string) : undefined);
+    const text = (key: string) => (typeof got?.[key] === "string" && got[key] ? (got[key] as string).slice(0, 4000) : undefined);
     return { title: text("title"), body: text("body"), branch: text("branch") };
   } catch {
     return {};
   }
 }
 
+/** `other` is whose branch it is, where that isn't the one who asks. */
+export const publishWords = ({ title }: Wish, other?: string): string => `Wants to publish${other ? ` ${other}` : ""}${title ? `: ${title}` : other ? "" : " its branch"}`;
+
 /** A need in one sentence, for where there is one line. What an agent wrote may have more than one. */
 export function needText(need: Need, w: Workspace): string {
   switch (need.kind) {
     case "question": return need.item.body;
-    case "publish": { const { title } = wishOf(need.item); return title ? `Wants to publish: ${title}` : "Wants to publish its branch"; }
+    case "publish": return publishWords(wishOf(need.item));
     case "signIn": return "Not signed in";
     case "paused": return "Paused after many new agents";
     case "terminal": return w.agent.message || "Waits for an answer in its terminal";
     case "failed": return w.detail || "Couldn't be started";
     case "setup": return "The setup command failed";
   }
+}
+
+/** "3 at work, 1 to check, 2 next", or nothing when there is nothing left to do. */
+export function progressOf(tasks: readonly Task[], projectId: string): string {
+  const open = openTasks(tasks, projectId);
+  const count = (...states: Task["state"][]) => open.filter((t) => states.includes(t.state)).length;
+  return [[count("running"), "at work"], [count("review"), "to check"], [count("failed"), "failed"], [count("waiting"), "next"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ");
+}
+
+/** The one sentence about an agent: what it needs, if it needs something, and what it is at otherwise. */
+export function summaryIn(app: App, w: Workspace, status: Status): string {
+  const need = needsOf(app, w)[0];
+  const asked = need && firstLine(needText(need, w));
+  if (asked) return asked;
+  if (status === "building") return w.state === "removing" ? "Removing" : (w.progress?.steps.find((s) => s.state === "doing")?.label ?? "Setting up");
+  if (status === "failed" || status === "lost") return firstLine(w.detail) || workspaceLook(status).label;
+  if (w.role && w.agent.state !== "waiting") {
+    const line = progressOf(app.tasks, w.projectId);
+    const project = app.projects.find((p) => p.id === w.projectId);
+    if (line && status !== "stopped" && status !== "done") return project && crewOf(project).paused ? `Paused: ${line}` : line;
+  }
+  if (status === "waiting" || status === "held") return firstLine(w.agent.message) || "Waiting for an answer";
+  if (status === "stopped") return w.state === "stopped" ? "Stopped" : "The agent has ended";
+  if (status === "working") return firstLine(w.prompt) || "Working";
+  return firstLine(w.agent.message) || firstLine(w.prompt) || "Waiting for a task";
 }
 
 // ── What to do next ──────────────────────────────────────────────────────
@@ -103,6 +133,9 @@ export interface Next {
 
 /** Runs, but no agent is in it, and none is about to be. */
 export const hasEnded = (w: Workspace): boolean => w.state === "running" && !w.progress && ["exited", "none"].includes(w.agent.state) && !w.terminals.some((t) => t.kind === "agent" && t.running);
+
+/** It has no tabs, but Mindhead still knows what was said to it and what it answered. */
+export const canOnlyRead = (w: Workspace): boolean => w.state !== "running" && (!!w.archivedAt || w.state === "stopped" || w.state === "unreachable");
 
 /** Quiet for what is spelled out right below the header, where the main button is: two of those at once would leave one wondering. */
 const ASKED: Record<Need["kind"], Next> = {

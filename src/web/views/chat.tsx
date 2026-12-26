@@ -3,6 +3,7 @@
 import { ArrowDown, MessageCircleQuestionMark, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Workspace } from "../../shared/types.ts";
+import { answersInChat } from "../answers.tsx";
 import { MessageBox } from "../queue.tsx";
 import { ConversationSearch } from "../search.tsx";
 import { message, rpc, since, useApp, useNarrow, usePrefs } from "../store.ts";
@@ -13,6 +14,7 @@ import { type Talk, RowView, TalkContext } from "./chat/rows.tsx";
 import { anchorAt, isAtEnd, offsets, topFor, visible, wantsOlder } from "./chat/scroll.ts";
 import { groupTurns, type Row, rowsOf, withoutTwins } from "./chat/turns.ts";
 import { openTab, usePolled, useStatus } from "./kit.ts";
+import { workspaceLook } from "../status.ts";
 import "./chat.css";
 
 export { insertIntoComposer } from "./chat/composer.ts";
@@ -54,16 +56,17 @@ export function Chat({ w }: { w: Workspace }) {
 
 /** Why there is less here than one would think, and where the rest is. */
 function Partly({ w }: { w: Workspace }) {
-  if (w.state !== "running") return <Banner icon={SquareTerminal}><p>It isn't running, so this is only what Mindhead itself knows: what was said to it, and its last words of each turn.</p></Banner>;
+  if (w.state !== "running") return <Banner icon={SquareTerminal}><p>{w.state === "unreachable" ? "It can't be reached right now" : "It isn't running"}, so this is only what Mindhead itself knows: what was said to it, and its last words of each turn.</p></Banner>;
   return <Banner icon={SquareTerminal} actions={<Button onClick={() => openTab(w.id, { tab: "agent" })}>Open the terminal</Button>}><p>What it does step by step can't be read here. This is what was said to it, and its last words of each turn.</p></Banner>;
 }
 
 /** Below the newest row: what is going on right now. */
 function Now({ w, asks, error }: { w: Workspace; asks: boolean; error?: string }) {
   const { turnTimer } = usePrefs();
-  const { status, look } = useStatus()(w);
+  const { status } = useStatus()(w);
   if (error) return <Notice tone="failed">What is new can't be read. {error}</Notice>;
-  if (status === "working" && w.agent.state !== "idle") return <p className="chat-now" role="status"><StatusDot look={look} quiet />{turnTimer && w.agent.turn ? <TurnTimer w={w} /> : since(status, w.agent.since)}</p>;
+  // Also with a question open: it may go on with something else until it has the answer.
+  if (w.state === "running" && !w.agent.signedOut && (w.agent.state === "working" || w.agent.state === "starting")) return <p className="chat-now" role="status"><StatusDot look={workspaceLook("working")} quiet />{turnTimer && w.agent.turn ? <TurnTimer w={w} /> : since("working", w.agent.since)}</p>;
   // A permission or a menu, which only its own program can show. A question that came the proper way is a row above.
   if (status === "waiting" && w.agent.state === "waiting" && !asks) return <Banner tone="needs" icon={MessageCircleQuestionMark} actions={<Button kind="primary" onClick={() => openTab(w.id, { tab: "agent" })}>Open the terminal</Button>}><p>It waits in its terminal.{w.agent.message && <span>{w.agent.message}</span>}</p></Banner>;
   return null;
@@ -137,6 +140,24 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
     placed.current = { ...now.current, top: el.scrollTop };
     again();
   };
+  // What waits for an answer is answered here. A row that isn't drawn comes into view first.
+  const app = useApp();
+  const asked = rows.flatMap((r) => (r.type === "asked" && r.event.kind !== "report" && app.inbox.some((i) => i.id === r.event.inboxId && i.to === "user" && i.answeredAt === undefined) ? [r.event.inboxId] : []));
+  const goTo = (id: string) => {
+    const row = now.current.rows.find((r) => r.type === "asked" && r.event.inboxId === id);
+    if (!row) return;
+    const drawn = () => box.current?.querySelector(`[data-row="${CSS.escape(row.key)}"]`);
+    if (!drawn()) { talk.anchor = { id: row.ids.at(-1)!, by: 60 }; again(); }
+    setTimeout(() => {
+      drawn()?.scrollIntoView({ block: "nearest" });
+      drawn()?.querySelector<HTMLElement>("[data-next]")?.focus({ preventScroll: true });
+    });
+  };
+  const latest = useRef(goTo);
+  latest.current = goTo;
+  // Before it is painted, or there would be two forms for a moment.
+  useLayoutEffect(() => (asked.length ? answersInChat({ workspaceId: w.id, items: new Set(asked), show: (id) => latest.current(id) }) : undefined), [w.id, asked.join()]);
+
   const toEnd = () => { talk.anchor = undefined; placed.current.top = box.current!.scrollTop; again(); box.current!.focus({ preventScroll: true }); };
 
   const [opened, bump] = useReducer((n: number) => n + 1, 0);
@@ -144,7 +165,6 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
     w,
     isOpen: (id) => talk.open.has(id),
     setOpen: (ids, on) => { for (const id of ids) if (on) talk.open.add(id); else talk.open.delete(id); bump(); },
-    drafts: talk.drafts,
   }), [w, talk, opened]);
 
   return (

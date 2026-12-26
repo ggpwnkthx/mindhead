@@ -6,11 +6,10 @@ import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../sh
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { BranchLine } from "./repo-view.tsx";
-import { statusIn } from "./attention.ts";
-import { lineOf } from "./needs.tsx";
-import { PROJECT_VIEWS, projectPath, projectSettingsPath } from "./route.ts";
+import { PROJECT_VIEWS, projectPath } from "./route.ts";
+import { settingPath } from "./settings-index.ts";
 import { taskLook } from "./status.ts";
-import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen } from "./store.ts";
+import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen, statusOf, summary } from "./store.ts";
 import { Act, Hint, IconButton, type Item, Menu, Pick, Section, StatusDot, Toolbar } from "./ui.tsx";
 import { PROJECT_PAGES } from "./views.ts";
 import "./orchestrator.css";
@@ -58,7 +57,7 @@ export function TasksPanel({ w, commits, reloadRepo }: { w: Workspace; commits?:
         {PROJECT_VIEWS.filter((v) => v === "board" || v === "graph").map((v) => { const { icon: Icon, label, note } = PROJECT_PAGES[v]; return <a key={v} className="btn ghost" href={`#${projectPath(w.projectId, v)}`} data-tip={note}><Icon />{label}</a>; })}
         <span className="grow" />
         <Act kind="ghost" icon={paused ? Play : Pause} data-tip={paused ? "Let it start agents again" : "Nothing new starts until you let it go on"} run={() => attempt(() => rpc("orchestrator.pause", { projectId: w.projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
-        <IconButton icon={Settings} label={`What it may use: ${plural(crew.atOnce, "agent")} at once, and which ones`} onClick={() => go(projectSettingsPath(w.projectId))} />
+        <IconButton icon={Settings} label={`What it may use: ${plural(crew.atOnce, "agent")} at once, and which ones`} onClick={() => go(settingPath(w.projectId, "orchestrator").slice(1))} />
       </Toolbar>
       {!tasks.length && <Hint>No tasks yet. Tell it what you want to get done, in the box below its terminal. It splits that into tasks, and they show up here.</Hint>}
       {now.length > 0 && <Section title="At work" side={<span className="muted">{now.length}</span>}><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
@@ -74,10 +73,10 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const seen = useSeen();
   const [open, setOpen] = useState(false);
   const w = app.workspaces.find((x) => x.id === t.workspaceId);
-  const status = w && statusIn(app, w, seen[w.id]);
+  const status = w && statusOf(w, seen[w.id]);
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
   const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
-    : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : lineOf(app, w, status))
+    : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
     : t.state === "review" ? `To be checked: ${firstLine(t.report)}`
     : t.state === "done" ? firstLine(t.report) || "Done"
     : firstLine(t.note) || "Dropped";

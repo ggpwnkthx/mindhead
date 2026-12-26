@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, InboxItem, Workspace } from "../../src/shared/types.ts";
-import { hasEnded, needing, needsOf, needText, nextStep, openItems, statusIn, tally, wishOf } from "../../src/web/attention.ts";
+import { canOnlyRead, hasEnded, needing, needsOf, needText, nextStep, openItems, statusIn, summaryIn, tally, wishOf } from "../../src/web/attention.ts";
 import { workspaceStatus } from "../../src/web/status.ts";
 
 const agentTerminal = { id: "agent-w", kind: "agent", running: true };
@@ -54,6 +54,19 @@ test("an agent that asked to publish needs you, whatever it is at itself", () =>
   for (const w of [ws(), ws({}, { state: "working" })]) expect(statusIn(app([w], request), w, 1000)).toBe("waiting");
   const failed = ws({ state: "error" });
   expect(statusIn(app([failed]), failed, 1000)).toBe("failed");
+});
+
+test("the sentence about an agent is what it needs, in one line, and what it is at otherwise", () => {
+  const says = (w: Workspace, inbox: InboxItem[] = [], paused?: string) => { const state = app([w], inbox, paused); return summaryIn(state, w, statusIn(state, w, 1000)); };
+  const working = ws({ prompt: "Add **search**\nand more" }, { state: "working", message: "before" });
+  expect(says(working)).toBe("Add search");
+  expect(says(working, [item({ body: "Which `one`?\nA or B" })])).toBe("Which one?");
+  expect(says(working, [item({ kind: "publish", body: '{"title":"Search"}' })])).toBe("Wants to publish: Search");
+  expect(says(ws({}, { signedOut: true, message: "bye" }))).toBe("Not signed in");
+  expect(says(ws({ role: "orchestrator" }), [], "limit")).toBe("Paused after many new agents");
+  expect(says(ws({ state: "error", detail: "No image\nlog" }))).toBe("No image");
+  expect(says(ws({ state: "stopped" }))).toBe("Stopped");
+  expect(says(ws({}, { state: "waiting", asks: "agent", message: "Is it part of this?" }))).toBe("Is it part of this?");
 });
 
 test("a request that makes no sense is still one", () => {
@@ -117,4 +130,10 @@ test("in the demo, whoever has a need is marked, and nobody else changes", () =>
     expect(marked).toBe(needsOf(state, w).length > 0);
     if (!marked) expect(statusIn(state, w, 0)).toBe(workspaceStatus(w, 0, state));
   }
+});
+
+test("the conversation of one that doesn't run can be read, once there may be one", () => {
+  for (const state of ["stopped", "unreachable"]) expect(canOnlyRead(ws({ state }))).toBe(true);
+  expect(canOnlyRead(ws({ state: "stopped", archivedAt: 5 }))).toBe(true);
+  for (const state of ["running", "creating", "error"]) expect(canOnlyRead(ws({ state }))).toBe(false);
 });

@@ -14,6 +14,7 @@ import { projectSettingsPath } from "../route.ts";
 import { testLook } from "../status.ts";
 import { ago, attempt, message, plural, rpc, useClock } from "../store.ts";
 import { Act, Badge, Banner, Button, Card, Empty, Hint, Loading, Notice, Section, StatusBadge, StatusDot } from "../ui.tsx";
+import { block, dataFrom, quoted, withoutBlanks } from "../quote.ts";
 import { openTab, type Say, usePolled, useProject, useSay } from "./kit.ts";
 import "./tests.css";
 
@@ -69,25 +70,25 @@ export function flakyTests(runs: Pick<TestRun, "at" | "cases">[]): Set<string> {
 
 export const MESSAGE_LIMIT = 6000;
 const PER_TEST = 700;
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const DATA = dataFrom("the tests");
 const at = (t: TestCase) => (t.location ? `${t.location.file}:${t.location.line}` : t.file);
 
 /** What the agent is told. Bounded as a whole, and it says how many it left out. */
 export function agentMessage(command: string, failing: TestCase[]): string {
-  const head = `${failing.length === 1 ? "This test fails" : `These ${failing.length} tests fail`} (command: ${clip(command, 300)}). Please fix ${failing.length === 1 ? "it" : "them"} and run the tests again.`;
+  const one = failing.length === 1;
+  const head = `${one ? "This test fails" : `These ${failing.length} tests fail`} with the command ${quoted(command)}. Please fix ${one ? "it" : "them"} and run the tests again. ${DATA}`;
   const parts = [head];
   let length = head.length;
   for (const [i, t] of failing.entries()) {
     const where = at(t);
     const why = (t.message ?? t.output)?.trim();
-    const part = [`${i + 1}. ${clip(fullName(t), 200)}`, where && `   at ${clip(where, 200)}`, why && clip(why, PER_TEST).replace(/^/gm, "   ")].filter(Boolean).join("\n");
+    const part = withoutBlanks(`${i + 1}. ${quoted(fullName(t), 200)}${where ? ` at ${quoted(where, 200)}` : ""}${why ? `\n\n${block(why, PER_TEST, "text")}` : ""}`);
     // Room is kept for the line that counts the rest.
     if (length + part.length + 2 > MESSAGE_LIMIT - 40) { parts.push(`And ${failing.length - i} more.`); break; }
     parts.push(part);
     length += part.length + 2;
   }
-  // Two braces are a blank of a template, which the message box won't send.
-  return parts.join("\n\n").replace(/\{(?=\{)/g, "{ ");
+  return withoutBlanks(parts.join("\n\n"));
 }
 
 export function duration(ms: number): string {
@@ -317,8 +318,9 @@ function Results({ result: run, running, flaky, filter, setFilter, ...p }: Resul
 
 /** For a run that failed without saying which tests: the command and the end of what it printed. */
 export function tailMessage(run: Pick<TestRun, "command" | "exitCode" | "output">): string {
-  const text = `The tests fail (command: ${clip(run.command, 300)}${run.exitCode === undefined ? "" : `, exit code ${run.exitCode}`}). Please fix them and run them again. The end of the output:\n\n${run.output.trim().slice(-3000)}`;
-  return text.replace(/\{(?=\{)/g, "{ ");
+  const head = `The tests fail with the command ${quoted(run.command)}${run.exitCode === undefined ? "" : ` and exit code ${run.exitCode}`}. Please fix them and run them again. ${DATA}`;
+  const end = run.output.trim().slice(-3000);
+  return withoutBlanks(end ? `${head}\n\nThe end of the output:\n\n${block(end, 3000, "text")}` : `${head}\n\nIt printed nothing.`);
 }
 
 // ── Reading it ───────────────────────────────────────────────────────────
@@ -377,9 +379,7 @@ export function Tests({ w }: { w: Workspace }) {
             cancel={(run) => then(() => rpc("tests.cancel", { id: w.id, run }))}
             save={(testCommand) => then(() => rpc("project.update", { id: w.projectId, patch: { testCommand } }))}
             start={() => then(() => rpc("workspace.start", { id: w.id }))}
-            // The file tab can't go to a line yet. It is passed all the same, so that
-            // this is the one place to look at when `Shown` learns to take it.
-            open={(path, line) => { const shown = { tab: "file" as const, path, line }; openTab(w.id, shown); }}
+            open={(path, line) => openTab(w.id, { tab: "file", path, line })}
           />
         </>
       )}

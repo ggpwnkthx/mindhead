@@ -3,9 +3,10 @@
  * every planned task is a card, in the column that says what happens next.
  */
 
-import { ArrowRight, Check, CirclePlay, Columns3, Ellipsis, FileDiff, GitPullRequest, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, Check, CirclePlay, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { Task, Workspace } from "../../shared/types.ts";
+import { AnswerForm, PublishActs, useOther } from "../answers.tsx";
 import { Counts } from "../changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
@@ -13,6 +14,7 @@ import { projectPath, workspacePath } from "../route.ts";
 import { useCommits } from "../repo-view.tsx";
 import { RenameDialog, workspaceMenu } from "../sidebar.tsx";
 import { workspaceLook } from "../status.ts";
+import { publishWords, wishOf } from "../attention.ts";
 import { ago, attempt, firstLine, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useStored } from "../store.ts";
 import { CacheTimer, TurnTimer } from "../timers.tsx";
 import { Act, Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
@@ -174,7 +176,7 @@ export function menuOf(app: ReturnType<typeof useApp>, c: Card, show: (dialog: D
   const items: Item[] = [];
   if (w && !w.archivedAt) {
     items.push({ label: "Open", icon: ArrowRight, run: () => openWorkspace(w.id) });
-    if (c.ask) items.push({ label: "Answer", icon: MessageCircleQuestionMark, run: () => focusAnswer(c.key) });
+    if (c.needs.some((n) => n.kind === "question")) items.push({ label: "Answer", icon: MessageCircleQuestionMark, run: () => focusAnswer(c.key) });
     if (w.agent.signedOut && w.state === "running") items.push({ label: "Sign in", icon: IdCard, run: () => openWorkspace(w.id) });
     if (w.changes?.files) items.push({ label: "Review changes", icon: FileDiff, run: () => openTab(w.id, { tab: "changes" }) });
     if (report) items.push({ label: "Mark its report as read", icon: Check, run: () => void attempt(() => rpc("inbox.answer", { id: report.id, answer: "read" })) });
@@ -209,12 +211,9 @@ function CardView({ card: c, moved, showProject, dragged, onMenu, onDrag }: { ca
   const { w, task } = c;
   const name = task?.name ?? titleOf(w!);
   const archived = !!w?.archivedAt;
-  const asks = !!(c.ask || c.publish);
-  // An agent that asked to publish is idle as far as its status goes, but it does wait for the person.
   // A task's badge speaks for its task, unless its agent is why the card is where it is.
   const agents = w && (!task || (c.column === "needs" && (c.status === "waiting" || c.status === "failed")) || (c.column === "working" && task.state === "done"));
-  const look = archived ? workspaceLook("stopped") : asks ? workspaceLook("waiting") : agents ? status(w).look : taskLook(task!);
-  const words = archived ? "Archived" : c.publish && !c.ask ? "Wants to publish" : undefined;
+  const look = archived ? workspaceLook("stopped") : agents ? status(w).look : taskLook(task!);
   const harnessId = w?.harness ?? task!.harness;
   const harness = app.harnesses.find((h) => h.id === harnessId)?.name ?? harnessId;
   const model = w?.model ?? task?.model;
@@ -239,7 +238,7 @@ function CardView({ card: c, moved, showProject, dragged, onMenu, onDrag }: { ca
       {showProject && <p className="board-project">{app.projects.find((p) => p.id === c.projectId)?.name}</p>}
       {line && <p className="board-line">{line}</p>}
       <div className="board-badges">
-        <StatusBadge look={look}>{words}</StatusBadge>
+        <StatusBadge look={look}>{archived ? "Archived" : undefined}</StatusBadge>
         {(work === "merged" || work === "published") && <Badge>{work === "merged" ? "Merged" : "Published"}</Badge>}
         {w?.pr && <PullIcon pr={w.pr} />}
         {!!queued?.items.length && <Count n={queued.items.length} label={`${queued.items.length} queued`} hollow={queued.paused} tip={`${plural(queued.items.length, "message")} ${queued.paused ? "waiting, on hold" : "waiting to be sent"}`} />}
@@ -260,14 +259,15 @@ function CardView({ card: c, moved, showProject, dragged, onMenu, onDrag }: { ca
 /** The one sentence of a card. */
 function lineOf(app: ReturnType<typeof useApp>, c: Card): string {
   const { w, task, status } = c;
-  // The question is shown in full below.
-  if (c.ask) return "";
+  // What it asks is shown in full below.
+  if (c.needs[0] && "item" in c.needs[0]) return "";
   if (w?.archivedAt) return firstLine(task?.report) || w.branch;
   if (task?.state === "waiting") return whyWaiting(task, app);
   if (task?.state === "dropped") return firstLine(task.note) || "Dropped";
   if (task?.state === "done" && c.column === "done") return firstLine(task.report);
   if (task?.state === "review" && c.column === "check") return firstLine(task.report);
-  if (task?.state === "failed") return firstLine(task.note) || (w ? summary(w, status!) : "Its workspace couldn't be made");
+  // A workspace that failed says why itself, in the words the sidebar has too.
+  if (task?.state === "failed" && status !== "failed") return firstLine(task.note) || (w ? summary(w, status!) : "Its workspace couldn't be made");
   if (c.report && c.column === "check") return firstLine(c.report.body);
   if (w) return summary(w, status!);
   return task!.state === "running" ? "Starting" : firstLine(task!.brief);
@@ -284,43 +284,34 @@ function waitsFor(app: ReturnType<typeof useApp>, c: Card): string | undefined {
 
 /** What waits for the person, to be dealt with right on the card. */
 function Asks({ card: c, w }: { card: Card; w: Workspace }) {
-  const [answer, setAnswer] = useState("");
-  const send = async () => { if (answer.trim()) await attempt(() => rpc("inbox.answer", { id: c.ask!.id, answer }), "Answered"); };
-  const wish = c.publish && wishOf(c.publish.body);
+  const ask = c.needs.find((n) => n.kind === "question")?.item;
+  const publish = c.needs.find((n) => n.kind === "publish")?.item;
+  const wish = publish && wishOf(publish);
+  const whose = useOther(publish);
+  const other = c.needs[0];
   return (
     <>
-      {c.ask && (
-        <form className="board-ask" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          <p>{cut(c.ask.body, 1000)}</p>
-          <input id={answerId(c.key)} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" aria-label={`Your answer to ${titleOf(w)}`} />
-          <Act kind="primary" disabled={!answer.trim()} run={send}>Answer</Act>
-        </form>
-      )}
-      {c.publish && (
+      {ask && (
         <div className="board-ask">
-          {wish?.title && <p>{cut(wish.title)}</p>}
-          {wish?.branch && <p className="board-branch">As <code>{cut(wish.branch, 100)}</code></p>}
-          <div className="board-buttons">
-            <Button kind="ghost" icon={GitPullRequest} onClick={() => openTab(w.id, { tab: "changes" })}>Review</Button>
-            <Act run={() => attempt(() => rpc("inbox.publish", { id: c.publish!.id, approve: false }), "Declined")}>Decline</Act>
-            <Act kind="primary" run={() => attempt(() => rpc("inbox.publish", { id: c.publish!.id, approve: true }), (m) => m)}>Publish</Act>
-          </div>
+          <p>{cut(ask.body, 1000)}</p>
+          <AnswerForm key={ask.id} item={ask} id={answerId(c.key)} label={`Your answer to ${titleOf(w)}`} />
         </div>
       )}
-      {!c.ask && !c.publish && c.column === "needs" && w.state === "running" && <div className="board-buttons"><Button icon={w.agent.signedOut ? IdCard : ArrowRight} onClick={() => openWorkspace(w.id)}>{w.agent.signedOut ? "Sign in" : "Open to answer"}</Button></div>}
+      {publish && wish && (
+        <div className="board-ask">
+          <p>{cut(publishWords(wish, whose))}</p>
+          {wish.branch && <p className="board-branch">As <code>{cut(wish.branch, 100)}</code></p>}
+          <div className="board-buttons"><PublishActs item={publish} review /></div>
+        </div>
+      )}
+      {other && !("item" in other) && other.kind !== "failed" && <div className="board-buttons">{
+        other.kind === "setup" ? <Button icon={ArrowRight} onClick={() => openTab(w.id, { tab: "terminal", terminal: other.terminal.id })}>See why</Button>
+          : other.kind === "terminal" ? <Button icon={ArrowRight} onClick={() => openTab(w.id, { tab: "agent" })}>Open to answer</Button>
+          : <Button icon={other.kind === "signIn" ? IdCard : ArrowRight} onClick={() => openWorkspace(w.id)}>{other.kind === "signIn" ? "Sign in" : "Open"}</Button>
+      }</div>}
       {((w.state === "stopped" && c.column !== "done") || w.state === "error") && <div className="board-buttons"><Act icon={CirclePlay} run={() => attempt(() => rpc("workspace.start", { id: w.id }))}>Start</Act></div>}
     </>
   );
-}
-
-/** The request as the agent worded it. What can't be read is left out; the request itself can still be answered. */
-function wishOf(body: string): { title?: string; branch?: string } {
-  try {
-    const wish = JSON.parse(body) as { title?: unknown; branch?: unknown };
-    return { title: typeof wish.title === "string" ? wish.title : undefined, branch: typeof wish.branch === "string" ? wish.branch : undefined };
-  } catch {
-    return {};
-  }
 }
 
 /** A task that has no agent has no page, so what it says is read here. */

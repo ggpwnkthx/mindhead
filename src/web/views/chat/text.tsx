@@ -59,8 +59,8 @@ export const Code = memo(function Code({ text, lang = "", label }: { text: strin
 /** Something in backticks that can only be a file: with a folder, and with an ending. */
 const looksLikeFile = (text: string) => (/^(?:\/workspace\/)?[\w@.+-]+(?:\/[\w@.+()[\]-]+)*\/[\w@.+()[\]-]*\.[a-z]\w{0,9}(?::\d+(?:[:-]\d+)*)?$/i.test(text) ? filePath(text) : undefined);
 
-export function FileLink({ id, path, children }: { id: string; path: string; children?: ReactNode }) {
-  return <button type="button" className="link chat-file" title={`Open ${path}`} onClick={() => openTab(id, { tab: "file", path })}>{children ?? path}</button>;
+export function FileLink({ id, path, line, children }: { id: string; path: string; line?: number; children?: ReactNode }) {
+  return <button type="button" className="link chat-file" title={`Open ${path}${line ? `, line ${line}` : ""}`} onClick={() => openTab(id, { tab: "file", path, line })}>{children ?? path}</button>;
 }
 
 /** `id` is the workspace's: its files and its ports are what a link in there means. */
@@ -100,11 +100,11 @@ function Inlines({ id, parts }: { id: string; parts: Inline[] }): ReactNode {
   return parts.map((p, i) => {
     switch (p.type) {
       case "text": return p.text;
-      case "code": { const path = looksLikeFile(p.text); return path ? <FileLink key={i} id={id} path={path}><code>{p.text}</code></FileLink> : <code key={i}>{p.text}</code>; }
+      case "code": { const file = looksLikeFile(p.text); return file ? <FileLink key={i} id={id} {...file}><code>{p.text}</code></FileLink> : <code key={i}>{p.text}</code>; }
       case "strong": return <strong key={i}><Inlines id={id} parts={p.children} /></strong>;
       case "em": return <em key={i}><Inlines id={id} parts={p.children} /></em>;
       case "del": return <del key={i}><Inlines id={id} parts={p.children} /></del>;
-      case "file": return <FileLink key={i} id={id} path={p.path}><Inlines id={id} parts={p.children} /></FileLink>;
+      case "file": return <FileLink key={i} id={id} path={p.path} line={p.line}><Inlines id={id} parts={p.children} /></FileLink>;
       // Its real address shows, since the words can say another one. "localhost" is the agent's, as in its terminal.
       case "link": return <a key={i} href={p.href} title={p.href} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (p.href.startsWith("http")) { e.preventDefault(); followLink(id, p.href); } }}><Inlines id={id} parts={p.children} /></a>;
     }

@@ -1,13 +1,11 @@
+import { unquoted } from "./unquoted.ts";
 import { expect, test } from "bun:test";
 import { relative } from "node:path";
 import type { PickedElement, PreviewError } from "../../src/shared/preview.ts";
 import { blanks } from "../../src/shared/snippets.ts";
+import { standIn } from "./fake-store.ts";
 
-// The page's own store wants a browser. Nothing here asks a server.
-Object.assign(globalThis, {
-  localStorage: { getItem: () => null, setItem() {} }, matchMedia: () => ({ matches: false, addEventListener() {} }),
-  window: { addEventListener() {} }, document: { documentElement: { dataset: {} } }, location: { hash: "", protocol: "http:", host: "localhost", hostname: "localhost" },
-});
+standIn();
 const web = "../../src/web/views/preview";
 const { asInside, block, countText, errorsMessage, merged, MESSAGE_LIMITS, picksMessage, quoted } = (await import(`${web}/message.ts`)) as typeof import("../../src/web/views/preview/message.ts");
 const { filtered, mayTell, remember, signOf, untold, worstOf } = (await import(`${web}/errors.ts`)) as typeof import("../../src/web/views/preview/errors.ts");
@@ -21,20 +19,6 @@ const element = (over: Partial<PickedElement> = {}): PickedElement => ({ selecto
 const pick = (note: string, over: Partial<PickedElement> = {}) => ({ id: note, element: element(over), note });
 let ids = 0;
 const error = (over: Partial<PreviewError> = {}): PreviewError => ({ id: ++ids, kind: "error", level: "error", message: "TypeError: x is undefined", page: `${ORIGIN}/`, count: 1, first: 1000, last: 1000, ...over });
-
-/** What is left of a message without what is quoted, read as Markdown does: a fence ends at one that is as long. */
-function unquoted(text: string): string {
-  const out: string[] = [];
-  let fence = "";
-  for (const line of text.split("\n")) {
-    const marks = /^(`{3,})(\w*)$/.exec(line);
-    if (!fence && marks) fence = marks[1]!;
-    else if (fence) { if (marks && !marks[2] && marks[1]!.length >= fence.length) fence = ""; }
-    else out.push(line.replace(/(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)/g, ""));
-  }
-  expect(fence).toBe("");
-  return out.join("\n");
-}
 
 // ── Elements ─────────────────────────────────────────────────────────────
 
