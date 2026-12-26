@@ -134,6 +134,9 @@ export interface Next {
 /** Runs, but no agent is in it, and none is about to be. */
 export const hasEnded = (w: Workspace): boolean => w.state === "running" && !w.progress && ["exited", "none"].includes(w.agent.state) && !w.terminals.some((t) => t.kind === "agent" && t.running);
 
+/** It has no tabs, but Mindhead still knows what was said to it and what it answered. */
+export const canOnlyRead = (w: Workspace): boolean => w.state !== "running" && (!!w.archivedAt || w.state === "stopped" || w.state === "unreachable");
+
 /** Quiet for what is spelled out right below the header, where the main button is: two of those at once would leave one wondering. */
 const ASKED: Record<Need["kind"], Next> = {
   question: { step: "answer", label: "Answer", quiet: true },

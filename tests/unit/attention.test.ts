@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, InboxItem, Workspace } from "../../src/shared/types.ts";
-import { hasEnded, needing, needsOf, needText, nextStep, openItems, statusIn, summaryIn, tally, wishOf } from "../../src/web/attention.ts";
+import { canOnlyRead, hasEnded, needing, needsOf, needText, nextStep, openItems, statusIn, summaryIn, tally, wishOf } from "../../src/web/attention.ts";
 import { workspaceStatus } from "../../src/web/status.ts";
 
 const agentTerminal = { id: "agent-w", kind: "agent", running: true };
@@ -130,4 +130,10 @@ test("in the demo, whoever has a need is marked, and nobody else changes", () =>
     expect(marked).toBe(needsOf(state, w).length > 0);
     if (!marked) expect(statusIn(state, w, 0)).toBe(workspaceStatus(w, 0, state));
   }
+});
+
+test("the conversation of one that doesn't run can be read, once there may be one", () => {
+  for (const state of ["stopped", "unreachable"]) expect(canOnlyRead(ws({ state }))).toBe(true);
+  expect(canOnlyRead(ws({ state: "stopped", archivedAt: 5 }))).toBe(true);
+  for (const state of ["running", "creating", "error"]) expect(canOnlyRead(ws({ state }))).toBe(false);
 });

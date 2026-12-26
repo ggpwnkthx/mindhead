@@ -3,7 +3,8 @@
 import { Archive, ArchiveRestore, Bot, ListChecks, CirclePlay, CornerDownLeft, Ellipsis, ExternalLink, Files, FileDiff, GitBranch, GitPullRequest, Globe, IdCard, Lock, MessageSquareReply, PanelRight, PencilLine, Play, RefreshCw, Search, Server, ShieldCheck, ShieldHalf, SquareTerminal, Upload, type LucideIcon, ChevronLeft, CornerLeftUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppState, PromptTemplate, SearchHit, Step, Workspace } from "../shared/types.ts";
-import { type Next, nextStep, needsOf, type Step as NextStep } from "./attention.ts";
+import { useInChat } from "./answers.tsx";
+import { canOnlyRead, type Next, nextStep, needsOf, type Step as NextStep } from "./attention.ts";
 import { ChangesTab, Counts, useDiff, useViewed } from "./changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { FileTab, FileTree, type Place } from "./files.tsx";
@@ -25,7 +26,7 @@ import { auditLook, pullLook, stepLook, workspaceLook } from "./status.ts";
 import { attempt, bytes, loadStored, markSeen, progress, rpc, saveStored, setPrefs, since, statusOf, titleOf, toast, useApp, useClock, useNarrow, usePrefs, useSeen } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Timers } from "./timers.tsx";
-import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, Notice, PullIcon, Resizer, Spinner, StatusDot, StatusSign } from "./ui.tsx";
+import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, type Item, keyName, Loading, Menu, Notice, PullIcon, Resizer, Spinner, StatusDot, StatusSign, Tabs } from "./ui.tsx";
 import { AGENT_VIEWS, PROJECT_PAGES } from "./views.ts";
 import { Preview } from "./views/preview.tsx";
 import { runCommand, startShell, Workbench } from "./workbench.tsx";
@@ -97,7 +98,11 @@ export function WorkspaceView({ w }: { w: Workspace }) {
 
   // From a card, a graph or the palette: a tab of this agent. A phone shows one thing at a time and has no tabs.
   const [wantedTab, setWantedTab] = useState<Shown>();
-  useShown(w.id, running && (narrow || laidOut), (shown) => {
+  // One that doesn't run has no tabs, but its conversation can be read.
+  const [reading, setReading] = useState(false);
+  useEffect(() => { if (running) setReading(false); }, [running]);
+  useShown(w.id, running ? narrow || laidOut : canOnlyRead(w), (shown) => {
+    if (!running) return shown.tab === "chat" ? setReading(true) : undefined;
     if (narrow) return setWantedTab({ ...shown });
     switch (shown.tab) {
       case "agent": { const id = `t:${agent?.id}`; return setLayout((l) => { const g = groupOf(l, id); return g ? activate(l, g.id, id) : l; }); }
@@ -148,11 +153,14 @@ export function WorkspaceView({ w }: { w: Workspace }) {
 
   // What the header offers. What waits is right below it, with everything there is to do about it, so for that it goes there.
   const page = useRef<HTMLElement>(null);
+  const inChat = useInChat(w.id);
   const next = nextStep(app, w, status, { reviewed: !!diff?.files.length && diff.files.every(viewed.has), unpublished });
   const take = async (step: NextStep): Promise<unknown> => {
     switch (step) {
       case "answer": case "signIn": case "goOn": {
-        const there = page.current?.querySelector<HTMLElement>(".needs-strip [data-next]");
+        const asked = needsOf(app, w, true).find((n) => n.kind === "question");
+        if (step === "answer" && asked && inChat?.items.has(asked.item.id)) return inChat.show(asked.item.id);
+        const there = page.current?.querySelector<HTMLElement>(".needs-strip > :not([hidden]) [data-next]");
         there?.focus();
         return there?.matches("input") ? undefined : there?.click();
       }
@@ -181,11 +189,11 @@ export function WorkspaceView({ w }: { w: Workspace }) {
         note={w.archivedAt ? "Archived" : running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : workspaceLook(status).label}
       >
         {next && <NextButton w={w} next={next} run={() => take(next.step)} />}
-        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={agentMenu(app, w, { narrow, unpublished, ask: setDialog, find: () => setFinding(true), review: () => showChange(), view: showView })} />
+        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={agentMenu(app, w, { narrow, unpublished, ask: setDialog, find: () => setFinding(true), review: () => showChange(), view: running ? showView : () => setReading(true) })} />
         {!narrow && running && <IconButton icon={PanelRight} label={panel ? "Hide the side panel" : "Show the side panel"} keys={keyName("\\")} active={panel} onClick={() => setPrefs({ panel: !panel })} />}
       </Header>
       <Waiting w={w} />
-      {!running ? <NotRunning w={w} onRemove={() => setDialog("remove")} /> : narrow ? (
+      {!running ? <NotRunning w={w} reading={reading} onRead={setReading} onRemove={() => setDialog("remove")} /> : narrow ? (
         <Phone w={w} diff={diff} error={error} reload={reload} viewed={viewed} panelProps={panelProps} asked={wantedTab} reveal={reveal} />
       ) : (
         <div className="ws-body" style={panel ? { gridTemplateColumns: `minmax(0, 1fr) 1px ${panelWidth}px` } : undefined}>
@@ -239,7 +247,7 @@ function agentMenu(app: AppState, w: Workspace, on: { narrow: boolean; unpublish
   const views: Item[] = running && !on.narrow ? [
     ...VIEW_KINDS.map((kind): Item => ({ label: AGENT_VIEWS[kind].label, icon: AGENT_VIEWS[kind].icon, run: () => on.view(kind) })),
     { label: "Changes", icon: FileDiff, keys: keyName("G"), run: on.review },
-  ] : [];
+  ] : canOnlyRead(w) ? [{ label: AGENT_VIEWS.chat.label, icon: AGENT_VIEWS.chat.icon, run: () => on.view("chat") }] : [];
   const pages: Item[] = w.role ? PROJECT_VIEWS.filter((v) => v !== "agents").map((v) => ({ label: `${PROJECT_PAGES[v].label} of the project`, icon: PROJECT_PAGES[v].icon, run: () => { location.hash = `#${projectPath(w.projectId, v)}`; } })) : [];
   return [
     ...views,
@@ -262,7 +270,20 @@ function agentMenu(app: AppState, w: Workspace, on: { narrow: boolean; unpublish
 
 // ── While it doesn't run ─────────────────────────────────────────────────
 
-function NotRunning({ w, onRemove }: { w: Workspace; onRemove(): void }) {
+/** What there is to know and to do about it, and next to that its conversation, where there can be one. */
+function NotRunning({ reading, onRead, ...p }: { w: Workspace; reading: boolean; onRead(on: boolean): void; onRemove(): void }) {
+  const { w } = p;
+  if (!canOnlyRead(w)) return <WhyNot {...p} />;
+  const { View } = AGENT_VIEWS.chat;
+  return (
+    <div className="ws-away">
+      <Tabs label="Of this agent" value={reading ? "chat" : "state"} onChange={(v) => onRead(v === "chat")} items={[{ value: "state", label: w.archivedAt ? "Archived" : workspaceLook(w.state === "stopped" ? "stopped" : "lost").label }, { value: "chat", label: AGENT_VIEWS.chat.label, icon: AGENT_VIEWS.chat.icon }]} />
+      <div>{reading ? <Guard><View w={w} /></Guard> : <WhyNot {...p} />}</div>
+    </div>
+  );
+}
+
+function WhyNot({ w, onRemove }: { w: Workspace; onRemove(): void }) {
   useClock(1000);
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [w.progress?.log]);

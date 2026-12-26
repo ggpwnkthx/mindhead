@@ -18,6 +18,7 @@ const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
 const { quoted } = await import("../../src/web/views/chat/composer.ts");
 const { Conversation, conversationOf } = await import("../../src/web/views/chat/conversation.ts");
+const { answersInChat, useInChat } = await import("../../src/web/answers.tsx");
 const { Chat } = await import("../../src/web/views/chat.tsx");
 const { groupTurns, rowsOf } = await import("../../src/web/views/chat/turns.ts");
 
@@ -182,4 +183,18 @@ test("of a long conversation only the end is in the page at first", async () => 
   expect(html).toContain("Answer 2999.");
   expect(html).not.toContain("Answer 1000.");
   expect(html.match(/data-row=/g)!.length).toBeLessThan(80);
+});
+
+test("the page knows which questions the chat in front has a form for", () => {
+  const Has = ({ of }: { of: string }) => <>{[...(useInChat(of)?.items ?? [])].join() || "none"}</>;
+  const has = (of: string) => renderToStaticMarkup(<Has of={of} />);
+  expect(has("w1")).toBe("none");
+  const first = answersInChat({ workspaceId: "w1", items: new Set(["i1"]), show: () => {} });
+  expect([has("w1"), has("w2")]).toEqual(["i1", "none"]);
+  // The next one is there before the last one leaves.
+  const second = answersInChat({ workspaceId: "w1", items: new Set(["i2"]), show: () => {} });
+  first();
+  expect(has("w1")).toBe("i2");
+  second();
+  expect(has("w1")).toBe("none");
 });

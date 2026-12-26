@@ -3,6 +3,7 @@
 import { ArrowDown, MessageCircleQuestionMark, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Workspace } from "../../shared/types.ts";
+import { answersInChat } from "../answers.tsx";
 import { MessageBox } from "../queue.tsx";
 import { ConversationSearch } from "../search.tsx";
 import { message, rpc, since, useApp, useNarrow, usePrefs } from "../store.ts";
@@ -55,7 +56,7 @@ export function Chat({ w }: { w: Workspace }) {
 
 /** Why there is less here than one would think, and where the rest is. */
 function Partly({ w }: { w: Workspace }) {
-  if (w.state !== "running") return <Banner icon={SquareTerminal}><p>It isn't running, so this is only what Mindhead itself knows: what was said to it, and its last words of each turn.</p></Banner>;
+  if (w.state !== "running") return <Banner icon={SquareTerminal}><p>{w.state === "unreachable" ? "It can't be reached right now" : "It isn't running"}, so this is only what Mindhead itself knows: what was said to it, and its last words of each turn.</p></Banner>;
   return <Banner icon={SquareTerminal} actions={<Button onClick={() => openTab(w.id, { tab: "agent" })}>Open the terminal</Button>}><p>What it does step by step can't be read here. This is what was said to it, and its last words of each turn.</p></Banner>;
 }
 
@@ -139,6 +140,24 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
     placed.current = { ...now.current, top: el.scrollTop };
     again();
   };
+  // What waits for an answer is answered here. A row that isn't drawn comes into view first.
+  const app = useApp();
+  const asked = rows.flatMap((r) => (r.type === "asked" && r.event.kind !== "report" && app.inbox.some((i) => i.id === r.event.inboxId && i.to === "user" && i.answeredAt === undefined) ? [r.event.inboxId] : []));
+  const goTo = (id: string) => {
+    const row = now.current.rows.find((r) => r.type === "asked" && r.event.inboxId === id);
+    if (!row) return;
+    const drawn = () => box.current?.querySelector(`[data-row="${CSS.escape(row.key)}"]`);
+    if (!drawn()) { talk.anchor = { id: row.ids.at(-1)!, by: 60 }; again(); }
+    setTimeout(() => {
+      drawn()?.scrollIntoView({ block: "nearest" });
+      drawn()?.querySelector<HTMLElement>("[data-next]")?.focus({ preventScroll: true });
+    });
+  };
+  const latest = useRef(goTo);
+  latest.current = goTo;
+  // Before it is painted, or there would be two forms for a moment.
+  useLayoutEffect(() => (asked.length ? answersInChat({ workspaceId: w.id, items: new Set(asked), show: (id) => latest.current(id) }) : undefined), [w.id, asked.join()]);
+
   const toEnd = () => { talk.anchor = undefined; placed.current.top = box.current!.scrollTop; again(); box.current!.focus({ preventScroll: true }); };
 
   const [opened, bump] = useReducer((n: number) => n + 1, 0);

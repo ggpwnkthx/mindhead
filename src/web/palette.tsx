@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
 import type { Workspace } from "../shared/types.ts";
+import { canOnlyRead } from "./attention.ts";
 import { archive, pin, unarchive } from "./organize.tsx";
 import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { VIEW_KINDS } from "./layout.ts";
@@ -40,6 +41,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
     return [
       ...spaces.map(({ w, status }): Entry => ({ id: w.id, group: "Agents", label: fullTitle(w), note: summary(w, status), look: workspaceLook(status), run: () => go(`/w/${w.id}`) })),
       ...(here ? [
+        ...(canOnlyRead(here) ? [{ id: "chat", group: fullTitle(here), label: "Open chat", note: AGENT_VIEWS.chat.note, icon: AGENT_VIEWS.chat.icon, run: () => openTab(here.id, { tab: "chat" }) }] : []),
         ...(here.archivedAt ? [{ id: "back", group: fullTitle(here), label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(here) }] : [
           ...(running ? [
             { id: "shell", group: fullTitle(here), label: "New shell", icon: SquareTerminal, keys: "Ctrl+`", run: () => press("Backquote", true) },

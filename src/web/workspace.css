@@ -1,4 +1,6 @@
 .ws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.ws-away { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.ws-away > :last-child { flex: 1; min-height: 0; }
 .statusbar { display: flex; align-items: center; height: 25px; padding: 0 6px; border-top: 1px solid var(--line); font-size: var(--size-s); color: var(--faint); flex: none; overflow: hidden; }
 .statusbar > button { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; white-space: nowrap; }
 .statusbar > button:hover { background: var(--hover); color: var(--text); }

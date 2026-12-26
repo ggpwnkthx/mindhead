@@ -5,6 +5,7 @@
  */
 
 import { Check, GitPullRequest } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import type { InboxItem } from "../shared/types.ts";
 import { clearDraft, useDraft } from "./drafts.ts";
 import { openTab } from "./nav.ts";
@@ -47,4 +48,25 @@ export const GotIt = ({ item }: { item: Pick<InboxItem, "id"> }) => <Act run={()
 export function useOther(item: InboxItem | undefined): string | undefined {
   const { workspaces } = useApp();
   return item?.by && item.by !== item.workspaceId ? workspaces.find((w) => w.id === item.workspaceId)?.name : undefined;
+}
+
+// ── One at a time ────────────────────────────────────────────────────────
+
+/** The chat that is in the page, with the questions it has a form for. */
+interface InChat { workspaceId: string; items: ReadonlySet<string>; /** Goes to the form, wherever in the conversation it is. */ show(id: string): void }
+let chat: InChat | undefined;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener));
+
+/** The chat says so for as long as it is in front, and calls what this returns when it no longer is. */
+export function answersInChat(next: InChat): () => void {
+  const tell = (now: InChat | undefined) => { chat = now; for (const listener of listeners) listener(); };
+  tell(next);
+  return () => { if (chat === next) tell(undefined); };
+}
+
+/** What is asked in the conversation is answered there. The same form below the header would be one too many. */
+export function useInChat(workspaceId: string): InChat | undefined {
+  const now = useSyncExternalStore(subscribe, () => chat, () => chat);
+  return now?.workspaceId === workspaceId ? now : undefined;
 }

@@ -7,7 +7,7 @@
 import { Play, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { crewOf, type InboxItem, type Workspace } from "../shared/types.ts";
-import { AnswerForm, GotIt, PublishActs, useOther } from "./answers.tsx";
+import { AnswerForm, GotIt, PublishActs, useInChat, useOther } from "./answers.tsx";
 import { hasEnded, type Need, needsOf, needText, openItems, publishWords, wishOf } from "./attention.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { openTab, openWorkspace } from "./nav.ts";
@@ -35,10 +35,12 @@ export function Waiting({ w }: { w: Workspace }) {
   // The page itself says what went wrong, with the steps and the log.
   const needs = needsOf(app, w, true).filter((n) => n.kind !== "failed");
   const [signIn, dialog] = useSignIn();
+  const inChat = useInChat(w.id);
   const reports = w.archivedAt ? [] : openItems(app, w, true).filter((i) => i.kind === "report");
   return (
     <div className="needs-strip">
-      {needs.map((need) => <NeedItem key={keyOf(need)} w={w} need={need} signIn={signIn} />)}
+      {/* Out of sight rather than out of the page: coming back, it would take the keyboard from whoever is typing. */}
+      {needs.map((need) => <div key={keyOf(need)} hidden={"item" in need && inChat?.items.has(need.item.id)}><NeedItem w={w} need={need} signIn={signIn} /></div>)}
       {hasEnded(w) && <Ended w={w} />}
       {reports.map((item) => <Report key={item.id} item={item} />)}
       <AskedAnother w={w} />
