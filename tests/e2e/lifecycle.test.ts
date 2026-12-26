@@ -60,6 +60,7 @@ writeFileSync(join(home, "config/harnesses.json"), JSON.stringify([{
 }]));
 
 const { Controller } = await import("../../src/core/controller.ts");
+const { createApi } = await import("../../src/server/api.ts");
 
 const repo = join(home, "repo");
 const origin = join(home, "origin.git");
@@ -828,6 +829,68 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       }
     }, 900_000);
 
+    test("a person gives and takes skills for one independent agent", async () => {
+      const files = (name: string) => ({ "SKILL.md": btoa(`---\nname: ${name}\ndescription: A note for one agent.\n---\n`) });
+      const root = "/home/agent/.agents/skills";
+      const ids: string[] = [];
+      let api = createApi(app);
+      const create = async (name: string, prompt: string, skills?: string[]) => {
+        const w = await api["workspace.create"]({ projectId, hostId, harness: "script", name, prompt, skills });
+        ids.push(w.id);
+        await until(`${name} is made`, () => state(w.id).state !== "creating", 900_000);
+        expect([state(w.id).state, state(w.id).detail]).toEqual(["running", undefined]);
+        await ready(w.id, 1);
+        return w.id;
+      };
+      const has = async (id: string, name: string) => (await app.workspaces.link(id).call<{ name: string }[]>("fs.list", { path: root })).some((f) => f.name === name);
+      for (const name of ["first-note", "later-note", "own-note", "shared-note"]) app.skills.put({ projects: name === "shared-note" ? "all" : [], files: files(name) });
+      try {
+        const id = await create("personal", `$ test -f ${root}/first-note/SKILL.md && echo first-skill-arrived\n$ mkdir -p ${root}/own-note; echo mine > ${root}/own-note/SKILL.md`, ["first-note"]);
+        expect((await screen(id)).split("\n")).toContain("first-skill-arrived");
+        const other = await create("without-personal", "$ echo ready");
+        expect(await has(other, "first-note")).toBe(false);
+        expect(await api["skill.give"]({ id, skill: "later-note" })).toEqual({ when: "It takes effect when the agent is started again.", why: undefined });
+        expect(await has(id, "first-note")).toBe(true);
+        expect(await has(id, "later-note")).toBe(true);
+        expect(await has(id, "shared-note")).toBe(true);
+        expect(await has(other, "later-note")).toBe(false);
+
+        await app.workspaces.say(id, "$ mindhead spawn --name personal-child '$ echo child-ready'");
+        await ready(id, 2);
+        const child = app.workspaces.find("personal-child").id;
+        ids.unshift(child);
+        await until("the independent child is running", () => state(child).state === "running");
+        await ready(child, 1);
+        await api["skill.give"]({ id: child, skill: "later-note" });
+        await app.workspaces.say(id, "$ mindhead skill give later-note personal; mindhead skill take first-note personal; mindhead skill give first-note personal-child; mindhead skill take later-note personal-child");
+        await ready(id, 3);
+        expect((await screen(id)).match(/mindhead: mindhead skill ls lists/g)).toHaveLength(4);
+        expect(await has(id, "first-note")).toBe(true);
+        expect(await has(child, "first-note")).toBe(false);
+        expect(await has(child, "later-note")).toBe(true);
+
+        expect((await api["skill.give"]({ id, skill: "own-note" })).why).toContain("workspace's own");
+        await api["skill.take"]({ id, skill: "own-note" });
+        await api["skill.take"]({ id, skill: "first-note" });
+        expect(await has(id, "first-note")).toBe(false);
+        const readOwn = async () => atob((await app.workspaces.link(id).call<{ data: string }>("fs.read", { path: `${root}/own-note/SKILL.md` })).data);
+        expect(await readOwn()).toBe("mine\n");
+
+        app.stop();
+        await boot();
+        api = createApi(app);
+        await until("personal is back", () => state(id).state === "running");
+        await app.workspaces.stop(id);
+        await app.workspaces.start(id);
+        expect(await has(id, "first-note")).toBe(false);
+        expect(await has(id, "later-note")).toBe(true);
+        expect(await readOwn()).toBe("mine\n");
+      } finally {
+        for (const id of ids) await app.workspaces.remove(id, { force: true, by: "person" });
+        for (const name of ["first-note", "later-note", "own-note", "shared-note"]) app.skills.remove(name);
+      }
+    }, 900_000);
+
     test("a skill for one task: there before its first turn, only for its agent, and its orchestrator hears when it goes", async () => {
       const at = '"$HOME/.agents/skills/lone-notes"';
       const skill = (body: string) => ({ projects: [], files: { "SKILL.md": btoa(`---\nname: lone-notes\ndescription: Take notes alone.\n---\n${body}\n`), "bin/run": btoa("#!/bin/sh\necho lone-ran\n") }, exec: ["bin/run"] });
@@ -847,6 +910,9 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
         await heard("> first turn: First lone-ran mindhead: --skill is for a project's orchestrator");
         await heard("> has none");
         const id = app.orchestrators.task(projectId, "taught").workspaceId!;
+        const api = createApi(app);
+        await expect(api["skill.give"]({ id, skill: "lone-notes" })).rejects.toThrow("skills are fixed when it starts");
+        await expect(api["skill.take"]({ id, skill: "lone-notes" })).rejects.toThrow("skills are fixed when it starts");
         const sees = (what: string, body: string) => until(what, async () => {
           const engine = app.hosts.engine(hostId);
           const main = (await engine.list()).find((c) => c.labels["mindhead.workspace"] === id && c.labels["mindhead.role"] === "workspace")!;

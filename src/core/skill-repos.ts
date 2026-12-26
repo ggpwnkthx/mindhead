@@ -139,6 +139,15 @@ export class SkillRepos {
     return skill;
   }
 
+  /** A person can pick directly from any repository they added. Keep the files at this commit. */
+  async pick(id: string, at?: string) {
+    const { commit } = this.repo(id.split("/").slice(0, 2).join("/"));
+    const skill = this.pinned(id, at ?? commit);
+    const content = await this.content(skill);
+    const { repository, path } = this.pinned(id, skill.commit);
+    return { ...content, pick: id, source: { repository, commit: skill.commit, path } };
+  }
+
   /** A person can still read SKILL.md when another file rules out a copy. */
   async inspect(id: string, commit: string) {
     const skill = this.pinned(id, commit);

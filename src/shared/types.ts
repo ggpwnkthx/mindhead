@@ -1,6 +1,7 @@
 /** Types the controller, the CLI and the UI share. */
 
 import type { SignalKind, Vitals } from "./signals.ts";
+import type { PersonalSkill, SkillRefresh } from "./skills.ts";
 import type { TestRunSummary } from "./tests.ts";
 
 export type EngineName = "podman" | "docker";
@@ -179,6 +180,8 @@ export interface Harness {
   seed?: Record<string, string>;
   /** Where it looks for skills, relative to the home folder. */
   skills?: string;
+  /** How an active session discovers a new skill on disk. */
+  skillRefresh?: SkillRefresh;
   /** Its own file of standing instructions, relative to the home folder. An orchestrator's go there. */
   memory?: string;
   /** Added for agents that Mindhead talks to instead of a person, so that they don't stop at a dialog. */
@@ -539,6 +542,9 @@ export interface WorkspaceConfig {
   bringingUp?: boolean;
   /** Skills it gets beside those shared with its project, by their ids. One may have left the library since. */
   skills?: string[];
+  /** The copies a person picked, stored together with the workspace's list. */
+  skillCopies?: PersonalSkill[];
+  skillsFixed?: boolean;
   /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
   agentStart?: { at: number; fresh: boolean; resumed?: boolean };
 }
@@ -563,7 +569,10 @@ export interface ListeningPort {
   by?: string;
 }
 
-export interface Workspace extends WorkspaceConfig {
+export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
+  /** The copies a person picked, without their files. */
+  givenSkills?: Pick<PersonalSkill, "id" | "pick" | "rev" | "source">[];
+  skillsMissing?: Record<string, string>;
   state: WorkspaceState;
   /** Since when it has been in that state, as far as this Mindhead has seen. */
   stateAt?: number;
@@ -978,7 +987,7 @@ export interface AppState {
   hosts: Host[];
   projects: ProjectConfig[];
   workspaces: Workspace[];
-  harnesses: (Pick<Harness, "id" | "name" | "secrets" | "signIn"> & { /** It can be told which model to use. */ picks: boolean; /** Also in the middle of a conversation: "any", or any "named" one but not its own choice. */ switches?: "any" | "named"; about?: string; /** The latest there is. */ version?: string; /** Hosts that are just getting it. */ updating?: string[]; /** Hosts where it couldn't be installed, and which one is used there instead. */ stuck?: { hostId: string; version: string; why: string }[] })[];
+  harnesses: (Pick<Harness, "id" | "name" | "secrets" | "signIn" | "skillRefresh"> & { /** It has a skills folder. */ takesSkills?: boolean; /** It can be told which model to use. */ picks: boolean; /** Also in the middle of a conversation: "any", or any "named" one but not its own choice. */ switches?: "any" | "named"; about?: string; /** The latest there is. */ version?: string; /** Hosts that are just getting it. */ updating?: string[]; /** Hosts where it couldn't be installed, and which one is used there instead. */ stuck?: { hostId: string; version: string; why: string }[] })[];
   /** What the models are good for, by "<harness> <model>", and since when that is known. */
   about: { models: Record<string, string>; at?: number; problem?: string };
   /** When the registry was last asked for new versions. */

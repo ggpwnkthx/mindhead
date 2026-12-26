@@ -64,6 +64,8 @@ test("pins raw git objects and reports each refused folder without losing its ne
   git("add", ".");
   git("commit", "-m", "second");
   const first = await repos.get("p", key);
+  const given = await repos.pick(key, commit);
+  expect(given).toEqual({ ...first, pick: key, source: { repository: id, commit, path: item.path } });
   expect(first.files.bin).toBe("AP8K");
   expect(first.rev).toBe(item.rev);
   const copied = await repos.copy({ id: key, commit });
@@ -72,6 +74,7 @@ test("pins raw git objects and reports each refused folder without losing its ne
   expect(await repos.update(id)).toMatchObject({ added: [id + "/new"], changed: [key], gone: [id + "/old"] });
   expect((await repos.get("p", key)).rev).not.toBe(item.rev);
   await expect(repos.copy({ id: key, commit })).rejects.toThrow("current commit");
+  await expect(repos.pick(key, commit)).rejects.toThrow("current commit");
   const lost: string[] = [];
   repos.onRemoved((repo, p) => lost.push(p ?? repo));
   repos.share(id, ["q"]);
@@ -83,7 +86,7 @@ test("pins raw git objects and reports each refused folder without losing its ne
 });
 
 test("neither guest commands nor agent requests on a workspace link manage skill repositories", async () => {
-  for (const args of [["repo", "ls"], ["repo", "add", id], ["repo", "update", id], ["repo", "rm", id], ["add", id + "/notes"]]) {
+  for (const args of [["repo", "ls"], ["repo", "add", id], ["repo", "update", id], ["repo", "rm", id], ["add", id + "/notes"], ["give", "notes", "w"], ["take", "notes", "child"]]) {
     const result = Bun.spawnSync([process.execPath, "-e", 'import {runCli} from "./src/guest/cli.ts"; await runCli("skill", ' + JSON.stringify(args) + ')']);
     // An orchestrator can list skills there; nothing else of "skill" exists for an agent.
     expect(result.exitCode).not.toBe(0);
@@ -94,13 +97,13 @@ test("neither guest commands nor agent requests on a workspace link manage skill
     const peer = new Peer((d) => process.stdout.write(d), {
       onRequest(method, p) {
         if (method === "hello") return { protocol: PROTOCOL_VERSION };
-        return peer.call(p.method, { id: "shop/tools" });
+        return peer.call(p.method, { id: p.id ?? "shop/tools", skill: "notes", skills: ["notes"] });
       },
     });
     process.stdin.on("data", (d) => peer.feed(d));`;
   const engine = { execArgv: () => [process.execPath, "-e", workspace] } as unknown as Engine;
   for (const role of [undefined, "orchestrator"]) {
-    const agent = new AgentApi({ workspaces: { config: () => ({ role }) } } as unknown as Controller);
+    const agent = new AgentApi({ workspaces: { config: () => ({ id: "w", role }) } } as unknown as Controller);
     const request = (method: string, params: unknown) => agent.handle("w", method, params);
     const link = new Link(engine, "w", { up() {}, down() {}, request } as any);
     try {
@@ -109,6 +112,10 @@ test("neither guest commands nor agent requests on a workspace link manage skill
         const method = "skill.repo." + action;
         await expect(link.call("try", { method })).rejects.toThrow("unknown request");
         await expect(link.call("try", { method: "agent." + method })).rejects.toThrow("unknown command");
+      }
+      for (const method of ["skill.give", "skill.take", "workspace.create"]) for (const id of ["w", "child"]) {
+        await expect(link.call("try", { method, id })).rejects.toThrow("unknown request");
+        await expect(link.call("try", { method: "agent." + method, id })).rejects.toThrow("unknown command");
       }
     } finally { link.close(); }
   }

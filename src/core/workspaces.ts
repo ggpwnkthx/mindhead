@@ -13,6 +13,7 @@
  */
 
 import type { Vitals } from "../shared/signals.ts";
+import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
@@ -144,7 +145,9 @@ export class Workspaces {
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
-    return { ...config, ...live, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
+    const { skillCopies, ...shown } = config;
+    const givenSkills = skillCopies?.map(({ id, pick, rev, source }) => ({ id, pick, rev, source }));
+    return { ...shown, ...live, givenSkills, skillsFixed: this.app.skills.fixed(config) || undefined, skillsMissing: config.skills?.length ? this.app.skills.undelivered(config.id) : undefined, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
   }
 
   get(id: string): Workspace {
@@ -213,14 +216,19 @@ export class Workspaces {
 
   // ── Creating ───────────────────────────────────────────────────────────
 
+  createAsPerson({ skills, ...p }: Omit<CreateParams, "skills" | "parentId" | "role"> & { skills?: SkillPick[] }): Promise<Workspace> {
+    return this.create({ ...p, parentId: undefined, role: undefined }, skills);
+  }
+
   /** Decides everything and stores it; the building goes on in the background. */
-  async create(p: CreateParams): Promise<Workspace> {
+  async create(p: CreateParams, picks?: SkillPick[]): Promise<Workspace> {
     const project = this.app.project(p.projectId);
     const hostId = p.hostId ?? project.defaults.host;
     this.app.hosts.engine(hostId);
     const asked = carriedOver({ harness: p.harness ?? project.defaults.harness, model: p.model });
     const h = harnessOf(asked.harness);
     const model = this.app.logins.wanted({ harness: h.id, projectId: project.id, hostId, model: asked.model ?? (h.id === project.defaults.harness ? project.defaults.model : undefined) });
+    const skillCopies = picks === undefined ? [] : await this.app.skills.atStart(picks, h.id);
     const taken = (name: string) => this.app.store.workspaces.all().some((w) => w.name === name);
     const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? p.prompt, taken);
 
@@ -229,6 +237,8 @@ export class Workspaces {
     const base = await mirror.resolve(p.base || project.defaultBranch);
     // It may have been removed in the meantime.
     this.app.project(project.id);
+    const parent = p.parentId ? this.app.store.workspaces.get(p.parentId) : undefined;
+    const skills = skillCopies.length ? skillCopies.map((s) => s.pick) : p.skills;
 
     const config: WorkspaceConfig = {
       id: newId(),
@@ -247,7 +257,9 @@ export class Workspaces {
       egress: p.egress ?? project.defaults.egress,
       limits: { ...project.defaults.limits, ...p.limits },
       image: p.image ?? project.image ?? "",
-      skills: p.skills?.length ? p.skills : undefined,
+      skills: skills?.length ? skills : undefined,
+      skillCopies: skillCopies.length ? skillCopies : undefined,
+      skillsFixed: (parent && (parent.role === "orchestrator" || this.app.skills.fixed(parent))) || undefined,
       createdAt: Date.now(),
     };
     this.app.store.workspaces.put(config);
@@ -502,7 +514,9 @@ export class Workspaces {
 
   private mainSpec(config: WorkspaceConfig, project: ProjectConfig, h: Harness, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, ip: string): ContainerSpec {
     const n = names(config.id);
-    const { prompt: _prompt, ...rest } = config;
+    const { prompt: _prompt, skillCopies, ...rest } = config;
+    // A label can recover library choices for a task. A person's copy needs the files kept with it.
+    if (skillCopies?.length) rest.skills = rest.skills?.filter((id) => !skillCopies.some((s) => s.pick === id));
     return {
       name: n.main,
       role: "workspace",
@@ -754,7 +768,7 @@ export class Workspaces {
       // There is only one of these for a project.
       const role = workspace.role === "orchestrator" && !this.app.orchestrators.of(project.id) ? workspace.role : undefined;
       // Its label was written before its agent started, but it did.
-      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, skills: skillList(workspace.skills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
+      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, skills: skillList(workspace.skills), skillCopies: undefined, projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
       this.live.set(id, { ...fresh("unreachable", "Found on the host"), found: true });
     } catch {
       // Not one we can make sense of; leave it alone.
