@@ -7,6 +7,7 @@ import type { QueuedMessage, Workspace } from "../shared/types.ts";
 import { blanksLeft, knownIn, TemplatePick, useBlanks } from "./snippets.tsx";
 import { attempt, plural, rpc, useApp } from "./store.ts";
 import { Button, IconButton } from "./ui.tsx";
+import "./queue.css";
 
 export function MessageBox({ w }: { w: Workspace }) {
   const app = useApp();

@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { DeviceInfo, Workspace } from "../shared/types.ts";
 import { attempt, rpc, titleOf, useApp } from "./store.ts";
 import { Confirm, copy, type Item, Menu, Switch } from "./ui.tsx";
+import "./ports.css";
 
 const SHIFTY = "This one has USB of its own. On many such boards, the ESP32-S3 for one, a program can act as a keyboard or a network card for the computer it's plugged into. So an agent that gets it could reach beyond its container. If the board has a second port marked UART or COM, use that.";
 

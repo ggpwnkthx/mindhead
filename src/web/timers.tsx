@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { Workspace } from "../shared/types.ts";
 import { BIG_CACHE, cacheState, cacheTip, countdown, entryOf, span, tokens, turnState } from "../shared/timers.ts";
 import { ago, go, statusOf, titleOf, useApp, usePrefs, useSeen } from "./store.ts";
+import "./timers.css";
 
 // ── One clock for every timer ────────────────────────────────────────────
 

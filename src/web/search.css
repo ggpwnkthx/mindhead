@@ -1,0 +1,6 @@
+.talk-scope { display: flex; align-items: center; gap: 8px; padding: 7px 12px 2px; color: var(--faint); font-size: 12px; }
+.talk mark, .passage mark { background: color-mix(in srgb, var(--blue) 28%, transparent); color: inherit; border-radius: 2px; }
+.passage { height: 100%; overflow: auto; background: var(--work); }
+.passage header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; color: var(--dim); }
+.passage header time { margin-left: auto; color: var(--faint); }
+.passage-text { padding: 8px 14px 18px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 90ch; }

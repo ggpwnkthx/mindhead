@@ -14,6 +14,7 @@ import { BranchLine } from "./repo-view.tsx";
 import { Ports } from "./ports.tsx";
 import { ago, attempt, bytes, plural, type Prefs, rpc, setPrefs, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
 import { Act, Button, copy, IconButton, Spinner } from "./ui.tsx";
+import "./panel.css";
 
 
 /** What the gate turned away, looked at every now and then while somebody is there. */

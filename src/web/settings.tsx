@@ -13,6 +13,7 @@ import { Snippets } from "./snippets.tsx";
 import { NETWORKS } from "./start.tsx";
 import { ago, attempt, bytes, go, plural, rpc, setPrefs, signInLink, titleOf, toast, useApp, useClock, useNarrow, usePrefs } from "./store.ts";
 import { Act, Button, Choice, Confirm, copy, Field, IconButton, keyName, Row, Segmented, Spinner, Switch } from "./ui.tsx";
+import "./settings.css";
 
 export function SettingsView({ section, item }: { section: string; item?: string }) {
   const app = useApp();

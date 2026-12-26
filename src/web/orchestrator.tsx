@@ -9,6 +9,7 @@ import { BranchLine } from "./repo-view.tsx";
 import { Section } from "./panel.tsx";
 import { ago, attempt, firstLine, go, plural, rpc, statusOf, summary, useApp, useClock, useSeen } from "./store.ts";
 import { Act, Button, Choice, IconButton, type Item, Menu, StatusDot } from "./ui.tsx";
+import "./orchestrator.css";
 
 /** Picks any number of things, but at least one. The first one picked comes first. */
 export function Several({ label, prefix = "", icon: Icon, value, options, onChange }: { label: string; prefix?: string; icon?: LucideIcon; value: string[]; options: { value: string; label: string; note?: string }[]; onChange(value: string[]): void }) {

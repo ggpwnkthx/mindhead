@@ -1,3 +1,5 @@
+// First, so that what a component says about its own look comes after what all of them share.
+import { Act, isMod, Resizer, Spinner, Tooltips } from "./ui.tsx";
 import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-ext-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
@@ -14,8 +16,8 @@ import { Sidebar, tree } from "./sidebar.tsx";
 import { StartDialog } from "./start.tsx";
 import { CacheAlerts } from "./timers.tsx";
 import { attempt, dismiss, fullTitle, go, setPrefs, signIn, start, statusOf, useApp, useNarrow, usePrefs, useRoute, useSeen, useStore, useToasts } from "./store.ts";
-import { Act, isMod, Resizer, Spinner, Tooltips } from "./ui.tsx";
 import { WorkspaceView } from "./workspace.tsx";
+import "./shell.css";
 
 function App() {
   const { connection, state, denied } = useStore();

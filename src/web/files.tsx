@@ -14,6 +14,7 @@ import { revOf } from "./repo.ts";
 import { attempt, message, rpc } from "./store.ts";
 import { toBase64 } from "./base64.ts";
 import { Act, IconButton, Spinner } from "./ui.tsx";
+import "./files.css";
 
 type Entry = { name: string; dir: boolean; size: number };
 

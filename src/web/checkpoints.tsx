@@ -9,6 +9,7 @@ import { parseDiff } from "./diff.ts";
 import { revOf } from "./repo.ts";
 import { ago, attempt, message, plural, rpc, toast, useClock } from "./store.ts";
 import { Act, Button, Choice, Dialog, IconButton, Row, Spinner, Switch } from "./ui.tsx";
+import "./checkpoints.css";
 
 type Plan = ApiResult<"checkpoint.plan">;
 

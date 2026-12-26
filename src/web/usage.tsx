@@ -5,6 +5,7 @@ import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
 import { byNeed, fullest, inWords, isLimited, levelOf, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
 import { ago, attempt, go, rpc, useApp, useClock } from "./store.ts";
 import { Act, Button, Dialog } from "./ui.tsx";
+import "./usage.css";
 
 const nameOf = (app: AppState, id: string) => app.logins.find((l) => l.id === id)?.name ?? id;
 const width = (used: number) => `${Math.min(100, Math.max(0, used))}%`;

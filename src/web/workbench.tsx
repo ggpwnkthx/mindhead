@@ -13,6 +13,8 @@ import { PassageTab } from "./search.tsx";
 import { attempt, rpc, useApp } from "./store.ts";
 import { TerminalPane } from "./terminal.tsx";
 import { Button, copy, IconButton, type Item, keyName, Menu, MenuList, Resizer } from "./ui.tsx";
+import "./workbench.css";
+import "./views/preview.css";
 
 export interface BenchProps {
   w: Workspace;

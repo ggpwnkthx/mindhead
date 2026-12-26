@@ -1,0 +1,30 @@
+.menu { position: fixed; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--raise); color: var(--text); box-shadow: var(--shadow); min-width: 190px; max-width: min(360px, calc(100vw - 16px)); overflow: hidden; }
+.menu:focus-visible { outline: 0; }
+.menu > input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 9px 12px; }
+.menu > input:focus { outline: 0; border-color: var(--line); }
+.menu-items { padding: 5px; max-height: min(420px, 60vh); overflow-y: auto; }
+.menu-items h4 { padding: 6px 9px 4px; }
+.menu-items p { padding: 8px 9px; color: var(--faint); }
+.menu-items button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 5px 9px; border-radius: 6px; }
+.menu-items button > svg { color: var(--dim); }
+.menu-items button > span:not(.status) { flex: 1; min-width: 0; }
+.menu-items button b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-items button small { display: block; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.menu-items button.active:not(:disabled) { background: var(--select); }
+.menu-items button.danger { color: var(--red); }
+.menu-items button.danger svg { color: inherit; }
+.menu-items button:disabled { color: var(--faint); }
+.menu-items .check { color: var(--blue); display: block; }
+.menu-items.talk.stale { opacity: .55; }
+.menu-items.talk { max-height: 56vh; }
+.menu-items.talk h4 { display: flex; justify-content: space-between; gap: 10px; }
+.menu-items.talk h4 time { font-weight: 400; }
+.menu-items.talk button { align-items: flex-start; }
+.menu-items.talk button > span:not(.status) { display: block; }
+.menu-items.talk button > svg { margin-top: 2px; }
+.menu-items.talk button b { display: inline; font-weight: 500; }
+.menu-items.talk button small { display: inline; margin-left: 8px; }
+.menu-items.talk button p { color: var(--dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.menu-items.talk p.bad { color: var(--red); }
+.menu-items.talk .talk-note { padding: 3px 9px 5px; font-size: 12px; }
+.menu-items.talk .talk-note b { display: block; font-weight: 500; }

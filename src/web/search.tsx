@@ -6,6 +6,7 @@ import { SKIPPED } from "../shared/search.ts";
 import type { SearchHit, SearchResults, Workspace } from "../shared/types.ts";
 import { ago, fullTitle, go, message, rpc, useApp, useClock } from "./store.ts";
 import { Segmented, Spinner } from "./ui.tsx";
+import "./search.css";
 
 const WHO = { person: { label: "You", icon: User }, agent: { label: "Agent", icon: Bot }, mindhead: { label: "Mindhead", icon: Sparkles } } as const;
 const KIND: Record<SearchHit["kind"], string> = { task: "task", message: "message", question: "question", answer: "answer", report: "report", brief: "brief", note: "review note", terminal: "terminal" };

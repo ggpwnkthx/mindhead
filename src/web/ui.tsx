@@ -3,6 +3,12 @@
 import { Check, ChevronDown, LoaderCircle, X, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import type { Status } from "./store.ts";
+import "./ui/controls.css";
+import "./ui/menu.css";
+import "./ui/dialog.css";
+import "./ui/form.css";
+import "./ui/layout.css";
+import "./ui/status.css";
 
 export const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 /** Ctrl belongs to the terminal, so elsewhere than on a Mac Mindhead's own shortcuts are with Ctrl and Shift. */

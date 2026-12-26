@@ -1,0 +1,23 @@
+.bench { min-width: 0; min-height: 0; background: var(--work); display: grid; }
+.split { display: grid; min-width: 0; min-height: 0; }
+.group { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.tabs { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px; background: var(--frame); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
+.tab { position: relative; display: flex; align-items: center; height: 27px; border-radius: 6px; color: var(--dim); flex: none; max-width: 210px; }
+.tab > button:first-child { display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 9px; min-width: 0; }
+.tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab small { color: var(--faint); font-variant-numeric: tabular-nums; }
+.tab small.bad { color: var(--red); }
+.tab:hover { background: var(--hover); }
+.tab.on { background: var(--hover); color: var(--text); }
+.focused .tab.on { background: var(--select); }
+.tab .x { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; margin-right: 5px; margin-left: -4px; color: var(--faint); }
+.tab .x:hover { background: var(--select); color: var(--text); }
+.tab.slot::before, .tab.slot-after::after { content: ""; position: absolute; left: -2px; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: var(--blue); }
+.tab.slot-after::after { left: auto; right: -2px; }
+.group-body { flex: 1; min-height: 0; position: relative; }
+.drop-zone { position: absolute; inset: 0; background: color-mix(in srgb, var(--blue) 16%, transparent); border: 1.5px solid var(--blue); border-radius: 4px; pointer-events: none; z-index: 8; }
+.drop-zone.left { right: 50%; }
+.drop-zone.right { left: 50%; }
+.drop-zone.top { bottom: 50%; }
+.drop-zone.bottom { top: 50%; }

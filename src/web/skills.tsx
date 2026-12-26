@@ -6,6 +6,7 @@ import { fromBase64, toBase64 } from "./base64.ts";
 import { addSkillFiles, changeSkillFile, composeSkill, fileText, folderSkill, keepLineEnds, parseSkill, removeSkillFile, setSkillProject, sizeOf, sizeText, SKILL_MD, type SkillFile, skillFileProblems, skillFiles, skillName, skillPut, skillTotals, textData } from "./skills-data.ts";
 import { attempt, message, plural, rpc, useApp } from "./store.ts";
 import { Act, Button, Confirm, Field, IconButton, type Item, Menu, Row, Segmented, Switch } from "./ui.tsx";
+import "./skills.css";
 
 type Scope = SkillInfo["projects"];
 type LoadedSkill = Awaited<ReturnType<typeof rpc<"skill.get">>>;

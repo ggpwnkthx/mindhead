@@ -12,6 +12,7 @@ import { Button, Dialog, Field, IconButton, type Item, keyName, MenuList, Status
 import { CacheTimer, TurnTimer } from "./timers.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "./dialogs.tsx";
 import { UsageFoot } from "./usage.tsx";
+import "./sidebar.css";
 
 export function Sidebar({ here, onNew, onFind }: { here?: string; onNew(project?: string): void; onFind(): void }) {
   const app = useApp();

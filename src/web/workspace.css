@@ -1,0 +1,36 @@
+.workspace { display: flex; flex-direction: column; background: var(--frame); height: 100%; overflow: hidden; }
+.ws-head { display: flex; align-items: center; gap: 8px; height: var(--bar); padding: 0 8px 0 14px; flex: none; }
+/* The name is what one looks for: the state beside it gives way first, and only then the name. */
+.ws-head h1 { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; max-width: 45%; }
+.ws-head .state { color: var(--faint); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1000 auto; }
+.ws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.statusbar { display: flex; align-items: center; height: 25px; padding: 0 6px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); flex: none; overflow: hidden; }
+.statusbar > button { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; white-space: nowrap; }
+.statusbar > button:hover { background: var(--hover); color: var(--text); }
+.statusbar > button svg { width: 13px; height: 13px; }
+.statusbar > .bad { color: var(--red); }
+.statusbar > button b { margin-left: 2px; }
+.making { border-top: 1px solid var(--line); background: var(--work); }
+.making-in { max-width: 620px; margin: 0 auto; padding: 7vh 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.making blockquote { border-left: 2px solid var(--line-strong); padding-left: 14px; color: var(--dim); white-space: pre-wrap; max-height: 140px; overflow: auto; }
+.steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.steps li { display: flex; align-items: center; gap: 10px; }
+.steps li time { color: var(--faint); font-variant-numeric: tabular-nums; }
+.steps .todo { color: var(--faint); }
+.steps .doing svg { color: var(--blue); }
+.steps .done svg { color: var(--green); }
+.steps .failed, .steps .failed svg { color: var(--red); }
+.failure { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.failure pre { background: var(--red-bg); border-radius: 8px; padding: 10px 12px; }
+.making details pre { margin-top: 8px; max-height: 260px; overflow: auto; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--dim); }
+.ws-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws-main > .bench { flex: 1; }
+
+@media (max-width: 760px) {
+  .ws-head { padding-left: 4px; }
+  .phone { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+  .phone-body { flex: 1; min-height: 0; position: relative; overflow: auto; background: var(--work); }
+  .phone-nav { display: flex; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .phone-nav button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; font-size: 11px; color: var(--faint); }
+  .phone-nav button[aria-current="true"] { color: var(--blue); }
+}

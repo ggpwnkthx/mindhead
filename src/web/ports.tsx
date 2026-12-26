@@ -5,6 +5,7 @@ import type { ListeningPort, Workspace } from "../shared/types.ts";
 import { address, notWeb, ownPort } from "../shared/ports.ts";
 import { attempt, current, rpc, toast, titleOf, useApp } from "./store.ts";
 import { Button, copy, IconButton, type Item, Menu } from "./ui.tsx";
+import "./ports.css";
 
 /** Whether this browser is on the machine Mindhead runs on, which is where ports open. */
 export const isHere = () => ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);

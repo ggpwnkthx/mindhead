@@ -10,6 +10,7 @@ import { AddProject } from "./settings.tsx";
 import { StartBox } from "./start.tsx";
 import { Act, Button, StatusDot } from "./ui.tsx";
 import { Ask } from "./workspace.tsx";
+import "./home.css";
 
 export function Home() {
   const app = useApp();

@@ -1,0 +1,11 @@
+.port-row { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 3px 8px 3px 14px; }
+.port-row > svg { width: 14px; height: 14px; color: var(--faint); flex: none; }
+.port-what { flex: 1; min-width: 0; }
+.port-what > span, .port-what .link { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.port-what > span { color: var(--dim); }
+.port-what b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.port-what .link { font-size: 12px; font-variant-numeric: tabular-nums; }
+.port-what .link svg { width: 11px; height: 11px; opacity: 0; }
+.port-what .link:hover svg, .port-what .link:focus-visible svg { opacity: 1; }
+.quiet .port-what b, .quiet .port-what > span { color: var(--faint); }
+.port-row > .btn { height: 24px; padding: 0 8px; }

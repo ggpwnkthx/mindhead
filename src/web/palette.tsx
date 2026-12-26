@@ -11,6 +11,7 @@ import { knownIn, shellInFront } from "./snippets.tsx";
 import { portName, openPort, isHere } from "./ports.tsx";
 import { ConversationSearch } from "./search.tsx";
 import { Dialog, keyName, StatusDot } from "./ui.tsx";
+import "./palette.css";
 
 interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; status?: Status; keys?: string; /** Stays open, to go on in it. */ keep?: boolean; run(): void }
 

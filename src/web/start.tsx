@@ -11,6 +11,7 @@ import { blanksLeft, SaveTemplate, TemplatePick, useBlanks } from "./snippets.ts
 import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
 import { attempt, go, plural, rpc, setPrefs, toast, useApp, usePrefs } from "./store.ts";
 import { Button, Choice, Dialog, Field, type Item, keyName, Menu, Segmented, isMod } from "./ui.tsx";
+import "./start.css";
 
 export const NETWORKS: { value: EgressMode; label: string; note: string }[] = [
   { value: "open", label: "Open network", note: "The internet, and whatever the host can reach" },

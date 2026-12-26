@@ -1,0 +1,8 @@
+.skill-card { overflow-wrap: anywhere; }
+.skill-card small.warn { display: flex; align-items: flex-start; gap: 6px; }
+.skill-card small.warn svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+/* A skill's other files in its form: path, size and what can be done with it, with a refusal or a text area on a line of its own. */
+.skill-files > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 0; }
+.skill-files > li + li { border-top: 1px solid var(--line); }
+.skill-files > li > input { flex: 1 1 180px; min-width: 0; }
+.skill-files .warn, .skill-files textarea { flex-basis: 100%; }

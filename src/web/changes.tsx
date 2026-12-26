@@ -10,6 +10,7 @@ import { branchStatus } from "./repo.ts";
 import { useRepoRead } from "./repo-view.tsx";
 import { attempt, loadStored, message, plural, rpc, saveStored, setPrefs, toast, useApp, usePrefs } from "./store.ts";
 import { Act, Button, Confirm, copy, IconButton, keyName, Menu, Segmented, Spinner, isMod } from "./ui.tsx";
+import "./changes.css";
 
 /** A file with more changed lines than this starts out folded. */
 const LONG = 800;

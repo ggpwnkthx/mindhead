@@ -24,6 +24,7 @@ import { TerminalPane } from "./terminal.tsx";
 import { Timers } from "./timers.tsx";
 import { Act, Button, copy, Dialog, Field, IconButton, isMod, keyName, Menu, Resizer, Spinner, StatusDot } from "./ui.tsx";
 import { PortTab, runCommand, startShell, Workbench } from "./workbench.tsx";
+import "./workspace.css";
 
 export function WorkspaceView({ w }: { w: Workspace }) {
   const app = useApp();
