@@ -79,3 +79,11 @@ test("everything in the demo has a known tone and words for it", () => {
   ];
   for (const l of looks) { expect(TONES).toContain(l.tone); expect(l.label).toBeTruthy(); }
 });
+
+import { previewLook } from "../../src/web/status.ts";
+test("a page in the preview looks like the worst of its errors, and can't be told without the tools", () => {
+  expect(previewLook("error")).toEqual({ tone: "failed", label: "Error" });
+  expect(previewLook("warning")).toEqual({ tone: "needs", label: "Warning" });
+  expect(previewLook("none")).toEqual({ tone: "ready", label: "No errors" });
+  expect(previewLook(undefined).tone).toBe("unknown");
+});

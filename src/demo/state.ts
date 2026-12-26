@@ -197,6 +197,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     tasks,
     untold: { w_lead: 1 },
     queued: {
+      w_search_claude: { ready: true, items: [] },
       w_checkout: { ready: false, items: [{ id: "q_1", workspaceId: "w_checkout", pos: 0, at: ago(5 * MIN), text: "Validate the email before you enable Pay." }, { id: "q_2", workspaceId: "w_checkout", pos: 1, at: ago(3 * MIN), text: "Then add a test for an empty cart." }] },
       w_search_codex: { ready: false, paused: true, items: [{ id: "q_3", workspaceId: "w_search_codex", pos: 0, at: ago(2 * MIN), text: "Also match SKUs." }] },
     },
@@ -231,7 +232,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     },
     rooms: [],
     secrets: [{ name: "OPENROUTER_API_KEY", scope: "all" }, { name: "STRIPE_TEST_KEY", scope: "p_shop" }],
-    // The demo has no proxy; the browser-tools task brings a page with the script in it.
+    // Opened by the window, see preview.ts.
     previews: [],
     forwards: [
       { workspaceId: "w_checkout", port: 5173, localPort: previewPort },
