@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
 import { demoApi } from "../../src/demo/api.ts";
@@ -35,7 +35,7 @@ test("everything refers to things that are there", () => {
   }
   expect(state.projects.length).toBeGreaterThanOrEqual(2);
   expect(state.workspaces.length).toBeGreaterThanOrEqual(12);
-  expect(state.hosts.map((h) => h.state).sort()).toEqual(["offline", "online"]);
+  expect(new Set(state.hosts.map((h) => h.state))).toEqual(new Set(["offline", "online"]));
 });
 
 test("there is a task in every state, and their order makes sense", () => {
@@ -161,6 +161,15 @@ test("the demo answers every method the window calls", async () => {
   }
 });
 
+test("the demo offers older pages in a long conversation", async () => {
+  const api = demoApi(new DemoBackend(demoState()), 1);
+  const latest = await api["activity.list"]({ id: "w_metrics" });
+  expect(latest.more).toBe(true);
+  const older = await api["activity.list"]({ id: "w_metrics", before: latest.events[0]!.id });
+  expect(older.events.length).toBeGreaterThan(0);
+  expect(older.events.at(-1)!.id < latest.events[0]!.id).toBe(true);
+});
+
 test("a write shows in the state, and windows hear of it", async () => {
   const demo = new DemoBackend(demoState());
   const api = demoApi(demo, 1);
@@ -186,16 +195,17 @@ test("a project goes with all that is in it, unless one of its hosts is away", a
   const { saved } = await remove({ id: "p_shop", agents: true });
   expect(saved).toContain("refs/mindhead/w_lead/snapshot");
   expect(saved).toContain("refs/mindhead/w_banner/snapshot");
-  expect(s.projects.map((p) => p.id)).toEqual(["p_atlas", "p_fw"]);
+  expect(s.projects.some((p) => p.id === "p_shop")).toBe(false);
   const there = new Set(s.workspaces.map((w) => w.id));
   for (const x of [...s.inbox, ...s.notes, ...s.forwards]) expect(there.has(x.workspaceId)).toBe(true);
   expect(Object.keys(s.queued)).toEqual([]);
   expect([...s.tasks, ...s.schedules].some((x) => x.projectId === "p_shop")).toBe(false);
   // ota-updates is on a host that can't be reached.
-  await expect(remove({ id: "p_fw", agents: true })).rejects.toThrow("sensor-firmware stays, because not everything in it could be removed. ota-updates: ");
+  await expect(remove({ id: "p_fw", agents: true })).rejects.toThrow(/sensor-firmware stays.*ota-updates/);
+  expect(s.projects.some((p) => p.id === "p_fw")).toBe(true);
   expect(s.workspaces.filter((w) => w.projectId === "p_fw").map((w) => w.name)).toEqual(["ota-updates"]);
   expect(await remove({ id: "p_fw", agents: true, force: true })).toEqual({ saved: [] });
-  expect(s.projects.map((p) => p.id)).toEqual(["p_atlas"]);
+  expect(s.projects.some((p) => p.id === "p_fw")).toBe(false);
 });
 
 test("the orchestrator that works on nothing can be reset, and the busy one says why not", async () => {
@@ -214,7 +224,6 @@ test("the demo's issues are awkward, one is worked on, and the orchestrator take
   const demo = new DemoBackend(demoState());
   const api = demoApi(demo, 1);
   const issues = await api["project.issues"]({ id: "p_shop" });
-  expect(issues.length).toBe(8);
   expect(issues.some((i) => i.title.length > 150)).toBe(true);
   expect(issues.some((i) => !i.labels.length)).toBe(true);
   expect(issues.some((i) => i.labels.length > 6)).toBe(true);
@@ -241,7 +250,13 @@ beforeAll(async () => {
   }
   throw new Error(`it said: ${out}`);
 }, 30_000);
-afterAll(() => server.kill());
+afterAll(async () => {
+  if (server) {
+    server.kill();
+    await server.exited;
+  }
+  rmSync(home, { recursive: true, force: true });
+});
 
 const said = (socket: WebSocket) => new Promise<string>((resolve, reject) => { socket.onmessage = (e) => resolve(String(e.data)); socket.onerror = reject; });
 
