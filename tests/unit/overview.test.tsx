@@ -30,15 +30,62 @@ test("four counts, each a way into its list; what needs somebody is as long as t
   expect(renderToStaticMarkup(<Nav />)).toContain(`aria-label="Inbox, ${waiting} for you"`);
 });
 
-test("worth watching doesn't repeat what is in the Inbox", () => {
+test("each project has a card with its plan, its agents and what holds it up", () => {
   reset();
-  const watching = () => text(part(page(), /<section class="watching"/, "</section>"));
-  // The demo's login in trouble, and its host that an agent is on, are both there.
-  expect(watching()).not.toContain("build-server");
-  expect(watching()).not.toContain("Sign in again");
-  // With nobody on it, the Inbox says nothing about the host, so this does.
-  state.workspaces = state.workspaces.filter((w) => w.hostId !== "h_build");
-  expect(watching()).toContain("build-server");
+  const html = page();
+  const shop = part(html, /<article/, "</article>");
+  expect(shop).toContain('role="img" aria-label="3 of 13 tasks done, 3 at work, 1 to check, 1 failed, 5 next"');
+  // Every part of the bar has its sign, and none is told by its colour alone.
+  expect([...part(shop, /class="plan-bar"/, "</span>").matchAll(/<i data-tone="(\w+)"[^>]*><svg/g)].map((m) => m[1])).toEqual(["done", "working", "held", "failed", "next"]);
+  expect(shop).toContain('href="#/p/p_shop/board"');
+  expect(shop).toContain('href="#/p/p_shop/graph"');
+  expect(shop).toContain('href="#/w/w_checkout"');
+  expect(text(shop)).toContain("4 signals");
+  expect(text(shop)).toContain("2 tasks wait for checkout-ui and payments");
+  expect(text(shop)).toContain("and 3 more agents");
+  // What waits for a person is only pointed at.
+  expect(shop).toContain('href="#/inbox/i_dark"');
+  expect(html).not.toContain("<table");
+});
+
+test("a project where nothing goes on is one line, and without anybody at work it says so", () => {
+  reset();
+  state.workspaces = state.workspaces.filter((w) => w.id === "w_docs");
+  state.tasks = [];
+  const html = page();
+  expect(html).not.toContain("<article");
+  expect(text(html)).toContain("Nobody is at work right now.");
+  expect(html).toMatch(/<a class="list-row" href="#\/p\/p_atlas"/);
+  state.workspaces = [];
+  expect(text(page())).toContain("Give an agent its first task.");
+});
+
+test("room: a meter for each plan whose limit is known, what is left in words for the rest, and every host with its agents and its state", () => {
+  reset();
+  const room = part(page(), /<section class="overview-room"/, "</section>");
+  expect([...room.matchAll(/<b title="([^"]*)"/g)].map((m) => m[1])).toEqual(["OpenAI", "Anthropic", "OpenRouter", "this machine", "build-server"]);
+  // Each plan is one cell in the list; a plan's cell is found by its name.
+  const cell = (name: string) => room.split("<li>").find((s) => s.includes(`<b title="${name}"`))!;
+  expect(cell("Anthropic")).toContain('role="meter" aria-label="5-hour limit" aria-valuetext="62%"');
+  expect(cell("OpenAI")).toContain('role="meter" aria-label="5-hour limit" aria-valuetext="100%"');
+  // OpenRouter reports what is left, not a limit: its words, and no meter.
+  expect(cell("OpenRouter")).not.toContain('role="meter"');
+  expect(text(cell("OpenRouter"))).toContain("$12.50 left");
+  expect(text(room)).toMatch(/OpenAI Limited until \d\d:\d\d/);
+  expect(text(room)).toContain("build-server Offline 1 agent");
+  // Only what runs short stands out.
+  expect(room.match(/class="room-cell" href="[^"]*" data-tone="failed"/g)).toHaveLength(2);
+});
+
+test("the box for a new task starts folded: shut, labelled, one row, no footer, no autofocus", () => {
+  reset();
+  const html = page();
+  expect(html).toContain('class="start-box shut"');
+  const area = html.match(/<textarea[^>]*>/)![0];
+  expect(area).toContain('aria-label="The task"');
+  expect(area).toContain('rows="1"');
+  expect(html).not.toContain("start-foot");
+  expect(html).not.toContain("autofocus");
 });
 
 test("without a project it is the four steps of setting up", () => {

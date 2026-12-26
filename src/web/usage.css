@@ -16,9 +16,10 @@
   color: var(--dim);
 }
 .usage-list .meter { grid-template-columns: minmax(0, 1fr) minmax(0, 160px) minmax(0, 26ch) minmax(0, 18ch); }
-.usage .meter-bar { grid-column: 2; height: var(--space-1); border-radius: var(--radius-s); background: var(--line-strong); overflow: hidden; }
-.usage .meter-bar i { display: block; height: 100%; border-radius: inherit; background: var(--dim); }
-.usage .meter-bar[data-tone] i { background: var(--tone); }
+.usage .meter-bar { grid-column: 2; }
+.meter-bar { display: block; height: var(--space-1); border-radius: var(--radius-s); background: var(--line-strong); overflow: hidden; }
+.meter-bar i { display: block; height: 100%; border-radius: inherit; background: var(--dim); }
+.meter-bar[data-tone] i { background: var(--tone); }
 .usage .meter-value { grid-column: 3; color: var(--text); font-variant-numeric: tabular-nums; }
 .usage .meter-resets { color: var(--faint); }
 .usage .meter-resets:empty { display: none; }

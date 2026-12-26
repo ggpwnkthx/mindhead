@@ -18,10 +18,27 @@ It reads the code, splits the goal into tasks and says which come after which.
 From there Mindhead does the running: it starts an agent for each task in a
 workspace of its own, as soon as what the task waits for is merged and there is
 room, on the host with the least to do. When an agent finishes, asks something or
-gets stuck, Mindhead writes that to the orchestrator, which looks at the work and
-merges it, sends it back or answers. In between it sits idle, costs nothing, and
-you can talk to it. Its list of tasks is in its Tasks tab, and on the
+gets stuck, Mindhead tells the orchestrator. It reviews the work, accepts it
+when ready and sends back fixes needed before acceptance. It answers questions
+as they come up. In between it sits idle, costs nothing, and you can talk to it.
+Its list of tasks is in its Tasks tab, and on the
 [board and the graph](#the-board-and-the-graph).
+
+When a review by the orchestrator, a review agent or you finds several things to
+fix, the orchestrator checks the findings, drops duplicates and decides what to
+fix now.
+It groups fixes by cause and files, gives independent groups on merged work
+parallel tasks, and keeps related fixes together or orders them with `--after`.
+It can bundle a few tiny fixes or give a redesign its own task on a strong
+model. It chooses a harness and model for each group and says how it divided
+the work and why. Mindhead leaves those choices to the orchestrator as described
+in the [orchestrator's guide](../images/orchestrator.md#fixes-after-review).
+
+New tasks start from the orchestrator's branch. Fixes needed before accepting
+work go back to its agent with `mindhead send`. If the branch builds and its
+tests pass, the orchestrator can accept it and divide the remaining fixes before
+publishing. It plans those tasks before ending its turn, and accounts for every
+finding by putting it in a task or saying why it was left out.
 
 Choose **Start afresh** on the project's Overview, on the orchestrator's Tasks
 tab, or in its “…” menu. It also appears in the finished Inbox entry when every
