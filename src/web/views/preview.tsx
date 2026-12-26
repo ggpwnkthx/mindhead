@@ -8,7 +8,7 @@ import { type PickedElement, type PreviewControls, type PreviewError, usePreview
 import { useSay } from "../say.ts";
 import { previewLook } from "../status.ts";
 import { loadStored, message, plural, rpc, saveStored, toast, useApp, useStored } from "../store.ts";
-import { Banner, Button, Choice, Count, Empty, IconButton, isMod, keyName, Loading, StatusDot, Toolbar } from "../ui.tsx";
+import { Banner, Button, Choice, Count, Empty, IconButton, isMod, keyName, Loading, shortcut, StatusDot, Toolbar } from "../ui.tsx";
 import { addressIn, pathIn } from "./preview/address.ts";
 import { worstOf } from "./preview/errors.ts";
 import { ErrorsPanel } from "./preview/errors-panel.tsx";
@@ -184,9 +184,8 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     const onKey = (e: KeyboardEvent & { mindhead?: boolean }) => {
       // Two previews side by side: the first one takes it.
       if (!isMod(e) || e.code !== "KeyB" || e.mindhead) return;
-      e.preventDefault();
-      e.mindhead = true;
-      void latestPick.current();
+      // Under a dialog, a menu or the search nobody sees what it would pick.
+      shortcut(e, () => void latestPick.current());
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
