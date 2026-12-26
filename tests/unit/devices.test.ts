@@ -206,11 +206,11 @@ test("a board that starts over keeps its connection, and doesn't start its progr
   const watch = () => { s.line.wires = (up: number) => void seen.push(up); };
   watch();
   const wire = (what: number) => new Promise<void>((done) => stream.write(new Uint8Array([IAC, SB, COM, 5, what, IAC, SE]), () => done()));
-  // esptool's usual sequence: each change is a message of its own, and both wires change within a moment of each other.
+  // esptool's usual sequence: each change is a message of its own, and the second of a pair comes before the wait for "both" is over. Nothing is waited for here, so that wait is made long.
   wires.bothMs = 2000;
   for (const what of [9, 11, 8, 12, 9]) await wire(what);
   expect(seen).toEqual([RTS, RTS, DTR, 0]);
-  // Both at once is a state that somebody may want, too. Here it is waited for, so it may come quickly.
+  // Both at once is a state that somebody may want, too. This time the wait for it is over, and that is what is waited for.
   wires.bothMs = 20;
   seen = [];
   for (const what of [11, 8]) await wire(what);
@@ -222,7 +222,7 @@ test("a board that starts over keeps its connection, and doesn't start its progr
   seen = [];
   wires.bothMs = 2000;
   for (const what of [9, 11, 8, 12]) await wire(what);
-  // It goes into the loader by itself, and is done before the last change is made.
+  // It goes into the loader by itself: five changes of its own, and the last change is made once they are done.
   await until(() => seen.length >= 7);
   await wire(9);
   expect(seen.slice(0, 2)).toEqual([0, RTS]);
