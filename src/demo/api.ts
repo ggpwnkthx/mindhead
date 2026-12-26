@@ -79,6 +79,11 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
 
   return {
     "state": () => demo.state(),
+    // Nothing ran yet; the tests-panel task brings runs to look at.
+    "tests.list": () => ({ runs: [], command: { command: "bun test", guessed: true } }),
+    "tests.run": () => { throw new Error("The demo has no workspace to run tests in"); },
+    "tests.cancel": () => { throw new Error("The demo has no workspace to run tests in"); },
+    "tests.get": () => { throw new Error("The demo has no test runs"); },
     "activity.list": (p) => page(activityFixture(Date.now() - 60_000, p.id), p, "full"),
 
     "host.add": (p) => change((s) => put(s.hosts, { id: newId("h"), name: p.name || p.target, ssh: { target: p.target, port: p.port, identityFile: p.identityFile }, engine: p.engine, state: "offline", error: "The demo connects to no machine." })),
