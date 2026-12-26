@@ -179,6 +179,13 @@ export class About {
     return this.of(service).find((m) => m.id === id)?.note;
   }
 
+  /** For a million tokens in, and out, in dollars, as far as anybody told. */
+  price(service: Provider, id: string): [number, number] | undefined {
+    const told = this.catalog?.services[service.id]?.models[id]?.price;
+    // Nothing at all is what a service says whose plan has them.
+    return told && (told[0] || told[1]) ? told : (KNOWN[service.id]?.find((k) => k.id === id) ?? KNOWN[service.id]?.find((k) => k.like.test(id)))?.price;
+  }
+
   /** The newest of a kind, for harnesses that have a name for the kind. */
   kind(service: Provider, name: string): Model | undefined {
     return this.of(service).find((m) => m.id.includes(`-${name}-`));

@@ -9,7 +9,7 @@ import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
 import { issueOf } from "./issues.ts";
-import { demoDecision, demoRepo, demoWish } from "./public-skills.ts";
+import { demoAssessment, demoDecision, demoRepo, demoWish } from "./public-skills.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
 
@@ -73,7 +73,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     project({
       id: "p_shop", name: "storefront", source: "https://github.com/acme/storefront.git", setup: "bun install", ports: [5173],
       defaults: { nested: true, egress: { mode: "allowlist", allow: ["api.stripe.com", "registry.npmjs.org"] }, limits: { pids: 4096, memoryMb: 8192, cpus: 4 } },
-      orchestrator: { harness: "claude", model: "opus", harnesses: ["claude", "codex", "opencode"], models: { claude: "sonnet" }, hosts: ["local", "h_build"], atOnce: 4 },
+      orchestrator: { harness: "claude", model: "opus", harnesses: ["claude", "codex", "opencode"], models: { claude: "sonnet" }, hosts: ["local", "h_build"], atOnce: 4, assessSkills: true },
     }),
     project({ id: "p_atlas", name: "atlas-api", testCommand: "go test ./...", source: "https://gitlab.example.com/platform/atlas-api.git", publish: "ask" }),
     project({ id: "p_fw", name: "sensor-firmware", source: "/home/you/code/sensor-firmware", publish: "deny", defaults: { egress: { mode: "open", allow: [] } } }),
@@ -193,8 +193,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
   const harness = (id: string, name: string, version: string, extra: Partial<AppState["harnesses"][number]> = {}): AppState["harnesses"][number] => ({ id, name, secrets: [], picks: id !== "shell", takesSkills: id !== "shell", version, ...extra });
   const signIn: Harness["signIn"] = { screen: "sign in", how: "Run gemini there and follow what it says." };
   const harnesses: AppState["harnesses"] = [
-    harness("claude", "Claude Code", "2.1.0", { skillRefresh: "live", switches: "any", secrets: ["ANTHROPIC_API_KEY"], about: "Anthropic's agent. Good at large changes across many files." }),
-    harness("codex", "Codex", "0.98.0", { skillRefresh: "live", switches: "named", secrets: ["OPENAI_API_KEY"], about: "OpenAI's agent. Careful with tests and reviews.", stuck: [{ hostId: "h_build", version: "0.97.0", why: "the registry didn't answer" }] }),
+    harness("claude", "Claude Code", "2.1.0", { assesses: true, skillRefresh: "live", switches: "any", secrets: ["ANTHROPIC_API_KEY"], about: "Anthropic's agent. Good at large changes across many files." }),
+    harness("codex", "Codex", "0.98.0", { assesses: true, skillRefresh: "live", switches: "named", secrets: ["OPENAI_API_KEY"], about: "OpenAI's agent. Careful with tests and reviews.", stuck: [{ hostId: "h_build", version: "0.97.0", why: "the registry didn't answer" }] }),
     harness("opencode", "OpenCode", "1.4.2", { secrets: ["OPENROUTER_API_KEY"], about: "Works with models of almost any service." }),
     harness("gemini", "Gemini CLI", "0.21.0", { skillRefresh: { command: "/skills reload" }, secrets: ["GEMINI_API_KEY"], about: "Google's agent.", signIn }),
     harness("shell", "Shell only", "", { picks: false, version: undefined }),
@@ -255,6 +255,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ],
     skillRepos: [demoRepo("p_shop")],
     skillDecisions: [demoDecision("p_shop", ago(3 * DAY))],
+    assessments: [demoAssessment(ago(7 * MIN))],
+    assessing: [],
     skills: [
       { id: "release-notes", description: "How we write release notes: short, for users, newest first.", projects: "all", at: ago(30 * DAY), files: [{ path: "SKILL.md", size: 412 }] },
       { id: "stripe-testing", description: "Test cards and webhooks for payments work.", projects: ["p_shop"], at: ago(6 * DAY), files: [{ path: "SKILL.md", size: 640 }, { path: "scripts/webhook.sh", size: 188 }], missing: [{ workspaceId: "w_payments", why: "a skill of the repository has the same name" }] },

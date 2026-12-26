@@ -13,6 +13,7 @@ export const LABEL = {
   workspace: "mindhead.workspace",
   role: "mindhead.role",
   room: "mindhead.room",
+  assessment: "mindhead.assessment",
   renews: "mindhead.renews",
   config: "mindhead.config",
   project: "mindhead.project",

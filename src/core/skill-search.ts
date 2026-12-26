@@ -7,9 +7,9 @@ import { isPublic } from "./public-skills.ts";
 import { isScript } from "./skill-runs.ts";
 import { plain } from "./untrusted.ts";
 
-// #32: call the assessor's mayRead(projectId, rev) here.
-function mayReadPublic(_app: Controller, _projectId: string, _rev: string): boolean {
-  return true;
+/** With assessment on, an orchestrator reads a public skill's text only after it was assessed: it is the one agent that starts others. */
+function mayReadPublic(app: Controller, projectId: string, rev: string): boolean {
+  return app.assessments.mayRead(projectId, rev);
 }
 
 function publicState(app: Controller, projectId: string, skill: RepoSkill): SkillHit["state"] {
@@ -60,7 +60,7 @@ export async function showSkill(app: Controller, projectId: string, name: string
     // Reading the local git objects took time. The project may have changed meanwhile.
     const { rev } = picked.skill;
     if (crewOf(app.project(projectId)).publicSkills === "off" || !app.skillRepos.list(projectId).some((s) => s.id === name && s.rev === rev && !s.why)) throw new Error("this project can't use that skill");
-    if (!mayReadPublic(app, projectId, rev)) throw new Error("this skill needs an assessment before you can read it");
+    if (!mayReadPublic(app, projectId, rev)) throw new Error(`${name} has to be assessed before you can read it: mindhead skill assess ${name}`);
   }
   const files = picked ? picked.content.files : app.skills.get(checkSkillName(name)).content;
   const body = Buffer.from(files["SKILL.md"]!, "base64").toString();

@@ -1,7 +1,7 @@
 /** A made-up public repository: one of its skills waits for an approval, and one was refused. */
 
 import { whatRuns } from "../core/skill-runs.ts";
-import type { PublicSkill, SkillDecision, SkillRepo } from "../shared/types.ts";
+import type { PublicSkill, SkillAssessment, SkillDecision, SkillRepo } from "../shared/types.ts";
 
 const repository = "example/agent-skills";
 const commit = "4b1c6d0e9f7a2b3c5d8e1f0a6b7c9d2e3f4a5b6c";
@@ -24,6 +24,11 @@ export const demoRepo = (projectId: string): SkillRepo => ({
   skills: [wish, refused].map(({ skill, description, files, exec }) => ({ ...skill, description, license: "MIT", exec, files: Object.entries(files).map(([path, data]) => ({ path, size: Buffer.byteLength(data, "base64") })) })),
 });
 export const demoDecision = (projectId: string, at: number): SkillDecision => ({ id: `${projectId}/${refused.skill.rev}`, projectId, skill: refused.skill, approved: false, reason: "We write for people.", at });
+
+export const demoAssessment = (at: number): SkillAssessment => ({
+  id: wish.skill.rev, harness: "claude", model: "haiku", verdict: "found", at,
+  findings: [{ kind: "downloads", file: "scripts/audit.sh", line: 2, quote: "npx --yes axe-core-cli \"$1\"", why: "It downloads a package without a fixed version and runs it, so what runs can change." }],
+});
 
 export function demoPublicSkill(rev: string) {
   // One that was added in the demo has no content of its own.

@@ -210,6 +210,8 @@ interface Room extends RoomInfo {
 
 interface Account { provider: Provider; spec: LoginSpec; login: StoredLogin; how: Delivery }
 
+const made = (id: string, l: Omit<GivenLogin, "id" | "rev">): GivenLogin => ({ id, rev: shortHash(JSON.stringify([l.files, l.parts])), ...l });
+
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export class Logins {
@@ -300,7 +302,7 @@ export class Logins {
   }
 
   /** The harness's environment: tokens, and the keys it reads. An account goes before the key for everybody. */
-  env(w: WorkspaceConfig, h: Harness): Record<string, string> {
+  env(w: Agent, h: Harness): Record<string, string> {
     const accounts = this.accounts(w);
     const env = this.app.secrets.forWorkspace(w.projectId, []);
     for (const name of h.secrets) {
@@ -405,19 +407,40 @@ export class Logins {
     return model;
   }
 
-  private given(w: WorkspaceConfig): GivenLogin[] {
-    const made = (id: string, l: Omit<GivenLogin, "id" | "rev">): GivenLogin => ({ id, rev: shortHash(JSON.stringify([l.files, l.parts])), ...l });
-    // Where a person's own services are. The keys to them are in the environment, like all others.
+  /** What its models are paid with: accounts, and where a person's own services are. */
+  private forModels(w: Agent): GivenLogin[] {
+    // The keys to those are in the environment, like all others.
     const services = this.keyed(w).flatMap((p) => { const part = described(p, w.harness); return part ? [made(`service-${p.id}`, { files: {}, parts: [part] })] : []; });
-    if (this.app.hosts.config(w.hostId).logins === false) return services;
     const accounts = this.accounts(w).flatMap(({ provider, spec, login, how }) => {
       if ("env" in how) return [];
       if ("files" in how) return login.files ? [made(provider.id, { files: forWorkspaces(login.files, spec), settings: how.settings })] : [];
       return [made(provider.id, { files: {}, parts: [{ file: how.file, at: how.at, value: converted(how.value, login, spec) }], settings: how.settings })];
     });
+    return [...services, ...accounts];
+  }
+
+  private given(w: WorkspaceConfig): GivenLogin[] {
+    const mine = this.forModels(w);
+    if (this.app.hosts.config(w.hostId).logins === false) return mine;
     const shared = this.store.all().filter((l) => l.projects === "all" || l.projects?.includes(w.projectId));
     const git = shared.flatMap((l) => (l.git && l.token ? [{ login: l.git, token: l.token }] : []));
-    return [...services, ...accounts, ...shared.filter((l) => !l.git && l.files).map((l) => made(l.id, { files: l.files! })), ...(git.length ? [made("git", { files: Object.fromEntries(Object.entries(filesFor(git, this.app.project(w.projectId).source)).map(([path, text]) => [path, encode(text)])) })] : [])];
+    return [...mine, ...shared.filter((l) => !l.git && l.files).map((l) => made(l.id, { files: l.files! })), ...(git.length ? [made("git", { files: Object.fromEntries(Object.entries(filesFor(git, this.app.project(w.projectId).source)).map(([path, text]) => [path, encode(text)])) })] : [])];
+  }
+
+  /**
+   * What a harness needs to answer one question, and where that leads. Not the
+   * project's other secrets, nor any login that isn't for the model.
+   */
+  forAnswer(w: Agent): { env: Record<string, string>; logins: GivenLogin[]; hosts: string[] } {
+    const { h } = fitted(w);
+    const accounts = this.accounts(w);
+    const all = this.env(w, h);
+    // A project may send Claude Code to a gateway of its own.
+    const gateway = h.id === "claude" && !h.via ? all.ANTHROPIC_BASE_URL : undefined;
+    const names = new Set([...h.secrets, ...(h.via ? [h.via.key] : []), ...accounts.flatMap((a) => ("env" in a.how ? [a.how.env] : [])), ...(gateway ? ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"] : [])]);
+    const env = Object.fromEntries(Object.entries(all).filter(([name]) => names.has(name)));
+    // With the port, where it isn't the usual one.
+    return { env, logins: this.forModels(w), hosts: gateway ? [new URL(gateway).host] : (h.answer?.hosts ?? []) };
   }
 
   /** Git hosts an agent has a login for and services it has a key for, which its network has to let through. */
@@ -480,7 +503,7 @@ export class Logins {
   can(w: Agent): boolean {
     const { h } = fitted(w);
     if (!Object.keys(accountsOf(h)).length && !h.secrets.length) return true;
-    return this.accounts(w).length > 0 || Object.keys(this.env(w as WorkspaceConfig, h)).some((name) => h.secrets.includes(name));
+    return this.accounts(w).length > 0 || Object.keys(this.env(w, h)).some((name) => h.secrets.includes(name));
   }
 
   /** An agent that sits at its sign-in screen doesn't look for a new login, or a key, by itself. */
@@ -935,7 +958,8 @@ async function hasModels(provider: Provider | undefined, token: string): Promise
   return status === 200 ? true : status === 401 || status === 403 ? false : undefined;
 }
 
-const quiet = { up: () => {}, down: () => {}, agent: () => {}, terminals: () => {}, ports: () => {}, changes: () => {}, request: async () => { throw new Error("there is nothing to ask for in here"); }, device: () => { throw new Error("there are no devices in here"); } };
+/** For a container that nobody works in: nothing it says about itself matters, and it gets nothing it asks for. */
+export const quiet = { up: () => {}, down: () => {}, agent: () => {}, terminals: () => {}, ports: () => {}, changes: () => {}, request: async () => { throw new Error("there is nothing to ask for in here"); }, device: () => { throw new Error("there are no devices in here"); } };
 
 /** The page to open and the code to enter, out of whatever a sign-in program prints. */
 export function readPrompt(text: string): { url?: string; code?: string } {
