@@ -1,0 +1,20 @@
+FAIL ./runner.test.js
+  ● Test suite failed to run
+
+    Could not load inventory
+
+      2 | test("rejects a duplicate", () => { throw new Error("Expected duplicate to be rejected"); });
+      3 | test.skip("waits for inventory", () => {});
+    > 4 | throw new Error("Could not load inventory");
+        |       ^
+      5 |
+
+      at runner.test.js:4:7
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.243 s, estimated 1 s
+Ran all test suites within paths "runner.test.js".
+(node:2599) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)

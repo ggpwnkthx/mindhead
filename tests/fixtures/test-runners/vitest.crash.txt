@@ -1,0 +1,22 @@
+
+ RUN  v5.1.2 /workspace/inventory
+
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  vitest.test.js [ vitest.test.js ]
+Error: Could not load inventory
+ ❯ vitest.test.js:5:7
+      3| test("rejects a duplicate", () => { throw new Error("Expected duplicat…
+      4| test.skip("waits for inventory", () => {});
+      5| throw new Error("Could not load inventory");
+       |       ^
+      6|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  04:12:47
+   Duration  157ms (worker 97%, environment 3%)

@@ -1,0 +1,17 @@
+{"Time":"2026-12-26T04:13:01.504682783Z","Action":"start","Package":"example.com/inventory"}
+{"Time":"2026-12-26T04:13:01.507697301Z","Action":"run","Package":"example.com/inventory","Test":"TestAddsItem"}
+{"Time":"2026-12-26T04:13:01.507760754Z","Action":"output","Package":"example.com/inventory","Test":"TestAddsItem","Output":"=== RUN   TestAddsItem\n"}
+{"Time":"2026-12-26T04:13:01.507803556Z","Action":"output","Package":"example.com/inventory","Test":"TestAddsItem","Output":"--- PASS: TestAddsItem (0.00s)\n"}
+{"Time":"2026-12-26T04:13:01.507813445Z","Action":"pass","Package":"example.com/inventory","Test":"TestAddsItem","Elapsed":0}
+{"Time":"2026-12-26T04:13:01.507823915Z","Action":"run","Package":"example.com/inventory","Test":"TestRejectsDuplicate"}
+{"Time":"2026-12-26T04:13:01.507832372Z","Action":"output","Package":"example.com/inventory","Test":"TestRejectsDuplicate","Output":"=== RUN   TestRejectsDuplicate\n"}
+{"Time":"2026-12-26T04:13:01.507843042Z","Action":"output","Package":"example.com/inventory","Test":"TestRejectsDuplicate","Output":"--- PASS: TestRejectsDuplicate (0.00s)\n"}
+{"Time":"2026-12-26T04:13:01.50785207Z","Action":"pass","Package":"example.com/inventory","Test":"TestRejectsDuplicate","Elapsed":0}
+{"Time":"2026-12-26T04:13:01.507862209Z","Action":"run","Package":"example.com/inventory","Test":"TestWaitsForInventory"}
+{"Time":"2026-12-26T04:13:01.507870636Z","Action":"output","Package":"example.com/inventory","Test":"TestWaitsForInventory","Output":"=== RUN   TestWaitsForInventory\n"}
+{"Time":"2026-12-26T04:13:01.507879483Z","Action":"output","Package":"example.com/inventory","Test":"TestWaitsForInventory","Output":"    inventory_test.go:7: waiting for inventory\n"}
+{"Time":"2026-12-26T04:13:01.507889803Z","Action":"output","Package":"example.com/inventory","Test":"TestWaitsForInventory","Output":"--- SKIP: TestWaitsForInventory (0.00s)\n"}
+{"Time":"2026-12-26T04:13:01.50789862Z","Action":"skip","Package":"example.com/inventory","Test":"TestWaitsForInventory","Elapsed":0}
+{"Time":"2026-12-26T04:13:01.507907246Z","Action":"output","Package":"example.com/inventory","Output":"PASS\n"}
+{"Time":"2026-12-26T04:13:01.508679877Z","Action":"output","Package":"example.com/inventory","Output":"ok  \texample.com/inventory\t0.004s\n"}
+{"Time":"2026-12-26T04:13:01.508726517Z","Action":"pass","Package":"example.com/inventory","Elapsed":0.004}

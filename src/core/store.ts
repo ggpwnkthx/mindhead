@@ -3,6 +3,7 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate, QueuedMessage, ReviewNote, Said, SavedCommand, Schedule, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { TestCommand, TestRun } from "../shared/tests.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
 import type { StoredSkill } from "./skills.ts";
@@ -13,6 +14,7 @@ interface Kinds {
   host: HostConfig;
   project: ProjectConfig;
   workspace: WorkspaceConfig;
+  testRuns: { id: string; runs: TestRun[]; command?: TestCommand };
   inbox: InboxItem;
   note: ReviewNote;
   schedule: Schedule;
@@ -76,6 +78,7 @@ export class Store {
   readonly hosts: Collection<Kinds["host"]>;
   readonly projects: Collection<Kinds["project"]>;
   readonly workspaces: Collection<Kinds["workspace"]>;
+  readonly testRuns: Collection<Kinds["testRuns"]>;
   readonly inbox: Collection<Kinds["inbox"]>;
   readonly notes: Collection<Kinds["note"]>;
   readonly schedules: Collection<Kinds["schedule"]>;
@@ -100,6 +103,7 @@ export class Store {
     this.hosts = new Collection(this.db, "host");
     this.projects = new Collection(this.db, "project");
     this.workspaces = new Collection(this.db, "workspace");
+    this.testRuns = new Collection(this.db, "test-runs");
     this.inbox = new Collection(this.db, "inbox");
     this.notes = new Collection(this.db, "note");
     this.schedules = new Collection(this.db, "schedule");

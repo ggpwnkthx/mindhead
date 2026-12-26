@@ -2,6 +2,7 @@
 
 import { EventEmitter } from "node:events";
 import { type AppState, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { testCommand } from "../shared/tests.ts";
 import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
@@ -278,6 +279,7 @@ export class Controller {
     if (next.defaults.harness !== now.defaults.harness && patch.defaults && !patch.defaults.model) next.defaults.model = undefined;
     else if (next.defaults.model && next.defaults.model !== now.defaults.model) next.defaults.model = this.logins.wanted({ ...next.defaults, projectId: id, hostId: next.defaults.host });
     if (next.ports) next.ports = [...new Set(next.ports)].map((n) => { if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`"${n}" isn't a port`); return n; }).sort((a, b) => a - b);
+    if (patch.testCommand !== undefined) next.testCommand = testCommand(patch.testCommand);
     this.store.projects.put(next);
     this.changed();
     return next;

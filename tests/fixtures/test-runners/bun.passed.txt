@@ -1,0 +1,11 @@
+bun test v1.4.5 (a7733435c)
+
+bun.test.js:
+(pass) adds a line item [0.03ms]
+(pass) rejects a duplicate
+(skip) waits for inventory
+
+ 2 pass
+ 1 skip
+ 0 fail
+Ran 3 tests across 1 file. [3.00ms]

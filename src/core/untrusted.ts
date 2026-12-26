@@ -4,6 +4,7 @@
  * still has to have the shape the rest of the program expects.
  */
 
+import { TEST_HISTORY, testRunFrom, type TestRun } from "../shared/tests.ts";
 import { withoutControls } from "../shared/plain.ts";
 import type { AgentState, Commit, ListeningPort, TerminalInfo, Workspace } from "../shared/types.ts";
 
@@ -61,6 +62,10 @@ export function changes(raw: any): Workspace["changes"] {
     base: commit(raw.base),
     rev: plain(raw.rev, 100) || undefined,
   };
+}
+
+export function testRuns(raw: unknown): TestRun[] | undefined {
+  if (Array.isArray(raw)) return raw.slice(0, TEST_HISTORY).flatMap((run) => testRunFrom(run) ?? []);
 }
 
 export function kernel(raw: any): Record<string, string> {

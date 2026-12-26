@@ -32,7 +32,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead host rm <name>
 
   mindhead project add <git url | folder> [--name n] [--host h] [--harness h]
-  mindhead project set <name> [--setup cmd] [--image i] [--host h] [--harness h] [--model m] [--containers on|off]
+  mindhead project set <name> [--setup cmd] [--test-command cmd] [--image i] [--host h] [--harness h] [--model m] [--containers on|off]
                        [--network open|public|allowlist] [--allow a,b] [--memory mb] [--cpus n]
                        [--publish ask|allow|deny] [--ports 3000,5432]   ports that open here by themselves
   mindhead project rm <name>
@@ -130,7 +130,7 @@ const { values: flags, positionals } = (() => {
         help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
-        containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
+        containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
         branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
@@ -634,6 +634,7 @@ async function projects([what, target]: string[]): Promise<void> {
       id: p.id,
       patch: {
         ...(flags.setup !== undefined ? { setup: flags.setup } : {}),
+        ...(flags["test-command"] !== undefined ? { testCommand: flags["test-command"] } : {}),
         ...(flags.image !== undefined ? { image: flags.image } : {}),
         ...(flags.publish ? { publish: flags.publish as any } : {}),
         ...(flags.ports !== undefined ? { ports: flags.ports.split(/[\s,]+/).filter(Boolean).map(Number) } : {}),

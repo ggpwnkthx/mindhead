@@ -1,0 +1,27 @@
+
+ RUN  v5.1.2 /workspace/inventory
+
+ ✓ vitest.test.js > adds a line item 1ms
+ × vitest.test.js > rejects a duplicate 2ms
+   → Expected duplicate to be rejected
+ ↓ vitest.test.js > waits for inventory
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  vitest.test.js > rejects a duplicate
+Error: Expected duplicate to be rejected
+ ❯ vitest.test.js:3:43
+      1| import {test} from "vitest";
+      2| test("adds a line item", () => { if (1 + 1 !== 2) throw new Error("Wro…
+      3| test("rejects a duplicate", () => { throw new Error("Expected duplicat…
+       |                                           ^
+      4| test.skip("waits for inventory", () => {});
+      5|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed | 1 skipped (3)
+   Start at  04:12:45
+   Duration  125ms (import 41%, transform 24%, tests 19%, worker 15%, environment 1%)

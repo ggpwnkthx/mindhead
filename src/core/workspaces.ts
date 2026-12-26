@@ -13,6 +13,7 @@
  */
 
 import type { AuditReport, Blocked, ContainerUsage, Harness, InboxItem, ProjectConfig, Said, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, LABEL } from "../engine/engine.ts";
@@ -102,7 +103,7 @@ export class Workspaces {
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
-    return { ...config, ...live, agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
+    return { ...config, ...live, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
   }
 
   get(id: string): Workspace {
@@ -423,6 +424,7 @@ export class Workspaces {
         const now = this.config(id);
         const restarted = now.launchedAt !== undefined && now.bootedAt !== undefined && now.bootedAt !== hello.started;
         this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
+        if (hello.testRuns) this.keepTests(id, hello.testRuns);
         this.watchCache(id, hello.agent);
         this.app.usage.reported(id, hello.limits);
         this.app.origins.up(id);
@@ -455,6 +457,10 @@ export class Workspaces {
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
       changes: (changes) => void this.changed(id, changes),
+      tests: (run) => {
+        const runs = this.app.store.testRuns.get(id)?.runs ?? [];
+        this.keepTests(id, [run, ...runs.filter((old) => old.id !== run.id)]);
+      },
       limits: (told) => this.app.usage.reported(id, told),
       turn: (text) => this.app.search.keep(id, { by: "agent", own: true }, text, 4000),
       request: (command, params) => this.app.agents.handle(id, command, params),
@@ -860,6 +866,61 @@ export class Workspaces {
     await this.changed(id, changesOf({ files: files.length, additions: sum("additions"), deletions: sum("deletions"), dirty: s?.dirty, ahead: s?.ahead, branch: s?.branch, head: s?.head, base: s?.base, rev: s?.rev }));
   }
 
+  // ── Tests ─────────────────────────────────────────────────────────────
+
+  private latestTests(id: string): TestRunSummary | undefined {
+    const latest = this.app.store.testRuns.get(id)?.runs[0];
+    if (latest) return testRunSummary(latest);
+  }
+
+  private keepTests(id: string, runs: TestRun[]): void {
+    const cached = this.app.store.testRuns.get(id);
+    this.app.store.testRuns.put({ ...cached, id, runs: runs.sort((a, b) => b.at - a.at).slice(0, TEST_HISTORY) });
+    this.app.changed();
+  }
+
+  async listTests(id: string): Promise<TestList> {
+    const project = this.app.project(this.config(id).projectId);
+    const live = this.live.get(id);
+    let command = project.testCommand ? { command: project.testCommand, guessed: false } : this.app.store.testRuns.get(id)?.command;
+    if (!project.testCommand && live?.state === "running" && live.link?.hello?.testRuns) {
+      try {
+        const raw = await live.link.call<{ command?: unknown } | null>("tests.command", {}, 3000);
+        const guess = typeof raw?.command === "string" ? raw.command.slice(0, TEST_COMMAND_LIMIT) : "";
+        command = guess ? { command: guess, guessed: true } : undefined;
+        const cached = this.app.store.testRuns.get(id);
+        if (cached?.command?.command !== command?.command && this.live.has(id)) this.app.store.testRuns.put({ id, runs: cached?.runs ?? [], command });
+      } catch { /* The last guess is still available if the workspace went away. */ }
+    }
+    return { runs: (this.app.store.testRuns.get(id)?.runs ?? []).map(testRunSummary), command };
+  }
+
+  getTest(id: string, run: string): TestRun {
+    this.config(id);
+    const found = this.app.store.testRuns.get(id)?.runs.find((old) => old.id === run);
+    if (!found) throw new Error("That test run isn't available");
+    return found;
+  }
+
+  async runTests(id: string, override?: string): Promise<TestRunSummary> {
+    const project = this.app.project(this.config(id).projectId);
+    const command = (override === undefined ? undefined : testCommand(override)) ?? project.testCommand;
+    return this.testRequest(id, "tests.run", { command });
+  }
+
+  async cancelTest(id: string, run: string): Promise<TestRunSummary> {
+    return this.testRequest(id, "tests.cancel", { run });
+  }
+
+  private async testRequest(id: string, method: string, params: object): Promise<TestRunSummary> {
+    if (this.get(id).state !== "running") throw new Error("Start the workspace to run tests");
+    const link = this.link(id);
+    if (link.hello && !link.hello.testRuns) throw new Error("Restart the workspace to run tests");
+    const run = testSummaryFrom(await link.call(method, params));
+    if (!run) throw new Error("The workspace didn't return a test run");
+    return run;
+  }
+
   // ── Commits ────────────────────────────────────────────────────────────
 
   private gitArgv(id: string, program: "upload-pack" | "receive-pack"): string[] {
@@ -1010,6 +1071,7 @@ export class Workspaces {
       this.app.forwards.forget(id);
       this.app.devices.forget(id);
       this.app.store.workspaces.delete(id);
+      this.app.store.testRuns.delete(id);
       this.app.skills.forgetWorkspace(id);
       this.app.store.prs.deleteWhere((pr) => pr.id === id || pr.id.startsWith(`${id}/`));
       this.app.store.messages.deleteWhere((m) => m.to === id);
