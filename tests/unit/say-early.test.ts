@@ -48,6 +48,8 @@ beforeEach(() => {
   calls = [];
   gates = { containers: gate(), setup: gate() };
   app.changed = () => {};
+  // Other test files say things to a workspace of the same id, in the same store.
+  app.store.said.delete(config.id);
   app.store.projects.put(project);
   for (const w of [lead, config]) {
     app.store.workspaces.put(w);
