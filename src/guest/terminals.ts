@@ -247,11 +247,11 @@ export class Terminal {
    * through the terminal, and the text stays in the program's box, not sent.
    * So it counts only once the program reads keys and not lines.
    */
-  async settled(quietMs = 900, maxMs = 25_000): Promise<void> {
+  async settled(quietMs = 900, maxMs = 25_000, linesMs = LINES_MS): Promise<void> {
     const deadline = Date.now() + maxMs;
     while (Date.now() < deadline && this.running) {
       const reads = !(this.pty.localFlags & GATHERS_LINES);
-      if (this.lastOutput && Date.now() - this.lastOutput > (reads ? quietMs : Math.max(quietMs, LINES_MS))) return;
+      if (this.lastOutput && Date.now() - this.lastOutput > (reads ? quietMs : Math.max(quietMs, linesMs))) return;
       await Bun.sleep(100);
     }
   }

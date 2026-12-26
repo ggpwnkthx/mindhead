@@ -104,6 +104,8 @@ export class Workspaces {
   private readonly removals = new Map<string, Removal & { name: string }>();
   /** Idle for this long, an agent isn't in the middle of a talk with somebody. */
   idleMs = 60_000;
+  /** For this long, a harness that was told to go on may still end because it has nothing to go on with. */
+  resumeMs = 8000;
 
   constructor(private readonly app: Controller) {
     for (const config of app.store.workspaces.all()) this.live.set(config.id, fresh("unreachable", "Waiting for its host"));
@@ -927,7 +929,7 @@ export class Workspaces {
 
   /** A harness that is told to continue but never had a conversation gives up at once. */
   private async freshIfNothingToResume(id: string, terminalId: string): Promise<void> {
-    const deadline = Date.now() + 8000;
+    const deadline = Date.now() + this.resumeMs;
     while (Date.now() < deadline) {
       await this.app.nextChange(500);
       const terminal = this.live.get(id)?.terminals.find((t) => t.id === terminalId);

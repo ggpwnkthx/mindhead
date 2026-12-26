@@ -81,14 +81,14 @@ test("archived: out of the lists, nothing is sent to it, and it can't be started
   expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator", "api"]);
   expect(() => ws.link("w11111")).toThrow("isn't running");
   // It can be started as any stopped one; here there is no host to start it on.
-  expect(ws.start("w11111")).rejects.toThrow("offline");
+  await expect(ws.start("w11111")).rejects.toThrow("offline");
 });
 
 test("one that is busy can't be archived, and a pinned one is put away with its pin", async () => {
   put("w11111", "api");
   app.workspaces.pin("w11111");
   putIn("w11111", "creating");
-  expect(app.workspaces.archive("w11111")).rejects.toThrow("api is busy");
+  await expect(app.workspaces.archive("w11111")).rejects.toThrow("api is busy");
   putIn("w11111", "unreachable");
   await app.workspaces.archive("w11111");
   expect(pinnedFirst(app.state().workspaces)).toEqual([]);
@@ -99,16 +99,16 @@ test("an orchestrator is archived only with nothing running under it", async () 
   put("w11111", "api", { parentId: "w00000" });
   put("w22222", "ui", { parentId: "w00000" });
   for (const id of ["w11111", "w22222"]) putIn(id, "running");
-  expect(app.workspaces.archive("w00000")).rejects.toThrow("its agents are still running: api, ui. Stop or remove them first");
+  await expect(app.workspaces.archive("w00000")).rejects.toThrow("its agents are still running: api, ui. Stop or remove them first");
   putIn("w22222", "stopped");
-  expect(app.workspaces.archive("w00000")).rejects.toThrow("still running: api");
+  await expect(app.workspaces.archive("w00000")).rejects.toThrow("still running: api");
   putIn("w11111", "unreachable");
-  expect(app.workspaces.archive("w00000")).rejects.toThrow("still running: api");
+  await expect(app.workspaces.archive("w00000")).rejects.toThrow("still running: api");
   putIn("w11111", "stopped");
   await app.workspaces.archive("w00000");
   expect(app.workspaces.get("w00000").archivedAt).toBeNumber();
   // A stopped agent can still be started; it has nobody to report to but the person.
-  expect(app.agents.handle("w11111", "report", { body: "done" })).resolves.toEqual({});
+  await expect(app.agents.handle("w11111", "report", { body: "done" })).resolves.toEqual({});
   expect(app.store.inbox.all().map((i) => i.to)).toEqual(["user"]);
 });
 
@@ -131,7 +131,7 @@ test("an orchestrator is told once that a task's workspace was archived, and it 
   expect(app.store.tasks.get(task.id)!.state).toBe("running");
 
   // The workspace is the person's: the orchestrator can't start it over or take it away.
-  expect(o.retry(lead, task, {})).rejects.toThrow("api's workspace is archived");
+  await expect(o.retry(lead, task, {})).rejects.toThrow("api's workspace is archived");
   await o.drop(task, "not needed");
   expect(app.store.tasks.get(task.id)!.state).toBe("dropped");
   expect(app.store.workspaces.get("w11111")).toBeDefined();
@@ -149,7 +149,7 @@ test("an agent doesn't see its archived workspaces, and can't reach or remove th
   await app.workspaces.archive("w11111");
   await app.workspaces.archive("w33333");
   expect([await others(), await children()]).toEqual([["parent", "ui"], ["ui"]]);
-  for (const command of ["rm", "read", "send"]) expect(app.agents.handle("w22222", command, { name: "api", text: "x" })).rejects.toThrow("api is archived; it stays");
+  for (const command of ["rm", "read", "send"]) await expect(app.agents.handle("w22222", command, { name: "api", text: "x" })).rejects.toThrow("api is archived; it stays");
 });
 
 test("one archived while its host was away is stopped when that host is back", async () => {
@@ -220,6 +220,7 @@ test("archiving a stopped one starts it once more for its work, and goes on when
   expect(live("w11111").state).toBe("stopped");
   expect(app.workspaces.get("w11111").archivedAt).toBeNumber();
 });
+
 test("the archived list: newest first, and a search looks at name, project and branch", () => {
   const projects = [project, { ...project, id: "p11111", name: "docs" }];
   const list = [

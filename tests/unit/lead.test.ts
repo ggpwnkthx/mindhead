@@ -57,12 +57,12 @@ const item = (patch: Partial<InboxItem>): InboxItem => ({ id: "i1", workspaceId:
 const names = () => app.store.workspaces.all().map((w) => w.name).sort();
 const ref = (id: string) => `refs/mindhead/${id}/snapshot`;
 
-// ── leadBusy ─────────────────────────────────────────────────────────────
+// ── What keeps it from being reset ───────────────────────────────────────
 
 const view = (now: Partial<Workspace> = {}): Workspace => ({ ...lead, state: "running", terminals: [], ports: [], agent: { state: "idle", since: 1 }, ...now });
 const at = (state: Workspace["agent"]["state"]) => ({ agent: { state, since: 1 } });
 
-/** Each reason, with what it takes in the store. */
+/** Each reason that it is busy, with what it takes in the store. */
 const REASONS: [string, Partial<Workspace>, Task[], InboxItem[]][] = [
   ["It is working", at("working"), [], []],
   ["It is working", at("starting"), [], []],
@@ -78,10 +78,6 @@ const REASONS: [string, Partial<Workspace>, Task[], InboxItem[]][] = [
   ["A request to publish waits for a decision", {}, [], [item({ kind: "publish", workspaceId: "wother", by: lead.id })]],
   ["It waits for an answer in its terminal", at("waiting"), [], []],
 ];
-
-test("what an orchestrator is busy with", () => {
-  for (const [why, now, tasks, inbox] of REASONS) expect(leadBusy(view(now), tasks, inbox)).toBe(why);
-});
 
 test("what doesn't keep it from being reset", () => {
   expect(leadBusy(view(), [], [])).toBeUndefined();

@@ -42,8 +42,8 @@ const told = () => app.store.messages.all().filter((m) => m.to === lead.id).map(
 const idle = () => { live().agent = { state: "idle", since: Date.now() - 10_000 }; };
 const deliver = () => (app.queue as any).deliver(config.id);
 const reconcile = () => app.workspaces.reconcile("local", engine);
-const until = async (what: () => boolean, ms = 3000) => {
-  for (const end = Date.now() + ms; !what(); await Bun.sleep(5)) if (Date.now() > end) throw new Error("it took too long");
+const until = async (what: () => boolean) => {
+  for (const end = Date.now() + 3000; !what(); await Bun.sleep(5)) if (Date.now() > end) throw new Error("it took too long");
 };
 const terminal = (kind: TerminalInfo["kind"], rest: Partial<TerminalInfo> = {}): TerminalInfo => ({ id: `${kind}-1`, n: 1, title: kind, kind, cols: 80, rows: 24, running: true, ...rest });
 
@@ -303,12 +303,14 @@ test("spoken to, it gets its task when it has no conversation, and then the mess
 test("with a conversation it goes on with that, and gets the message without the task", async () => {
   conversation = true;
   await ended({ at: 7, fresh: true });
+  app.workspaces.resumeMs = 50;
   expect(await app.queue.say(config.id, "go on")).toBe("later");
-  await until(() => !app.workspaces.comingUp(config.id), 12_000);
+  // Still running after that time, it has something to go on with. It is looked at whenever something changes.
+  await until(() => { app.changed(); return !app.workspaces.comingUp(config.id); });
   idle();
   await deliver();
   expect([opened(), said()]).toEqual([["continue"], ["go on"]]);
-}, 15_000);
+});
 
 test("after a restart it gets its task too, but not one that has had a turn", async () => {
   await ended({ at: 7, fresh: true });

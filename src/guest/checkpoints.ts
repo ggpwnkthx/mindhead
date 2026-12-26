@@ -53,7 +53,7 @@ type Listed = Checkpoint & { tree: string };
 export class Checkpoints {
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly dir = WORKSPACE) {}
+  constructor(private readonly dir = WORKSPACE, private readonly keep = KEEP) {}
 
   private run(args: string[], opts: GitOptions = {}): Promise<string> {
     return git(args, { ...opts, cwd: this.dir });
@@ -102,7 +102,7 @@ export class Checkpoints {
 
   /** Only so many of the automatic ones are kept. What a person made is never thinned. */
   private async thin(all: Listed[]): Promise<void> {
-    const gone = all.filter((c) => c.why !== "hand").sort((a, b) => b.n - a.n).slice(KEEP);
+    const gone = all.filter((c) => c.why !== "hand").sort((a, b) => b.n - a.n).slice(this.keep);
     if (gone.length) await this.run(["update-ref", "--stdin"], { stdin: `${gone.map((c) => `delete ${REFS}/${c.n} ${c.id}`).join("\n")}\n` });
   }
 
