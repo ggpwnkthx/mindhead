@@ -83,6 +83,20 @@ while your laptop is closed, run `mindhead serve` on a machine that stays on. Ag
 that are already at work don't need it, and nothing is lost: it goes on where it
 was.
 
+**Open issues** of the project can be its goal, up to 10 at once. It gets their text,
+quoted and marked as other people's words, and is asked to name each in what it publishes,
+so that the merge closes it:
+
+```sh
+mindhead orchestrate --issue 12,15
+```
+
+**Starting it over**: `mindhead orchestrate --reset` puts a fresh one in its place, with a
+new conversation, from the newest main branch. What it may use stays as you set it. The
+old one's work is saved in the project's mirror first, and its tasks are cleared. That is
+refused, with the reason, while it works, a task is open, or a question or a request to
+publish waits. Agents it left behind stay, as ones of your own.
+
 ## The board and the graph
 
 Both are tabs of a project's page: open Projects and pick the project. The board is there with or

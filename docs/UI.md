@@ -380,7 +380,8 @@ Every method the window calls needs an answer in `src/demo/api.ts`, and a test c
 [DEVELOPING.md](DEVELOPING.md) says how. Put longer data in a file of its own, as
 `src/demo/activity.ts` does, and make it awkward: a long name, an empty list, a failure,
 something that is still running. The projects are `p_shop` (an orchestrator, tasks in every
-state, three agents at the same search), `p_atlas` and `p_fw`; `w_checkout` has a queue and a
+state, three agents at the same search), `p_atlas` and `p_fw` (an
+orchestrator that is idle and can be reset, no issues); `w_checkout` has a queue and a
 shell, `w_email` failed, `w_flaky` is stopped, `w_ota` can't be reached.
 
 ## Checking a view

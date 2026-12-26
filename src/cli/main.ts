@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, windowText } from "../shared/usage.ts";
@@ -35,7 +35,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead project set <name> [--setup cmd] [--test-command cmd] [--image i] [--host h] [--harness h] [--model m] [--containers on|off]
                        [--network open|public|allowlist] [--allow a,b] [--memory mb] [--cpus n]
                        [--publish ask|allow|deny] [--ports 3000,5432]   ports that open here by themselves
-  mindhead project rm <name>
+  mindhead project rm <name> [--agents] [--force]   --agents removes its orchestrator, agents and archived workspaces
+                       first, and saves their work on this machine; --force doesn't save it
 
   mindhead orchestrate ["<goal>"] [--project p]   one agent that plans the work, has others do it in
                        parallel, checks and merges it; starts it, or tells the one that is there
@@ -45,6 +46,9 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        [--models h=m,m;h]   the only models its agents may use, per harness, like claude=opus,sonnet;codex;
                        a harness named without models may use any, and --models all takes every limit off
   mindhead orchestrate --pause | --resume
+  mindhead orchestrate --issue 12,15 [--project p]   have it address open issues, up to 10 at once
+  mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
+                       is saved, its tasks and conversation go
   mindhead tasks [--project p]              what it has planned, and where that stands
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
@@ -123,8 +127,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 const { values: flags, positionals } = (() => {
   try {
     return parseArgs({
-      // `--containers` alone means on, but the parser wants a value for it.
-      args: process.argv.slice(2).map((arg, i, all) => (arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
+      // `--containers` alone means on, but the parser wants a value for it. So does `--agents`, which is a list everywhere else.
+      args: process.argv.slice(2).map((arg, i, all) => (arg === "--agents" && all[0] === "project" && all[1] === "rm" ? "--agents=on" : arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
       allowPositionals: true,
       options: {
         help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
@@ -133,7 +137,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -626,7 +630,12 @@ async function projects([what, target]: string[]): Promise<void> {
     return console.log(`${p.name}: ${p.source}, from ${p.defaultBranch}`);
   }
   const s = await state();
-  if (what === "rm" && target) return void (await call("project.remove", { id: (await byName(s.projects, target, "project")).id }));
+  if (what === "rm" && target) {
+    const { id } = await byName(s.projects, target, "project");
+    const { saved } = await call("project.remove", { id, agents: on(flags.agents), force: flags.force });
+    if (saved.length) console.log(`Removed ${target}. The work of its agents is saved in ${join(paths.mirrors(), `${id}.git`)} as:\n${saved.map((ref) => `  ${ref}`).join("\n")}`);
+    return;
+  }
   if (what === "set" && target) {
     const p = await byName(s.projects, target, "project");
     const d = p.defaults;
@@ -650,7 +659,7 @@ async function projects([what, target]: string[]): Promise<void> {
     });
     return;
   }
-  throw new Error("mindhead project add <git url | folder> | set <name> ... | rm <name>");
+  throw new Error("mindhead project add <git url | folder> | set <name> ... | rm <name> [--agents] [--force]");
 }
 
 async function orchestrate(goal: string): Promise<void> {
@@ -670,6 +679,16 @@ async function orchestrate(goal: string): Promise<void> {
     ...(flags["at-once"] ? { atOnce: Number(flags["at-once"]) } : {}),
   };
   const there = s.workspaces.some((w) => w.projectId === p.id && w.role);
+  if (flags.reset || flags.issue !== undefined) {
+    const flag = flags.reset ? "--reset" : "--issue";
+    if (flags.reset && flags.issue !== undefined) throw new Error("--reset and --issue are two steps: reset it first");
+    if (goal) throw new Error(`${flag} takes no goal; give it one in a command of its own`);
+    if (flags.host) throw new Error(`${flag} doesn't go with --host`);
+    const numbers = list(flags.issue ?? "").map((n) => { if (!/^#?\d+$/.test(n)) throw new Error(`"${n}" isn't the number of an issue`); return Number(n.replace("#", "")); });
+    if (Object.keys(crew).length) await call("orchestrator.update", { projectId: p.id, crew });
+    const w = flags.reset ? await call("orchestrator.reset", { projectId: p.id }) : await call("orchestrator.issues", { projectId: p.id, numbers });
+    return there && !flags.reset ? console.log(`Told ${w.name}.`) : settled(w.id);
+  }
   const w = await call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined });
   if (there) {
     if (goal) return console.log(`Told ${w.name}.`);

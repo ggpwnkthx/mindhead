@@ -291,7 +291,9 @@ export class Controller {
     return next;
   }
 
-  removeProject(id: string): void {
+  /** Forgets a project. With `agents`, everybody who works on it goes first, each with its work saved as a ref in the mirror, unless `force` says that it doesn't matter. */
+  async removeProject(id: string, opts: { agents?: boolean; force?: boolean } = {}): Promise<{ saved: string[] }> {
+    const saved = opts.agents ? await this.removeEverybody(id, opts.force) : [];
     const all = this.store.workspaces.all().filter((w) => w.projectId === id);
     const kept = all.filter((w) => w.archivedAt).length;
     if (all.length) throw new Error(`${all.length - kept} workspace(s) still belong to it${kept ? `, and ${kept} are archived: remove or bring back those too` : ""}`);
@@ -303,6 +305,33 @@ export class Controller {
     this.snippets.forgetProject(id);
     this.devices.forget(id);
     this.changed();
+    return { saved };
+  }
+
+  /** The orchestrator, its agents and all others of a project, archived ones too. Throws if one has to stay, and says which. */
+  private async removeEverybody(projectId: string, force?: boolean): Promise<string[]> {
+    const { name } = this.project(projectId);
+    const saved: string[] = [];
+    const stuck = new Map<string, string>();
+    const take = async (w: WorkspaceConfig, job: () => Promise<string[]>) => {
+      try {
+        saved.push(...await job());
+      } catch (err) {
+        // Somebody else may have removed it, and then it is gone all the same.
+        if (this.store.workspaces.get(w.id)) stuck.set(w.id, `${w.name}: ${err instanceof Error ? err.message : err}`);
+      }
+    };
+    // First, and its tasks with it, so that it starts no more agents. If it stays, so do they.
+    const lead = this.orchestrators.of(projectId);
+    if (lead) await take(lead, async () => (await this.orchestrators.remove(projectId, { force })).saved);
+    // Again until there are none: one may have been on its way when this began.
+    while (!stuck.has(lead?.id ?? "")) {
+      const left = this.store.workspaces.all().filter((w) => w.projectId === projectId && !stuck.has(w.id));
+      if (!left.length) break;
+      await Promise.all(left.map((w) => take(w, async () => { const { saved: ref } = await this.workspaces.remove(w.id, { force }); return ref ? [ref] : []; })));
+    }
+    if (stuck.size) throw new Error(`${name} stays, because not everything in it could be removed. ${[...stuck.values()].join("; ")}${saved.length ? ` What else was in it is gone, with its work saved as ${saved.join(", ")}` : ""}`);
+    return saved;
   }
 
   // ── Review ─────────────────────────────────────────────────────────────
@@ -474,6 +503,11 @@ export class Controller {
     // A server that lives below a path has that in its web addresses.
     const below = new URL(url).pathname.replace(/^\/|\/$/g, "");
     return { kind: found?.login.kind ?? "github", url, path: at.web && below && at.path.startsWith(`${below}/`) ? at.path.slice(below.length + 1) : at.path, ...found };
+  }
+
+  /** What the project's git host is called, once that is known. */
+  forgeName(projectId: string): string | undefined {
+    return this.forges.get(projectId)?.name;
   }
 
   async issues(projectId: string): Promise<forges.Issue[]> {

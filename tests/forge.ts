@@ -28,7 +28,7 @@ export function startForge() {
         if (auth !== `token ${TOKEN}`) return Response.json({ message: "no such token" }, { status: 401 });
         if (path === "user") return Response.json({ login: "ada", full_name: "Ada L", email: "ada@example.com" });
         if (path === "user/repos") return Response.json([{ full_name: "ada/shop", clone_url: `${server.url.origin}/ada/shop.git`, private: true, updated_at: "2026-01-01T00:00:00Z" }]);
-        if (path === "repos/ada/shop/issues") return Response.json([{ number: 7, title: "Say hello", body: "Politely.", html_url: `${server.url.origin}/ada/shop/issues/7`, labels: [{ name: "easy" }] }]);
+        if (path === "repos/ada/shop/issues") return Response.json([{ number: 7, title: "Say hello", body: "Politely.", html_url: `${server.url.origin}/ada/shop/issues/7`, labels: [{ name: "easy" }], user: { login: "bob" }, updated_at: "2026-01-02T01:00:00+01:00", comments: 2, assignees: null }]);
         if (path === "repos/ada/shop/pulls" && req.method === "POST") {
           const p = (await req.json()) as { title: string; head: string; body: string };
           if (pulls.some((x) => x.head.ref === p.head && x.state === "open")) return Response.json({ message: "it exists" }, { status: 409 });

@@ -12,9 +12,11 @@
  */
 
 import { crewOf, type Crew, type Host, type ProjectConfig, type ProviderUsage, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { leadBusy } from "../shared/lead.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
 import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
+import { ISSUES, issuesGoal } from "./forges.ts";
 import { harness } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
 import { quote } from "./messenger.ts";
@@ -28,6 +30,8 @@ const SETTLED_MS = 8000;
 const MAX_OPEN = 60;
 /** After this many starts somebody should have a look at what is going on, and at the bill. */
 export const STARTS = 30;
+/** More issues than this at once are no goal any more. */
+const ISSUES_AT_ONCE = 10;
 
 const ACTIVE = new Set<Task["state"]>(["running", "review"]);
 export const isOpen = (t: Task) => t.state !== "done" && t.state !== "dropped";
@@ -35,6 +39,7 @@ export const isOpen = (t: Task) => t.state !== "done" && t.state !== "dropped";
 export class Orchestrators {
   private readonly busy = new Set<string>();
   private readonly starting = new Map<string, Promise<Workspace>>();
+  private readonly resetting = new Map<string, Promise<Workspace>>();
   /** An orchestrator that sits still this long, with work that only it can go on with, has forgotten it. */
   forgottenMs = 60_000;
   private timer?: Timer;
@@ -108,6 +113,9 @@ export class Orchestrators {
 
   /** Gives the project's orchestrator a goal, and makes it first if there is none. */
   begin(projectId: string, goal?: string, opts: { hostId?: string } = {}): Promise<Workspace> {
+    // The one that is there is on its way out; a goal is for the next one.
+    const resetting = this.resetting.get(projectId);
+    if (resetting) return goal?.trim() ? resetting.catch(() => {}).then(() => this.begin(projectId, goal, opts)) : resetting;
     // Two clicks don't make two of them.
     const running = this.starting.get(projectId);
     if (running) return running;
@@ -138,18 +146,61 @@ export class Orchestrators {
     return workspaces.get(id);
   }
 
-  /** Takes it away, and its agents with it if that is wanted. Their work is saved first. */
-  async remove(projectId: string, opts: { agents?: boolean; force?: boolean } = {}): Promise<void> {
+  /** Puts a fresh one in the place of one that isn't working on anything. The old one's work is saved first. */
+  reset(projectId: string): Promise<Workspace> {
+    const running = this.resetting.get(projectId);
+    if (running) return running;
+    const job = this.resetNow(projectId).finally(() => this.resetting.delete(projectId));
+    this.resetting.set(projectId, job);
+    return job;
+  }
+
+  private async resetNow(projectId: string): Promise<Workspace> {
+    this.app.project(projectId);
+    if (this.starting.has(projectId)) throw new Error("the orchestrator can't be reset now: it is just being started");
     const lead = this.of(projectId);
-    if (!lead) return;
+    if (!lead) throw new Error("this project has no orchestrator to reset");
+    const why = leadBusy(this.app.workspaces.get(lead.id), this.tasks(projectId), this.app.store.inbox.all());
+    if (why) throw new Error(`the orchestrator can't be reset now: ${why[0]!.toLowerCase()}${why.slice(1)}`);
+    // This is over only once the old one is out of the store, so its name is free and nothing takes it for one of the new one's.
+    await this.remove(projectId);
+    this.pause(projectId, undefined);
+    try {
+      return await this.beginNow(projectId, undefined, { hostId: lead.hostId });
+    } catch (err) {
+      throw new Error(`the old orchestrator is gone and its work is saved, but a new one couldn't be started: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
+  /** Gives it open issues of the project as its goal. */
+  async issues(projectId: string, numbers: number[]): Promise<Workspace> {
+    const wanted = Array.isArray(numbers) ? [...new Set(numbers)] : [];
+    if (!wanted.length) throw new Error("say which issues, by their numbers");
+    if (wanted.length > ISSUES_AT_ONCE) throw new Error(`at most ${ISSUES_AT_ONCE} issues at once`);
+    const open = await this.app.issues(projectId);
+    const unknown = wanted.filter((n) => !open.some((i) => i.number === n));
+    // Only so many are read, so an old one may be open all the same.
+    if (unknown.length) throw new Error(`there is no open issue ${unknown.map((n) => `#${n}`).join(", ")}${open.length >= ISSUES ? ` among the ${ISSUES} newest` : ""}`);
+    // Whoever begins while another one does gets that one, and these would be lost.
+    await this.starting.get(projectId)?.catch(() => {});
+    return this.begin(projectId, issuesGoal(wanted.map((n) => open.find((i) => i.number === n)!), this.app.forgeName(projectId)));
+  }
+
+  /** Takes it away, and its agents with it if that is wanted. Their work is saved first, as the refs that this gives back. */
+  async remove(projectId: string, opts: { agents?: boolean; force?: boolean } = {}): Promise<{ saved: string[] }> {
+    const lead = this.of(projectId);
+    if (!lead) return { saved: [] };
     const agents = this.app.store.workspaces.all().filter((w) => w.parentId === lead.id);
     const still = (w: WorkspaceConfig) => !!this.app.store.workspaces.get(w.id);
-    await this.app.workspaces.remove(lead.id, opts);
+    const { saved } = await this.app.workspaces.remove(lead.id, opts);
+    const refs = saved ? [saved] : [];
     this.app.store.tasks.deleteWhere((t) => t.projectId === projectId);
     this.app.changed();
-    if (!opts.agents) return;
-    const left = (await Promise.allSettled(agents.filter(still).map((w) => this.app.workspaces.remove(w.id, opts)))).filter((r) => r.status === "rejected");
+    if (!opts.agents) return { saved: refs };
+    const done = await Promise.allSettled(agents.filter(still).map((w) => this.app.workspaces.remove(w.id, opts)));
+    const left = done.filter((r) => r.status === "rejected");
     if (left.length) throw new Error(`the orchestrator is gone, but ${left.length} of its agents couldn't be removed: ${left[0]!.reason instanceof Error ? left[0]!.reason.message : left[0]!.reason}`);
+    return { saved: [...refs, ...done.flatMap((r) => (r.status === "fulfilled" && r.value.saved ? [r.value.saved] : []))] };
   }
 
   // ── What it asks for ───────────────────────────────────────────────────
@@ -297,7 +348,8 @@ export class Orchestrators {
   // ── Keeping it going ───────────────────────────────────────────────────
 
   private async tick(projectId: string): Promise<void> {
-    if (this.busy.has(projectId)) return;
+    // One that is about to go starts nothing more.
+    if (this.busy.has(projectId) || this.resetting.has(projectId)) return;
     const lead = this.of(projectId);
     if (!lead || lead.archivedAt) return;
     this.busy.add(projectId);

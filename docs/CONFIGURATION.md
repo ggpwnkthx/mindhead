@@ -21,6 +21,12 @@ See [INTERFACE.md](INTERFACE.md#tests).
 **Your own image.** Any glibc image with your toolchain works. Mindhead puts its
 own tools in `/opt/mindhead`, with their own C library, and leaves the rest alone.
 
+**Removing one.** `mindhead project rm shop` refuses while workspaces belong to it. With
+`--agents` its orchestrator, agents and archived workspaces go first. The work of each is
+saved in the project's mirror, and the command says where, unless `--force` says that it
+doesn't matter. If one can't be removed, because its host is away for example, the project
+stays and you are told which. The repository itself isn't touched.
+
 ## `~/.config/mindhead/config.json`
 
 ```json
