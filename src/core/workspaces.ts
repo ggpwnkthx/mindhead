@@ -13,7 +13,7 @@
  */
 
 import type { Vitals } from "../shared/signals.ts";
-import type { AuditReport, Blocked, ContainerUsage, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import type { AuditReport, Blocked, ContainerUsage, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
@@ -59,6 +59,8 @@ export interface CreateParams {
   image?: string;
   /** Beside those shared with the project. */
   skills?: string[];
+  /** Whoever passes these has made sure that nothing keeps them from an agent. */
+  publicSkills?: PublicSkill[];
 }
 
 /** What is known about a workspace right now; none of it is stored. */
@@ -142,7 +144,7 @@ export class Workspaces {
     const { link: _link, job: _job, rising: _rising, starts: _starts, going: _going, unsure: _unsure, kept: _kept, ...live } = this.live.get(config.id) ?? fresh("unreachable");
     const pr = this.app.origins.pr(config);
     // An agent that waits in `mindhead ask` looks idle from the outside.
-    const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
+    const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report" && i.kind !== "skill");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
     return { ...config, ...live, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
   }
@@ -248,6 +250,7 @@ export class Workspaces {
       limits: { ...project.defaults.limits, ...p.limits },
       image: p.image ?? project.image ?? "",
       skills: p.skills?.length ? p.skills : undefined,
+      publicSkills: p.publicSkills?.length ? p.publicSkills : undefined,
       createdAt: Date.now(),
     };
     this.app.store.workspaces.put(config);
@@ -749,12 +752,12 @@ export class Workspaces {
       harnessOf(harness);
       if (!this.app.store.projects.get(project.id)) {
         // Whoever can write labels on that host doesn't get to decide what is pushed from here, or opened here.
-        this.app.store.projects.put({ ...project, ports: undefined, name: String(project.name).slice(0, 100), publish: project.publish === "deny" ? "deny" : "ask", defaults: { ...carriedOver(project.defaults), host: hostId } });
+        this.app.store.projects.put({ ...project, ports: undefined, name: String(project.name).slice(0, 100), publish: project.publish === "deny" ? "deny" : "ask", orchestrator: project.orchestrator && { ...project.orchestrator, publicSkills: project.orchestrator.publicSkills === "off" ? "off" : undefined }, defaults: { ...carriedOver(project.defaults), host: hostId } });
       }
       // There is only one of these for a project.
       const role = workspace.role === "orchestrator" && !this.app.orchestrators.of(project.id) ? workspace.role : undefined;
       // Its label was written before its agent started, but it did.
-      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, skills: skillList(workspace.skills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
+      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, skills: skillList(workspace.skills), publicSkills: this.app.publicSkills.found(project.id, workspace.publicSkills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
       this.live.set(id, { ...fresh("unreachable", "Found on the host"), found: true });
     } catch {
       // Not one we can make sense of; leave it alone.

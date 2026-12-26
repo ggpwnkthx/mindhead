@@ -40,6 +40,7 @@ const TOLD: Record<Extract<TaskEvent, { what: "told" }>["detail"]["about"], stri
   lost: "it waits for a task that was dropped",
   "not-removed": "its last workspace couldn't be removed",
   skills: "its agent hasn't got a skill it was given",
+  "skill-approved": "a public skill it waited for was approved",
 };
 
 const quotes = (text: string | undefined) => (text ? `: "${beginning(text)}"` : "");

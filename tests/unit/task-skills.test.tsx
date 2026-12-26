@@ -68,7 +68,8 @@ test("an orchestrator may give any skill of the library, and an unknown one or a
   expect(await ask("spawn", { prompt: "x", name: "ui", skills: ["elsewhere", "browser", "browser"] })).toMatchObject({ task: "ui", skills: ["browser", "elsewhere"] });
   expect(task("ui").skills).toEqual(["browser", "elsewhere"]);
   expect(task("ui").history![0]!.detail).toMatchObject({ skills: ["browser", "elsewhere"] });
-  await expect(ask("spawn", { prompt: "x", name: "no", skills: ["nope", "a/b/c"] })).rejects.toThrow('there is no skill "a/b/c" or "nope" in the library; see mindhead skill ls');
+  await expect(ask("spawn", { prompt: "x", name: "no", skills: ["nope", "neither"] })).rejects.toThrow('there is no skill "neither" or "nope" in the library; see mindhead skill ls');
+  await expect(ask("spawn", { prompt: "x", name: "no", skills: ["a/b/c"] })).rejects.toThrow('there is no skill "a/b/c" in the public repositories this project may use');
   await expect(ask("spawn", { prompt: "x", name: "no", harness: "shell", skills: ["browser"] })).rejects.toThrow("Shell only has no skills folder");
   await expect(ask("spawn", { prompt: "x", name: "no", skills: "browser" })).rejects.toThrow("as a list");
   expect(app.orchestrators.tasks(project.id).map((t) => t.name)).toEqual(["ui"]);

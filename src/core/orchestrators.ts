@@ -11,13 +11,14 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
-import { crewOf, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type PublicSkill, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { adoptedLine, doing, since } from "../shared/adopted.ts";
 import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempts.ts";
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { quoted } from "../shared/quote.ts";
+import { skillFolders, skillIds } from "../shared/skills.ts";
 import { causesOf, signalSentence, signalsOf, tripped } from "../shared/signals.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
@@ -30,6 +31,7 @@ import { quote } from "./messenger.ts";
 import { carriedOver } from "./models.ts";
 import { newId, slug, suggestName, unique } from "./names.ts";
 import { services } from "./providers.ts";
+import type { Picked } from "./public-skills.ts";
 
 /** An agent that sits still this long without a report has stopped. */
 const SETTLED_MS = 8000;
@@ -124,6 +126,7 @@ export class Orchestrators {
       return list.length ? [[id, list]] : [];
     })) };
     if (patch.atOnce !== undefined && !(Number.isInteger(patch.atOnce) && patch.atOnce >= 1 && patch.atOnce <= 32)) throw new Error("between 1 and 32 agents at once");
+    if (patch.publicSkills !== undefined && !["off", "ask", "allow"].includes(patch.publicSkills)) throw new Error("public skills are off, ask or allow");
     this.app.store.projects.put({ ...project, orchestrator: { ...project.orchestrator, ...patch } });
     this.app.changed();
     return this.app.project(projectId);
@@ -233,7 +236,7 @@ export class Orchestrators {
     return found;
   }
 
-  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; harness?: string; model?: string; host?: string; from?: string; expect?: number; skills?: string[] }): Task {
+  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; harness?: string; model?: string; host?: string; from?: string; expect?: number; skills?: string[]; publicSkills?: Picked[] }): Task {
     const crew = crewOf(this.app.project(lead.projectId));
     const all = this.tasks(lead.projectId);
     if (all.filter(isOpen).length >= MAX_OPEN) throw new Error(`there are ${MAX_OPEN} unfinished tasks already`);
@@ -248,14 +251,18 @@ export class Orchestrators {
     }
     if (p.expect !== undefined && !(Number.isSafeInteger(p.expect) && p.expect > 0)) throw new Error("the expected duration has to be more than zero");
     const choice = this.choice(lead.projectId, crew, p);
+    const skills = this.app.skills.wanted(p.skills ?? [], choice.harness);
+    const publicSkills = this.app.publicSkills.beside(lead.projectId, skills, (p.publicSkills ?? []).map((x) => x.skill), choice.harness);
     const task: Task = {
       id: newId(), projectId: lead.projectId, name, brief: p.brief, after: p.after ?? [], state: "waiting", at: Date.now(),
-      ...choice, from: p.from, expect: p.expect, skills: this.app.skills.wanted(p.skills ?? [], choice.harness),
+      ...choice, from: p.from, expect: p.expect, skills, publicSkills,
     };
     // The answer to the command says that it waits, so that it isn't said again when its turn comes.
     const held = this.held(task, crew);
-    const history = withEvent(undefined, { at: task.at, what: "planned", by: "orchestrator", detail: { harness: task.harness, model: task.model, hostId: task.hostId, after: task.after.length ? task.after : undefined, skills: task.skills } });
+    const history = withEvent(undefined, { at: task.at, what: "planned", by: "orchestrator", detail: { harness: task.harness, model: task.model, hostId: task.hostId, after: task.after.length ? task.after : undefined, skills: skillsOf(task) } });
     const saved = this.app.store.tasks.put({ ...task, held, told: held ? `held:${held.until}` : undefined, history });
+    this.app.publicSkills.keep(p.publicSkills ?? []);
+    this.app.publicSkills.ask(lead);
     this.app.changed();
     return saved;
   }
@@ -428,17 +435,19 @@ export class Orchestrators {
   }
 
   /** Skills left out are kept, others replace them, and an empty list drops them: a new agent starts, so they aren't fixed any more. */
-  async retry(lead: WorkspaceConfig, task: Task, p: { harness?: string; model?: string; host?: string; skills?: string[] }): Promise<Task> {
+  async retry(lead: WorkspaceConfig, task: Task, p: { harness?: string; model?: string; host?: string; skills?: string[]; publicSkills?: Picked[] }): Promise<Task> {
     if (task.state === "done") throw new Error(`${task.name} is done; plan a new task instead`);
     if (task.state === "waiting") throw new Error(this.isClearing(task) ? `${task.name} is being started over already` : `${task.name} hasn't started yet`);
     if (this.archived(task)) throw new Error(`${this.called(task)}'s workspace is archived; it stays until the person brings it back or removes it. Plan a new task to have the work done again`);
     const crew = crewOf(this.app.project(lead.projectId));
     const next = this.choice(lead.projectId, crew, { harness: p.harness ?? task.harness, model: p.model ?? (p.harness ? undefined : task.model), host: p.host });
-    const skills = this.skillsAgain(task, p.skills, next.harness);
+    const given = this.skillsAgain(task, p.skills && { skills: p.skills, publicSkills: (p.publicSkills ?? []).map((x) => x.skill) }, next.harness);
     // All of it before the removal, which can take minutes: meanwhile it waits, and may be dropped.
     // The answer says what it waits for, so that it isn't told again.
     const held = this.held({ ...task, ...next }, crew);
-    const now = this.put(task.id, { ...next, skills, lacking: undefined, state: "waiting", attempts: this.ending(task.id, "retried", this.broken(task.workspaceId)), ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, signalled: undefined, held, told: held ? `held:${held.until}` : undefined }, { what: "retried", by: "orchestrator", detail: { harness: next.harness, model: next.model, hostId: next.hostId, skills } });
+    const now = this.put(task.id, { ...next, ...given, lacking: undefined, state: "waiting", attempts: this.ending(task.id, "retried", this.broken(task.workspaceId)), ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, signalled: undefined, held, told: held ? `held:${held.until}` : undefined }, { what: "retried", by: "orchestrator", detail: { harness: next.harness, model: next.model, hostId: next.hostId, skills: skillsOf(given) } });
+    this.app.publicSkills.keep(p.publicSkills ?? []);
+    this.app.publicSkills.ask(lead);
     if (task.workspaceId) {
       const later = this.app.workspaces.lingers(task.workspaceId);
       const removal = this.clear(task.workspaceId, { by: "orchestrator", why: "to start it over" });
@@ -449,9 +458,15 @@ export class Orchestrators {
   }
 
   /** The person may have deleted one meanwhile, or the other harness takes none. Then it has to say what it wants instead. */
-  private skillsAgain(task: Task, asked: string[] | undefined, harness: string): string[] | undefined {
+  private skillsAgain(task: Task, asked: { skills: string[]; publicSkills: PublicSkill[] } | undefined, harness: string): Pick<Task, "skills" | "publicSkills"> {
+    const { publicSkills: wanted = [], skills: ids = [] } = asked ?? task;
     try {
-      return this.app.skills.wanted(asked ?? task.skills ?? [], harness);
+      const skills = this.app.skills.wanted(ids, harness);
+      const publicSkills = this.app.publicSkills.beside(task.projectId, skills, wanted, harness);
+      // One that was kept stays the content it was, whatever its repository has now.
+      const gone = asked ? undefined : publicSkills?.find((s) => !this.app.publicSkills.has(s));
+      if (gone) throw new Error(`Mindhead doesn't have its copy of ${gone.id} any more`);
+      return { skills, publicSkills };
     } catch (err) {
       if (asked) throw err;
       throw new Error(`${err instanceof Error ? err.message : err}. ${task.name} keeps its skills unless you name others with --skill, or none with --no-skills`);
@@ -543,6 +558,7 @@ export class Orchestrators {
       this.reclaim(lead);
       this.recover(lead);
       this.clearLeft(projectId);
+      this.app.publicSkills.ask(lead);
       for (const task of this.tasks(projectId)) if (ACTIVE.has(task.state)) this.watch(lead, task);
       await this.dispatch(lead);
       this.remind(lead);
@@ -588,7 +604,7 @@ export class Orchestrators {
       const name = unique(w.name, (n) => this.tasks(lead.projectId).some((t) => t.name === n));
       const adopted = { at: Date.now(), from: w.id, because: "no task pointed at it" } as const;
       const history = withEvent(undefined, { at: adopted.at, what: "adopted", by: "mindhead", detail: { workspaceId: w.id, workspaceName: w.name, hostId: w.hostId, harness: w.harness, model: w.model, because: adopted.because } });
-      const task = this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, skills: w.skills, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt, adopted, history });
+      const task = this.app.store.tasks.put({ id: newId(), projectId: lead.projectId, name, brief: w.prompt ?? "(planned by another Mindhead)", after: [], harness: w.harness, model: w.model, hostId: w.hostId, skills: w.skills, publicSkills: w.publicSkills, state: "running", workspaceId: w.id, at: w.createdAt, startedAt: w.createdAt, adopted, history });
       this.app.changed();
       console.log(`adopted ${w.name} (${w.id}): ${adopted.because}, is ${doing(now)}, made ${since(w.createdAt)}, listed as the task ${name}`);
       // From here on a task points at it, so this is said once.
@@ -743,7 +759,7 @@ export class Orchestrators {
     const news = [...desk.keys()].some((key) => !still.includes(key));
     const forgotten = news && !this.isPaused(lead) && workspaces.listens(lead.id) && Date.now() - workspaces.get(lead.id).agent.since > this.forgottenMs && messenger.quiet(lead.id) > this.forgottenMs
       // It has put something to the person, and waits for that.
-      && !store.inbox.all().some((i) => (i.by ?? i.workspaceId) === lead.id && i.kind !== "report" && i.answeredAt === undefined);
+      && !store.inbox.all().some((i) => (i.by ?? i.workspaceId) === lead.id && i.kind !== "report" && i.kind !== "skill" && i.answeredAt === undefined);
     if (!forgotten) return remember(still);
     remember([...desk.keys()]);
     messenger.tell(lead.id, `You ended your turn, but this is left, and nobody else will go on with it:\n${[...desk.values()].map((line) => `- ${line}`).join("\n")}\nIf it's the person who has to decide something first, ask them with mindhead ask, so that they see it. You won't be reminded of this again.`);
@@ -772,7 +788,7 @@ export class Orchestrators {
   /** When the last task was finished, if the person has heard nothing of the orchestrator since. */
   private unreported(lead: WorkspaceConfig): number {
     const ended = Math.max(0, ...this.tasks(lead.projectId).filter((t) => t.state === "done").map((t) => t.endedAt ?? 0));
-    return this.app.store.inbox.all().some((i) => (i.by ?? i.workspaceId) === lead.id && i.kind !== "ask" && i.at > ended) ? 0 : ended;
+    return this.app.store.inbox.all().some((i) => (i.by ?? i.workspaceId) === lead.id && i.kind !== "ask" && i.kind !== "skill" && i.at > ended) ? 0 : ended;
   }
 
   /**
@@ -836,6 +852,13 @@ export class Orchestrators {
         this.app.messenger.tell(lead.id, `${t.name} can't start: ${why}\nStart it over with "mindhead retry ${t.name} --harness h --model m" on what "mindhead status" lists, or drop it with "mindhead rm ${t.name}".`);
         continue;
       }
+      // So may a public skill, by the person or with its repository.
+      const without = this.app.publicSkills.refusal(t);
+      if (without) {
+        this.put(t.id, { state: "failed", note: without, told: undefined }, startFailed({ why: without }));
+        this.app.messenger.tell(lead.id, `${t.name} can't start: ${without}\nStart it over with "mindhead retry ${t.name} --skill <name>" and another skill, or with --no-skills, or drop it with "mindhead rm ${t.name}".`);
+        continue;
+      }
       const lost = t.after.find((name) => state.get(name) === "dropped" || !state.has(name));
       if (lost && t.told !== `lost:${lost}`) {
         this.put(t.id, { told: `lost:${lost}` }, toldOf("lost", lost));
@@ -849,7 +872,7 @@ export class Orchestrators {
         this.app.messenger.tell(lead.id, `${t.name} waits for ${held.provider}, which turns requests away until ${clockAt(held.until)}. It starts by itself then. ${this.withRoom(crew, t, planAgain(t.name))}`);
       } else if (t.held?.until !== held?.until) this.put(t.id, { held });
       // Its last workspace still has the name.
-      if (due && !held && !this.isClearing(t)) ready.push(t);
+      if (due && !held && !this.isClearing(t) && !this.app.publicSkills.undecided(t).length) ready.push(t);
     }
     let room = crew.atOnce - all.filter((t) => t.state === "running" && !this.archived(t)).length;
     if (!ready.length || room <= 0) return;
@@ -859,7 +882,7 @@ export class Orchestrators {
     for (const task of ready) {
       if (room <= 0) return;
       // Dropped while the one before it was made.
-      if (this.app.store.tasks.get(task.id)?.state !== "waiting") continue;
+      if (this.app.store.tasks.get(task.id)?.state !== "waiting" || this.barred(task)) continue;
       if (left <= 0) return this.pause(project.id, "limit");
       const hostId = this.place(lead, task, crew);
       if (!hostId) continue;
@@ -874,9 +897,16 @@ export class Orchestrators {
         head ??= (await this.app.workspaces.collect(lead.id)).head;
         // What it left open is settled at the last moment, with what a person allows at that moment.
         const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
+        // A person may have refused a skill just now. The next look at the task says so.
+        if (this.barred(task) && this.app.store.tasks.get(task.id)?.state === "running") {
+          this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts });
+          room++;
+          left++;
+          continue;
+        }
         made = await this.app.workspaces.create({
           projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
-          prompt: briefing(task), skills: task.skills, nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
+          prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
         });
         this.put(task.id, { attempts: this.madeIn(task.id, startedAt, made) }, startedIn(made));
         // Dropped in the meantime, or even started over? Then it isn't needed.
@@ -898,6 +928,19 @@ export class Orchestrators {
         this.app.messenger.tell(lead.id, `${task.name} couldn't be started:\n${quote(note, 1500)}\nTry "mindhead retry ${task.name}", or tell the person.`);
       }
     }
+  }
+
+  /** Does something keep one of its public skills from its agent, at this moment? */
+  private barred(task: Task): boolean {
+    return !!this.app.publicSkills.refusal(task) || this.app.publicSkills.undecided(task).length > 0;
+  }
+
+  /** A person approved a public skill. That one was refused is told with each task that waited for it, in `dispatch`. */
+  approved(projectId: string, skill: PublicSkill): void {
+    const lead = this.of(projectId);
+    const waiting = this.tasks(projectId).filter((t) => t.state === "waiting" && t.publicSkills?.some((s) => s.rev === skill.rev));
+    for (const t of waiting) this.note(t.id, toldOf("skill-approved", skill.id));
+    if (lead) this.app.messenger.tell(lead.id, `The person approved the public skill ${skill.id} for this project. ${waiting.length ? `Nothing to do: ${waiting.map((t) => t.name).join(" and ")} ${waiting.length === 1 ? "goes" : "go"} on by ${waiting.length === 1 ? "itself" : "themselves"}.` : "You can give it to a task."}`);
   }
 
   /** The host with the least to do for its size, among those that will do. */
@@ -1014,7 +1057,7 @@ export class Orchestrators {
     const ready = (t: Task) => !this.isClearing(t) && t.after.every((name) => all.some((x) => x.name === name && x.state === "done"));
     const ahead = all.filter((t) => (t.state === "running" && !this.archived(t)) || (t.state === "waiting" && t.at < task.at && ready(t))).length;
     const crew = crewOf(this.app.project(task.projectId));
-    return !crew.paused && ready(task) && !this.held(task, crew) && ahead < crew.atOnce;
+    return !crew.paused && ready(task) && !this.held(task, crew) && !this.barred(task) && ahead < crew.atOnce;
   }
 
   /** A few words on where a task is. */
@@ -1023,6 +1066,8 @@ export class Orchestrators {
       if (this.isClearing(t)) return "waits for its last workspace to be removed";
       const states = new Map(this.tasks(t.projectId).map((x) => [x.name, x.state]));
       const before = t.after.filter((name) => states.get(name) !== "done");
+      const undecided = this.app.publicSkills.undecided(t).map((s) => s.id);
+      if (undecided.length) before.push(`the person to approve ${undecided.join(" and ")}`);
       if (before.length) return `waits for ${before.join(" and ")}`;
       return t.held ? `waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "waits for room";
     }
@@ -1037,6 +1082,9 @@ type Failure = Pick<Attempt, "step"> & { why: string };
 /** Why a workspace in error couldn't be made. */
 const failureOf = (w: Workspace): Failure => ({ why: w.detail ?? "no reason was given", step: w.progress?.steps.find((s) => s.state === "failed")?.id });
 
+/** The names of what a task was given, where there is something. */
+export const skillsOf = (t: Pick<Task, "skills" | "publicSkills">): string[] | undefined => (skillIds(t).length ? skillIds(t) : undefined);
+
 // ── Entries for a task's history ─────────────────────────────────────────
 
 type About = Extract<NewTaskEvent, { what: "told" }>["detail"]["about"];
@@ -1046,8 +1094,9 @@ const startedIn = (w: WorkspaceConfig, more: { reclaimed?: true } = {}): NewTask
 const startFailed = ({ why, step }: Failure, w?: Pick<WorkspaceConfig, "id" | "name">): NewTaskEvent => ({ what: "start-failed", by: "mindhead", detail: { workspaceId: w?.id, workspaceName: w?.name, step, reason: reasonOf(why) } });
 
 /** `reclaim` finds a workspace by this text, so it may only say what is written down with the task. */
-export function briefing(task: Pick<Task, "name" | "brief" | "skills">): string {
-  const skills = task.skills?.length ? `(For this task you have ${task.skills.length === 1 ? "a skill" : "skills"} of your own, where your harness looks for them: ${task.skills.join(", ")}. Use ${task.skills.length === 1 ? "it" : "them"} where the task calls for it. If one isn't there, go on without it and say so in your report.)\n\n` : "";
+export function briefing(task: Pick<Task, "name" | "brief" | "skills" | "publicSkills">): string {
+  const names = skillFolders(task);
+  const skills = names.length ? `(For this task you have ${names.length === 1 ? "a skill" : "skills"} of your own, where your harness looks for them: ${names.join(", ")}. Use ${names.length === 1 ? "it" : "them"} where the task calls for it. If one isn't there, go on without it and say so in your report.)\n\n` : "";
   return `${task.brief}\n\n${skills}(You are one of several agents working on this project at the same time, each in a workspace of its own. The project's orchestrator gave you this task, "${task.name}", and will review and merge your branch. Stay with your task, so that the branches fit together. Commit your work, then run: mindhead report "<what you did, how you checked it, what is left>". If you need a decision, run: mindhead ask "<question>".)`;
 }
 

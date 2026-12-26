@@ -124,6 +124,7 @@ export function createApi(app: Controller) {
 
     "inbox.answer": (p: { id: string; answer: string }) => app.answerAsPerson(p.id, p.answer),
     "inbox.publish": (p: { id: string; approve: boolean; reason?: string }) => app.decidePublish(p.id, p.approve, p.reason),
+    "inbox.skill": (p: { id: string; approve: boolean; reason?: string }) => app.publicSkills.answer(p.id, p.approve === true, p.reason),
 
     "secret.set": (p: { scope: string; name: string; value: string }) => { app.secrets.set(p.scope, p.name, p.value); void app.logins.keysChanged(); },
     "secret.delete": (p: { scope: string; name: string }) => { app.secrets.delete(p.scope, p.name); void app.logins.keysChanged(); },
@@ -137,6 +138,11 @@ export function createApi(app: Controller) {
     "skill.repo.delete": (p: { id: string }) => app.skillRepos.remove(p.id),
     "skill.repo.get": (p: { id: string; commit: string }) => app.skillRepos.inspect(p.id, p.commit),
     "skill.repo.copy": (p: Parameters<typeof app.skillRepos.copy>[0]) => app.skillRepos.copy(p),
+
+    /** A public skill's content as it was asked for, and what in it can run. */
+    "skill.public.get": (p: { rev: string }) => app.publicSkills.look(p.rev),
+    /** A person changes their mind. Without `approve` it is asked about again. */
+    "skill.public.decide": (p: { projectId: string; rev: string; approve?: boolean; reason?: string }) => app.publicSkills.decide(p.projectId, p.rev, p.approve, p.reason),
 
     "skill.put": (p: Parameters<typeof app.skills.put>[0] & { edit?: boolean }) => app.skills.put(p, p.edit && p.name ? app.store.skills.get(p.name)?.source : undefined),
     "skill.get": (p: { id: string }) => app.skills.get(p.id),
