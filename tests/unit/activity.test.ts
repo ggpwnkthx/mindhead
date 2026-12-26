@@ -256,8 +256,10 @@ test("a transcript read yields between records and simultaneous requests get the
 
 test("the first complete event ends the wait, even after a poll midway through a line", async () => {
   const { reader, file } = sample(".claude/projects/p", "");
-  expect(await reader.list({ harness: "gemini" })).toMatchObject({ coverage: "messages", why: "harness" });
-  expect((await reader.list({ harness: "pi" })).why).toBe("nothing-yet");
+  // Which harnesses have steps to read, and which only ever have messages.
+  const whys = { claude: "nothing-yet", codex: "nothing-yet", pi: "nothing-yet", copilot: "nothing-yet", crush: "harness", gemini: "harness", opencode: "harness", qwen: "harness" };
+  for (const [harness, why] of Object.entries(whys))
+    expect({ harness, ...await reader.list({ harness }) }).toMatchObject({ harness, coverage: "messages", why });
   const query = { harness: "claude" };
   expect((await reader.list(query)).why).toBe("nothing-yet");
   const line = claude(1, "assistant", "Working.");
