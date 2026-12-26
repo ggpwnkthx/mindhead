@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentApi } from "../../src/core/agents.ts";
 import type { Controller } from "../../src/core/controller.ts";
+import { Link } from "../../src/core/link.ts";
+import type { Engine } from "../../src/engine/engine.ts";
 import { SkillRepos } from "../../src/core/skill-repos.ts";
 import { Skills } from "../../src/core/skills.ts";
 import { Store } from "../../src/core/store.ts";
@@ -84,10 +86,27 @@ test("neither guest commands nor agent requests on a workspace link manage skill
     const result = Bun.spawnSync([process.execPath, "-e", 'import {runCli} from "./src/guest/cli.ts"; await runCli("skill", ' + JSON.stringify(args) + ')']);
     expect(result.stderr.toString()).toContain('there is no command "skill"');
   }
+  const workspace = `
+    import { Peer, PROTOCOL_VERSION } from "${new URL("../../src/shared/protocol.ts", import.meta.url).pathname}";
+    const peer = new Peer((d) => process.stdout.write(d), {
+      onRequest(method, p) {
+        if (method === "hello") return { protocol: PROTOCOL_VERSION };
+        return peer.call(p.method, { id: "shop/tools" });
+      },
+    });
+    process.stdin.on("data", (d) => peer.feed(d));`;
+  const engine = { execArgv: () => [process.execPath, "-e", workspace] } as unknown as Engine;
   for (const role of [undefined, "orchestrator"]) {
     const agent = new AgentApi({ workspaces: { config: () => ({ role }) } } as unknown as Controller);
-    for (const method of ["add", "update", "share", "delete", "get", "copy", "list"]) {
-      await expect(agent.handle("w", "skill.repo." + method, { id })).rejects.toThrow("unknown command");
-    }
+    const request = (method: string, params: unknown) => agent.handle("w", method, params);
+    const link = new Link(engine, "w", { up() {}, down() {}, request } as any);
+    try {
+      await link.waitUp();
+      for (const action of ["add", "update", "share", "delete", "get", "copy", "list"]) {
+        const method = "skill.repo." + action;
+        await expect(link.call("try", { method })).rejects.toThrow("unknown request");
+        await expect(link.call("try", { method: "agent." + method })).rejects.toThrow("unknown command");
+      }
+    } finally { link.close(); }
   }
 });

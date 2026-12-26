@@ -13,7 +13,7 @@ import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
-import { missingLine } from "../shared/skills.ts";
+import { copyNotice, missingLine, skillChanges } from "../shared/skills.ts";
 import { fill, forProject, knownFor } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
@@ -123,7 +123,13 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead skill                            skills: folders with a SKILL.md that tell agents how to do something,
                        for every project or for some; they are kept here and given to every harness
   mindhead skill add <folder | SKILL.md> [--name n] [--project p]   keep one, read from this machine
-  mindhead skill show <name>                its SKILL.md, and what else is in it
+  mindhead skill repo add <owner/repo> [--project p]   pin a public repository
+  mindhead skill repo ls
+  mindhead skill repo share <owner/repo> --project p [--off]
+  mindhead skill repo update <owner/repo>
+  mindhead skill repo rm <owner/repo>
+  mindhead skill add <owner/repo/name> [--name n] [--project p]   copy into your library
+  mindhead skill show <name | owner/repo/name>                its SKILL.md, and what else is in it
   mindhead skill share <name> [--project p | --off]   who gets it; --off for nobody, --project p --off for one less
   mindhead skill rm <name>
   mindhead harness                          what there is, in which version, and what each is good for
@@ -1027,7 +1033,7 @@ async function secret([what, name]: string[]): Promise<void> {
   await call("secret.set", { scope, name, value });
 }
 
-async function skill([what, target]: string[]): Promise<void> {
+async function skill([what, target, id]: string[]): Promise<void> {
   const s = await state();
   const named = async (key: string) => (await byName(s.skills.map((x) => ({ id: x.id, name: x.id, skill: x })), key, "skill")).skill;
   /** Who has a skill, in words: every project, the projects' names, or nobody. */
@@ -1038,6 +1044,51 @@ async function skill([what, target]: string[]): Promise<void> {
   const missing = (k: Pick<SkillInfo, "missing">) => (k.missing ?? []).map((m) => missingLine(s.workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why));
   const sayMissing = (k: Pick<SkillInfo, "missing">) => { for (const line of missing(k)) console.log(line); };
   const has = (id: string, projects: SkillInfo["projects"]) => (projects === "all" || projects.length ? `Agents in ${who(projects)} have ${id} now, in all harnesses.${running}` : `No agent has ${id} now; it is kept for when one should.`);
+  if (what === "repo") {
+    if (target === "ls") {
+      if (!s.skillRepos.length) return console.log("Add a repository with mindhead skill repo add <owner/repo>");
+      for (const r of s.skillRepos) {
+        console.log(`${r.id} at ${r.commit} · orchestrators for ${who(r.projects)}`);
+        for (const k of r.skills) console.log(`  ${k.id}  ${k.why ?? k.description}  (${k.license ?? "no license given"})`);
+      }
+      return;
+    }
+    if (!id) throw new Error("mindhead skill repo add|update|share|rm <owner/repo>");
+    if (target === "add") {
+      const r = await call("skill.repo.add", { id, projects: flags.project ? [(await project(s)).id] : [] });
+      return console.log(`${r.id} at ${r.commit}, ${r.skills.length} skills. See mindhead skill repo ls`);
+    }
+    if (target === "update") {
+      const diff = await call("skill.repo.update", { id });
+      return console.log(`${id} at ${diff.commit}\n${skillChanges(diff)}`);
+    }
+    if (target === "rm") {
+      await call("skill.repo.delete", { id });
+      return console.log(`Removed ${id}. Library copies stay as they are.`);
+    }
+    if (target === "share" && flags.project) {
+      const r = s.skillRepos.find((r) => r.id === id);
+      if (!r) throw new Error(`add ${id} first`);
+      const p = (await project(s)).id;
+      const projects = flags.off ? r.projects.filter((x) => x !== p) : [...new Set([...r.projects, p])];
+      await call("skill.repo.share", { id, projects });
+      return console.log(`${id} saved for ${who(projects)}. Orchestrators can't use it yet.`);
+    }
+    throw new Error("mindhead skill repo share <owner/repo> --project p [--off]");
+  }
+  const from = s.skillRepos.flatMap((r) => r.skills).find((k) => k.id === target);
+  if (from && what === "show") {
+    const { id, commit } = from;
+    console.log(`${id} at ${commit} in ${from.path} · ${from.license ?? "no license given"}`);
+    for (const f of from.files) console.log(`${f.path}  ${f.size} B${from.exec.includes(f.path) ? "  can be run" : ""}`);
+    if (from.why) return console.log(from.why);
+    const content = await call("skill.repo.get", { id, commit });
+    return console.log(Buffer.from(content.files["SKILL.md"]!, "base64").toString());
+  }
+  if (from && what === "add") {
+    const k = await call("skill.repo.copy", { id: from.id, commit: from.commit, name: flags.name, projects: flags.project ? [(await project(s)).id] : undefined });
+    return console.log(copyNotice, has(k.id, k.projects));
+  }
   if (!what) {
     if (!s.skills.length) return console.log("No skills yet. Add one with: mindhead skill add <folder>");
     table([["SKILL", "FOR", "FILES", "DESCRIPTION"], ...s.skills.map((k) => [k.id, who(k.projects), String(k.files.length), k.description.split("\n")[0]!])]);
@@ -1054,6 +1105,7 @@ async function skill([what, target]: string[]): Promise<void> {
   }
   if (what === "show" && target) {
     const k = await call("skill.get", { id: (await named(target)).id });
+    if (k.source) console.log(`Copied from ${k.source.repository} at ${k.source.commit} in ${k.source.path}`);
     const entry = Buffer.from(k.content["SKILL.md"]!, "base64").toString();
     process.stdout.write(entry.endsWith("\n") ? entry : `${entry}\n`);
     const others = k.files.filter((f) => f.path !== "SKILL.md");
