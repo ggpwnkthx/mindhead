@@ -35,6 +35,8 @@ const SLOWEST = 60 * MINUTE;
 const LOOK_NOW_GAP = 30_000;
 /** A message that doesn't say when a limit ends is taken to last this long. */
 const UNSAID = 15 * MINUTE;
+/** How long a login that Anthropic's usage address refused isn't tried there again. */
+const REFUSED_FOR = 24 * 60 * MINUTE;
 
 /** What is kept of a provider between runs. */
 export interface Known {
@@ -57,9 +59,13 @@ interface Login { token?: string; files?: Record<string, string>; key?: string }
 /** What a service says. */
 interface Reading { windows: UsageWindow[]; limited?: boolean; limitedUntil?: number }
 
-/** Where each service tells. Tests point these at stand-ins. */
+/** What was learned about asking, for as long as this run lasts. */
+interface Learned { refused?: { token?: string; at: number } }
+
+/** Where each service tells, by provider, and a second place for Anthropic. Tests point these at stand-ins. */
 export const addresses: Record<string, string> = {
   anthropic: "https://api.anthropic.com/api/oauth/usage",
+  "anthropic-messages": "https://api.anthropic.com/v1/messages",
   openai: "https://chatgpt.com/backend-api/wham/usage",
   github: "https://api.github.com/copilot_internal/user",
   openrouter: "https://openrouter.ai/api/v1/credits",
@@ -132,6 +138,59 @@ function anthropic(data: any): Reading {
     windows.push(win("Extra usage", { percent: extra.utilization, used: num(extra.used_credits)! / 100, limit: num(extra.monthly_limit) === undefined ? undefined : num(extra.monthly_limit)! / 100, unit: "USD", resetsAt: new Date(now.getFullYear(), now.getMonth() + 1, 1) }));
   }
   return { windows, ...spent(windows) };
+}
+
+/**
+ * Claude's plan, from the headers that every answer to a message has. As Claude Code reads them:
+ * a share from 0 to 1, and seconds since 1970. None when they aren't there.
+ */
+function anthropicHeaders(headers: Headers, denied: boolean): Reading | undefined {
+  const get = (name: string) => headers.get(`anthropic-ratelimit-unified-${name}`) ?? undefined;
+  const window = (label: string, name: string) => {
+    const share = num(get(`${name}-utilization`));
+    // Rounded, since 0.29 * 100 isn't 29.
+    return share === undefined ? [] : [win(label, { percent: Math.round(share * 10_000) / 100, resetsAt: get(`${name}-reset`) })];
+  };
+  const plan = [...window("5-hour limit", "5h"), ...window("Weekly limit", "7d")];
+  const status = get("status");
+  if (!status && !plan.length) return undefined;
+  // "7d_oi" is only there for a model that has a week of its own. Whether that one is full says nothing about the others.
+  const windows = [...plan, ...window("Weekly limit, one model", "7d_oi"), ...(get("overage-disabled-reason") ? [] : window("Extra usage", "overage"))];
+  // A plan that is used up turns nothing away while extra usage pays for what comes.
+  if (!denied && get("overage-status")?.startsWith("allowed")) return { windows };
+  const full = spent(plan);
+  if (!denied && status !== "rejected") return { windows, ...full };
+  const until = when(get("reset")) ?? full?.limitedUntil;
+  return { windows, limited: true, ...(until ? { limitedUntil: until } : {}) };
+}
+
+/**
+ * Asks Anthropic. A login made with `claude setup-token` may only send messages, and the usage address
+ * refuses it. Then the limits are read off the smallest message there is, which is how Claude Code
+ * learns them too.
+ */
+async function askAnthropic(l: Login, url: string, learned: Learned): Promise<Reading> {
+  const headers = { Authorization: `Bearer ${l.token}`, "anthropic-beta": "oauth-2025-04-20" };
+  let refused = learned.refused;
+  if (!refused || refused.token !== l.token || Date.now() - refused.at >= REFUSED_FOR) {
+    try { return await read(url, headers, anthropic); } catch (err) {
+      if (!(err instanceof NoNumbers) || (err.status !== 401 && err.status !== 403)) throw err;
+      refused = { token: l.token, at: Date.now() };
+    }
+  }
+  const res = await ask(addresses["anthropic-messages"]!, {
+    method: "POST",
+    headers: { ...headers, "anthropic-version": "2023-06-01" },
+    body: { model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "quota" }] },
+    timeoutMs: 10_000,
+  });
+  if (res.status === 401 || res.status === 403) throw new NoNumbers(res.status, "doesn't accept the login");
+  // Being turned away for the limit is an answer as well: it has the same headers.
+  const reading = res.status === 200 || res.status === 429 ? anthropicHeaders(res.headers, res.status === 429) : undefined;
+  // A message that went through and told nothing won't tell more in five minutes: like a refusal, it can wait.
+  if (!reading) throw res.status === 200 ? new NoNumbers(403, "doesn't tell this login") : new NoNumbers(res.status, `answered ${res.status}`);
+  learned.refused = refused;
+  return reading;
 }
 
 /** How long a window is, as Codex's status line says it. */
@@ -243,9 +302,9 @@ const at = (value: any, path: string) => path.split(".").reduce((v, key) => v?.[
 const keyed = (l: Login, url: string, parse: (data: any) => Reading) => read(url, { Authorization: `Bearer ${l.key}` }, parse);
 
 /** How each service is asked, and what it is asked with. */
-const ASKS: Record<string, { with: "account" | "key" | "either"; ask(l: Login, url: string, p: Provider): Promise<Reading> }> = {
+const ASKS: Record<string, { with: "account" | "key" | "either"; ask(l: Login, url: string, p: Provider, learned: Learned): Promise<Reading> }> = {
   // As Claude Code's /usage does it: the token of the account, and the beta its sign-in asks for.
-  anthropic: { with: "account", ask: (l, url) => read(url, { Authorization: `Bearer ${l.token}`, "anthropic-beta": "oauth-2025-04-20" }, anthropic) },
+  anthropic: { with: "account", ask: (l, url, _p, learned) => askAnthropic(l, url, learned) },
   // As Codex's /status does it: the access token and the account it belongs to.
   openai: {
     with: "account",
@@ -339,6 +398,7 @@ export class Usage {
   private readonly asked = new Map<string, number>();
   /** One question per service at a time, however many things ask. */
   private readonly asking = new Map<string, Promise<void>>();
+  private readonly learned: Learned = {};
   /** The limit line last seen on each agent's screen, so that one that stays there isn't taken for a new one. */
   private readonly lines = new Map<string, string>();
 
@@ -502,7 +562,7 @@ export class Usage {
     // Read again, since something may have been seen while the service took its time.
     const now = () => this.app.store.usage.get(id) ?? k;
     try {
-      const reading = await ASKS[id]!.ask(this.loginFor(p, ASKS[id]!.with)!, addresses[id]!, p);
+      const reading = await ASKS[id]!.ask(this.loginFor(p, ASKS[id]!.with)!, addresses[id]!, p, this.learned);
       this.app.store.usage.put({ ...now(), windows: reading.windows, limited: reading.limited, limitedUntil: reading.limitedUntil, at: Date.now(), problem: undefined, every: EVERY, nextAt: Date.now() + EVERY });
     } catch (err) {
       // What was known stays; only how long to wait is new.

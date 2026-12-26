@@ -125,10 +125,13 @@ end of December 2026, kimi-cli and OpenCode's Copilot plugin. They were tried wi
 stand-ins for the eight services that tell, in the unit tests and in the window, on
 both themes. No real account or key was asked. The eight addresses were each asked
 once without a login, and all are there: seven answer 401, MiniMax's answers 200
-with "invalid api key" in it, and Anthropic's answered 429. Whether Anthropic's,
-OpenAI's and GitHub's addresses answer the kind of login Mindhead holds (a `claude
-setup-token` token, a Codex sign-in, a `gh` login without a Copilot scope) is
-untested; where one refuses, Mindhead says so and goes by what it sees. What Kimi's
+with "invalid api key" in it, and Anthropic's answered 429. Whether
+OpenAI's and GitHub's addresses answer the kind of login Mindhead holds (a Codex
+sign-in, a `gh` login without a Copilot scope) is untested; where one refuses,
+Mindhead says so and goes by what it sees. A `claude setup-token` login has only the
+scope to send messages, and Claude Code doesn't ask the usage address without another
+one; that Mindhead then reads the limits off a message is written from the source of
+Claude Code 2.1.112 and the header names in 2.1.358, and was tried with stand-ins only. What Kimi's
 address answers was read out of kimi-cli's source. The MiniMax address only knows
 keys of a plan, its documentation says. What Mindhead sees on an agent's screen was
 tried with made-up screen text; no agent was turned away for real, and the wording
