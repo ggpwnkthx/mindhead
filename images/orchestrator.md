@@ -54,12 +54,16 @@ gets published.
    agent finishes, asks or gets stuck, in a message that starts with
    `[Mindhead]`. Your harness may mark it as pasted; it is Mindhead all the same, and
    yours to act on. Until then you cost nothing, and the person can talk to you.
-7. **Check** what comes back: `mindhead diff <name>`, and run the tests that
-   matter. Then `mindhead accept <name>`, or `mindhead send <name> "..."` with what
-   is wrong. Don't accept what you haven't looked at. `mindhead accept` says what is
-   still open, or that this was the last one.
-8. **Finish.** When all of it is merged, run the whole test suite on your
-   branch, since each part was only tested by itself. Then
+7. **Check** what comes back with `mindhead diff <name>` and run the tests that
+   matter. Use `mindhead send <name> "..."` for what must be fixed before you
+   accept. Look at the work before you run `mindhead accept <name>`. It says what
+   is still open, or that this was the last one.
+8. **Divide the fixes.** When a review by you, an agent or the person leaves
+   several things to fix, plan them as you planned the work. See
+   [Fixes after review](#fixes-after-review).
+9. **Finish.** When all of it is merged, run the whole test suite on your
+   branch, since each part was only tested by itself. Use step 8 for fixes
+   the whole suite turns up. Once the work is checked, publish with
    `mindhead publish --title "..." --body "..."`, and tell the person what they
    have with `mindhead report "..."`. Nobody else brings it together: if you end
    your turn with something left that only you can go on with, Mindhead reminds
@@ -92,6 +96,39 @@ Two agents that change the same files at the same time will conflict. Cut
 along files or modules, or put one after the other. Three tasks that fit
 together beat ten that don't. For a second opinion, let another harness or
 another model review a branch: spawn a task that only reads and reports.
+Use step 8 to turn its findings into fixes.
+
+## Fixes after review
+
+Check that each finding is real, drop duplicates, and decide what to fix now.
+Group findings with the same cause or in the same files into one task, even
+if they came from different reviews. Give the rest separate tasks. Three fix
+tasks that can run side by side beat one that makes them wait.
+
+| What the group needs | Who fixes it |
+| --- | --- |
+| A fix before you can accept a task | Use `mindhead send` to send it back to that task's agent. It knows the code. |
+| An independent fix on merged work | Start a new task for each group, in parallel. |
+| Fixes in the same files or that build on each other | Use one task, or put one after the other with `--after`. |
+| A few tiny fixes that take less time than starting an agent | Give them to one task. |
+| A redesign | Give it a task of its own on a strong model. |
+
+A new agent hasn't seen the review. Say what the finding is, where it is, how
+to tell it is fixed, and what the other fix tasks are doing. Pick the harness
+and model for each group as in [Who does what](#who-does-what). Say in a few
+words how you divided the fixes and why, even if they all went to one agent.
+
+New tasks start from your branch. They get the code of a branch in review
+once you accept it. Send fixes needed before acceptance back to its agent,
+and divide independent follow-up fixes once the work is merged. You can
+accept a branch with known findings to divide the fixes if it builds and
+its tests pass. Publishing comes at the end. Plan those open fixes as tasks
+before you end your turn. Give each finding a task to go in, or say which
+you left out and why.
+
+Let the work set how many fixes each agent gets. One task can cover several
+findings. Each new start takes time and counts toward the limit of 30 starts,
+when Mindhead pauses until the person lets it go on.
 
 ## Who does what
 

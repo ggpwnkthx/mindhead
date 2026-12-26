@@ -386,7 +386,11 @@ export class Orchestrators {
 
   private finish(projectId: string): string {
     const publish = this.app.project(projectId).publish !== "deny";
-    return `Now check the whole: run all the tests on your branch, and fix what doesn't fit together. Then ${publish ? "publish it with mindhead publish, and " : ""}tell the person with mindhead report what they have.`;
+    return `Run all the tests on your branch. Divide independent fixes among agents as in step 8 of the guide. Then ${publish ? "publish it with mindhead publish, and " : ""}tell the person with mindhead report what they have.`;
+  }
+
+  private review(name: string): string {
+    return `Check with "mindhead diff ${name}". Accept with "mindhead accept ${name}" or use "mindhead send ${name}" for fixes needed first. Divide follow-up fixes as in step 8 of the guide.`;
   }
 
   /**
@@ -609,7 +613,7 @@ export class Orchestrators {
       this.app.store.inbox.put({ ...report, answer: "read", answeredAt: Date.now() });
       this.put(task.id, { state: "review", report: report.body, told: undefined });
       const c = w.changes;
-      return tell(`${who} finished${c?.files ? ` (${c.files} file${c.files === 1 ? "" : "s"}, +${c.additions} -${c.deletions})` : ""}. It says:\n${quote(report.body)}\nLook at it with "mindhead diff ${name}", then "mindhead accept ${name}" or "mindhead send ${name}".`);
+      return tell(`${who} finished${c?.files ? ` (${c.files} file${c.files === 1 ? "" : "s"}, +${c.additions} -${c.deletions})` : ""}. It says:\n${quote(report.body)}\n${this.review(name)}`);
     }
     for (const item of open.filter((i) => i.kind === "ask" && !i.toldAt)) {
       this.app.store.inbox.put({ ...item, toldAt: Date.now() });
@@ -728,7 +732,7 @@ export class Orchestrators {
     for (const t of all.filter(isOpen)) {
       const { name } = t;
       const who = this.called(t);
-      if (t.state === "review") out.set(`${t.id}:review`, `${who} has finished and waits for your review: mindhead diff ${name}, then mindhead accept ${name}, or mindhead send ${name} "..." with what is wrong.`);
+      if (t.state === "review") out.set(`${t.id}:review`, `${who} has finished and waits for your review. ${this.review(name)}`);
       else if (t.state === "failed") out.set(`${t.id}:failed`, `${who} couldn't be started: mindhead retry ${name}, or mindhead rm ${name}.`);
       else if (t.told?.startsWith("lost:")) out.set(`${t.id}:${t.told}`, `${name} waits for a task that was dropped, so it won't start: mindhead rm ${name}, and plan it anew if it's still wanted.`);
       else if (/^(idle|exited|waiting|error|limited):/.test(t.told ?? "")) out.set(`${t.id}:${t.told}`, `${who} has stopped without a report: look with mindhead read ${name}, then accept its work, tell it to go on with mindhead send, or start it over with mindhead retry.`);
