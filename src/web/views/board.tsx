@@ -217,6 +217,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
   const queued = w ? app.queued[w.id] : undefined;
   const line = cut(lineOf(app, c));
   const who = waitsFor(app, c);
+  const adopted = task && wordsOn(task, app).adopted;
   return (
     <li className={`board-card ${moved ? "moved" : ""} ${dragged ? "dragged" : ""}`} data-tone={look.tone} data-card={name}
       draggable={onDrag ? true : undefined}
@@ -234,6 +235,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       <div className="board-badges">
         <StatusBadge look={look}>{archived ? "Archived" : undefined}</StatusBadge>
         {(work === "merged" || work === "published") && <Badge>{work === "merged" ? "Merged" : "Published"}</Badge>}
+        {adopted && <Badge tip={adopted}>Adopted</Badge>}
         {w?.pr && <PullIcon pr={w.pr} />}
         {!!queued?.items.length && <Count n={queued.items.length} label={`${queued.items.length} queued`} hollow={queued.paused} tip={`${plural(queued.items.length, "message")} ${queued.paused ? "waiting, on hold" : "waiting to be sent"}`} />}
       </div>

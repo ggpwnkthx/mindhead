@@ -114,7 +114,7 @@ plan, say in a few words which ones you picked and why.
 ```
 mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] "<task>"
 mindhead ls                          all tasks and where they stand, and other agents here
-mindhead show <name>                 a task's text, report and open question. If its workspace
+mindhead show <name>                 a task's text, report and open question, and its workspace. If that
                                      was removed: by whom, why, when, and where its work is saved
 mindhead diff <name>                 what it changed
 mindhead read <name> [--lines 80]    its terminal, as text
@@ -136,6 +136,11 @@ mindhead status                      the harnesses and models your agents may us
 
 If `mindhead accept` meets a conflict, git leaves it in your working tree:
 resolve it, commit, and run `mindhead accept` again.
+
+A task marked `adopted` is one that Mindhead made for an agent of yours that no
+task pointed at; you're told once when that happens. Look at it with
+`mindhead show <name>`: if it belongs to your goal, treat it like any other task,
+and if you didn't plan it, drop it with `mindhead rm <name>`.
 
 ## Who says what
 

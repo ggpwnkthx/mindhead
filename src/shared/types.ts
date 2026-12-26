@@ -742,6 +742,8 @@ export interface Task {
   told?: string;
   /** Its service turns requests away until then, so it waits although its turn has come. */
   held?: { provider: string; until: number };
+  /** Nobody planned it here: Mindhead made it for a workspace of the orchestrator (`from`, its id) that it found without a task. */
+  adopted?: { at: number; from: string; because: "no task pointed at it" };
 }
 
 /** Something Mindhead wants to say to an agent, once that one can listen. */

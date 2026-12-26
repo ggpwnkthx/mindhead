@@ -13,6 +13,7 @@
  */
 
 import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { doing, since } from "../shared/adopted.ts";
 import { noteBeside, removalLine } from "../shared/removals.ts";
 import { usageLine } from "../shared/usage.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
@@ -139,7 +140,7 @@ export class AgentApi {
         return {
           tasks: orchestrators.tasks(projectId).map((t) => {
             const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
-            return { name: t.name, stands: orchestrators.stands(t), agent: w && t.state === "running" ? (w.state === "running" ? w.agent.state : w.state) : undefined, harness: t.harness, host: w && hosts.get(w.hostId), brief: t.brief.split("\n")[0]!.slice(0, 80) };
+            return { name: t.name, workspace: w && w.name !== t.name ? w.name : undefined, adopted: !!t.adopted, stands: orchestrators.stands(t), agent: w && t.state === "running" ? doing(w) : undefined, harness: t.harness, host: w && hosts.get(w.hostId), brief: t.brief.split("\n")[0]!.slice(0, 80) };
           }),
           others: others.map((w) => ({ name: w.name, branch: w.branch, state: w.state === "running" ? w.agent.state : w.state, brief: (w.prompt ?? "").split("\n")[0]!.slice(0, 80) })),
         };
@@ -147,8 +148,12 @@ export class AgentApi {
       case "show": {
         const t = task();
         const removed = orchestrators.removalOf(t);
+        const w = t.workspaceId && store.workspaces.get(t.workspaceId) ? workspaces.get(t.workspaceId) : undefined;
         const open = store.inbox.all().filter((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined);
-        return { name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: noteBeside(t.note, removed), removed: removed && removalLine(removed), brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
+        return { name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
+          workspace: w && `Its workspace is ${w.name} (${w.id}): ${doing(w)}, on ${this.app.hosts.config(w.hostId).name}, made ${since(w.createdAt)}.`,
+          adopted: t.adopted && `Mindhead adopted it ${since(t.adopted.at)}, with the workspace ${t.adopted.from}: ${t.adopted.because}.`,
+          brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
       }
       case "read": return orchestrators.with(task(), async (w) => ({ text: await workspaces.readAgent(w.id, Math.min(Number(p.lines) || 80, 1000)) }));
       case "diff": return orchestrators.with(task(), (w) => workspaces.link(w.id).call("repo.diff", {}));

@@ -65,6 +65,14 @@ the orchestrator is told by whom and why, `mindhead show <task>` says it for the
 workspace a task had, and so do the task's details in its Tasks tab, on the board and in the graph.
 Where it isn't known, nobody is named. The server prints a line for each as well.
 
+When Mindhead finds an agent of the orchestrator that no task points at, because another
+Mindhead planned it or this one's database was lost, it makes a task for it. Such a task
+is marked as adopted in `mindhead ls` and `mindhead show`, in the Tasks tab and on the board, and
+the server prints a line. The orchestrator is told once, and goes on with the task or drops
+it with `mindhead rm`. `mindhead show` also says which workspace a task has, in what state, on
+which host and since when, and `mindhead ls` names the workspace where it isn't called what the
+task is.
+
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a
 model nobody allowed, and Mindhead can't see or check what they do.
