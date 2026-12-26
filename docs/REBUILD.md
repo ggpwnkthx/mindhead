@@ -592,6 +592,22 @@ that is built, with these changes:
    replaces the one that is open.
 5. Chat first, "At hand" with eight, and no free splits stay as proposed.
 
+## After the foundation
+
+Task 0 is merged. Where the code differs from the signatures below, the code is right:
+
+- `Table` is imported from `ui/table.tsx`, not from `ui.tsx`. `AGENT_TAB.tasks` has no count. The Conversation
+  tab reads its reading from `useRoute()`. `settingPath` still gives old addresses, which `parseRoute` leads on.
+- There are more exports than listed: `placePart`, `shownPath`, `useNewAgent`, `filterOf`, `atHand`, `useVisits`,
+  `useAtLeast`, `PhoneBar` (`shell/nav.tsx`), `startShell`, `useSpot`, `UsageWatch`, `SignIns` (`needs.tsx`),
+  `useAgentMenu().ask`, and `parts.ts` for the parts of a page (`data-part`).
+- Left for the tasks, each for the owner of the file: the answer form is still in the chat
+  (`views/chat/rows.tsx`, task 3) and on board cards (`views/board.tsx`, task 6), and both go, for a link to the
+  Inbox entry or nothing; a stopped agent has Start twice, in the header and in `agent/away.tsx` (task 3: only
+  the header); tables can't be sorted on a phone (`ui/table.tsx` is nobody's: task 6 may change it, and only
+  task 6); Settings still lists Hosts and each project in its own navigation (task 7: out); "Hosts and usage"
+  is cut short in the phone's bar (task 1).
+
 ## Least sure of
 
 1. **Chat first instead of the terminal.** It reads better and explains itself. But some know their harness by
