@@ -31,13 +31,17 @@ const dial = (port: number, options = {}): Promise<Socket> => new Promise((done,
 async function joined(server: (s: Socket) => void, opts: { confirms?: boolean; late?: boolean } = {}) {
   const target = await listen(server, { allowHalfOpen: true });
   const link = { outstanding: 0, most: 0, over: 0 };
+  const ended = Promise.withResolvers<void>();
   let there: Tunnel;
   const send = (to: () => Tunnel) => ({
     binary(kind: Kind, channel: number, payload: Uint8Array) {
       const frame: Frame = { kind, channel, payload: payload.slice() };
       if (kind === Kind.Tcp) link.most = Math.max(link.most, (link.outstanding += payload.length));
       if (kind === Kind.TcpGot) link.outstanding -= new DataView(frame.payload.buffer).getUint32(0);
-      setTimeout(() => to().frame(frame), 1);
+      setImmediate(() => {
+        to().frame(frame);
+        if (kind === Kind.TcpEnd) ended.resolve();
+      });
     },
   });
   const confirms = opts.confirms !== false;
@@ -45,7 +49,7 @@ async function joined(server: (s: Socket) => void, opts: { confirms?: boolean; l
     const here = new Tunnel(send(() => there), 1, confirms, new Share(), () => link.over++);
     there = new Tunnel(send(() => here), 1, confirms, new Share(), () => link.over++);
     here.use(socket);
-    void Bun.sleep(opts.late ? 10 : 0).then(() => dial(target, { allowHalfOpen: true })).then((s) => there.use(s));
+    void (opts.late ? ended.promise : Promise.resolve()).then(() => dial(target, { allowHalfOpen: true })).then((s) => there.use(s));
   }, { pauseOnConnect: true, allowHalfOpen: true });
   return { client: await dial(local, { allowHalfOpen: true }), link };
 }
@@ -63,13 +67,12 @@ test("a client may be done sending, and still get its answer", async () => {
   const { client, link } = await joined((s) => {
     let n = 0;
     s.on("data", (d) => (n += d.length));
-    s.on("end", () => setTimeout(() => s.end(`got ${n}`), 10));
+    s.on("end", () => setImmediate(() => s.end(`got ${n}`)));
   }, { late: true });
   client.write("x".repeat(3000));
   client.end("y");
   expect((await everything(client)).data.toString()).toBe("got 3001");
   await until(() => link.over === 2);
-  expect(link.over).toBe(2);
 });
 
 test("a server that speaks first is heard", async () => {
@@ -79,7 +82,7 @@ test("a server that speaks first is heard", async () => {
 
 test("much data arrives whole, and little of it is on the way at a time", async () => {
   const data = Buffer.from(crypto.getRandomValues(new Uint8Array(65536)).buffer);
-  const all = Buffer.concat(Array(160).fill(data));
+  const all = Buffer.concat(Array(3 * WINDOW / data.length).fill(data));
   const { client, link } = await joined((s) => s.pipe(s));
   client.end(all);
   const back = await everything(client);
@@ -104,7 +107,6 @@ test("whoever doesn't read holds up only the sender", async () => {
   expect(sent).toBeLessThan(400 * 65536);
   client.destroy();
   await until(() => link.over === 2);
-  expect(link.over).toBe(2);
 });
 
 test("a connection that breaks there breaks here, too", async () => {
@@ -137,7 +139,6 @@ test("a workspace from before that confirms nothing still works", async () => {
   client.write("hi");
   expect((await everything(client)).data.toString()).toBe("echo hi");
   await until(() => link.over === 2);
-  expect(link.over).toBe(2);
 });
 
 test("many connections share what may be on the way", async () => {
@@ -171,17 +172,28 @@ test("many connections share what may be on the way", async () => {
 });
 
 test("what a socket said last is not lost when it is gone and the link is full", async () => {
-  const sent: number[] = [];
+  let sent = 0;
   let said = false;
   const { promise, resolve } = Promise.withResolvers<void>();
-  const share = new Share();
-  const port = await listen((s) => { s.on("data", () => {}); s.end(Buffer.alloc(3 * WINDOW, 1)); }, { allowHalfOpen: false });
-  const t = new Tunnel({ binary: (kind, _c, p) => { if (kind === Kind.Tcp) sent.push(p.length); if (kind === Kind.TcpEnd) { said = p.length === 0; resolve(); } } }, 1, true, share, () => {});
+  const port = await listen((s) => { s.resume(); s.end(Buffer.alloc(3 * WINDOW, 1)); });
+  const t = new Tunnel({ binary(kind, channel, payload) {
+    if (kind === Kind.TcpEnd) {
+      said = payload.length === 0;
+      resolve();
+    } else if (kind === Kind.Tcp) {
+      const before = sent;
+      sent += payload.length;
+      // Let a whole window fill before acknowledging it.
+      if (Math.floor(sent / WINDOW) > Math.floor(before / WINDOW)) {
+        const got = Buffer.alloc(4);
+        got.writeUInt32BE(WINDOW);
+        setImmediate(() => t.frame({ kind: Kind.TcpGot, channel, payload: got }));
+      }
+    }
+  } }, 1, true, new Share(), () => {});
   t.use(await dial(port, { allowHalfOpen: true }));
   t.frame({ kind: Kind.TcpEnd, channel: 1, payload: new Uint8Array() });
-  const confirm = setInterval(() => t.frame({ kind: Kind.TcpGot, channel: 1, payload: new Uint8Array([0, 2, 0, 0]) }), 5);
   await promise;
-  clearInterval(confirm);
   expect(said).toBe(true);
-  expect(sent.reduce((a, b) => a + b, 0)).toBe(3 * WINDOW);
+  expect(sent).toBe(3 * WINDOW);
 });

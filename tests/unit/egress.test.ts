@@ -3,8 +3,8 @@ import { connect, createServer, type AddressInfo, type Server } from "node:net";
 import { allowed, isPublic, startGate } from "../../src/guest/egress.ts";
 
 test("only addresses on the open internet are public", () => {
-  for (const a of ["1.1.1.1", "8.8.8.8", "172.15.0.1", "172.32.0.1", "100.63.0.1", "192.167.1.1", "2606:4700::1111"]) expect([a, isPublic(a)]).toEqual([a, true]);
-  for (const a of ["0.0.0.0", "10.1.2.3", "127.0.0.1", "127.8.8.8", "169.254.169.254", "172.16.0.1", "172.31.255.255", "192.168.1.1", "100.64.0.1", "100.127.0.1", "198.18.0.1", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fc00::1", "fd12::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "2002:7f00:1::", "64:ff9b::a9fe:a9fe", "2001:db8::1", "not-an-ip"]) expect([a, isPublic(a)]).toEqual([a, false]);
+  for (const a of ["1.1.1.1", "172.15.0.1", "172.32.0.1", "100.63.0.1", "192.167.1.1", "2606:4700::1111"]) expect(isPublic(a), a).toBe(true);
+  for (const a of ["0.0.0.0", "10.1.2.3", "127.0.0.1", "127.8.8.8", "169.254.169.254", "172.16.0.1", "172.31.255.255", "192.168.1.1", "100.64.0.1", "100.127.0.1", "198.18.0.1", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fc00::1", "fd12::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "2002:7f00:1::", "64:ff9b::a9fe:a9fe", "2001:db8::1", "not-an-ip"]) expect(isPublic(a), a).toBe(false);
 });
 
 test("the list means what it says", () => {
@@ -14,7 +14,7 @@ test("the list means what it says", () => {
     ["a.wild.test", 443, true], ["a.b.wild.test", 80, true], ["wild.test", 443, false], ["evilwild.test", 443, false],
     ["db.test", 5432, true], ["db.test", 443, false],
   ];
-  for (const [host, port, ok] of cases) expect([host, port, allowed(policy, host, port)]).toEqual([host, port, ok]);
+  for (const [host, port, ok] of cases) expect(allowed(policy, host, port), `${host}:${port}`).toBe(ok);
   expect(allowed({ mode: "allowlist", allow: [] }, "x.test", 443)).toBe(false);
 });
 

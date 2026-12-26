@@ -1,7 +1,7 @@
 /** Serial devices: the protocol, a line that is a pseudo terminal, and who may use what. */
 
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, afterAll, expect, test } from "bun:test";
 import { closeSync, mkdirSync, mkdtempSync, read as readFrom, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -126,24 +126,25 @@ test("a line: raw both ways, more than it holds, and gone when the device is", a
   // It waits for whoever reads slowly.
   let done = false;
   const all = line.write(new Uint8Array(20_000).fill(7)).then(() => { done = true; });
-  await Bun.sleep(20);
+  // The reader has seen the first byte, but the rest cannot fit yet.
+  expect(await hear(board, 1)).toEqual([7]);
   expect(done).toBe(false);
-  expect(await hear(board, 20_000)).toHaveLength(20_000);
+  expect(await hear(board, 19_999)).toHaveLength(19_999);
   await all;
   closeSync(board);
   await until(() => gone === 1);
-  expect(gone).toBe(1);
   line.close();
   expect(() => new SerialLine("/dev/null", USUAL, { data() {}, gone() {} })).toThrow("isn't a serial device");
 });
 
-let app: ControllerType;
 const dir = mkdtempSync(join(tmpdir(), "mindhead-test-"));
 const at = join(dir, "board");
 const link = (id: string) => ({ hello: { devices: true, started: 1 }, call: async (...a: unknown[]) => void told.push([id, ...a]) });
 let told: unknown[] = [];
-beforeEach(() => {
-  app = new Controller();
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+let current: ControllerType | undefined;
+function controller(): ControllerType {
+  const app = current = new Controller();
   wires.bothMs = 20;
   wires.loaderMs = 5;
   (app as any).devices = new Devices(app, undefined, wires);
@@ -154,10 +155,19 @@ beforeEach(() => {
   (app.workspaces as any).link = link;
   (app.workspaces as any).get = (id: string) => ({ ...app.workspaces.config(id), state: "running" });
   (app.workspaces as any).all = () => ["w1", "w2"].map((id) => app.workspaces.get(id));
+  return app;
+}
+afterEach(() => {
+  if (!current) return;
+  current.devices.stop();
+  for (const c of [current.store.workspaces, current.store.projects, current.store.devices]) for (const x of c.all()) c.delete(x.id);
+  current.store.close();
+  current = undefined;
+  rmSync(at, { force: true });
 });
-afterEach(() => { app.devices.stop(); for (const c of [app.store.workspaces, app.store.projects, app.store.devices]) for (const x of c.all()) c.delete(x.id); app.store.close(); rmSync(at, { force: true }); });
 
 test("only who was given a device gets to it, and one at a time", async () => {
+  const app = controller();
   const { devices } = app;
   await expect(devices.share({ id: at, workspaceId: "w1", on: true })).rejects.toThrow("no serial device");
   const { path, board } = pair();
@@ -193,6 +203,7 @@ test("only who was given a device gets to it, and one at a time", async () => {
 });
 
 test("a board that starts over keeps its connection, and doesn't start its program on the way to the loader", async () => {
+  const app = controller();
   const { devices } = app;
   let { path, board } = pair();
   symlinkSync(path, at);
@@ -249,6 +260,7 @@ test("a board that starts over keeps its connection, and doesn't start its progr
 });
 
 test("workspaces hear which ports to listen on, and forget them with the device", async () => {
+  const app = controller();
   app.devices.start();
   const { path, board } = pair();
   symlinkSync(path, at);
@@ -277,7 +289,7 @@ function plug(root: string, tty: string, socket: string, about: Record<string, s
 }
 
 test("what is plugged in, and what it is", () => {
-  const root = mkdtempSync(join(tmpdir(), "mindhead-test-"));
+  const root = dir;
   expect(plugged(root)).toEqual([]);
   plug(root, "ttyACM0", "1-2", { idVendor: "303a", idProduct: "1001", serial: "F4:12:FA:00:11:22", manufacturer: "Espressif", product: "USB JTAG/serial debug unit" });
   plug(root, "ttyUSB0", "1-3.1", { idVendor: "10c4", idProduct: "ea60", serial: "0001", manufacturer: "Silicon Labs", product: "CP2102N USB to UART Bridge Controller" });
@@ -291,10 +303,10 @@ test("what is plugged in, and what it is", () => {
     { id: "usb:1a86:7523:at-1-4:1.0", name: "USB Serial (ttyUSB1)", socket: "1-4:1.0", shifty: false, espressif: false },
     { id: "usb:1a86:7523:at-1-5:1.0", name: "USB Serial (ttyUSB2)", socket: "1-5:1.0", shifty: false, espressif: false },
   ]);
-  rmSync(root, { recursive: true });
 });
 
 test("a board that comes back as something else is still the same one, but not another one in its place", async () => {
+  const app = controller();
   const board = (id: string, socket: string, path: string) => ({ id, name: id, path, socket, shifty: true });
   let list = [board("program", "1-2:1.0", "")];
   (app.devices as any).scan = () => list;
