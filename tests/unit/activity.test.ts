@@ -7,7 +7,7 @@ import { merge, transcript } from "../../src/core/activity.ts";
 import { Controller } from "../../src/core/controller.ts";
 import { createApi } from "../../src/server/api.ts";
 import { eventId, page } from "../../src/shared/activity.ts";
-import { activityFixture } from "./activity.fixture.ts";
+import { activityFixture } from "../../src/demo/activity.ts";
 
 const t = Date.UTC(2025, 2, 1);
 const row = (ms: number, data: object) => JSON.stringify({ timestamp: new Date(t + ms).toISOString(), ...data }) + "\n";
