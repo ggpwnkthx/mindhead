@@ -96,7 +96,7 @@ Two agents that change the same files at the same time will conflict. Cut
 along files or modules, or put one after the other. Three tasks that fit
 together beat ten that don't. For a second opinion, let another harness or
 another model review a branch: spawn a task that only reads and reports.
-Use step 8 to turn its findings into fixes.
+See [Fixes after review](#fixes-after-review) for what to do with its findings.
 
 ## Fixes after review
 

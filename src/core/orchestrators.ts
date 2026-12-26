@@ -386,11 +386,11 @@ export class Orchestrators {
 
   private finish(projectId: string): string {
     const publish = this.app.project(projectId).publish !== "deny";
-    return `Run all the tests on your branch. Divide independent fixes among agents as in step 8 of the guide. Then ${publish ? "publish it with mindhead publish, and " : ""}tell the person with mindhead report what they have.`;
+    return `Run all the tests on your branch. Divide independent fixes among agents as the guide's "Fixes after review" says. Then ${publish ? "publish it with mindhead publish, and " : ""}tell the person with mindhead report what they have.`;
   }
 
   private review(name: string): string {
-    return `Check with "mindhead diff ${name}". Accept with "mindhead accept ${name}" or use "mindhead send ${name}" for fixes needed first. Divide follow-up fixes as in step 8 of the guide.`;
+    return `Check with "mindhead diff ${name}". Accept with "mindhead accept ${name}" or use "mindhead send ${name}" for fixes needed first. Divide follow-up fixes as the guide's "Fixes after review" says.`;
   }
 
   /**
