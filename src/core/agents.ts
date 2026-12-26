@@ -17,6 +17,7 @@ import { usageLine } from "../shared/usage.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
+import { quote } from "./messenger.ts";
 import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
 import { STARTS } from "./orchestrators.ts";
@@ -72,8 +73,13 @@ export class AgentApi {
         return { how: await this.app.queue.say(child.id, text(p.text, "the text"), "agent") };
       }
       case "rm": {
-        await this.app.workspaces.remove(this.child(caller, p.name).id, { by: "agent" });
-        return {};
+        const child = this.child(caller, p.name);
+        const later = this.app.workspaces.lingers(child.id);
+        const removal = this.app.workspaces.remove(child.id, { by: "agent" });
+        // Its start has to be called off first, and nobody is to wait for that. Only a failure is news then.
+        if (later) void removal.catch((err) => this.app.messenger.tell(caller.id, `${child.name} couldn't be removed:\n${quote(err instanceof Error ? err.message : String(err), 1500)}\nIt is still there; see "mindhead ls".`));
+        else await removal;
+        return later ? { later } : {};
       }
       case "report": {
         // Whoever reads the report wants to know how much there is to look at.
@@ -150,10 +156,11 @@ export class AgentApi {
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
       case "retry": {
         const t = task();
+        const later = !!t.workspaceId && workspaces.lingers(t.workspaceId);
         const next = await orchestrators.retry(caller, t, { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host") });
-        return { stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
+        return { ...(later ? { later } : {}), stands: orchestrators.stands(next), note: orchestrators.advice(next, !!(p.model || p.harness || t.model)) };
       }
-      case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(() => ({ left: orchestrators.left(projectId) }));
+      case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(({ later }) => ({ ...(later ? { later } : {}), left: orchestrators.left(projectId) }));
       case "wait": throw new Error("you don't have to wait: end your turn, and Mindhead tells you when something happens");
       // Goes on by itself: the answer is told.
       case "ask": return { later: true, id: this.post(caller, "ask", text(p.question, "the question", 20_000), "user").id };

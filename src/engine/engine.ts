@@ -113,10 +113,10 @@ export class Engine {
   // ── Volumes ────────────────────────────────────────────────────────────
 
   async ensureVolume(name: string, labels: Record<string, string> = {}): Promise<void> {
-    if ((await this.exec(["volume", "inspect", name], { allowFailure: true })).code === 0) return;
+    if ((await this.exec(["volume", "inspect", name], { allowFailure: true, timeoutMs: 60_000 })).code === 0) return;
     const args = ["volume", "create"];
     for (const [k, v] of Object.entries({ [LABEL.managed]: "1", ...labels })) args.push("--label", `${k}=${v}`);
-    const { code, stderr } = await this.exec([...args, name], { allowFailure: true });
+    const { code, stderr } = await this.exec([...args, name], { allowFailure: true, timeoutMs: 60_000 });
     if (code !== 0 && !/already exists/i.test(stderr)) throw new Error(`could not create volume ${name}: ${stderr.trim()}`);
   }
 
@@ -160,7 +160,7 @@ export class Engine {
   }
 
   async networkSubnet(name: string): Promise<string | undefined> {
-    const { code, stdout } = await this.exec(["network", "inspect", name], { allowFailure: true });
+    const { code, stdout } = await this.exec(["network", "inspect", name], { allowFailure: true, timeoutMs: 60_000 });
     if (code !== 0) return undefined;
     const net = JSON.parse(stdout)[0];
     return (net?.Labels ?? net?.labels)?.[LABEL.subnet];

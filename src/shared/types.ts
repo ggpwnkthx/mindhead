@@ -706,6 +706,8 @@ export interface Task {
    * removal can be found on its host again.
    */
   leaving?: string[];
+  /** What was said to its agent before that could start, while Mindhead puts another workspace in the place of the one that failed. */
+  carried?: { items: QueuedMessage[]; paused?: boolean };
   report?: string;
   /** Why it failed or was dropped. */
   note?: string;

@@ -178,11 +178,13 @@ export class Mirror {
    * Send what a host doesn't have yet into its volume. `receive` starts
    * git-receive-pack there. Every workspace of the project can read that
    * volume, so another workspace's commits only go along when they are
-   * asked for (`also`), as the starting point of a new one.
+   * asked for (`also`), as the starting point of a new one. Called off, it
+   * lets the next git have its turn; what a host got by then is whole.
    */
-  pushTo(receive: string[], also: string[] = []): Promise<void> {
+  pushTo(receive: string[], also: string[] = [], signal?: AbortSignal): Promise<void> {
     return this.queue(async () => {
-      await git(this.dir, ["push", "--progress", "--force", ext(receive), "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*", ...also.map((ref) => `${ref}:${ref}`)], MOVING);
+      signal?.throwIfAborted();
+      await git(this.dir, ["push", "--progress", "--force", ext(receive), "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*", ...also.map((ref) => `${ref}:${ref}`)], { ...MOVING, signal });
     });
   }
 

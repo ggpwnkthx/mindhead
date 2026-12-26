@@ -152,6 +152,22 @@ export class Queue {
     this.app.changed();
   }
 
+  /** Takes everything out that waits for a workspace, for the one that comes in its place. */
+  takeOut(workspaceId: string): { items: QueuedMessage[]; paused?: boolean } | undefined {
+    const items = this.items(workspaceId);
+    if (!items.length) return undefined;
+    const paused = this.paused(workspaceId);
+    this.clear(workspaceId);
+    return { items, ...(paused ? { paused } : {}) };
+  }
+
+  /** The other half: ahead of what was said to the new one already. */
+  putIn(workspaceId: string, { items, paused }: { items: QueuedMessage[]; paused?: boolean }): void {
+    [...items, ...this.items(workspaceId)].forEach((m, pos) => this.app.store.queued.put({ ...m, workspaceId, pos }));
+    if (paused) this.pause(workspaceId, true);
+    this.app.changed();
+  }
+
   // ── What the window and the CLI see ────────────────────────────────────
 
   view(workspaceId: string): { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string } {

@@ -64,6 +64,10 @@ interface Live extends Pick<Workspace, "state" | "detail" | "progress" | "agent"
   job?: Promise<unknown>;
   /** How many times it is being brought up, or is about to be. Its state doesn't tell: it is "running" during the project's setup already. */
   rising?: number;
+  /** Calls off every bring-up that was asked for until now. The next one gets a new one. */
+  starts?: AbortController;
+  /** How many removals are under way or wait for their turn. Until they are over nothing is started in it. */
+  going?: number;
   /** When to say that the prompt cache entry went cold, and when it is gone; see `watchCache`. */
   cacheGone?: Timer;
   /** Found on the host just now. It may have been renamed since its label was written. */
@@ -110,7 +114,7 @@ export class Workspaces {
   }
 
   private view(config: WorkspaceConfig): Workspace {
-    const { link: _link, job: _job, rising: _rising, ...live } = this.live.get(config.id) ?? fresh("unreachable");
+    const { link: _link, job: _job, rising: _rising, starts: _starts, going: _going, ...live } = this.live.get(config.id) ?? fresh("unreachable");
     const pr = this.app.origins.pr(config);
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
@@ -220,18 +224,33 @@ export class Workspaces {
   start(id: string): Promise<void> {
     const config = this.config(id);
     if (config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
+    if (this.live.get(id)?.going) return Promise.reject(new Error(`${config.name} is being removed`));
     this.update(id, { state: "creating", detail: "Starting" });
     return this.raise(config);
   }
 
   private async raise(config: WorkspaceConfig): Promise<void> {
     const live = this.live.get(config.id)!;
+    const { signal } = (live.starts ??= new AbortController());
     live.rising = (live.rising ?? 0) + 1;
     try {
-      await this.exclusive(config.id, () => this.bringUp(config));
+      await this.exclusive(config.id, () => this.bringUp(config, signal));
     } finally {
       live.rising--;
     }
+  }
+
+  /** Calls off its start, if there is one. Only for whoever queues a job right behind it that says what becomes of the workspace: a start that was called off leaves its containers and its state as they are. */
+  private callOff(id: string, why: string): void {
+    const live = this.live.get(id)!;
+    live.starts?.abort(new Error(`${this.config(id).name}'s start was called off: ${why}`));
+    live.starts = undefined;
+  }
+
+  /** Would a removal have to wait, for a start that has to be called off first or for a removal that is under way? */
+  lingers(id: string): boolean {
+    const live = this.live.get(id);
+    return !!live && (!!live.rising || live.state === "removing");
   }
 
   /** Its agent is still to be started, by whoever brings the workspace up. Until then nobody else may start it, or it never hears its task. */
@@ -250,85 +269,105 @@ export class Workspaces {
     return next;
   }
 
-  private async bringUp(config: WorkspaceConfig): Promise<void> {
+  /**
+   * Called off, it ends at once in everything that may take long. What is
+   * under way for more than this workspace, an image say, goes on without it.
+   * Commands that make or remove its own containers are waited for, a minute
+   * or two each at most: cut off, they might leave something behind after the
+   * removal.
+   */
+  private async bringUp(config: WorkspaceConfig, signal: AbortSignal): Promise<void> {
     const { id } = config;
     // The one before it in the queue may have put it away meanwhile.
     if (this.config(id).archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     const first = !config.launchedAt;
-    const progress = new Progress(config.nested, first && !!this.app.store.projects.get(config.projectId)?.setup, (p, detail) => this.update(id, { progress: p, detail }));
+    const progress = new Progress(config.nested, first && !!this.app.store.projects.get(config.projectId)?.setup, (p, detail) => { if (!signal.aborted) this.update(id, { progress: p, detail }); });
     const say = (line: string) => progress.log(line);
+    const begin = (step: Parameters<Progress["begin"]>[0]) => { signal.throwIfAborted(); progress.begin(step); };
+    // Work in there can only be saved through its container, so that one is made to the end once it was touched.
+    const between = () => { if (!hadAgent(config)) signal.throwIfAborted(); };
     try {
-      progress.begin("images");
+      begin("images");
       const engine = this.app.hosts.engine(config.hostId);
       const project = this.app.project(config.projectId);
       const h = harnessOf(config.harness);
       const n = names(id);
       if (config.nested && !engine.facts.nesting.ok) throw new Error(`nested containers can't work on this host: ${engine.facts.nesting.reason}`);
 
-      const { tag: image, version } = await this.app.versions.image(engine, config.hostId, h, { image: config.image || undefined, onLine: say });
+      const { tag: image, version } = await unless(signal, this.app.versions.image(engine, config.hostId, h, { image: config.image || undefined, onLine: say }));
       this.app.store.workspaces.put({ ...this.config(id), version });
-      const core = await ensureCore(engine, say);
-      const nestedImage = config.nested ? await ensureNestedEngine(engine, say) : undefined;
+      const core = await unless(signal, ensureCore(engine, say));
+      const nestedImage = config.nested ? await unless(signal, ensureNestedEngine(engine, say)) : undefined;
 
-      progress.begin("repository");
-      const repoVolume = await this.syncRepo(engine, project, core, config);
+      begin("repository");
+      const repoVolume = await unless(signal, this.syncRepo(engine, project, core, config, signal));
 
-      progress.begin("containers");
+      begin("containers");
       const labels = { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: project.id };
       const open = config.egress.mode === "open";
       const subnet = (await engine.networkSubnet(n.network)) ?? (await engine.createNetwork(n.network, { internal: !open, labels }));
       const gateIp = subnet.replace(/\d+$/, (last) => String(Number(last) + 2));
       const mainIp = subnet.replace(/\d+$/, (last) => String(Number(last) + 3));
 
+      signal.throwIfAborted();
       this.unlink(id);
       await engine.remove(n.engine);
       await engine.remove(n.main);
       await engine.remove(n.gate);
+      between();
 
       if (!open) await this.createGate(engine, config, h, core, labels, gateIp);
+      between();
       for (const volume of [n.code, n.home, ...(config.nested ? [n.store] : [])]) await engine.ensureVolume(volume, labels);
+      between();
 
       await engine.create(this.mainSpec(config, project, h, image, labels, repoVolume, open ? undefined : gateIp, mainIp));
+      between();
       await engine.start(n.main);
+      signal.throwIfAborted();
 
       const link = this.connect(config, engine);
-      await link.waitUp();
+      await unless(signal, link.waitUp());
 
-      progress.begin("isolation");
-      await this.audit(id, ["workspace", ...(open ? [] : (["egress"] as const))]);
+      begin("isolation");
+      await unless(signal, this.audit(id, ["workspace", ...(open ? [] : (["egress"] as const))]));
       const failed = this.live.get(id)?.audit;
       if (failed && !failed.ok) throw new Error(describeFailure(failed));
 
-      progress.begin("checkout");
+      begin("checkout");
       if (!link.hello?.ready) {
-        const who = await identity(project, this.app.logins.person(project.source));
-        await link.call("repo.init", { branch: config.branch, base: config.base, origin: project.source.startsWith("/") ? undefined : project.source, ...who }, 20 * 60_000);
+        const who = await unless(signal, identity(project, this.app.logins.person(project.source)));
+        await unless(signal, link.call("repo.init", { branch: config.branch, base: config.base, origin: project.source.startsWith("/") ? undefined : project.source, ...who }, 20 * 60_000));
       }
 
       if (config.nested && nestedImage) {
-        progress.begin("engine");
-        await this.startNested(engine, config, nestedImage, labels, repoVolume, open ? undefined : gateIp);
-        await this.audit(id, ["workspace", "engine", ...(open ? [] : (["egress"] as const))]);
+        begin("engine");
+        await this.startNested(engine, config, nestedImage, labels, repoVolume, open ? undefined : gateIp, signal);
+        await unless(signal, this.audit(id, ["workspace", "engine", ...(open ? [] : (["egress"] as const))]));
         const after = this.live.get(id)?.audit;
         if (after && !after.ok) throw new Error(describeFailure(after));
       }
 
       if (first && project.setup) {
         // From here on there is something to look at.
-        progress.begin("setup");
+        begin("setup");
         this.update(id, { state: "running" });
-        await this.runSetup(id, project.setup);
+        await unless(signal, this.runSetup(id, project.setup, signal));
       }
       // Beside the setup: what a person wants run whenever a workspace of this project starts. The agent doesn't wait for it.
-      void this.app.snippets.onStart(id);
-      progress.begin("agent");
+      signal.throwIfAborted();
+      void this.app.snippets.onStart(id).catch(() => {});
+      begin("agent");
       if (first) {
-        await this.launch(id, { prompt: this.config(id).prompt });
+        await unless(signal, this.launch(id, { prompt: this.config(id).prompt, signal }));
         this.app.store.workspaces.put({ ...this.config(id), launchedAt: Date.now() });
       }
-      else await this.resume(id, h);
+      else await unless(signal, this.resume(id, h, signal));
+      signal.throwIfAborted();
       this.update(id, { state: "running", detail: undefined, progress: undefined });
     } catch (err) {
+      // It didn't fail, and whoever called it off is next in the queue.
+      if (signal.aborted) throw signal.reason;
       const message = err instanceof Error ? err.message : String(err);
       progress.fail();
       // A workspace that failed its audit, or is half made, must not keep running.
@@ -338,7 +377,7 @@ export class Workspaces {
     }
   }
 
-  private async syncRepo(engine: Engine, project: ProjectConfig, core: string, config: WorkspaceConfig): Promise<string> {
+  private async syncRepo(engine: Engine, project: ProjectConfig, core: string, config: WorkspaceConfig, signal: AbortSignal): Promise<string> {
     const volume = `mindhead-repo-${project.id}`;
     await engine.ensureVolume(volume, { [LABEL.project]: project.id });
     const mirror = this.app.mirror(project);
@@ -357,7 +396,7 @@ export class Workspaces {
       { interactive: true },
     );
     const parentRef = config.parentId ? [`refs/mindhead/${config.parentId}/head`] : [];
-    await mirror.pushTo(receive, parentRef);
+    await mirror.pushTo(receive, parentRef, signal);
     return volume;
   }
 
@@ -419,7 +458,7 @@ export class Workspaces {
     await engine.start(n.gate);
   }
 
-  private async startNested(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined): Promise<void> {
+  private async startNested(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, signal: AbortSignal): Promise<void> {
     const n = names(config.id);
     await engine.create({
       name: n.engine,
@@ -440,9 +479,11 @@ export class Workspaces {
       network: { join: "container", name: n.main },
       limits: { ...config.limits, pids: Math.max(config.limits.pids, 2048) },
     });
+    signal.throwIfAborted();
     await engine.start(n.engine);
+    signal.throwIfAborted();
     // Asked from the workspace's side, because that is the side that matters.
-    const up = await this.link(config.id).call<boolean>("engine.wait", {}, 60_000);
+    const up = await unless(signal, this.link(config.id).call<boolean>("engine.wait", {}, 60_000));
     if (!up) throw new Error(`the nested container engine didn't start: ${(await engine.logs(n.engine, 8)) || "it said nothing"}`);
   }
 
@@ -755,8 +796,8 @@ export class Workspaces {
   // ── Terminals and the agent ────────────────────────────────────────────
 
   /** Even without a session to resume, the home folder needs changes made while stopped. */
-  private async resume(id: string, h: Harness): Promise<void> {
-    if (h.resume.length) await this.launch(id, { resume: true });
+  private async resume(id: string, h: Harness, signal?: AbortSignal): Promise<void> {
+    if (h.resume.length) await this.launch(id, { resume: true, signal });
     else {
       this.app.store.workspaces.put({ ...this.config(id), bootedAt: this.link(id).hello?.started });
       await this.app.skills.give(id).catch(() => {});
@@ -767,8 +808,13 @@ export class Workspaces {
     return { ...h.env, ...this.app.logins.env(config, h) };
   }
 
-  async launch(id: string, opts: { prompt?: string; resume?: boolean; /** What to start with if there turns out to be no conversation. */ orElse?: string } = {}): Promise<TerminalInfo> {
+  async launch(id: string, opts: { prompt?: string; resume?: boolean; /** What to start with if there turns out to be no conversation. */ orElse?: string; /** Of the start that this belongs to. */ signal?: AbortSignal } = {}): Promise<TerminalInfo> {
     const config = this.config(id);
+    const wanted = () => {
+      opts.signal?.throwIfAborted();
+      if (this.live.get(id)?.going) throw new Error(`${this.config(id).name} is being removed`);
+    };
+    wanted();
     const { h, model } = fitted(config);
     const link = this.link(id);
     const running = this.live.get(id)?.terminals.filter((t) => t.kind === "agent") ?? [];
@@ -783,6 +829,8 @@ export class Workspaces {
     await this.app.logins.give(id).catch(older);
     // Skills reports delivery problems on the affected cards, not as a failed start.
     await this.app.skills.give(id).catch(() => {});
+    // Nothing may come between this and the terminal. That it was started is known from here on, so that its work is saved.
+    wanted();
     this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh: !opts.resume }, switched: this.config(id).model !== config.model || undefined });
     // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
     const terminal = await link.call<TerminalInfo>("term.open", { id: `agent-${newId()}`, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt });
@@ -863,11 +911,11 @@ export class Workspaces {
     return terminal;
   }
 
-  private async runSetup(id: string, script: string): Promise<void> {
+  private async runSetup(id: string, script: string, signal: AbortSignal): Promise<void> {
     const config = this.config(id);
     const terminal = await this.link(id).call<TerminalInfo>("term.open", { id: `setup-${newId()}`, kind: "setup", title: "Setup", argv: ["bash", "-lc", script], env: this.app.secrets.forWorkspace(config.projectId, []) });
     const deadline = Date.now() + SETUP_LIMIT_MS;
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !signal.aborted) {
       const now = this.live.get(id)?.terminals.find((t) => t.id === terminal.id);
       if (!now || !now.running) break;
       await Bun.sleep(300);
@@ -1019,8 +1067,10 @@ export class Workspaces {
     await engine.stop(n.gate, 1);
   }
 
+  /** One that is still starting doesn't get to its end first. Started again, it goes on from what is there. */
   async stop(id: string): Promise<void> {
     const config = this.config(id);
+    this.callOff(id, "it is to be stopped");
     await this.exclusive(id, async () => {
       this.update(id, { detail: "Stopping" });
       await this.halt(config);
@@ -1071,31 +1121,47 @@ export class Workspaces {
   /**
    * Take a workspace away. Its work is fetched first, uncommitted files
    * included, and stays in the mirror; if that isn't possible the workspace
-   * stays, unless `force` says that it doesn't matter.
+   * stays, unless `force` says that it doesn't matter. One that is still
+   * starting is called off, and if its agent was never started there is
+   * nothing to save.
    */
   async remove(id: string, opts: Removal & { force?: boolean }): Promise<{ saved?: string }> {
     const config = this.config(id);
+    const live = this.live.get(id)!;
+    live.going = (live.going ?? 0) + 1;
+    // Said at once, so that nobody takes it for one that starts, stopped or failed.
+    if (live.rising) this.update(id, { state: "removing", detail: "Calling off its start", progress: undefined });
+    this.callOff(id, "it is being removed");
     return this.exclusive(id, async () => {
       // Somebody else asked for the same, and was first.
       if (!this.app.store.workspaces.get(id)) return {};
-      const before = this.live.get(id)!.state;
+      const before = live.state;
+      const calledOff = before === "removing";
+      const worked = hadAgent(this.config(id));
       let saved: string | undefined;
-      if (!opts.force) {
+      if (!opts.force && (worked || !calledOff)) {
+        const down = before === "stopped" || calledOff;
+        // Its container coming up is no restart to repair.
+        live.saving = down;
         try {
-          if (before === "stopped") {
+          if (down && !live.link) {
             this.update(id, { detail: "Starting it once more to save its work" });
             await this.app.hosts.engine(config.hostId).start(names(id).main);
-            await this.connect(config, this.app.hosts.engine(config.hostId)).waitUp();
+            this.connect(config, this.app.hosts.engine(config.hostId));
           }
           const link = this.link(id);
-          if (link.hello?.ready || before === "running" || before === "stopped") saved = (await this.collect(id, true)).ref;
+          if (down) await link.waitUp();
+          if (link.hello?.ready || before === "running" || down) saved = (await this.collect(id, true)).ref;
         } catch (err) {
-          // One that never got as far as having code has nothing to lose.
-          const never = before === "error" && !(await this.hasCode(config));
+          // One whose agent was never started, or that never got as far as having code, has nothing to lose.
+          const never = (!worked && (before === "error" || before === "stopped")) || (before === "error" && !(await this.hasCode(config)));
           if (!never) {
-            this.update(id, { detail: undefined });
+            if (down) await this.halt(config).catch(() => {});
+            this.update(id, { detail: undefined, ...(down ? { state: "stopped" as const, agent: none(), terminals: [], ports: [] } : {}) });
             throw new Error(`couldn't save its work, so it stays: ${err instanceof Error ? err.message : err}. Remove it with "force" to lose the work.`);
           }
+        } finally {
+          live.saving = false;
         }
       }
       this.update(id, { state: "removing", detail: "Removing" });
@@ -1134,7 +1200,7 @@ export class Workspaces {
       this.app.origins.forget(id);
       this.app.changed();
       return { saved };
-    });
+    }).finally(() => { live.going!--; });
   }
 
   private async hasCode(config: WorkspaceConfig): Promise<boolean> {
@@ -1148,6 +1214,20 @@ export class Workspaces {
 
 function none(): Live["agent"] {
   return { state: "none", since: Date.now() };
+}
+
+/** Was its agent ever started? If not, there is no work of its in there. */
+function hadAgent({ launchedAt, agentStart }: WorkspaceConfig): boolean {
+  return !!(launchedAt || agentStart);
+}
+
+/** Waits for a job until it is called off. What becomes of the job after that is nobody's concern. */
+function unless<T>(signal: AbortSignal, job: Promise<T>): Promise<T> {
+  const off = Promise.withResolvers<never>();
+  const call = () => off.reject(signal.reason);
+  if (signal.aborted) call();
+  else signal.addEventListener("abort", call, { once: true });
+  return Promise.race([off.promise, job]).finally(() => signal.removeEventListener("abort", call));
 }
 
 function fresh(state: Workspace["state"], detail?: string): Live {

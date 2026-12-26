@@ -84,6 +84,9 @@ function open(): Promise<Peer> {
   });
 }
 
+/** Said when the answer comes before the removal is over. */
+const REMOVING = "is being removed; that takes a moment because it was still starting.";
+
 let peer: Peer | undefined;
 
 async function ask<T = any>(command: string, params: unknown = {}): Promise<T> {
@@ -227,7 +230,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     case "accept": return accept(need("a name"), !values["no-merge"], values.anyway ?? false);
     case "retry": {
       const again = await ask("retry", { name: need("a name"), harness: values.harness, model: values.model, host: values.host });
-      return [`It ${again.stands}.`, again.note].filter(Boolean).join("\n");
+      return [again.later ? `Its last workspace ${REMOVING} The task starts over by itself after that.` : `It ${again.stands}.`, again.note].filter(Boolean).join("\n");
     }
     case "sync": {
       const { ref, commits, stale } = await ask("sync");
@@ -235,8 +238,9 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     }
     case "guide": return readFileSync(guide(process.env.MINDHEAD_ROLE), "utf8").replace(/^---\n[\s\S]*?\n---\n+/, "");
     case "rm": {
-      const { left } = await ask("rm", { name: need("a name"), why: positionals.slice(1).join(" ") });
-      return leading ? ["Dropped.", left].filter(Boolean).join(" ") : "Removed.";
+      const { left, later } = await ask("rm", { name: need("a name"), why: positionals.slice(1).join(" ") });
+      if (leading) return ["Dropped.", later && `Its workspace ${REMOVING}`, left].filter(Boolean).join(" ");
+      return later ? `It ${REMOVING}` : "Removed.";
     }
     case "ask": {
       const { id, later } = await ask("ask", { question: need("a question") });
