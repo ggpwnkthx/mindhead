@@ -98,11 +98,11 @@ export class Workspaces {
 
   private view(config: WorkspaceConfig): Workspace {
     const { link: _link, job: _job, ...live } = this.live.get(config.id) ?? fresh("unreachable");
-    const pr = this.app.store.prs.get(config.id);
+    const pr = this.app.origins.pr(config);
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
-    return { ...config, ...live, agent: { ...agent, cache: cacheOf(config, agent) }, pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
+    return { ...config, ...live, agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
   }
 
   get(id: string): Workspace {
@@ -142,6 +142,17 @@ export class Workspaces {
     this.app.changed();
   }
 
+  /** What it last said about its repository. */
+  changes(id: string): Workspace["changes"] {
+    return this.live.get(id)?.changes;
+  }
+
+  private async changed(id: string, changes: Workspace["changes"]): Promise<void> {
+    const before = this.changes(id)?.base;
+    this.update(id, { changes });
+    if (changes?.base !== before) await this.app.origins.count(id);
+  }
+
   // ── Creating ───────────────────────────────────────────────────────────
 
   /** Decides everything and stores it; the building goes on in the background. */
@@ -156,7 +167,7 @@ export class Workspaces {
     const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? p.prompt, taken);
 
     const mirror = this.app.mirror(project);
-    const { stale } = await mirror.update();
+    const { stale } = await this.app.origins.update(project);
     const base = await mirror.resolve(p.base || project.defaultBranch);
 
     const config: WorkspaceConfig = {
@@ -414,6 +425,7 @@ export class Workspaces {
         this.update(id, { agent: hello.agent, terminals: hello.terminals, ports: hello.ports, changes: hello.changes ?? live?.changes, ...(live?.state === "unreachable" ? { state: "running" as const, detail: undefined } : {}) });
         this.watchCache(id, hello.agent);
         this.app.usage.reported(id, hello.limits);
+        this.app.origins.up(id);
         // Something may have changed while it was out of reach.
         if (live?.state === "running" || live?.state === "unreachable") {
           void this.app.logins.give(id).catch(() => {});
@@ -442,7 +454,7 @@ export class Workspaces {
       },
       terminals: (terminals) => this.update(id, { terminals }),
       ports: (ports) => this.update(id, { ports }),
-      changes: (changes) => this.update(id, { changes }),
+      changes: (changes) => void this.changed(id, changes),
       limits: (told) => this.app.usage.reported(id, told),
       turn: (text) => this.app.search.keep(id, { by: "agent", own: true }, text, 4000),
       request: (command, params) => this.app.agents.handle(id, command, params),
@@ -845,7 +857,7 @@ export class Workspaces {
     const s = await this.link(id).call<any>("repo.status", {}, 60_000);
     const files: any[] = Array.isArray(s?.files) ? s.files : [];
     const sum = (key: "additions" | "deletions") => files.reduce((n, f) => n + (Number(f?.[key]) || 0), 0);
-    this.update(id, { changes: changesOf({ files: files.length, additions: sum("additions"), deletions: sum("deletions"), dirty: s?.dirty, ahead: s?.ahead }) });
+    await this.changed(id, changesOf({ files: files.length, additions: sum("additions"), deletions: sum("deletions"), dirty: s?.dirty, ahead: s?.ahead, branch: s?.branch, head: s?.head, base: s?.base, rev: s?.rev }));
   }
 
   // ── Commits ────────────────────────────────────────────────────────────
@@ -881,7 +893,7 @@ export class Workspaces {
   async sync(id: string): Promise<{ ref: string; commits: number; stale?: string }> {
     const project = this.app.project(this.config(id).projectId);
     const mirror = this.app.mirror(project);
-    const { stale } = await mirror.update();
+    const { stale } = await this.app.origins.update(project);
     const { head } = await this.collect(id);
     const ref = `origin/${project.defaultBranch}`;
     await mirror.sendTo(this.gitArgv(id, "receive-pack"), `refs/heads/${project.defaultBranch}`, `refs/remotes/${ref}`);
@@ -1009,6 +1021,7 @@ export class Workspaces {
       this.app.store.notes.deleteWhere((note) => note.workspaceId === id);
       this.app.store.inbox.deleteWhere((item: InboxItem) => item.workspaceId === id || item.to === id);
       this.live.delete(id);
+      this.app.origins.forget(id);
       this.app.changed();
       return { saved };
     });

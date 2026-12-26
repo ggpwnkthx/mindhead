@@ -94,9 +94,16 @@ export function checkBranch(name: string): string {
 export class Mirror {
   readonly dir: string;
   private busy: Promise<unknown> = Promise.resolve();
+  /** When the origin was last asked for what is new, and why it couldn't be if it couldn't. */
+  asked?: { at: number; stale?: string };
 
   constructor(readonly project: Pick<ProjectConfig, "id" | "source">, private readonly authFor: (remote: string) => Record<string, string> | undefined = () => undefined) {
     this.dir = join(paths.mirrors(), `${project.id}.git`);
+  }
+
+  /** Is there anything here yet? Bringing in all of it may take long. */
+  get begun(): boolean {
+    return existsSync(join(this.dir, "HEAD"));
   }
 
   /** One git at a time per mirror; they'd trip over each other's locks. */
@@ -110,14 +117,14 @@ export class Mirror {
    * Something with a server: with the login Mindhead has for it, and if the
    * server won't have that, the way git on this machine would do it.
    */
-  private async remote(url: string, args: string[], heard?: (text: string) => void): Promise<string> {
+  private async remote(url: string, args: string[], opts: Pick<ExecOptions, "timeoutMs" | "signal"> & Pick<GitEnv, "heard"> = {}): Promise<string> {
     const auth = this.authFor(url);
     try {
-      return await git(this.dir, args, { auth, heard });
+      return await git(this.dir, args, { ...opts, auth });
     } catch (err) {
       if (!(err instanceof Error) || !REFUSED.test(err.message)) throw err;
       if (auth) {
-        const own = await git(this.dir, args, { heard }).then((out) => ({ out }), () => undefined);
+        const own = await git(this.dir, args, opts).then((out) => ({ out }), () => undefined);
         if (own) return own.out;
       }
       const host = parseRemote(url)?.host;
@@ -127,20 +134,23 @@ export class Mirror {
   }
 
   /** Bring in what's new at the origin. A failure only matters when there is nothing yet. */
-  update(): Promise<{ stale?: string }> {
+  update(opts: Pick<ExecOptions, "timeoutMs" | "signal"> = {}): Promise<{ stale?: string }> {
     return this.queue(async () => {
-      const fresh = !existsSync(join(this.dir, "HEAD"));
+      const fresh = !this.begun;
       if (fresh) {
         mkdirSync(this.dir, { recursive: true });
         await git(this.dir, ["init", "-q", "--bare", "."]);
         await git(this.dir, ["remote", "add", "origin", this.project.source]);
       }
       try {
-        await this.remote(this.project.source, ["fetch", "-q", "--prune", "--no-auto-gc", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]);
+        await this.remote(this.project.source, ["fetch", "-q", "--prune", "--no-auto-gc", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"], opts);
+        this.asked = { at: Date.now() };
         return {};
       } catch (err) {
+        const stale = err instanceof Error ? err.message : String(err);
+        this.asked = { at: Date.now(), stale };
         if (fresh) throw err;
-        return { stale: err instanceof Error ? err.message : String(err) };
+        return { stale };
       }
     });
   }
@@ -196,7 +206,7 @@ export class Mirror {
     return this.queue(async () => {
       const url = await this.publishUrl();
       let said = "";
-      await this.remote(url, ["push", ...(opts.force ? ["--force"] : []), "--", url, `${ref}:refs/heads/${checkBranch(branch)}`], (text) => { said = text; });
+      await this.remote(url, ["push", ...(opts.force ? ["--force"] : []), "--", url, `${ref}:refs/heads/${checkBranch(branch)}`], { heard: (text) => { said = text; } });
       return { page: /^remote:.*?(https?:\/\/\S+)/m.exec(said)?.[1] };
     });
   }
