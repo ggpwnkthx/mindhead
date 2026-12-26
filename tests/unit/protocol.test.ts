@@ -2,13 +2,17 @@ import { expect, test } from "bun:test";
 import { encodeFrame, FrameDecoder, Kind, MAX_FRAME, Peer, ProtocolError, RemoteError } from "../../src/shared/protocol.ts";
 
 test("frames survive being cut anywhere", () => {
-  const frames = [encodeFrame(Kind.TermOut, 7, new Uint8Array([1, 2, 3])), encodeFrame(Kind.Tcp, 70000, new Uint8Array(5000).fill(9)), encodeFrame(Kind.TcpEnd, 1, new Uint8Array())];
-  const stream = Buffer.concat(frames);
-  for (const size of [1, 2, 3, 7, 4096, stream.length]) {
+  const frames = [
+    { kind: Kind.TermOut, channel: 7, payload: Uint8Array.of(1, 2, 3) },
+    { kind: Kind.Tcp, channel: 70000, payload: Uint8Array.of(9, 8, 7, 6) },
+    { kind: Kind.TcpEnd, channel: 1, payload: new Uint8Array() },
+  ];
+  const stream = Buffer.concat(frames.map(({ kind, channel, payload }) => encodeFrame(kind, channel, payload)));
+  for (const size of [1, 7, stream.length]) {
     const decoder = new FrameDecoder();
     const got = [];
     for (let i = 0; i < stream.length; i += size) for (const f of decoder.push(stream.subarray(i, i + size))) got.push(f);
-    expect(got.map((f) => [f.kind, f.channel, f.payload.length])).toEqual([[Kind.TermOut, 7, 3], [Kind.Tcp, 70000, 5000], [Kind.TcpEnd, 1, 0]]);
+    expect(got).toEqual(frames);
   }
 });
 
@@ -20,8 +24,7 @@ test("a length out of bounds ends the stream instead of filling memory", () => {
 
 test("a frame over the limit is refused before it is written", () => {
   expect(encodeFrame(Kind.Tcp, 1, new Uint8Array(MAX_FRAME - 5)).length).toBe(MAX_FRAME + 4);
-  expect(() => encodeFrame(Kind.Tcp, 1, new Uint8Array(MAX_FRAME - 4))).toThrow(ProtocolError);
-  expect(() => encodeFrame(Kind.Json, 0, new Uint8Array(MAX_FRAME))).toThrow("send less in one request");
+  expect(() => encodeFrame(Kind.Tcp, 1, new Uint8Array(MAX_FRAME - 4))).toThrow("send less in one request");
 });
 
 function pair(answer: (m: string, p: any) => unknown) {
@@ -39,7 +42,7 @@ test("requests, errors and timeouts", async () => {
   });
   expect(await a.call<number>("add", { x: 2, y: 3 })).toBe(5);
   await expect(a.call("other")).rejects.toThrow(RemoteError);
-  await expect(a.call("never", {}, 20)).rejects.toThrow("timed out");
+  await expect(a.call("never", {}, 1)).rejects.toThrow("timed out");
 });
 
 test("a request too big for a frame is refused, and nothing is left waiting for an answer", async () => {

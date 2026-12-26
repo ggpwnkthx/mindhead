@@ -26,7 +26,7 @@ test("a folder is read by the paths below it, and what can be run is named", () 
   write("notes/node_modules/left-pad/index.js", "junk");
   mkdirSync(join(home, "notes/empty"), { recursive: true });
   const { files, exec } = readSkill(join(home, "notes"));
-  expect(Object.keys(files)).toEqual(["SKILL.md", "bin/keep", "bin/run", "references/a b.md"]);
+  expect(new Set(Object.keys(files))).toEqual(new Set(["SKILL.md", "bin/keep", "bin/run", "references/a b.md"]));
   expect(text(files, "references/a b.md")).toBe("see this");
   expect(text(files, "SKILL.md")).toContain("name: notes");
   expect(exec).toEqual(["bin/run"]);
@@ -34,11 +34,11 @@ test("a folder is read by the paths below it, and what can be run is named", () 
 
 test("one SKILL.md is a skill of one file", () => {
   write("single/SKILL.md", "# One");
-  expect(readSkill(join(home, "single/SKILL.md"))).toEqual({ files: { "SKILL.md": Buffer.from("# One").toString("base64") }, exec: [] });
-  // The folder that holds it is the same skill, and a link to the folder is taken as the folder.
-  expect(readSkill(join(home, "single")).files["SKILL.md"]).toBe(Buffer.from("# One").toString("base64"));
+  const expected = { files: { "SKILL.md": Buffer.from("# One").toString("base64") }, exec: [] };
+  expect(readSkill(join(home, "single/SKILL.md"))).toEqual(expected);
+  // A link to the top-level folder is taken as the folder.
   symlinkSync(join(home, "single"), join(home, "linked"));
-  expect(readSkill(join(home, "linked")).files["SKILL.md"]).toBe(Buffer.from("# One").toString("base64"));
+  expect(readSkill(join(home, "linked"))).toEqual(expected);
 });
 
 test("what is missing or linked is said, and says what to do", () => {

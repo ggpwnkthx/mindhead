@@ -1,13 +1,14 @@
-import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "../home.ts";
 import { inTerminal, inTranscripts } from "../../src/guest/search.ts";
 import { AgentStatus } from "../../src/guest/status.ts";
 import { Terminal } from "../../src/guest/terminals.ts";
 import { claudeLine, codexLine, readTranscript, transcriptFiles } from "../../src/guest/transcripts.ts";
 
-const home = () => mkdtempSync(join(tmpdir(), "mindhead-test-"));
+const home = tempDir("transcripts-");
+afterAll(() => rmSync(home, { recursive: true, force: true }));
 const jsonl = (rows: object[]) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
 const at = (s: number) => new Date(Date.UTC(2026, 11, 1, 10, 0, s)).toISOString();
 
@@ -44,11 +45,12 @@ const codex = jsonl([
 ]);
 
 test("what Claude Code wrote down: a person's messages and the agent's answers", () => {
-  expect(readTranscript(join(home(), "none.jsonl"), claudeLine).said).toEqual([]);
-  const file = join(home(), "s1.jsonl");
+  expect(readTranscript(join(home, "none.jsonl"), claudeLine).said).toEqual([]);
+  const file = join(home, "s1.jsonl");
   writeFileSync(file, claude + "{ this line is cut off");
-  expect(readTranscript(file, claudeLine)).toMatchObject({ partial: false });
-  expect(readTranscript(file, claudeLine).said).toEqual([
+  const { partial, said } = readTranscript(file, claudeLine);
+  expect(partial).toBe(false);
+  expect(said).toEqual([
     { by: "person", text: "Fix the login redirect on Safari", at: Date.parse(at(0)) },
     { by: "agent", text: "I'll look at the router first.", at: Date.parse(at(2)) },
     { by: "person", text: "Now add a test for it.", at: Date.parse(at(6)) },
@@ -60,9 +62,9 @@ test("what Claude Code wrote down: a person's messages and the agent's answers",
 });
 
 test("what Codex wrote down: the same, and each thing once", () => {
-  const file = join(home(), "rollout.jsonl");
+  const file = join(home, "rollout.jsonl");
   writeFileSync(file, codex);
-  // The last line says the same as the first message, an hour later.
+  // The last line says the same as the first message again, at another time.
   expect(readTranscript(file, codexLine).said).toEqual([
     { by: "person", text: "Add a health endpoint", at: Date.parse(at(3)) },
     { by: "agent", text: "Added GET /health.", at: Date.parse(at(5)) },
@@ -72,7 +74,7 @@ test("what Codex wrote down: the same, and each thing once", () => {
 });
 
 test("only the newest end of a large file is read", () => {
-  const file = join(home(), "big.jsonl");
+  const file = join(home, "big.jsonl");
   const rows = Array.from({ length: 500 }, (_, i) => JSON.stringify({ type: "user", message: { content: `message number ${i}` }, timestamp: at(i) }));
   writeFileSync(file, rows.join("\n") + "\n");
   const all = readTranscript(file, claudeLine);
@@ -86,23 +88,23 @@ test("only the newest end of a large file is read", () => {
 });
 
 test("the transcripts of a home folder, newest first", async () => {
-  const h = home();
+  const h = join(home, "list");
   expect(await transcriptFiles(h)).toEqual([]);
   mkdirSync(join(h, ".claude", "projects", "-workspace", "abc", "subagents"), { recursive: true });
   mkdirSync(join(h, ".codex", "sessions", "2026", "12", "01"), { recursive: true });
-  writeFileSync(join(h, ".claude", "projects", "-workspace", "s1.jsonl"), claude);
-  writeFileSync(join(h, ".claude", "projects", "-workspace", "abc", "subagents", "agent-1.jsonl"), claude);
-  writeFileSync(join(h, ".claude", "projects", "-workspace", "notes.txt"), "not a transcript");
-  writeFileSync(join(h, ".codex", "sessions", "2026", "12", "01", "rollout-1.jsonl"), codex);
-  const [a, b, c] = [join(h, ".claude", "projects", "-workspace", "s1.jsonl"), join(h, ".claude", "projects", "-workspace", "abc", "subagents", "agent-1.jsonl"), join(h, ".codex", "sessions", "2026", "12", "01", "rollout-1.jsonl")];
-  utimesSync(a, new Date(1000), new Date(1000));
-  utimesSync(b, new Date(3000), new Date(3000));
-  utimesSync(c, new Date(2000), new Date(2000));
+  const a = join(h, ".claude/projects/-workspace/s1.jsonl");
+  const b = join(h, ".claude/projects/-workspace/abc/subagents/agent-1.jsonl");
+  const c = join(h, ".codex/sessions/2026/12/01/rollout-1.jsonl");
+  writeFileSync(join(h, ".claude/projects/-workspace/notes.txt"), "");
+  for (const [file, seconds] of [[a, 1], [b, 3], [c, 2]] as const) {
+    writeFileSync(file, "");
+    utimesSync(file, seconds, seconds);
+  }
   expect(await transcriptFiles(h)).toEqual([{ file: b, kind: "claude" }, { file: c, kind: "codex" }, { file: a, kind: "claude" }]);
 });
 
 test("what the transcripts say about some words", async () => {
-  const h = home();
+  const h = join(home, "search");
   expect(await inTranscripts(h, "login", 10)).toBeUndefined();
   mkdirSync(join(h, ".claude", "projects", "-workspace"), { recursive: true });
   mkdirSync(join(h, ".codex", "sessions"), { recursive: true });
@@ -140,9 +142,18 @@ test("what the transcripts say about some words", async () => {
 
 test("where the words are in an agent's terminal", async () => {
   const rows = ["first line", "fix the login redirect", "last line", `${"x".repeat(115)}login`, "a line", "with login", "and more", "far away: login", ...Array.from({ length: 12 }, (_, i) => `filler ${i}`), "login again"];
-  const terminal = new Terminal(1, { id: "agent-1", argv: ["sh", "-c", `printf '%s\\n' ${rows.map((r) => `'${r}'`).join(" ")}; sleep 30`], title: "Agent", kind: "agent" }, { exit() {}, activity() {}, attention() {} });
+  const written = Promise.withResolvers<void>();
+  // The bell is parsed after the preceding text is on the screen.
+  const terminal = new Terminal(1, {
+    id: "agent-1", argv: ["sh", "-c", "printf '%s\\n' \"$@\"; printf '\\a'", "sh", ...rows],
+    title: "Agent", kind: "agent", cols: 80,
+  }, {
+    exit(t) { void t.lines().then(() => written.reject(new Error("terminal output had no end marker")), written.reject); },
+    activity() {},
+    attention() { written.resolve(); },
+  });
   try {
-    for (let i = 0; i < 5000 && (await terminal.lines()).filter((l) => l.text).length < rows.length; i++) await Bun.sleep(1);
+    await written.promise;
     const lines = await terminal.lines();
     expect(lines.filter((l) => l.text).map((l) => l.text)).toEqual(rows);
     // The long line is wrapped on the screen, and is one line here.
@@ -157,7 +168,7 @@ test("where the words are in an agent's terminal", async () => {
     // Each stretch of lines with the word in it is one hit.
     const all = await inTerminal(terminal, "login", 10);
     // The browser is sent to the first line of the passage that has the word.
-    expect(all.hits.map((h) => [h.by, h.find!.line, h.find!.term])).toEqual([["agent", 20, "login"], ["agent", 3, "login"], ["agent", 1, "login"]]);
+    expect(all.hits.map((h) => [h.by, h.find!.line, h.find!.term])).toEqual([["agent", 21, "login"], ["agent", 3, "login"], ["agent", 1, "login"]]);
     expect(all.hits[0]!.text.split("\n").filter(Boolean)).toEqual(["filler 9", "filler 10", "filler 11", "login again"]);
     expect(all.hits[1]!.text.split("\n").filter(Boolean)).toEqual(["last line", `${"x".repeat(115)}login`, "a line", "with login", "and more", "far away: login", "filler 0"]);
     expect((await inTerminal(terminal, "login", 2)).more).toBe(1);
@@ -171,7 +182,7 @@ test("where the words are in an agent's terminal", async () => {
   } finally {
     terminal.close();
   }
-}, 20_000);
+});
 
 test("the last words of a turn are passed on, as the harness gave them", () => {
   const said: string[] = [];

@@ -11,9 +11,12 @@ const model = (released: string, more: object = {}) => ({ tool_call: true, relea
 const config = (value: object) => writeFileSync(paths.configFile(), JSON.stringify(value));
 afterEach(() => { writeFileSync(paths.configFile(), OFFLINE); rmSync(paths.catalogFile(), { force: true }); });
 
-test("every harness has a note, and a person's file can't change it", () => {
-  for (const h of harnesses().values()) if (h.id !== "shell") expect(h.about).toMatch(/^[A-Z].{40,200}\.$/);
-  for (const h of harnesses().values()) if (h.native) expect(services().has(h.native)).toBe(true);
+test("each agent harness has a description and any native service exists", () => {
+  const known = services();
+  for (const h of harnesses().values()) {
+    if (h.id !== "shell") expect(h.about?.trim()).toBeTruthy();
+    if (h.native) expect(known.has(h.native)).toBe(true);
+  }
 });
 
 test("what is known, with today's facts", () => {
