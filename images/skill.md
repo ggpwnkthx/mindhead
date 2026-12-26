@@ -84,6 +84,8 @@ mindhead take api && git merge refs/remotes/mindhead/api
 
 - If the project's orchestrator started you, it decides which agents there
   are: `mindhead spawn` won't work, and you ask it instead.
+- If the orchestrator asks you to review, report each finding with where it
+  is and how to check the fix. The orchestrator plans the fixes.
 - A new agent knows nothing but the text you give it and the repository, and
   starts from your last commit: commit first, and say what done means.
 - `mindhead wait` gives up after a minute and a half; run it again. It also

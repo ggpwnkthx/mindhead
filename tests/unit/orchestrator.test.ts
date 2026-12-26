@@ -149,6 +149,12 @@ function idleSince(at: number, listens = true) {
 const told = () => app.store.messages.all().map((m) => m.text);
 const remind = () => (app.orchestrators as any).remind(app.store.workspaces.get(lead.id));
 const long = () => Date.now() - 100_000;
+const fixesHeading = "Fixes after review";
+
+test("the guide has the fixes heading named in the orchestrator's messages", async () => {
+  const guide = await Bun.file(new URL("../../images/orchestrator.md", import.meta.url)).text();
+  expect(guide.split(/\r?\n/)).toContain(`## ${fixesHeading}`);
+});
 
 test("after each task it hears what is left, and after the last one what comes next", () => {
   const { orchestrators: o } = app;
@@ -156,7 +162,7 @@ test("after each task it hears what is left, and after the last one what comes n
   set(a, { state: "done", endedAt: 5 });
   expect(o.left(project.id)).toBe("Still open: ui waits for room.");
   set(b, { state: "done", endedAt: 6 });
-  expect(o.left(project.id)).toStartWith("That was the last one. Now check the whole: run all the tests on your branch, and fix what doesn't fit together. Then publish it");
+  expect(o.left(project.id)).toBe(`That was the last one. Run all the tests on your branch. Divide independent fixes among agents as the guide's "${fixesHeading}" says. Then publish it with mindhead publish, and tell the person with mindhead report what they have.`);
   app.store.projects.put({ ...project, publish: "deny" });
   expect(o.left(project.id)).toEndWith("Then tell the person with mindhead report what they have.");
   app.store.projects.put(project);
@@ -178,8 +184,8 @@ test("what it leaves lying is brought up once", () => {
   expect(told()).toEqual([]);
   remind();
   expect(told()).toHaveLength(1);
-  expect(told()[0]).toContain("- api has finished and waits for your review: mindhead diff api");
-  expect(told()[0]).not.toContain("ui");
+  expect(told()[0]).toContain(`- api has finished and waits for your review. Check with "mindhead diff api". Accept with "mindhead accept api" or use "mindhead send api" for fixes needed first. Divide follow-up fixes as the guide's "${fixesHeading}" says.`);
+  expect(told()[0]).not.toContain("\n- ui ");
   // Delivered, and it ended its turn again. It may have its reasons.
   const read = () => { for (const m of app.store.messages.all()) app.store.messages.delete(m.id); };
   read(); remind(); remind();
@@ -202,7 +208,7 @@ test("what it leaves lying is brought up once", () => {
   remind();
   expect(told()[0]).toContain("- api has stopped without a report");
   expect(told()[0]).toContain("- ui waits for your answer to its question");
-  expect(told()[0]).not.toContain("docs");
+  expect(told()[0]).not.toContain("\n- docs ");
 });
 
 test("all is merged, and nobody told the person", () => {
@@ -215,7 +221,7 @@ test("all is merged, and nobody told the person", () => {
   expect(told()).toEqual([]);
   set(a, { state: "done", endedAt: 200 }); remind();
   expect(told()).toHaveLength(1);
-  expect(told()[0]).toContain("- All tasks are finished, and the person hasn't heard from you since. Now check the whole");
+  expect(told()[0]).toContain(`- All tasks are finished, and the person hasn't heard from you since. Run all the tests on your branch. Divide independent fixes among agents as the guide's "${fixesHeading}" says.`);
   for (const m of app.store.messages.all()) app.store.messages.delete(m.id);
   app.store.workspaces.put(lead);
   // Asking to publish is telling them.
@@ -456,6 +462,14 @@ test("what the orchestrator reads names the task, and its workspace where that i
   // The command takes the task's name.
   expect(told()).toEqual(['docs (workspace docs-2) asks:\n> Which?\nAnswer with: mindhead answer docs "..."']);
   expect(app.orchestrators.left(project.id)).toBe("Still open: docs (workspace docs-2) has a question for you; api is being worked on.");
+});
+
+test("a finished task's report points to pre-acceptance and follow-up fixes", () => {
+  const t = running("docs", "w11111", "docs-2");
+  app.store.inbox.put({ id: "r", workspaceId: "w11111", kind: "report", body: "Docs updated.", at: 1, to: lead.id });
+  inner().watch(lead, t);
+  expect(task("docs").state).toBe("review");
+  expect(told()).toEqual([`docs (workspace docs-2) finished. It says:\n> Docs updated.\nCheck with "mindhead diff docs". Accept with "mindhead accept docs" or use "mindhead send docs" for fixes needed first. Divide follow-up fixes as the guide's "${fixesHeading}" says.`]);
 });
 
 test("who removed a task's workspace is said, and nobody is named when it isn't known", async () => {
