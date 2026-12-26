@@ -18,7 +18,7 @@ const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
 const { quoted } = await import("../../src/web/views/chat/composer.ts");
 const { Conversation, conversationOf } = await import("../../src/web/views/chat/conversation.ts");
-const { Chat } = await import("../../src/web/views/chat.tsx");
+const { Chat, chatFind } = await import("../../src/web/views/chat.tsx");
 const { groupTurns, rowsOf } = await import("../../src/web/views/chat/turns.ts");
 
 let n = 0;
@@ -185,4 +185,13 @@ test("of a long conversation only the end is in the page at first", async () => 
   expect(html).toContain("Answer 2999.");
   expect(html).not.toContain("Answer 1000.");
   expect(html.match(/data-row=/g)!.length).toBeLessThan(80);
+});
+
+test("conversation Find takes Ctrl or Command F and leaves other shortcuts alone", () => {
+  const key = { code: "KeyF", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
+  expect(chatFind(key)).toBe(true);
+  expect(chatFind({ ...key, ctrlKey: false, metaKey: true })).toBe(true);
+  for (const change of [{ ctrlKey: false }, { shiftKey: true }, { altKey: true }, { defaultPrevented: true }, { code: "KeyG" }]) {
+    expect(chatFind({ ...key, ...change })).toBe(false);
+  }
 });
