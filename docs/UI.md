@@ -6,6 +6,7 @@ person is in [INTERFACE.md](INTERFACE.md).
 - [The rules](#the-rules)
 - [The frame](#the-frame) and [addresses](#addresses)
 - [What needs somebody](#what-needs-somebody)
+- [Overview](#overview)
 - [An agent's page](#an-agents-page)
 - [The keyboard](#the-keyboard)
 - [Tokens](#tokens), [primitives](#primitives) and [the table](#the-table)
@@ -111,6 +112,25 @@ smaller.
 - An answer that was begun is a draft, so it can be gone on with in the other place.
 - A new kind of thing to wait for: a `Need` in `needsOf()`, what it looks like in
   `EntryView`, a fixture in the demo, and a test in `tests/unit`.
+
+## Overview
+
+[pages/overview.tsx](../src/web/pages/overview.tsx) only draws. What is counted, in which
+order the projects come, which are folded, which agents a card shows, what holds a project
+up and the room of each host come from [overview.ts](../src/web/overview.ts), without React,
+with their tests in `tests/unit/overview-model.test.ts`.
+
+- It says *that* something waits, fails or runs short, and each thing is a link to its place:
+  an agent, the Inbox entry, the board, the graph, Hosts or Usage. Nothing is answered or
+  changed here, but for the box for a new task.
+- An agent's sentence is `summaryIn()`, as in the table. An orchestrator's would be the
+  numbers that the bar has, so its goal stands there.
+- Why a task waits is `waitOf()` of [board-model.ts](../src/web/views/board-model.ts), as on
+  the board. `holdupsOf()` follows it to the task that is really in the way.
+- Each part of the bar has the tone of `taskLook()`, its sign and a pattern of its own. The bar
+  is an image to a screen reader, with `PlanBar.words` as its text.
+- A card has room for `MOST_AGENTS`; a larger number makes 15 projects a long way to scroll.
+- `StartBox` takes `folded` for the one line. It opens with the focus, and stays open.
 
 ## An agent's page
 

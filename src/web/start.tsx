@@ -35,7 +35,7 @@ const MOST = 4;
 /** What was written when somebody left for the settings from here. It is there again the next time. */
 let draft = "";
 
-export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus = true }: { project?: string; host?: string; onDone?(): void; autoFocus?: boolean }) {
+export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus = true, folded = false }: { project?: string; host?: string; onDone?(): void; autoFocus?: boolean; /** One line until somebody goes into it. */ folded?: boolean }) {
   const app = useApp();
   const prefs = usePrefs();
   const [projectId, setProjectId] = useState(() => wanted ?? (app.projects.some((p) => p.id === prefs.lastProject) ? prefs.lastProject! : app.projects[0]!.id));
@@ -69,7 +69,11 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const starting = useRef(false);
   const details = useId();
   const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = area.current!; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text]);
+  // Once open it stays open: what one is about to press doesn't move away. What was written before is in sight at once.
+  const [shut, setShut] = useState(folded && !text);
+  useEffect(() => { const el = area.current!; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text, shut]);
+  // It is the last thing on its page, so most of what opens would be below the edge.
+  useEffect(() => { if (folded && !shut) area.current!.closest(".start-box")!.scrollIntoView({ block: "nearest" }); }, [folded, shut]);
   // A template went in: its first blank is selected, and Tab goes to the next.
   const [putIn, setPutIn] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -148,7 +152,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const changed = words.filter((w) => w.own).length;
   const label = leading ? (lead && text.trim() ? "Send" : lead ? "Open" : "Start") : harnesses.length > 1 ? `Start ${harnesses.length} agents` : "Start";
   return (
-    <div className="start-box"
+    <div className={shut ? "start-box shut" : "start-box"} onFocus={() => setShut(false)}
       onKeyDown={(e) => {
         // The dialog to keep a template is in here as well, and its keys are its own.
         if (e.key !== "Enter" || !(isMod(e) || e.ctrlKey || e.metaKey) || e.defaultPrevented || (e.target as Element).closest("dialog") !== e.currentTarget.closest("dialog")) return;
@@ -156,15 +160,15 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
         void run();
       }}
       onClick={(e) => { if ((e.target as Element).closest("a[href^='#/']")) { draft = text; onDone?.(); } }}>
-      <div className="start-ways">
+      {!shut && <div className="start-ways">
         <div className="segmented" role="radiogroup" aria-label="How to start" onKeyDown={wayKeys}>
           {ways.map((w) => <button key={w} type="button" role="radio" aria-checked={w === way} tabIndex={w === way ? 0 : -1} onClick={() => pickWay(w)}>{WAYS[w]}</button>)}
         </div>
         {note && <small>{note}</small>}
-      </div>
+      </div>}
       {issue && !leading && <div className="issue-pill"><CircleDot /><span>#{issue.number} {issue.title}</span><button type="button" aria-label="Remove the issue" onClick={() => setIssue(undefined)}><X /></button></div>}
-      <textarea ref={area} autoFocus={autoFocus} rows={issue && !leading ? 1 : 3} value={text} disabled={!!issue && !leading} onChange={(e) => setText(e.target.value)} placeholder={leading ? "What do you want to get done?" : issue ? "The issue is the task" : "What should the agent do?"} aria-label="The task" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !text.includes("\n")) { e.preventDefault(); void run(); } }} />
-      <div className="start-foot">
+      <textarea ref={area} autoFocus={autoFocus} rows={shut || (issue && !leading) ? 1 : 3} value={text} disabled={!!issue && !leading} onChange={(e) => setText(e.target.value)} placeholder={leading ? "What do you want to get done?" : issue ? "The issue is the task" : "What should the agent do?"} aria-label="The task" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !text.includes("\n")) { e.preventDefault(); void run(); } }} />
+      {!shut && <><div className="start-foot">
         <div className="chips">
           <Choice label="Project" icon={FolderGit2} value={project.id} onChange={pickProject} options={app.projects.map((p) => ({ value: p.id, label: p.name, note: p.source }))} search={app.projects.length > 6 ? "Find a project" : undefined} />
           {way === "several" && <Menu sticky trigger={(p) => <Pick icon={Bot} aria-label={`Harnesses: ${harnesses.map(harnessName).join(", ")}`} {...p}>{harnesses.map(harnessName).join(", ")}</Pick>} items={[
@@ -180,8 +184,8 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
         {open ? <ChevronDown /> : <ChevronRight />}
         <span>{words.map((w, i) => <span key={i}>{i > 0 && ", "}{w.own ? <b>{w.text}</b> : w.text}</span>)}</span>
         <small>{changed ? `${changed} only for this one` : "Change"}</small>
-      </button>
-      {open && (
+      </button></>}
+      {open && !shut && (
         <div className="start-more" id={details}>
           {leading ? <>
             <p className="start-level">For the whole project: what you change here is kept for {project.name}, as in <a href={settingPath(project.id, "orchestrator")}>its settings</a>.</p>
