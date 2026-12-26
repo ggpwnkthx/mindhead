@@ -47,6 +47,8 @@ function inMemory(): string | undefined {
 }
 
 const memory = inMemory();
+// What a run wrote in memory goes with it; memory is not swept the way a temporary directory is.
+if (memory) process.on("exit", () => rmSync(memory, { recursive: true, force: true }));
 
 /**
  * A directory of its own for a test to write in: in memory when the machine has room for
