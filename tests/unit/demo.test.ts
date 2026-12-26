@@ -76,7 +76,7 @@ test("three agents got the same prompt, each on a harness of its own", () => {
 });
 
 test("the inbox, the queue and the notes have each kind of thing", () => {
-  expect(new Set(state.inbox.map((i) => i.kind))).toEqual(new Set(["ask", "publish", "report"]));
+  expect(new Set(state.inbox.map((i) => i.kind))).toEqual(new Set(["ask", "publish", "report", "skill"]));
   expect(Object.values(state.queued).some((q) => q.items.length > 1)).toBe(true);
   expect(Object.values(state.queued).some((q) => q.paused)).toBe(true);
   expect(state.usage.some((u) => u.limited)).toBe(true);
@@ -125,7 +125,7 @@ const PARAMS: Record<string, unknown> = {
   "file.list": { id: "w_dark", path: "." }, "file.read": { id: "w_dark", path: "src/app.ts" }, "file.write": { id: "w_dark", path: "a", data: "" },
   "git.login": { url: "https://codeberg.org", token: "x" }, "git.look": { url: "git@gitlab.com:a/b.git" },
   "host.add": { target: "a@b" }, "host.probe": { id: "local" }, "host.prune": { id: "local" }, "host.remove": { id: "h_build" }, "host.update": { id: "local", logins: false },
-  "inbox.answer": { id: "i_dark", answer: "yes" }, "inbox.publish": { id: "i_publish", approve: true },
+  "inbox.answer": { id: "i_dark", answer: "yes" }, "inbox.publish": { id: "i_publish", approve: true }, "inbox.skill": { id: "i_skill", approve: true },
   "login.adopt": { workspaceId: "w_dark" }, "login.open": {}, "login.out": { id: "openai" }, "login.update": { id: "openai", use: "key" },
   "note.add": { workspaceId: "w_dark", path: "a", line: 1, side: "new", code: "", body: "x" }, "note.delete": { id: "n_1" }, "note.send": { id: "w_search_claude" },
   "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.reset": { projectId: "p_fw" }, "orchestrator.issues": { projectId: "p_shop", numbers: [52, 49] }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },

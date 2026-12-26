@@ -140,7 +140,7 @@ test("a heading counts what is below it", () => {
 
 test("in the demo, whoever has a need is marked, and nobody else changes", () => {
   const state = demoState();
-  expect(needing(state).map((w) => w.id).sort()).toEqual(["w_auth", "w_dark", "w_email", "w_pagination"]);
+  expect(needing(state).map((w) => w.id).sort()).toEqual(["w_auth", "w_dark", "w_email", "w_lead", "w_pagination"]);
   for (const w of state.workspaces) {
     const marked = ["waiting", "failed"].includes(statusIn(state, w, 0));
     expect(marked).toBe(needsOf(state, w).length > 0);

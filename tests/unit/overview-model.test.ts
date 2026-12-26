@@ -16,7 +16,7 @@ test("the counts are those of the Inbox and of the agents' table", () => {
   const app = demoState();
   const counts = countsOf(app, {});
   expect(counts[0]!.n).toBe(inboxOf(app, {}).needs.length);
-  expect(counts.map((c) => [c.label, c.n])).toEqual([["need you", 6], ["at work", 8], ["finished", 4], ["idle", 3]]);
+  expect(counts.map((c) => [c.label, c.n])).toEqual([["need you", 7], ["at work", 7], ["finished", 4], ["idle", 3]]);
 });
 
 test("a plan counts its tasks by state, without the dropped ones, and says it in words", () => {
@@ -106,8 +106,11 @@ test("projects that need somebody come first, then those at work, then those wit
 test("a card shows the orchestrator apart, and those who need somebody or are at work", () => {
   const shop = projectsOf(demoState(), {}).cards[0]!;
   expect(shop.lead!.w.id).toBe("w_lead");
+  expect(shop.lead!).toMatchObject({ doing: "Asks to use the public skill example/agent-skills/accessibility", entry: { label: "Inbox" } });
   // The bar has the numbers already.
-  expect(shop.lead!.doing).toBe("Build checkout end to end: cart, payments, receipts and tests.");
+  const state = demoState();
+  state.inbox = state.inbox.filter((i) => i.kind !== "skill");
+  expect(projectsOf(state, {}).cards[0]!.lead!.doing).toBe("Build checkout end to end: cart, payments, receipts and tests.");
   expect(shop.agents.map((a) => a.w.name)).toEqual(["email-receipts", "dark-mode", "checkout-ui", "invoices", "payments", "search-codex"]);
   expect(shop.agents.map((a) => a.entry?.label)).toEqual(["Inbox", "Answer", undefined, undefined, undefined, undefined]);
   expect(shop.agents[2]!.signals.length).toBeGreaterThan(0);

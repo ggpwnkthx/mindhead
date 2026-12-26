@@ -4,12 +4,13 @@ import { ArrowRight, Pause, Play, Settings, type LucideIcon } from "lucide-react
 import { useState } from "react";
 import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { expectLine } from "../shared/expect.ts";
+import { awaited, skillIds, skillOrigin } from "../shared/skills.ts";
 import { signalLines, signalsOf } from "../shared/signals.ts";
 import { clockAt } from "../shared/usage.ts";
 import { Counts } from "./changes.tsx";
 import { ResetLeadButton } from "./dialogs.tsx";
 import { wordsOn } from "./removal.ts";
-import { projectPath } from "./route.ts";
+import { pathOf, projectPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { taskLook } from "./status.ts";
 import { ago, attempt, firstLine, go, plural, rpc, useApp, useClock, useSeen, statusOf, summary } from "./store.ts";
@@ -85,7 +86,8 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const status = w && statusOf(w, seen[w.id]);
   const { note, removal, adopted, starts } = wordsOn(t, app);
   const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
-  const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
+  const asked = awaited(t, app.inbox);
+  const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : asked.length ? `Waits for you to approve ${asked.join(" and ")}` : paused ? "Paused" : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
     : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
     : t.state === "review" ? `To be checked: ${firstLine(t.report)}`
     : t.state === "done" ? firstLine(t.report) || "Done"
@@ -106,7 +108,8 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
       {open && (
         <div className="task-more">
           <p className="muted">{[`${harness}${t.model ? ` (${t.model})` : ""}`, w && `on ${app.hosts.find((h) => h.id === w.hostId)?.name}`, t.after.length > 0 && `after ${t.after.join(", ")}`, expectLine(t)].filter(Boolean).join(", ")}</p>
-          {!!t.skills?.length && <p className="muted">Skills for this task: {t.skills.join(", ")}</p>}
+          {skillIds(t).length > 0 && <p className="muted">Skills for this task: {[...(t.skills ?? []), ...(t.publicSkills ?? []).map(skillOrigin)].join(", ")}</p>}
+          {asked.length > 0 && <p>It waits for you to approve {asked.join(" and ")}. <a href={`#${pathOf({ page: "inbox", item: app.inbox.find((i) => i.skill && i.answeredAt === undefined && i.skill.projectId === t.projectId && i.skill.id === asked[0])?.id })}`}>Look at it</a></p>}
           {Object.entries(t.lacking ?? {}).map(([id, why]) => <p key={id} className="warn">Its agent hasn't got {id}: {why}</p>)}
           {adopted && <p className="muted">{adopted}</p>}
           {t.state === "running" && <RightNow w={w} />}
