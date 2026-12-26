@@ -93,6 +93,60 @@ the agents, or while its work is being reviewed. A task that is started over kee
 expected, and its time starts at zero. `mindhead show` and `mindhead ls` say both, and so do the task's details
 in the Tasks tab.
 
+### What an agent is doing right now
+
+Nobody has to ask the orchestrator for that, and no model is called for it. For a running task
+the window has "What is it doing?" in the task's details in the Tasks tab, in a card's details on the
+board and on the agent's page, and the command line says the same:
+
+```sh
+mindhead ls --now                 # every running agent, with or without a task
+mindhead tasks --now              # a project's tasks
+```
+
+- What its harness says it is at: its status line, like `Grooving… (1m 8s · ↓ 488 tokens)` or the
+  todo it is on. Claude Code, Codex, Gemini CLI, Qwen Code, Pi and Copilot CLI have one that can be read. For
+  the others, and for an agent that isn't working, it is the agent's last message, if there is one.
+- The command it waits for, and for how long. It is known for the harnesses whose record of the
+  conversation Mindhead reads.
+- How long ago its terminal last put something out, counted like for the signals below.
+- How much it has changed so far.
+
+The times go on by themselves, except those in the status line: they are from when it was read,
+up to about 40 seconds ago. The orchestrator has it too, as
+`mindhead ls --now` and in `mindhead show`, so it doesn't have to read a terminal for it.
+
+### What happened to a task
+
+Each task keeps a history, its last 200 entries: each start with its steps, what was said to its agent,
+its questions, reports and answers, what the orchestrator was told, and what became of its workspace, each
+with when and who caused it. `mindhead show <task> --history` prints it for the orchestrator, and
+`mindhead show` says how long it is. In the window it is under "History" in the task's details, in the
+Tasks tab and on the board.
+
+`mindhead send` says how a message was delivered: typed into the running agent, kept until the agent has
+started and heard its task, or that the agent wasn't running and was started with it. `mindhead send` and
+`mindhead say` on your machine say the same.
+
+### What doesn't add up
+
+```sh
+mindhead tasks --wide             # also each task's workspace with its id, attempts, host, and the step it starts at
+mindhead tasks --problems         # what doesn't fit together
+```
+
+The orchestrator has the same as `mindhead ls --wide` and `mindhead status --problems`. The second one lists:
+
+- a task that is running without a workspace, with no start under way or one that got to none in 10 minutes;
+- a workspace of the orchestrator that no task points at, unless it is archived or being removed;
+- a workspace that has been starting, or on its way out, for more than 10 minutes. Mindhead counts from when it
+  saw that begin, so after a restart of Mindhead from there;
+- a task whose workspace has another name, which is so when the name was taken;
+- a workspace that a task left behind when it was started over, if it is still there after 10 minutes, or is
+  gone and the task's history doesn't say that it was removed.
+
+It only looks. When there is nothing it says "Nothing stands out."
+
 ### Signals
 
 Between finishing, asking and failing to start, an agent can get nowhere without anyone
@@ -126,7 +180,24 @@ facts are missing is left out. The commands and errors in them come out of the w
 `show` quotes each line that has one with `>`, like everything else an agent wrote. The Tasks
 tab of the window shows the signals too.
 
-For now they are only shown. The orchestrator isn't told, and nothing is stopped or changed.
+When a signal trips, Mindhead also tells the orchestrator, with the evidence. Signals that trip
+together come as one message:
+
+> tests-e2e may be stuck: on one command for 5m 02s: `sleep 590`. Ran the same command 3 times,
+> about 10m each: `bun test`. Nothing was stopped: look with "mindhead read tests-e2e" before you
+> do anything.
+
+It hears of each cause once per task: the kind of signal, with the command or the error it is
+about. It isn't told again when that goes on for longer, or goes away and comes back; another
+command or error is news. A silence during a command counts as the same cause as that command.
+After 20 causes it hears no more signals of that task: the message that gets there still has all
+that tripped together, and is the last one. A task that is started over begins with none. Nothing is
+told while you have paused the agents, and what still holds is told once they go on. Nor is it while the task waits for an answer or is being reviewed, or for an agent that has
+stopped or is stuck in its terminal, which the orchestrator hears of anyway.
+
+Nothing is stopped or changed. The orchestrator's guide says that it is a reason to look, not to
+interrupt: an agent that looks slow is often doing the right thing, and a nudge in the middle of a
+long run makes it slower. It sends a correction only when what it reads warrants one.
 
 Its manual says that the building is done by the agents it starts with `mindhead spawn`.
 Not by helpers, subagents or workflows that its own harness brings along: those run on a

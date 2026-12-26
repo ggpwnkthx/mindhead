@@ -500,7 +500,8 @@ An agent's page has the times that matter for it right now.
   moment, and is gone. The tooltip says how much context a cold start costs.
 
 The table of agents has both as well, the cache only when it is about to go cold or just
-has, and `mindhead ls` has them as a TIMER column. Settings, under General, turns each of them off.
+has, and `mindhead ls` has them as a TIMER column. [What an agent is doing](ORCHESTRATION.md#what-an-agent-is-doing-right-now)
+is on its page, too, and in `mindhead ls --now`. Settings, under General, turns each of them off.
 
 The countdown is an estimate, counted from the agent's last request. Claude Code
 and Codex keep a record of their conversation, which says when that request went

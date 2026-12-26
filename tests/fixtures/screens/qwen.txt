@@ -1,0 +1,120 @@
+######## working
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.32.0)                                   │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | fake (/model to change)                        │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ /workspace                                │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > Write tests for the parser
+
+  ◆︎ I will look at the parser first and then write the tests for it. I will look at the parser first and then write
+    the tests for it. I will look at the parser first and then write the tests
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ⠏ (16s · ↓ 47 tokens · esc to cancel)
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  *   Type your message or @path/to/file
+  ──────────────────────────────────────────────────────────────────────────────── YOLO mode (shift + tab to cycle) ──
+  ➜ proj · git:(master) · fake
+  Enter to steer · Ctrl+Q to queue
+######## tip
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.32.0)                                   │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | fake (/model to change)                        │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ /workspace                                │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > Write tests for the parser
+
+  ◆︎ I will look at the parser first and then write the tests for it. I will look at the parser first and then write
+    the tests for it. I will look at the parser first and then write the tests for it. I will look at the parser first
+     and then write the tests for it. I will look at the parser first and then write the tests for it. I will look at
+    the parser first and then write the tests for it. I will look at the parser first and then write the tests for it.
+     I will look at the parser first and then write the tests for it. I will look at the parser first and then write
+    the tests for it. I will look at the parser first and then write the tests for it. I will look at the parser first
+     and then write the tests for it. I will look at the parser first and then write the tests for it. I will look at
+    the parser first and then write the tests for it. I will look at the parser first and then write the tests for it.
+     I will look
+
+
+
+
+
+
+
+
+
+
+  ⠋Tip: Use /btw to ask a quick side question without interrupting the current w… (1m 1s · ↓ 231 tokens · esc to cancel)
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  *   Type your message or @path/to/file
+  ──────────────────────────────────────────────────────────────────────────────── YOLO mode (shift + tab to cycle) ──
+  ➜ proj · git:(master) · fake
+  Enter to steer · Ctrl+Q to queue
+######## idle
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.32.0)                                   │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | fake (/model to change)                        │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ /workspace                                │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > Write tests for the parser
+
+  ◆︎ I will look at the parser first and then write the tests for it.
+  △︎ Update check skipped (registry error) — run /update to retry.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  *   Type your message or @path/to/file
+  ──────────────────────────────────────────────────────────────────────────────── YOLO mode (shift + tab to cycle) ──
+  ➜ proj · git:(master) · fake

@@ -1,6 +1,6 @@
 /** Types the controller, the CLI and the UI share. */
 
-import type { Vitals } from "./signals.ts";
+import type { SignalKind, Vitals } from "./signals.ts";
 import type { TestRunSummary } from "./tests.ts";
 
 export type EngineName = "podman" | "docker";
@@ -537,6 +537,8 @@ export interface ListeningPort {
 
 export interface Workspace extends WorkspaceConfig {
   state: WorkspaceState;
+  /** Since when it has been in that state, as far as this Mindhead has seen. */
+  stateAt?: number;
   /** What is happening while creating, or what went wrong. */
   detail?: string;
   /** Set while it is being made, and kept when that failed. */
@@ -767,6 +769,8 @@ export interface Task {
   attempts?: { at: number; workspaceId?: string; workspaceName?: string; hostId?: string; harness: string; model?: string; ended?: number; how?: "failed" | "retried" | "dropped" | "done"; why?: string; step?: string; again?: boolean }[];
   /** What the orchestrator was last told about its agent, so that it hears of it once. */
   told?: string;
+  /** The causes of the signals that the orchestrator was told of, as `causesOf` names them, so that it hears of each once. Dropped when the task starts over. */
+  signalled?: string[];
   /** Its service turns requests away until then, so it waits although its turn has come. */
   held?: { provider: string; until: number };
   /** How long the orchestrator thinks it takes, in milliseconds. Once its agent has been running for longer, it is told, and nothing else happens. */
@@ -781,7 +785,45 @@ export interface Task {
   ran?: { ms: number; since?: number; told?: boolean };
   /** Nobody planned it here: Mindhead made it for a workspace of the orchestrator (`from`, its id) that it found without a task. */
   adopted?: { at: number; from: string; because: "no task pointed at it" };
+  /** What happened to it, the oldest first and the last 200. Only ever added to. See history.ts. */
+  history?: TaskEvent[];
 }
+
+/**
+ * What an entry in a task's history says, by its kind. `workspaceId` and
+ * `workspaceName` are those of that moment. `text` is the beginning of what was
+ * said and `reason` the first line of one; both come out of workspaces.
+ */
+export interface TaskEventDetails {
+  planned: { harness: string; model?: string; hostId?: string; after?: string[] };
+  /** Each start has one, and only one. Without a workspace: it failed before there was one. `reclaimed`: Mindhead ended during it, and the next one found its workspace. */
+  started: { workspaceId?: string; workspaceName?: string; hostId: string; harness: string; model?: string; reclaimed?: true };
+  /** One bring-up of its workspace, written down when that is over, with every step it reached: since when, and for how long. If it failed or was called off, that was in the last one. */
+  step: { workspaceId: string; workspaceName: string; how: "up" | "failed" | "called-off"; steps: { step: Step["id"]; at: number; ms: number }[] };
+  /** Without a `started` before it, it wasn't allowed to start. */
+  "start-failed": { workspaceId?: string; workspaceName?: string; step?: string; reason: string };
+  /** Mindhead's own second try. The `started` of that comes when it has a workspace. */
+  "started-again": Record<string, never>;
+  sent: { text: string; how: SentHow };
+  asked: { text: string };
+  answered: { text: string };
+  reported: { text: string };
+  /** `text`: its last words. */
+  stopped: { how: "no-report" | "stuck" | "exited"; text?: string };
+  /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
+  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed"; signals?: SignalKind[]; reason?: string };
+  adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
+  /** With what it is to start now. */
+  retried: { harness: string; model?: string; hostId?: string };
+  dropped: { reason?: string };
+  /** `merged`: its work was in the orchestrator's branch. */
+  accepted: { merged: boolean; changes?: { files: number; additions: number; deletions: number } };
+  /** `why` is the end of a sentence: "to start it over". `saved`: the ref in the project's mirror that has its work. */
+  "workspace-removed": { workspaceId: string; workspaceName: string; why?: string; saved?: string };
+}
+
+/** Something that happened to a task, and who caused it. */
+export type TaskEvent = { [K in keyof TaskEventDetails]: { at: number; what: K; by: "orchestrator" | "person" | "mindhead" | "agent"; detail: TaskEventDetails[K] } }[keyof TaskEventDetails];
 
 /** Something Mindhead wants to say to an agent, once that one can listen. */
 export interface AgentMessage {
@@ -805,8 +847,8 @@ export interface QueuedMessage {
   first?: boolean;
 }
 
-/** What became of something said to an agent: typed, or kept until the agent has started and heard its task. */
-export type SentHow = "sent" | "later";
+/** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. */
+export type SentHow = "sent" | "later" | "started";
 
 /** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
 export interface Said {

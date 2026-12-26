@@ -1,0 +1,80 @@
+######## working
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+ Write tests for the parser
+
+
+ I will look at the parser first and then write the tests for it.
+
+
+ $ sleep 12; echo slept
+
+ slept
+
+ Took 12.0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+── ⠦ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/workspace (master)
+↑1.2k ↓300 1.2%/128k (auto)                                                                                         fake
+######## idle
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+ Write tests for the parser
+
+
+ I will look at the parser first and then write the tests for it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/workspace (master)
+↑1.2k ↓300 1.2%/128k (auto)                                                                                         fake

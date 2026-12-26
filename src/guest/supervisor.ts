@@ -426,7 +426,7 @@ export class Supervisor {
     if (p.kind === "agent") {
       this.status.launched(p.status ?? "generic");
       this.harness = p.status ?? "generic";
-      this.vitals.launched(terminal.program);
+      this.vitals.launched(terminal.program, () => terminal.visible());
       // This is the one place that keeps what the code was before a prompt, whatever way the prompt comes.
       if (p.typeWhenReady) void terminal.settled().then(async () => { await this.startTurn(p.typeWhenReady); return terminal.type(p.typeWhenReady!, true); });
     }

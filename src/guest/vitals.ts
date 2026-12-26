@@ -4,9 +4,10 @@
  * spends while the diff stays as it is. Only facts; what they mean is decided
  * where they are shown.
  *
- * All but the silence comes from the harness's own record of the conversation,
- * which guest/activity.ts knows how to read. It is read from the start once, and
- * after that only what was added.
+ * The silence and the harness's status line come from its terminal. All else
+ * comes from the harness's own record of the conversation, which
+ * guest/activity.ts knows how to read. It is read from the start once, and after
+ * that only what was added.
  */
 
 import { closeSync, lstatSync, readSync } from "node:fs";
@@ -17,6 +18,7 @@ import type { Vitals } from "../shared/signals.ts";
 import type { AgentState, RepoSummary } from "../shared/types.ts";
 import { Session, sessionFiles, type Format } from "./activity.ts";
 import { breaks, openFile } from "./files.ts";
+import { hasStatusLine, statusLine } from "./status-line.ts";
 import { MAX_FILE } from "./transcripts.ts";
 
 /** What was repeated counts for this long. */
@@ -25,6 +27,13 @@ const LATELY_MS = 60 * 60_000;
 const ANYWAY_MS = 30_000;
 /** What moves all the time, the last output and the tokens, is told this often at most. */
 const STEADY_MS = 30_000;
+/**
+ * The harness's status line is different every second, for the time and the tokens
+ * in it. It goes along whenever something else is told, which is every STEADY_MS at
+ * the latest while the agent works. Only other words in it, like the next todo, are
+ * a reason of their own to tell something, and that this often at most.
+ */
+const STATUS_MS = 10_000;
 /** So much of a record is read in one go. A line that is longer is passed over: to parse it would hold up the terminals. */
 const CHUNK = 1024 * 1024;
 /** Far more than an agent does in an hour, or leaves open at once. */
@@ -190,7 +199,7 @@ export class Conversation {
   }
 }
 
-interface Agent { harness: string; at: number; running: boolean }
+interface Agent { harness: string; at: number; running: boolean; /** What is on its terminal's screen, as plain text. */ screen?: () => Promise<string> }
 
 interface Reading {
   file: string;
@@ -212,6 +221,8 @@ export class AgentVitals {
   private state: AgentState = "none";
   /** Since when silence counts; see Vitals. */
   private output?: number;
+  /** The harness's status line, as it was last seen while the agent worked. */
+  private line?: Vitals["status"];
   private diff?: { empty: boolean; rev?: string };
   private changedAt?: number;
   private reading?: Reading;
@@ -221,21 +232,22 @@ export class AgentVitals {
   private stirred = true;
   private looking = false;
   private lookedAt = 0;
-  private told = { at: 0, all: "", steps: "" };
+  private told = { at: 0, all: "", steps: "", words: "" };
 
   constructor(private readonly home: string, private readonly tell: (vitals: Vitals) => void, private readonly clock = Date.now) {}
 
   /** The agent's harness was started, by the name of its program. */
-  launched(harness: string): void {
-    this.agent = { harness, at: this.clock(), running: true };
+  launched(harness: string, screen?: () => Promise<string>): void {
+    this.agent = { harness, at: this.clock(), running: true, screen };
     this.state = "starting";
-    this.reading = this.output = undefined;
+    this.reading = this.output = this.line = undefined;
     this.stirred = true;
-    this.told = { at: 0, all: "", steps: "" };
+    this.told = { at: 0, all: "", steps: "", words: "" };
   }
 
   exited(): void {
     if (this.agent) this.agent.running = false;
+    this.line = undefined;
     this.stirred = true;
   }
 
@@ -249,6 +261,7 @@ export class AgentVitals {
   status(state: AgentState): void {
     const before = this.state;
     this.state = state;
+    if (state !== "working") this.line = undefined;
     if (state !== before && (state === "working" || before === "waiting")) this.listen();
   }
 
@@ -289,6 +302,7 @@ export class AgentVitals {
     return {
       at, output,
       command: agent.running ? of?.command(agent.at) : undefined,
+      status: this.line,
       repeats: of?.repeats(at),
       errors: of?.errors(at),
       tokens: of?.tokens,
@@ -318,10 +332,21 @@ export class AgentVitals {
       }
       if (this.agent !== agent) return;
     }
+    await this.see(agent);
+    if (this.agent !== agent) return;
     const now = this.now()!;
-    const { all, steps } = facts(now);
-    if (all === this.told.all || (steps === this.told.steps && now.at - this.told.at < STEADY_MS)) return;
+    const { all, steps, words } = facts(now);
+    const wait = steps !== this.told.steps ? 0 : words !== this.told.words ? STATUS_MS : STEADY_MS;
+    if (all === this.told.all || now.at - this.told.at < wait) return;
     this.send(now);
+  }
+
+  /** Reads the status line. Only while it works: what looks like one on the screen of an agent that doesn't is an old one. */
+  private async see(agent: Agent): Promise<void> {
+    if (this.state !== "working" || !agent.screen || !hasStatusLine(agent.harness)) return;
+    const text = statusLine(agent.harness, await agent.screen().catch(() => ""));
+    // It may have stopped, or been started over, in the meantime.
+    if (this.agent === agent && this.state === "working") this.line = text ? { text, at: this.clock() } : undefined;
   }
 
   private send(vitals: Vitals): void {
@@ -406,8 +431,10 @@ function marked({ file, ino, next, mark }: Reading): boolean {
   }
 }
 
-/** What tells whether there is something new: in all of it, and in what doesn't move all the time. */
-const facts = (vitals: Vitals) => ({ all: JSON.stringify({ ...vitals, at: 0 }), steps: JSON.stringify([vitals.command, vitals.repeats, vitals.errors]) });
+/** What tells whether there is something new: in all of it, in what doesn't move all the time, and in the words of the status line. */
+const facts = (vitals: Vitals) => ({ words: words(vitals.status?.text), all: JSON.stringify({ ...vitals, at: 0, status: words(vitals.status?.text) }), steps: JSON.stringify([vitals.command, vitals.repeats, vitals.errors]) });
+/** Without the time and the tokens. An arrow shows which way the tokens go, and turns now and then. */
+const words = (status = "") => status.replace(/ \([^()]*\)$/, "");
 const number = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
 const hash = (text: string) => Bun.hash(text).toString(36);
 const lately = (list: Seen[], now: number) => list.filter((s) => s.at >= now - LATELY_MS);

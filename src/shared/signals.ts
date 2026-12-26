@@ -3,12 +3,13 @@
  * model: how long it has been silent, how long it is on one command, what it
  * repeats, what it spends without a change, and how long others took. No clock
  * and nothing of the controller in here, so that `mindhead show`, `mindhead ls`
- * and the window say the same thing. A signal is only shown; nothing is done.
+ * and the window say the same thing. The orchestrator is told of a signal once;
+ * nothing is stopped.
  */
 
 import { duration, ranFor, roughly } from "./expect.ts";
 import { withoutControls } from "./plain.ts";
-import { cut } from "./quote.ts";
+import { cut, quoted } from "./quote.ts";
 import { span, tokens } from "./timers.ts";
 import type { Task, Workspace } from "./types.ts";
 
@@ -32,6 +33,8 @@ export interface Vitals {
   output?: number;
   /** A command of the agent that hasn't finished yet, the oldest if several. Not one that it put into the background, like a dev server: it doesn't wait for that. */
   command?: { text: string; since: number };
+  /** The harness's own status line while it works, like "Grooving… (1m 8s · ↓ 488 tokens)", and when it was on the screen: a time in it stands still from then on. No signal goes by it. Absent for a harness that has none. */
+  status?: { text: string; at: number };
   /** The finished command it repeated most, of the runs that ended in the last hour. A run counts for the time one typically takes, and for a minute at least: by number alone, a few "git status" would hide three runs of a long test suite. `ms`: how long one run took, typically: the one in the middle, so that a single run that hung or had to build everything first doesn't count for much. `first` and `last`: when the first and the last of them ended. */
   repeats?: { text: string; times: number; ms?: number; first: number; last: number };
   /** The failing output it saw most often in the last hour: a short excerpt, without what differs each time (times, paths of temporary files). */
@@ -225,6 +228,25 @@ export const tripped = (signals: Signal[]): Signal[] => signals.filter((s) => s.
 
 /** What to show of them: a line for each that has tripped. */
 export const signalLines = (signals: Signal[]): string[] => tripped(signals).map((s) => s.text);
+
+/**
+ * What a signal is about, for telling each thing once: its kind, with the
+ * command or the error. Of a silence only the kind: its `since` moves with the
+ * clocks, so it can't tell a new one from the same. A silence during a command
+ * is that of the command as well, or both would be told, one after the other.
+ */
+export function causesOf({ kind, evidence: { command, error } }: Signal): string[] {
+  if (kind === "quiet") return command ? [kind, `long-command:${command}`] : [kind];
+  const about = command ?? error;
+  return [about === undefined ? kind : `${kind}:${about}`];
+}
+
+/** The same as `text`, as a sentence for an agent: the command or the error at its end is quoted as code. */
+export function signalSentence({ text, evidence }: Signal): string {
+  const from = line(evidence.command ?? evidence.error ?? "");
+  const said = from && text.endsWith(from) ? `${text.slice(0, -from.length)}${quoted(from)}` : text;
+  return `${said[0]!.toUpperCase()}${said.slice(1)}.`;
+}
 
 const UNITS: Record<string, number> = { "": 1000, s: 1000, m: MINUTE, h: 60 * MINUTE, d: 24 * 60 * MINUTE };
 

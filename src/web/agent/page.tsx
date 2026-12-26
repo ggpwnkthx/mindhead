@@ -18,6 +18,7 @@ import { auditLook, pullLook, workspaceLook } from "../status.ts";
 import { attempt, go, markSeen, progress, rpc, setPrefs, since, statusOf, titleOf, toast, useApp, useAtLeast, useClock, useNarrow, usePrefs, useSeen } from "../store.ts";
 import { TurnFact } from "../timers.tsx";
 import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, keyName, Menu, PullIcon, Resizer, shortcut, StatusSign, Tabs } from "../ui.tsx";
+import { RightNow } from "../ui/right-now.tsx";
 import { SignalList } from "../ui/task-signals.tsx";
 import { AGENT_TAB } from "../views.ts";
 import { AskBar } from "./ask-bar.tsx";
@@ -130,6 +131,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={menu.items(w)} />
       </Header>
       {!narrow && <Facts w={w} blocked={blocked.list.length} />}
+      <RightNow w={w} />
       {running && <TaskSignals w={w} />}
       <AskBar w={w} talking={tab === "conversation"} />
       {!narrow && (

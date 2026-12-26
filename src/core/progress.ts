@@ -46,6 +46,11 @@ export class Progress {
     return at;
   }
 
+  /** The steps it got to, since when and for how long. The last one may still go on. */
+  reached(now = Date.now()): { step: Step["id"]; at: number; ms: number }[] {
+    return this.steps.flatMap(({ id, startedAt: at, ms }) => (at === undefined ? [] : [{ step: id, at, ms: ms ?? now - at }]));
+  }
+
   private end(state: "done" | "failed"): void {
     const now = Date.now();
     this.steps = this.steps.map((s) => (s.state === "doing" ? { ...s, state, ms: now - (s.startedAt ?? now) } : s));

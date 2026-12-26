@@ -258,6 +258,32 @@ test("the diff: catching up with the origin is no change, an edit is, and one fr
   expect(again.now()).toMatchObject({ tokens: 14_500, stalled: { tokens: 500, since: at(9000) } });
 });
 
+test("the status line goes along, and only other words in it are told by themselves, every ten seconds at most", async () => {
+  const v = new AgentVitals(home, (x) => told.push(x), () => at(now));
+  let line = "✽ Orbiting… (1s · ↓ 5 tokens)";
+  v.launched("claude", async () => `● Hi\n\n${line}\n\n${"─".repeat(60)}\n❯\n${"─".repeat(60)}`);
+  const look = async (ms: number, next = line) => { now = ms; line = next; await v.look(); return told.length; };
+  // It doesn't work yet, so whatever is on the screen is old.
+  await look(1000);
+  expect(v.now()!.status).toBeUndefined();
+  v.status("working");
+  const first = told.length;
+  // The words are new.
+  expect(await look(12_000, "✽ Orbiting… (12s · ↓ 50 tokens)")).toBe(first + 1);
+  expect(told.at(-1)!.status).toEqual({ text: "Orbiting… (12s · ↓ 50 tokens)", at: at(12_000) });
+  // Only the time and the tokens are.
+  expect(await look(27_000, "✻ Orbiting… (27s · ↑ 90 tokens)")).toBe(first + 1);
+  expect(await look(50_000, "✻ Orbiting… (50s · ↑ 90 tokens)")).toBe(first + 1);
+  // They go with whatever else is told.
+  v.changed(summary({ files: 1, rev: "r1" }));
+  expect(told).toHaveLength(first + 2);
+  expect(told.at(-1)!.status).toEqual({ text: "Orbiting… (50s · ↑ 90 tokens)", at: at(50_000) });
+  expect(await look(55_000, "✻ Fixing it… (55s · ↑ 90 tokens)")).toBe(first + 2);
+  expect(await look(60_000)).toBe(first + 3);
+  v.status("idle");
+  expect(v.now()!.status).toBeUndefined();
+});
+
 test("a diff that changed is told at once, so that no signal goes by the tokens from before", async () => {
   const v = watch();
   v.changed(summary());
@@ -467,6 +493,8 @@ test("vitals out of a workspace: nonsense, much of it, and times that can't be",
   });
   expect(v.command!.text.length).toBeLessThanOrEqual(500);
   // Nothing to show is nothing.
+  expect(untrusted.vitals({ at: T0, status: { text: `Fix\x1b[31m\n\u202eit ${"x".repeat(900)}`, at: T0 + 5 } })!.status).toEqual({ text: `Fix[31m it ${"x".repeat(900)}`.slice(0, 200), at: T0 });
+  for (const status of ["x", null, [], {}, { text: 5, at: T0 }, { text: "x" }, { text: "\x07 ", at: T0 }]) expect(untrusted.vitals({ at: T0, status })!.status).toBeUndefined();
   expect(untrusted.vitals({ at: T0, command: { text: "\x07 \n", since: T0 }, repeats: { text: "a", times: 0, last: T0 } })).toEqual({ at: T0 });
 });
 

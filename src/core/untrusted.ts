@@ -49,6 +49,7 @@ export function vitals(raw: any): Vitals | undefined {
     return text && times && last ? { text, times, first: Math.min(when(said.first) ?? last, last), last } : undefined;
   };
   const command = { text: line(raw.command?.text), since: when(raw.command?.since) };
+  const status = { text: line(raw.status?.text).slice(0, 200), at: when(raw.status?.at) };
   const repeats = again(raw.repeats);
   const since = when(raw.stalled?.since);
   const counted = (value: unknown) => typeof value === "number" && Number.isFinite(value);
@@ -56,6 +57,7 @@ export function vitals(raw: any): Vitals | undefined {
     at,
     output: when(raw.output),
     command: command.text && command.since ? { text: command.text, since: command.since } : undefined,
+    status: status.text && status.at ? { text: status.text, at: status.at } : undefined,
     repeats: repeats && { ...repeats, ms: counted(raw.repeats.ms) ? count(raw.repeats.ms, 8.64e7) : undefined },
     errors: again(raw.errors),
     tokens: counted(raw.tokens) ? count(raw.tokens, 1e12) : undefined,

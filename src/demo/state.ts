@@ -7,6 +7,7 @@ import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, Revi
 import { WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
+import { demoHistory } from "./history.ts";
 import { issueOf } from "./issues.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
@@ -108,6 +109,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       terminals: [terminal("w_checkout", "agent"), terminal("w_checkout", "shell", 2)], ports: [{ port: 5173, loopback: true, by: "vite" }, { port: 5432, loopback: false, by: "postgres" }],
       vitals: {
         at: now, got: now, output: ago(9 * MIN),
+        status: { text: "Waiting for the end-to-end tests… (39m 12s · ↓ 41.8k tokens)", at: now },
         command: { text: "sleep 590", since: ago(9 * MIN) },
         repeats: { text: "bun run test:e2e", times: 3, ms: 9.5 * MIN, first: ago(28.5 * MIN), last: ago(9.5 * MIN) },
         errors: { text: "Timed out waiting for the checkout receipt", times: 4, first: ago(37 * MIN), last: ago(9.5 * MIN) },
@@ -122,17 +124,17 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ws({ id: "w_email", name: "email-receipts", projectId: "p_shop", parentId: "w_lead", harness: "opencode", prompt: "Send a receipt after a paid order.", state: "error", detail: ["the workspace didn't answer: its container exited with code 1", "Step: Create the containers. Waited: 8.1 s.", "Error: the connection ended", "Container mindhead-w_email exited with code 1.", "At that moment on this machine: 4 workspaces starting, with this one, load 21.4 on 16 CPUs, 3.2 GB of memory free, 0.0 GB free for volumes.", "Its last output:\nmkdir: cannot create directory '/home/agent/.config': no space left on device"].join("\n"), agent: { state: "none", since: ago(40 * MIN) }, changes: undefined, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 1200 }, { id: "repository", label: "Send the repository", state: "done", ms: 3400 }, { id: "containers", label: "Create the containers", state: "failed", ms: 8100 }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Creating mindhead-w_email\nError: writing blob: no space left on device\n" } }),
     ws({
       id: "w_invoices", name: "invoices", projectId: "p_shop", parentId: "w_lead", prompt: "Make a PDF invoice for a paid order.", createdAt: ago(3 * HOUR), agent: working(5),
-      vitals: { at: now, got: now, output: ago(30_000), tokens: 450_000, stalled: { tokens: 430_000, since: ago(95 * MIN) } },
+      vitals: { at: now, got: now, output: ago(30_000), status: { text: "Laying out the invoice… (5m 02s · ↓ 9.4k tokens)", at: now }, command: { text: "bun test src/invoices", since: ago(MIN) }, tokens: 450_000, stalled: { tokens: 430_000, since: ago(95 * MIN) } },
     }),
     ws({ id: "w_search_claude", name: "search-claude", projectId: "p_shop", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(9, "Search is in. Every word of the query has to match the name or a tag, and there are tests for it.") }),
-    ws({ id: "w_search_codex", name: "search-codex", projectId: "p_shop", harness: "codex", model: "gpt-5.5", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: working(3), version: "0.98.0" }),
+    ws({ id: "w_search_codex", name: "search-codex", projectId: "p_shop", harness: "codex", model: "gpt-5.5", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: working(3), version: "0.98.0", vitals: { at: now, got: now, output: ago(4000), status: { text: "Ranking the results (3m 01s)", at: now }, command: { text: "bun test src/search", since: ago(20_000) } } }),
     ws({ id: "w_search_opencode", name: "search-opencode", projectId: "p_shop", harness: "opencode", model: "openrouter/qwen3-coder", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(31, "Added a small search() that matches on the product name."), version: "1.4.2" }),
     ws({ id: "w_dark", name: "dark-mode", projectId: "p_shop", prompt: "Add a dark theme with a switch in the header.", issue: issueOf("p_shop", 31), pinnedAt: ago(3 * HOUR), agent: { state: "waiting", asks: "person", since: ago(2 * MIN), message: "Should the theme follow the system setting until someone picks one?", turn: { at: ago(14 * MIN) }, cache: { at: ago(2 * MIN), ttlMs: HOUR, tokens: 118_000, model: "claude-sonnet" } }, ports: [{ port: 5173, loopback: true, by: "vite" }] }),
     ws({ id: "w_banner", name: "sale-banner", projectId: "p_shop", prompt: "Announce the winter sale in the header.", state: "stopped", archivedAt: ago(3 * DAY), createdAt: ago(4 * DAY), agent: { state: "none", since: ago(3 * DAY) } }),
 
     ws({ id: "w_ratelimit", name: "rate-limit", projectId: "p_atlas", prompt: "Limit each API key to 100 requests a minute.", state: "creating", detail: "Send the repository", createdAt: ago(20_000), agent: { state: "none", since: ago(20_000) }, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 900 }, { id: "repository", label: "Send the repository", state: "doing", startedAt: ago(8000) }, { id: "containers", label: "Create the containers", state: "todo" }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "checkout", label: "Check out the code", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Counting objects: 812, done.\n" } }),
     ws({ id: "w_pagination", name: "order-pagination", projectId: "p_atlas", prompt: "Page through GET /orders with a cursor. Tests must pass.", agent: idle(12, "Pagination works; I asked to publish the branch."), issue: { number: 42, title: "GET /orders times out for big customers", url: "https://gitlab.example.com/platform/atlas-api/-/issues/42" }, pr: undefined, origin: { behind: 2, at: ago(MIN) } }),
-    ws({ id: "w_metrics", name: "metrics", projectId: "p_atlas", harness: "claude", model: "sonnet", pinnedAt: ago(HOUR), prompt: "Expose Prometheus metrics at /metrics.", agent: working(16), ports: [{ port: 8080, loopback: false, by: "atlas" }, { port: 9090, loopback: true, by: "prometheus" }], pr: { number: 18, url: "https://gitlab.example.com/platform/atlas-api/-/merge_requests/18", state: "OPEN" }, origin: { behind: 0, published: { branch: "mindhead/metrics", head: sha("w_metrics Expose metrics"), merged: false }, at: ago(MIN) } }),
+    ws({ id: "w_metrics", name: "metrics", projectId: "p_atlas", harness: "claude", model: "sonnet", pinnedAt: ago(HOUR), prompt: "Expose Prometheus metrics at /metrics.", agent: working(16), vitals: { at: now, got: now, output: ago(2000), status: { text: "Wiring up the handler… (16m 04s · ↓ 22.7k tokens)", at: now }, command: { text: "go test ./...", since: ago(40_000) } }, ports: [{ port: 8080, loopback: false, by: "atlas" }, { port: 9090, loopback: true, by: "prometheus" }], pr: { number: 18, url: "https://gitlab.example.com/platform/atlas-api/-/merge_requests/18", state: "OPEN" }, origin: { behind: 0, published: { branch: "mindhead/metrics", head: sha("w_metrics Expose metrics"), merged: false }, at: ago(MIN) } }),
     ws({ id: "w_auth", name: "token-auth", projectId: "p_atlas", harness: "gemini", prompt: "Require a bearer token on every route.", version: "0.21.0", agent: { state: "idle", since: ago(6 * MIN), signedOut: true } }),
     ws({ id: "w_docs", name: "api-docs", projectId: "p_atlas", harness: "codex", prompt: "Write the API reference from the handlers.", agent: idle(55, undefined, { cache: undefined }), version: "0.98.0" }),
     ws({ id: "w_flaky", name: "flaky-test", projectId: "p_atlas", prompt: "Find out why TestListOrders fails one run in ten.", state: "stopped", agent: { state: "none", since: ago(26 * HOUR) }, createdAt: ago(2 * DAY) }),
@@ -153,8 +155,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     task({ name: "payments", brief: "Take payments with Stripe for the cart's total.", state: "running", after: ["cart-service"], harness: "codex", workspaceId: "w_payments", startedAt: ago(30 * MIN) }),
     task({ name: "inventory-sync", brief: "Report which products are out of stock.", state: "review", after: ["db-schema"], workspaceId: "w_inventory", startedAt: ago(90 * MIN), report: "Done. syncStock() reports the products that are out of stock; tests pass.", changes: { files: 1, additions: 4, deletions: 0 } }),
     task({ name: "email-receipts", brief: "Send a receipt after a paid order.", state: "failed", after: ["cart-service"], harness: "opencode", workspaceId: "w_email", startedAt: ago(45 * MIN), failures: 2, note: "Its workspace couldn't be made: no space left on device", attempts: [
-      { at: ago(47 * MIN), workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(46 * MIN), how: "failed", why: "The nested container engine didn't start: it gave no answer in 60 seconds", step: "engine", again: true },
-      { at: ago(45 * MIN), workspaceId: "w_email", workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(40 * MIN), how: "failed", why: "Its workspace couldn't be made: no space left on device", step: "containers" },
+      { at: ago(47 * MIN), workspaceId: "w_email_1", workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(47 * MIN - 75_700), how: "failed", why: "The nested container engine didn't start: it gave no answer in 60 seconds", step: "engine", again: true },
+      { at: ago(45 * MIN), workspaceId: "w_email", workspaceName: "email-receipts", hostId: "local", harness: "opencode", ended: ago(45 * MIN - 12_700), how: "failed", why: "Its workspace couldn't be made: no space left on device", step: "containers" },
     ] }),
     // Another Mindhead planned it, and this one found its workspace.
     task({ name: "invoices", brief: "Make a PDF invoice for a paid order.", state: "running", workspaceId: "w_invoices", at: ago(3 * HOUR), startedAt: ago(3 * HOUR), ran: { ms: 155 * MIN, since: ago(5 * MIN) }, adopted: { at: ago(50 * MIN), from: "w_invoices", because: "no task pointed at it" } }),
@@ -174,6 +176,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ask({ id: "i_refunds", workspaceId: "w_payments", kind: "ask", body: "Should refunds be part of this task, or a later one?", to: "w_lead" }, 11),
     ask({ id: "i_old", workspaceId: "w_checkout", kind: "ask", body: "Which currency?", to: "w_lead", answer: "Euro for now.", answeredAt: ago(35 * MIN), answeredBy: "agent", toldAt: ago(34 * MIN) }, 38),
   ];
+
+  for (const t of tasks) t.history = demoHistory(t, workspaces, inbox, now);
 
   const note = (n: Pick<ReviewNote, "id" | "workspaceId" | "path" | "line" | "code" | "body"> & Partial<ReviewNote>): ReviewNote => ({ side: "new", at: ago(5 * MIN), ...n });
   const notes: ReviewNote[] = [

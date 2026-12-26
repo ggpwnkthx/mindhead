@@ -1,0 +1,75 @@
+######## working
+ │ Write tests for the parser                                                           ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   I will look at the parser first and then write the tests for it.                      Charm™                v1.2.1
+                                                                                        ▄▀▀▀▀ █▀▀▀▄ █   █ ▄▀▀▀▀ █   █
+   ● Bash Sleep for a while (took=10s)                                                  █     █▀▀▀▄ █   █ ▀▀▀▀█ █▀▀▀█
+                                                                                         ▀▀▀▀ ▀   ▀  ▀▀▀  ▀▀▀▀  ▀   ▀
+     sleep 12; echo slept                                                               ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+   Running 18s...                                                                       Parser tests
+
+                                                                                        master
+                                                                                        /workspace
+
+                                                                                        ◇ Fake via fake
+                                                                                          1% (1.5K) $0.00
+
+                                                                                        Modified Files ──────────────
+
+                                                                                        None
+
+                                                                                        LSPs ────────────────────────
+
+                                                                                        None
+
+                                                                                        MCPs ────────────────────────
+
+                                                                                        None
+
+                                                                                        Skills ──────────────────────
+
+  !  Go crazy                                                                           ● crush-config
+ :::                                                                                    ● crush-hooks
+ :::                                                                                    ● jq
+
+  ▼ YOLO   esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands …
+######## thinking
+ │ Write tests for the parser                                                           ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   I will look at the parser first and then write the tests for it.                      Charm™                v1.2.1
+                                                                                        ▄▀▀▀▀ █▀▀▀▄ █   █ ▄▀▀▀▀ █   █
+   ✓ Bash Sleep for a while (took=12s)                                                  █     █▀▀▀▄ █   █ ▀▀▀▀█ █▀▀▀█
+                                                                                         ▀▀▀▀ ▀   ▀  ▀▀▀  ▀▀▀▀  ▀   ▀
+     sleep 12; echo slept                                                               ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+      slept                                                                             Parser tests
+
+   I will look at the parser first and then write the tests for it. I will look at      master
+   the parser first and then write the tests for it. I will look at the parser first    /workspace
+   and then
+
+   ^@f3!D1bb$40^#a 34s
+
+                                                                                        ◇ Fake via fake
+                                                                                          1% (1.5K) $0.00
+
+                                                                                        Modified Files ──────────────
+
+                                                                                        None
+
+                                                                                        LSPs ────────────────────────
+
+                                                                                        None
+
+                                                                                        MCPs ────────────────────────
+
+                                                                                        None
+
+                                                                                        Skills ──────────────────────
+
+  !  Go crazy                                                                           ● crush-config
+ :::                                                                                    ● crush-hooks
+ :::                                                                                    ● jq
+
+  ▼ YOLO   esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands …

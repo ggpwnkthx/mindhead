@@ -361,10 +361,11 @@ export class Controller {
 
   // ── Inbox ──────────────────────────────────────────────────────────────
 
-  answer(id: string, answer: string): void {
+  answer(id: string, answer: string, by: "orchestrator" | "person" = "orchestrator"): void {
     const item = this.store.inbox.get(id);
     if (!item || item.answeredAt !== undefined) return;
     this.store.inbox.put({ ...item, answer, answeredAt: Date.now() });
+    if (item.kind === "ask") this.orchestrators.answered(item.workspaceId, answer, by);
     this.changed();
     // Whoever asked may have stopped waiting for it: an orchestrator never
     // does, and a harness gives up on a command that takes too long.
@@ -376,7 +377,7 @@ export class Controller {
   /** A person answers, maybe a question that was for an orchestrator. */
   answerAsPerson(id: string, answer: string): void {
     const item = this.store.inbox.get(id);
-    this.answer(id, answer);
+    this.answer(id, answer, "person");
     if (item?.kind !== "ask" || item.to === "user" || item.answeredAt !== undefined) return;
     this.store.inbox.put({ ...this.store.inbox.get(id)!, answeredBy: "person" });
     const name = this.orchestrators.nameOf(item.workspaceId) ?? "an agent";
