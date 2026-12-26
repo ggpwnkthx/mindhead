@@ -387,7 +387,8 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
 
       // Publishing doesn't hold it up, and gets a branch named after what it is.
       await app.workspaces.say(lead, "$ mindhead accept gamma; mindhead publish --title 'Add three files'; echo went-on");
-      await heard("That was the last one. Now check the whole: run all the tests on your branch", 30_000);
+      await heard("That was the last one. Run all the tests on your branch.", 30_000);
+      await heard("Then publish it with mindhead publish, and tell the person with mindhead report what they have.", 30_000);
       await heard("or end your turn. went-on", 30_000);
       const ask = app.inbox().find((i) => i.workspaceId === lead && i.kind === "publish")!;
       expect(state(lead).agent).toMatchObject({ state: "waiting", asks: "person" });
@@ -832,6 +833,8 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       const at = '"$HOME/.agents/skills/lone-notes"';
       const skill = (body: string) => ({ projects: [], files: { "SKILL.md": btoa(`---\nname: lone-notes\ndescription: Take notes alone.\n---\n${body}\n`), "bin/run": btoa("#!/bin/sh\necho lone-ran\n") }, exec: ["bin/run"] });
       const spawn = (name: string, line: string, more = "") => `$ mindhead spawn --name ${name} ${more} $'${`$ ${line}`.replaceAll("'", "\\'")}'`;
+      // A test before this one that failed leaves its orchestrator behind, which would get the goal as something said to it.
+      await app.orchestrators.remove(projectId, { agents: true, force: true });
       app.skills.put(skill("First"));
       try {
         const lead = (await app.orchestrators.begin(projectId, [
