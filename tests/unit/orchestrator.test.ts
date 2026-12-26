@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { join } from "node:path";
 import type { ProjectConfig, Task, WorkspaceConfig } from "../../src/shared/types.ts";
 import { crewOf } from "../../src/shared/types.ts";
 import { clockAt, inWords } from "../../src/shared/usage.ts";
@@ -339,8 +338,8 @@ test("a task waits for a limit to end instead of starting an agent that would fa
   const { orchestrators: o } = app;
   const dispatch = () => (o as any).dispatch(lead);
   const api = o.plan(lead, { brief: "a", name: "api" });
-  const late = o.plan(lead, { brief: "b", name: "late" });
-  const ui = o.plan(lead, { brief: "c", name: "ui", harness: "codex" });
+  o.plan(lead, { brief: "b", name: "late" });
+  o.plan(lead, { brief: "c", name: "ui", harness: "codex" });
   says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
   says("openai", { windows: [{ label: "5-hour limit", usedPercent: 40, resetsAt: T0 + 60 * MINUTE }] });
   await dispatch();
@@ -352,7 +351,7 @@ test("a task waits for a limit to end instead of starting an agent that would fa
   const news = (name: string) => `${name} waits for Anthropic, which turns requests away until ${clockAt(T0 + 30 * MINUTE)}. It starts by itself then. With room: Codex with gpt-6.3-astra (OpenAI). For another, drop it with "mindhead rm ${name}" and plan it again with --harness codex --model gpt-6.3-astra.`;
   expect(told()).toEqual([news("api"), news("late")]);
   // One that is planned while it waits was told in the answer to that command.
-  const docs = o.plan(lead, { brief: "d", name: "docs" });
+  o.plan(lead, { brief: "d", name: "docs" });
   await dispatch();
   await dispatch();
   expect(told()).toHaveLength(2);

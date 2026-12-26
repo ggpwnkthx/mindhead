@@ -121,9 +121,9 @@ test("more skills than fit in one frame reach the workspace, one request each", 
   const there = new Peer((data) => here.feed(data), { onRequest: (method, p) => (method === "skill.plan" ? guest.plan(p.by, p.skills) : guest.put(p.by, p.skill)) });
   here = new Peer((data) => { frames.push(data.length); there.feed(data); }, {});
   answer = (method, p) => here.call(method, p);
-  // Nine skills of 4 MB: 36 MB in all, over the 32 MiB a frame may carry.
+  // Seven skills of 4 MB: 28 MB in all, which is over the 32 MiB a frame may carry once it is base64.
   const size = 1024 * 1024 - 4096, big = b64("x".repeat(size));
-  const ids = Array.from({ length: 9 }, (_, i) => `big-${i}`);
+  const ids = Array.from({ length: 7 }, (_, i) => `big-${i}`);
   for (const id of ids) central.put({ files: { "SKILL.md": b64(`---\nname: ${id}\ndescription: A big one.\n---\n`), "a.bin": big, "b.bin": big, "c.bin": big, "d.bin": big }, projects: ["a"] });
   await central.give("a");
   expect(sent.filter((r) => r.method === "skill.put").map((r) => r.skill!.id)).toEqual(ids);

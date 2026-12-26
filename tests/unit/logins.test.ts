@@ -297,9 +297,14 @@ test("in a workspace: links aren't followed, settings are added to, new files ar
   logins.put("a", [{ id: "g", rev: "1", files: {}, settings: { ".gemini/settings.json": { security: { auth: { selectedType: "oauth" } } } } }]);
   expect(JSON.parse(readFileSync(join(home, ".gemini/settings.json"), "utf8"))).toEqual({ ui: { theme: "x" }, security: { folderTrust: { enabled: false }, auth: { selectedType: "oauth" } } });
 
-  await Bun.sleep(20);
-  const since = Date.now();
-  await Bun.sleep(20);
+  // Only what is written next may count as newer: wait until a file written now is stamped later than
+  // the newest one there. A file is stamped by a clock that can run a few milliseconds behind the one
+  // that says "now", so that is what is waited for, in a folder that isn't looked at.
+  const [newest] = logins.changed(0);
+  const since = statSync(join(home, newest!.path)).mtimeMs;
+  const probe = join(home, ".tmp/probe");
+  mkdirSync(join(home, ".tmp"));
+  do { writeFileSync(probe, ""); await Bun.sleep(1); } while (statSync(probe).mtimeMs <= since);
   mkdirSync(join(home, ".config/gh"), { recursive: true });
   mkdirSync(join(home, ".cache"));
   for (const [path, text] of [[".config/gh/hosts.yml", "token"], [".cache/big", "x"], [".bash_history", "gh auth login"], [".empty", ""]] as const) writeFileSync(join(home, path), text);

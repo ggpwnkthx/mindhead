@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TerminalInfo } from "../../src/shared/types.ts";
-import { activate, changesTab, close, empty, fileTab, focused, groups, type Layout, type Node, move, open, reconcile, resize, terminalTab } from "../../src/web/layout.ts";
+import { activate, changesTab, close, empty, fileTab, focused, groups, type Layout, type Node, move, open, reconcile, resize } from "../../src/web/layout.ts";
 
 const term = (id: string, kind: TerminalInfo["kind"] = "shell"): TerminalInfo => ({ id, n: 1, title: id, kind, cols: 80, rows: 24, running: true });
 /** "[a* b | c*]" : groups in order, the active tab with a star. */
