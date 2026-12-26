@@ -1,11 +1,10 @@
 /** One agent: what it is, what it needs, and its tabs, which are always in the same place. */
 
-import { Archive, ArchiveRestore, Bot, CirclePlay, Ellipsis, GitBranch, PanelLeft, Play, RefreshCw, Server, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, CirclePlay, Ellipsis, GitBranch, PanelLeft, Play, RefreshCw, Server, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { PromptTemplate, SearchHit, Workspace } from "../../shared/types.ts";
 import { NET_ICON, networkName } from "../agent-settings.tsx";
 import { canOnlyRead, type Next, nextStep, type Step } from "../attention.ts";
-import { AgentModel } from "../models.tsx";
 import { openTab, useVisit } from "../nav.ts";
 import { type Order, useOrders } from "../orders.ts";
 import { archive, unarchive } from "../organize.tsx";
@@ -16,11 +15,13 @@ import { PhoneBar } from "../shell/nav.tsx";
 import { SendTemplate } from "../snippets.tsx";
 import { auditLook, pullLook, workspaceLook } from "../status.ts";
 import { attempt, go, markSeen, progress, rpc, setPrefs, since, statusOf, titleOf, toast, useApp, useAtLeast, useNarrow, usePrefs, useSeen } from "../store.ts";
-import { Timers } from "../timers.tsx";
+import { TurnFact } from "../timers.tsx";
 import { Act, Button, copy, Dialog, Empty, Guard, Header, IconButton, isMod, keyName, Menu, PullIcon, Resizer, StatusSign, Tabs } from "../ui.tsx";
 import { AGENT_TAB } from "../views.ts";
 import { AskBar } from "./ask-bar.tsx";
-import { Conversation } from "./conversation.tsx";
+import { whenBack } from "./away.tsx";
+import { HarnessModel } from "./composer.tsx";
+import { alongRow, Conversation } from "./conversation.tsx";
 import { useBlocked } from "./environment.tsx";
 import { type TabProps, useRepo } from "./kit.ts";
 import { useAgentMenu } from "./menu.tsx";
@@ -30,6 +31,9 @@ import "./page.css";
 /** From this width on there is room for the conversation beside another tab, and from the second it is there at first. */
 const ROOM = 1100;
 const MUCH_ROOM = 1440;
+/** As narrow as the conversation gets, and what the other tab keeps. */
+const NARROWEST = 340;
+const OTHER = 440;
 
 export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { page: "workspace" }> }) {
   const app = useApp();
@@ -41,6 +45,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
   const blocked = useBlocked(w);
   const menu = useAgentMenu();
   const page = useRef<HTMLElement>(null);
+  const left = useRef<HTMLElement>(null);
   const status = statusOf(w, seen[w.id]);
   const running = w.state === "running";
   // Only an orchestrator has tasks. For another one that address is the first tab.
@@ -59,16 +64,17 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
     return () => window.removeEventListener("focus", look);
   }, [w.id, w.agent.since, w.agent.state]);
 
-  // The keyboard goes to the answer, which takes it by itself, or else to the message, or to the terminal. On a phone nothing takes it.
+  // The keyboard goes to the answer, which takes it by itself, or else to the message, or to the terminal. So it does
+  // when it was in something that is no longer there. On a phone nothing takes it.
   useEffect(() => {
     if (narrow) return;
     const timer = setTimeout(() => {
       const now = document.activeElement;
       if (now && now !== document.body && !now.closest('[data-part="nav"]')) return;
-      (page.current?.querySelector<HTMLElement>(".say textarea") ?? page.current?.querySelector<HTMLElement>(".xterm-helper-textarea, .tab-row a"))?.focus();
+      (page.current?.querySelector<HTMLElement>(".say textarea") ?? page.current?.querySelector<HTMLElement>(".xterm-helper-textarea") ?? page.current?.querySelector<HTMLElement>(".agent-tabs [aria-current]"))?.focus();
     });
     return () => clearTimeout(timer);
-  }, [w.id]);
+  }, [w.id, tab, both, running]);
 
   const [finding, setFinding] = useState(false);
   const [sending, setSending] = useState<PromptTemplate>();
@@ -105,7 +111,8 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
   });
 
   const next = nextStep(app, w, status, { reviewed: !!repo.diff?.files.length && repo.diff.files.every(repo.viewed.has), unpublished: repo.unpublished });
-  const step = next && LIFE[next.step];
+  // What comes next may be the work's, which is under Changes. Then there is still its pull request to go to.
+  const life: Next | undefined = next && LIFE[next.step] ? next : w.pr && running ? { step: "pull", label: `#${w.pr.number}`, quiet: true } : undefined;
   const props: TabProps = { w, rest: tab === route.tab ? route.rest : [], visit, repo, blocked };
   const about = AGENT_TAB[tab];
   const items = tabs.map((value) => { const { label, icon, count } = AGENT_TAB[value]; const c = count?.(props); return { value, label, icon, count: c?.n, tone: c?.tone, href: `#${workspacePath(w.id, value)}` }; });
@@ -117,23 +124,23 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
         look={w.archivedAt ? { tone: "stopped", label: "Archived" } : workspaceLook(status)} title={titleOf(w)} tip={w.prompt}
         note={w.archivedAt ? "Archived" : running && w.role && progress(w.projectId) && status !== "waiting" ? progress(w.projectId) : running && w.agent.state !== "none" ? since(status, w.agent.since) : workspaceLook(status).label}
       >
-        {step && <NextButton w={w} next={next} icon={step} />}
+        {life && <NextButton w={w} next={life} icon={LIFE[life.step]!} />}
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={menu.items(w)} />
       </Header>
       {!narrow && <Facts w={w} blocked={blocked.list.length} />}
       <AskBar w={w} />
       {!narrow && (
-        <div className="agent-tabs">
+        <div className="agent-tabs" onKeyDown={alongRow}>
           <Tabs label={`Of ${titleOf(w)}`} value={tab} items={items.map(({ icon: _, ...t }) => t)} />
-          {room && tab !== "conversation" && <IconButton icon={PanelLeft} label="The conversation beside it" keys={keyName("\\")} active={beside} onClick={() => setPrefs({ beside: !beside })} />}
+          {room && <Button kind="ghost" icon={PanelLeft} aria-pressed={beside} data-tip={`Keep the conversation beside the other tabs  ${keyName("\\")}`} onClick={() => setPrefs({ beside: !beside })}>Beside</Button>}
         </div>
       )}
-      <div className="agent-body" style={both ? { gridTemplateColumns: `min(${prefs.besideWidth}px, 60%) 1px minmax(0, 1fr)` } : undefined}>
+      <div className="agent-body" style={both ? { gridTemplateColumns: `clamp(${NARROWEST}px, ${prefs.besideWidth}px, 100% - ${OTHER}px) 1px minmax(0, 1fr)` } : undefined}>
         {/* The same one, whether it has the page for itself or not, so that it stays as it was read. */}
-        {(both || tab === "conversation") && <section key="conversation" aria-label="Conversation"><Guard><Conversation w={w} /></Guard></section>}
-        {both && <Resizer key="line" dir="row" label="Resize the conversation" onDrag={(px) => setPrefs({ besideWidth: Math.min(900, Math.max(340, prefs.besideWidth + px)) })} />}
+        {(both || tab === "conversation") && <section key="conversation" ref={left} aria-label="Conversation"><Guard><Conversation w={w} /></Guard></section>}
+        {both && <Resizer key="line" dir="row" label="Resize the conversation" onDrag={(px) => setPrefs({ besideWidth: Math.max(NARROWEST, (left.current?.offsetWidth ?? prefs.besideWidth) + px) })} />}
         {tab !== "conversation" && <section key={tab} aria-label={about.label} data-part="content">
-          {running || (about.away && (canOnlyRead(w) || tab === "tasks")) ? <Guard><View {...props} /></Guard> : <Empty icon={about.icon} title={about.label}>{w.state === "creating" ? "This shows up once it runs." : "Start it to see this."}</Empty>}
+          {running || (about.away && (canOnlyRead(w) || tab === "tasks")) ? <Guard><View {...props} /></Guard> : <Empty icon={about.icon} title={about.label}>{whenBack(w)}</Empty>}
         </section>}
       </div>
       {narrow && <PhoneBar label="Of this agent" here={tab} items={items} />}
@@ -161,20 +168,20 @@ function Facts({ w, blocked }: { w: Workspace; blocked: number }) {
   const app = useApp();
   const host = app.hosts.find((h) => h.id === w.hostId);
   const project = app.projects.find((p) => p.id === w.projectId);
-  const harness = app.harnesses.find((h) => h.id === w.harness)?.name;
   const env = `#${workspacePath(w.id, "environment")}`;
   const branch = branchOf(w);
   const ref = branch || w.changes?.head;
   const NetIcon = NET_ICON[w.egress.mode];
   return (
-    <div className="fact-line" data-part="facts">
+    <div className="fact-line">
       {project && <a href={`#${projectPath(project.id)}`}>{project.name}</a>}
       <a href={env} data-tip={host?.facts ? `${host.facts.engine === "podman" ? "Podman" : "Docker"} ${host.facts.engineVersion}` : undefined}><Server />{host?.name}</a>
-      <button type="button" disabled={!ref} onClick={() => { if (ref) { void copy(ref); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch />{branchStatus(w).branch}</button>
-      <AgentModel w={w} trigger={(model, p) => <button type="button" data-tip={`${w.version ? `${harness} ${w.version}. ` : ""}Started with this model. Click to switch`} {...p}><Bot />{harness}, {model === "Default model" ? "default model" : model}</button>} />
+      <button type="button" disabled={!ref} onClick={() => { if (ref) { void copy(ref); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch /><span>{branchStatus(w).branch}</span></button>
       <a href={env}><NetIcon />{networkName(w.egress.mode)}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</a>
       {w.audit && <a href={env} className={w.audit.ok ? "" : "bad"}><StatusSign tone={auditLook(w.audit).tone} size={12} />{auditLook(w.audit).label}</a>}
-      <Timers w={w} />
+      {/* Otherwise that is beside the box to write in, which one that doesn't run hasn't got. */}
+      {w.state !== "running" && <HarnessModel w={w} />}
+      <TurnFact w={w} />
     </div>
   );
 }

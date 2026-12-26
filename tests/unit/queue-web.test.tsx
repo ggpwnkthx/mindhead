@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import type { QueuedMessage, Workspace } from "../../src/shared/types.ts";
+import type { InboxItem, QueuedMessage, Workspace } from "../../src/shared/types.ts";
 import { standIn } from "./fake-store.ts";
 
 // The box reads the state and calls the server through the UI's store; here those are a stand-in.
-let state: { templates: never[]; commands: never[]; projects: never[]; queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
+let state: { templates: never[]; commands: never[]; projects: never[]; harnesses: object[]; workspaces: Workspace[]; tasks: never[]; models: object; about: object; inbox: object[]; queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
 standIn({ useApp: () => state });
 
 // The copy of React that the page's own files use, so that hooks work outside a browser.
@@ -14,9 +14,9 @@ const { clearDraft, draftOf, setDraft } = await import("../../src/web/drafts.ts"
 
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const item = (id: string, text: string, pos: number): QueuedMessage => ({ id, workspaceId: w.id, text, pos, at: pos });
-const show = (q?: { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }) => {
-  state = { templates: [], commands: [], projects: [], queued: q ? { [w.id]: q } : {} };
-  return renderToStaticMarkup(<Composer w={w} />).replace(/<svg.*?<\/svg>/gs, "");
+const show = (q?: { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }, { of = w, inbox = [], harnesses = [] }: { of?: Workspace; inbox?: Partial<InboxItem>[]; harnesses?: object[] } = {}) => {
+  state = { templates: [], commands: [], projects: [], harnesses, workspaces: [of], tasks: [], models: {}, about: { models: {} }, inbox, queued: q ? { [w.id]: q } : {} };
+  return renderToStaticMarkup(<Composer w={of} />).replace(/<svg.*?<\/svg>/gs, "");
 };
 
 test("the button says what will happen: send now when it is idle, queue when it is at work", () => {
@@ -77,4 +77,26 @@ test("what was added while a message was on its way stays", () => {
   expect(draftOf("x")).toBe("added since");
   clearDraft("x", "added since");
   expect(draftOf("x")).toBe("");
+});
+
+test("while a question is open its answer has the only box, unless one was writing already", () => {
+  const inbox: Partial<InboxItem>[] = [{ id: "i1", workspaceId: w.id, kind: "ask", to: "user", body: "Which one?" }];
+  const folded = show(undefined, { inbox });
+  expect(folded).not.toContain("<textarea");
+  expect(folded).toContain(">Say something else</button>");
+  // What is lined up can still be seen and stopped.
+  expect(show({ items: [item("a", "first thing", 0)], ready: false }, { inbox })).toContain("1 message waiting");
+  setDraft("message w1", "half a sentence");
+  expect(show(undefined, { inbox })).toContain("half a sentence</textarea>");
+  setDraft("message w1", "");
+  // For somebody else to answer, or a wish to publish: there is no other box.
+  expect(show(undefined, { inbox: [{ ...inbox[0], to: "w0" }] })).toContain("<textarea");
+  expect(show(undefined, { inbox: [{ ...inbox[0], kind: "publish", body: "{}" }] })).toContain("<textarea");
+  // On its own screen, that is where the answer goes.
+  expect(show(undefined, { of: { ...w, agent: { state: "waiting", since: 1 } } as Workspace })).not.toContain("<textarea");
+});
+
+test("beside the box is what it is said to", () => {
+  const harnesses = [{ id: "opencode", name: "OpenCode" }];
+  expect(show(undefined, { of: { ...w, harness: "opencode", model: "openrouter/qwen3" } as Workspace, harnesses })).toContain("OpenCode, qwen3");
 });

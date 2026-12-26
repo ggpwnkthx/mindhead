@@ -1,13 +1,12 @@
-/** Everything that is done to an agent itself, on its page and in every table, with what is asked first. */
+/** Everything that is done to an agent itself, on its page and in every table, with what is asked first. Its views have tabs, and what it did to the code goes out from Changes. */
 
-import { CirclePlay, CircleStop, CornerDownLeft, CornerLeftUp, ExternalLink, GitPullRequest, Pencil, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import { CirclePlay, CircleStop, CornerDownLeft, CornerLeftUp, ExternalLink, GitPullRequest, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { newest, type AppState, type Workspace } from "../../shared/types.ts";
 import { PublishDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { openWorkspace } from "../nav.ts";
 import { order } from "../orders.ts";
 import { organizeItems } from "../organize.tsx";
-import { branchStatus } from "../repo.ts";
 import { useCommits } from "../repo-view.tsx";
 import { pullLook } from "../status.ts";
 import { attempt, rpc, toast, useApp } from "../store.ts";
@@ -16,14 +15,15 @@ import { Button, Dialog, Field, type Item } from "../ui.tsx";
 /** What the menu asks about first, each with a dialog. */
 export type AskKind = "rename" | "remove" | "publish" | "update" | "stop";
 
-export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: AskKind) => void): Item[] {
+/** `publish` is for a view that isn't about one agent: on its own page that is under Changes. */
+export function workspaceMenu(app: AppState, w: Workspace, ask: (kind: AskKind) => void, { publish = true } = {}): Item[] {
   const running = w.state === "running";
   const h = app.harnesses.find((x) => x.id === w.harness);
   const now = newest(h, w.hostId);
   // Put away, there is nothing to do with it until it is back.
   if (w.archivedAt) return [...organizeItems(w), "line", { label: "Remove", icon: Trash2, danger: true, run: () => ask("remove") }];
   return [
-    { label: "Publish", icon: GitPullRequest, disabled: !running, run: () => ask("publish") },
+    ...(publish ? [{ label: "Publish", icon: GitPullRequest, disabled: !running, run: () => ask("publish") }] : []),
     ...(w.role ? [] : [{ label: "Rename", icon: Pencil, run: () => ask("rename") }]),
     running ? { label: "Stop", icon: CircleStop, run: () => stop(w, () => ask("stop")) } : { label: "Start", icon: CirclePlay, disabled: w.state === "creating", run: () => void attempt(() => rpc("workspace.start", { id: w.id })) },
     ...(running && now && w.version !== now ? [{ label: `Update to ${h!.name} ${now}`, icon: RefreshCw, note: w.version && `It has ${w.version}`, run: () => ask("update") }] : []),
@@ -43,8 +43,6 @@ export function RenameDialog({ w, onClose }: { w: Workspace; onClose(): void }) 
   );
 }
 
-const push = (w: Workspace) => attempt(() => rpc("workspace.publish", { id: w.id, branch: w.role ? undefined : w.origin?.published?.branch }), (r) => r.message);
-
 /** What isn't about the agent itself but only to be found here: its conversation, who started it, and its pull request. */
 function aroundIt(app: AppState, w: Workspace): Item[] {
   const running = w.state === "running";
@@ -56,7 +54,6 @@ function aroundIt(app: AppState, w: Workspace): Item[] {
     ...(parent ? [{ label: parent.role ? "Go to the orchestrator" : `Go to ${parent.name}`, icon: CornerLeftUp, run: () => openWorkspace(parent.id) }] : []),
     ...(pr ? [{ title: `${forge?.pr === "merge request" ? "Merge request" : "Pull request"} #${pr.number}, ${pullLook(pr).label.toLowerCase()}` },
       { label: `Open on ${forge?.name ?? "its page"}`, icon: ExternalLink, run: () => window.open(pr.url, "_blank", "noreferrer") },
-      { label: "Push new commits", icon: Upload, disabled: !running || !w.changes?.ahead || branchStatus(w).unpublished === 0, run: () => void push(w) },
       { label: "Send its feedback to the agent", icon: CornerDownLeft, note: "Failing checks and review comments", disabled: !running, run: () => void attempt(async () => {
         const { feedback, status } = await rpc("workspace.pr", { id: w.id });
         if (feedback) await rpc("agent.say", { id: w.id, text: feedback });
@@ -75,7 +72,7 @@ export function useAgentMenu(): { items(w: Workspace): Item[]; dialog: ReactNode
   const onClose = () => setAsked(undefined);
   const ask = (kind: AskKind, { id }: Workspace) => setAsked({ kind, id });
   return {
-    items: (of) => [...aroundIt(app, of), ...workspaceMenu(app, of, (kind) => ask(kind, of))],
+    items: (of) => [...aroundIt(app, of), ...workspaceMenu(app, of, (kind) => ask(kind, of), { publish: false })],
     ask,
     dialog: w && (asked!.kind === "rename" ? <RenameDialog w={w} onClose={onClose} />
       : asked!.kind === "update" ? <UpdateDialog w={w} onClose={onClose} />
