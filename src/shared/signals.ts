@@ -3,12 +3,13 @@
  * model: how long it has been silent, how long it is on one command, what it
  * repeats, what it spends without a change, and how long others took. No clock
  * and nothing of the controller in here, so that `mindhead show`, `mindhead ls`
- * and the window say the same thing. A signal is only shown; nothing is done.
+ * and the window say the same thing. The orchestrator is told of a signal once;
+ * nothing is stopped.
  */
 
 import { duration, ranFor, roughly } from "./expect.ts";
 import { withoutControls } from "./plain.ts";
-import { cut } from "./quote.ts";
+import { cut, quoted } from "./quote.ts";
 import { span, tokens } from "./timers.ts";
 import type { Task, Workspace } from "./types.ts";
 
@@ -225,6 +226,25 @@ export const tripped = (signals: Signal[]): Signal[] => signals.filter((s) => s.
 
 /** What to show of them: a line for each that has tripped. */
 export const signalLines = (signals: Signal[]): string[] => tripped(signals).map((s) => s.text);
+
+/**
+ * What a signal is about, for telling each thing once: its kind, with the
+ * command or the error. Of a silence only the kind: its `since` moves with the
+ * clocks, so it can't tell a new one from the same. A silence during a command
+ * is that of the command as well, or both would be told, one after the other.
+ */
+export function causesOf({ kind, evidence: { command, error } }: Signal): string[] {
+  if (kind === "quiet") return command ? [kind, `long-command:${command}`] : [kind];
+  const about = command ?? error;
+  return [about === undefined ? kind : `${kind}:${about}`];
+}
+
+/** The same as `text`, as a sentence for an agent: the command or the error at its end is quoted as code. */
+export function signalSentence({ text, evidence }: Signal): string {
+  const from = line(evidence.command ?? evidence.error ?? "");
+  const said = from && text.endsWith(from) ? `${text.slice(0, -from.length)}${quoted(from)}` : text;
+  return `${said[0]!.toUpperCase()}${said.slice(1)}.`;
+}
 
 const UNITS: Record<string, number> = { "": 1000, s: 1000, m: MINUTE, h: 60 * MINUTE, d: 24 * 60 * MINUTE };
 

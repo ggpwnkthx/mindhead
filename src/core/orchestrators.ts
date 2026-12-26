@@ -17,6 +17,7 @@ import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempt
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { quoted } from "../shared/quote.ts";
+import { causesOf, signalSentence, signalsOf, tripped } from "../shared/signals.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
 import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
@@ -34,6 +35,9 @@ const SETTLED_MS = 8000;
 
 /** After Mindhead was started, its hosts have this long to be reached. */
 const HOSTS_MS = 60_000;
+
+/** After so many causes the orchestrator knows about a task. A list that forgot the oldest would bring it up again. */
+const MAX_SIGNALLED = 20;
 
 const MAX_OPEN = 60;
 /** After this many starts somebody should have a look at what is going on, and at the bill. */
@@ -386,7 +390,7 @@ export class Orchestrators {
     // All of it before the removal, which can take minutes: meanwhile it waits, and may be dropped.
     // The answer says what it waits for, so that it isn't told again.
     const held = this.held({ ...task, ...next }, crew);
-    const now = this.put(task.id, { ...next, state: "waiting", attempts: this.ending(task.id, "retried", this.broken(task.workspaceId)), ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, held, told: held ? `held:${held.until}` : undefined });
+    const now = this.put(task.id, { ...next, state: "waiting", attempts: this.ending(task.id, "retried", this.broken(task.workspaceId)), ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, signalled: undefined, held, told: held ? `held:${held.until}` : undefined });
     if (task.workspaceId) {
       const later = this.app.workspaces.lingers(task.workspaceId);
       const removal = this.clear(task.workspaceId, { by: "orchestrator", why: "to start it over" });
@@ -572,7 +576,10 @@ export class Orchestrators {
     if (w.state !== "running") return;
     const h = harness(w.harness).name;
     if (w.agent.signedOut) return once("signedout", `${who} can't work: ${h} isn't signed in on ${this.app.hosts.config(w.hostId).name}. The person sees that too, and it starts over by itself once they have signed in. Wait for that, or use "mindhead retry ${name}" with another --harness or --host.`);
-    if (task.state !== "running" || Date.now() - w.agent.since < SETTLED_MS) return;
+    if (task.state !== "running") return;
+    // One that is at work, or still starting, is in none of the states below.
+    if (!["waiting", "idle", "exited"].includes(w.agent.state)) return this.signal(lead, task.id, w);
+    if (Date.now() - w.agent.since < SETTLED_MS) return;
     // Its service turned it away, as the usage module saw on its screen or in what its harness said.
     const u = this.app.usageFor({ harness: config.harness, model: config.model, projectId: lead.projectId, hostId: config.hostId });
     if (u?.why && isLimited(u) && (w.agent.state === "waiting" || w.agent.state === "idle")) {
@@ -582,8 +589,29 @@ export class Orchestrators {
     }
     const said = w.agent.message ? ` Its last words:\n${quote(w.agent.message, 1500)}\n` : " ";
     if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name}".`);
+    // A harness without a spinner is idle in the middle of a command, too. Then it hasn't stopped, and there may be more to say than that it has.
+    if (w.agent.state === "idle" && w.vitals?.command && task.told === `idle:${w.agent.since}`) return this.signal(lead, task.id, w);
     if (w.agent.state === "idle") return once(`idle:${w.agent.since}`, `${who} stopped without a report.${said}Look with "mindhead read ${name}", then accept its work or tell it to go on.`);
     if (w.agent.state === "exited") return once(`exited:${w.agent.since}`, `${who}'s harness has ended.${said}"mindhead send ${name}" starts it again.`);
+  }
+
+  /**
+   * Tells the orchestrator which signals have tripped, all new ones in one
+   * message and each cause once, also if it goes away and comes back. While a
+   * person has paused the agents nothing is told or written down, so what still
+   * holds after that is news then.
+   */
+  private signal(lead: WorkspaceConfig, taskId: string, w: Workspace): void {
+    // Its running time may have been written down in this same tick.
+    const task = this.app.store.tasks.get(taskId);
+    const before = task?.signalled ?? [];
+    if (!task || before.length >= MAX_SIGNALLED || crewOf(this.app.project(task.projectId)).paused) return;
+    const news = tripped(signalsOf(task, w, this.tasks(task.projectId))).filter((s) => !causesOf(s).some((cause) => before.includes(cause)));
+    if (!news.length) return;
+    this.put(taskId, { signalled: [...new Set([...before, ...news.flatMap(causesOf)])] });
+    const [first, ...rest] = news.map(signalSentence);
+    const text = [`${first![0]!.toLowerCase()}${first!.slice(1)}`, ...rest].join(" ");
+    this.app.messenger.tell(lead.id, `${this.called(task)} may be stuck: ${text} Nothing was stopped: look with "mindhead read ${task.name}" before you do anything.`);
   }
 
   /**
@@ -665,7 +693,7 @@ export class Orchestrators {
     const who = this.called(task);
     const attempts = this.ending(task.id, "failed", { ...failure, again: true });
     const carried = (task.workspaceId && this.app.queue.takeOut(task.workspaceId)) || task.carried;
-    this.put(task.id, { failures: 1, state: "waiting", attempts, carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined, ran: undefined });
+    this.put(task.id, { failures: 1, state: "waiting", attempts, carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined, ran: undefined, signalled: undefined });
     if (task.workspaceId) void this.clear(task.workspaceId, { by: "mindhead", why: "to start it over", force: true });
     const host = this.app.hosts.all().find((h) => h.id === attempts?.at(-1)?.hostId)?.name;
     const [first, rest] = reasonLines(failure.why);
