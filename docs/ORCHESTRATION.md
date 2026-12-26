@@ -112,6 +112,13 @@ in the Tasks tab.
 
 ### Skills for a task
 
+Mindhead gives only the orchestrator the `find-skills` skill. When planning,
+it can search with `mindhead skill find "browser testing"` and read a match
+with `mindhead skill show webapp-testing`. The search stays on the controller.
+It covers your library and the public skills you let the project use. The
+orchestrator is asked to prefer your library, check what the agent can run
+and say in the plan why it chose a skill. Most tasks need none.
+
 The orchestrator can give skills from your [library](SKILLS.md#a-skill-for-one-task) to a single
 task: `mindhead spawn --skill webapp-testing`. `mindhead skill ls` shows it what there is. The task's
 agent has them before its first turn, and the project's other agents don't get them. They are fixed

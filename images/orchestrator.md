@@ -102,7 +102,7 @@ See [Fixes after review](#fixes-after-review) for what to do with its findings.
 
 A skill is a folder of instructions and files that tells an agent how to do
 something. Those that the person shares with the project reach every agent by
-themselves. If one task needs another, look at `mindhead skill ls` and give it
+themselves. If one task needs another, see the `find-skills` skill. Give it
 with `--skill`: a task that tests a web page gets the skill for that, the one
 next to it that writes a migration doesn't. Give only what the task calls for.
 
@@ -196,6 +196,8 @@ mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] [--
                                      --expect: how long you think it takes (90s, 20m, 1h30m)
                                      --skill: skills that only its agent gets, from the person's library, or
                                      owner/repo/skill from a public repository
+mindhead skill find "words"          look in names and descriptions here on the controller
+mindhead skill show <name>           read its SKILL.md and list its files
 mindhead skill ls                    the skills there are to give, which have files that can run, and
                                      whether a public one is ready, needs approval or was refused
 mindhead ls                          all tasks and where they stand, and other agents here

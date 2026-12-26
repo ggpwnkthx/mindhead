@@ -30,6 +30,7 @@ import containersConf from "../../images/containers.conf" with { type: "text" };
 import storageConf from "../../images/storage.conf" with { type: "text" };
 import registriesConf from "../../images/registries.conf" with { type: "text" };
 import orchestrator from "../../images/orchestrator.md" with { type: "text" };
+import findSkills from "../../images/find-skills.md" with { type: "text" };
 import skill from "../../images/skill.md" with { type: "text" };
 
 /**
@@ -111,7 +112,7 @@ function harnessRecipe(h: Harness, { epoch, version }: Which): Recipe {
 }
 
 /** What makes any image one of ours. */
-const guestFiles = async () => ({ "guest.js": await guestBundle(), "skill.md": skill, "orchestrator.md": orchestrator });
+const guestFiles = async () => ({ "guest.js": await guestBundle(), "skill.md": skill, "find-skills.md": findSkills, "orchestrator.md": orchestrator });
 
 async function runRecipe(h: Harness, which: Which): Promise<Recipe> {
   return marked(recipe(`run-${h.id}`, { Dockerfile: runFile, ...(await guestFiles()) }, { FROM: harnessRecipe(h, which).tag }), h, which.version);

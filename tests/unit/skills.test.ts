@@ -1,7 +1,7 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Controller } from "../../src/core/controller.ts";
 import { harness } from "../../src/core/harnesses.ts";
 import type { Link } from "../../src/core/link.ts";
@@ -399,4 +399,36 @@ test("a record the workspace wrote itself doesn't keep the guest from starting",
     expect(new Skills(home, dir).plan("here", []).need).toEqual([]);
   }
   expect(guest.plan("here", [skill]).need).toEqual(["notes"]);
+});
+
+test("find-skills stays in the library but no agent gets that copy", async () => {
+  const id = "find-skills";
+  store.skills.put({ ...skill, id, at: 1, description: "Old", projects: "all" });
+  expect(central.get(id).description).toBe("Old");
+  expect(central.library()).toEqual([]);
+  expect(central.skillsFor({ projectId: "a", skills: [id], skillCopies: [{ ...skill, id, pick: id }] })).toEqual([]);
+  expect(() => central.wanted([id], "codex")).toThrow("Rename");
+  await expect(central.atStart([id], "codex")).rejects.toThrow("reserved");
+  expect(() => central.put({ name: id, files })).toThrow("reserved");
+  const guest = new Skills(home, dir);
+  expect(guest.plan("here", [{ id, rev: "old" }]).need).toEqual([]);
+  expect(() => guest.put("here", { ...skill, id })).toThrow("reserved");
+  const { guides } = await import("../../src/guest/supervisor.ts");
+  expect(Object.keys(guides())).toEqual(["mindhead"]);
+  expect(guides("orchestrator")[id]).toBe("/opt/mindhead/find-skills.md");
+});
+
+test("on upgrade the guest takes back only the recorded find-skills folder", () => {
+  const path = join(home, dir, "find-skills");
+  const record = join(home, ".mindhead/skills.json");
+  mkdirSync(dirname(record), { recursive: true });
+  mkdirSync(path, { recursive: true });
+  const st = statSync(path);
+  writeFileSync(record, JSON.stringify({ "find-skills": { rev: "old", by: "here", folder: `${st.ino}:${st.birthtimeMs}` } }));
+  new Skills(home, dir);
+  expect(existsSync(path)).toBe(false);
+  mkdirSync(path);
+  writeFileSync(join(path, "mine"), "");
+  new Skills(home, dir);
+  expect(existsSync(join(path, "mine"))).toBe(true);
 });
