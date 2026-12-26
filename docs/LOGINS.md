@@ -4,7 +4,7 @@
 
 ## Signing in
 
-Once per service, not per harness. In Settings under Logins, or here:
+Once per service, not per harness. In Settings > Logins and keys, or here:
 
 ```sh
 mindhead login                    # who is signed in, and what that is for
@@ -139,7 +139,7 @@ With an account instead of a key, the prices don't apply; those plans have limit
 orchestrator is told which it is.
 
 **A provider that isn't in the list,** or a server of your own, like vLLM, LiteLLM or
-Ollama on another machine: "Add a provider", then "Another one", or
+Ollama on another machine: "Add", then "Another provider", or
 
 ```sh
 mindhead login add "Our gateway" --url https://llm.example.com/v1 --models big,small
@@ -153,7 +153,8 @@ mindhead login add "Team Claude" --speaks anthropic --url https://llm.example.co
 | `anthropic` | Claude Code, and those |
 
 Clouds that need more than a key, like Amazon Bedrock, Azure or Vertex, aren't in the
-list. Their variables can go under Keys, project by project.
+list. Their variables can go under "Keys and variables" on the same page, project by
+project.
 
 ## Usage
 
@@ -197,7 +198,7 @@ that or nothing for them.
 
 ## Anything else
 
-Package registries, container registries, clouds: "Add a service" opens a terminal
+Package registries, container registries, clouds: "Add", then "Another service", opens a terminal
 to sign in in, shows the files that wrote, and shares the ones you pick, with every
 project or with some. Or from your own machine: `mindhead login npm --files .npmrc
 --project shop`. Not for logins that change when they are renewed.

@@ -3,6 +3,7 @@
 import { Copy, Cpu } from "lucide-react";
 import { useState } from "react";
 import type { DeviceInfo, Workspace } from "../shared/types.ts";
+import { settingPath } from "./settings-index.ts";
 import { deviceLook } from "./status.ts";
 import { attempt, rpc, titleOf, useApp } from "./store.ts";
 import { Confirm, copy, type Item, Menu, Pick, StatusSign, Switch } from "./ui.tsx";
@@ -41,7 +42,8 @@ export function Hardware({ w }: { w: Workspace }) {
               {(d.problem || !d.present || user) && <span className={d.problem ? "bad" : ""}><StatusSign tone={deviceLook(d).tone} size={12} />{user && !d.problem && d.present ? (user.id === w.id ? "In use by this agent" : `In use by ${titleOf(user)}`) : deviceLook(d).label}</span>}
               {has && <button type="button" className="link" data-tip="Copy the address it has in here" onClick={() => void attempt(() => copy(`rfc2217://localhost:${d.port}`), "Copied")}>rfc2217://localhost:{d.port}<Copy /></button>}
             </div>
-            <span data-tip={all ? `Every agent of ${project?.name} has it` : undefined}><Switch label={`This agent can use ${d.name}`} on={has} disabled={all} onChange={(on) => set(d, on)} /></span>
+            {all && <a className="muted small" href={settingPath(w.projectId, "hardware")} data-tip={`Every agent of ${project?.name} has it. Change it for the project`}>From {project?.name}</a>}
+            <span><Switch label={`This agent can use ${d.name}`} on={has} disabled={all} onChange={(on) => set(d, on)} /></span>
           </li>
         );
       })}</ul>

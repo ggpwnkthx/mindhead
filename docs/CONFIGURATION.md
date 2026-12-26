@@ -65,7 +65,7 @@ model from MiniMax, and OpenCode a service that it knows and Mindhead doesn't:
    "readers": { "opencode": "UPSTAGE_API_KEY" }, "hosts": ["api.upstage.ai"] }]
 ```
 
-What you add under "Another one" ends up in the same file.
+What you add under "Another provider" ends up in the same file.
 
 `mindhead --help` has every command. Signing in, and which model an agent gets, is in
 [LOGINS.md](LOGINS.md).

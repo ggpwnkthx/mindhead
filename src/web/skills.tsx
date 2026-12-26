@@ -1,16 +1,19 @@
-import { BookOpen, CircleAlert, FilePlus2, FolderGit2, Plus, SquarePen, Trash2 } from "lucide-react";
+import { CircleAlert, FilePlus2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { checkSkillName, missingLine } from "../shared/skills.ts";
 import type { SkillInfo } from "../shared/types.ts";
+import { ProjectsPick, Rare } from "./agent-settings.tsx";
 import { fromBase64, toBase64 } from "./base64.ts";
-import { addSkillFiles, changeSkillFile, composeSkill, fileText, folderSkill, keepLineEnds, parseSkill, removeSkillFile, setSkillProject, sizeOf, sizeText, SKILL_MD, type SkillFile, skillFileProblems, skillFiles, skillName, skillPut, skillTotals, textData } from "./skills-data.ts";
+import { addSkillFiles, changeSkillFile, composeSkill, fileText, folderSkill, keepLineEnds, parseSkill, removeSkillFile, sizeOf, sizeText, SKILL_MD, type SkillFile, skillFileProblems, skillFiles, skillName, skillPut, skillTotals, textData } from "./skills-data.ts";
 import { attempt, message, plural, rpc, useApp } from "./store.ts";
-import { Act, Button, Confirm, Field, IconButton, type Item, Menu, PageHead, Pick, Row, Segmented, Switch } from "./ui.tsx";
+import { Act, Button, Confirm, Field, IconButton, PageHead, Row, Segmented, Switch } from "./ui.tsx";
 import "./skills.css";
 
 type Scope = SkillInfo["projects"];
 type LoadedSkill = Awaited<ReturnType<typeof rpc<"skill.get">>>;
 type Edit = { draft: ReturnType<typeof parseSkill>; skill: LoadedSkill; files: SkillFile[] };
+
+const NOBODY = { note: "Keep it without giving it to any agent" };
 
 export function Skills() {
   const { skills } = useApp();
@@ -57,25 +60,10 @@ function SkillCard({ skill: s }: { skill: SkillInfo }) {
       <header><h2 className="grow" title={s.id}>{s.id}</h2><Act kind="ghost" icon={SquarePen} run={edit}>Edit</Act><IconButton icon={Trash2} label={`Remove ${s.id}`} onClick={() => setRemoving(true)} /></header>
       <p>{s.description}</p>
       {s.missing?.map((m) => <small key={m.workspaceId} className="warn"><CircleAlert />{missingLine(workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why)}</small>)}
-      <details onToggle={(e) => show(e.currentTarget.open)}><summary>{plural(s.files.length, "file")}</summary><ul className="rows">{s.files.map((f) => <li key={f.path} className="row"><code className="grow">{f.path}</code>{runnable?.includes(f.path) && <small className="muted">can be run</small>}<small className="muted">{sizeText(f.size)}</small></li>)}</ul></details>
-      <Row label="For" note={scope !== "all" && !scope.length ? "No agents get this skill." : undefined}><SkillProjects label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} /></Row>
+      <Rare title={plural(s.files.length, "file")} onToggle={show}><ul className="rows">{s.files.map((f) => <li key={f.path} className="row"><code className="grow">{f.path}</code>{runnable?.includes(f.path) && <small className="muted">can be run</small>}<small className="muted">{sizeText(f.size)}</small></li>)}</ul></Rare>
+      <Row label="For" note={scope !== "all" && !scope.length ? "No agents get this skill." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>
       {removing && <Confirm title={`Remove ${s.id}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("skill.delete", { id: s.id }), "Skill removed")).ok}><p>Mindhead deletes the skill and its files. Agents that are already running lose it too.</p></Confirm>}
     </section>
-  );
-}
-
-/** Pick projects by name, or keep it for all projects, including future ones. */
-function SkillProjects({ label, value, onChange, busy }: { label: string; value: Scope; onChange(value: Scope): void; busy?: boolean }) {
-  const { projects } = useApp();
-  const ids = value === "all" ? [] : value;
-  const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.name);
-  const shown = value === "all" ? "Every project" : names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "No project";
-  return (
-    <Menu sticky align="end" trigger={(p) => <Pick icon={FolderGit2} aria-label={`${label}: ${shown}`} {...p}>{shown}</Pick>} items={[
-      { label: "Every project", checked: value === "all", disabled: busy, run: () => { if (value !== "all") onChange("all"); } },
-      { label: "No project", note: "Keep it without giving it to any agent", checked: value !== "all" && !ids.length, disabled: busy, run: () => { if (value === "all" || ids.length) onChange([]); } },
-      ...(projects.length ? ["line" as const, ...projects.map((p): Item => ({ label: p.name, checked: ids.includes(p.id), disabled: busy, run: () => onChange(setSkillProject(ids, p.id, !ids.includes(p.id))) }))] : []),
-    ]} />
   );
 }
 
@@ -132,7 +120,7 @@ function SkillForm({ edit, onClose }: { edit?: Edit; onClose(): void }) {
         <SkillFiles files={files} problems={problems} instructions={instructions} onChange={setFiles} />
       </>}
       {fromFolder && replaces && <p>This replaces {replaces}. Who gets it stays as it is.</p>}
-      {!edit && !(fromFolder && replaces) && <Row label="For"><SkillProjects label="Projects for the new skill" value={projects} onChange={setProjects} /></Row>}
+      {!edit && !(fromFolder && replaces) && <Row label="For"><ProjectsPick label="Projects for the new skill" value={projects} onChange={setProjects} none={NOBODY} /></Row>}
       <div className="row"><Act kind="primary" disabled={fromFolder ? !folder?.length || reading : !name.trim() || !description.trim() || problems.some(Boolean)} run={save}>{edit ? "Save skill" : fromFolder ? "Import skill" : "Add skill"}</Act><Button kind="ghost" onClick={onClose}>Cancel</Button></div>
     </section>
   );
@@ -197,16 +185,5 @@ function SkillFileRow({ at, file, problem, open, onOpen, onChange, onRemove }: {
   );
 }
 
-/** The project can opt in to individual skills, but not out of global ones. */
-export function ProjectSkills({ projectId }: { projectId: string }) {
-  const { skills } = useApp();
-  const has = (s: SkillInfo) => s.projects === "all" || s.projects.includes(projectId);
-  const names = skills.filter(has).map((s) => s.id);
-  if (!skills.length) return <a href="#/settings/skills">Add a skill</a>;
-  return (
-    <Menu sticky align="end" items={skills.map((s): Item => ({
-      label: s.id, note: s.projects === "all" ? "For every project" : undefined, checked: has(s), disabled: s.projects === "all",
-      run: () => void attempt(() => rpc("skill.update", { id: s.id, projects: setSkillProject(s.projects, projectId, !has(s)) })),
-    }))} trigger={(p) => <Pick icon={BookOpen} aria-label={`Skills: ${names.join(", ") || "None"}`} {...p}>{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "None"}</Pick>} />
-  );
-}
+/** The names of the skills that a project's agents get. Who gets what is chosen with the skill. */
+export const skillsOf = (skills: SkillInfo[], projectId: string): string[] => skills.filter((s) => s.projects === "all" || s.projects.includes(projectId)).map((s) => s.id);

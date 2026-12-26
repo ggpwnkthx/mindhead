@@ -182,7 +182,7 @@ Mindhead only says when it has gone cold, and when it is gone.
 | Providers, and how to sign in to them | [core/providers.ts](../src/core/providers.ts) |
 | The timers beside an agent: what a record of a conversation says about the prompt cache | [shared/cache.ts](../src/shared/cache.ts), read in a workspace by [guest/cache.ts](../src/guest/cache.ts); how long an entry stays [core/cache.ts](../src/core/cache.ts); what is shown [shared/timers.ts](../src/shared/timers.ts), [web/timers.tsx](../src/web/timers.tsx) |
 | GitHub, GitLab, Gitea and the like | [core/forges.ts](../src/core/forges.ts) |
-| Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx) |
+| Logins | [core/logins.ts](../src/core/logins.ts), in a workspace [guest/logins.ts](../src/guest/logins.ts), their page [web/logins.tsx](../src/web/logins.tsx), signing in [web/sign-in.tsx](../src/web/sign-in.tsx) |
 | How much of a plan or key is used up, rate limits | [core/usage.ts](../src/core/usage.ts), what to make of the numbers [shared/usage.ts](../src/shared/usage.ts), in the window [web/usage.tsx](../src/web/usage.tsx) |
 | Shared skills | [core/skills.ts](../src/core/skills.ts), in a workspace [guest/skills.ts](../src/guest/skills.ts), their page [web/skills.tsx](../src/web/skills.tsx) |
 | Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
