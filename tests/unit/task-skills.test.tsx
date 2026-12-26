@@ -85,6 +85,8 @@ test("no other agent can give skills or see the library, and nobody can give one
   for (const id of ["wmine", "wui"]) {
     await expect(ask("spawn", { prompt: "x", skills: ["browser"] }, id)).rejects.toThrow("only the project's orchestrator gives skills");
     await expect(ask("skills", {}, id)).rejects.toThrow("only the project's orchestrator picks skills");
+    await expect(ask("skill.find", { query: "browser" }, id)).rejects.toThrow("only the project's orchestrator");
+    await expect(ask("skill.show", { name: "browser" }, id)).rejects.toThrow("only the project's orchestrator");
     await expect(ask("retry", { name: "ui", skills: ["browser"] }, id)).rejects.toThrow("is for a project's orchestrator");
   }
   app.queue.say = async () => "sent";

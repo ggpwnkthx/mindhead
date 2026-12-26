@@ -35,6 +35,7 @@ import { services } from "./providers.ts";
 import { VERSION } from "../version.ts";
 import { isPublic, PublicSkills } from "./public-skills.ts";
 import { checkBranch } from "./repos.ts";
+import { findSkills, showSkill } from "./skill-search.ts";
 import { skillList } from "./skills.ts";
 
 const MAX_CHILDREN = 8;
@@ -124,6 +125,8 @@ export class AgentApi {
       case "publish": return this.publish(caller, p);
       case "devices": return this.app.devices.of(caller.id);
       case "sync": return this.app.workspaces.sync(caller.id);
+      case "skill.find":
+      case "skill.show":
       case "skills": throw new Error("only the project's orchestrator picks skills, and you aren't it. You have those that a person or the orchestrator gave you");
       case "show":
       case "accept":
@@ -151,6 +154,8 @@ export class AgentApi {
         });
         return { task: made.name, skills: skillsOf(made), stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: joined(PublicSkills.lost((picked ?? []).map((x) => x.skill), made), orchestrators.advice(made, !!(p.model || p.harness))) };
       }
+      case "skill.find": return findSkills(this.app, projectId, text(p.query, "what to look for", 300));
+      case "skill.show": return showSkill(this.app, projectId, text(p.name, "the skill name", 200));
       case "skills": return [...this.app.skills.library(), ...this.app.publicSkills.listed(projectId)];
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));

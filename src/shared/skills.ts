@@ -8,6 +8,14 @@ export interface GivenSkill {
   exec: string[];
 }
 
+export interface SkillHit {
+  name: string;
+  description: string;
+  source: string;
+  runs: boolean;
+  state: "ready" | "needs approval" | "needs assessment" | "refused";
+}
+
 /** A repository choice in the window names the commit the person saw. */
 export type SkillPick = string | { id: string; commit: string };
 
