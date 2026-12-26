@@ -103,6 +103,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        like .npmrc, for every agent or for a project's
   mindhead login share <name> [--project p | --off]   let agents use a git login themselves
   mindhead login share <name> --for all|none|codex,pi   which harnesses get an account
+  mindhead login share <name> --models on|off   whether any harness gets it for models; off leaves it for git only
   mindhead logout <name>                    everywhere at once
   mindhead secret set <NAME> [--project p]  reads the value from the terminal or from stdin
   mindhead secret rm <NAME> [--project p]
@@ -488,8 +489,18 @@ async function main(): Promise<void> {
       }
       if (args[0] !== "share" || !args[1]) return login(args.join(" "));
       const s = await state();
+      if (flags.models !== undefined) {
+        if (flags.models !== "on" && flags.models !== "off") throw new Error("mindhead login share <name> --models on|off");
+        const l = await byName(s.logins.filter((l) => l.signedIn && l.git && l.harnesses.some((h) => h.account)), args.slice(1).join(" "), "login");
+        const off = flags.models === "off";
+        await call("login.update", { id: l.id, gitOnly: off });
+        const after = await state();
+        if (!!after.logins.find((x) => x.id === l.id)?.gitOnly !== off) throw new Error(`${l.name}'s login is for git already: it has no models to switch on or off`);
+        return listLogins(after);
+      }
       if (flags.for !== undefined) {
         const l = await byName(s.logins.filter((l) => l.signedIn && l.harnesses.some((h) => h.account)), args.slice(1).join(" "), "login");
+        if (l.gitOnly) throw new Error(`${l.name} is for git only, so no harness gets it for models. Turn that on with: mindhead login share ${l.name} --models on`);
         const can = l.harnesses.filter((h) => h.account);
         const some = await Promise.all(flags.for.split(",").filter((x) => !["", "all", "none"].includes(x.trim())).map((x) => byName(can, x.trim(), `harness that can use ${l.name}`)));
         await call("login.update", { id: l.id, without: flags.for === "all" ? [] : can.filter((h) => !some.includes(h)).map((h) => h.id) });
@@ -802,6 +813,7 @@ async function search(args: string[]): Promise<void> {
 async function models(id: string): Promise<string> {
   const l = (await state()).logins.find((x) => x.id === id);
   if (!l?.harnesses.length) return "";
+  if (l.gitOnly) return " It is for git only, so no agent gets it for models.";
   return `${names(l, "login") ? ` For Copilot's models, ${names(l, "login")} agents have it, too.` : ""}${l.models === false ? " GitHub says that this account has no Copilot." : ""}`;
 }
 
@@ -816,7 +828,7 @@ async function secretFrom(what: string, piped: string): Promise<string> {
 /** Who can use a key, and how. */
 function described(l: AppState["logins"][number]): string {
   const model = l.harnesses.find((x) => x.model)?.model;
-  return `Stored. For ${l.harnesses.filter((x) => x.key).map((x) => x.name).join(", ")}, in every project.${model ? ` Start one with: mindhead new "<task>" --model ${model}` : ""}`;
+  return `Stored. For ${l.harnesses.filter((x) => x.key).map((x) => x.name).join(", ")}, in every project.${model ? ` Start one with: mindhead new "<task>" --model ${model}` : ""}${l.gitOnly ? " The login itself is for git only, so no agent gets it for models." : ""}`;
 }
 
 const names = (l: AppState["logins"][number], gets: "login" | "key") => l.harnesses.filter((h) => h.gets === gets).map((h) => h.name).join(", ");
@@ -827,7 +839,7 @@ function listLogins(s: AppState): void {
   const shown = s.logins.filter((l) => l.signedIn || l.key || l.ways.length);
   table([["LOGIN", "ACCOUNT", "FOR"], ...shown.flatMap((l) => {
     const lasts = l.renews ? ", renewed by Mindhead" : l.expiresAt ? `, until ${day(l.expiresAt)}` : "";
-    const uses = [l.git ? "Mindhead's git" : "", names(l, "login"), l.git || l.group === "other" ? (shared(l) ? `agents in ${shared(l)}` : "") : ""].filter(Boolean).join(", ");
+    const uses = [l.git ? (l.gitOnly ? "Mindhead's git only" : "Mindhead's git") : "", names(l, "login"), l.git || l.group === "other" ? (shared(l) ? `agents in ${shared(l)}` : "") : ""].filter(Boolean).join(", ");
     return [
       ...(l.signedIn ? [[l.name, `${l.account ?? "signed in"}${lasts}`, l.problem ?? uses]] : []),
       ...(l.key ? [[l.signedIn ? "" : l.name, l.git ? "token" : "API key", names(l, "key") || "nothing now; the account is used"]] : []),

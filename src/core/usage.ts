@@ -23,7 +23,7 @@ import { ask } from "./forges.ts";
 import { harness as harnessOf } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
 import { oneAtATime, split } from "./models.ts";
-import { services } from "./providers.ts";
+import { forGitOnly, services } from "./providers.ts";
 import { plain } from "./untrusted.ts";
 
 const MINUTE = 60_000;
@@ -439,8 +439,8 @@ export class Usage {
       .sort((a, b) => Number(a.scope !== "all") - Number(b.scope !== "all"))
       .map((s) => this.app.secrets.get(s.scope, s.name))
       .find(Boolean);
-    // With both, it is the one in use that is asked about.
-    const account = stored && (stored.use === "login" || !key) && (stored.token || stored.files);
+    // With both, it is the one in use that is asked about. One that a person keeps for git alone isn't asked about.
+    const account = stored && !(stored.gitOnly && forGitOnly(p)) && (stored.use === "login" || !key) && (stored.token || stored.files);
     if (account && with_ !== "key") return { token: stored.token, files: stored.files };
     return key && with_ !== "account" ? { key } : undefined;
   }

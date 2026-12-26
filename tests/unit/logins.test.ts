@@ -144,6 +144,93 @@ test("which of an account and a key a harness gets", () => {
   for (const no of [{ token: "ghp_classic", git }, { token: "gho_all", git, without: ["copilot"] }]) { sign("github", no); expect(env("copilot")).toEqual({}); }
 });
 
+test("a login can be kept for git alone, and brought back", async () => {
+  const secrets = new Secrets(join(temp(), "secrets.json"));
+  const central = new Central({
+    secrets, changed: () => {}, about: { loginsChanged: () => {} }, hosts: { config: () => ({}) },
+    workspaces: { all: () => [] }, store: { workspaces: { all: () => [] } }, project: () => ({ id: "p", source: "https://github.com/me/shop.git" }),
+  } as any);
+  (central as any).store = new LoginStore(join(temp(), "logins.json"));
+  const git = { kind: "github", url: "https://github.com", username: "me" } as const;
+  central.store.put({ id: "github", name: "GitHub", provider: "github", token: "gho_all", git, at: 1, use: "login", without: ["opencode"], projects: ["p"] });
+  const w = (id: string) => ({ harness: id, projectId: "p", hostId: "h" }) as any;
+  const env = (id: string) => central.env(w(id), harness(id));
+  const has = (id: string) => (central as any).given(w(id)).some((l: any) => l.id === "github");
+  const info = () => central.all().find((l) => l.id === "github")!;
+  const gets = () => info().harnesses.filter((h) => h.gets === "login").map((h) => h.id).sort();
+
+  // As it comes: three harnesses have it, one was unticked.
+  expect([gets(), env("copilot"), ["opencode", "pi", "crush"].map(has), info().gitOnly]).toEqual([["copilot", "crush", "pi"], { COPILOT_GITHUB_TOKEN: "gho_all" }, [false, true, true], undefined]);
+
+  central.update("github", { gitOnly: true });
+  expect([info().gitOnly, gets()]).toEqual([true, []]);
+  // Nobody has it for models, Copilot CLI included: not in its environment, not in anybody's files, not among its accounts.
+  expect(["opencode", "pi", "crush", "copilot"].map((id) => [has(id), env(id), (central as any).accounts(w(id)).length])).toEqual(Array(4).fill([false, {}, 0]));
+  // The ticks and the projects it is shared with are as they were.
+  expect([central.store.get("github")!.without, central.store.get("github")!.projects, info().harnesses.find((h) => h.id === "opencode")!.off]).toEqual([["opencode"], ["p"], true]);
+  // Git is unchanged: Mindhead's own, and what the agents of that project get.
+  expect([central.gitFor("https://github.com/me/shop.git")!.token, (central as any).given(w("shell")).map((l: any) => l.id)]).toEqual(["gho_all", ["git"]]);
+
+  // A token of its own is not the login, and still goes to Copilot CLI.
+  secrets.set("all", "COPILOT_GITHUB_TOKEN", "github_pat_small");
+  expect([env("copilot"), info().harnesses.find((h) => h.id === "copilot")!.gets]).toEqual([{ COPILOT_GITHUB_TOKEN: "github_pat_small" }, "key"]);
+  secrets.delete("all", "COPILOT_GITHUB_TOKEN");
+  // And nothing is asked about Copilot with the login.
+  expect(await central.askModels("github")).toBeUndefined();
+
+  // Switching it off brings everything back, with the ticks as they were.
+  central.update("github", { gitOnly: false });
+  expect([info().gitOnly, gets(), env("copilot"), ["opencode", "pi", "crush"].map(has), central.store.get("github")!.without]).toEqual([undefined, ["copilot", "crush", "pi"], { COPILOT_GITHUB_TOKEN: "gho_all" }, [false, true, true], ["opencode"]]);
+
+  // A login that has no models to switch off is left alone.
+  central.store.put({ id: "openai", name: "OpenAI", provider: "openai", files: auth(now), at: 1, use: "login" });
+  central.update("openai", { gitOnly: true });
+  expect([central.store.get("openai")!.gitOnly, central.all().find((l) => l.id === "openai")!.gitOnly, central.all().find((l) => l.id === "openai")!.harnesses.filter((h) => h.gets === "login").map((h) => h.id).sort()]).toEqual([undefined, undefined, ["codex", "crush", "opencode", "pi"]]);
+});
+
+test("signing in again keeps it for git alone, and asks GitHub nothing about Copilot", async () => {
+  const asked: string[] = [];
+  const server = Bun.serve({ port: 0, fetch: (req) => {
+    const path = new URL(req.url).pathname;
+    asked.push(path);
+    if (path === "/api/v3/meta") return new Response("{}", { headers: { "x-github-request-id": "1" } });
+    if (path === "/api/v3/user") return Response.json({ login: "me", id: 1, name: "Me", email: "me@example.com" });
+    return new Response("{}", { status: 200 });
+  } });
+  const github = providers().get("github")!;
+  const real = { git: github.git, models: github.account!.models };
+  github.git = server.url.origin;
+  github.account!.models = `${server.url.origin}/models`;
+  try {
+    const central = new Central({
+      secrets: new Secrets(join(temp(), "secrets.json")), changed: () => {}, forgesChanged: () => {}, about: { loginsChanged: () => {} }, hosts: { config: () => ({}) },
+      workspaces: { all: () => [] }, store: { workspaces: { all: () => [] } }, project: () => ({ id: "p", source: "https://github.com/me/shop.git" }),
+    } as any);
+    (central as any).store = new LoginStore(join(temp(), "logins.json"));
+    const askedModels = () => asked.filter((p) => p === "/models").length;
+
+    await central.setGit({ url: server.url.origin, token: "gho_one" });
+    expect([central.store.get("github")!.models, askedModels()]).toEqual([true, 1]);
+
+    central.update("github", { without: ["opencode"], gitOnly: true });
+    await central.setGit({ url: server.url.origin, token: "gho_two" });
+    const stored = central.store.get("github")!;
+    // The new token, still for git alone, with the ticks and what was known about the plan.
+    expect([stored.token, stored.gitOnly, stored.without, stored.projects, stored.models]).toEqual(["gho_two", true, ["opencode"], [], true]);
+    expect(askedModels()).toBe(1);
+    expect(await central.askModels("github")).toBe(true);
+    expect(askedModels()).toBe(1);
+    expect(central.all().find((l) => l.id === "github")!.harnesses.filter((h) => h.gets === "login")).toEqual([]);
+
+    central.update("github", { gitOnly: false });
+    expect(central.all().find((l) => l.id === "github")!.harnesses.filter((h) => h.gets === "login").map((h) => h.id).sort()).toEqual(["copilot", "crush", "pi"]);
+  } finally {
+    github.git = real.git;
+    github.account!.models = real.models;
+    server.stop(true);
+  }
+});
+
 test("a git login goes out for models only if its account has any", async () => {
   let answer = 200;
   const asked: (string | null)[] = [];

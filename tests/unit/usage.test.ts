@@ -219,6 +219,25 @@ test("a service that doesn't tell leaves it at that, and what was known stays", 
   again.store.close();
 });
 
+test("a login that is for git only isn't asked about, and a key still is", async () => {
+  signedIn();
+  app.logins.store.put({ ...app.logins.store.get("github")!, gitOnly: true });
+  await app.usage.refresh();
+  expect(asked.filter((a) => a.path === "/github")).toEqual([]);
+  expect(app.usage.all().find((u) => u.provider === "github")).toBeUndefined();
+
+  // A token of its own is not the login, and is asked about as before.
+  app.secrets.set("all", "COPILOT_GITHUB_TOKEN", "copilot-token");
+  await app.usage.refresh();
+  expect(asked.filter((a) => a.path === "/github").map((a) => a.auth)).toEqual(["Bearer copilot-token"]);
+
+  // With it on again, the login is what is asked with.
+  app.logins.store.put({ ...app.logins.store.get("github")!, gitOnly: undefined });
+  later();
+  await app.usage.refresh();
+  expect(asked.filter((a) => a.path === "/github").map((a) => a.auth)).toEqual(["Bearer copilot-token", "Bearer gho_login"]);
+});
+
 test("a key that the plan's address doesn't know says so", async () => {
   app.secrets.set("all", "MINIMAX_API_KEY", "pay-as-you-go");
   answer = (path) => (path === "/minimax" ? Response.json({ model_remains: [], base_resp: { status_code: 1003, status_msg: "key not allowed" } }) : Response.json({}));
