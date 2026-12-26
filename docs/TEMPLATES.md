@@ -12,7 +12,7 @@ you send it:
 
 - in the box for a new agent or an orchestrator, where "Templates" is next to
   the project;
-- in the message box under an agent's terminal;
+- in the message box under an agent's chat or terminal;
 - with the search: "Send template … to this agent". One without blanks to fill
   is sent at once; otherwise a box opens with its text.
 
@@ -41,7 +41,7 @@ if there is a terminal, and refused if there is none. What you type after
 
 A command runs in the workspace you are looking at:
 
-- from the menu at the end of the tabs, next to the button for a new shell;
+- from "Saved commands" in the agent's Shell tab;
 - from the search, which lists the commands for the workspace you are in.
 
 It opens a shell of its own, named after the command, and runs it there. If a

@@ -2,7 +2,7 @@
 
 ## Projects
 
-Projects are set up in the window, under Settings and the project's name, or with
+Projects are set up in the window, in the Settings tab of the project's page, or with
 `mindhead project set`: what new agents start with (harness, model, host, network,
 containers), setup command, test command, main branch, image, ports, limits, and whether
 agents may publish without asking. What is picked for one agent goes first, then the

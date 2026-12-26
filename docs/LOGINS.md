@@ -79,7 +79,7 @@ OpenCode, Pi and Crush list the service's models themselves. For Claude Code and
 they are in Mindhead's **Model** menu, next to the harness, wherever you start an agent.
 Another service's model has the service in front:
 
-![The box for a new agent, opened up: who does it, harness, model, host, network and containers, with the Model menu and a line on what each model is good for and what it costs](models.png)
+![The box for a new agent, opened up: harness, model, host, network and containers, with the Model menu and a line on what each model is good for and what it costs](models.png)
 
 ```sh
 mindhead login minimax --key
@@ -94,7 +94,7 @@ the first service that you have a key for. The same goes for Codex without OpenA
 shows which one it is before you start.
 
 **Switching.** Claude Code, Codex and Pi can go on with another model in the middle of a
-conversation, another service's too: click the model at the bottom of the window, or
+conversation, another service's too: click the model below the message box, or
 
 ```sh
 mindhead model flaky-timer minimax   # and "default" to go back
@@ -159,8 +159,8 @@ project.
 ## Usage
 
 Mindhead shows how much of each plan or key is used up, when it starts over, and
-whether a service is turning requests away: on each card under Logins and keys, in the
-sidebar's foot, and with `mindhead usage`. See [USAGE.md](USAGE.md).
+whether a service is turning requests away: on each card under Logins and keys, under
+Hosts and usage, and with `mindhead usage`. See [USAGE.md](USAGE.md).
 
 A project's orchestrator sees the same in `mindhead status`, for the harnesses and
 models it may use, and goes by it when it picks one for a task: it spreads tasks over
