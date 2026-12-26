@@ -517,7 +517,9 @@ export interface Workspace extends WorkspaceConfig {
   };
   terminals: TerminalInfo[];
   ports: ListeningPort[];
-  changes?: { files: number; additions: number; deletions: number; dirty: boolean; ahead: number };
+  changes?: RepoSummary;
+  /** How the branch stands to the origin. Absent until the controller has looked. */
+  origin?: OriginState;
   /** The last isolation audit. */
   audit?: AuditReport;
   pr?: { number: number; url: string; state: string };
@@ -582,6 +584,43 @@ export interface ChangedFile {
   additions: number;
   deletions: number;
   binary: boolean;
+}
+
+/**
+ * What a workspace says about its repository, every time any of it changes.
+ * `files`, `additions` and `deletions` are counted from where the branch left
+ * the origin; `ahead` is its own commits since then.
+ */
+export interface RepoSummary {
+  files: number;
+  additions: number;
+  deletions: number;
+  dirty: boolean;
+  ahead: number;
+  /** The branch that is checked out now, which an agent may have switched; empty when HEAD is detached. */
+  branch?: string;
+  /** The commit HEAD is at. */
+  head?: string;
+  /** The commit all of this is counted from: where the branch left the origin. */
+  base?: string;
+  /**
+   * Different whenever anything the diff, the commits or the files could show
+   * is different: HEAD, the branch, the base, or the content of any changed
+   * file, also when the counts stay the same. What the window reloads by.
+   */
+  rev?: string;
+}
+
+/** How a workspace's branch stands to the origin, as far as the controller's copy of the origin knows. */
+export interface OriginState {
+  /** Commits on the origin's main branch since this branch left it (`RepoSummary.base`). */
+  behind: number;
+  /** What Mindhead pushed last from this workspace. `merged`: the origin's main branch has it, as commits or by a merged pull request. */
+  published?: { branch: string; head: string; merged: boolean };
+  /** When the origin was last asked. */
+  at: number;
+  /** Why the origin couldn't be asked then, so that all of this is what was known before. */
+  stale?: string;
 }
 
 export interface RepoStatus {
