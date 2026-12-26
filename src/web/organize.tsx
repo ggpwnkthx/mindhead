@@ -15,14 +15,14 @@ export async function archive(w: Workspace): Promise<void> {
 }
 
 export async function unarchive(w: Workspace): Promise<void> {
-  await attempt(() => rpc("workspace.archive", { id: w.id, archived: false }), `${w.name} is back in the list`);
+  await attempt(() => rpc("workspace.archive", { id: w.id, archived: false }), `${w.name} is back`);
 }
 
 /** What a workspace's menu has for these two. */
 export function organizeItems(w: Workspace): Item[] {
   if (w.archivedAt) return [{ label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(w) }];
   return [
-    { label: w.pinnedAt ? "Unpin" : "Pin", icon: w.pinnedAt ? PinOff : Pin, run: () => void pin(w) },
+    { label: w.pinnedAt ? "Unpin" : "Pin", icon: w.pinnedAt ? PinOff : Pin, note: w.pinnedAt ? undefined : "Keeps it at hand, on every page", run: () => void pin(w) },
     { label: "Archive", icon: Archive, note: "Stops it and puts it out of the way", disabled: w.state === "creating" || w.state === "removing", run: () => void archive(w) },
   ];
 }

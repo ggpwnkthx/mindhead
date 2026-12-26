@@ -1,4 +1,4 @@
-/** What the list shows first, and what it keeps out of the way. Nothing of React here, so that it can be tried without a browser. */
+/** Who is at hand, what is pinned and what is put away. Nothing of React here, so that it can be tried without a browser. */
 
 import type { AppState, Workspace } from "../shared/types.ts";
 import { statusIn } from "./attention.ts";

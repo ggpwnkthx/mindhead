@@ -11,12 +11,13 @@ import { type Item, keyName, Menu, StatusDot, type TabItem } from "../ui.tsx";
 import "./nav.css";
 
 type Section = "overview" | "inbox" | "agents" | "projects" | "hosts" | "settings";
-const SECTIONS: Record<Section, { label: string; icon: LucideIcon; href: string }> = {
+/** `short` is for the bar on a phone, where the whole name would be cut off. */
+const SECTIONS: Record<Section, { label: string; short?: string; icon: LucideIcon; href: string }> = {
   overview: { label: "Overview", icon: LayoutDashboard, href: "#/" },
   inbox: { label: "Inbox", icon: Inbox, href: "#/inbox" },
   agents: { label: "Agents", icon: Bot, href: "#/agents" },
   projects: { label: "Projects", icon: FolderGit2, href: "#/projects" },
-  hosts: { label: "Hosts and usage", icon: ChartColumn, href: "#/hosts" },
+  hosts: { label: "Hosts and usage", short: "Hosts", icon: ChartColumn, href: "#/hosts" },
   settings: { label: "Settings", icon: Settings, href: "#/settings/general" },
 };
 /** Which section a page is inside of. */
@@ -68,14 +69,14 @@ export function Nav({ onFind }: { onFind(): void }) {
 const IN_BAR = 4;
 
 /** The bar at the bottom on a phone: the sections, or the tabs of the page one is on. */
-export function PhoneBar<T extends string>({ label, here, items, extra = [] }: { label: string; here: T; items: TabItem<T>[]; extra?: Item[] }) {
+export function PhoneBar<T extends string>({ label, here, items, extra = [] }: { label: string; here: T; items: (TabItem<T> & { short?: string })[]; extra?: Item[] }) {
   const rest = items.slice(IN_BAR);
   const inRest = rest.find((t) => t.value === here);
   const More = inRest?.icon ?? Ellipsis;
   return (
     <nav className="phone-bar" aria-label={label} data-part="nav">
-      {items.slice(0, IN_BAR).map((t) => <a key={t.value} href={t.href} aria-current={t.value === here ? "page" : undefined}>{t.icon && <t.icon />}<span>{t.label}{!!t.count && <small data-tone={t.tone}>{t.count}</small>}</span></a>)}
-      {rest.length + extra.length > 0 && <Menu align="end" trigger={(p) => <button type="button" aria-current={inRest ? "page" : undefined} {...p}><More /><span>{inRest?.label ?? "More"}</span></button>} items={[...rest.map((t): Item => ({ label: t.count ? `${t.label}, ${t.count}` : t.label, icon: t.icon, checked: t.value === here, run: () => go(t.href!.slice(1)) })), ...extra]} />}
+      {items.slice(0, IN_BAR).map((t) => <a key={t.value} href={t.href} aria-current={t.value === here ? "page" : undefined}>{t.icon && <t.icon />}<span>{t.short ?? t.label}{!!t.count && <small data-tone={t.tone}>{t.count}</small>}</span></a>)}
+      {rest.length + extra.length > 0 && <Menu align="end" trigger={(p) => <button type="button" aria-current={inRest ? "page" : undefined} {...p}><More /><span>{inRest?.short ?? inRest?.label ?? "More"}</span></button>} items={[...rest.map((t): Item => ({ label: t.count ? `${t.label}, ${t.count}` : t.label, icon: t.icon, checked: t.value === here, run: () => go(t.href!.slice(1)) })), ...extra]} />}
     </nav>
   );
 }

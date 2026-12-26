@@ -16,7 +16,7 @@ export function Welcome() {
   const trying = app.hosts.some((h) => h.state === "connecting");
   const trouble = app.hosts.find((h) => h.error);
   return (
-    <main className="fill">
+    <main className="fill" data-part="content">
       <Page><div className="welcome">
         <PageHead title="Set up Mindhead">Four steps, and the first agent is at work. Every agent gets a container of its own.</PageHead>
         <ol>
