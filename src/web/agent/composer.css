@@ -14,10 +14,16 @@
 .queue-text:hover { background: var(--select); }
 .queue-list textarea { flex: 1; min-width: 0; resize: none; }
 .queue-list .icon-btn { width: 24px; height: 24px; }
-.queue .say { display: flex; align-items: flex-end; gap: 6px; padding: 8px; }
+.queue .say { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; }
 .queue .say textarea { resize: none; max-height: min(240px, 35vh); }
+.say-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.say-row .pick { flex: 0 1 auto; min-width: 0; border-color: transparent; font-size: var(--size-s); }
+.say-row > .btn { flex: none; }
+.say-model { padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: var(--size-s); }
+.say-row > .cache { flex: none; padding: 0 4px; color: var(--faint); font-size: var(--size-s); }
+.say-row > .cache.soon { color: var(--amber); }
 
 @media (max-width: 760px) {
-  .say { display: flex; gap: 6px; align-items: flex-end; padding: 8px; border-top: 1px solid var(--line); }
-  .say .icon-btn { background: var(--main); color: var(--on-main); }
+  /* The time is what one looks for, and not how much it is about. */
+  .say-row > .cache .size { display: none; }
 }

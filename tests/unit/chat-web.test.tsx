@@ -108,12 +108,13 @@ test("many steps are one line, with what failed", () => {
   expect(show([1, 2, 3, 4, 5].map(() => tool("read")), { working: true }).match(/<li/g)).toHaveLength(3);
 });
 
-test("a question is answered where it was asked", () => {
+test("a question is shown as it was said, and answered elsewhere", () => {
   const e = ev("question", { inboxId: "i1", by: "agent", text: "Which **one**?" });
   inbox = [{ id: "i1", workspaceId: "w1", kind: "ask", to: "user", body: "Which one?" }];
   const open = show([e]);
-  expect(open).toContain('data-tone="needs"');
-  expect(open).toContain('aria-label="Your answer"');
+  // Its sign says that it waits. The box for the answer is the bar's, and there is only that one.
+  expect(open).toContain('aria-label="Needs you"');
+  for (const no of ["<form", "<input", "<button type=\"submit", ">Answer</button>"]) expect(open).not.toContain(no);
   expect(open).toContain("The agent asks");
   // For the orchestrator: there is nothing for a person to do.
   inbox = [{ id: "i1", workspaceId: "w1", kind: "ask", to: "w0", body: "Which one?" }];
@@ -129,18 +130,20 @@ test("a question is answered where it was asked", () => {
   expect(show([e, ev("answer", { inboxId: "i1", by: "person", text: "The second." })])).toContain("You answered");
 });
 
-test("a wish to publish is approved where it is, and a report is a report", () => {
+test("a wish to publish says what it is about, and a report is a report", () => {
   const e = ev("publish-request", { inboxId: "i1", by: "agent", text: "Cursor" });
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: JSON.stringify({ title: "Cursor", branch: "x/y", body: "Closes #1" }) }];
   const html = show([e]);
-  for (const text of [">Review</button>", ">Decline</button>", ">Publish</button>", "The agent wants to publish: Cursor", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
+  for (const no of [">Decline</button>", ">Publish</button>"]) expect(html).not.toContain(no);
+  for (const text of ['aria-label="Needs you"', "The agent wants to publish: Cursor", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
   // Its body comes from the workspace, and may be anything.
   for (const body of ["not json", "null", "[]", '{"title":{"a":1}}']) { inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body }]; expect(show([e])).toContain("Cursor"); }
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: "{}", answeredAt: 5, answer: "Not approved. Later." }];
   expect(show([e])).toContain("Not approved. Later.");
-  expect(show([e])).not.toContain(">Publish</button>");
   inbox = [{ id: "i2", workspaceId: "w1", kind: "report", to: "user", body: "All done" }];
-  expect(show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })])).toContain(">Got it</button>");
+  const report = show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })]);
+  expect(report).toContain("<b>Report</b>");
+  expect(report).not.toContain(">Got it</button>");
 });
 
 test("the small things get a word", () => {

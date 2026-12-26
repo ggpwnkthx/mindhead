@@ -1,0 +1,113 @@
+import { expect, test } from "bun:test";
+import { demoState } from "../../src/demo/state.ts";
+import type { AppState } from "../../src/shared/types.ts";
+import { type AgentTab, parseRoute, type Reading, type Route } from "../../src/web/route.ts";
+import { standIn } from "./fake-store.ts";
+
+const app: AppState = demoState();
+let state = app;
+let route: Route = { page: "overview" };
+let prefs: { beside?: boolean; reading?: Reading } = {};
+let width = 1440;
+standIn({ useApp: () => state, useRoute: () => route, usePrefs: () => ({ besideWidth: 520, cacheTimer: true, turnTimer: true, ...prefs }), useAtLeast: (px: number) => width >= px, useNarrow: () => width <= 760, since: () => "Working for 5m", progress: () => "" });
+
+const server = "../../node_modules/react-dom/server.js";
+const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
+const { AgentPage } = await import("../../src/web/agent/page.tsx");
+const { readingOf } = await import("../../src/web/agent/conversation.tsx");
+const { whenBack } = await import("../../src/web/agent/away.tsx");
+const { useAgentMenu } = await import("../../src/web/agent/menu.tsx");
+
+type Shown = { at?: AgentTab | Reading; wide?: number; prefer?: typeof prefs; of?: AppState };
+function page(id: string, { at, wide = 1440, prefer = {}, of = app }: Shown = {}): string {
+  [state, width, prefs] = [of, wide, prefer];
+  route = parseRoute(`#/w/${id}${at ? `/${at}` : ""}`);
+  return renderToStaticMarkup(<AgentPage w={state.workspaces.find((w) => w.id === id)!} route={route as Extract<Route, { page: "workspace" }>} />).replace(/<svg.*?<\/svg>/gs, "");
+}
+/** The labels of the buttons that have words, in order. */
+const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]+)/g)].map((m) => m[1]!);
+const times = (html: string, what: string) => html.split(what).length - 1;
+
+test("its tabs are always the same ones, in the same place, and each is an address", () => {
+  const tabs = (html: string) => [...html.match(/<nav class="tab-row"[^>]*>.*?<\/nav>/s)![0].matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  const all = ["", "/changes", "/tests", "/preview", "/files", "/shell", "/environment"];
+  for (const id of ["w_dark", "w_flaky", "w_email", "w_ota", "w_banner"]) expect(tabs(page(id))).toEqual(all.map((t) => `#/w/${id}${t}`));
+  // Only an orchestrator has tasks, and they come second.
+  expect(tabs(page("w_lead"))[1]).toBe("#/w/w_lead/tasks");
+});
+
+test("while a question is open there is one box, and it is the one for the answer", () => {
+  const html = page("w_dark");
+  expect(times(html, 'aria-label="Your answer"')).toBe(1);
+  expect(html).not.toContain('aria-label="Message the agent"');
+  expect(html).toContain(">Say something else</button>");
+  // Also with the conversation beside another tab.
+  expect(times(page("w_dark", { at: "changes" }), 'aria-label="Your answer"')).toBe(1);
+  expect(times(page("w_checkout"), 'aria-label="Message the agent"')).toBe(1);
+});
+
+test("one that doesn't run has one button for that, in the header, and says why it doesn't", () => {
+  const flaky = page("w_flaky");
+  expect(buttons(flaky).filter((b) => b === "Start")).toHaveLength(1);
+  expect(flaky.indexOf(">Start<")).toBeLessThan(flaky.indexOf("</header>"));
+  expect(flaky).toContain("Its files and its branch are safe.");
+  const email = page("w_email");
+  expect(buttons(email).filter((b) => b === "Try again")).toHaveLength(1);
+  for (const text of ["no space left on device", "Create the containers", "Creating mindhead-w_email"]) expect(email).toContain(text);
+  expect(page("w_ota")).toContain("build-server can&#x27;t be reached: No route to host");
+  expect(buttons(page("w_banner")).filter((b) => b === "Bring back")).toHaveLength(1);
+  expect(page("w_ratelimit")).toContain("Send the repository");
+});
+
+test("what can't be seen without its workspace says when it can", () => {
+  expect(page("w_flaky", { at: "files" })).toContain("Start it to see this.");
+  expect(page("w_ota", { at: "files" })).toContain("once its host answers again");
+  expect(whenBack({ state: "stopped", archivedAt: 1 })).toContain("Bring it back");
+  // The results of the tests are kept.
+  expect(page("w_flaky", { at: "tests" })).not.toContain("Start it to see this.");
+});
+
+test("the conversation stays beside another tab where there is much room, unless somebody switched it", () => {
+  const beside = (o: Shown) => page("w_checkout", { at: "changes", ...o }).includes('aria-label="Resize the conversation"');
+  expect([1440, 1439, 1100].map((wide) => beside({ wide }))).toEqual([true, false, false]);
+  expect(beside({ wide: 1100, prefer: { beside: true } })).toBe(true);
+  expect(beside({ wide: 1099, prefer: { beside: true } })).toBe(false);
+  expect(beside({ wide: 1920, prefer: { beside: false } })).toBe(false);
+  // The conversation itself has the page alone.
+  expect(beside({ at: "conversation" })).toBe(false);
+  // The switch is where there is room, on every tab.
+  expect(page("w_checkout")).toContain('aria-pressed="true"');
+  expect(page("w_checkout", { wide: 1000 })).not.toContain(">Beside<");
+});
+
+test("an address says how the conversation is read; without one it is the harness's screen, what was picked, or what suits it", () => {
+  const read = (harness: string, o: Partial<Parameters<typeof readingOf>[1]> = {}) => readingOf({ harness }, { onScreen: false, ...o });
+  expect(["claude", "codex", "pi", "copilot", "opencode", "gemini", "shell"].map((h) => read(h))).toEqual(["chat", "chat", "chat", "chat", "terminal", "terminal", "terminal"]);
+  expect(read("claude", { picked: "timeline" })).toBe("timeline");
+  expect(read("claude", { picked: "chat", onScreen: true })).toBe("terminal");
+  expect(read("claude", { asked: "chat", onScreen: true })).toBe("chat");
+  const chosen = (at?: Reading) => page("w_checkout", { at }).match(/aria-checked="true"[^>]*>([^<]+)/)![1];
+  expect([chosen(), chosen("chat"), chosen("terminal"), chosen("timeline")]).toEqual(["Chat", "Chat", "Terminal", "Timeline"]);
+  // Nobody writes into a timeline.
+  expect(page("w_checkout", { at: "timeline" })).not.toContain('aria-label="Message the agent"');
+});
+
+test("its pull request is in the header, whatever comes next for the work", () => {
+  expect(page("w_metrics")).toContain("#18</button>");
+  expect(page("w_checkout")).not.toMatch(/#\d+<\/button>/);
+});
+
+test("what an agent wrote is text", () => {
+  const evil = "<img src=x onerror=alert(1)>";
+  const of: AppState = { ...app, workspaces: app.workspaces.map((w) => (w.id === "w_email" ? { ...w, prompt: evil, detail: evil, progress: { ...w.progress!, log: evil } } : w)) };
+  expect(page("w_email", { of })).not.toContain("<img");
+});
+
+test("the menu has no views, and what goes out goes out from Changes", () => {
+  state = app;
+  let labels: string[] = [];
+  const Probe = () => { labels = useAgentMenu().items(app.workspaces.find((w) => w.id === "w_metrics")!).flatMap((i) => (i !== "line" && "label" in i ? [i.label] : [])); return null; };
+  renderToStaticMarkup(<Probe />);
+  expect(labels).toEqual(expect.arrayContaining(["Rename", "Stop", "Archive", "Remove", "Open on GitLab"]));
+  for (const no of ["Publish", "Push new commits", "Chat", "Timeline", "Tests", "Changes"]) expect(labels).not.toContain(no);
+});
