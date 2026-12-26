@@ -228,6 +228,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     },
     rooms: [],
     secrets: [{ name: "OPENROUTER_API_KEY", scope: "all" }, { name: "STRIPE_TEST_KEY", scope: "p_shop" }],
+    // The demo has no proxy; the browser-tools task brings a page with the script in it.
+    previews: [],
     forwards: [
       { workspaceId: "w_checkout", port: 5173, localPort: previewPort },
       { workspaceId: "w_dark", port: 5173, localPort: previewPort },

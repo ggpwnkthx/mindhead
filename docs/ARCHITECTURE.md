@@ -40,6 +40,15 @@ connection, the same at both ends: each direction ends by itself, a broken conne
 arrives as a broken one, and all connections of a workspace together have 1 MB on its
 way at most, so that terminals don't wait behind a download.
 
+**A preview is a second listener, with our script in the pages.** The window shows a
+port in a frame of another origin, which it can't look into, and that is how it should
+be. [core/preview.ts](../src/core/preview.ts) is a proxy in front of the forward that adds
+one script to HTML documents and passes everything else on as it comes. The script
+([preview/inject.ts](../src/preview/inject.ts)) lets a person pick an element, takes
+pictures and collects errors, and talks to the window with messages. The page is an
+agent's code and can say anything in the script's name, so the window takes it as
+claims. The forward itself stays untouched.
+
 **A device is a server here and a port there.** [devices.ts](../src/core/devices.ts) opens
 the serial line on this machine, and a program in the workspace connects to it through the
 same kind of tunnel, begun from the other side. It speaks RFC 2217
@@ -192,6 +201,7 @@ Mindhead only says when it has gone cold, and when it is gone.
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
 | Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |
+| The preview: the proxy, the script in the page, what it and the window say to each other | [core/preview.ts](../src/core/preview.ts), [preview/inject.ts](../src/preview/inject.ts), [shared/preview.ts](../src/shared/preview.ts), [web/preview-bridge.ts](../src/web/preview-bridge.ts) |
 | API methods | [server/api.ts](../src/server/api.ts) |
 
 ## On a host

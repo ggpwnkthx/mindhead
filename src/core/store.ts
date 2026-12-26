@@ -6,6 +6,7 @@ import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate
 import type { TestCommand, TestRun } from "../shared/tests.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
+import type { RememberedPreview } from "./preview.ts";
 import type { StoredSkill } from "./skills.ts";
 import type { Known as StoredUsage } from "./usage.ts";
 import { paths } from "./paths.ts";
@@ -28,6 +29,7 @@ interface Kinds {
   /** By workspace: what was said to its agent, and what it said when a turn ended. */
   said: { id: string; said: Said[] };
   forward: Remembered;
+  preview: RememberedPreview;
   device: Device;
   skill: StoredSkill;
   template: PromptTemplate;
@@ -89,6 +91,7 @@ export class Store {
   readonly queued: Collection<Kinds["queued"]>;
   readonly said: Collection<Kinds["said"]>;
   readonly forwards: Collection<Kinds["forward"]>;
+  readonly previews: Collection<Kinds["preview"]>;
   readonly devices: Collection<Kinds["device"]>;
   readonly skills: Collection<Kinds["skill"]>;
   readonly templates: Collection<Kinds["template"]>;
@@ -114,6 +117,7 @@ export class Store {
     this.queued = new Collection(this.db, "queued");
     this.said = new Collection(this.db, "said");
     this.forwards = new Collection(this.db, "forward");
+    this.previews = new Collection(this.db, "preview");
     this.devices = new Collection(this.db, "device");
     this.skills = new Collection(this.db, "skill");
     this.templates = new Collection(this.db, "template");

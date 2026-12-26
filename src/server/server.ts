@@ -42,6 +42,7 @@ type Socket =
   | { kind: "events"; off?: () => void }
   | { kind: "terminal"; workspace: string; terminal: string; client?: TerminalClient };
 
+// Previews are framed from localhost: the ports as they are, and the ones with our script in the pages (core/preview.ts).
 const HEADERS = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-src http://localhost:*; manifest-src 'self'; object-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
@@ -107,6 +108,7 @@ export async function serve(opts: { port?: number; hostname?: string; dev?: bool
         // Browsers can't set headers on a WebSocket, but they can name protocols.
         const [name, given] = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim());
         if (name !== "mindhead" || !valid(given)) return new Response("not allowed", { status: 401 });
+        controller?.previews.shownIn(req.headers.get("origin"));
         const data: Socket =
           url.pathname === "/ws/events"
             ? { kind: "events" }
@@ -117,6 +119,7 @@ export async function serve(opts: { port?: number; hostname?: string; dev?: bool
       if (url.pathname.startsWith("/api/")) {
         if (!valid(req.headers.get("authorization")?.replace(/^Bearer /, ""))) return Response.json({ error: "not allowed" }, { status: 401 });
         if (req.method !== "POST") return Response.json({ error: "use POST" }, { status: 405 });
+        controller?.previews.shownIn(req.headers.get("origin"));
         if (url.pathname === "/api/login.code") return Response.json({ result: makeCode() });
         const method = url.pathname.slice(5);
         if (!Object.hasOwn(api, method)) return Response.json({ error: `there is no method ${method}` }, { status: 404 });
@@ -197,6 +200,8 @@ export async function serve(opts: { port?: number; hostname?: string; dev?: bool
     writeFileSync(paths.serverFile(), JSON.stringify(info), { mode: 0o600 });
     chmodSync(paths.serverFile(), 0o600);
   }
+  // A window that is open since before a restart shows its previews again before it calls.
+  for (const name of [hostname, "127.0.0.1", "localhost", "[::1]"]) controller?.previews.shownIn(`http://${name}:${server.port}`);
   app.start();
 
   return {

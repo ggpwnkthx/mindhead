@@ -840,5 +840,7 @@ export interface AppState {
   /** Names only; values never leave the controller except into a workspace. */
   secrets: { name: string; scope: string }[];
   forwards: { workspaceId: string; port: number; localPort: number }[];
+  /** Forwarded ports that are open a second time, with our script in the pages. See core/preview.ts. */
+  previews: { workspaceId: string; port: number; url: string; origin: string }[];
   devices: DeviceInfo[];
 }

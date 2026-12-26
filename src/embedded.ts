@@ -4,6 +4,7 @@
  */
 export interface Embedded {
   guest?: string;
+  preview?: string;
   web?: Record<string, { type: string; base64: string }>;
 }
 

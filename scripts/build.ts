@@ -8,6 +8,7 @@
 
 import { rmSync } from "node:fs";
 import { buildGuest } from "../src/guest-bundle.ts";
+import { buildPreview } from "../src/preview-bundle.ts";
 import { buildWeb } from "../src/server/web.ts";
 import { VERSION } from "../src/version.ts";
 
@@ -17,7 +18,7 @@ const here = `${process.platform}-${process.arch}`;
 const targets = asked.includes("all") ? TARGETS : asked.length ? asked : [here];
 
 const web = Object.fromEntries(Object.entries(await buildWeb()).map(([path, f]) => [path, { type: f.type, base64: Buffer.from(f.body).toString("base64") }]));
-const embedded = { guest: await buildGuest(), web };
+const embedded = { guest: await buildGuest(), preview: await buildPreview(), web };
 
 for (const target of targets) {
   if (!TARGETS.includes(target)) throw new Error(`unknown target ${target}; there is: ${TARGETS.join(", ")}`);
