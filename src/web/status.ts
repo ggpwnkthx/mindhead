@@ -8,6 +8,7 @@
 
 import { crewOf, type AppState, type AuditReport, type DeviceInfo, type Host, type LoginInfo, type ProviderUsage, type RoomInfo, type Step, type Task, type TerminalInfo, type Workspace } from "../shared/types.ts";
 import { levelOf } from "../shared/usage.ts";
+import { plural } from "./format.ts";
 
 export type Tone =
   /** Something is going on. */
@@ -122,6 +123,9 @@ const HOST: Record<Host["state"], Look> = {
   offline: look("failed", "Offline"),
 };
 export const hostLook = (h: Pick<Host, "state">): Look => HOST[h.state];
+
+/** "3 starts failed here in the last hour", or nothing if none did. */
+export const failedStarts = (h: Pick<Host, "startsFailed">): string => (h.startsFailed ? `${plural(h.startsFailed, "start")} failed here in the last hour` : "");
 
 /** Something that was checked and is as it should be, or isn't: an isolation check, a check of a host. */
 export const checkLook = (ok: boolean): Look => (ok ? look("done", "Passed") : look("failed", "Failed"));

@@ -258,7 +258,7 @@ export class Queue {
     if (w.archivedAt) return "Its workspace is archived.";
     if (w.state === "stopped") return "Its workspace is stopped.";
     if (w.state === "creating" || (w.state === "running" && this.app.workspaces.comingUp(w.id))) return "Its workspace is still being set up.";
-    if (w.state !== "running") return w.detail ? `Mindhead can't reach its workspace: ${w.detail}` : "Mindhead can't reach its workspace.";
+    if (w.state !== "running") return w.detail ? `Mindhead can't reach its workspace: ${w.detail.split("\n")[0]}` : "Mindhead can't reach its workspace.";
     if (this.app.orchestrators.isPaused(w)) return "Its orchestrator is paused.";
     if (w.agent.signedOut) return "Its harness isn't signed in.";
     if (w.agent.asks === "person") return "It asked you something.";

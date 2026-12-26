@@ -35,6 +35,8 @@ export interface HostFacts {
   selinux: boolean;
   /** Can nested engines work here? With the reason when they can't. */
   nesting: { ok: boolean; reason?: string };
+  /** Where the engine keeps volumes, on the host. Left out when that is inside of a virtual machine. */
+  volumes?: string;
 }
 
 export type HostState = "connecting" | "online" | "offline";
@@ -43,6 +45,21 @@ export interface Host extends HostConfig {
   state: HostState;
   error?: string;
   facts?: HostFacts;
+  /** Workspaces that are starting there right now. */
+  starting: number;
+  /** Starts that failed there in the last hour, since Mindhead was started. */
+  startsFailed: number;
+}
+
+/** What a workspace says about its own container engine, once that answers or the time is up. */
+export interface EngineAnswer {
+  up: boolean;
+  /** Something listened on its port at the last try. */
+  open?: boolean;
+  /** What the last try met. */
+  error?: string;
+  /** For how long it tried. */
+  ms?: number;
 }
 
 // ── Projects ─────────────────────────────────────────────────────────────

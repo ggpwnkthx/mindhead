@@ -152,7 +152,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
 
     "activity.list": (p) => conversations.list(p),
 
-    "host.add": (p) => change((s) => put(s.hosts, { id: newId("h"), name: p.name || p.target, ssh: { target: p.target, port: p.port, identityFile: p.identityFile }, engine: p.engine, state: "offline", error: "The demo connects to no machine." })),
+    "host.add": (p) => change((s) => put(s.hosts, { id: newId("h"), name: p.name || p.target, ssh: { target: p.target, port: p.port, identityFile: p.identityFile }, engine: p.engine, state: "offline", error: "The demo connects to no machine.", starting: 0, startsFailed: 0 })),
     "host.update": (p) => change(() => Object.assign(host(p.id), p)),
     "host.remove": (p) => change((s) => drop(s.hosts, p.id)),
     "host.probe": none,
@@ -170,7 +170,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       // As for real: the work on a host that is away can't be saved, so that one stays, and the project with it.
       const stuck = p.force ? [] : all.filter((w) => w.state === "unreachable");
       const saved = takeAway(all.filter((w) => !stuck.includes(w)), p.force);
-      if (stuck.length) throw new Error(`${name} stays, because not everything in it could be removed. ${stuck.map((w) => `${w.name}: couldn't save its work, so it stays: ${w.detail}. Remove it with "force" to lose the work.`).join("; ")}`);
+      if (stuck.length) throw new Error(`${name} stays, because not everything in it could be removed. ${stuck.map((w) => `${w.name}: couldn't save its work, so it stays: ${w.detail?.split("\n")[0]}. Remove it with "force" to lose the work.`).join("; ")}`);
       return change((s) => {
         drop(s.projects, p.id);
         s.tasks = s.tasks.filter((t) => t.projectId !== p.id);

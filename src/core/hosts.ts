@@ -38,7 +38,7 @@ export class Hosts {
   all(): Host[] {
     return this.app.store.hosts.all().map((config) => {
       const live = this.live.get(config.id);
-      return { ...config, state: live?.state ?? "offline", error: live?.error, facts: live?.engine?.facts };
+      return { ...config, state: live?.state ?? "offline", error: live?.error, facts: live?.engine?.facts, starting: this.app.workspaces.starting(config.id), startsFailed: this.app.workspaces.failed.lastHour(config.id) };
     });
   }
 

@@ -88,6 +88,20 @@ A workspace runs on a host: this machine, or any machine you added with
 Boards and other serial devices plugged into the machine Mindhead runs on can be
 given to an agent in any container, on any host: [HARDWARE.md](HARDWARE.md).
 
+### When a start fails
+
+The error says what failed, at which step, how long was waited, how the host's engine sees
+the container (still running, exited with which code, out of memory, restarting, missing)
+and what the container said last. It also has the host at that moment: how many workspaces
+were starting there, its load, and how much memory and room for volumes was free. What the
+host doesn't tell within a few seconds is left out.
+
+A setup command that is still running after 15 minutes fails nothing: the start's log says
+so, and the agent starts beside it.
+
+A host's row under Hosts says how many starts failed there in the last hour, and the server
+prints a line for each. Both are only counted while Mindhead runs.
+
 ## Going back
 
 Mindhead keeps checkpoints of a workspace's code: the exact state of the files at a

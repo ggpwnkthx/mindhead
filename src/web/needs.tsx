@@ -63,7 +63,7 @@ function NeedItem({ w, need, inInbox, onDone, settled }: { w: Workspace; need: N
       <Waits tone="failed" look={workspaceLook("failed")} title="It couldn't be started" actions={<>
         <a className="btn ghost" href={agentHref(w.id)}>See why</a>
         <Act kind="primary" icon={RefreshCw} data-next="" run={() => finish(() => attempt(() => rpc("workspace.start", { id: w.id })))}>Try again</Act>
-      </>}>{needText(need, w)}</Waits>
+      </>}>{firstLine(needText(need, w))}</Waits>
     );
     case "setup": return (
       <Waits tone="failed" look={workspaceLook("failed")} title={`The setup command failed with exit code ${need.terminal.exitCode}`} actions={<>

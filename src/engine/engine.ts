@@ -73,8 +73,8 @@ export class Engine {
     if (code !== 0 && !isMissing(stderr)) throw new Error(`could not remove ${name}: ${stderr.trim()}`);
   }
 
-  async inspect(name: string): Promise<any | undefined> {
-    const { code, stdout, stderr } = await this.exec(["inspect", "--type", "container", name], { allowFailure: true, timeoutMs: 30_000 });
+  async inspect(name: string, timeoutMs = 30_000): Promise<any | undefined> {
+    const { code, stdout, stderr } = await this.exec(["inspect", "--type", "container", name], { allowFailure: true, timeoutMs });
     if (code !== 0) {
       if (isMissing(stderr)) return undefined;
       throw new Error(stderr.trim() || `could not inspect ${name}`);
@@ -107,6 +107,12 @@ export class Engine {
 
   async logs(name: string, lines = 40): Promise<string> {
     const { stdout, stderr } = await this.exec(["logs", "--tail", String(lines), name], { allowFailure: true, timeoutMs: 20_000 });
+    return `${stdout}${stderr}`.trim();
+  }
+
+  /** What a container said last, or an error if the engine can't tell. */
+  async output(name: string, lines: number, timeoutMs: number): Promise<string> {
+    const { stdout, stderr } = await this.exec(["logs", "--tail", String(lines), name], { timeoutMs });
     return `${stdout}${stderr}`.trim();
   }
 

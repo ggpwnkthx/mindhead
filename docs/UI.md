@@ -288,7 +288,7 @@ One function for each kind of thing, in [status.ts](../src/web/status.ts). Each 
 | Workspace | `workspaceLook(status)` | building, working → `working`; waiting → `needs`; held → `held`; done, ready, stopped, failed as they are; lost → `unknown` |
 | Task | `taskLook(task, status?)` | waiting → `next`; running → what its agent is; review → `held`; done, failed; dropped → `stopped` |
 | Test, test run | `testLook(result)` | passed → `done`; failed; running → `working`; skipped → `stopped`; pending → `next`; anything else → `unknown` |
-| Host | `hostLook(host)` | online → `ready`; connecting → `working`; offline → `failed` |
+| Host | `hostLook(host)` | online → `ready`; connecting → `working`; offline → `failed`; `failedStarts(host)` has the words for starts that failed there |
 | Login | `loginLook(login)` | needs a new sign-in → `needs`; signed in or a key → `ready`; else `stopped` |
 | Sign-in under way | `roomLook(room)` | making → `working`; open → `needs`; done, failed |
 | Plan or key | `usageLook(usage)` | limited → `failed`; nearly used up → `needs`; ok → `ready`; else `unknown` |

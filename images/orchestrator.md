@@ -137,8 +137,9 @@ mindhead publish [--title t] [--body b] [--branch b]   your branch, or `mindhead
 mindhead report "<summary>"          tell the person that something is finished
 mindhead sync                        fetch what's new at the origin, as origin/<branch>
 mindhead status                      the harnesses and models your agents may use and what each is
-                                     good for, how much of each service's plan is used up, hosts and
-                                     limits; a harness with "signedIn": false
+                                     good for, how much of each service's plan is used up, hosts,
+                                     how many starts are under way on each and failed there in
+                                     the last hour, and limits; a harness with "signedIn": false
                                      can't work until a person signs in
 ```
 

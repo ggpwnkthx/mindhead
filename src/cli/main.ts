@@ -571,7 +571,7 @@ function list(s: AppState, archived = false): void {
   if (archived) return table([["WORKSPACE", "ARCHIVED", "PROJECT", "BRANCH", "CHANGES"], ...all.toSorted((a, b) => b.archivedAt! - a.archivedAt!).map((w) => [w.name, new Date(w.archivedAt!).toLocaleString(), name(s.projects, w.projectId), w.branch, changes(w)])]);
   table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "TIMER", "CHANGES"], ...all.map((w) => [
     w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId), timer(w),
-    w.detail ?? changes(w),
+    w.detail?.split("\n")[0] ?? changes(w),
   ])]);
 }
 
@@ -890,7 +890,7 @@ async function settled(id: string): Promise<void> {
   for (;;) {
     const now = (await state()).workspaces.find((x) => x.id === id);
     if (!now) throw new Error("it was removed");
-    if (now.detail && now.detail !== said && process.stdout.isTTY) process.stdout.write(`\r\x1b[K${now.detail.slice(0, (process.stdout.columns || 80) - 1)}`);
+    if (now.detail && now.detail !== said && process.stdout.isTTY) process.stdout.write(`\r\x1b[K${now.detail.split("\n")[0]!.slice(0, (process.stdout.columns || 80) - 1)}`);
     said = now.detail ?? "";
     if (now.state !== "creating") {
       if (process.stdout.isTTY) process.stdout.write("\r\x1b[K");

@@ -205,7 +205,7 @@ export class AgentApi {
         atTheSameTime: crew.atOnce,
         notesOnModelsFrom: this.app.about.at ? new Date(this.app.about.at).toISOString().slice(0, 10) : `Mindhead ${VERSION}`,
         harnesses: crew.harnesses.map((id) => this.harnessStatus(crew, project, id)),
-        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length })),
+        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length, startingThere: h.starting, startsFailedLastHour: h.startsFailed })),
         ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${STARTS} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
     };
