@@ -281,12 +281,13 @@ function waitsFor(app: ReturnType<typeof useApp>, c: Card): string | undefined {
 
 /** A task that has no agent has no page, so what it says is read here. */
 function TaskText({ task: t }: { task: Task }) {
-  const { note, removal } = wordsOn(t, useApp());
+  const { note, removal, starts } = wordsOn(t, useApp());
   return (
     <div className="board-more">
       <h4>Task</h4><pre>{cut(t.brief, 4000)}</pre>
       {t.report && <><h4>Report</h4><pre>{cut(t.report, 4000)}</pre></>}
       {note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{cut(note, 4000)}</pre></>}
+      {starts && <><h4>Starts</h4><pre>{cut(starts, 4000)}</pre></>}
       {removal && <><h4>Its workspace</h4><pre>{removal}</pre></>}
     </div>
   );

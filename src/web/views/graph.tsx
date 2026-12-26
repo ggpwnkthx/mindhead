@@ -236,7 +236,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
   const app = useApp();
   const { harnesses, hosts } = app;
   const { task, agent } = row;
-  const { note, removal } = wordsOn(task, app);
+  const { note, removal, starts } = wordsOn(task, app);
   const [confirmDrop, setConfirm] = useState(false);
   const confirm = confirmDrop && !finished(task);
   const [error, setError] = useState("");
@@ -277,6 +277,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
       <div><h3>Brief</h3><pre>{text(task.brief, 6000)}</pre></div>
       {task.report && <div><h3>Report</h3><pre>{text(task.report, 6000)}</pre></div>}
       {note && <div><h3>{task.state === "failed" ? "What went wrong" : "Why it was dropped"}</h3><pre>{text(note, 2000)}</pre></div>}
+      {starts && <div><h3>Starts</h3><pre>{text(starts, 4000)}</pre></div>}
       {removal && <div><h3>Its workspace</h3><pre>{removal}</pre></div>}
     </>}
   </Dialog>;

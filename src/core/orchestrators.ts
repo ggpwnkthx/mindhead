@@ -13,8 +13,10 @@
 
 import { crewOf, type Crew, type SentHow, type Host, type ProjectConfig, type ProviderUsage, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { adoptedLine, doing, since } from "../shared/adopted.ts";
+import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempts.ts";
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
+import { quoted } from "../shared/quote.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
 import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
@@ -326,7 +328,7 @@ export class Orchestrators {
       }
     }
     const { changes } = workspaces.get(w.id);
-    this.put(task.id, { state: "done", endedAt: Date.now(), told: undefined, changes: changes && { files: changes.files, additions: changes.additions, deletions: changes.deletions } });
+    this.put(task.id, { state: "done", endedAt: Date.now(), attempts: this.ending(task.id, "done"), told: undefined, changes: changes && { files: changes.files, additions: changes.additions, deletions: changes.deletions } });
     // Its work is saved in the mirror as well, uncommitted files included.
     void workspaces.remove(w.id, { by: "orchestrator", why: "once it had accepted its work" }).catch(() => {});
     return { done: true, left: this.left(lead.projectId) };
@@ -353,7 +355,7 @@ export class Orchestrators {
   async drop(task: Task, why: string, by: Removal["by"] = "orchestrator"): Promise<{ later: boolean }> {
     if (!isOpen(task)) return { later: false };
     const { workspaces, store, messenger } = this.app;
-    this.put(task.id, { state: "dropped", note: why, endedAt: Date.now(), told: undefined, carried: undefined });
+    this.put(task.id, { state: "dropped", note: why, endedAt: Date.now(), attempts: this.ending(task.id, "dropped", this.broken(task.workspaceId)), told: undefined, carried: undefined });
     // An archived workspace is the person's to keep.
     const w = this.archived(task) ? undefined : store.workspaces.get(task.workspaceId ?? "");
     if (!w) return { later: false };
@@ -384,7 +386,7 @@ export class Orchestrators {
     // All of it before the removal, which can take minutes: meanwhile it waits, and may be dropped.
     // The answer says what it waits for, so that it isn't told again.
     const held = this.held({ ...task, ...next }, crew);
-    const now = this.put(task.id, { ...next, state: "waiting", ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, held, told: held ? `held:${held.until}` : undefined });
+    const now = this.put(task.id, { ...next, state: "waiting", attempts: this.ending(task.id, "retried", this.broken(task.workspaceId)), ...this.leaving(task.id, task.workspaceId), report: undefined, note: undefined, failures: undefined, startedAt: undefined, endedAt: undefined, carried: undefined, ran: undefined, held, told: held ? `held:${held.until}` : undefined });
     if (task.workspaceId) {
       const later = this.app.workspaces.lingers(task.workspaceId);
       const removal = this.clear(task.workspaceId, { by: "orchestrator", why: "to start it over" });
@@ -485,8 +487,9 @@ export class Orchestrators {
       if (task.state !== "running" || task.workspaceId) continue;
       const claimed = new Set(this.app.store.tasks.all().flatMap((t) => [t.workspaceId, ...(t.leaving ?? [])]));
       const made = this.app.store.workspaces.all().find((w) => w.parentId === lead.id && !claimed.has(w.id) && w.prompt === briefing(task).trim());
-      if (!made) { this.put(task.id, { state: "waiting", startedAt: undefined }); continue; }
-      this.put(task.id, { workspaceId: made.id, carried: undefined });
+      // A start that never got as far as a workspace didn't happen.
+      if (!made) { this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts?.filter((a) => a.ended !== undefined) }); continue; }
+      this.put(task.id, { workspaceId: made.id, carried: undefined, attempts: this.madeIn(task.id, task.startedAt, made) });
       if (task.carried) this.app.queue.putIn(made.id, task.carried);
     }
   }
@@ -521,7 +524,7 @@ export class Orchestrators {
     const { name } = task;
     if (!config) {
       const gone = this.app.workspaces.removal(task.workspaceId);
-      this.put(task.id, { state: "dropped", note: gone ? removedNote(gone) : "Its workspace was removed", endedAt: Date.now() });
+      this.put(task.id, { state: "dropped", note: gone ? removedNote(gone) : "Its workspace was removed", endedAt: Date.now(), attempts: this.ending(task.id, "dropped") });
       return tell(`${gone ? `${whoRemoved(gone)} removed ${this.called(task, gone.name)}, with its workspace${gone.why ? `, ${gone.why}` : ""}` : `${name}'s workspace is gone`}. Nothing it did is in your branch.`);
     }
     const who = this.called(task);
@@ -558,12 +561,12 @@ export class Orchestrators {
     }
     if (open.some((i) => i.kind === "ask")) return;
 
-    if (w.state === "error" && !config.launchedAt && this.again(task)) return;
+    if (w.state === "error" && !config.launchedAt && this.again(lead, task, failureOf(w))) return;
     if (w.state === "error") {
       const why = quote(w.detail ?? "no reason was given", 1500);
       return config.launchedAt
         ? once(`error:${w.detail}`, `${who}'s workspace has a problem:\n${why}\nTry "mindhead retry ${name}", which starts it over, or tell the person.`)
-        : once("failed", `${who} couldn't be started:\n${why}\nTry "mindhead retry ${name}", maybe with another --host or --harness, or tell the person.`, { state: "failed", note: w.detail });
+        : once("failed", `${who} couldn't be started:\n${why}\nTry "mindhead retry ${name}", maybe with another --host or --harness, or tell the person.`, { state: "failed", note: w.detail, attempts: this.ending(task.id, "failed", failureOf(w)) });
     }
     if (w.state === "stopped") return once("stopped", `A person stopped ${who}. It goes on with "mindhead send ${name}" once they start it again.`);
     if (w.state !== "running") return;
@@ -651,13 +654,48 @@ export class Orchestrators {
     return this.app.store.inbox.all().some((i) => (i.by ?? i.workspaceId) === lead.id && i.kind !== "ask" && i.at > ended) ? 0 : ended;
   }
 
-  /** Engines and networks have their moments. The first failure to start is worth another try, without a word. What was said to its agent meanwhile goes to the next one. */
-  private again(task: Task): boolean {
+  /**
+   * Engines and networks have their moments. The first failure to start is worth
+   * another try. Why it failed is kept with the task, and the orchestrator hears
+   * of it as news. What was said to its agent meanwhile goes to the next one.
+   */
+  private again(lead: WorkspaceConfig, task: Task, failure: Failure): boolean {
     if (task.failures) return false;
+    const who = this.called(task);
+    const attempts = this.ending(task.id, "failed", { ...failure, again: true });
     const carried = (task.workspaceId && this.app.queue.takeOut(task.workspaceId)) || task.carried;
-    this.put(task.id, { failures: 1, state: "waiting", carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined, ran: undefined });
+    this.put(task.id, { failures: 1, state: "waiting", attempts, carried, ...this.leaving(task.id, task.workspaceId), startedAt: undefined, ran: undefined });
     if (task.workspaceId) void this.clear(task.workspaceId, { by: "mindhead", why: "to start it over", force: true });
+    const host = this.app.hosts.all().find((h) => h.id === attempts?.at(-1)?.hostId)?.name;
+    const [first, rest] = reasonLines(failure.why);
+    this.app.messenger.tell(lead.id, `${who}'s first start failed${host ? ` on ${host}` : ""} (${quoted(first, 200)}); Mindhead started it again.${rest ? `\n${quote(rest, 1500)}` : ""}`);
     return true;
+  }
+
+  // ── What became of its starts ──────────────────────────────────────────
+
+  /** Its starts with the one under way ended. A failure is kept of a task that has none, too: one that was adopted, or planned by an older Mindhead. */
+  private ending(taskId: string, how: NonNullable<Attempt["how"]>, more: Partial<Failure> & { again?: boolean } = {}): Task["attempts"] {
+    const task = this.app.store.tasks.get(taskId);
+    if (!task) return undefined;
+    let list = task.attempts;
+    if (how === "failed" && (!list?.length || list.at(-1)!.ended !== undefined)) {
+      const w = this.app.store.workspaces.get(task.workspaceId ?? "");
+      list = withAttempt(list, { at: task.startedAt ?? Date.now(), workspaceId: w?.id, workspaceName: w?.name, hostId: w?.hostId ?? task.hostId, harness: task.harness, model: task.model });
+    }
+    return ended(list, how, more);
+  }
+
+  /** What is wrong with a workspace that is about to be removed, if something is. */
+  private broken(workspaceId: string | undefined): Failure | undefined {
+    if (!workspaceId || !this.app.store.workspaces.get(workspaceId)) return undefined;
+    const w = this.app.workspaces.get(workspaceId);
+    return w.state === "error" ? failureOf(w) : undefined;
+  }
+
+  /** Its starts with the workspace written into the one that was begun at `at`. */
+  private madeIn(taskId: string, at: number | undefined, made: Pick<WorkspaceConfig, "id" | "name" | "model">): Task["attempts"] {
+    return this.app.store.tasks.get(taskId)?.attempts?.map((a) => (a.at === at ? { ...a, workspaceId: made.id, workspaceName: made.name, model: made.model } : a));
   }
 
   private async dispatch(lead: WorkspaceConfig): Promise<void> {
@@ -706,7 +744,9 @@ export class Orchestrators {
       room--;
       left--;
       // From here on it counts, whatever comes of it.
-      this.put(task.id, { state: "running", startedAt: Date.now(), told: undefined, held: undefined });
+      const startedAt = Date.now();
+      const attempts = withAttempt(this.app.store.tasks.get(task.id)!.attempts, { at: startedAt, hostId, harness: task.harness, model: task.model });
+      this.put(task.id, { state: "running", startedAt, attempts, told: undefined, held: undefined });
       try {
         head ??= (await this.app.workspaces.collect(lead.id)).head;
         // What it left open is settled at the last moment, with what a person allows at that moment.
@@ -715,6 +755,7 @@ export class Orchestrators {
           projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
           prompt: briefing(task), nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
         });
+        this.put(task.id, { attempts: this.madeIn(task.id, startedAt, made) });
         // Dropped in the meantime, or even started over? Then it isn't needed.
         const now = this.app.store.tasks.get(task.id);
         if (now?.state === "running") {
@@ -728,8 +769,8 @@ export class Orchestrators {
         // Dropped or started over in the meantime: then this failure is no news.
         if (this.app.store.tasks.get(task.id)?.state !== "running") continue;
         const note = err instanceof Error ? err.message : String(err);
-        if (this.again(task)) continue;
-        this.put(task.id, { state: "failed", note });
+        if (this.again(lead, task, { why: note })) continue;
+        this.put(task.id, { state: "failed", note, attempts: this.ending(task.id, "failed", { why: note }) });
         this.app.messenger.tell(lead.id, `${task.name} couldn't be started:\n${quote(note, 1500)}\nTry "mindhead retry ${task.name}", or tell the person.`);
       }
     }
@@ -866,6 +907,11 @@ export class Orchestrators {
     return { running: "is being worked on", review: "is yours to review", failed: "couldn't start", done: "is done", dropped: "was dropped" }[t.state];
   }
 }
+
+type Failure = Pick<Attempt, "step"> & { why: string };
+
+/** Why a workspace in error couldn't be made. */
+const failureOf = (w: Workspace): Failure => ({ why: w.detail ?? "no reason was given", step: w.progress?.steps.find((s) => s.state === "failed")?.id });
 
 function briefing(task: Task): string {
   return `${task.brief}\n\n(You are one of several agents working on this project at the same time, each in a workspace of its own. The project's orchestrator gave you this task, "${task.name}", and will review and merge your branch. Stay with your task, so that the branches fit together. Commit your work, then run: mindhead report "<what you did, how you checked it, what is left>". If you need a decision, run: mindhead ask "<question>".)`;
