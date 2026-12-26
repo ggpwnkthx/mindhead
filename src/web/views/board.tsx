@@ -3,9 +3,10 @@
  * every planned task is a card, in the column that says what happens next.
  */
 
-import { ArrowRight, Check, CirclePlay, Columns3, Ellipsis, FileDiff, GitPullRequest, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, Check, CirclePlay, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { Task, Workspace } from "../../shared/types.ts";
+import { AnswerForm, PublishActs, useOther } from "../answers.tsx";
 import { Counts } from "../changes.tsx";
 import { PublishDialog, RemoveDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
@@ -13,7 +14,7 @@ import { projectPath, workspacePath } from "../route.ts";
 import { useCommits } from "../repo-view.tsx";
 import { RenameDialog, workspaceMenu } from "../sidebar.tsx";
 import { workspaceLook } from "../status.ts";
-import { needText, wishOf } from "../attention.ts";
+import { publishWords, wishOf } from "../attention.ts";
 import { ago, attempt, firstLine, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useStored } from "../store.ts";
 import { CacheTimer, TurnTimer } from "../timers.tsx";
 import { Act, Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
@@ -282,30 +283,24 @@ function waitsFor(app: ReturnType<typeof useApp>, c: Card): string | undefined {
 
 /** What waits for the person, to be dealt with right on the card. */
 function Asks({ card: c, w }: { card: Card; w: Workspace }) {
-  const [answer, setAnswer] = useState("");
   const ask = c.needs.find((n) => n.kind === "question")?.item;
   const publish = c.needs.find((n) => n.kind === "publish")?.item;
-  const send = async () => { if (answer.trim()) await attempt(() => rpc("inbox.answer", { id: ask!.id, answer }), "Answered"); };
   const wish = publish && wishOf(publish);
+  const whose = useOther(publish);
   const other = c.needs[0];
   return (
     <>
       {ask && (
-        <form className="board-ask" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          <p>{cut(ask.body, 1000)}</p>
-          <input id={answerId(c.key)} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" aria-label={`Your answer to ${titleOf(w)}`} />
-          <Act kind="primary" disabled={!answer.trim()} run={send}>Answer</Act>
-        </form>
-      )}
-      {publish && (
         <div className="board-ask">
-          <p>{cut(needText({ kind: "publish", item: publish }, w))}</p>
-          {wish?.branch && <p className="board-branch">As <code>{cut(wish.branch, 100)}</code></p>}
-          <div className="board-buttons">
-            <Button kind="ghost" icon={GitPullRequest} onClick={() => openTab(publish.workspaceId, { tab: "changes" })}>Review</Button>
-            <Act run={() => attempt(() => rpc("inbox.publish", { id: publish.id, approve: false }), "Declined")}>Decline</Act>
-            <Act kind="primary" run={() => attempt(() => rpc("inbox.publish", { id: publish.id, approve: true }), (m) => m)}>Publish</Act>
-          </div>
+          <p>{cut(ask.body, 1000)}</p>
+          <AnswerForm key={ask.id} item={ask} id={answerId(c.key)} label={`Your answer to ${titleOf(w)}`} />
+        </div>
+      )}
+      {publish && wish && (
+        <div className="board-ask">
+          <p>{cut(publishWords(wish, whose))}</p>
+          {wish.branch && <p className="board-branch">As <code>{cut(wish.branch, 100)}</code></p>}
+          <div className="board-buttons"><PublishActs item={publish} review /></div>
         </div>
       )}
       {other && !("item" in other) && other.kind !== "failed" && <div className="board-buttons">{

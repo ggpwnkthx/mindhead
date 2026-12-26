@@ -46,6 +46,7 @@
 .board-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .board-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-1); padding: var(--space-2); background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: var(--radius-s); }
 .board-ask p { white-space: pre-wrap; max-height: 9em; overflow: auto; font-size: var(--size-s); }
+.board-ask form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .board-ask .btn { justify-self: start; }
 .board-branch { color: var(--dim); }
 .board-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }

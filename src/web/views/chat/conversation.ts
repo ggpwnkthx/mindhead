@@ -43,10 +43,9 @@ export class Conversation {
   /** Whether the transcript was ever read. Then what is here is as complete as it gets, also when it can't be read for a while. */
   private whole = false;
 
-  /** Kept while its tab isn't in front: where it was read, what was unfolded, and answers that were begun. */
+  /** Kept while its tab isn't in front: where it was read, and what was unfolded. */
   anchor?: Anchor;
   readonly open = new Set<string>();
-  readonly drafts = new Map<string, string>();
 
   constructor(private readonly read: Read, private readonly now: () => number = Date.now) {}
 

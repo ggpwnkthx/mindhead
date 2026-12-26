@@ -4,11 +4,12 @@ import { Bot, ChevronDown, ChevronRight, CircleCheck, Copy, FileText, Globe, Lis
 import { createContext, Fragment, memo, useContext, useMemo, useState, type ReactNode } from "react";
 import type { ToolKind } from "../../../shared/activity.ts";
 import { span } from "../../../shared/timers.ts";
-import type { AppState, InboxItem, Workspace } from "../../../shared/types.ts";
+import type { AppState, Workspace } from "../../../shared/types.ts";
 import { stepLook, taskLook, testLook, workspaceLook, type Look } from "../../status.ts";
-import { ago, attempt, rpc, titleOf, useApp, useClock } from "../../store.ts";
-import { Act, Banner, Button, IconButton, StatusDot } from "../../ui.tsx";
-import { openTab } from "../kit.ts";
+import { AnswerForm, GotIt, PublishActs } from "../../answers.tsx";
+import { publishWords, type Wish, wishOf } from "../../attention.ts";
+import { ago, titleOf, useApp, useClock } from "../../store.ts";
+import { Banner, IconButton, StatusDot } from "../../ui.tsx";
 import { insertIntoComposer, quoted } from "./composer.ts";
 import { commandOf, editOf, fileOf, inputOf, isCut, outputOf } from "./steps.ts";
 import { Change, Code, copyText, FileLink, Markdown } from "./text.tsx";
@@ -19,8 +20,6 @@ export interface Talk {
   w: Workspace;
   isOpen(id: string): boolean;
   setOpen(ids: string[], on: boolean): void;
-  /** Answers that are being written, by question. */
-  drafts: Map<string, string>;
 }
 export const TalkContext = createContext<Talk>(undefined!);
 
@@ -168,15 +167,6 @@ function StepBody({ step: s, live }: { step: Step; live: boolean }) {
 
 // ── What somebody has to answer ──────────────────────────────────────────
 
-/** The body of a wish to publish comes from the workspace, so it may be anything. */
-export function wishOf(item: InboxItem | undefined): { title?: string; body?: string; branch?: string } {
-  try {
-    const raw = JSON.parse(item?.body ?? "") as Record<string, unknown>;
-    const text = (x: unknown) => (typeof x === "string" && x ? x.slice(0, 4000) : undefined);
-    return { title: text(raw.title), body: text(raw.body), branch: text(raw.branch) };
-  } catch { return {}; }
-}
-
 /** Who a question is for, seen from this chat. */
 function whom(app: AppState, w: Workspace, to: string | undefined): string {
   const other = app.workspaces.find((x) => x.id === to);
@@ -190,10 +180,8 @@ function Answer({ by, to, text, at }: { by: "person" | "agent"; /** Whom the que
 }
 
 function AskedRow({ event: e, answer }: { event: Asked; answer?: { by: "person" | "agent"; text: string; at: number } }) {
-  const { w, drafts } = useContext(TalkContext);
+  const { w } = useContext(TalkContext);
   const app = useApp();
-  const [draft, setDraftNow] = useState(() => drafts.get(e.inboxId) ?? "");
-  const setDraft = (text: string) => { drafts.set(e.inboxId, text); setDraftNow(text); };
   const item = app.inbox.find((i) => i.id === e.inboxId);
   // It may be from one of this agent's own agents, or about one of them.
   const other = item && item.workspaceId !== w.id ? app.workspaces.find((x) => x.id === item.workspaceId) : undefined;
@@ -207,7 +195,7 @@ function AskedRow({ event: e, answer }: { event: Asked; answer?: { by: "person" 
   if (e.kind === "report") {
     return (
       <section className="chat-asked" aria-label={`Report of ${who.toLowerCase()}`}>
-        <Banner icon={CircleCheck} actions={yours && <Act run={() => attempt(() => rpc("inbox.answer", { id: e.inboxId, answer: "read" }))}>Done</Act>}>
+        <Banner icon={CircleCheck} actions={yours && <GotIt item={item} />}>
           <p className="chat-asked-who"><b>{mine ? "Report" : `Report of ${who}`}</b><When at={e.at} /></p><Markdown id={w.id} text={e.text} />
         </Banner>
       </section>
@@ -215,20 +203,17 @@ function AskedRow({ event: e, answer }: { event: Asked; answer?: { by: "person" 
   }
   const declined = said?.text.startsWith("Not approved.");
   const look = yours ? workspaceLook("waiting") : open ? workspaceLook("held") : declined ? taskLook({ state: "dropped" }) : stepLook({ state: "done" });
-  const send = async () => { if (draft.trim() && (await attempt(() => rpc("inbox.answer", { id: e.inboxId, answer: draft }))).ok) drafts.delete(e.inboxId); };
-  const wish = e.kind === "publish-request" ? wishOf(item) : undefined;
+  // What it wrote may make no sense, or be gone from the inbox. The record has its title.
+  const wish = e.kind === "publish-request" ? { title: e.text, ...(item && Object.fromEntries(Object.entries(wishOf(item)).filter(([, v]) => v))) } as Wish : undefined;
+  const wants = wish && publishWords(wish, mine && other ? titleOf(other) : undefined).replace(/^Wants/, open ? "wants" : "wanted");
   return (
     <section className="chat-asked" aria-label={wish ? "Asks to publish" : "Question"}>
-      <Banner tone={yours ? "needs" : undefined} look={look} actions={wish && yours && <>
-        <Button kind="ghost" onClick={() => openTab(other?.id ?? w.id, { tab: "changes" })}>Review</Button>
-        <Act run={() => attempt(() => rpc("inbox.publish", { id: e.inboxId, approve: false }), "Declined")}>Decline</Act>
-        <Act kind="primary" run={() => attempt(() => rpc("inbox.publish", { id: e.inboxId, approve: true }), (m) => m)}>Publish</Act>
-      </>}>
-        <p className="chat-asked-who"><b>{wish ? `${who} ${open ? "wants" : "wanted"} to publish ${other && mine ? titleOf(other) : "its branch"}` : `${who} ${open ? "asks" : "asked"}`}</b><When at={e.at} /></p>
-        <Markdown id={w.id} text={wish ? wish.title ?? e.text : e.text} />
+      <Banner tone={yours ? "needs" : undefined} look={look} actions={wish && yours && <div className="waits-do"><PublishActs item={item} review /></div>}>
+        <p className="chat-asked-who"><b>{`${who} ${wants ?? (open ? "asks" : "asked")}`}</b><When at={e.at} /></p>
+        {!wish && <Markdown id={w.id} text={e.text} />}
         {wish?.branch && <p><span>As <code>{wish.branch}</code></span></p>}
         {wish?.body && <Markdown id={w.id} text={wish.body} />}
-        {!wish && yours && <form onSubmit={(ev) => { ev.preventDefault(); void send(); }}><input value={draft} onChange={(ev) => setDraft(ev.target.value)} placeholder="Your answer" aria-label="Your answer" /><Act kind="primary" disabled={!draft.trim()} run={send}>Answer</Act></form>}
+        {!wish && yours && <AnswerForm item={item} />}
         {open && !yours && <p><span>It is for {whom(app, w, item.to)} to answer.</span></p>}
         {said && (wish ? <p><span>{said.text}</span></p> : <Answer by={said.by} to={item?.to} text={said.text} at={said.at} />)}
       </Banner>

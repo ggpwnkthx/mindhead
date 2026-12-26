@@ -146,7 +146,6 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
     w,
     isOpen: (id) => talk.open.has(id),
     setOpen: (ids, on) => { for (const id of ids) if (on) talk.open.add(id); else talk.open.delete(id); bump(); },
-    drafts: talk.drafts,
   }), [w, talk, opened]);
 
   return (

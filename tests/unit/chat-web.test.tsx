@@ -25,7 +25,7 @@ let n = 0;
 const ev = (kind: ActivityEvent["kind"], rest: object = {}) => ({ id: `e${++n}`, at: 1, session: "s", kind, ...rest }) as unknown as ActivityEvent;
 const tool = (kind: string, rest: object = {}) => ev("tool", { tool: kind, name: kind, title: "x", input: "{}", ok: true, output: "", ...rest });
 function show(events: ActivityEvent[], { open = false, working = false } = {}): string {
-  const context = { w, isOpen: () => open, setOpen: () => {}, drafts: new Map<string, string>() };
+  const context = { w, isOpen: () => open, setOpen: () => {} };
   return renderToStaticMarkup(<TalkContext value={context}>{rowsOf(groupTurns(events), working).map((row) => <RowView key={row.key} row={row} />)}</TalkContext>).replace(/<svg.*?<\/svg>/gs, "");
 }
 const md = (text: string) => renderToStaticMarkup(<Markdown id="w1" text={text} />).replace(/<svg.*?<\/svg>/gs, "");
@@ -133,14 +133,14 @@ test("a wish to publish is approved where it is, and a report is a report", () =
   const e = ev("publish-request", { inboxId: "i1", by: "agent", text: "Cursor" });
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: JSON.stringify({ title: "Cursor", branch: "x/y", body: "Closes #1" }) }];
   const html = show([e]);
-  for (const text of [">Review</button>", ">Decline</button>", ">Publish</button>", "The agent wants to publish its branch", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
+  for (const text of [">Review</button>", ">Decline</button>", ">Publish</button>", "The agent wants to publish: Cursor", "<code>x/y</code>", "Closes #1"]) expect(html).toContain(text);
   // Its body comes from the workspace, and may be anything.
   for (const body of ["not json", "null", "[]", '{"title":{"a":1}}']) { inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body }]; expect(show([e])).toContain("Cursor"); }
   inbox = [{ id: "i1", workspaceId: "w1", kind: "publish", to: "user", body: "{}", answeredAt: 5, answer: "Not approved. Later." }];
   expect(show([e])).toContain("Not approved. Later.");
   expect(show([e])).not.toContain(">Publish</button>");
   inbox = [{ id: "i2", workspaceId: "w1", kind: "report", to: "user", body: "All done" }];
-  expect(show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })])).toContain(">Done</button>");
+  expect(show([ev("report", { inboxId: "i2", by: "agent", text: "All done" })])).toContain(">Got it</button>");
 });
 
 test("the small things get a word", () => {

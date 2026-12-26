@@ -65,22 +65,25 @@ export function statusIn(app: App, w: Workspace, seenAt: number | undefined): St
 
 export interface Wish { title?: string; body?: string; branch?: string }
 
-/** What a request to publish says. An agent wrote it, so nothing in it is taken for granted. */
+/** What a request to publish says. An agent wrote it, so nothing in it is taken for granted, and it is only so long. */
 export function wishOf(item: Pick<InboxItem, "body">): Wish {
   try {
     const got = JSON.parse(item.body) as Record<string, unknown> | null;
-    const text = (key: string) => (typeof got?.[key] === "string" && got[key] ? (got[key] as string) : undefined);
+    const text = (key: string) => (typeof got?.[key] === "string" && got[key] ? (got[key] as string).slice(0, 4000) : undefined);
     return { title: text("title"), body: text("body"), branch: text("branch") };
   } catch {
     return {};
   }
 }
 
+/** `other` is whose branch it is, where that isn't the one who asks. */
+export const publishWords = ({ title }: Wish, other?: string): string => `Wants to publish${other ? ` ${other}` : ""}${title ? `: ${title}` : other ? "" : " its branch"}`;
+
 /** A need in one sentence, for where there is one line. What an agent wrote may have more than one. */
 export function needText(need: Need, w: Workspace): string {
   switch (need.kind) {
     case "question": return need.item.body;
-    case "publish": { const { title } = wishOf(need.item); return title ? `Wants to publish: ${title}` : "Wants to publish its branch"; }
+    case "publish": return publishWords(wishOf(need.item));
     case "signIn": return "Not signed in";
     case "paused": return "Paused after many new agents";
     case "terminal": return w.agent.message || "Waits for an answer in its terminal";
