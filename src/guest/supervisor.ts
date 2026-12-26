@@ -20,6 +20,7 @@ import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
 import * as hunks from "./hunks.ts";
 import { Checkpoints } from "./checkpoints.ts";
+import { Limits } from "./limits.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
 import { inTerminal, inTranscripts } from "./search.ts";
@@ -94,6 +95,8 @@ export class Supervisor {
     // A harness that says itself when it is done says so here. One that is only watched ends by going quiet; see endTurnIfQuiet.
     else if (s.state === "idle" || s.state === "exited") void this.endTurn();
   }, undefined, (text) => this.broadcast("turn", { text }));
+
+  private readonly limits = new Limits((told) => this.broadcast("limits", told));
 
   private readonly logins = new Logins(HOME);
 
@@ -234,6 +237,7 @@ export class Supervisor {
           kernel: kernelFacts(),
           confirms: true,
           devices: true,
+          limits: this.limits.now(),
         };
       case "ping": return "pong";
       // Labels can't be changed. This is where another controller finds the name.
@@ -287,6 +291,7 @@ export class Supervisor {
 
       // From inside the workspace.
       case "hook": {
+        if (p.source === "claude-status") return this.limits.status(p.data);
         // Claude Code says what the prompt was; the others only say when a turn is over.
         if (p.source === "claude" && p.data?.hook_event_name === "UserPromptSubmit") {
           const prompt = typeof p.data.prompt === "string" ? p.data.prompt : undefined;

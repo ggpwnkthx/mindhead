@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { paths } from "../../src/core/paths.ts";
 import { addresses, turnedAway } from "../../src/core/usage.ts";
-import { fullest, inWords, levelOf, windowText } from "../../src/shared/usage.ts";
+import { fullest, inWords, levelOf, limitedSays, SOURCE, usageLine, windowText } from "../../src/shared/usage.ts";
 import type { ProviderUsage, WorkspaceConfig } from "../../src/shared/types.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
@@ -73,7 +73,7 @@ const SPENT: Record<string, () => unknown> = {
 let app: ControllerType;
 let server: ReturnType<typeof Bun.serve>;
 let answer: (path: string, req: Request) => Response;
-const asked: { path: string; auth: string | null; beta: string | null; account: string | null }[] = [];
+const asked: { method: string; path: string; auth: string | null; beta: string | null; account: string | null }[] = [];
 /** Half a minute later, so that "look now" asks again. */
 const later = () => (app.usage as any).asked.clear();
 
@@ -98,7 +98,7 @@ beforeEach(() => {
   for (const file of [paths.secretsFile(), paths.loginsFile(), paths.database()]) rmSync(file, { force: true });
   asked.length = 0;
   answer = (path) => Response.json((SAYS[path] ?? (() => ({})))());
-  server = Bun.serve({ port: 0, fetch: (req) => { const path = new URL(req.url).pathname; asked.push({ path, auth: req.headers.get("authorization"), beta: req.headers.get("anthropic-beta"), account: req.headers.get("chatgpt-account-id") }); return answer(path, req); } });
+  server = Bun.serve({ port: 0, fetch: (req) => { const path = new URL(req.url).pathname; asked.push({ method: req.method, path, auth: req.headers.get("authorization"), beta: req.headers.get("anthropic-beta"), account: req.headers.get("chatgpt-account-id") }); return answer(path, req); } });
   for (const id of Object.keys(addresses)) addresses[id] = `${server.url}/${id}`;
   app = new Controller();
 });
@@ -106,6 +106,8 @@ beforeEach(() => {
 afterEach(() => {
   app.store.close();
   server.stop(true);
+  // Whatever happened: Mindhead only ever asks, and never sends a service anything to answer.
+  expect(asked.filter((a) => a.method !== "GET")).toEqual([]);
   Object.assign(addresses, real);
   // A test that made the clock stand still leaves it as it was.
   setSystemTime();
@@ -198,14 +200,14 @@ test("a service that doesn't tell leaves it at that, and what was known stays", 
   signedIn();
   answer = (path) => (path === "/anthropic" ? new Response("", { status: 403 }) : Response.json((SAYS[path] ?? (() => ({})))()));
   await app.usage.refresh();
-  expect(usage("anthropic")).toMatchObject({ source: "unknown", windows: [], problem: "Anthropic doesn't tell this login" });
+  expect(usage("anthropic")).toMatchObject({ source: "unknown", windows: [], problem: "Anthropic doesn't tell this login. Its numbers come once a Claude Code agent has run on this login and got an answer" });
   expect(usage("openai").problem).toBeUndefined();
 
   // A login that isn't accepted is told from one that can't be reached.
   later();
   answer = (path) => (path === "/anthropic" ? new Response("", { status: 401 }) : Response.json((SAYS[path] ?? (() => ({})))()));
   await app.usage.refresh("anthropic");
-  expect(usage("anthropic").problem).toBe("Anthropic doesn't accept the login");
+  expect(usage("anthropic").problem).toStartWith("Anthropic doesn't accept the login. ");
 
   const before = usage("openai");
   later();
@@ -217,6 +219,162 @@ test("a service that doesn't tell leaves it at that, and what was known stays", 
   const again = new Controller();
   expect(again.usage.all().find((u) => u.provider === "openai")).toMatchObject({ windows: before.windows, source: "service", problem: "OpenAI answered 500" });
   again.store.close();
+});
+
+/** What Claude Code gives its status line, as 2.1.358 was seen to: percent, and seconds since 1970. */
+const plan = (five: unknown = 29, week: unknown = 7) => ({ five_hour: { used_percentage: five, resets_at: inSeconds(7200) }, seven_day: { used_percentage: week, resets_at: inSeconds(259200) } });
+const PLAN = [{ label: "5-hour limit", usedPercent: 29, resetsAt: inSeconds(7200) * 1000 }, { label: "Weekly limit", usedPercent: 7, resetsAt: inSeconds(259200) * 1000 }];
+const tell = (id: string, limits: unknown, age: unknown = 0) => app.usage.reported(id, { limits, age });
+/** A login made with `claude setup-token`: the usage address refuses it. */
+const refuses = (status = 403) => { answer = (path) => (path === "/anthropic" ? new Response("", { status }) : Response.json((SAYS[path] ?? (() => ({})))())); };
+const waits = () => (app.store.usage.get("anthropic")!.nextAt - Date.now()) / MINUTE;
+
+test("Claude Code in a workspace tells how much of its plan is used", async () => {
+  setSystemTime(T0);
+  signedIn();
+  app.store.workspaces.put(workspace("w1", "claude"));
+  tell("w1", plan());
+  expect(usage("anthropic")).toEqual({ provider: "anthropic", source: "agent", at: T0, inUse: true, windows: PLAN });
+  expect([SOURCE[usage("anthropic").source], levelOf(usage("anthropic")), usageLine(usage("anthropic"))]).toEqual(["told by Claude Code", "ok", "5-hour limit 29% (starts over in 2h), Weekly limit 7% (starts over in 3d); not limited"]);
+  // It was told without anything being asked.
+  expect(asked).toEqual([]);
+
+  // What was told while no controller was there counts from then, and doesn't replace what is newer.
+  tell("w1", plan(20), 10 * MINUTE);
+  expect(usage("anthropic")).toMatchObject({ at: T0, windows: PLAN });
+  setSystemTime(T0 + 30 * MINUTE);
+  tell("w1", plan(40), 10 * MINUTE);
+  expect(usage("anthropic").at).toBe(T0 + 20 * MINUTE);
+  expect(usage("anthropic").windows[0]!.usedPercent).toBe(40);
+
+  // A window that has started over is no longer known; the week still is.
+  setSystemTime(T0 + 3 * HOUR);
+  expect(usage("anthropic").windows).toEqual([PLAN[1]!]);
+});
+
+test("only an agent on the account that is signed in tells about it", async () => {
+  signedIn();
+  app.store.workspaces.put(workspace("elsewhere", "claude", "minimax/MiniMax-M4"));
+  app.store.workspaces.put(workspace("other", "codex"));
+  app.store.workspaces.put(workspace("w1", "claude"));
+  const nothing = () => expect(app.store.usage.all()).toEqual([]);
+  tell("elsewhere", plan());
+  tell("other", plan());
+  tell("nobody", plan());
+  nothing();
+  // A gateway of the project's own goes before the account.
+  for (const name of ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK"]) {
+    app.secrets.set("p", name, "https://proxy.example");
+    tell("w1", plan());
+    nothing();
+    app.secrets.delete("p", name);
+  }
+  // So does a key for just this project, and the key for all when that is the one in use.
+  app.secrets.set("p", "ANTHROPIC_API_KEY", "sk-ant-api-key");
+  tell("w1", plan());
+  nothing();
+  app.secrets.delete("p", "ANTHROPIC_API_KEY");
+  app.secrets.set("all", "ANTHROPIC_API_KEY", "sk-ant-api-key");
+  app.logins.store.put({ ...app.logins.store.get("anthropic")!, use: "key" });
+  tell("w1", plan());
+  nothing();
+  // With the account in use, the key for all doesn't matter.
+  app.logins.store.put({ ...app.logins.store.get("anthropic")!, use: "login" });
+  tell("w1", plan());
+  expect(usage("anthropic").source).toBe("agent");
+
+  // After signing in again, what was told before may be another plan's, and so is what an agent from before tells.
+  const at = Date.now() + 1000;
+  app.store.workspaces.put({ ...workspace("w1", "claude"), agentStart: { at: at - 5000, fresh: false } });
+  app.logins.store.put({ ...app.logins.store.get("anthropic")!, at });
+  setSystemTime(at + 1000);
+  expect(usage("anthropic").source).toBe("unknown");
+  tell("w1", plan());
+  expect(usage("anthropic").source).toBe("unknown");
+  app.store.workspaces.put({ ...workspace("w1", "claude"), agentStart: { at: at + 500, fresh: false } });
+  tell("w1", plan());
+  expect(usage("anthropic").source).toBe("agent");
+});
+
+test("what a workspace tells is taken only as far as it can be true", async () => {
+  setSystemTime(T0);
+  signedIn();
+  app.store.workspaces.put(workspace("w1", "claude"));
+  for (const told of [undefined, null, "x", 7, [], {}, { limits: plan() }, { limits: plan(), age: -1 }, { limits: plan(), age: NaN }, { limits: plan(), age: "0" }]) app.usage.reported("w1", told);
+  for (const limits of [null, "full", [], { five_hour: null, seven_day: "100%" }, plan("29", "7"), plan(NaN, Infinity), plan({}, [50])]) tell("w1", limits);
+  for (const resets_at of [undefined, null, "1798269600", NaN, Infinity, -5, inSeconds(-60)]) tell("w1", { five_hour: { used_percentage: 100, resets_at } });
+  expect(app.store.usage.all()).toEqual([]);
+
+  tell("w1", { five_hour: { used_percentage: -20, resets_at: 1e300, note: "\x1b[31m" }, seven_day: { used_percentage: 1e300, resets_at: inSeconds(3600) }, "<b>": { used_percentage: 5, resets_at: inSeconds(60) }, spend_limit: { used_percentage: 5, resets_at: inSeconds(60) } });
+  expect(usage("anthropic").windows).toEqual([{ label: "5-hour limit", usedPercent: 0, resetsAt: T0 + 5 * HOUR }, { label: "Weekly limit", usedPercent: 100, resetsAt: inSeconds(3600) * 1000 }]);
+  expect(JSON.stringify(app.store.usage.all())).not.toMatch(/note|<b>|spend/);
+});
+
+test("a window that is full by what Claude Code tells limits until it starts over", async () => {
+  setSystemTime(T0);
+  signedIn();
+  app.store.workspaces.put(workspace("w1", "claude"));
+  tell("w1", plan(100, 60));
+  expect(usage("anthropic")).toMatchObject({ source: "agent", limited: true, limitedBy: "agent", limitedUntil: inSeconds(7200) * 1000 });
+  expect([limitedSays(usage("anthropic")), levelOf(usage("anthropic"))]).toEqual(["Claude Code says", "limited"]);
+  setSystemTime(inSeconds(7200) * 1000);
+  expect([usage("anthropic").limited, levelOf(usage("anthropic"))]).toEqual([undefined, "ok"]);
+  // With both full, the week still counts when the five hours are over.
+  setSystemTime(T0);
+  tell("w1", plan(100, 100));
+  setSystemTime(inSeconds(7200) * 1000);
+  expect(usage("anthropic")).toMatchObject({ limited: true, limitedUntil: inSeconds(259200) * 1000 });
+});
+
+test("that the usage address refuses the login is no problem while agents tell", async () => {
+  for (const status of [401, 403]) {
+    setSystemTime(T0);
+    app.store.usage.delete("anthropic");
+    asked.length = 0;
+    later();
+    signedIn();
+    app.store.workspaces.put(workspace("w1", "claude"));
+    refuses(status);
+    await tick();
+    // Until one has told, it says where the numbers will come from.
+    expect(usage("anthropic")).toMatchObject({ source: "unknown", windows: [] });
+    expect(usage("anthropic").problem).toEndWith("Its numbers come once a Claude Code agent has run on this login and got an answer");
+    expect(waits()).toBe(60);
+    tell("w1", plan());
+    expect(usage("anthropic")).toEqual({ provider: "anthropic", source: "agent", at: T0, inUse: true, windows: PLAN });
+    // From then on it is asked once a day.
+    expect(waits()).toBe(24 * 60);
+    setSystemTime(T0 + 23 * HOUR);
+    await tick();
+    expect(asked.filter((a) => a.path === "/anthropic")).toHaveLength(1);
+    setSystemTime(T0 + 24 * HOUR);
+    await tick();
+    expect(asked.filter((a) => a.path === "/anthropic")).toHaveLength(2);
+    expect([waits(), usage("anthropic").source, usage("anthropic").problem]).toEqual([24 * 60, "agent", undefined]);
+    // Another login is tried at once.
+    app.logins.store.put({ ...app.logins.store.get("anthropic")!, at: T0 + 25 * HOUR });
+    setSystemTime(T0 + 25 * HOUR + MINUTE);
+    await tick();
+    expect(asked.filter((a) => a.path === "/anthropic")).toHaveLength(3);
+  }
+});
+
+test("what the usage address says goes before what agents tell", async () => {
+  setSystemTime(T0);
+  signedIn();
+  app.store.workspaces.put(workspace("w1", "claude"));
+  tell("w1", plan(100));
+  await app.usage.refresh("anthropic");
+  expect(usage("anthropic")).toMatchObject({ source: "service", windows: [{ usedPercent: 62 }, { usedPercent: 31 }, { usedPercent: 4 }, { usedPercent: 25 }] });
+  expect(usage("anthropic").limited).toBeUndefined();
+  setSystemTime(T0 + MINUTE);
+  tell("w1", plan());
+  expect([usage("anthropic").source, usage("anthropic").at]).toEqual(["service", T0]);
+  // Once it doesn't tell any more, the agents' newer numbers count.
+  later();
+  refuses();
+  await app.usage.refresh("anthropic");
+  expect(usage("anthropic")).toMatchObject({ source: "agent", at: T0 + MINUTE, windows: PLAN });
 });
 
 test("a login that is for git only isn't asked about, and a key still is", async () => {

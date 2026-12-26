@@ -15,14 +15,14 @@ mindhead usage            # what is known
 mindhead usage --now      # ask every service that can tell, then show it
 ```
 
-Mindhead says where each number comes from: *measured by the service*, *seen by
-Mindhead*, or *nothing known*.
+Mindhead says where each number comes from: *measured by the service*, *told by
+Claude Code*, *seen by Mindhead*, or *nothing known*.
 
 ## What the services tell
 
 | Service | Asked with | What it says | Where that is from |
 | --- | --- | --- | --- |
-| Anthropic | the Claude account | 5-hour limit, weekly limits (all models, Opus, Sonnet, other apps), extra usage | the address Claude Code's `/usage` reads |
+| Anthropic | the Claude account | 5-hour limit, weekly limits (all models, Opus, Sonnet, other apps), extra usage; with a `claude setup-token` login only the 5-hour and the weekly limit | the address Claude Code's `/usage` reads, or else the Claude Code agents that run (see below) |
 | OpenAI | the ChatGPT account | 5-hour and weekly limits, further limits by model, a spending limit, credits | the address Codex's `/status` reads |
 | GitHub | the GitHub login, or the token for Copilot CLI | premium requests used of the month's quota | the address GitHub's own programs read |
 | OpenRouter | API key | credits used of the credits bought | its API documentation |
@@ -34,6 +34,28 @@ Mindhead*, or *nothing known*.
 An API key for Anthropic or OpenAI has no plan to ask about, and the other
 services in the list have no such address that is documented. There Mindhead
 goes by what it sees.
+
+**With a login made by `claude setup-token`**, which is the one Mindhead offers,
+Anthropic's usage address isn't expected to tell: such a login may only send
+messages, and Claude Code itself doesn't ask the address with one. (That it
+refuses was not tried with a real login.) The numbers then come from the Claude
+Code agents that run anyway: Claude Code gets them with every answer and hands
+them to its status line command, and Mindhead gives it one that passes them on.
+That costs nothing, and Mindhead never sends Anthropic a message itself.
+
+- They are as fresh as the last answer one of the agents got (within a minute,
+  when nothing changed), and there are none until one has run and got an answer.
+  A window that has started over since is left out until the next answer.
+- Only the 5-hour and the weekly limit are known this way, not the weeks of single
+  models, and not extra usage. So a window that is full counts as limited until it
+  starts over, also where extra usage would pay for more.
+- Only agents on the account that is signed in now count: not those on an API key,
+  a gateway or another service, nor those started before the last sign-in.
+- Where the usage address does tell a login, what it says goes first.
+
+Claude Code has room for one status line command, and the one Mindhead gives it goes
+before a `statusLine` in a project's or a person's own settings. So such a line
+doesn't show in a workspace. Mindhead's prints nothing.
 
 Mindhead uses the login as it is. It reads the token, sends it to the service it
 belongs to, and never renews or changes a login. The part that renews a ChatGPT
@@ -59,7 +81,8 @@ rate limits isn't taken for a limit.
   and a schedule that is switched off don't count. From the machine Mindhead
   runs on, never from a workspace.
 - A service that doesn't answer is left twice as long each time, up to an hour.
-  One that doesn't accept the login or doesn't tell it is left an hour.
+  One that doesn't accept the login or doesn't tell it is left an hour, and
+  Anthropic's a day while agents tell. After a new sign-in it is asked at once.
 - What a service said is kept in Mindhead's database, across restarts. A service
   that can't be reached doesn't take the numbers away.
 - "Look now" asks at once, but not more often than every half minute per

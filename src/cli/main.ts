@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
-import { byNeed, inWords, isLimited, SOURCE, windowText } from "../shared/usage.ts";
+import { byNeed, inWords, isLimited, limitedSays, SOURCE, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
 import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
@@ -764,7 +764,7 @@ async function usage(now: boolean): Promise<void> {
   if (!all.length) return console.log("Nothing is known yet. Mindhead asks a service once something runs on it. Ask now with: mindhead usage --now");
   const rows = [...all].sort(byNeed).flatMap((u) => {
     const state = isLimited(u)
-      ? `turning requests away${u.limitedUntil ? ` for ${inWords(u.limitedUntil - Date.now())}` : ""} (${u.limitedBy === "seen" ? `seen by Mindhead${u.why ? `: "${u.why}"` : ""}` : "the service says"})`
+      ? `turning requests away${u.limitedUntil ? ` for ${inWords(u.limitedUntil - Date.now())}` : ""} (${u.limitedBy === "seen" ? `seen by Mindhead${u.why ? `: "${u.why}"` : ""}` : limitedSays(u)})`
       : [SOURCE[u.source] + ago(u.at), u.problem, u.inUse ? "" : "not in use"].filter(Boolean).join("; ");
     const windows = u.windows.map((w) => [w.label, windowText(w), w.resetsAt ? (w.resetsAt > Date.now() ? `in ${inWords(w.resetsAt - Date.now())}` : "now") : ""]);
     return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), "", "", "", state]];

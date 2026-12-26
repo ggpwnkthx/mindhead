@@ -7,6 +7,10 @@
  * with the login it already holds: it reads the token and sends it to the
  * service it belongs to. Nothing is renewed, changed or written back.
  *
+ * Anthropic's address refuses the login that Mindhead offers. Claude Code gets
+ * its plan's numbers with every answer, though, and tells its status line. So
+ * the agents that run anyway tell Mindhead, which never sends a message itself.
+ *
  * Where a service tells nothing, Mindhead goes by what it sees: an agent that
  * was turned away, on its screen or in what its harness says. That is kept
  * apart from the service's own numbers, and ends when the limit does or when
@@ -17,7 +21,7 @@
  * reached doesn't take the numbers away.
  */
 
-import { crewOf, type Provider, type ProviderUsage, type UsageWindow, type Workspace } from "../shared/types.ts";
+import { crewOf, type Provider, type ProviderUsage, type UsageWindow, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { ask } from "./forges.ts";
 import { harness as harnessOf } from "./harnesses.ts";
@@ -35,6 +39,8 @@ const SLOWEST = 60 * MINUTE;
 const LOOK_NOW_GAP = 30_000;
 /** A message that doesn't say when a limit ends is taken to last this long. */
 const UNSAID = 15 * MINUTE;
+/** How long a login that Anthropic's usage address refused isn't tried there again, while agents tell. */
+const REFUSED_FOR = 24 * 60 * MINUTE;
 
 /** What is kept of a provider between runs. */
 export interface Known {
@@ -45,6 +51,10 @@ export interface Known {
   /** When the service last answered. */
   at: number;
   problem?: string;
+  /** The last time it was asked, it refused the login. */
+  refused?: boolean;
+  /** What Claude Code in a workspace told. Kept apart from what the service said. */
+  told?: { windows: UsageWindow[]; at: number };
   /** What Mindhead saw on an agent's screen. */
   seen?: { at: number; until?: number; why: string };
   nextAt: number;
@@ -132,6 +142,21 @@ function anthropic(data: any): Reading {
     windows.push(win("Extra usage", { percent: extra.utilization, used: num(extra.used_credits)! / 100, limit: num(extra.monthly_limit) === undefined ? undefined : num(extra.monthly_limit)! / 100, unit: "USD", resetsAt: new Date(now.getFullYear(), now.getMonth() + 1, 1) }));
   }
   return { windows, ...spent(windows) };
+}
+
+/** The windows Claude Code tells about, and how long each is at most. */
+const TOLD = [["five_hour", "5-hour limit", 5 * 60 * MINUTE], ["seven_day", "Weekly limit", 7 * 24 * 60 * MINUTE]] as const;
+
+/**
+ * What Claude Code gives its status line as rate_limits: percent, and seconds since 1970. It comes out of a
+ * workspace, which could say anything, so only numbers that can be true are taken, under names of Mindhead's own.
+ */
+function claudeCode(limits: any, now: number): UsageWindow[] {
+  return TOLD.flatMap(([key, label, longest]) => {
+    const used = limits?.[key]?.used_percentage, resets = limits?.[key]?.resets_at;
+    if (!Number.isFinite(used) || !Number.isFinite(resets) || resets * 1000 <= now) return [];
+    return [{ label, usedPercent: Math.min(100, Math.max(0, used)), resetsAt: Math.min(resets * 1000, now + longest) }];
+  });
 }
 
 /** How long a window is, as Codex's status line says it. */
@@ -393,6 +418,36 @@ export class Usage {
     }
   }
 
+  /** Claude Code in a workspace told how much of its plan is used, `age` milliseconds ago. Nothing about it is sure but its shape after this. */
+  reported(workspaceId: string, told: unknown): void {
+    const w = this.app.store.workspaces.get(workspaceId);
+    if (!w || !told || typeof told !== "object" || !this.onAccount(w)) return;
+    const { limits, age } = told as { limits?: unknown; age?: unknown };
+    if (typeof age !== "number" || !(age >= 0)) return;
+    const now = Date.now(), at = now - age;
+    const windows = claudeCode(limits, now);
+    const k = this.app.store.usage.get("anthropic") ?? this.fresh("anthropic");
+    if (!windows.length || at < (k.told?.at ?? 0) || at < this.signedInAt()) return;
+    // With numbers from here, there is little point in asking an address that refuses the login.
+    const wait = k.refused && k.every < REFUSED_FOR ? { every: REFUSED_FOR, nextAt: k.nextAt - k.every + REFUSED_FOR } : {};
+    this.app.store.usage.put({ ...k, ...wait, told: { windows, at } });
+    this.app.changed();
+  }
+
+  /** Is this Claude Code at Anthropic's own address, with the account that Mindhead holds now? */
+  private onAccount(w: WorkspaceConfig): boolean {
+    if (w.harness !== "claude" || this.serving(w)?.id !== "anthropic" || this.app.logins.paidWith(w) !== "account") return false;
+    // One that was started before the last sign-in still has the login from before, which may be another plan's.
+    if (w.agentStart && w.agentStart.at < this.signedInAt()) return false;
+    // Keys and addresses that a project has for a gateway go before the account.
+    return !Object.keys(this.app.logins.env(w, harnessOf(w.harness))).some((name) => /^(ANTHROPIC_.*(URL|TOKEN|KEY)$|CLAUDE_CODE_USE_)/.test(name));
+  }
+
+  /** When somebody last signed in to Anthropic. */
+  private signedInAt(): number {
+    return this.app.logins.store.get("anthropic")?.at ?? 0;
+  }
+
   // ── Which provider ─────────────────────────────────────────────────────
 
   /** The provider that would serve this harness and model in a project. */
@@ -459,18 +514,32 @@ export class Usage {
   private view(k: Known, inUse: boolean): ProviderUsage {
     const now = Date.now();
     const seen = k.seen && (!k.seen.until || k.seen.until > now) ? k.seen : undefined;
+    const told = this.toldBy(k, now);
+    // The service's own word goes first, for as long as it gives it.
+    const said = told ? { ...told, ...spent(told.windows) } : k;
     // A service that says when the limit ends is believed only until then.
-    const byService = k.limited === true && (k.limitedUntil === undefined || k.limitedUntil > now);
-    const until = byService ? k.limitedUntil : seen?.until;
+    const limited = said.limited === true && (said.limitedUntil === undefined || said.limitedUntil > now);
+    const until = limited ? said.limitedUntil : seen?.until;
+    const by = told ? "agent" : "service";
+    // That it refuses the login is no trouble while agents tell.
+    const problem = told && k.refused ? undefined : k.problem;
     return {
       provider: k.id,
-      windows: k.windows,
-      ...(byService || seen ? { limited: true, limitedBy: byService ? "service" : "seen", ...(until ? { limitedUntil: until } : {}), ...(seen ? { why: seen.why } : {}) } : {}),
-      source: k.at ? "service" : seen ? "seen" : "unknown",
-      at: k.at || seen?.at || 0,
-      ...(k.problem ? { problem: k.problem } : {}),
+      windows: said.windows,
+      ...(limited || seen ? { limited: true, limitedBy: limited ? by : "seen", ...(until ? { limitedUntil: until } : {}), ...(seen ? { why: seen.why } : {}) } : {}),
+      source: said.at ? by : seen ? "seen" : "unknown",
+      at: said.at || seen?.at || 0,
+      ...(problem ? { problem } : {}),
       inUse,
     };
+  }
+
+  /** What agents told, where that is what counts: the service said nothing itself, or can't be asked any more and said it earlier. */
+  private toldBy(k: Known, now: number): Known["told"] {
+    if (!k.told || k.told.at < this.signedInAt() || (k.at && !(k.problem && k.told.at > k.at))) return undefined;
+    // One that has started over since is empty or not begun, and only the next answer tells which.
+    const windows = k.told.windows.filter((w) => w.resetsAt! > now);
+    return windows.length ? { windows, at: k.told.at } : undefined;
   }
 
   private async tick(): Promise<void> {
@@ -479,7 +548,10 @@ export class Usage {
     try {
       const now = Date.now();
       for (const id of this.inUse()) {
-        if (this.canAsk(id) && now >= (this.app.store.usage.get(id)?.nextAt ?? 0)) await this.ask(id);
+        const k = this.app.store.usage.get(id);
+        // Another login may be told what the last one wasn't.
+        const another = !!k?.refused && (this.app.logins.store.get(id)?.at ?? 0) > k.nextAt - k.every;
+        if (this.canAsk(id) && (another || now >= (k?.nextAt ?? 0))) await this.ask(id);
       }
       await this.watch();
     } finally {
@@ -503,11 +575,13 @@ export class Usage {
     const now = () => this.app.store.usage.get(id) ?? k;
     try {
       const reading = await ASKS[id]!.ask(this.loginFor(p, ASKS[id]!.with)!, addresses[id]!, p);
-      this.app.store.usage.put({ ...now(), windows: reading.windows, limited: reading.limited, limitedUntil: reading.limitedUntil, at: Date.now(), problem: undefined, every: EVERY, nextAt: Date.now() + EVERY });
+      this.app.store.usage.put({ ...now(), windows: reading.windows, limited: reading.limited, limitedUntil: reading.limitedUntil, at: Date.now(), problem: undefined, refused: undefined, every: EVERY, nextAt: Date.now() + EVERY });
     } catch (err) {
       // What was known stays; only how long to wait is new.
-      const every = err instanceof NoNumbers && (err.status === 401 || err.status === 403) ? SLOWEST : Math.min(SLOWEST, k.every * 2);
-      this.app.store.usage.put({ ...now(), problem: `${p.name} ${message(err)}`, every, nextAt: Date.now() + every });
+      const refused = err instanceof NoNumbers && (err.status === 401 || err.status === 403);
+      const every = refused ? (now().told ? REFUSED_FOR : SLOWEST) : Math.min(SLOWEST, k.every * 2);
+      const instead = refused && id === "anthropic" ? ". Its numbers come once a Claude Code agent has run on this login and got an answer" : "";
+      this.app.store.usage.put({ ...now(), problem: `${p.name} ${message(err)}${instead}`, refused: refused || undefined, every, nextAt: Date.now() + every });
     }
     this.app.changed();
   }

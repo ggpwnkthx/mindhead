@@ -28,6 +28,8 @@ export interface Hello {
   confirms: boolean;
   /** It can hand devices of the controller's machine on to its programs. */
   devices: boolean;
+  /** What Claude Code in there last told about its plan, unchecked: Usage takes only the numbers. */
+  limits?: unknown;
 }
 
 export interface LinkEvents {
@@ -39,6 +41,8 @@ export interface LinkEvents {
   changes(summary: NonNullable<Workspace["changes"]>): void;
   /** The agent ended a turn; these are its last words. */
   turn?(text: string): void;
+  /** Claude Code told how much of its plan is used. Unchecked: Usage takes only the numbers. */
+  limits?(told: unknown): void;
   /** The agent used its `mindhead` command. */
   request(command: string, params: any): Promise<unknown>;
   /** A program in there connects to a device on this machine. */
@@ -240,6 +244,7 @@ export class Link {
           kernel: untrusted.kernel(raw.kernel),
           confirms: raw.confirms === true,
           devices: raw.devices === true,
+          limits: raw.limits,
         };
         this.hello = hello;
         this.peer = peer;
@@ -293,6 +298,7 @@ export class Link {
         const summary = untrusted.changes(data);
         return summary && this.events.changes(summary);
       }
+      case "limits": return this.events.limits?.(data);
       case "turn": return this.events.turn?.(untrusted.plain(data?.text, 4000));
       case "terminal.screen": {
         // Output that comes after this frame belongs on top of this screen.
