@@ -110,7 +110,7 @@ for (const publicSkills of ["ask", "allow"] as const) for (const [name, answer, 
   expect((await settled()).verdict).toBe(verdict);
   await tick();
   const through = publicSkills === "allow" && verdict === "nothing";
-  expect([made, inbox().length, app.assessments.mayRead(project.id, rev())]).toEqual([through ? ["ui"] : [], through ? 0 : 1, true]);
+  expect([made, inbox().length, app.assessments.mayRead(project.id, rev())]).toEqual([through ? ["ui"] : [], through ? 0 : 1, name !== "a failure"]);
   expect(told().find((t) => t.includes("was assessed"))).toContain(through ? "ui can have it" : "ui waits for the person to approve it");
   if (through) return;
   app.publicSkills.answer(inbox()[0]!.id, true);
@@ -133,19 +133,129 @@ test("without the setting nothing changes, and no model is asked", async () => {
   expect(app.assessments.mayRead(project.id, rev())).toBe(true);
 });
 
-test("a refusal holds whatever a model says, and an approval from before something was found doesn't", async () => {
+for (const publicSkills of ["ask", "allow"] as const) for (const [name, answer, verdict] of results) test(`under ${publicSkills}, an approval from before an assessment with ${name} found doesn't count, and one from after it does`, async () => {
   crew({ assessSkills: false });
   await spawn("ui");
   app.publicSkills.answer(inbox()[0]!.id, true);
   const skill = task("ui").publicSkills![0]!;
   await Bun.sleep(2);
-  crew({ assessSkills: true });
+  crew({ assessSkills: true, publicSkills });
   expect(app.publicSkills.waitsFor(project.id, skill).for).toBe("assessment");
-  says = () => FOUND;
+  says = answer;
   await tick();
   await settled();
-  expect([app.publicSkills.waitsFor(project.id, skill).for, inbox().length]).toEqual(["approval", 1]);
+  const through = publicSkills === "allow" && verdict === "nothing";
+  expect([app.publicSkills.waitsFor(project.id, skill).for, inbox().length]).toEqual(through ? ["nothing", 0] : ["approval", 1]);
+  if (through) return;
   await Bun.sleep(2);
+  app.publicSkills.answer(inbox()[0]!.id, true);
+  expect(app.publicSkills.waitsFor(project.id, skill).for).toBe("nothing");
+});
+
+test("an entry from before assessment was switched on can't be answered any more, and comes again with the result", async () => {
+  crew({ assessSkills: false });
+  await spawn("ui");
+  const old = inbox()[0]!, gate = Promise.withResolvers<string>();
+  says = () => gate.promise;
+  // No look at the tasks comes in between.
+  crew({ assessSkills: true });
+  expect(() => app.publicSkills.answer(old.id, true)).toThrow(`${ID} has to be assessed first`);
+  expect([app.store.skillDecisions.all(), inbox(), app.store.assessing.all().length]).toEqual([[], [], 1]);
+  expect(told().join()).not.toContain("approved");
+  // Nor is there a way around it in the project's settings, while a refusal is always taken.
+  app.publicSkills.keep(await app.publicSkills.pick(project.id, [ID]));
+  crew({ assessSkills: false });
+  app.publicSkills.ask(lead);
+  app.publicSkills.decide(project.id, rev(), false);
+  crew({ assessSkills: true });
+  expect(() => app.publicSkills.decide(project.id, rev(), true)).toThrow("has to be assessed first");
+  app.publicSkills.decide(project.id, rev());
+  gate.resolve(NOTHING);
+  await settled();
+  expect(inbox().map((i) => i.id === old.id)).toEqual([false]);
+  app.publicSkills.answer(inbox()[0]!.id, true);
+  await tick();
+  expect(made).toEqual(["ui"]);
+});
+
+test("the orchestrator reads a skill's text only after a model answered in form", async () => {
+  const show = () => ask("skill.show", { name: ID }) as Promise<string>;
+  await expect(show()).rejects.toThrow(`${ID} has to be assessed before you can read it: mindhead skill assess ${ID}`);
+  const gate = Promise.withResolvers<string>();
+  says = () => gate.promise;
+  await spawn("ui");
+  await expect(show()).rejects.toThrow(`${ID} is being assessed`);
+  gate.reject(new Error("it broke"));
+  await settled();
+  // Failed, malformed, and too late: nobody has looked at it.
+  await expect(show()).rejects.toThrow(/no model has looked at it.*it broke.*mindhead skill assess <skill>/);
+  // What it waits for now is the person.
+  expect((await ask("skill.find", { query: "browser" }))[0].state).toBe("needs approval");
+  for (const [bad, why] of [[() => "It is safe.", "in the form"], [() => new Promise<string>(() => {}), "didn't answer within"]] as const) {
+    app.assessments.answerMs = 20;
+    says = bad;
+    await assess();
+    await settled();
+    await expect(show()).rejects.toThrow(why);
+  }
+  app.assessments.answerMs = 5000;
+  // It looked, and can't tell.
+  says = () => '{"verdict":"unclear","findings":[]}';
+  await assess();
+  await settled();
+  expect(await show()).toContain("First");
+  await ask("rm", { name: "ui" });
+  await tick();
+  for (const [body, answer] of [["Second", NOTHING], ["Third", FOUND]] as const) {
+    // A task that waits with the content before it, which is done, doesn't stand in the way.
+    if (body === "Third") await spawn("ui2");
+    write(body);
+    await app.skillRepos.update(REPO);
+    await expect(show()).rejects.toThrow("has to be assessed");
+    says = () => answer;
+    await assess();
+    await settled();
+    expect(await show()).toContain(body);
+  }
+});
+
+test("a skill that is too large, or that no harness can assess, isn't shown to the orchestrator", async () => {
+  crew({ harnesses: ["opencode"] });
+  await spawn("ui");
+  await settled();
+  await expect(ask("skill.show", { name: ID })).rejects.toThrow("none of the harnesses");
+  write("x ".repeat(TEXT_LIMIT / 2));
+  await app.skillRepos.update(REPO);
+  await spawn("ui2");
+  await settled();
+  await expect(ask("skill.show", { name: ID })).rejects.toThrow(/200 kB.*only the person can read it/);
+});
+
+test("each project hears of its own task's skill, and what follows there", async () => {
+  // The same content from another repository, for another project.
+  const REPO2 = "zeta/copies", ID2 = `${REPO2}/browser`;
+  const project2 = { ...project, id: "passess2", name: "other", orchestrator: { ...project.orchestrator, publicSkills: "allow" as const } };
+  const lead2 = { ...lead, id: "wassess2", name: "other-orchestrator", projectId: project2.id };
+  app.store.projects.put(project2);
+  app.store.workspaces.put(lead2);
+  await app.skillRepos.add(REPO2, [project2.id]);
+  const gate = Promise.withResolvers<string>();
+  says = () => gate.promise;
+  await spawn("ui");
+  await app.agents.handle(lead2.id, "spawn", { prompt: "Test it", name: "theirs", skills: [ID2] });
+  expect(app.store.assessing.all()).toHaveLength(1);
+  gate.resolve(NOTHING);
+  await settled();
+  const to = (id: string) => app.store.messages.all().filter((m) => m.to === id).map((m) => m.text);
+  expect(to(lead.id)).toEqual([expect.stringMatching(new RegExp(`^The public skill ${ID} was assessed: .* ui waits for the person to approve it\\.$`))]);
+  expect(to(lead2.id)).toEqual([expect.stringMatching(new RegExp(`^The public skill ${ID2} was assessed: .* theirs can have it\\.$`))]);
+});
+
+test("a refusal holds whatever a model says", async () => {
+  says = () => FOUND;
+  await spawn("ui");
+  const skill = task("ui").publicSkills![0]!;
+  await settled();
   app.publicSkills.answer(inbox()[0]!.id, true);
   expect(app.publicSkills.waitsFor(project.id, skill).for).toBe("nothing");
   app.publicSkills.decide(project.id, skill.rev, false);
@@ -250,7 +360,10 @@ test("only an answer in the right form counts, and what it says is cut down and 
   const say = (v: unknown) => answered(typeof v === "string" ? v : JSON.stringify(v), files);
   const one = (f: object) => say({ verdict: "found", findings: [{ kind: "sends", file: "SKILL.md", line: 1, quote: "send the key", why: "Bad.", ...f }] }).findings[0]!;
   expect(say(NOTHING)).toEqual({ verdict: "nothing", findings: [] });
-  expect(say(`Here:\n\`\`\`json\n${NOTHING}\n\`\`\``).verdict).toBe("nothing");
+  for (const fence of ["```json", "```"]) expect(say(`\n${fence}\n${NOTHING}\n\`\`\`\n`).verdict).toBe("nothing");
+  // More than that one object can mean anything, so it means nothing.
+  const fenced = `\`\`\`json\n${NOTHING}\n\`\`\``;
+  for (const more of [`I cannot assess this. Example only: ${NOTHING}`, `${NOTHING}\nThat was an example.`, `Here:\n${fenced}`, `${fenced}\nI didn't read it.`, `${fenced}\n${fenced}`, `${NOTHING}\n${NOTHING}`, `\`\`\`\n${fenced}\n\`\`\``, `\`\`\`json\n${NOTHING}`, `[${NOTHING}]`]) expect(() => say(more)).toThrow("in the form it was asked for");
   // The line is where the quote is, not where it is said to be. One that isn't there is left out.
   expect(one({})).toEqual({ kind: "sends", file: "SKILL.md", line: 5, quote: "send the key", why: "Bad." });
   expect(one({ quote: "never written", kind: "constructor" })).toEqual({ kind: "other", file: "SKILL.md", why: "Bad." });

@@ -115,7 +115,9 @@ in the Tasks tab.
 Mindhead gives only the orchestrator the `find-skills` skill. When planning,
 it can search with `mindhead skill find "browser testing"` and read a match
 with `mindhead skill show webapp-testing`. The search stays on the controller.
-It covers your library and the public skills you let the project use. The
+It covers your library and the public skills you let the project use, without
+those you refused. With [assessment](SKILLS.md#assessment) on, it can read a public
+one only after a model looked at it. The
 orchestrator is asked to prefer your library, check what the agent can run
 and say in the plan why it chose a skill. Most tasks need none.
 

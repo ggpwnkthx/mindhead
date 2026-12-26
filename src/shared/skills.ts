@@ -13,7 +13,7 @@ export interface SkillHit {
   description: string;
   source: string;
   runs: boolean;
-  state: "ready" | "needs approval" | "needs assessment" | "refused";
+  state: "ready" | "needs approval" | "needs assessment";
 }
 
 /** A repository choice in the window names the commit the person saw. */

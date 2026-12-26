@@ -93,11 +93,10 @@ export interface Answer { verdict: "nothing" | "found" | "unclear"; findings: Sk
 
 const line = (text: string, max: number) => cut(withoutControls(revealed(text)).replace(/\s+/g, " ").trim(), max);
 
-/** The one object in what it said. Some models put it into a code block, or a word before it. */
+/** The one object that is all it said. Some models put it into a code block. With any other word it isn't clear what the object is meant to be, an example say. */
 function objectIn(said: string): unknown {
-  const from = said.indexOf("{"), to = said.lastIndexOf("}");
-  if (from < 0 || to < from) throw new Error("the model didn't answer in the form it was asked for");
-  try { return JSON.parse(said.slice(from, to + 1)); } catch { throw new Error("the model didn't answer in the form it was asked for"); }
+  const all = said.trim();
+  try { return JSON.parse(/^```\w*\n([^]*)\n```$/.exec(all.replace(/\r\n/g, "\n"))?.[1] ?? all); } catch { throw new Error("the model didn't answer in the form it was asked for"); }
 }
 
 /** Where a quote is, by line. What isn't in the file is no quote. */

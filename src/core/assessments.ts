@@ -59,9 +59,10 @@ export class Assessments {
     return crew.assessSkills && crew.publicSkills !== "off";
   }
 
-  /** Whether an orchestrator may read a public skill's text: with assessment on, only after it, whatever came of it. */
+  /** Whether an orchestrator may read a public skill's text: with assessment on, only after a model looked at it, whatever it said. One that failed is no look. */
   mayRead(projectId: string, rev: string): boolean {
-    return !this.on(projectId) || !!this.of(rev);
+    const a = this.of(rev);
+    return !this.on(projectId) || (!!a && (a.verdict !== "unclear" || !!a.answered));
   }
 
   /** Who does it, or did, in words. */
@@ -147,8 +148,8 @@ export class Assessments {
     const crew = crewOf(this.app.project(projectId));
     if (crew.publicSkills !== "off" && !crew.assessSkills) throw new Error("this project doesn't have public skills assessed. Only the person can switch that on");
     if (!id.includes("/")) throw new Error(`only public skills are assessed, by their whole name, <owner>/<repo>/<name>. "${id}" would be one of the person's library`);
-    // What a task waits with comes first: its repository may have moved on.
-    let skill = orchestrators.tasks(projectId).filter((t) => t.state === "waiting").flatMap((t) => t.publicSkills ?? []).find((s) => s.id === id && publicSkills.has(s));
+    // What a task waits with comes first, unless that is done: its repository may have moved on.
+    let skill = orchestrators.tasks(projectId).filter((t) => t.state === "waiting").flatMap((t) => t.publicSkills ?? []).find((s) => s.id === id && publicSkills.has(s) && (!this.of(s.rev) || this.again(s.rev)));
     if (!skill || crew.publicSkills === "off") {
       const picked = await publicSkills.pick(projectId, [id]);
       skill = picked[0]!.skill;
@@ -206,6 +207,7 @@ export class Assessments {
           const unread = q.unread.length ? { unread: q.unread } : {};
           result = verdict === "nothing" && q.unread.length ? { verdict: "unclear", findings, why: `it has files that aren't text, which no model has seen: ${q.unread.join(", ")}. Nothing was found in the others`, ...unread }
             : { verdict, findings, ...(verdict === "unclear" ? { why: "the model says that it can't tell" } : {}), ...unread };
+          result.answered = true;
         } finally {
           await room.close().catch(() => {});
         }
@@ -238,10 +240,14 @@ export class Assessments {
       const lead = orchestrators.of(projectId);
       if (!lead) continue;
       const waiting = orchestrators.tasks(projectId).filter((t) => t.state === "waiting" && t.publicSkills?.some((s) => s.rev === p.id));
-      if (this.on(projectId) && (waiting.length || (p.asked && p.projectId === projectId))) {
-        const waits = publicSkills.waitsFor(projectId, p.skill).for;
-        const next = !waiting.length ? "" : ` ${waiting.map((t) => t.name).join(" and ")} ${waits === "approval" ? "waits for the person to approve it" : waits === "nothing" ? "can have it" : "can't have it"}.`;
-        this.app.messenger.tell(lead.id, `The public skill ${p.skill.id} was assessed: ${this.outcome(result)}${next}`);
+      // The same content can be in several repositories, so each task has its own name for it.
+      const skills = new Map(waiting.flatMap((t) => t.publicSkills!.filter((s) => s.rev === p.id)).map((s) => [s.id, s]));
+      if (p.asked && p.projectId === projectId) skills.set(p.skill.id, p.skill);
+      if (this.on(projectId)) for (const skill of skills.values()) {
+        const mine = waiting.filter((t) => t.publicSkills!.some((s) => s.rev === p.id && s.id === skill.id));
+        const waits = publicSkills.waitsFor(projectId, skill).for;
+        const next = !mine.length ? "" : ` ${mine.map((t) => t.name).join(" and ")} ${waits === "approval" ? "waits for the person to approve it" : waits === "nothing" ? "can have it" : "can't have it"}.`;
+        this.app.messenger.tell(lead.id, `The public skill ${skill.id} was assessed: ${this.outcome(result)}${next}`);
       }
       publicSkills.ask(lead);
     }
@@ -254,6 +260,14 @@ export class Assessments {
   /** A sentence for an orchestrator. What a model or a harness said in it is quoted. */
   outcome(a: SkillAssessment): string {
     return `${verdictWords(a)}, by ${this.who(a)}${a.why ? ` (${quoted(a.why, 600)})` : ""}.${a.verdict === "unclear" && !a.tooLarge ? " Another model may say more: mindhead skill assess <skill> --harness <harness> --model <model>." : ""}`;
+  }
+
+  /** Why an orchestrator can't read a public skill's text, where `mayRead` says no, and what it can do. */
+  unread({ id, rev }: Pick<PublicSkill, "id" | "rev">): string {
+    const a = this.of(rev);
+    if (this.app.store.assessing.get(rev)) return `${id} is being assessed. You can read it once a model has looked at it`;
+    if (!a) return `${id} has to be assessed before you can read it: mindhead skill assess ${id}`;
+    return `you can't read ${id}, because no model has looked at it. Its assessment: ${this.outcome(a)}${a.tooLarge ? " Another model wouldn't do either, so only the person can read it: they are asked if you plan a task with it." : ""}`;
   }
 
   /** For `mindhead show`: what is known of each public skill of a task, a line each and one for each finding. All that a stranger or a model wrote is quoted. */

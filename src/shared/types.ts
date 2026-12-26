@@ -303,6 +303,8 @@ export interface SkillAssessment extends Assessor {
   unread?: string[];
   /** It is over the limit, so another model wouldn't do either. */
   tooLarge?: true;
+  /** A model looked at it and answered in form. Without it, "unclear" says that none did. */
+  answered?: true;
   findings: SkillFinding[];
   at: number;
 }
