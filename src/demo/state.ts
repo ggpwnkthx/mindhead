@@ -6,6 +6,7 @@
 import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, ReviewNote, Task, TerminalInfo, Workspace } from "../shared/types.ts";
 import { WORK } from "./code.ts";
 import { counts } from "./diff.ts";
+import { graphTasks } from "./graph.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -135,6 +136,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     task({ name: "translations", brief: "Translate the checkout to German and French.", state: "waiting", after: ["api-contract"], harness: "codex", held: { provider: "OpenAI", until: now + 2 * HOUR } }),
     task({ name: "admin-orders", brief: "A page that lists orders for staff.", state: "waiting", after: ["db-schema"], hostId: "h_build" }),
     task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
+    ...graphTasks(now),
   ];
 
   const ask = (i: Pick<InboxItem, "id" | "workspaceId" | "kind" | "body"> & Partial<InboxItem>, mins: number): InboxItem => ({ at: ago(mins * MIN), to: "user", ...i });
