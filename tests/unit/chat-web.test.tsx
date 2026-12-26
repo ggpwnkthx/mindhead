@@ -16,7 +16,7 @@ const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx");
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
-const { quoted, withInserted } = await import("../../src/web/views/chat/composer.ts");
+const { quoted } = await import("../../src/web/views/chat/composer.ts");
 const { Conversation, conversationOf } = await import("../../src/web/views/chat/conversation.ts");
 const { Chat } = await import("../../src/web/views/chat.tsx");
 const { groupTurns, rowsOf } = await import("../../src/web/views/chat/turns.ts");
@@ -150,10 +150,8 @@ test("the small things get a word", () => {
   expect(html.match(/Worked/g)).toHaveLength(1);
 });
 
-test("what is put into the message box goes below what is there", () => {
+test("a quote has a mark on every line, and room below it", () => {
   expect(quoted("a\n\nb\n")).toBe("> a\n>\n> b\n\n");
-  expect(withInserted("", "x")).toBe("x");
-  expect(withInserted("before \n", "x")).toBe("before\n\nx");
 });
 
 /** The whole view, for a workspace whose record was read once. */

@@ -4,17 +4,38 @@ import { ArrowDown, ArrowUp, GripVertical, ListPlus, Pause, Play, Send, Trash2, 
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { fill } from "../shared/snippets.ts";
 import type { QueuedMessage, Workspace } from "../shared/types.ts";
+import { clearDraft, draftOf, setDraft, useDraft, withInserted } from "./drafts.ts";
 import { knownIn, TemplatePick, useBlanks } from "./snippets.tsx";
 import { useSay } from "./say.ts";
 import { attempt, plural, rpc, useApp } from "./store.ts";
 import { Button, IconButton } from "./ui.tsx";
 import "./queue.css";
 
+const draftKey = (workspaceId: string) => `message ${workspaceId}`;
+
+/** The boxes that are in the page, by their agent, each with what gives it the keyboard. */
+const boxes = new Map<string, () => void>();
+/**
+ * A box that isn't there yet gets the keyboard when it comes, unless that takes so long that somebody is at something else.
+ * On a phone the one below the terminal may come first, and make way for the one below the chat. So it isn't only for the first.
+ */
+const PATIENCE = 3000;
+let wanted: { id: string; at: number } | undefined;
+
+/** Adds to what is being written to an agent, and goes to the box. False if there is no box for it in the page: it has the text once it is shown. */
+export function addToMessage(workspaceId: string, text: string): boolean {
+  setDraft(draftKey(workspaceId), withInserted(draftOf(draftKey(workspaceId)), text));
+  const focus = boxes.get(workspaceId);
+  if (focus) focus();
+  else wanted = { id: workspaceId, at: Date.now() };
+  return !!focus;
+}
+
 export function MessageBox({ w }: { w: Workspace }) {
   const app = useApp();
   const q = app.queued[w.id];
   const items = q?.items ?? [];
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(draftKey(w.id));
   const [editing, setEditing] = useState<string>();
   const say = useSay(w);
   // A template that was put in gets its first blank selected.
@@ -22,7 +43,21 @@ export function MessageBox({ w }: { w: Workspace }) {
   const [putIn, setPutIn] = useState(0);
   useBlanks(area, putIn);
 
-  const submit = async () => { if (await say.send(text)) setText(""); };
+  useEffect(() => {
+    const focus = () => void setTimeout(() => {
+      // By then the box shows what was added.
+      const el = area.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.scrollTop = el.scrollHeight;
+    });
+    boxes.set(w.id, focus);
+    if (wanted?.id === w.id && Date.now() - wanted.at < PATIENCE) focus();
+    return () => { if (boxes.get(w.id) === focus) boxes.delete(w.id); };
+  }, [w.id]);
+
+  const submit = async () => { if (await say.send(text)) clearDraft(draftKey(w.id), text); };
   const move = (id: string, to: number) => void attempt(() => rpc("queue.move", { id, to }));
   // A blank left in a template would reach the agent as it is. The button is out of reach then; saying so is for when it is sent all the same.
   const unfilled = fill(text, {}).left.length > 0;

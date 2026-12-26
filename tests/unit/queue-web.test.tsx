@@ -9,7 +9,8 @@ standIn({ useApp: () => state });
 // The copy of React that the page's own files use, so that hooks work outside a browser.
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
-const { MessageBox } = await import("../../src/web/queue.tsx");
+const { addToMessage, MessageBox } = await import("../../src/web/queue.tsx");
+const { clearDraft, draftOf, setDraft } = await import("../../src/web/drafts.ts");
 
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const item = (id: string, text: string, pos: number): QueuedMessage => ({ id, workspaceId: w.id, text, pos, at: pos });
@@ -57,4 +58,23 @@ test("it says why it holds, and that it is paused", () => {
   expect(paused).toContain(">Resume</button>");
   // Paused comes first: that is the person's own doing.
   expect(show({ items, ready: false, paused: true, held: "Its workspace is stopped." })).toContain("Paused. Nothing goes out until you resume.");
+});
+
+test("what is written stays outside of the box, one for each agent, and can be added to", () => {
+  expect(addToMessage(w.id, "> quoted")).toBe(false);
+  expect(show()).toContain("&gt; quoted</textarea>");
+  addToMessage(w.id, "and more");
+  expect(show()).toContain("&gt; quoted\n\nand more</textarea>");
+  addToMessage("w2", "for another");
+  expect(show()).not.toContain("for another");
+  for (const id of ["w1", "w2"]) setDraft(`message ${id}`, "");
+  expect(show()).toContain("></textarea>");
+});
+
+test("what was added while a message was on its way stays", () => {
+  setDraft("x", "sent\n\nadded since");
+  clearDraft("x", "sent");
+  expect(draftOf("x")).toBe("added since");
+  clearDraft("x", "added since");
+  expect(draftOf("x")).toBe("");
 });
