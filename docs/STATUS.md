@@ -9,6 +9,9 @@ apps, computer use and emulators, several accounts per service, plugins, and
 cloud VMs per workspace. Git LFS files and private submodules aren't fetched
 into workspaces.
 
+Nothing acts on the [signals](ORCHESTRATION.md#signals) of an agent that gets nowhere:
+they are shown, and nobody is told.
+
 Only Claude Code and Codex say themselves what they are doing. For the others,
 "working" and "finished" are read from whether the terminal is moving.
 

@@ -1,0 +1,88 @@
+/** Signals on the command line: what `mindhead show` and `mindhead ls` say of a running task. */
+
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
+import type { Controller as ControllerType } from "../../src/core/controller.ts";
+
+const { board, details } = await import("../../src/guest/cli.ts");
+const { Controller } = await import("../../src/core/controller.ts");
+
+const T0 = new Date(2026, 5, 1, 12).getTime();
+const MINUTE = 60_000;
+const project: ProjectConfig = { id: "psig00", name: "shop", source: "/nowhere", defaultBranch: "main", defaults: { host: "local", harness: "claude", nested: false, egress: { mode: "open", allow: [] }, limits: { pids: 100 } }, publish: "ask" };
+const lead: WorkspaceConfig = { id: "wsig00", name: "shop-orchestrator", projectId: project.id, hostId: "local", harness: "claude", branch: "mindhead/shop-orchestrator", base: "0".repeat(40), role: "orchestrator", nested: false, egress: project.defaults.egress, limits: project.defaults.limits, image: "", createdAt: 1, launchedAt: 1 };
+const worker: WorkspaceConfig = { ...lead, id: "wsig01", name: "api", role: undefined, parentId: lead.id };
+const task: Task = { id: "tsig01", projectId: project.id, name: "api", brief: "Build it", after: [], harness: "claude", state: "running", workspaceId: worker.id, at: 1 };
+
+let app: ControllerType;
+let view: Partial<Workspace>;
+beforeEach(() => {
+  setSystemTime(T0);
+  app = new Controller();
+  app.store.projects.put(project);
+  app.store.workspaces.put(lead);
+  app.store.workspaces.put(worker);
+  app.store.tasks.put(task);
+  view = {};
+  const { workspaces, hosts } = app as any;
+  hosts.all = () => [{ id: "local", name: "This machine", state: "online" }];
+  hosts.config = () => ({ id: "local", name: "this machine" });
+  workspaces.get = (id: string) => ({ ...app.store.workspaces.get(id), state: "running", agent: { state: "working", since: T0 - 60 * MINUTE }, ...(id === worker.id ? view : {}) });
+});
+afterEach(() => {
+  for (const c of [app.store.tasks, app.store.workspaces, app.store.projects]) for (const x of c.all()) c.delete(x.id);
+  app.store.close();
+  setSystemTime();
+});
+
+/** What a supervisor saw just now, on a clock that agrees with ours. */
+const vitals = (patch: Partial<NonNullable<Workspace["vitals"]>> = {}): NonNullable<Workspace["vitals"]> => ({ at: T0, got: T0, output: T0, ...patch });
+const stuck = () => vitals({ command: { text: "sleep 590 && cat log", since: T0 }, errors: { text: "error: no such table", times: 5, first: T0 - 30 * MINUTE, last: T0 } });
+const pass = (minutes: number) => setSystemTime(Date.now() + minutes * MINUTE);
+const show = async () => details(await app.agents.handle(lead.id, "show", { name: "api" }));
+const row = async () => board((await app.agents.handle(lead.id, "ls", {})) as Parameters<typeof board>[0]).split("\n")[0]!;
+
+test("show gives each tripped signal a line with its evidence, and ls counts them", async () => {
+  view = { vitals: stuck() };
+  expect(await show()).toContain("\nSignals:\n  got the same error 5 times: error: no such table\n\nThe task:");
+  expect(await row()).toContain("is being worked on (1 signal)");
+  // The same facts, and time has gone on.
+  pass(6);
+  const out = await show();
+  for (const line of ["\n  on one command for 6m", "\n  no output for 6m", "\n  got the same error 5 times"]) expect(out).toContain(line);
+  expect(await row()).toContain("is being worked on (3 signals)");
+});
+
+test("a running task with facts and nothing tripped says that nothing stands out", async () => {
+  view = { vitals: vitals() };
+  expect(await show()).toContain("\nSignals: nothing stands out.\n");
+  expect(await row()).not.toContain("signal");
+});
+
+test("without facts nothing is said", async () => {
+  expect(await show()).not.toContain("Signals");
+  expect(await row()).not.toContain("signal");
+});
+
+test("nothing for a task or a workspace that isn't running", async () => {
+  view = { vitals: stuck() };
+  pass(6);
+  for (const state of ["review", "waiting", "done", "failed"] as const) {
+    app.store.tasks.put({ ...task, state });
+    expect(await show()).not.toContain("Signals");
+    expect(await row()).not.toContain("signal");
+  }
+  app.store.tasks.put(task);
+  view = { ...view, state: "stopped" };
+  expect(await show()).not.toContain("Signals");
+  expect(await row()).not.toContain("signal");
+});
+
+test("looking changes nothing and tells nobody", async () => {
+  view = { vitals: stuck() };
+  pass(20);
+  await show();
+  await row();
+  expect(app.store.tasks.get(task.id)).toEqual(task);
+  expect(app.store.messages.all()).toEqual([]);
+});
