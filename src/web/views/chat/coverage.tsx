@@ -22,5 +22,7 @@ export function ActivityNote({ w, why, retry, chat }: {
     return <p className={quiet}>Mindhead can’t read {name}’s steps. The terminal has the rest.</p>;
   }
   if (why === "nothing-yet") return <p className={quiet} role="status">No steps to show yet. Mindhead will keep checking.</p>;
-  return <Notice tone="failed">{faults[why]} <Button onClick={retry}>Try again</Button></Notice>;
+  // What is shown below is then only what was said: say so, and keep it in the chat's column.
+  const fault = <Notice tone="failed">{faults[why]} Until it can, this is only what was said to it, and its last words of each turn. <Button onClick={retry}>Try again</Button></Notice>;
+  return chat ? <div className="chat-partly">{fault}</div> : fault;
 }
