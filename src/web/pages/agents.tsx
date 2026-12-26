@@ -63,13 +63,19 @@ const LABEL: Record<AgentFilter, string> = { all: "All", needs: "Needs you", wor
 /** As many as Compare can show next to each other. */
 const SIDE_BY_SIDE = 4;
 
+export function matchesAgent(w: Workspace, words: string[], details: (string | undefined)[]) {
+  const text = [w.name, w.prompt, ...details].join(" ").toLowerCase();
+  return words.every(word => text.includes(word));
+}
+
 export function AgentsPage({ filter }: { filter: AgentFilter }) {
   const app = useApp();
   const seen = useSeen();
   const narrow = useNarrow();
   const [select, setSelect] = useState(false);
-  const [filters, setFilters] = useStored("agents.filters", { query: "", project: "", harness: "", host: "" });
-  const { query, project, harness, host } = filters;
+  const [query, setQuery] = useState("");
+  const [{ project, harness, host }, setFilters] = useStored("agents.filters", { project: "", harness: "", host: "" });
+  const filters = { project, harness, host };
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const find = (e: KeyboardEvent) => {
@@ -92,8 +98,7 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
   const agents = under[filter].filter((w) => {
     if ((project && project !== w.projectId) || (harness && harness !== w.harness) || (host && host !== w.hostId)) return false;
     if (!words.length) return true;
-    const text = [fullTitle(w), nameOf(app.projects, w.projectId), nameOf(app.harnesses, w.harness), nameOf(app.hosts, w.hostId), w.branch, summary(w, statusOf(w, seen[w.id]))].join(" ").toLowerCase();
-    return words.every(x => text.includes(x));
+    return matchesAgent(w, words, [fullTitle(w), nameOf(app.projects, w.projectId), nameOf(app.harnesses, w.harness), nameOf(app.hosts, w.hostId), w.branch, summary(w, statusOf(w, seen[w.id]))]);
   });
   const choice = (key: "project" | "host" | "harness", label: string, list: { id: string; name: string }[]) =>
     <Choice label={label} value={filters[key]} onChange={value => setFilters({ ...filters, [key]: value })}
@@ -113,11 +118,11 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
       </div> : <Tabs label="Which agents" value={filter} items={AGENT_FILTERS.map((value) => ({ value, label: LABEL[value], count: under[value].length, tone: value === "needs" ? "needs" : undefined, href: `#${pathOf({ page: "agents", filter: value })}` }))} />}
       <div className="agents-page">
         <div className="agents-find">
-          <input ref={input} type="search" value={query} onChange={e => setFilters({ ...filters, query: e.target.value })} placeholder="Find" aria-label="Find an agent" />
+          <input ref={input} type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find" aria-label="Find an agent" />
           {choice("project", "Project", app.projects)}
           {choice("harness", "Harness", app.harnesses)}
           {choice("host", "Host", app.hosts)}
-          {filtered && <Button kind="ghost" onClick={() => setFilters({ query: "", project: "", harness: "", host: "" })}>Clear</Button>}
+          {filtered && <Button kind="ghost" onClick={() => { setQuery(""); setFilters({ project: "", harness: "", host: "" }); }}>Clear</Button>}
         </div>
         <div className="agents-bulk">
           {picked.length > 0 && <><span className="muted">{picked.length} ticked</span>
@@ -126,7 +131,7 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
             {toPut.length > 0 && <Button icon={Archive} onClick={() => { for (const w of toPut) void archive(w); setTicked(new Set()); }}>Archive</Button>}
           </>}
         </div>
-        <AgentsTable agents={agents} stored="agents" picked={selecting ? ticked : undefined} onPick={setTicked} empty={<Empty title={filtered ? "Nothing found" : "No agents here"} action={!filtered && filter === "all" && <Button kind="primary" icon={Plus} onClick={() => newAgent()}>New agent</Button>}>{filtered ? "Clear the filters to see all agents here." : filter === "all" ? "Give one a task. It works on a copy of the project, on a branch of its own." : "The other tabs have the rest."}</Empty>} />
+        <AgentsTable agents={agents} stored="agents" picked={selecting ? ticked : undefined} onPick={setTicked} empty={<Empty title={filtered && under[filter].length ? "Nothing found" : "No agents here"} action={!filtered && filter === "all" && <Button kind="primary" icon={Plus} onClick={() => newAgent()}>New agent</Button>}>{filtered && under[filter].length ? `Filters hide ${plural(under[filter].length, "agent")}. Choose Clear to see them.` : filter === "all" ? "Give one a task. It works on a copy of the project, on a branch of its own." : "The other tabs have the rest."}</Empty>} />
       </div>
       {stopping && <Confirm title={`Stop ${plural(stopping.length, "agent")}?`} action="Stop" danger onClose={() => setStopping(undefined)} run={async () => {
         const results = await Promise.all(stopping.map((w) => attempt(() => rpc("workspace.stop", { id: w.id }))));

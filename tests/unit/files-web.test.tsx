@@ -8,7 +8,7 @@ standIn({ useApp: () => ({ forwards: [], projects: [], workspaces: [], commands:
 
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
-const { keepUnsaved } = await import("../../src/web/files.tsx");
+const { keepUnsaved, changedOnDisk } = await import("../../src/web/files.tsx");
 const { AgentFiles } = await import("../../src/web/agent/files.tsx");
 const { AgentShell } = await import("../../src/web/agent/shell.tsx");
 const { AgentPreview } = await import("../../src/web/agent/preview.tsx");
@@ -20,7 +20,7 @@ const plain = (html: string) => html.replace(/<svg.*?<\/svg>/gs, "");
 test("a file with something unsaved offers to save it, until it is saved", () => {
   const show = () => plain(renderToStaticMarkup(<AgentFiles {...tab({ rest: ["src/a.ts:12"] })} />));
   expect(show()).not.toContain(">Save</button>");
-  keepUnsaved("w1", "src/a.ts", "typed");
+  keepUnsaved("w1", "src/a.ts", { text: "typed", base: "original" });
   expect(show()).toContain(">Save</button>");
   expect(show()).toContain(">Discard</button>");
   // Another workspace's file of the same name has nothing to do with it.
@@ -65,4 +65,13 @@ test("with nothing listening the preview says what will show up, and a database 
     if (before) Object.defineProperty(globalThis, "location", before);
     else Reflect.deleteProperty(globalThis, "location");
   }
+});
+
+test("only a third version on disk needs a decision", () => {
+  const draft = { base: "original", text: "mine" };
+  expect(changedOnDisk(draft, "original")).toBe(false);
+  expect(changedOnDisk(draft, "mine")).toBe(false);
+  expect(changedOnDisk(draft, "")).toBe(true);
+  expect(changedOnDisk(draft, null)).toBe(true);
+  expect(changedOnDisk({ ...draft, text: "still editing" }, "theirs")).toBe(true);
 });
