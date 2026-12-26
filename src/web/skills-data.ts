@@ -1,5 +1,5 @@
 import { yamlLanguage } from "@codemirror/lang-yaml";
-import { checkSkillPath } from "../shared/skills.ts";
+import { checkSkillPath, reservedSkill } from "../shared/skills.ts";
 import type { AppState, SkillInfo, Workspace } from "../shared/types.ts";
 import { fromBase64, toBase64 } from "./base64.ts";
 
@@ -179,7 +179,7 @@ export function keepLineEnds(text: string, before: string): string {
 export function skillsIn(app: Pick<AppState, "skills" | "tasks">, w: Pick<Workspace, "id" | "projectId" | "skills" | "givenSkills" | "skillsMissing">): { id: string; own: boolean; why?: string; given?: NonNullable<Workspace["givenSkills"]>[number] }[] {
   const lacking = app.tasks.find((t) => t.workspaceId === w.id)?.lacking;
   const given = w.givenSkills ?? [];
-  const here = app.skills.filter((s) => !given.some((g) => g.id === s.id) && (s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id)));
+  const here = app.skills.filter((s) => !reservedSkill(s.id) && !given.some((g) => g.id === s.id) && (s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id)));
   const gone = (w.skills ?? []).filter((id) => !here.some((s) => s.id === id) && !given.some((s) => s.pick === id));
   return [
     ...given.map((g) => ({ id: g.pick, own: true, why: w.skillsMissing?.[g.pick], given: g })),

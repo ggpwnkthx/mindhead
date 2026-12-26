@@ -13,7 +13,7 @@ import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
-import { copyNotice, missingLine, skillChanges } from "../shared/skills.ts";
+import { copyNotice, reservedSkill, missingLine, skillChanges } from "../shared/skills.ts";
 import { fill, forProject, knownFor } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
@@ -1056,7 +1056,11 @@ async function skill([what, target, id]: string[]): Promise<void> {
   const running = s.workspaces.some((w) => w.state === "running") ? " Running ones too." : "";
   /** Workspaces that should have a skill but didn't take it, one line each. */
   const missing = (k: Pick<SkillInfo, "missing">) => (k.missing ?? []).map((m) => missingLine(s.workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why));
-  const sayMissing = (k: Pick<SkillInfo, "missing">) => { for (const line of missing(k)) console.log(line); };
+  const sayMissing = (k: Pick<SkillInfo, "id" | "missing">) => {
+    const why = reservedSkill(k.id);
+    if (why) console.log(why);
+    for (const line of missing(k)) console.log(line);
+  };
   const has = (id: string, projects: SkillInfo["projects"]) => (projects === "all" || projects.length ? `Agents in ${who(projects)} have ${id} now, in all harnesses.${running}` : `No agent gets ${id} by itself now. An orchestrator can still give it to a task.`);
   if (what === "repo") {
     if (target === "ls") {

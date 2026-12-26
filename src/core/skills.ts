@@ -1,4 +1,4 @@
-import { checkSkillName, checkSkillPath, FIXED_SKILLS, skillWhen, type GivenSkill, type PersonalSkill, type SkillChange, type SkillPick } from "../shared/skills.ts";
+import { reservedSkill, checkSkillName, checkSkillPath, FIXED_SKILLS, skillWhen, type GivenSkill, type PersonalSkill, type SkillChange, type SkillPick } from "../shared/skills.ts";
 import type { SkillInfo, WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { harness } from "./harnesses.ts";
@@ -106,6 +106,7 @@ export class Skills {
   }
 
   update(id: string, p: { projects: "all" | string[] }): void {
+    checkSkillName(id);
     this.app.store.skills.put({ ...this.stored(id), projects: this.projects(p.projects) });
     this.spread();
   }
@@ -132,13 +133,14 @@ export class Skills {
 
   /** The library as an orchestrator sees it, to pick from for its tasks. */
   library(): { name: string; description: string; runs: boolean }[] {
-    return this.app.store.skills.all().map((s) => ({ name: s.id, description: s.description, runs: s.exec.length > 0 })).sort((a, b) => a.name.localeCompare(b.name));
+    return this.app.store.skills.all().filter((s) => !reservedSkill(s.id)).map((s) => ({ name: s.id, description: s.description, runs: s.exec.length > 0 })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** The skills an orchestrator picks for a task, always in the same order. What can't work is refused now, while it can still pick another. */
   wanted(names: string[], harnessId: string): string[] | undefined {
     const ids = [...new Set(names)].sort();
     if (!ids.length) return undefined;
+    ids.forEach(checkSkillName);
     const unknown = ids.filter((id) => !this.app.store.skills.get(id));
     if (unknown.length) throw new Error(`there is no skill ${unknown.map((id) => `"${id}"`).join(" or ")} in the library; see mindhead skill ls`);
     this.checkFolder(harnessId, ids);
@@ -161,7 +163,7 @@ export class Skills {
     const id = typeof pick === "string" ? pick : pick?.id;
     if (typeof id !== "string" || !id.trim()) throw new Error("name a skill from the library or an added repository");
     if (id.includes("/")) return this.app.skillRepos.pick(id, typeof pick === "string" ? undefined : pick.commit);
-    const { files, rev, exec, source } = this.stored(id);
+    const { files, rev, exec, source } = this.stored(checkSkillName(id));
     return { pick: id, id, files, rev, exec, source };
   }
 
@@ -237,7 +239,7 @@ export class Skills {
     // What a person picked for this one agent is kept as it was picked.
     for (const s of w.skillCopies ?? []) if (w.skills?.includes(s.pick)) plan.set(s.id, s);
     if (w.publicSkills?.length) for (const p of this.app.publicSkills.given(w)) if (!plan.has(p.id)) plan.set(p.id, p);
-    return [...plan.values()];
+    return [...plan.values()].filter((s) => !reservedSkill(s.id));
   }
 
   /** Which skills on its own list a workspace hasn't got, and why. Undefined while that isn't known. */
@@ -264,7 +266,7 @@ export class Skills {
     const w = this.app.workspaces.config(id);
     const h = harness(w.harness), skills = this.skillsFor(w), own = ownFolders(w);
     if (!h.skills) return this.note(id, new Map(own.map((name) => [name, `${h.name} has no skills folder`])));
-    const errors = new Map(own.filter((name) => !skills.some((s) => s.id === name)).map((name) => [name, w.publicSkills?.some((s) => s.name === name) ? "Mindhead doesn't have the approved copy any more" : "it isn't in the library any more"]));
+    const errors = new Map(own.filter((name) => !skills.some((s) => s.id === name)).map((name) => [name, reservedSkill(name) ?? (w.publicSkills?.some((s) => s.name === name) ? "Mindhead doesn't have the approved copy any more" : "it isn't in the library any more")]));
     try {
       // What is asked for goes one skill per request: a frame has a size limit, and the library has no limit.
       const link = this.app.workspaces.link(id), by = this.app.logins.store.by;
