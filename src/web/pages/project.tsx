@@ -1,14 +1,17 @@
 /** One project: its tabs, and on the first of them who plans the work and who is at it. */
 
 import { Bot, Pause, Play, Plus } from "lucide-react";
+import { useState } from "react";
 import { crewOf, type Workspace, type ProjectConfig } from "../../shared/types.ts";
 import { newAgent, openWorkspace } from "../nav.ts";
 import { Counts } from "../changes.tsx";
+import { ProjectMenu, RemoveProjectDialog, ResetLeadButton } from "../dialogs.tsx";
 import { clearDraft, useDraft } from "../drafts.ts";
 import "./project.css";
 import { PROJECT_TABS, type ProjectTab, projectPath, workspacePath } from "../route.ts";
 import { PhoneBar } from "../shell/nav.tsx";
-import { ago, attempt, rpc, progress, useApp, useClock, useNarrow } from "../store.ts";
+import { useKnownIssues } from "../issues.ts";
+import { ago, attempt, plural, rpc, progress, useApp, useClock, useNarrow } from "../store.ts";
 import { Act, Button, Card, Empty, Guard, Header, Level, Page, Tabs } from "../ui.tsx";
 import { useSay, useProject, useStatus } from "../views/kit.ts";
 import { PROJECT_TAB } from "../views.ts";
@@ -16,23 +19,29 @@ import { AgentsTable } from "./agents.tsx";
 
 export function ProjectPage({ project: p, tab }: { project: ProjectConfig; tab: ProjectTab }) {
   const narrow = useNarrow();
-  const items = PROJECT_TABS.map((value) => ({ value, label: PROJECT_TAB[value].label, icon: PROJECT_TAB[value].icon, href: `#${projectPath(p.id, value)}` }));
+  const [removing, setRemoving] = useState<string>();
+  // What the Issues tab has read already; this asks nothing.
+  const issues = useKnownIssues(p.id);
+  const items = PROJECT_TABS.map((value) => ({ value, label: PROJECT_TAB[value].label, icon: PROJECT_TAB[value].icon, href: `#${projectPath(p.id, value)}`, count: value === "issues" ? issues?.count : undefined }));
   const { View } = PROJECT_TAB[tab];
   return (
     <Level header={
       <Header back={narrow ? { href: "#/projects", label: "All projects" } : undefined} up={{ href: "#/projects", label: "Projects" }} title={p.name}>
         <Button icon={Plus} aria-label="New agent" onClick={() => newAgent(p.id)}>{!narrow && "New agent"}</Button>
+        <ProjectMenu project={p} onRemove={() => setRemoving(p.id)} />
       </Header>
     }>
       {!narrow && <Tabs label={`Of ${p.name}`} value={tab} items={items} />}
       <div className="level-view"><Guard key={p.id + tab}><View projectId={p.id} /></Guard></div>
       {narrow && <PhoneBar label="Of this project" here={tab} items={items} />}
+      {removing === p.id && <RemoveProjectDialog key={p.id} project={p} onClose={() => setRemoving(undefined)} />}
     </Level>
   );
 }
 
 export function ProjectOverview({ projectId }: { projectId: string }) {
   const data = useProject(projectId);
+  const issues = useKnownIssues(projectId);
   if (!data) return null;
   const agents = data.agents.filter(w => w !== data.lead);
   return (
@@ -42,6 +51,7 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
           const r = await attempt(() => rpc("orchestrator.begin", { projectId }));
           if (r.ok) openWorkspace(r.value.id);
         }}>Start an orchestrator</Act>} />}
+      {!!issues?.count && <p><a href={`#${projectPath(projectId, "issues")}`}>{plural(issues.count, "open issue")}</a></p>}
       <section>
         <h2>Agents {agents.length}</h2>
         <AgentsTable agents={agents} hide={["project"]} stored="project" empty={<Empty title="No agents here" action={<Button kind="primary" icon={Plus} onClick={() => newAgent(projectId)}>New agent</Button>}>Give one a task. It works on a copy of the project, on a branch of its own.</Empty>} />
@@ -76,6 +86,7 @@ function Lead({ w, paused }: { w: Workspace; paused: boolean }) {
         <a className="btn" href={`#${workspacePath(w.id)}`}>Open</a>
         <a className="btn" href={`#${workspacePath(w.id, "changes")}`}>Changes {!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}</a>
         <Act kind="ghost" icon={paused ? Play : Pause} run={() => attempt(() => rpc("orchestrator.pause", { projectId, paused: !paused }))}>{paused ? "Go on" : "Pause"}</Act>
+        <ResetLeadButton w={w} />
       </div>
     </Card>
   );

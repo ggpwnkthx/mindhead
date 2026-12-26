@@ -1,3 +1,9 @@
+.orchestrator-toolbar .toolbar { flex-wrap: wrap; height: auto; min-height: 38px; padding-block: var(--space-1); }
+.orchestrator-toolbar .reset-lead-note { order: 1; text-align: end; padding-inline-end: var(--space-2); }
+@media (max-width: 760px) {
+  .orchestrator-toolbar .toolbar { padding-inline: var(--space-2); }
+  .orchestrator-toolbar .btn { padding-inline: var(--space-2); }
+}
 .task { border-radius: var(--radius-s); }
 .task-row { display: flex; align-items: center; padding-right: 8px; }
 .task-row > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 9px; row-gap: 1px; align-items: center; padding: 6px 4px 6px 12px; }

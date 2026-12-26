@@ -6,8 +6,10 @@
  */
 
 import { plain } from "../core/untrusted.ts";
+import { leadBusy } from "../shared/lead.ts";
 import { crewOf, type AppState, type InboxItem, type Task, type TerminalInfo, type Workspace } from "../shared/types.ts";
 import { firstLine } from "./format.ts";
+import { branchStatus } from "./repo.ts";
 import { openTasks, type Status, workspaceLook, workspaceStatus } from "./status.ts";
 
 type App = Pick<AppState, "projects" | "tasks" | "workspaces" | "inbox">;
@@ -98,6 +100,13 @@ export function progressOf(tasks: readonly Task[], projectId: string): string {
   const open = openTasks(tasks, projectId);
   const count = (...states: Task["state"][]) => open.filter((t) => states.includes(t.state)).length;
   return [[count("running"), "at work"], [count("review"), "to check"], [count("failed"), "failed"], [count("waiting"), "next"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ");
+}
+
+/** A finished entry can offer a fresh start when there is no more work to do or publish. */
+export function finishedLead(app: Pick<App, "tasks" | "inbox">, w: Workspace): boolean {
+  const clean = w.changes?.dirty === false && (w.changes.ahead === 0 || branchStatus(w).unpublished === 0);
+  return !!w.role && clean && !leadBusy(w, app.tasks, app.inbox)
+    && app.tasks.every((t) => t.projectId !== w.projectId || t.state === "done" || t.state === "dropped");
 }
 
 /** The one sentence about an agent: what it needs, if it needs something, and what it is at otherwise. */

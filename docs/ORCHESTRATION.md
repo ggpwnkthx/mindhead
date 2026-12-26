@@ -23,6 +23,16 @@ merges it, sends it back or answers. In between it sits idle, costs nothing, and
 you can talk to it. Its list of tasks is in its Tasks tab, and on the
 [board and the graph](#the-board-and-the-graph).
 
+Choose **Start afresh** on the project's Overview, on the orchestrator's Tasks
+tab, or in its “…” menu. It also appears in the finished Inbox entry when every
+remaining task is done and there is nothing to publish. While the orchestrator
+is busy, its controls say what it is still doing or waiting for.
+
+Starting afresh clears its conversation and task list. Unpublished work is saved
+under the ref named in the confirmation, in the project's mirror. The project
+and its crew stay. The new orchestrator opens on the project's main branch and
+can start tasks again, with its count of starts back at zero.
+
 **Who does what** it decides per task, among the harnesses and models you allow, by
 [Mindhead's notes](LOGINS.md#what-each-is-good-for): hard work to a strong model, small and
 well-described work to a cheap one, a review to another maker's than the one that wrote

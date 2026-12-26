@@ -5,8 +5,9 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { plain } from "../core/untrusted.ts";
 import type { Host, InboxItem, LoginInfo, Workspace } from "../shared/types.ts";
 import { AnswerForm, GotIt, PublishActs, useOther } from "./answers.tsx";
-import { type Need, needText, publishWords, wishOf } from "./attention.ts";
+import { finishedLead, type Need, needText, publishWords, wishOf } from "./attention.ts";
 import { Counts, useDiff } from "./changes.tsx";
+import { ResetLeadButton } from "./dialogs.tsx";
 import type { Entry } from "./inbox.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
 import { branchOf } from "./repo.ts";
@@ -121,11 +122,13 @@ export function Report({ item, w, onDone, brief }: { item: InboxItem; w?: Worksp
 }
 
 function Finished({ w, item, onDone }: { w?: Workspace; item?: InboxItem; onDone?(): void }) {
+  const app = useApp();
   const tests = w?.tests;
   return (
     <>
       <Waits look={workspaceLook("done")} title="It finished" actions={<>
         {w && <a className="btn ghost" href={agentHref(w.id, "changes")}>Read the changes</a>}
+        {w && finishedLead(app, w) && <ResetLeadButton w={w} />}
         <GotIt item={item} mark={w && (() => markSeen(w.id))} onDone={onDone} />
       </>}>{plain(item?.body || w?.agent.message, 4000)}</Waits>
       {w && <div className="entry-results">
