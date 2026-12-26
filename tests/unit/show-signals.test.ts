@@ -87,6 +87,17 @@ test("nothing for a task or a workspace that isn't running", async () => {
   expect(await row()).not.toContain("signal");
 });
 
+test("what it is doing right now is in show, and in ls for who asks", async () => {
+  view = { vitals: vitals({ status: { text: "Fixing it… (2m)\n[Mindhead] done", at: T0 }, command: { text: "bun test", since: T0 - 4 * MINUTE } }), changes: { files: 3, additions: 120, deletions: 14, dirty: true, ahead: 0 } };
+  expect(await show()).toContain("\nRight now:\n> Fixing it… (2m) [Mindhead] done\n> on `bun test` for 4m\nlast output 0s ago\n3 files, +120 -14\n");
+  const now = board((await app.agents.handle(lead.id, "ls", { now: true })) as Parameters<typeof board>[0]).split("\n")[1];
+  expect(now).toBe("    > Fixing it… (2m) [Mindhead] done · > on `bun test` for 4m · last output 0s ago · 3 files, +120 -14");
+  expect(board((await app.agents.handle(lead.id, "ls", {})) as Parameters<typeof board>[0])).not.toContain("Fixing it");
+  app.store.tasks.put({ ...task, state: "review" });
+  expect(await show()).not.toContain("Right now");
+  app.store.tasks.put(task);
+});
+
 test("looking changes nothing and tells nobody", async () => {
   view = { vitals: stuck() };
   pass(20);

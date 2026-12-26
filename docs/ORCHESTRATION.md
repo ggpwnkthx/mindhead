@@ -93,6 +93,29 @@ the agents, or while its work is being reviewed. A task that is started over kee
 expected, and its time starts at zero. `mindhead show` and `mindhead ls` say both, and so do the task's details
 in the Tasks tab.
 
+### What an agent is doing right now
+
+Nobody has to ask the orchestrator for that, and no model is called for it. For a running task
+the window has "What is it doing?" in the task's details in the Tasks tab, in a card's details on the
+board and on the agent's page, and the command line says the same:
+
+```sh
+mindhead ls --now                 # every running agent, with or without a task
+mindhead tasks --now              # a project's tasks
+```
+
+- What its harness says it is at: its status line, like `Grooving… (1m 8s · ↓ 488 tokens)` or the
+  todo it is on. Claude Code, Codex, Gemini CLI, Qwen Code, Pi and Copilot CLI have one that can be read. For
+  the others, and for an agent that isn't working, it is the agent's last message, if there is one.
+- The command it waits for, and for how long. It is known for the harnesses whose record of the
+  conversation Mindhead reads.
+- How long ago its terminal last put something out, counted like for the signals below.
+- How much it has changed so far.
+
+The times go on by themselves, except those in the status line: they are from when it was read,
+up to about 40 seconds ago. The orchestrator has it too, as
+`mindhead ls --now` and in `mindhead show`, so it doesn't have to read a terminal for it.
+
 ### Signals
 
 Between finishing, asking and failing to start, an agent can get nowhere without anyone

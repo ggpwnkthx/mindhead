@@ -15,6 +15,7 @@ import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
 import { missingLine } from "../shared/skills.ts";
 import { fill, forProject, knownFor } from "../shared/snippets.ts";
+import { nowLines, nowOf } from "../shared/now.ts";
 import { cacheText, entryOf, tokens, turnText } from "../shared/timers.ts";
 import { readSkill } from "./skills.ts";
 
@@ -49,14 +50,15 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead orchestrate --issue 12,15 [--project p]   have it address open issues, up to 10 at once
   mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
                        is saved, its tasks and conversation go
-  mindhead tasks [--project p]              what it has planned, and where that stands
+  mindhead tasks [--project p] [--now]      what it has planned, and where that stands; --now as below
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
                        [--containers] [--network open|public|allowlist] [--allow a,b] [--issue n]
                        [--template name] [--set what=text]   start from a template; its blanks are asked for
   mindhead model [workspace] [<model>]      which there are, or have an agent go on with another one: opus,
                        minimax/MiniMax-M4, or just minimax. "default" leaves it to the harness again
-  mindhead ls
+  mindhead ls [--now]                       --now: also what each running one is doing: its status line, its
+                       command, its last output and what it changed; no model is asked
   mindhead ls --archived                    the ones that are put away
   mindhead attach <workspace> [--shell]     its terminal, right here; Ctrl-\\ leaves it
   mindhead send <workspace> "<text>" [--template name] [--set what=text]   types it now, whatever the agent is doing
@@ -251,9 +253,13 @@ async function fromTemplate(s: AppState, key: string, known: Record<string, stri
   return fill(t.body, { ...known, ...given }).text;
 }
 
-function table(rows: string[][]): void {
+/** `under`: lines that belong to a row, by its place. */
+function table(rows: string[][], under: Record<number, string[]> = {}): void {
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => (r[i] ?? "").length)));
-  for (const row of rows) console.log(row.map((cell, i) => (i === row.length - 1 ? cell : cell.padEnd(widths[i]!))).join("  ").trimEnd());
+  for (const [n, row] of rows.entries()) {
+    console.log(row.map((cell, i) => (i === row.length - 1 ? cell : cell.padEnd(widths[i]!))).join("  ").trimEnd());
+    for (const line of under[n] ?? []) console.log(`    ${line}`);
+  }
 }
 
 // ── Commands ─────────────────────────────────────────────────────────────
@@ -319,7 +325,7 @@ async function main(): Promise<void> {
       return table([["TASK", "STATE", "AGENT", "HOST", "AFTER", ""], ...tasks.map((t) => {
         const w = s.workspaces.find((x) => x.id === t.workspaceId);
         return [t.name, t.state, `${t.harness}${w && w.state === "running" ? `: ${w.agent.state}` : ""}`, s.hosts.find((h) => h.id === w?.hostId)?.name ?? "", t.after.join(","), (t.note ?? t.report ?? t.brief).split("\n")[0]!.slice(0, 80)];
-      })]);
+      })], rightNow(tasks.map((t) => (t.state === "running" ? s.workspaces.find((x) => x.id === t.workspaceId) : undefined))));
     }
     case "attach": {
       if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("attach needs a terminal; mindhead read and mindhead send work without one");
@@ -572,7 +578,13 @@ function list(s: AppState, archived = false): void {
   table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "TIMER", "CHANGES"], ...all.map((w) => [
     w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId), timer(w),
     w.detail?.split("\n")[0] ?? changes(w),
-  ])]);
+  ])], rightNow(all));
+}
+
+/** With --now, what each is doing, for the lines under its row. The first row has the titles. */
+function rightNow(list: (Workspace | undefined)[]): Record<number, string[]> {
+  const now = Date.now();
+  return flags.now ? Object.fromEntries(list.map((w, i) => [i + 1, nowLines(nowOf(w, now))])) : {};
 }
 
 /** What time matters for a workspace right now: its turn, and how long its prompt cache stays warm once it isn't working. */
