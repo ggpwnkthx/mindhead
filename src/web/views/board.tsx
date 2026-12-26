@@ -266,7 +266,8 @@ function lineOf(app: ReturnType<typeof useApp>, c: Card): string {
   if (task?.state === "dropped") return firstLine(task.note) || "Dropped";
   if (task?.state === "done" && c.column === "done") return firstLine(task.report);
   if (task?.state === "review" && c.column === "check") return firstLine(task.report);
-  if (task?.state === "failed") return firstLine(task.note) || (w ? summary(w, status!) : "Its workspace couldn't be made");
+  // A workspace that failed says why itself, in the words the sidebar has too.
+  if (task?.state === "failed" && status !== "failed") return firstLine(task.note) || (w ? summary(w, status!) : "Its workspace couldn't be made");
   if (c.report && c.column === "check") return firstLine(c.report.body);
   if (w) return summary(w, status!);
   return task!.state === "running" ? "Starting" : firstLine(task!.brief);
