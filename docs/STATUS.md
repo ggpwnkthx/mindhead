@@ -171,6 +171,15 @@ in headless Chromium with the demo's data. Not tried: a real Claude Code or Code
 skill or decides to give one, and a remote host. A workspace's own folder in the way, `mindhead retry`
 and adoption by another Mindhead have only unit tests.
 
+Public skills for one task have unit tests, with a git repository on the same machine and a stand-in
+for the workspace: the three settings, changed content, a refusal, a removed repository and a restart
+with an open approval. `anthropics/skills` was added for real, to list what can run in its skills. The
+Inbox entry and the setting were looked at in headless Chromium with the demo's data. **Not seen in a real
+container:** the end-to-end test for it is written but has never passed. In a workspace whose Podman
+is a remote client, with a local shim for the build, the images were built, and then `podman create` failed to
+read the seccomp profile from `/dev/stdin`, before any step of the test. Not tried either: a real Claude
+Code or Codex with such a skill, and a remote host.
+
 Putting single hunks back was tried on temporary git repositories: a hunk of a file
 with several, committed and uncommitted changes together, renames, files without a
 newline at the end, CRLF (also with `core.autocrlf`), added and deleted files with
