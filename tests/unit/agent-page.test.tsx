@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { type AgentTab, parseRoute, type Reading, type Route } from "../../src/web/route.ts";
@@ -11,8 +12,6 @@ let prefs: { beside?: boolean; reading?: Reading } = {};
 let width = 1440;
 standIn({ useApp: () => state, useRoute: () => route, usePrefs: () => ({ besideWidth: 520, cacheTimer: true, turnTimer: true, ...prefs }), useAtLeast: (px: number) => width >= px, useNarrow: () => width <= 760, since: () => "Working for 5m", progress: () => "" });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { AgentPage } = await import("../../src/web/agent/page.tsx");
 const { readingOf } = await import("../../src/web/agent/conversation.tsx");
 const { whenBack } = await import("../../src/web/agent/away.tsx");

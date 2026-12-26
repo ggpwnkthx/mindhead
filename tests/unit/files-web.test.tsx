@@ -1,13 +1,12 @@
 import { standIn } from "./fake-store.ts";
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { Workspace } from "../../src/shared/types.ts";
 
 // The state and the server are stand-ins. The editor wants a browser, so what is drawn here is all but the text of a file.
 let narrow = false;
 standIn({ useApp: () => ({ forwards: [], projects: [], workspaces: [], commands: [] }), useNarrow: () => narrow });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { keepUnsaved, changedOnDisk } = await import("../../src/web/files.tsx");
 const { AgentFiles } = await import("../../src/web/agent/files.tsx");
 const { AgentShell } = await import("../../src/web/agent/shell.tsx");

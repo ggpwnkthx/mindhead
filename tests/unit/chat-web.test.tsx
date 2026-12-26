@@ -1,5 +1,6 @@
 import { standIn } from "./fake-store.ts";
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { ActivityEvent, ActivityReason } from "../../src/shared/activity.ts";
 import type { InboxItem, Workspace } from "../../src/shared/types.ts";
 
@@ -12,8 +13,6 @@ standIn({
   statusOf: (x: Workspace) => (x.state === "stopped" ? "stopped" : "working"), ago: () => "5m", since: () => "Working for 5m",
 });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx");
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
 const { quoted } = await import("../../src/web/views/chat/composer.ts");

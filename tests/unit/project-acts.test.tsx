@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import { finishedLead } from "../../src/web/attention.ts";
 import { standIn } from "./fake-store.ts";
@@ -6,8 +7,6 @@ import { standIn } from "./fake-store.ts";
 let state = demoState();
 standIn({ useApp: () => state });
 
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup: render } = (await import(server)) as typeof import("react-dom/server");
 const { projectRemoval, RemoveProjectDialog, ResetLeadButton, ResetLeadDialog } = await import("../../src/web/dialogs.tsx");
 const { EntryView } = await import("../../src/web/needs.tsx");
 

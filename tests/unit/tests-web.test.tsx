@@ -2,15 +2,13 @@ import { unquoted } from "./unquoted.ts";
 import { blanks } from "../../src/shared/snippets.ts";
 import { standIn } from "./fake-store.ts";
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { TestCase, TestRun } from "../../src/shared/tests.ts";
 import type { Workspace } from "../../src/shared/types.ts";
 
 // The panel reads the state and calls the server through the UI's store; here those are a stand-in.
 standIn({ useApp: () => ({ projects: [], workspaces: [], tasks: [], inbox: [], queued: {} }), ago: () => "5m" });
 
-// The copy of React that the page's own files use, so that hooks work outside a browser.
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { agentMessage, caseKey, duration, flakyTests, MESSAGE_LIMIT, sortResults, tailMessage, TestsView } = await import("../../src/web/views/tests.tsx");
 
 const t = (name: string, state: TestCase["state"] = "failed", over: Partial<TestCase> = {}): TestCase => ({ name, state, file: "src/a.test.ts", ...over });

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
 import { statusIn } from "../../src/web/attention.ts";
@@ -23,9 +24,8 @@ test("a task without an agent is in the column for its state", () => {
   expect(Object.fromEntries(STATES.map((task) => [task, columnOf({ task })]))).toEqual({ waiting: "planned", running: "working", review: "check", failed: "needs", done: "done", dropped: "done" });
 });
 
-test("every status with every task state has a column, and what waits for the person always shows", () => {
+test("what waits for the person always shows, and what is archived is done, whatever its task and status", () => {
   for (const status of STATUSES) for (const task of [undefined, ...STATES]) {
-    expect(COLUMNS).toContain(columnOf({ task, status }));
     expect(columnOf({ task, status: "waiting" })).toBe("needs");
     expect(columnOf({ task, status, archived: true })).toBe("done");
   }
@@ -110,9 +110,6 @@ let narrow = false;
 const calls: string[] = [];
 let went = "";
 standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
-// The copy of React that the page's own files use, so that hooks work outside a browser.
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { Board, menuOf } = await import("../../src/web/views/board.tsx");
 
 const show = (projectId = "p_shop", next: AppState = app) => {

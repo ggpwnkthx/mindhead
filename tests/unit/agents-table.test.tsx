@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -11,8 +12,6 @@ standIn({
   useAtLeast: () => !narrow,
   useStored: (key: string, fallback: unknown) => [saved.get(key) ?? fallback, () => {}],
 });
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup: render } = await import(server) as typeof import("react-dom/server");
 const { AgentsPage, matchesAgent } = await import("../../src/web/pages/agents.tsx");
 const { ProjectOverview } = await import("../../src/web/pages/project.tsx");
 

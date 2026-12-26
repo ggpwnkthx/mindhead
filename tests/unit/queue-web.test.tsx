@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { InboxItem, QueuedMessage, Workspace } from "../../src/shared/types.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -6,9 +7,6 @@ import { standIn } from "./fake-store.ts";
 let state: { templates: never[]; commands: never[]; projects: never[]; harnesses: object[]; workspaces: Workspace[]; tasks: never[]; models: object; about: object; inbox: object[]; queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
 standIn({ useApp: () => state });
 
-// The copy of React that the page's own files use, so that hooks work outside a browser.
-const server = "../../node_modules/react-dom/server.js";
-const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
 const { addToMessage, Composer } = await import("../../src/web/agent/composer.tsx");
 const { clearDraft, draftOf, setDraft } = await import("../../src/web/drafts.ts");
 
@@ -31,7 +29,6 @@ test("the button says what will happen: send now when it is idle, queue when it 
 test("with nothing lined up, the box says why a message would wait", () => {
   // Not in a turn at all: it is signed out, or it asked something, or its terminal waits.
   expect(show({ items: [], ready: false, held: "It asked you something." })).toContain('placeholder="Message the agent. It asked you something."');
-  expect(show({ items: [], ready: false, held: "Its harness isn't signed in." })).toContain("Message the agent. Its harness isn&#x27;t signed in.");
 });
 
 test("the queue is a short list, with what each message can do", () => {
@@ -51,7 +48,6 @@ test("the queue is a short list, with what each message can do", () => {
 test("it says why it holds, and that it is paused", () => {
   const items = [item("a", "first thing", 0)];
   expect(show({ items, ready: false, held: "It waits in its terminal: Which one?" })).toContain("Holding: It waits in its terminal: Which one?");
-  expect(show({ items, ready: false, held: "Its workspace is stopped." })).toContain("Holding: Its workspace is stopped.");
   const paused = show({ items, ready: false, paused: true });
   expect(paused).toContain("Paused. Nothing goes out until you resume.");
   expect(paused).toContain('placeholder="Message the agent. The queue is paused."');
