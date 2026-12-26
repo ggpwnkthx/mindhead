@@ -7,6 +7,9 @@
  * content is kept here from the moment a task is planned with it. So an agent
  * gets what was approved, whatever became of the repository since.
  *
+ * A project can have each content assessed first; see assessments.ts. That may
+ * hold a skill back, and never takes the place of a person's approval.
+ *
  * `waitsFor` is the one place that decides whether a planned skill may go to
  * an agent. Planning, dispatching, the Inbox and `mindhead skill ls` all ask it.
  */
@@ -22,7 +25,7 @@ import { isScript, whatRuns } from "./skill-runs.ts";
 export interface KeptSkill extends Pick<GivenSkill, "files" | "exec"> { id: string }
 
 /** What keeps a planned public skill from an agent. */
-export type Waits = { for: "nothing" } | { for: "approval" } | { for: "refused"; why: string };
+export type Waits = { for: "nothing" } | { for: "assessment" } | { for: "approval" } | { for: "refused"; why: string };
 
 /** One that was read from its repository, for a task that is about to be planned. */
 export interface Picked { skill: PublicSkill; content: GivenSkill }
@@ -39,17 +42,25 @@ export class PublicSkills {
 
   /**
    * What a planned public skill waits for before its task may start. It is
-   * asked again each time, so what a person changes holds at once. An
-   * assessment before the approval belongs in here, as one more kind.
+   * asked again each time, so what a person changes holds at once.
+   *
+   * With assessment on, that comes first. Then, where a person has to approve,
+   * they are asked with the result. Where all are allowed, an agent gets one
+   * that nothing was found in, and a person is asked about any other.
    */
   waitsFor(projectId: string, skill: Pick<PublicSkill, "id" | "repository" | "rev">): Waits {
-    const { publicSkills } = crewOf(this.app.project(projectId));
+    const { publicSkills, assessSkills } = crewOf(this.app.project(projectId));
     if (publicSkills === "off") return { for: "refused", why: `${skill.id} is a public skill, and this project has those switched off. Only the person can change that` };
     if (!this.app.store.skillRepos.get(skill.repository)?.projects.includes(projectId)) return { for: "refused", why: `this project may not use the skill repository ${skill.repository}, which ${skill.id} is from. Only the person can change that` };
     // A refusal is about this content, so it holds under "allow" as well.
     const said = this.decision(projectId, skill.rev);
     if (said && !said.approved) return { for: "refused", why: `the person refused ${skill.id} for this project${said.reason ? `: ${said.reason}` : ""}` };
-    return { for: said || publicSkills === "allow" ? "nothing" : "approval" };
+    if (!assessSkills) return { for: said || publicSkills === "allow" ? "nothing" : "approval" };
+    const result = this.app.assessments.of(skill.rev);
+    if (!result) return { for: "assessment" };
+    // They approved it before anybody knew what is in it, so they are asked again.
+    const approved = said && !(result.verdict === "found" && result.at > said.at);
+    return { for: approved || (publicSkills === "allow" && result.verdict === "nothing") ? "nothing" : "approval" };
   }
 
   decision(projectId: string, rev: string): SkillDecision | undefined {
@@ -67,6 +78,11 @@ export class PublicSkills {
   /** Those of a task that a person still has to decide about. */
   undecided(task: Pick<Task, "projectId" | "publicSkills">): PublicSkill[] {
     return (task.publicSkills ?? []).filter((s) => this.waitsFor(task.projectId, s).for === "approval");
+  }
+
+  /** Those of a task that no model has looked over yet, though this project wants that. */
+  unassessed(task: Pick<Task, "projectId" | "publicSkills">): PublicSkill[] {
+    return (task.publicSkills ?? []).filter((s) => this.waitsFor(task.projectId, s).for === "assessment");
   }
 
   // ── For a task ─────────────────────────────────────────────────────────
@@ -135,12 +151,14 @@ export class PublicSkills {
 
   /**
    * Puts each content that a waiting task needs an approval for into the
-   * person's Inbox, once, and takes out what no task waits for any more. It
-   * only compares, so it can run at any time, and after a restart.
+   * person's Inbox, once, and takes out what no task waits for any more. What
+   * has to be assessed before that is handed to a model. It only compares, so it can run at any time, and after a restart.
    */
   ask(lead: WorkspaceConfig): void {
     const { store } = this.app;
-    const wanted = new Map(this.app.orchestrators.tasks(lead.projectId).filter((t) => t.state === "waiting" && !this.refusal(t)).flatMap((t) => this.undecided(t)).map((s) => [s.rev, s]));
+    const waiting = this.app.orchestrators.tasks(lead.projectId).filter((t) => t.state === "waiting" && !this.refusal(t));
+    const wanted = new Map(waiting.flatMap((t) => this.undecided(t)).map((s) => [s.rev, s]));
+    for (const skill of waiting.flatMap((t) => this.unassessed(t))) this.app.assessments.want(lead.projectId, skill);
     let changed = false;
     for (const item of store.inbox.all()) {
       if (item.kind !== "skill" || item.answeredAt !== undefined || item.workspaceId !== lead.id) continue;
@@ -168,6 +186,7 @@ export class PublicSkills {
     this.app.project(projectId);
     const items = store.inbox.all().filter((i) => i.kind === "skill" && i.answeredAt === undefined && i.skill?.projectId === projectId && i.skill.rev === rev);
     const before = this.decision(projectId, rev);
+    const wait = before && this.waitsFor(projectId, before.skill).for === "approval";
     const found = items[0]?.skill ?? before?.skill;
     if (!found) throw new Error("no task of this project has asked for that skill");
     const { id, name, repository, commit, path } = found;
@@ -178,7 +197,7 @@ export class PublicSkills {
       // The decision first: if Mindhead ends in between, the entry is only taken out later.
       store.skillDecisions.put({ id: key(projectId, rev), projectId, skill, approved: approve, reason: approve ? undefined : said, at: Date.now() });
       for (const item of items) store.inbox.put({ ...item, answer: approve ? "Approved." : `Refused.${said ? ` ${said}` : ""}`, answeredAt: Date.now() });
-      if (approve && !before?.approved) orchestrators.approved(projectId, skill);
+      if (approve && (!before?.approved || wait)) orchestrators.approved(projectId, skill);
     }
     const lead = orchestrators.of(projectId);
     if (lead) this.ask(lead);
@@ -198,7 +217,7 @@ export class PublicSkills {
     return this.app.skillRepos.list(projectId).filter((s) => !s.why).map((s) => {
       const waits = this.waitsFor(projectId, s);
       const said = this.decision(projectId, s.rev)?.reason;
-      return { name: s.id, description: quoted(s.description), runs: s.exec.length > 0 || s.files.some((f) => isScript(f.path)), public: { nothing: "ready", approval: "needs approval", refused: `refused${said ? `: ${quoted(said)}` : ""}` }[waits.for] };
+      return { name: s.id, description: quoted(s.description), runs: s.exec.length > 0 || s.files.some((f) => isScript(f.path)), public: { nothing: "ready", assessment: "assessed first", approval: "needs approval", refused: `refused${said ? `: ${quoted(said)}` : ""}` }[waits.for] };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -216,6 +235,7 @@ export class PublicSkills {
       ...store.tasks.all().filter((t) => t.state !== "done" && t.state !== "dropped"), ...store.workspaces.all(),
     ].flatMap((x) => (x.publicSkills ?? []).map((s) => s.rev)));
     for (const d of store.skillDecisions.all()) used.add(d.skill.rev);
+    for (const p of store.assessing.all()) used.add(p.id);
     for (const { id } of kept) if (!used.has(id)) store.keptSkills.delete(id);
   }
 }

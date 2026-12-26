@@ -25,7 +25,7 @@ import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts"
 import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { ISSUES, issuesGoal } from "./forges.ts";
-import { harness } from "./harnesses.ts";
+import { harness, harnesses } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
 import { quote } from "./messenger.ts";
 import { carriedOver } from "./models.ts";
@@ -127,6 +127,12 @@ export class Orchestrators {
     })) };
     if (patch.atOnce !== undefined && !(Number.isInteger(patch.atOnce) && patch.atOnce >= 1 && patch.atOnce <= 32)) throw new Error("between 1 and 32 agents at once");
     if (patch.publicSkills !== undefined && !["off", "ask", "allow"].includes(patch.publicSkills)) throw new Error("public skills are off, ask or allow");
+    if (patch.assessSkills !== undefined && typeof patch.assessSkills !== "boolean") throw new Error("having skills assessed is on or off");
+    if (patch.assessor) {
+      const { harness: id, model } = patch.assessor;
+      if (id && !harness(id).answer) throw new Error(`${harness(id).name} can't assess a skill; ${[...harnesses().values()].filter((h) => h.answer).map((h) => h.name).join(" and ")} can`);
+      patch = { ...patch, assessor: id ? { harness: id, model: checked(id, model) } : undefined };
+    }
     this.app.store.projects.put({ ...project, orchestrator: { ...project.orchestrator, ...patch } });
     this.app.changed();
     return this.app.project(projectId);
@@ -559,6 +565,7 @@ export class Orchestrators {
       this.recover(lead);
       this.clearLeft(projectId);
       this.app.publicSkills.ask(lead);
+      this.app.assessments.next();
       for (const task of this.tasks(projectId)) if (ACTIVE.has(task.state)) this.watch(lead, task);
       await this.dispatch(lead);
       this.remind(lead);
@@ -872,7 +879,7 @@ export class Orchestrators {
         this.app.messenger.tell(lead.id, `${t.name} waits for ${held.provider}, which turns requests away until ${clockAt(held.until)}. It starts by itself then. ${this.withRoom(crew, t, planAgain(t.name))}`);
       } else if (t.held?.until !== held?.until) this.put(t.id, { held });
       // Its last workspace still has the name.
-      if (due && !held && !this.isClearing(t) && !this.app.publicSkills.undecided(t).length) ready.push(t);
+      if (due && !held && !this.isClearing(t) && !this.barred(t)) ready.push(t);
     }
     let room = crew.atOnce - all.filter((t) => t.state === "running" && !this.archived(t)).length;
     if (!ready.length || room <= 0) return;
@@ -932,7 +939,8 @@ export class Orchestrators {
 
   /** Does something keep one of its public skills from its agent, at this moment? */
   private barred(task: Task): boolean {
-    return !!this.app.publicSkills.refusal(task) || this.app.publicSkills.undecided(task).length > 0;
+    const { publicSkills } = this.app;
+    return !!publicSkills.refusal(task) || publicSkills.unassessed(task).length > 0 || publicSkills.undecided(task).length > 0;
   }
 
   /** A person approved a public skill. That one was refused is told with each task that waited for it, in `dispatch`. */
@@ -1066,6 +1074,8 @@ export class Orchestrators {
       if (this.isClearing(t)) return "waits for its last workspace to be removed";
       const states = new Map(this.tasks(t.projectId).map((x) => [x.name, x.state]));
       const before = t.after.filter((name) => states.get(name) !== "done");
+      const unassessed = this.app.publicSkills.unassessed(t).map((s) => s.id);
+      if (unassessed.length) before.push(`the assessment of ${unassessed.join(" and ")}`);
       const undecided = this.app.publicSkills.undecided(t).map((s) => s.id);
       if (undecided.length) before.push(`the person to approve ${undecided.join(" and ")}`);
       if (before.length) return `waits for ${before.join(" and ")}`;

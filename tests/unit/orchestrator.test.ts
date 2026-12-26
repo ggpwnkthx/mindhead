@@ -27,7 +27,7 @@ afterEach(() => {
 const set = (t: Task, patch: Partial<Task>) => app.store.tasks.put({ ...app.store.tasks.get(t.id)!, ...patch });
 
 test("a project without settings gets sensible ones, and only a person's choices widen them", () => {
-  expect(crewOf(project)).toEqual({ harness: "claude", harnesses: ["claude"], hosts: ["local"], atOnce: 4, publicSkills: "ask" });
+  expect(crewOf(project)).toEqual({ harness: "claude", harnesses: ["claude"], hosts: ["local"], atOnce: 4, publicSkills: "ask", assessSkills: false });
   const { orchestrators } = app;
   expect(() => orchestrators.plan(lead, { brief: "x", harness: "codex" })).toThrow("isn't one of the harnesses");
   orchestrators.update(project.id, { harnesses: ["claude", "codex"] });

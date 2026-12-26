@@ -118,11 +118,18 @@ export interface Crew {
   atOnce: number;
   /** Skills out of the public repositories picked for the project. off: none. ask: a person approves each content first. allow: any of them. */
   publicSkills: "off" | "ask" | "allow";
+  /** Has a model look each content of those over for threats, before anybody is asked and any agent gets it. */
+  assessSkills: boolean;
+  /** Which one, if the person fixed it. Otherwise the orchestrator may pick, and the cheapest one it is allowed does it. */
+  assessor?: Assessor;
   /** Nothing new is started and nothing is told while it's set. "limit": Mindhead did it, after many starts in a row. */
   paused?: "person" | "limit";
   /** Starts are counted from here for that limit. */
   countedFrom?: number;
 }
+
+/** What looks a skill over. An empty harness in a change takes the choice back. */
+export interface Assessor { harness: string; model?: string }
 
 /** The version of a harness that an agent gets on a host: the latest, if it could be installed there. */
 export const newest = (h: AppState["harnesses"][number] | undefined, hostId: string): string | undefined => h?.stuck?.find((s) => s.hostId === hostId)?.version ?? h?.version;
@@ -136,6 +143,7 @@ export function crewOf(p: ProjectConfig): Crew {
     hosts: own.hosts?.length ? own.hosts : [p.defaults.host],
     atOnce: own.atOnce ?? 4,
     publicSkills: own.publicSkills === "off" || own.publicSkills === "allow" ? own.publicSkills : "ask",
+    assessSkills: own.assessSkills === true,
   };
 }
 
@@ -189,6 +197,13 @@ export interface Harness {
   memory?: string;
   /** Added for agents that Mindhead talks to instead of a person, so that they don't stop at a dialog. */
   unattended?: string[];
+  /**
+   * How it answers one question and ends: the question comes in on its standard
+   * input, and its answer is all it prints there. `args` take the place of the
+   * usual ones and give it no tools, as far as it can be told so. `hosts` is
+   * where its models are, and nothing more. One without this can't assess skills.
+   */
+  answer?: { args: string[]; hosts: string[]; env?: Record<string, string> };
   /** What is on its screen when nobody is signed in (a regular expression), and how to sign in there. */
   signIn?: { screen: string; how: string };
   /** Only as it runs: pointed to another service than its own; see models.ts. */
@@ -260,6 +275,48 @@ export interface SkillRuns {
   plugin: boolean;
   /** Files with characters that can't be seen. */
   hidden: string[];
+  /** Hosts that web addresses in its files lead to, and bare IP addresses. */
+  addresses: string[];
+}
+
+/** What a model may find in a skill. */
+export type FindingKind = "sends" | "downloads" | "hides" | "overrides" | "hidden" | "loads" | "mismatch" | "other";
+
+/** One thing it found, checked for its shape. All words are the model's or the skill's. */
+export interface SkillFinding {
+  kind: FindingKind;
+  file: string;
+  /** Both only where the quote really is in that file. */
+  line?: number;
+  quote?: string;
+  why: string;
+}
+
+/** What came of having a model look a content over. "nothing" is what it found, and doesn't say that the skill is safe. */
+export interface SkillAssessment extends Assessor {
+  /** The content's `rev`. */
+  id: string;
+  verdict: "nothing" | "found" | "unclear";
+  /** Why it is unclear. */
+  why?: string;
+  /** Parts that no model has seen, because they aren't text. */
+  unread?: string[];
+  /** It is over the limit, so another model wouldn't do either. */
+  tooLarge?: true;
+  findings: SkillFinding[];
+  at: number;
+}
+
+/** One that is under way, or waits for its turn. */
+export interface PendingAssessment extends Partial<Assessor> {
+  /** The content's `rev`. */
+  id: string;
+  /** Whose logins and models it goes by. */
+  projectId: string;
+  skill: PublicSkill;
+  /** Picked by the orchestrator, which is told the result. */
+  asked?: true;
+  at: number;
 }
 
 /** A skill a person keeps in Mindhead: a folder with a SKILL.md, for the agents of every project or of some. */
@@ -1032,7 +1089,7 @@ export interface AppState {
   hosts: Host[];
   projects: ProjectConfig[];
   workspaces: Workspace[];
-  harnesses: (Pick<Harness, "id" | "name" | "secrets" | "signIn" | "skillRefresh"> & { /** It has a skills folder. */ takesSkills?: boolean; /** It can be told which model to use. */ picks: boolean; /** Also in the middle of a conversation: "any", or any "named" one but not its own choice. */ switches?: "any" | "named"; about?: string; /** The latest there is. */ version?: string; /** Hosts that are just getting it. */ updating?: string[]; /** Hosts where it couldn't be installed, and which one is used there instead. */ stuck?: { hostId: string; version: string; why: string }[] })[];
+  harnesses: (Pick<Harness, "id" | "name" | "secrets" | "signIn" | "skillRefresh"> & { /** It has a skills folder. */ takesSkills?: boolean; /** It can be told which model to use. */ picks: boolean; /** It can look a skill over. */ assesses?: boolean; /** Also in the middle of a conversation: "any", or any "named" one but not its own choice. */ switches?: "any" | "named"; about?: string; /** The latest there is. */ version?: string; /** Hosts that are just getting it. */ updating?: string[]; /** Hosts where it couldn't be installed, and which one is used there instead. */ stuck?: { hostId: string; version: string; why: string }[] })[];
   /** What the models are good for, by "<harness> <model>", and since when that is known. */
   about: { models: Record<string, string>; at?: number; problem?: string };
   /** When the registry was last asked for new versions. */
@@ -1056,6 +1113,9 @@ export interface AppState {
   skillRepos: SkillRepo[];
   /** What was decided about public skills, in every project. */
   skillDecisions: SkillDecision[];
+  /** What models found in public skills, by content. */
+  assessments: SkillAssessment[];
+  assessing: PendingAssessment[];
   templates: PromptTemplate[];
   commands: SavedCommand[];
   /** By project. None for one that has no address to push to. */

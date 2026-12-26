@@ -2,7 +2,7 @@
 
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { AgentMessage, HostConfig, InboxItem, ProjectConfig, PromptTemplate, QueuedMessage, RemovedWorkspace, ReviewNote, Said, SavedCommand, Schedule, SkillDecision, SkillRepo, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { AgentMessage, HostConfig, InboxItem, PendingAssessment, ProjectConfig, PromptTemplate, QueuedMessage, RemovedWorkspace, ReviewNote, Said, SavedCommand, Schedule, SkillAssessment, SkillDecision, SkillRepo, Task, WorkspaceConfig } from "../shared/types.ts";
 import type { TestCommand, TestRun } from "../shared/tests.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
@@ -39,6 +39,9 @@ interface Kinds {
   /** By project and content; see public-skills.ts, like the next. */
   skillDecision: SkillDecision;
   keptSkill: KeptSkill;
+  /** By content; see assessments.ts, like the next. */
+  assessment: SkillAssessment;
+  assessing: PendingAssessment;
   template: PromptTemplate;
   command: SavedCommand;
   /** By provider: what its service last said, and what Mindhead saw. */
@@ -105,6 +108,8 @@ export class Store {
   readonly skills: Collection<Kinds["skill"]>;
   readonly skillDecisions: Collection<Kinds["skillDecision"]>;
   readonly keptSkills: Collection<Kinds["keptSkill"]>;
+  readonly assessments: Collection<Kinds["assessment"]>;
+  readonly assessing: Collection<Kinds["assessing"]>;
   readonly templates: Collection<Kinds["template"]>;
   readonly commands: Collection<Kinds["command"]>;
   readonly usage: Collection<Kinds["usage"]>;
@@ -135,6 +140,8 @@ export class Store {
     this.skills = new Collection(this.db, "skill");
     this.skillDecisions = new Collection(this.db, "skillDecision");
     this.keptSkills = new Collection(this.db, "keptSkill");
+    this.assessments = new Collection(this.db, "assessment");
+    this.assessing = new Collection(this.db, "assessing");
     this.templates = new Collection(this.db, "template");
     this.commands = new Collection(this.db, "command");
     this.usage = new Collection(this.db, "usage");

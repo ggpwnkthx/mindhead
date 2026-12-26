@@ -3,7 +3,7 @@
  * Nothing of React here, so that it can be tried without a browser.
  */
 
-import { awaited } from "../../shared/skills.ts";
+import { awaited, unassessed } from "../../shared/skills.ts";
 import { clockAt } from "../../shared/usage.ts";
 import { crewOf, type AppState, type InboxItem, type Task, type Workspace } from "../../shared/types.ts";
 import { type Need, needsOf, openItems } from "../attention.ts";
@@ -141,7 +141,7 @@ export function movesOf(c: Card): Partial<Record<Column, Move>> {
 }
 
 /** What a task whose turn hasn't come waits for. The first that holds counts. A host's `ids` tell it from another with the same name. */
-export type Wait = { on: "tasks"; names: string[] } | { on: "paused" } | { on: "host"; name: string; ids: string[] } | { on: "service"; name: string; until: number } | { on: "approval"; ids: string[] } | { on: "room" };
+export type Wait = { on: "assessment"; ids: string[] } | { on: "tasks"; names: string[] } | { on: "paused" } | { on: "host"; name: string; ids: string[] } | { on: "service"; name: string; until: number } | { on: "approval"; ids: string[] } | { on: "room" };
 
 /** A project's tasks by name. */
 export type TaskIndex = ReadonlyMap<string, Task>;
@@ -149,12 +149,14 @@ export type TaskIndex = ReadonlyMap<string, Task>;
 export const indexOf = (tasks: readonly Task[], projectId: string): TaskIndex => new Map(tasks.filter((t) => t.projectId === projectId).map((t) => [t.name, t]));
 
 /** Whoever asks about many tasks of a project makes the index once and hands it over. */
-export function waitOf(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects"> & Partial<Pick<AppState, "inbox">>, byName: TaskIndex = indexOf(app.tasks, t.projectId)): Wait {
+export function waitOf(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects"> & Partial<Pick<AppState, "inbox" | "assessments">>, byName: TaskIndex = indexOf(app.tasks, t.projectId)): Wait {
   const before = t.after.filter((name) => byName.get(name)?.state !== "done");
   if (before.length) return { on: "tasks", names: before };
   const project = app.projects.find((p) => p.id === t.projectId);
   const crew = project && crewOf(project);
   if (crew?.paused) return { on: "paused" };
+  const looked = unassessed(t, crew, app.assessments ?? []);
+  if (looked.length) return { on: "assessment", ids: looked };
   // Only the person can do something about that, so it comes before what ends by itself.
   const asked = awaited(t, app.inbox ?? []);
   if (asked.length) return { on: "approval", ids: asked };
@@ -175,6 +177,7 @@ export function whyWaiting(t: Task, app: Parameters<typeof waitOf>[1]): string {
     case "host": return `Waits for ${wait.name}`;
     case "service": return `Waits for ${wait.name}'s limit until ${clockAt(wait.until)}`;
     case "approval": return `Waits for you to approve ${wait.ids.join(" and ")}`;
+    case "assessment": return `Waits for the assessment of ${wait.ids.join(" and ")}`;
     case "room": return "Waits for room";
   }
 }

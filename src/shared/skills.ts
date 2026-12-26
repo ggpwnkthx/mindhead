@@ -1,4 +1,4 @@
-import type { InboxItem, PublicSkill, SkillSource, Task } from "./types.ts";
+import type { Crew, InboxItem, PublicSkill, SkillAssessment, SkillSource, Task } from "./types.ts";
 
 /** Both ends check what will become a folder or a file in a workspace. */
 export interface GivenSkill {
@@ -65,5 +65,7 @@ export const skillOrigin = (s: PublicSkill): string => `${s.id} at ${s.commit.sl
 const asksFor = (i: InboxItem, t: Pick<Task, "projectId" | "publicSkills">): boolean => i.kind === "skill" && i.answeredAt === undefined && i.skill?.projectId === t.projectId && !!t.publicSkills?.some((s) => s.rev === i.skill!.rev);
 /** The public skills that keep a task waiting for the person, as the Inbox has them. */
 export const awaited = (t: Task, inbox: InboxItem[]): string[] => (t.state === "waiting" ? inbox.filter((i) => asksFor(i, t)).map((i) => i.skill!.id) : []);
+/** The public skills that keep a task waiting for a model to look them over. */
+export const unassessed = (t: Task, crew: Pick<Crew, "assessSkills" | "publicSkills"> | undefined, done: Pick<SkillAssessment, "id">[]): string[] => (t.state === "waiting" && crew?.assessSkills && crew.publicSkills !== "off" ? (t.publicSkills ?? []).filter((s) => !done.some((a) => a.id === s.rev)).map((s) => s.id) : []);
 /** The tasks that wait for what is asked. */
 export const waitingFor = (i: InboxItem, tasks: Task[]): Task[] => tasks.filter((t) => t.state === "waiting" && asksFor(i, t));

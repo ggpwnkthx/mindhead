@@ -14,15 +14,15 @@
 
 import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
-import type { AuditReport, Blocked, ContainerUsage, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
+import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, isMissing, LABEL } from "../engine/engine.ts";
 import { auditContainer, auditKernel } from "../engine/audit.ts";
+import { addressIn, createGate, proxyEnv } from "../engine/gate.ts";
 import { ensureCore, ensureNestedEngine } from "../engine/images.ts";
-import { type ContainerSpec, NESTED_API, type Network } from "../engine/spec.ts";
-import { GATE_PORT } from "../guest/egress.ts";
+import { type ContainerSpec, NESTED_API } from "../engine/spec.ts";
 import { cacheOf } from "./cache.ts";
 import type { Controller } from "./controller.ts";
 import { loadConfig } from "./config.ts";
@@ -38,8 +38,6 @@ import { checkBranch, identity, isSource } from "./repos.ts";
 import { skillList } from "./skills.ts";
 import { explain, FailedStarts, took, type Wait, WaitError } from "./starts.ts";
 import { changes as changesOf, commitId, engineAnswer, plain } from "./untrusted.ts";
-
-const OUT_NETWORK = "mindhead-out";
 
 export interface CreateParams {
   projectId: string;
@@ -406,8 +404,8 @@ export class Workspaces {
       const labels = { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: project.id };
       const open = config.egress.mode === "open";
       const subnet = (await engine.networkSubnet(n.network)) ?? (await engine.createNetwork(n.network, { internal: !open, labels }));
-      const gateIp = subnet.replace(/\d+$/, (last) => String(Number(last) + 2));
-      const mainIp = subnet.replace(/\d+$/, (last) => String(Number(last) + 3));
+      const gateIp = addressIn(subnet, 2);
+      const mainIp = addressIn(subnet, 3);
 
       signal.throwIfAborted();
       this.unlink(id);
@@ -508,13 +506,6 @@ export class Workspaces {
     return volume;
   }
 
-  private proxyEnv(gateIp: string | undefined): Record<string, string> {
-    if (!gateIp) return {};
-    const url = `http://${gateIp}:${GATE_PORT}`;
-    const none = "localhost,127.0.0.1,::1";
-    return { HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url, NO_PROXY: none, no_proxy: none, NODE_USE_ENV_PROXY: "1" };
-  }
-
   private mainSpec(config: WorkspaceConfig, project: ProjectConfig, h: Harness, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, ip: string): ContainerSpec {
     const n = names(config.id);
     const { prompt: _prompt, skillCopies, ...rest } = config;
@@ -533,7 +524,7 @@ export class Workspaces {
         MINDHEAD_WORKSPACE: config.name,
         ...(config.role ? { MINDHEAD_ROLE: config.role } : {}),
         ...(config.nested ? { DOCKER_HOST: NESTED_API, CONTAINER_HOST: NESTED_API, TESTCONTAINERS_RYUK_DISABLED: "true" } : {}),
-        ...this.proxyEnv(gateIp),
+        ...proxyEnv(gateIp),
       },
       mounts: [
         { type: "volume", name: n.code, at: "/workspace" },
@@ -550,22 +541,9 @@ export class Workspaces {
 
   private async createGate(engine: Engine, config: WorkspaceConfig, h: Harness, core: string, labels: Record<string, string>, ip: string): Promise<void> {
     const n = names(config.id);
-    if (!(await engine.networkSubnet(OUT_NETWORK))) await engine.createNetwork(OUT_NETWORK, { internal: false, labels: { [LABEL.role]: "egress" } });
-    const policy = config.egress.mode === "allowlist" ? { mode: "allowlist", allow: this.reach(config) } : { mode: "public", allow: [] };
+    const policy: EgressPolicy = config.egress.mode === "allowlist" ? { mode: "allowlist", allow: this.reach(config) } : { mode: "public", allow: [] };
     this.app.store.settings.put({ id: `gate:${config.id}`, value: shortHash(JSON.stringify(policy.allow)) });
-    await engine.create({
-      name: n.gate,
-      role: "egress",
-      image: core,
-      command: ["/opt/mindhead/lib/compat.sh", "tini", "--", "/opt/mindhead/bin/mindhead", "gate"],
-      labels: { ...labels, [LABEL.role]: "egress" },
-      env: { MINDHEAD_EGRESS: JSON.stringify(policy), MINDHEAD_GATE_IP: ip },
-      mounts: [{ type: "tmpfs", at: "/tmp", sizeMb: 16 }],
-      network: { join: "network", name: n.network, ip } satisfies Network,
-      limits: { pids: 128, memoryMb: 256 },
-    });
-    await engine.exec(["network", "connect", OUT_NETWORK, n.gate], { timeoutMs: 30_000 });
-    await engine.start(n.gate);
+    await createGate(engine, { name: n.gate, network: n.network, ip, image: core, labels, policy });
   }
 
   private async startNested(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, signal: AbortSignal): Promise<void> {
@@ -576,7 +554,7 @@ export class Workspaces {
       image,
       command: ["tini", "--", "/usr/local/bin/mindhead-engine.sh"],
       labels: { ...labels, [LABEL.role]: "engine" },
-      env: this.proxyEnv(gateIp),
+      env: proxyEnv(gateIp),
       mounts: [
         { type: "volume", name: n.store, at: "/storage" },
         // The same path as in the workspace, so that `-v /workspace/...` means the same thing.
@@ -707,6 +685,7 @@ export class Workspaces {
   /** A host came up: see what is there and pick up the threads. */
   async reconcile(hostId: string, engine: Engine): Promise<void> {
     void this.app.logins.tidy(engine).catch(() => {});
+    void this.app.assessments.tidy(engine).catch(() => {});
     const containers = await engine.list();
     const mains = new Map(containers.filter((c) => c.labels[LABEL.role] === "workspace").map((c) => [c.labels[LABEL.workspace]!, c]));
     for (const [id, container] of mains) if (!this.app.store.workspaces.get(id)) this.adopt(hostId, id, container.labels[LABEL.config]);
@@ -766,7 +745,7 @@ export class Workspaces {
       harnessOf(harness);
       if (!this.app.store.projects.get(project.id)) {
         // Whoever can write labels on that host doesn't get to decide what is pushed from here, or opened here.
-        this.app.store.projects.put({ ...project, ports: undefined, name: String(project.name).slice(0, 100), publish: project.publish === "deny" ? "deny" : "ask", orchestrator: project.orchestrator && { ...project.orchestrator, publicSkills: project.orchestrator.publicSkills === "off" ? "off" : undefined }, defaults: { ...carriedOver(project.defaults), host: hostId } });
+        this.app.store.projects.put({ ...project, ports: undefined, name: String(project.name).slice(0, 100), publish: project.publish === "deny" ? "deny" : "ask", orchestrator: project.orchestrator && { ...project.orchestrator, publicSkills: project.orchestrator.publicSkills === "off" ? "off" : undefined, assessor: undefined }, defaults: { ...carriedOver(project.defaults), host: hostId } });
       }
       // There is only one of these for a project.
       const role = workspace.role === "orchestrator" && !this.app.orchestrators.of(project.id) ? workspace.role : undefined;
@@ -938,7 +917,7 @@ export class Workspaces {
       if (!subnet) return;
       this.live.get(id)!.turnedAway = await this.blocked(id).catch(() => []);
       await engine.remove(n.gate);
-      await this.createGate(engine, next, harnessOf(config.harness), await ensureCore(engine), { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: config.projectId }, subnet.replace(/\d+$/, (last) => String(Number(last) + 2)));
+      await this.createGate(engine, next, harnessOf(config.harness), await ensureCore(engine), { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: config.projectId }, addressIn(subnet, 2));
     });
   }
 

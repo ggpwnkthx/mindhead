@@ -26,7 +26,7 @@ import { usageLine } from "../shared/usage.ts";
 import { wideLine } from "../shared/wide.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
-import { harness } from "./harnesses.ts";
+import { canAnswer, harness } from "./harnesses.ts";
 import { quote } from "./messenger.ts";
 import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
@@ -124,6 +124,7 @@ export class AgentApi {
       case "publish": return this.publish(caller, p);
       case "devices": return this.app.devices.of(caller.id);
       case "sync": return this.app.workspaces.sync(caller.id);
+      case "assess":
       case "skills": throw new Error("only the project's orchestrator picks skills, and you aren't it. You have those that a person or the orchestrator gave you");
       case "show":
       case "accept":
@@ -152,6 +153,7 @@ export class AgentApi {
         return { task: made.name, skills: skillsOf(made), stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: joined(PublicSkills.lost((picked ?? []).map((x) => x.skill), made), orchestrators.advice(made, !!(p.model || p.harness))) };
       }
       case "skills": return [...this.app.skills.library(), ...this.app.publicSkills.listed(projectId)];
+      case "assess": return { told: await this.app.assessments.ask(projectId, text(p.skill, "the skill", 300), { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model") }) };
       case "ls": {
         const hosts = new Map(this.app.hosts.all().map((h) => [h.id, h.name]));
         const others = workspaces.all().filter((w) => w.projectId === projectId && w.id !== caller.id && w.parentId !== caller.id && !w.archivedAt);
@@ -177,7 +179,7 @@ export class AgentApi {
         const attempts = attemptLines(t, (id) => hosts.get(id)).map(({ line, more }) => (more && more !== reasonLines(t.note ?? "")[1] ? `${line}\n${quote(more, 1500)}` : line));
         // A line for each entry, and each entry is on one line.
         const history = p.history === true ? historyLines(t, { hostName: (id) => hosts.get(id), now: Date.now() }).map((line, i) => (fromWorkspace(t.history![i]!) ? quote(line) : line)) : undefined;
-        return { attempts, history, entries: t.history?.length ?? 0, task: t.name, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, skills: skillsOf(t), origins: t.publicSkills?.map(skillOrigin), lacking: t.lacking && Object.entries(t.lacking).map(([id, why]) => quote(`${id}: ${why}`)), expect: expectLine(t), now: t.state === "running" ? rightNow(w) : undefined, signals, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
+        return { attempts, history, entries: t.history?.length ?? 0, task: t.name, name: orchestrators.called(t), stands: orchestrators.stands(t), after: t.after, harness: t.harness, model: t.model, skills: skillsOf(t), origins: t.publicSkills?.map(skillOrigin), assessments: t.publicSkills && this.app.assessments.report(projectId, t.publicSkills), lacking: t.lacking && Object.entries(t.lacking).map(([id, why]) => quote(`${id}: ${why}`)), expect: expectLine(t), now: t.state === "running" ? rightNow(w) : undefined, signals, note: noteBeside(t.note, removed), removed: removed && removalLine(removed),
           workspace: w && `Its workspace is ${w.name} (${w.id}): ${doing(w)}, on ${this.app.hosts.config(w.hostId).name}, made ${since(w.createdAt)}.`,
           adopted: t.adopted && `Mindhead adopted it ${since(t.adopted.at)}, with the workspace ${t.adopted.from}: ${t.adopted.because}.`,
           brief: t.brief, report: t.report, questions: open.map((i) => ({ id: i.id, body: i.body })) };
@@ -240,9 +242,21 @@ export class AgentApi {
           setting: crew.publicSkills,
           means: { off: "you can't give any", ask: "the person approves each before an agent gets it; its task waits, and others go on", allow: "you can give any skill of these repositories" }[crew.publicSkills],
           ...(crew.publicSkills === "off" ? {} : { repositories: this.app.store.skillRepos.all().filter((r) => r.projects.includes(project.id)).map((r) => r.id) }),
+          ...(this.app.assessments.on(project.id) ? { assessment: this.assessmentStatus(project.id, crew) } : {}),
         },
         ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${STARTS} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
+    };
+  }
+
+  /** Who looks public skills over, and who else could. */
+  private assessmentStatus(projectId: string, crew: Crew) {
+    const { assessments } = this.app;
+    let by: string;
+    try { by = assessments.who(assessments.assessor(projectId)); } catch (err) { by = err instanceof Error ? err.message : String(err); }
+    return {
+      means: `a model looks each content over before ${crew.publicSkills === "ask" ? "the person is asked" : "an agent gets it, and the person is asked about any where it finds something or fails"}`,
+      ...(crew.assessor ? { by, fixed: "by the person" } : { unlessYouPick: by, canAssess: crew.harnesses.filter(canAnswer) }),
     };
   }
 
