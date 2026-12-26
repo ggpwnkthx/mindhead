@@ -1,4 +1,4 @@
-import { eventId, type ActivityEvent } from "../../src/shared/activity.ts";
+import { eventId, type ActivityEvent } from "../shared/activity.ts";
 
 /** Pass the demo clock and workspace name for a repeatable session. */
 export function activityFixture(now = Date.now(), workspace = "checkout"): ActivityEvent[] {

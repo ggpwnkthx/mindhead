@@ -8,6 +8,8 @@
  * machine, a service or a file.
  */
 
+import { page } from "../shared/activity.ts";
+import { activityFixture } from "./activity.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
 import type { DemoBackend } from "./backend.ts";
@@ -77,6 +79,7 @@ export function demoApi(demo: DemoBackend, previewPort: number): DemoApi {
 
   return {
     "state": () => demo.state(),
+    "activity.list": (p) => page(activityFixture(Date.now() - 60_000, p.id), p, "full"),
 
     "host.add": (p) => change((s) => put(s.hosts, { id: newId("h"), name: p.name || p.target, ssh: { target: p.target, port: p.port, identityFile: p.identityFile }, engine: p.engine, state: "offline", error: "The demo connects to no machine." })),
     "host.update": (p) => change(() => Object.assign(host(p.id), p)),
