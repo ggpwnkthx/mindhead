@@ -64,12 +64,15 @@ export interface PanelProps {
 type PanelTab = Prefs["leadTab"];
 const TABS: [PanelTab, string][] = [["tasks", "Tasks"], ["changes", "Changes"], ["files", "Files"], ["environment", "Environment"]];
 
+/** An orchestrator's panel has one more tab, so which one is in front is kept apart from the others'. */
+export const tabInPanel = (w: Workspace, tab: Prefs["panelTab"]): Partial<Prefs> => (w.role ? { leadTab: tab } : { panelTab: tab });
+
 export function Panel(p: PanelProps) {
   const { panelTab: tab, leadTab } = usePrefs();
   const lead = !!p.w.role;
   const panelTab: PanelTab = lead ? leadTab : tab;
   const open = useApp().tasks.filter((t) => t.projectId === p.w.projectId && t.state !== "done" && t.state !== "dropped").length;
-  const pick = (id: PanelTab) => setPrefs(lead ? { leadTab: id } : { panelTab: id as Prefs["panelTab"] });
+  const pick = (id: PanelTab) => setPrefs(id === "tasks" ? { leadTab: id } : tabInPanel(p.w, id));
   return (
     <aside className="panel">
       <Tabs label="Beside the agent" value={panelTab} onChange={pick} items={TABS.filter(([id]) => lead || id !== "tasks").map(([value, label]) => ({

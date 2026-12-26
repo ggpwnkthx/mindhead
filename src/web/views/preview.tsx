@@ -12,7 +12,7 @@ import { Banner, Button, Choice, Count, Empty, IconButton, isMod, keyName, Loadi
 import { addressIn, pathIn } from "./preview/address.ts";
 import { worstOf } from "./preview/errors.ts";
 import { ErrorsPanel } from "./preview/errors-panel.tsx";
-import { countText, errorsMessage, type Here, MESSAGE_LIMITS, picksMessage } from "./preview/message.ts";
+import { countText, errorsTold, type Here, MESSAGE_LIMITS, picksMessage } from "./preview/message.ts";
 import { PickTray, usePicks } from "./preview/picks.tsx";
 import { filesFor } from "./preview/place.tsx";
 import { usePlaces } from "./preview/places.ts";
@@ -152,11 +152,15 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     const files = await filesFor(places, picks.all.flatMap((p) => p.element.source?.file ?? []));
     if (await passOn(picksMessage(picks.all, here, files))) { picks.clear(); setTray(undefined); }
   };
-  const sendErrors = async (some: PreviewError[], itself = false) => {
-    const files = await filesFor(places, some.slice(0, MESSAGE_LIMITS.errors).flatMap((e) => e.source?.url ?? []));
-    if (await passOn(errorsMessage(some, here, { files, itself }), itself ? `Told the agent about ${plural(some.length, "new error")}` : undefined)) mark(some);
+  const writeErrors = async (some: PreviewError[], itself = false) => errorsTold(some, here, { files: await filesFor(places, some.slice(0, MESSAGE_LIMITS.errors).flatMap((e) => e.source?.url ?? [])), itself });
+  const sendErrors = async (some: PreviewError[]) => {
+    const { text, listed } = await writeErrors(some);
+    if (await passOn(text)) mark(listed);
   };
-  const mark = useTelling(w, `${key}.told`, telling, errors, (news) => sendErrors(news, true));
+  const mark = useTelling(w, `${key}.told`, telling, errors, async (news, begin) => {
+    const { text, listed } = await writeErrors(news, true);
+    if (begin(listed)) await passOn(text, `Told the agent about ${plural(listed.length, "new error")}`);
+  });
 
   // ── Picking ────────────────────────────────────────────────────────────
 

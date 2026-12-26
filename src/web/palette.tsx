@@ -6,6 +6,7 @@ import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
 import type { Workspace } from "../shared/types.ts";
 import { canOnlyRead } from "./attention.ts";
+import { stop } from "./dialogs.tsx";
 import { archive, pin, unarchive } from "./organize.tsx";
 import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { VIEW_KINDS } from "./layout.ts";
@@ -57,7 +58,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
             { id: "review", group: fullTitle(here), label: "Review the changes", icon: FileDiff, keys: keyName("G"), run: () => press("KeyG") },
             ...VIEW_KINDS.map((kind): Entry => ({ id: kind, group: fullTitle(here), label: `Open ${AGENT_VIEWS[kind].label.toLowerCase()}`, note: AGENT_VIEWS[kind].note, icon: AGENT_VIEWS[kind].icon, run: () => openTab(here.id, { tab: kind }) })),
             { id: "publish", group: fullTitle(here), label: "Publish", note: "Push the branch and open a pull request", icon: GitPullRequest, run: () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "publish" })) },
-            { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => void attempt(() => rpc("workspace.stop", { id: here.id })) },
+            { id: "stop", group: fullTitle(here), label: "Stop", icon: CircleStop, run: () => stop(here, () => window.dispatchEvent(new CustomEvent("mindhead", { detail: "stop" }))) },
             ...forProject(app.commands, here.projectId).flatMap((c): Entry[] => [
               { id: `run-${c.id}`, group: fullTitle(here), label: `Run ${c.name}`, note: c.command, icon: SquareTerminal, run: () => ask({ command: c.id }) },
               ...(shellInFront.get() ? [{ id: `type-${c.id}`, group: fullTitle(here), label: `Type ${c.name} in the shell in front`, note: "Without pressing Enter", icon: SquareTerminal, run: () => ask({ command: c.id, here: true }) }] : []),

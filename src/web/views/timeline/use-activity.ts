@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ActivityEvent, ActivityPage } from "../../../shared/activity.ts";
 import { rpc } from "../../store.ts";
-import { mergeEvents } from "./model.ts";
+import { Follow, mergeEvents } from "./model.ts";
 
 interface History {
   events: readonly ActivityEvent[];
@@ -22,7 +22,7 @@ export function useActivity(id: string) {
 
   useEffect(() => {
     let gone = false, reading = false, paging = false;
-    let cursor: string | undefined;
+    let follow = new Follow();
     let before: string | undefined;
     let coverage: ActivityPage["coverage"] | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -33,25 +33,23 @@ export function useActivity(id: string) {
       reading = true;
       let catchUp = false;
       try {
-        let page = await rpc("activity.list", { id, cursor, limit: PAGE });
+        const initial = follow.cursor === undefined;
+        let page = await rpc("activity.list", { id, cursor: follow.cursor, limit: PAGE });
         if (gone) return;
         // After fallback the controller cursor may be ahead of transcript events
         // that couldn't be read. Read the recent transcript again.
         const recovered = coverage === "messages" && page.coverage === "full";
         if (recovered) page = await rpc("activity.list", { id, limit: PAGE });
         if (gone) return;
-        const initial = cursor === undefined;
-        catchUp = !initial && !recovered && page.more && page.cursor !== cursor;
-        cursor = page.cursor;
+        if (recovered) follow = new Follow();
+        catchUp = follow.took(page);
         coverage = page.coverage;
         if (!before || recovered) before = page.events[0]?.id;
         setHistory(old => {
-          if (old && !page.events.length && old.coverage === page.coverage) return old;
-          return {
-            events: mergeEvents(old?.events ?? [], page.events),
-            coverage: page.coverage,
-            more: initial || recovered ? page.more || !!old?.more : !!old?.more,
-          };
+          const events = mergeEvents(old?.events ?? [], page.events);
+          const more = initial || recovered ? page.more || !!old?.more : !!old?.more;
+          // Most looks find only what is there already, and then nothing has to be drawn.
+          return old && old.events === events && old.coverage === page.coverage && old.more === more ? old : { events, coverage: page.coverage, more };
         });
         setError(false);
       } catch {

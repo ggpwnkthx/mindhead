@@ -1,7 +1,7 @@
 /** The box under an agent's terminal: what is lined up for it, and what to say next. */
 
 import { ArrowDown, ArrowUp, GripVertical, ListPlus, Pause, Play, Send, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type RefObject } from "react";
 import { fill } from "../shared/snippets.ts";
 import type { QueuedMessage, Workspace } from "../shared/types.ts";
 import { clearDraft, draftOf, setDraft, useDraft, withInserted } from "./drafts.ts";
@@ -31,6 +31,24 @@ export function addToMessage(workspaceId: string, text: string): boolean {
   return !!focus;
 }
 
+/** As high as what is written in it. The stylesheet says where that ends and it scrolls. */
+function useGrowing(area: RefObject<HTMLTextAreaElement | null>, text: string): void {
+  const fit = () => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  };
+  useLayoutEffect(fit, [text]);
+  // In a narrower box the same text takes more lines.
+  useEffect(() => {
+    let width = area.current!.clientWidth;
+    const observer = new ResizeObserver(() => { const now = area.current?.clientWidth; if (now && now !== width) { width = now; fit(); } });
+    observer.observe(area.current!);
+    return () => observer.disconnect();
+  }, []);
+}
+
 export function MessageBox({ w }: { w: Workspace }) {
   const app = useApp();
   const q = app.queued[w.id];
@@ -41,6 +59,7 @@ export function MessageBox({ w }: { w: Workspace }) {
   // A template that was put in gets its first blank selected.
   const area = useRef<HTMLTextAreaElement>(null);
   const [putIn, setPutIn] = useState(0);
+  useGrowing(area, text);
   useBlanks(area, putIn);
 
   useEffect(() => {

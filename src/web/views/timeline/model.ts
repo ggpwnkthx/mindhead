@@ -1,4 +1,5 @@
-import { change, type ActivityEvent, type ToolCall } from "../../../shared/activity.ts";
+import { change, type ActivityEvent, type ActivityPage, type ToolCall } from "../../../shared/activity.ts";
+import { lookBack } from "../chat/conversation.ts";
 
 export const kinds = ["messages", "commands", "edits", "reads", "tests", "mindhead"] as const;
 export type Kind = typeof kinds[number];
@@ -185,13 +186,42 @@ export function filterEntries(entries: readonly Entry[], filters: Filters): read
   });
 }
 
+/**
+ * Where to go on reading. An event can be written down a moment after the time it has, so each
+ * look starts a little before the newest one that is known, and goes on from there page by page.
+ */
+export class Follow {
+  private newest?: string;
+  /** Within a look that takes more than one page, how far it is. */
+  private at?: string;
+
+  /** What to ask with. Without one, it is the newest page. */
+  get cursor(): string | undefined {
+    return this.at ?? (this.newest === undefined ? undefined : lookBack(this.newest, false));
+  }
+
+  /** True if this look isn't at its end yet. */
+  took(page: Pick<ActivityPage, "cursor" | "more">): boolean {
+    const asked = this.cursor;
+    // The first page has more before it, not after. And a server that doesn't get on would be asked forever.
+    const more = asked !== undefined && page.more && page.cursor > asked;
+    this.at = more ? page.cursor : undefined;
+    if (this.newest === undefined || page.cursor > this.newest) this.newest = page.cursor;
+    return more;
+  }
+}
+
+/** The same array if nothing is new, and the same objects for what didn't change. */
 export function mergeEvents(events: readonly ActivityEvent[], incoming: readonly ActivityEvent[]): readonly ActivityEvent[] {
-  if (!incoming.length) return events;
   const merged = new Map(events.map(event => [event.id, event]));
+  let changed = false;
   for (const event of incoming) {
     const previous = merged.get(event.id);
-    if (!previous || change(event) >= change(previous)) merged.set(event.id, event);
+    if (previous && (change(event) < change(previous) || JSON.stringify(event) === JSON.stringify(previous))) continue;
+    merged.set(event.id, event);
+    changed = true;
   }
+  if (!changed) return events;
   return [...merged.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 

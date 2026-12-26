@@ -66,7 +66,7 @@ function bridged() {
   const bridge = new PreviewBridge(ORIGIN, around as any);
   const off = bridge.attach(frame as any);
   const hear = (m: FromPage | object, from: { origin?: string; source?: unknown } = {}) => { const e = new Event("message"); Object.assign(e, { data: "v" in m ? m : envelope(m as FromPage), origin: ORIGIN, source: page, ...from }); around.dispatchEvent(e); };
-  return { bridge, sent, hear, off, frame };
+  return { bridge, sent, hear, off, frame, around };
 }
 const hello = (page = "p", errors: PreviewError[] = []): FromPage => ({ type: "hello", page, location: at, errors });
 
@@ -119,6 +119,30 @@ test("questions are answered once, by number, and end when the page goes", async
   const last = bridge.pick();
   off();
   await expect(last).rejects.toThrow("went away");
+});
+
+test("picking ends when it is cancelled, whether the page answers or not", async () => {
+  const { bridge, hear, sent, around } = bridged();
+  hear(hello());
+  const silent = bridge.pick();
+  const { id } = sent.at(-1)!.message as { id: number };
+  bridge.cancelPick();
+  expect(bridge.get().picking).toBe(false);
+  expect(sent.at(-1)!.message).toEqual({ type: "cancel" });
+  expect(await silent).toBeUndefined();
+  // Begun again at once: the late answer to the first isn't one to the second.
+  const next = bridge.pick();
+  hear({ type: "picked", id });
+  await Promise.resolve();
+  expect(bridge.get().picking).toBe(true);
+  around.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" }));
+  expect(await next).toBeUndefined();
+  expect(bridge.get().picking).toBe(false);
+  // Something else that was asked goes on.
+  const shot = bridge.capture();
+  bridge.cancelPick();
+  hear({ type: "failed", id: id + 2, error: "still there" });
+  await expect(shot).rejects.toThrow("still there");
 });
 
 test("it goes to addresses in the preview only", () => {

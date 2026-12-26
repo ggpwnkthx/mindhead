@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { timelineFixture } from "../../src/demo/timeline.ts";
-import { eventId, type ActivityEvent } from "../../src/shared/activity.ts";
+import { eventId, page, type ActivityEvent } from "../../src/shared/activity.ts";
 import { EventRow } from "../../src/web/views/timeline/event.tsx";
-import { eventPaths, filesTouched, filterEntries, groupTurns, mergeEvents, summarise, toEntry } from "../../src/web/views/timeline/model.ts";
+import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry } from "../../src/web/views/timeline/model.ts";
 
 const server = "../../node_modules/react-dom/server.js";
 const { renderToStaticMarkup } = (await import(server)) as typeof import("react-dom/server");
@@ -63,6 +63,40 @@ test("an older page and a tool completion can arrive in either order", () => {
   const older: ActivityEvent = { at: 1, id: eventId(1, "p"), kind: "person", text: "Go on" };
   expect(mergeEvents(mergeEvents([running], [done]), [older, running])).toEqual([older, done]);
   expect(mergeEvents(mergeEvents([running], [older]), [done])).toEqual([older, done]);
+});
+
+test("an event that is written late is found, once, and nothing changes when nothing is new", () => {
+  const said = (at: number, key = "said"): ActivityEvent => ({ id: eventId(at, key), at, kind: "agent", text: `${key} ${at}` });
+  const server = [said(10_000), said(20_000)];
+  const follow = new Follow();
+  let shown: readonly ActivityEvent[] = [];
+  let reads = 0;
+  const look = () => {
+    for (let more = true; more;) {
+      const got = page(server, { cursor: follow.cursor, limit: 100 }, "full");
+      shown = mergeEvents(shown, got.events);
+      more = follow.took(got);
+      if (++reads > 50) throw new Error("It doesn't come to an end");
+    }
+  };
+  look();
+  const before = shown;
+  look();
+  expect(shown).toBe(before);
+  // Later than the newest one, with a time before it.
+  server.push(said(17_000, "late"));
+  look();
+  expect(shown.map(e => e.at)).toEqual([10_000, 17_000, 20_000]);
+  // Also among more than fit on a page.
+  for (let i = 0; i < 350; i++) server.push(said(21_000 + i));
+  look();
+  server.push(said(21_100, "late"), said(21_340, "late"));
+  look();
+  expect(shown).toHaveLength(355);
+  expect(new Set(shown.map(e => e.id)).size).toBe(355);
+  reads = 0;
+  look();
+  expect(reads).toBeLessThan(6);
 });
 
 test("renders every activity and tool kind with text and a time", () => {

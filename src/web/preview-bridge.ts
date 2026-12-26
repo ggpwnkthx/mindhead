@@ -77,7 +77,12 @@ export class PreviewBridge {
     } finally { if (![...this.asked.values()].some((a) => a.type === "pick")) this.set({ picking: false }); }
   }
 
-  cancelPick = (): void => this.send({ type: "cancel" });
+  /** Ends here at once. The page is told too, but one that was left, crashed or hangs can't answer. */
+  cancelPick = (): void => {
+    this.send({ type: "cancel" });
+    for (const [id, a] of [...this.asked]) if (a.type === "pick") a.done({ type: "picked", id });
+    this.set({ picking: false });
+  };
 
   async capture(of: CaptureOf = "view"): Promise<Screenshot> {
     const m = await this.ask("capture", (id) => ({ type: "capture", id, of }), 45_000);

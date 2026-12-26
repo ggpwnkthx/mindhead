@@ -28,8 +28,9 @@
   .phone { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
   .phone-body { flex: 1; min-height: 0; position: relative; overflow: auto; background: var(--work); }
   .phone-nav { display: flex; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-  .phone-nav button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; font-size: var(--size-xs); color: var(--faint); }
-  .phone-nav button[aria-current="true"] { color: var(--blue); }
+  /* Only what is in the bar itself: the list that More opens is inside of it too, and looks like every other. */
+  .phone-nav > button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; font-size: var(--size-xs); color: var(--faint); }
+  .phone-nav > button[aria-current="true"] { color: var(--blue); }
 }
 /* Its colour is what it says; a button's icons are otherwise as quiet as its edge. */
 .head .tests-sign svg.sign { color: var(--tone); }
