@@ -297,3 +297,19 @@ test("a server that says there is more but has nothing isn't asked forever", asy
   expect(talk.snapshot.more).toBe(false);
   expect(asked).toBeLessThan(6);
 });
+
+test("a timeout keeps the full view and cursor until the missing steps arrive", async () => {
+  const requests: (string | undefined)[] = [];
+  const talk = new Conversation(async q => {
+    requests.push(q.cursor);
+    if (requests.length === 2) return { events: [], cursor: eventId(90000, "later"), coverage: "messages", why: "not-answering", more: false };
+    const at = requests.length * 10000;
+    return { events: [{ at, id: eventId(at, "start"), kind: "start" }], cursor: eventId(at, "a"), coverage: "full", more: false };
+  });
+  const first = await talk.poll();
+  expect(await talk.poll()).toMatchObject({ ...first, why: "not-answering" });
+  const recovered = await talk.poll();
+  expect(recovered.why).toBeUndefined();
+  expect(recovered.events).toHaveLength(2);
+  expect(requests[2]).toBe(requests[1]);
+});

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
@@ -107,6 +107,7 @@ test("only bounded transcript fields pass the controller", () => {
 test("activity.list keeps the sender, combines local records and works offline", async () => {
   const app = new Controller();
   const id = "activity";
+  const warnings = spyOn(console, "warn").mockImplementation(() => {});
   try {
     const w = { id, projectId: "project", harness: "claude", role: "orchestrator", createdAt: t, agentStart: { at: t }, agent: { state: "idle", since: t }, state: "running" };
     const session = new Session("abc", "claude");
@@ -125,12 +126,36 @@ test("activity.list keeps the sender, combines local records and works offline",
     expect((await list({ id, cursor: first.cursor })).events).toEqual([]);
     Object.assign(app.checkpoints, { restore: async () => ({ n: 1, undo: 3, moved: false, told: false }) });
     await api["checkpoint.restore"]({ id, n: 1 });
+    for (const [reply, why] of [
+      [new Error("unknown request activity.list"), "old-supervisor"],
+      [new Error("activity.list timed out after 3s"), "not-answering"],
+      [new Error("read failed"), "error"],
+      [null, "error"],
+      [{ coverage: "messages", events: [] }, "old-supervisor"],
+      [{ coverage: "messages", events: [], why: "nothing-yet" }, "nothing-yet"],
+      [{ coverage: "messages", events: [], why: "limit" }, "limit"],
+      [{ coverage: "messages", events: [], why: "not-running" }, "error"],
+    ] as const) {
+      Object.assign(app.workspaces, { link: () => ({ call: async () => {
+        if (reply instanceof Error) throw reply;
+        return reply;
+      } }) });
+      expect(await list({ id })).toMatchObject({ coverage: "messages", why });
+    }
+    expect(warnings.mock.calls.map(args => args[0])).toEqual([
+      "Activity for activity: checkpoint read failed",
+      "Activity for activity: old-supervisor", "Activity for activity: not-answering",
+      "Activity for activity: error", "Activity for activity: limit",
+    ]);
+    w.harness = "gemini";
+    Object.assign(app.workspaces, { link: () => ({ call: async () => ({ coverage: "messages", events: [] }) }) });
+    expect((await list({ id })).why).toBe("harness");
     w.state = "stopped";
     const offline = await list({ id });
     expect(offline.events.at(-1)).toMatchObject({ kind: "restore", n: 1 });
-    expect(offline.coverage).toBe("messages");
+    expect(offline).toMatchObject({ coverage: "messages", why: "not-running" });
     expect(offline.events.map(e => e.kind)).toContain("checkpoint");
-  } finally { app.store.close(); }
+  } finally { warnings.mockRestore(); app.store.close(); }
 });
 
 test("demo history spans more than a page", () => {
@@ -219,4 +244,36 @@ test("reading a lot of transcripts lets other work go on, and pages asked for at
   expect(a!.events).toMatchObject([{ text: "the end" }]);
   // Relative, since a slow machine is slow at everything.
   expect(longest).toBeLessThan(took * 0.6);
+});
+
+test("the first complete event ends the wait, even after a poll midway through a line", async () => {
+  const { home, reader, file } = sample(".claude/projects/p", "");
+  for (const harness of ["crush", "gemini", "opencode", "qwen"])
+    expect(await reader.list({ harness })).toMatchObject({ coverage: "messages", why: "harness" });
+  expect((await new ActivityReader(home).list({ harness: "pi" })).why).toBe("nothing-yet");
+  const query = { harness: "claude" };
+  expect((await reader.list(query)).why).toBe("nothing-yet");
+  const line = claude(1, "assistant", "Working.");
+  appendFileSync(file, line.slice(0, 10));
+  expect((await reader.list(query)).why).toBe("nothing-yet");
+  appendFileSync(file, line.slice(10));
+  const ready = await reader.list(query);
+  expect(ready.coverage).toBe("full");
+  expect(ready.why).toBeUndefined();
+  expect((await reader.list({ ...query, cursor: ready.cursor })).coverage).toBe("full");
+});
+
+test("a sparse tail with no usable position can't offer another page", async () => {
+  const { reader, file } = sample(".claude/projects/p", "");
+  truncateSync(file, 20 * 1024 * 1024);
+  expect(await reader.list({ harness: "claude" })).toMatchObject({ coverage: "messages", why: "limit", more: false });
+});
+
+test("a file that changes during a read is retried", async () => {
+  const { reader } = sample(".claude/projects/p", claude(1, "assistant", "Ready"));
+  const read = reader["read"].bind(reader);
+  reader["read"] = async () => { throw new Error("file changed"); };
+  expect((await reader.list({ harness: "claude" })).why).toBe("error");
+  reader["read"] = read;
+  expect((await reader.list({ harness: "claude" })).coverage).toBe("full");
 });

@@ -1,4 +1,4 @@
-import { eventId, limitOf, page, tools, type ActivityEvent, type ActivityPage, type ActivityQuery } from "../shared/activity.ts";
+import { eventId, limitOf, page, readsSteps, tools, type ActivityReason, type ActivityEvent, type ActivityPage, type ActivityQuery } from "../shared/activity.ts";
 import type { Checkpoint, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { plain, time } from "./untrusted.ts";
@@ -111,6 +111,19 @@ export class Activity {
   private history = new Map<string, ActivityEvent[]>();
   private checked = new Map<string, number>();
 
+  private warnings = new Map<string, number>();
+
+  private warn(id: string, reason: string) {
+    const key = id + ":" + reason;
+    const now = Date.now();
+    if (now - (this.warnings.get(key) ?? 0) < 60000) return;
+    this.warnings.delete(key);
+    this.warnings.set(key, now);
+    if (this.warnings.size > 100) this.warnings.delete(this.warnings.keys().next().value!);
+    // Never log a workspace's arbitrary reply or transcript.
+    console.warn(`Activity for ${title(id, 80)}: ${reason}`);
+  }
+
   constructor(private app: Controller) {
     app.on?.("state", () => {
       for (const w of app.workspaces.all()) this.observe(w);
@@ -217,18 +230,33 @@ export class Activity {
       cursor: p.before ? undefined : clean(p.cursor, 256) || undefined,
     };
     let raw: any, checkpoints: ActivityEvent[] = [];
+    let why: ActivityReason | undefined = "not-running";
     if (w.state === "running") {
       try {
         [raw, checkpoints] = await Promise.all([
           this.app.workspaces.link(w.id).call("activity.list", { ...query, limit: 100 }, 3000),
-          this.checkpoints(w.id).catch(() => []),
+          this.checkpoints(w.id).catch(() => { this.warn(w.id, "checkpoint read failed"); return []; }),
         ]);
-      } catch { /* Old supervisor or offline. The controller still has its own record. */ }
+        if (!Array.isArray(raw?.events)) why = "error";
+        else if (raw.coverage === "full") {
+          why = undefined;
+          if (raw.sessionFailed === true) this.warn(w.id, "session read failed");
+        } else if (raw.coverage !== "messages") why = "error";
+        else if (!readsSteps(w.harness)) why = "harness";
+        else if (raw.why === undefined) why = "old-supervisor";
+        else why = ["nothing-yet", "limit", "error"].includes(raw.why) ? raw.why : "error";
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "";
+        why = message === "unknown request activity.list" ? "old-supervisor"
+          : /timed out|workspace link (is )?closed/.test(message) ? "not-answering" : "error";
+      }
+      if (why && why !== "harness" && why !== "nothing-yet") this.warn(w.id, why);
     }
-    const coverage = raw?.coverage === "full" && Array.isArray(raw.events) ? "full" : "messages";
+    const coverage = why ? "messages" : "full";
     const history = this.observe(this.app.workspaces.get(p.id), checkpoints).filter(e => coverage === "messages" || (e.kind !== "turn-start" && e.kind !== "turn-end"));
     const all = merge([...held(this.app, w), ...history], transcript(raw?.events, query.thinking));
     const answer = page(all, query, coverage);
+    if (why) answer.why = why;
     answer.more ||= raw?.more === true;
     return answer;
   }

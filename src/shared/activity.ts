@@ -45,12 +45,23 @@ export interface ActivityQuery {
   thinking?: boolean;
 }
 
+export type ActivityReason = "harness" | "nothing-yet" | "not-answering" | "old-supervisor" | "not-running" | "limit" | "error";
+
+export const readsSteps = (harness: string) => ["claude", "codex", "pi", "copilot"].includes(harness);
+
 export interface ActivityPage {
   /** Oldest first. With a cursor, more means keep polling to catch up. Otherwise it means older history. */
   events: ActivityEvent[];
   cursor: string;
   more: boolean;
   coverage: "full" | "messages";
+  /** Only for messages. Older supervisors omit it. */
+  why?: ActivityReason;
+}
+
+/** Keep the live cursor and the steps already shown through a failed poll. */
+export function keepSteps(previous: ActivityPage["coverage"] | undefined, next: ActivityPage) {
+  return previous === "full" && next.coverage === "messages" && next.why !== "not-running" && next.why !== "harness";
 }
 
 export const eventId = (at: number, key: string) => String(at).padStart(16, "0") + ":" + key;

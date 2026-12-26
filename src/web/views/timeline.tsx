@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, Files, Filter, History, Info, X } from "lucide-react";
+import { ActivityNote } from "./chat/coverage.tsx";
+import { ChevronDown, ChevronRight, Files, Filter, History, X } from "lucide-react";
 import { Fragment, memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Workspace } from "../../shared/types.ts";
 import { RestoreDialog } from "../checkpoints.tsx";
@@ -204,7 +205,7 @@ function AgentTimeline({ w }: { w: Workspace }) {
       </div>
       <div className="tl-scroll" ref={scroller}>
         <div className="tl-history">
-          {!full && <Banner icon={Info}><p>Showing messages and Mindhead’s events. Tool activity may be missing.</p></Banner>}
+          {!error && history.why && <ActivityNote w={w} why={history.why} retry={reload} />}
           {error && <Banner tone="failed" actions={retry(reload)}><p>Couldn’t update activity. Try again to see new events.</p></Banner>}
           {olderError && <Notice tone="failed">Couldn’t read older activity. Try loading it again.</Notice>}
           {history.more && <div className="tl-load"><Button onClick={older} busy={olderBusy}>{olderBusy ? "Reading older activity" : "Load older activity"}</Button></div>}

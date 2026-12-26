@@ -1,5 +1,5 @@
 /** Compare up to four attempts without changing any of their branches. */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { span, turnState } from "../../shared/timers.ts";
 import type { Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
@@ -11,6 +11,7 @@ import { testLook } from "../status.ts";
 import { bytes, go, plural, rpc, useApp, useClock, useNarrow, useRoute } from "../store.ts";
 import { Button, Choice, Confirm, Dialog, Empty, Hint, Loading, Notice, PullIcon, StatusBadge, Tabs } from "../ui.tsx";
 import { newAgent, openTab, openWorkspace, usePolled, useProject, useStatus } from "./kit.ts";
+import { ActivityNote } from "./chat/coverage.tsx";
 import { against, patches, suggestions, union, type Edit, type Patch } from "./compare/data.ts";
 import "./compare.css";
 
@@ -47,7 +48,7 @@ async function countTurns(id: string) {
   for (let i = 0; i < 5; i++) {
     const page = await rpc("activity.list", { id, limit: 100, before });
     for (const event of page.events) if (event.kind === "turn-start") starts.add(event.id);
-    if (!page.more || page.coverage !== "full") return { count: starts.size, partial: page.more || page.coverage !== "full" };
+    if (!page.more || page.coverage === "messages") return { count: starts.size, partial: page.more || page.coverage === "messages", why: page.why };
     const next = page.events[0]?.id;
     if (!next || next === before) break;
     before = next;
@@ -57,12 +58,18 @@ async function countTurns(id: string) {
 
 function Turns({ w }: { w: Workspace }) {
   const { data, error, reload } = usePolled(w.id + w.agent.since, () => countTurns(w.id), 120000);
+  useEffect(() => {
+    if (data?.why !== "nothing-yet") return;
+    const timer = setTimeout(reload, 3000);
+    return () => clearTimeout(timer);
+  }, [data, reload]);
   const turn = turnState(w.agent, Date.now());
   return <>
     {turn && <div>{turn.running ? "Current" : "Last"} turn · {span(turn.ms)}</div>}
     {error ? <Notice tone="failed">Couldn't count turns. <Button onClick={reload}>Try again</Button></Notice>
       : !data ? <Loading>Reading turns</Loading>
       : data.count ? <>{data.partial && "At least "}{plural(data.count, "turn")}</> : "Turn count unknown"}
+    {!error && data?.why && <ActivityNote w={w} why={data.why} retry={reload} />}
   </>;
 }
 

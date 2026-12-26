@@ -164,8 +164,11 @@ select part of it, to copy it or quote it in your own. ⌘F (Ctrl+F) searches th
 conversation.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
-read for Claude Code, Codex, Pi and GitHub Copilot CLI. For the others, the terminal is
-shown first, and the chat has what Mindhead itself knows. When the agent waits at a prompt
+read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits
+for the first steps. If the workspace doesn’t answer, the steps already shown stay in
+place and you can press **Try again**. For Gemini, Qwen, OpenCode and Crush, the terminal
+is shown first. Chat has what Mindhead itself knows and the terminal has the rest.
+When the agent waits at a prompt
 in its terminal, the chat says so, with a button to go there.
 
 **Terminal** is the harness itself, as if you had started it. Everything you type there

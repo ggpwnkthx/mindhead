@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { ActivityEvent, ActivityPage } from "../../../shared/activity.ts";
+import { keepSteps, type ActivityEvent, type ActivityPage } from "../../../shared/activity.ts";
 import { rpc } from "../../store.ts";
 import { Follow, mergeEvents } from "./model.ts";
 
 interface History {
   events: readonly ActivityEvent[];
   coverage: ActivityPage["coverage"];
+  why?: ActivityPage["why"];
   more: boolean;
 }
 
@@ -41,6 +42,11 @@ export function useActivity(id: string) {
         const recovered = coverage === "messages" && page.coverage === "full";
         if (recovered) page = await rpc("activity.list", { id, limit: PAGE });
         if (gone) return;
+        if (keepSteps(coverage, page)) {
+          setHistory(old => old && { ...old, why: page.why });
+          setError(false);
+          return;
+        }
         if (recovered) follow = new Follow();
         catchUp = follow.took(page);
         coverage = page.coverage;
@@ -49,7 +55,7 @@ export function useActivity(id: string) {
           const events = mergeEvents(old?.events ?? [], page.events);
           const more = initial || recovered ? page.more || !!old?.more : !!old?.more;
           // Most looks find only what is there already, and then nothing has to be drawn.
-          return old && old.events === events && old.coverage === page.coverage && old.more === more ? old : { events, coverage: page.coverage, more };
+          return old && old.events === events && old.coverage === page.coverage && old.more === more && old.why === page.why ? old : { events, coverage: page.coverage, why: page.why, more };
         });
         setError(false);
       } catch {
@@ -69,6 +75,7 @@ export function useActivity(id: string) {
       try {
         const page = await rpc("activity.list", { id, before: boundary, limit: PAGE });
         if (gone || before !== boundary) return;
+        if (keepSteps(coverage, page)) { setOlderError(true); return; }
         const first = page.events[0]?.id;
         const advanced = !!first && first < boundary;
         if (advanced) before = first;
