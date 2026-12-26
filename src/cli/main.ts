@@ -22,6 +22,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead [--tab]                          start Mindhead and open it, in a window of its own or in a tab
   mindhead serve [--port n] [--listen addr] start it without opening anything
+  mindhead serve --demo [--port n]          the window with made-up agents, for looking at it; no engine, no logins
   mindhead status                           hosts, projects and workspaces
   mindhead doctor [host] [--deep]           what a host has; --deep tries it out
 
@@ -126,7 +127,7 @@ const { values: flags, positionals } = (() => {
       args: process.argv.slice(2).map((arg, i, all) => (arg === "--containers" && !/^(on|off|yes|no)$/.test(all[i + 1] ?? "") ? "--containers=on" : arg)),
       allowPositionals: true,
       options: {
-        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
+        help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" },
@@ -270,6 +271,16 @@ async function main(): Promise<void> {
       return console.log(`  ${await link()}`);
     }
     case "serve": {
+      if (flags.demo) {
+        if (flags.listen) throw new Error("the demo only listens on this machine");
+        const [{ serve }, { createDemo, DEMO_PORT }] = await Promise.all([import("../server/server.ts"), import("../demo/index.ts")]);
+        const s = await serve({ port: flags.port ? Number(flags.port) : DEMO_PORT, dev: flags.dev, demo: createDemo() });
+        console.log(`Mindhead ${VERSION}, demo. Open ${s.link()} (everything in it is made up)`);
+        const stop = () => { s.stop(); process.exit(0); };
+        process.on("SIGINT", stop);
+        process.on("SIGTERM", stop);
+        return new Promise(() => {});
+      }
       if (await running()) throw new Error("Mindhead is running already");
       const { serve, DEFAULT_PORT } = await import("../server/server.ts");
       const s = await serve({ port: flags.port ? Number(flags.port) : DEFAULT_PORT, hostname: flags.listen, dev: flags.dev });

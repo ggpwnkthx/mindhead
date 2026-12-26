@@ -11,11 +11,11 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node
 import { timingSafeEqual } from "node:crypto";
 import type { ServerWebSocket } from "bun";
 import { Controller, type Announcement } from "../core/controller.ts";
-import type { TerminalClient } from "../core/link.ts";
+import type { Link, TerminalClient } from "../core/link.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
-import { createApi, type ApiMethod } from "./api.ts";
-import { webAssets } from "./web.ts";
+import { createApi } from "./api.ts";
+import { type Asset, webAssets } from "./web.ts";
 
 export const DEFAULT_PORT = 4310;
 
@@ -24,6 +24,18 @@ export interface ServerInfo {
   token: string;
   pid: number;
   version: string;
+}
+
+/** What the server needs of the controller, and what demo mode stands in for it. */
+export type Backend = Pick<Controller, "state" | "on" | "start" | "stop"> & { link(workspaceId: string): Pick<Link, "call" | "input" | "attach" | "detach"> };
+
+/** Everything demo mode brings instead of a controller, see src/demo. */
+export interface Demo {
+  app: Backend;
+  api: object;
+  /** Changes the window's files before they are served. */
+  assets(files: Record<string, Asset>): Record<string, Asset>;
+  stop(): void;
 }
 
 type Socket =
@@ -46,16 +58,22 @@ function token(): string {
   return made;
 }
 
-export async function serve(opts: { port?: number; hostname?: string; dev?: boolean } = {}) {
-  const app = new Controller();
-  const api = createApi(app);
-  const secret = token();
+export async function serve(opts: { port?: number; hostname?: string; dev?: boolean; demo?: Demo } = {}) {
+  const { demo } = opts;
+  // In demo mode there is no controller, and nothing of the real configuration is read or written.
+  const controller = demo ? undefined : new Controller();
+  const app: Backend = demo?.app ?? controller!;
+  const api = (demo?.api ?? createApi(controller!)) as Record<string, (p: unknown) => unknown>;
+  const secret = demo ? "demo" : token();
   const expected = Buffer.from(secret);
   const valid = (given: string | null | undefined) => {
+    // There is nothing to protect in made-up state.
+    if (demo) return true;
     const got = Buffer.from(given ?? "");
     return got.length === expected.length && timingSafeEqual(got, expected);
   };
-  const hostname = opts.hostname ?? "127.0.0.1";
+  // Without a token, it is for this machine alone.
+  const hostname = demo ? "127.0.0.1" : (opts.hostname ?? "127.0.0.1");
 
   // A link that signs a browser in carries a code that works once, not the
   // token: command lines can be read by everybody on the machine, and links
@@ -100,20 +118,21 @@ export async function serve(opts: { port?: number; hostname?: string; dev?: bool
         if (!valid(req.headers.get("authorization")?.replace(/^Bearer /, ""))) return Response.json({ error: "not allowed" }, { status: 401 });
         if (req.method !== "POST") return Response.json({ error: "use POST" }, { status: 405 });
         if (url.pathname === "/api/login.code") return Response.json({ result: makeCode() });
-        const method = url.pathname.slice(5) as ApiMethod;
+        const method = url.pathname.slice(5);
         if (!Object.hasOwn(api, method)) return Response.json({ error: `there is no method ${method}` }, { status: 404 });
         // Building images and moving repositories can take longer than any fixed limit.
         server.timeout(req, 0);
         try {
           const params = req.headers.get("content-length") === "0" ? {} : await req.json();
-          const result = await (api[method] as (p: unknown) => unknown)(params ?? {});
+          const result = await api[method]!(params ?? {});
           return Response.json({ result: result ?? null });
         } catch (err) {
           return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 400 });
         }
       }
 
-      const assets = await webAssets(opts.dev ?? false);
+      const built = await webAssets(opts.dev ?? false);
+      const assets = demo ? demo.assets(built) : built;
       const asset = assets[url.pathname === "/" ? "/index.html" : url.pathname];
       if (!asset) return new Response("not found", { status: 404 });
       const cache = /-[a-z0-9]{8}\.\w+$/.test(url.pathname) ? "public, max-age=31536000, immutable" : "no-cache";
@@ -173,18 +192,22 @@ export async function serve(opts: { port?: number; hostname?: string; dev?: bool
 
   const url = `http://${hostname === "0.0.0.0" || hostname === "::" ? "127.0.0.1" : hostname}:${server.port}`;
   const info: ServerInfo = { url, token: secret, pid: process.pid, version: VERSION };
-  writeFileSync(paths.serverFile(), JSON.stringify(info), { mode: 0o600 });
-  chmodSync(paths.serverFile(), 0o600);
+  // The command line looks here for a server to talk to. A demo isn't one.
+  if (!demo) {
+    writeFileSync(paths.serverFile(), JSON.stringify(info), { mode: 0o600 });
+    chmodSync(paths.serverFile(), 0o600);
+  }
   app.start();
 
   return {
     app,
     info,
-    link: () => `${url}/#code=${makeCode().code}`,
+    link: () => (demo ? url : `${url}/#code=${makeCode().code}`),
     stop() {
       server.stop(true);
       app.stop();
-      rmSync(paths.serverFile(), { force: true });
+      if (demo) demo.stop();
+      else rmSync(paths.serverFile(), { force: true });
     },
   };
 }
