@@ -44,9 +44,6 @@ export function useCommits(w?: Workspace) {
   return { commits, reload };
 }
 
-// The server's API types will include this when repo.refresh lands.
-const refreshRepo = rpc as unknown as (method: "repo.refresh", params: { id: string }) => Promise<unknown>;
-
 export function BranchLine({ w, commits, reload }: { w: Workspace; commits?: Commit[]; reload(): void }) {
   const line = branchStatus(w, commits);
   return (
@@ -62,7 +59,7 @@ export function BranchLine({ w, commits, reload }: { w: Workspace; commits?: Com
         {line.stale && <OriginStale {...line.stale} />}
       </div>
       {w.state === "running" && <Act kind="ghost" icon={RefreshCw} aria-label="Refresh repository" data-tip="Refresh changes, origin and pull request" run={async () => {
-        if ((await attempt(() => refreshRepo("repo.refresh", { id: w.id }))).ok) reload();
+        if ((await attempt(() => rpc("repo.refresh", { id: w.id }))).ok) reload();
       }} />}
     </div>
   );
