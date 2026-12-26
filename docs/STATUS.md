@@ -167,9 +167,16 @@ skill was there before the first turn and not in the workspace next to it, a cha
 deletion reached the running agent, it outlasted a restart of Mindhead and of the workspace, and
 the orchestrator was told of the deletion. That ran in a workspace whose Podman is a remote client,
 with a local shim that is not part of the repository. The Tasks and Environment tabs were looked at
-in headless Chromium with the demo's data. Not tried: a real Claude Code or Codex that loads such a
-skill or decides to give one, and a remote host. A workspace's own folder in the way, `mindhead retry`
+in headless Chromium with the demo's data. A workspace's own folder in the way, `mindhead retry`
 and adoption by another Mindhead have only unit tests.
+
+A Codex 0.180.0 orchestrator was asked to use `find-skills` for two tasks in a small project.
+It ran `mindhead skill find` and `mindhead skill show`, and explained why only the CSV conversion
+needed the library's `ledger-format`. That skill was shared with nobody. The conversion agent's
+skills folder held it and `mindhead`. The agent changing a README heading had only `mindhead`.
+Only the orchestrator had `find-skills`. This checked the choices and delivery, not the completed
+work. It used the workspace's Codex login and a local wrapper for remote Podman to unpack build
+contexts and pass the seccomp profile as a file. A public match and a remote host weren't tried.
 
 Public skills for one task have unit tests, with a git repository on the same machine and a stand-in
 for the workspace: the three settings, changed content, a refusal, a removed repository and a restart

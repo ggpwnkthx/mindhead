@@ -8,6 +8,14 @@ export interface GivenSkill {
   exec: string[];
 }
 
+export interface SkillHit {
+  name: string;
+  description: string;
+  source: string;
+  runs: boolean;
+  state: "ready" | "needs approval" | "needs assessment" | "refused";
+}
+
 /** A repository choice in the window names the commit the person saw. */
 export type SkillPick = string | { id: string; commit: string };
 
@@ -37,8 +45,13 @@ export function missingLine(workspace: string, why: string): string {
   return `${workspace} hasn't got it: ${why}`;
 }
 
+export function reservedSkill(name: unknown): string | undefined {
+  if (name === "mindhead" || name === "find-skills") return `${name} is reserved by Mindhead. No agent gets this copy. Rename it and add it again.`;
+}
+
 export function checkSkillName(name: unknown): string {
-  if (name === "mindhead") throw new Error("mindhead is reserved; choose another skill name");
+  const why = reservedSkill(name);
+  if (why) throw new Error(why);
   if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) throw new Error("use 1 to 64 lowercase letters, digits or hyphens for the skill name, starting with a letter or digit");
   return name;
 }

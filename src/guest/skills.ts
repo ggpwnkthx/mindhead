@@ -1,6 +1,6 @@
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { checkSkillName, checkSkillPath, type GivenSkill } from "../shared/skills.ts";
+import { reservedSkill, checkSkillName, checkSkillPath, type GivenSkill } from "../shared/skills.ts";
 
 type Kept = { rev: string; by: string; folder: string };
 
@@ -39,9 +39,15 @@ export class Skills {
       const kept: Record<string, Kept> = JSON.parse(readFileSync(this.record, "utf8"));
       // The workspace can write this file. What we couldn't have written ourselves is no record at all.
       for (const [id, value] of Object.entries(kept ?? {})) {
-        const { rev, by, folder } = (value ?? {}) as Partial<Kept>;
-        if (typeof rev !== "string" || typeof by !== "string" || typeof folder !== "string") continue;
-        try { this.have.set(checkSkillName(id), { rev, by, folder }); } catch { /* Not a name we would have given it. */ }
+        const { rev, by, folder: keptFolder } = (value ?? {}) as Partial<Kept>;
+        if (typeof rev !== "string" || typeof by !== "string" || typeof keptFolder !== "string") continue;
+        // Take back a library copy from before the name was reserved.
+        if (id === "find-skills") {
+          const path = join(this.root(), id);
+          if (keptFolder && keptFolder === folder(path)) rmSync(path, { recursive: true });
+          continue;
+        }
+        try { this.have.set(checkSkillName(id), { rev, by, folder: keptFolder }); } catch { /* Not a name we would have given it. */ }
       }
     } catch { /* Without a record there's nothing we can take back. */ }
   }
@@ -59,7 +65,7 @@ export class Skills {
 
   plan(by: string, skills: Pick<GivenSkill, "id" | "rev">[]) {
     const root = this.root(), need: string[] = [], skipped: string[] = [];
-    const next = new Map(skills.filter((s) => s.id !== "mindhead").map((s) => [checkSkillName(s.id), s.rev]));
+    const next = new Map(skills.filter((s) => !reservedSkill(s.id)).map((s) => [checkSkillName(s.id), s.rev]));
     for (const [id, old] of this.have) if (old.by === by && !next.has(id)) {
       const path = join(root, id), current = folder(path);
       if (current && current === old.folder) rmSync(path, { recursive: true });

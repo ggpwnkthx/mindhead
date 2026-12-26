@@ -1,7 +1,7 @@
 import { SkillRepositories } from "./skill-repos.tsx";
 import { CircleAlert, FilePlus2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { checkSkillName, missingLine } from "../shared/skills.ts";
+import { reservedSkill, checkSkillName, missingLine } from "../shared/skills.ts";
 import type { SkillInfo } from "../shared/types.ts";
 import { ProjectsPick, Rare } from "./agent-settings.tsx";
 import { fromBase64, toBase64 } from "./base64.ts";
@@ -64,7 +64,7 @@ function SkillCard({ skill: s }: { skill: SkillInfo }) {
       {s.source && <small>Copied from {s.source.repository} at <code>{s.source.commit}</code> in {s.source.path}</small>}
       {s.missing?.map((m) => <small key={m.workspaceId} className="warn"><CircleAlert />{missingLine(workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why)}</small>)}
       <Rare title={plural(s.files.length, "file")} onToggle={show}><ul className="rows">{s.files.map((f) => <li key={f.path} className="row"><code className="grow">{f.path}</code>{runnable?.includes(f.path) && <small className="muted">can be run</small>}<small className="muted">{sizeText(f.size)}</small></li>)}</ul></Rare>
-      <Row label="For" note={scope !== "all" && !scope.length ? "No agent gets this skill by itself. An orchestrator can give it to a task." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>
+      {reservedSkill(s.id) ? <small className="warn"><CircleAlert />{reservedSkill(s.id)}</small> : <Row label="For" note={scope !== "all" && !scope.length ? "No agent gets this skill by itself. An orchestrator can give it to a task." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>}
       {removing && <Confirm title={`Remove ${s.id}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("skill.delete", { id: s.id }), "Skill removed")).ok}><p>Mindhead deletes the skill and its files. Agents that are already running lose it too.</p></Confirm>}
     </section>
   );
@@ -189,4 +189,4 @@ function SkillFileRow({ at, file, problem, open, onOpen, onChange, onRemove }: {
 }
 
 /** The names of the skills that a project's agents get. Who gets what is chosen with the skill. */
-export const skillsOf = (skills: SkillInfo[], projectId: string): string[] => skills.filter((s) => s.projects === "all" || s.projects.includes(projectId)).map((s) => s.id);
+export const skillsOf = (skills: SkillInfo[], projectId: string): string[] => skills.filter((s) => !reservedSkill(s.id) && (s.projects === "all" || s.projects.includes(projectId))).map((s) => s.id);

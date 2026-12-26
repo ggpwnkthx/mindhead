@@ -75,6 +75,8 @@ class Connection {
 }
 
 /** What an agent can read about its place here. */
+export const guides = (role?: string) => ({ mindhead: guide(role), ...(role === "orchestrator" ? { "find-skills": "/opt/mindhead/find-skills.md" } : {}) });
+
 export const guide = (role?: string) => (role === "orchestrator" ? "/opt/mindhead/orchestrator.md" : "/opt/mindhead/skill.md");
 
 export class Supervisor {
@@ -210,11 +212,11 @@ export class Supervisor {
 
   private prepareHome(): void {
     this.seed();
-    if (this.config.skills) try {
-      const dir = join(this.skills.root(), "mindhead");
+    if (this.config.skills) for (const [name, file] of Object.entries(guides(this.config.role))) try {
+      const dir = join(this.skills.root(), name);
       mkdirSync(dir, { recursive: true });
       // A link the workspace put there is its own, and nothing is written through it.
-      if (lstatSync(dir).isDirectory()) copyFileSync(guide(this.config.role), join(dir, "SKILL.md"));
+      if (lstatSync(dir).isDirectory()) copyFileSync(file, join(dir, "SKILL.md"));
     } catch { /* A blocked skills folder mustn't keep the supervisor from starting. */ }
     // An orchestrator lives long, and its first instructions scroll out of its memory.
     if (this.config.role && this.config.memory) {

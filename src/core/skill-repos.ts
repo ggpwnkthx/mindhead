@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { GivenSkill } from "../shared/skills.ts";
+import { reservedSkill, type GivenSkill } from "../shared/skills.ts";
 import type { RepoSkill, SkillRepo, SkillInfo } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { shortHash } from "./names.ts";
@@ -104,7 +104,7 @@ export class SkillRepos {
 
   /** Skills the project may use, including the reason for each refusal. */
   list(projectId: string): RepoSkill[] {
-    return this.app.store.skillRepos.all().filter((r) => r.projects.includes(projectId)).flatMap((r) => r.skills);
+    return this.app.store.skillRepos.all().filter((r) => r.projects.includes(projectId)).flatMap((r) => r.skills).filter((s) => !reservedSkill(s.name));
   }
 
   /** Read at the pin. The folder given to a harness uses the skill's own name. */

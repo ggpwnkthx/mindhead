@@ -36,7 +36,10 @@ mindhead skill rm review-changes
   It can change its own copy; a later shared update can replace those changes.
 - **Limits.** `SKILL.md` must be at the top, with YAML frontmatter naming the skill
   and describing it. Names are 1 to 64 lowercase letters, digits or hyphens, starting
-  with a letter or digit; `mindhead` is reserved. Up to 200 files, 1 MB per file and
+  with a letter or digit. Mindhead reserves `mindhead` and `find-skills`. An old
+  `find-skills` stays in your library. No agent gets that copy. Add it again
+  under another name with `mindhead skill add ./find-skills --name my-search`.
+  Up to 200 files, 1 MB per file and
   4 MB in all. Links inside a folder aren't imported. An import from a folder loses
   executable permissions; they can be set afterwards under Edit.
 
@@ -85,6 +88,24 @@ These checks added a new skill folder after launch and looked at discovery in
 the harness without sending prompts to a model.
 
 ## A skill for one task
+
+Only the orchestrator gets Mindhead's `find-skills` skill and these commands
+in its workspace. It looks for a tool, format or framework the task calls for.
+
+```sh
+mindhead skill find "test a web page in a browser"
+mindhead skill show webapp-testing
+mindhead skill show anthropics/skills/webapp-testing
+```
+
+The controller searches names and descriptions locally. No task text leaves
+the machine for the search. More matching words come first, then matches in
+the name. A tie goes to your library. Public skills come only from repositories
+you picked for the project, and none appear with public skills off. A skill
+that failed the checks is left out. Each result says where it came from,
+whether it has scripts and whether it is ready, needs approval or was refused.
+`show` gives the text of `SKILL.md` and lists the files. Public text and file
+names are quoted as the author's words.
 
 The project's orchestrator knows what each task needs. It sees the library with
 `mindhead skill ls`: each skill's name and description, and whether it has files that
