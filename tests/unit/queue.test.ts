@@ -341,9 +341,11 @@ describe("taking out and putting back", () => {
     expect(texts()).toEqual(["one", "three"]);
     back(taken);
     expect(texts()).toEqual(["one", "two", "three"]);
-    // Twice is once.
+    // Twice is once, and leaves alone what was changed since.
+    app.queue.update(two!.id, "better");
+    app.queue.move(two!.id, 0);
     back(taken);
-    expect(texts()).toEqual(["one", "two", "three"]);
+    expect(texts()).toEqual(["better", "one", "three"]);
   });
 
   test("all of them go back in their order, ahead of what was lined up since", () => {
@@ -368,6 +370,12 @@ describe("taking out and putting back", () => {
     app.queue.move(four!.id, 0);
     back(app.queue.delete(three!.id));
     expect(texts()).toEqual(["four", "three"]);
+    // A new one was put at the front: what comes back still goes right ahead of the one that was behind it.
+    const gone = app.queue.delete(four!.id);
+    const [five] = lineUp("five");
+    app.queue.move(five!.id, 0);
+    back(gone);
+    expect(texts()).toEqual(["five", "four", "three"]);
   });
 
   test("what has to go in first stays first", () => {
