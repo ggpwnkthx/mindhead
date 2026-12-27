@@ -1,10 +1,10 @@
 /** The timers: what a harness's record says about the prompt cache, what the controller makes of it, and what is shown. */
 
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeCache, codexCache, codexThread, FIVE_MINUTES, ONE_HOUR } from "../../src/shared/cache.ts";
-import { cacheState, cacheText, cacheTip, COLD_MS, countdown, entryOf, span, tokens, turnState, turnText } from "../../src/shared/timers.ts";
+import { cacheState, cacheText, cacheTip, COLD_MS, countdown, entryOf, span, tokens, turnState, turnText, turnTip } from "../../src/shared/timers.ts";
 import { cacheOf, serviceOf } from "../../src/core/cache.ts";
 import { Transcripts } from "../../src/guest/cache.ts";
 import { AgentStatus } from "../../src/guest/status.ts";
@@ -210,11 +210,37 @@ test("the turn: running, waiting in the middle of it, and over", () => {
   expect(turnState({ state: "working", turn: { at: T(0) } }, now)).toEqual({ running: true, ms: 252_000 });
   expect(turnState({ state: "waiting", turn: { at: T(0) } }, now)).toEqual({ running: true, ms: 252_000 });
   expect(turnState({ state: "idle", turn: { at: T(0), ms: 252_000 } }, now)).toEqual({ running: false, ms: 252_000 });
-  expect(turnText({ state: "working", turn: { at: T(0) } }, now)).toBe("Working 4m 12s");
-  expect(turnText({ state: "waiting", turn: { at: T(0), ms: 252_000 } }, now)).toBe("Worked 4m 12s");
+  expect(turnText({ state: "working", since: T(0), turn: { at: T(0) } }, now)).toBe("Working 4m 12s");
+  expect(turnText({ state: "idle", since: T(0), turn: { at: T(0), ms: 252_000 } }, now)).toBe("Worked 4m 12s");
   // Nothing to tell of yet, or at all.
-  expect(turnText({ state: "starting" }, now)).toBeUndefined();
-  expect(turnText({ state: "idle" }, now)).toBeUndefined();
+  expect(turnText({ state: "starting", since: T(0) }, now)).toBeUndefined();
+  expect(turnText({ state: "idle", since: T(0) }, now)).toBeUndefined();
+});
+
+describe("an agent that waits", () => {
+  const now = T(900);
+  const waiting = { state: "waiting" as const, asks: "person" as const, since: T(720), turn: { at: T(60) } };
+
+  test("for a person says so and counts the wait, with the turn's time in the tooltip", () => {
+    expect(turnText(waiting, now)).toBe("Waiting 3m 00s");
+    expect(turnTip(waiting, now)).toBe("How long it has been waiting for you.\nThis turn has taken 14m 00s so far.");
+    // Something on its screen names nobody, and is for a person too.
+    expect(turnText({ ...waiting, asks: undefined }, now)).toBe("Waiting 3m 00s");
+    // It asked with `mindhead ask` and stopped, or it is from before there was a turn to tell of.
+    expect(turnTip({ ...waiting, turn: { at: T(60), ms: 252_000 } }, now)).toBe("How long it has been waiting for you.\nThe last turn took 4m 12s.");
+    expect(turnText({ ...waiting, turn: undefined }, now)).toBe("Waiting 3m 00s");
+    expect(turnTip({ ...waiting, turn: undefined }, now)).toBe("How long it has been waiting for you.");
+  });
+
+  test("counts the turn again once the answer is in", () => {
+    const answered = { state: "working" as const, since: T(900), turn: { at: T(60) } };
+    expect(turnText(answered, now)).toBe("Working 14m 00s");
+    expect(turnTip(answered, now)).toBe("How long this turn has been running.");
+  });
+
+  test("for another agent is still at its turn", () => {
+    expect(turnText({ ...waiting, asks: "agent" }, now)).toBe("Working 14m 00s");
+  });
 });
 
 test("what the cache timer says, and that it is an estimate", () => {

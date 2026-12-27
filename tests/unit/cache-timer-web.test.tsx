@@ -1,4 +1,4 @@
-/** The prompt cache countdown: in a row, beside the message box, the word before a large one goes cold, and the switches for the timers. How the time is worked out is in timers.test.ts. */
+/** The timers on screen. The prompt cache countdown: in a row, beside the message box, the word before a large one goes cold, the wait for a person, and the switches for the timers. How the time is worked out is in timers.test.ts. */
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ let prefs = { turnTimer: true, cacheTimer: true, theme: "dark", terminalSize: 13
 let went: string[] = [];
 standIn({ useApp: () => state, usePrefs: () => prefs, setPrefs: (patch: object) => { prefs = { ...prefs, ...patch }; }, go: (to: string) => went.push(to) });
 const page = openPage();
-const { CacheAlerts, CacheLeft, CacheTimer, TurnTimer } = await import("../../src/web/timers.tsx");
+const { CacheAlerts, CacheLeft, CacheTimer, TurnFact, TurnTimer } = await import("../../src/web/timers.tsx");
 const { AgentsTable } = await import("../../src/web/pages/agents.tsx");
 const { SettingsView } = await import("../../src/web/settings.tsx");
 
@@ -72,6 +72,32 @@ test("the table of all agents has it", async () => {
   expect(shown()).toBeUndefined();
   await page.pass(4 * MINUTE + 10 * SECOND);
   expect(shown()).toEqual(["cache 0:50 · 128k", "soon"]);
+});
+
+test("the demo has one about to go cold and one that is cold, for the table to show", async () => {
+  state = demoState({ now: NOON });
+  const agents = ["w_inventory", "w_sensor"].map((id) => state.workspaces.find((x) => x.id === id)!);
+  await page.show(() => <AgentsTable agents={agents} empty="" />);
+  expect(page.all(".cache").map((el) => el.textContent).sort()).toEqual(["cache 0:50 · 96k", "cache cold · 131k"]);
+});
+
+test("while it waits for a person the turn's timer counts the wait, and the turn again after the answer", async () => {
+  const turn = { at: NOON - 11 * MINUTE };
+  w = idle({ state: "waiting", asks: "person", since: NOON, turn });
+  await page.show(() => <TurnFact w={w} />);
+  expect(page.text()).toBe("Waiting 0s");
+  await page.pass(3 * MINUTE);
+  expect(page.text()).toBe("Waiting 3m 00s");
+  expect(page.get(".timer").getAttribute("data-tip")).toContain("This turn has taken 14m 00s so far.");
+  w = idle({ state: "working", since: NOON + 3 * MINUTE, turn });
+  await page.redraw();
+  expect(page.text()).toBe("Working 14m 00s");
+  // One that asked and stopped has no turn going on, and its wait still counts.
+  w = idle({ state: "waiting", asks: "person", since: NOON + 3 * MINUTE, turn: { at: NOON - 11 * MINUTE, ms: 11 * MINUTE } });
+  await page.close();
+  await page.show(() => <TurnFact w={w} />);
+  await page.pass(MINUTE);
+  expect(page.text()).toBe("Waiting 1m 00s");
 });
 
 test("the stylesheet has a colour for soon and for cold, and amber is for soon", () => {
