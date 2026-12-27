@@ -73,7 +73,7 @@ export function createApi(app: Controller) {
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
     "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
-    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: boolean }) => app.queue.send(p),
+    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: boolean }) => app.queue.send({ ...p, force: p.force === true }),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),

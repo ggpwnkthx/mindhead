@@ -128,7 +128,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
   const mayType = (id: string, force?: boolean) => {
     const { agent } = demo.workspace(id);
-    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+    if (force !== true && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
   };
   const say = (id: string, text: string, force?: boolean) => {
     mayType(id, force);
