@@ -1,6 +1,11 @@
-/** Archiving an agent and bringing it back: what the controller, the demo, the window and the command line have in common. */
+/** Pinning an agent, archiving it and bringing it back: what the controller, the demo, the window and the command line have in common. */
 
 import type { Workspace } from "./types.ts";
+
+/** The pinned ones, in the order they were pinned. */
+export function pinned(list: Workspace[]): Workspace[] {
+  return list.filter((w) => w.pinnedAt && !w.archivedAt).toSorted((a, b) => a.pinnedAt! - b.pinnedAt!);
+}
 
 /** What came of bringing one back. */
 export interface Back {

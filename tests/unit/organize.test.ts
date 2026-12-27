@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
-import { isBack } from "../../src/shared/archiving.ts";
+import { isBack, pinned } from "../../src/shared/organizing.ts";
 import { LABEL } from "../../src/engine/engine.ts";
-import { archived, inProject, pinnedFirst } from "../../src/web/organize.ts";
+import { archived, inProject } from "../../src/web/organize.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 const { Store } = await import("../../src/core/store.ts");
@@ -48,10 +48,10 @@ test("pinned ones come first, in the order they were pinned, and stay there", ()
   // Pinning again doesn't move it, and two pinned in the same moment keep their order.
   ws.pin("w22222");
   expect(ws.get("w22222").pinnedAt!).toBeLessThan(ws.get("w11111").pinnedAt!);
-  expect(pinnedFirst(app.state().workspaces).map((w) => w.name)).toEqual(["ui", "api"]);
+  expect(pinned(app.state().workspaces).map((w) => w.name)).toEqual(["ui", "api"]);
   expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator"]);
   expect(ws.pin("w11111", false).pinnedAt).toBeUndefined();
-  expect(pinnedFirst(app.state().workspaces).map((w) => w.name)).toEqual(["ui"]);
+  expect(pinned(app.state().workspaces).map((w) => w.name)).toEqual(["ui"]);
   expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator", "api"]);
   // The same in every window: it is in what the controller sends.
   expect(app.state().workspaces.find((w) => w.id === "w22222")!.pinnedAt).toBe(ws.get("w22222").pinnedAt!);
@@ -92,7 +92,7 @@ test("one that is busy can't be archived, and a pinned one is put away with its 
   await expect(app.workspaces.archive("w11111")).rejects.toThrow("api is busy");
   putIn("w11111", "unreachable");
   await app.workspaces.archive("w11111");
-  expect(pinnedFirst(app.state().workspaces)).toEqual([]);
+  expect(pinned(app.state().workspaces)).toEqual([]);
   expect(app.workspaces.get("w11111").pinnedAt).toBeNumber();
 });
 
@@ -287,7 +287,7 @@ test("the archived list: newest first, and a search looks at name, project and b
   expect(archived(list, projects, "fix").map((w) => w.id)).toEqual(["w11111"]);
   expect(archived(list, projects, "mindhead/").map((w) => w.id)).toEqual(["w22222", "w11111", "w44444"]);
   expect(archived(list, projects, "nothing")).toEqual([]);
-  expect(pinnedFirst(list).map((w) => w.id)).toEqual(["w33333"]);
+  expect(pinned(list).map((w) => w.id)).toEqual(["w33333"]);
   expect(inProject(list, "p11111").map((w) => w.id)).toEqual([]);
 });
 

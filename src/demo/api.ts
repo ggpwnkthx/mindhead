@@ -18,7 +18,7 @@ import * as repo from "./repo.ts";
 import { DEMO_GUESSES, DEMO_TEST_TIME, demoTestResult, demoTests } from "./tests.ts";
 import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shared/tests.ts";
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
-import { inTurn, whyNotArchived } from "../shared/archiving.ts";
+import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";

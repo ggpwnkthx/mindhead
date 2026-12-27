@@ -13,6 +13,7 @@
 .nav-count { min-width: 18px; padding: 0 5px; border-radius: var(--radius-m); background: var(--amber-bg); color: var(--amber); font-size: var(--size-s); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .at-hand h2 { padding: 4px 9px; font-size: var(--size-s); font-weight: 500; color: var(--faint); }
 .at-hand .nav-row { height: 28px; }
+.at-hand svg.pinned { width: 12px; height: 12px; }
 .nav-all { color: var(--faint); font-size: var(--size-s); }
 
 /* A rail of icons. The count is on the Inbox's. */

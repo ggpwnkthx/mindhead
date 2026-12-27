@@ -29,6 +29,7 @@ const { ArchiveQuestion, organizeItems } = await import("../../src/web/organize.
 const { useAgentMenu } = await import("../../src/web/agent/menu.tsx");
 const { Palette } = await import("../../src/web/palette.tsx");
 const { Menu } = await import("../../src/web/ui.tsx");
+const { Nav } = await import("../../src/web/shell/nav.tsx");
 const { AgentsPage } = await import("../../src/web/pages/agents.tsx");
 
 beforeEach(() => { state = demoState(); calls = []; toasts = []; works = true; saved = undefined; cut = []; });
@@ -221,4 +222,22 @@ test("Undo says which turns were cut short, for one and for several", async () =
   cut = ["w_docs"];
   expect(await undo("w_docs")).toBe("api-docs is back. The turn it was in was cut short.");
   expect(await undo("w_docs", ORDINARY)).toBe("2 agents are back. Turns that were cut short: api-docs.");
+});
+
+test("At hand marks the pinned ones, and leads to those it has no place for", async () => {
+  const rows = () => page.all(".at-hand li a").map((a) => ({ to: a.getAttribute("href"), pinned: a.querySelectorAll("[aria-label=Pinned]").length }));
+  const last = () => page.all(".at-hand > a").map((a) => [a.textContent, a.getAttribute("href")]);
+  await page.show(() => <Nav />);
+  expect(rows().filter((r) => r.pinned).map((r) => r.to)).toEqual(["#/w/w_dark", "#/w/w_metrics"]);
+  expect(last().map(([text]) => text)).toEqual(["All 19 agents"]);
+  const needy = rows().filter((r) => !r.pinned).length;
+  expect(needy).toBeGreaterThan(0);
+  state.workspaces.filter((w) => !w.archivedAt).forEach((w, i) => { w.pinnedAt = i + 1; });
+  await page.redraw();
+  expect(rows()).toHaveLength(8);
+  expect(last()).toEqual([["and 11 more pinned", "#/agents/pinned"], ["All 19 agents", "#/agents"]]);
+});
+
+test("the note of Pin says where a pinned one is, also where there is no At hand", () => {
+  expect(organizeItems(agent(ORDINARY))[0]).toMatchObject({ label: "Pin", note: "Keeps it at hand, and under Agents, Pinned" });
 });

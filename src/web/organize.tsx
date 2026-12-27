@@ -2,7 +2,7 @@
 
 import { Archive, ArchiveRestore, Pin, PinOff } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { isBack } from "../shared/archiving.ts";
+import { isBack } from "../shared/organizing.ts";
 import type { Workspace } from "../shared/types.ts";
 import { ArchiveDialog, cutsShort, inWords } from "./dialogs.tsx";
 import { attempt, plural, rpc, toast, useApp } from "./store.ts";
@@ -78,7 +78,7 @@ export async function unarchiveAll(list: Workspace[]): Promise<void> {
 export function organizeItems(w: Workspace): Item[] {
   if (w.archivedAt) return [{ label: "Bring back", icon: ArchiveRestore, run: () => void unarchive(w) }];
   return [
-    { label: w.pinnedAt ? "Unpin" : "Pin", icon: w.pinnedAt ? PinOff : Pin, note: w.pinnedAt ? undefined : "Keeps it at hand, on every page", run: () => void pin(w) },
+    { label: w.pinnedAt ? "Unpin" : "Pin", icon: w.pinnedAt ? PinOff : Pin, note: w.pinnedAt ? undefined : "Keeps it at hand, and under Agents, Pinned", run: () => void pin(w) },
     { label: "Archive", icon: Archive, note: "Stops it and puts it out of the way", disabled: w.state === "creating" || w.state === "removing", run: () => void putAway([w]) },
   ];
 }

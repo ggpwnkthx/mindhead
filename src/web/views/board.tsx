@@ -19,7 +19,7 @@ import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
 import { needText } from "../attention.ts";
 import { ago, attempt, firstLine, go, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useSeen, useStored } from "../store.ts";
-import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
+import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PinMark, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
 import { RightNow } from "../ui/right-now.tsx";
 import { TaskHistory } from "../ui/task-history.tsx";
 import { SignalBadge } from "../ui/task-signals.tsx";
@@ -240,6 +240,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
         <StatusDot look={look} quiet />
         {/* The title covers the card, so that a click anywhere on it opens the agent. */}
         {w ? <a href={`#${workspacePath(w.id)}`} draggable={false}>{name}</a> : <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{name}</button>}
+        {w?.pinnedAt && !archived && <PinMark />}
         {(w || (task && task.state !== "done" && task.state !== "dropped")) && <IconButton icon={Ellipsis} label={`More for ${name}`} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />}
       </div>
       {showProject && <p className="board-project">{app.projects.find((p) => p.id === c.projectId)?.name}</p>}

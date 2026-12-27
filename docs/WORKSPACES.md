@@ -17,6 +17,13 @@ mindhead pin checkout
 mindhead unpin checkout
 ```
 
+A pinned agent has a pin by its name: under "At hand", in the table of agents and on the
+board. "At hand" has eight places. The agent you have open and those that need you come
+first, then the pinned ones in the order you pinned them. If there are more, a line below
+says "and 3 more pinned" and leads to them. All of them are under Agents, in the Pinned
+tab, also in a window that is too narrow for "At hand". `mindhead ls` lists them first
+and marks them.
+
 **Archive** is for one you are done with for now but don't want to lose. It is
 stopped as `mindhead stop` stops it: the containers go, the volumes with its code
 and home stay, and its work is fetched into the project's mirror first, uncommitted

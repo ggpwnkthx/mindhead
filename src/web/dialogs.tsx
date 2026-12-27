@@ -4,7 +4,7 @@ import { Ellipsis, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { plain } from "../core/untrusted.ts";
-import { midTurn } from "../shared/archiving.ts";
+import { midTurn } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { newest, type Commit, type ProjectConfig, type Workspace } from "../shared/types.ts";
 import { openWorkspace } from "./nav.ts";

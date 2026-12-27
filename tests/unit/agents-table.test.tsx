@@ -62,6 +62,26 @@ test("Find matches the name and task during setup", () => {
   expect(matchesAgent(agent, ["200"], [])).toBe(false);
 });
 
+test("a pinned agent is marked in the table, and Pinned has those alone, in the order they were pinned", async () => {
+  const pins = (html: string) => [...html.matchAll(/<tr[^>]*data-key="([^"]+)".*?<\/tr>/g)].filter(([row]) => row.includes('aria-label="Pinned"')).map(([, id]) => id);
+  const rows = (html: string) => [...html.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]);
+  // Archived with its pin: that is for when it is back.
+  state.workspaces.find((w) => w.id === "w_banner")!.pinnedAt = 1;
+  try {
+    const all = render(<AgentsPage filter="all" />);
+    expect(rows(all).length).toBeGreaterThan(2);
+    expect(pins(all).toSorted()).toEqual(["w_dark", "w_metrics"]);
+    const html = render(<AgentsPage filter="pinned" />);
+    expect(rows(html)).toEqual(["w_dark", "w_metrics"]);
+    expect(html).toMatch(/href="#\/agents\/pinned"[^>]*>Pinned<small[^>]*>2</);
+    expect(pins(render(<AgentsPage filter="archived" />))).toEqual([]);
+    for (const w of state.workspaces) w.pinnedAt = undefined;
+    expect(render(<AgentsPage filter="pinned" />)).toContain("Pin one from its “…” menu");
+  } finally {
+    state = demoState();
+  }
+});
+
 describe("ticked rows under Archived", () => {
   afterEach(() => { state = demoState(); calls = []; toasts = []; stuck = []; });
   const show = async (...ids: string[]) => {

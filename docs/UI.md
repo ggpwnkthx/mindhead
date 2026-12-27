@@ -63,7 +63,7 @@ All that is shown is in the address, so Back returns to it. No layout is stored.
 | --- | --- |
 | `#/` | Overview |
 | `#/inbox/<key>` | the Inbox, at an entry |
-| `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `archived`; without one, all |
+| `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `pinned`, `archived`; without one, all |
 | `#/projects` | the table of projects |
 | `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `issues/<number>`, `compare/<id>/<id>`, `settings/<spot>` |
 | `#/w/<id>/<tab>` | an agent: conversation (without a tab), `tasks`, `changes/<path>`, `tests`, `preview/<port>`, `files/<path>:<line>`, `shell/<terminal>`, `environment` |
@@ -238,6 +238,7 @@ A `ListRow` is a link or a button as a whole, so with `href` or `onClick` nothin
 ```tsx
 <StatusDot look={look} />  <StatusIcon look={look} />  <StatusBadge look={look} />  <StatusSign tone="done" />
 <PullIcon pr={w.pr} />
+<PinMark />                // by the name of a pinned agent
 <Badge>opus</Badge>        // a word that isn't a state
 <Count n={2} label="2 queued" />
 <Kbd>{keyName("K")}</Kbd>

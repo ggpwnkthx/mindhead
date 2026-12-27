@@ -3,7 +3,7 @@ import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/
 import { crewOf } from "../../src/shared/types.ts";
 import { clockAt, inWords } from "../../src/shared/usage.ts";
 import { quote } from "../../src/core/messenger.ts";
-import { whyNotArchived } from "../../src/shared/archiving.ts";
+import { whyNotArchived } from "../../src/shared/organizing.ts";
 import { withAttempt } from "../../src/shared/attempts.ts";
 import type { Known } from "../../src/core/usage.ts";
 import { turnedAway } from "../../src/core/usage.ts";

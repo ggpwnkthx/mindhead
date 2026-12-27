@@ -5,7 +5,7 @@ import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import { against } from "../core/against.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
-import type { Back } from "../shared/archiving.ts";
+import type { Back } from "../shared/organizing.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";

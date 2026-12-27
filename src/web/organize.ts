@@ -1,13 +1,9 @@
 /** Who is at hand, what is pinned and what is put away. Nothing of React here, so that it can be tried without a browser. */
 
+import { pinned } from "../shared/organizing.ts";
 import type { AppState, Workspace } from "../shared/types.ts";
 import { statusIn } from "./attention.ts";
 import { filterOf } from "./inbox.ts";
-
-/** The pinned ones, in the order they were pinned. */
-export function pinnedFirst(list: Workspace[]): Workspace[] {
-  return list.filter((w) => w.pinnedAt && !w.archivedAt).toSorted((a, b) => a.pinnedAt! - b.pinnedAt!);
-}
 
 /** What a project shows: what is neither pinned nor put away. */
 export const inProject = (list: Workspace[], projectId: string) => list.filter((w) => w.projectId === projectId && !w.pinnedAt && !w.archivedAt);
@@ -37,18 +33,20 @@ export function tree(list: Workspace[]): { w: Workspace; depth: number }[] {
 export const AT_HAND = 8;
 
 /**
- * Who is a step away on every page: the one that is open, the pinned ones, those
- * that need somebody and those at work. In the order of the server's list, so
- * that a row doesn't jump when a state changes.
+ * Who is a step away on every page: the one that is open, those that need
+ * somebody, the pinned ones and those at work, as many as there is room for. In
+ * the order of the server's list, so that a row doesn't jump when a state changes.
  */
 export function atHand(app: AppState, seen: Record<string, number>, here?: string): Workspace[] {
   const rank = (w: Workspace): number => {
     if (w.id === here) return 0;
     if (w.archivedAt) return -1;
-    if (w.pinnedAt) return 1;
     const group = filterOf(w, statusIn(app, w, seen[w.id]));
-    return group === "needs" ? 2 : group === "working" ? 3 : -1;
+    return group === "needs" ? 1 : w.pinnedAt ? 2 : group === "working" ? 3 : -1;
   };
-  const first = app.workspaces.map((w) => ({ w, n: rank(w) })).filter(({ n }) => n >= 0).toSorted((a, b) => a.n - b.n).slice(0, AT_HAND).map(({ w }) => w);
+  const first = app.workspaces.map((w) => ({ w, n: rank(w) })).filter(({ n }) => n >= 0).toSorted((a, b) => a.n - b.n || (a.n === 2 ? a.w.pinnedAt! - b.w.pinnedAt! : 0)).slice(0, AT_HAND).map(({ w }) => w);
   return app.workspaces.filter((w) => first.includes(w));
 }
+
+/** How many pinned ones there was no room for. */
+export const morePinned = (app: AppState, shown: Workspace[]): number => pinned(app.workspaces).filter((w) => !shown.includes(w)).length;

@@ -228,7 +228,7 @@ without the workspace.
 | What a container may be | [engine/spec.ts](../src/engine/spec.ts), checked by [engine/audit.ts](../src/engine/audit.ts) |
 | How a workspace is made, started, archived, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
 | What is said about a start that failed, and how many did | [core/starts.ts](../src/core/starts.ts) |
-| Pinning and archiving in the window | [web/organize.tsx](../src/web/organize.tsx); what is at hand is in [web/organize.ts](../src/web/organize.ts) |
+| Pinning and archiving | what all have in common [shared/organizing.ts](../src/shared/organizing.ts); in the window [web/organize.tsx](../src/web/organize.tsx); what is at hand is in [web/organize.ts](../src/web/organize.ts) |
 | Images | [images/](../images), built by [engine/images.ts](../src/engine/images.ts) |
 | Harnesses, and the logins each takes | [core/harnesses.ts](../src/core/harnesses.ts) |
 | What harnesses and models are good for | [core/harnesses.ts](../src/core/harnesses.ts), [core/about.ts](../src/core/about.ts) |

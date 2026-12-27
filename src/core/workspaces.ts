@@ -12,7 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
-import { type Back, inTurn, whyNotArchived } from "../shared/archiving.ts";
+import { type Back, inTurn, whyNotArchived } from "../shared/organizing.ts";
 import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
@@ -799,7 +799,7 @@ export class Workspaces {
 
   // ── Pinning and archiving ──────────────────────────────────────────────
 
-  /** To the top of the list, or back to where it was. */
+  /** Kept at hand in the window and first in `mindhead ls`, or no longer. */
   pin(id: string, pinned = true): Workspace {
     const config = this.config(id);
     if (pinned && config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);

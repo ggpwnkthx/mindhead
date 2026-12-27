@@ -628,7 +628,7 @@ export interface WorkspaceConfig {
   limits: Limits;
   image: string;
   createdAt: number;
-  /** Set while it is pinned to the top of the list; the time says where among the pinned ones. */
+  /** Set while it is pinned; the time says where among the pinned ones. */
   pinnedAt?: number;
   /** Set while it is put away: stopped, out of the lists, and nothing is sent to it. */
   archivedAt?: number;

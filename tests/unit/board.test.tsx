@@ -363,3 +363,10 @@ describe("dragging a card on the board", () => {
     });
   }
 });
+
+test("the card of a pinned agent has the mark, in words for a screen reader too", () => {
+  state = app;
+  const html = renderToStaticMarkup(<Board projectId="p_shop" />);
+  expect(html.match(/aria-label="Pinned"/g)).toHaveLength(1);
+  expect(html).toMatch(/dark-mode<\/a><svg[^>]*aria-label="Pinned"/);
+});
