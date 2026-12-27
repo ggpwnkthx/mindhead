@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
+import { isBack } from "../shared/archiving.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, usageRefreshText, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
@@ -103,7 +104,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead start|stop <workspace>
   mindhead pin|unpin <workspace>            keep one at the top of the list, or put it back
   mindhead archive <workspace>              stop it and put it out of the way; its files and branch stay
-  mindhead unarchive <workspace>            bring it back, stopped
+  mindhead unarchive <workspace>            bring it back as it was: if it ran, it is started again
   mindhead rm <workspace> [--force]
 
   mindhead usage [--now]                   how much of each plan or key is used up, and whether a service
@@ -515,8 +516,11 @@ async function main(): Promise<void> {
     }
     case "unarchive": {
       const w = await workspace(args[0]);
-      await call("workspace.archive", { id: w.id, archived: false });
-      return console.log(`${w.name} is back in the list. Start it with: mindhead start ${w.name}`);
+      if (!w.archivedAt) return console.log(`${w.name} isn't archived.`);
+      const back = await call("workspace.archive", { id: w.id, archived: false });
+      console.log(isBack(w.name, back));
+      if (!back.started && w.state === "stopped") console.log(`It is stopped. Start it with: mindhead start ${w.name}`);
+      return;
     }
     case "rm": {
       const { saved } = await call("workspace.remove", { id: (await workspace(args[0])).id, force: flags.force });
@@ -762,7 +766,7 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
     for (const w of some) {
       const q = s.queued[w.id];
       if (!q?.items.length) continue;
-      console.log(`${w.name}: ${q.paused ? "Paused. " : ""}${q.held ? `Holding: ${q.held}` : q.ready ? "The next one goes in now." : "Waiting for it to finish this turn."}`);
+      console.log(`${w.name}: ${q.paused && !q.pausedBy ? "Paused. " : ""}${q.held ? `Holding: ${q.held}` : q.ready ? "The next one goes in now." : "Waiting for it to finish this turn."}`);
     }
     return;
   }

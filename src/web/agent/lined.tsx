@@ -13,10 +13,13 @@ import "./lined.css";
 
 type Line = AppState["queued"][string] | undefined;
 
+/** By the person. What archiving paused goes on by itself. */
+const paused = (q: Line): boolean => !!q?.paused && !q.pausedBy;
+
 /** Why nothing goes out while the agent doesn't run, in the words of what has to be done. Undefined where that is up to nobody here. */
 function awayWhy(w: Workspace, q: Line): string | undefined {
   const until = w.archivedAt ? "Waits until it is brought back" : w.state === "stopped" || w.state === "error" ? "Waits until the agent is started" : undefined;
-  return until && `${until}${q?.paused ? " and you resume the queue" : ""}.`;
+  return until && `${until}${paused(q) ? " and you resume the queue" : ""}.`;
 }
 
 /** For "Start": what the agent hears once it runs. Of a queue that is paused only what was to go in at once does. */
@@ -132,7 +135,7 @@ export function Lined({ w }: { w: Workspace }) {
         <span>{plural(items.length, "message")} waiting</span>
         {why && <span className="queue-why">{why}</span>}
         <span className="grow" />
-        <Button kind="ghost" icon={q?.paused ? Play : Pause} onClick={() => void attempt(() => rpc("queue.pause", { workspaceId: w.id, paused: !q?.paused }))}>{q?.paused ? "Resume" : "Pause"}</Button>
+        <Button kind="ghost" icon={paused(q) ? Play : Pause} onClick={() => void attempt(() => rpc("queue.pause", { workspaceId: w.id, paused: !paused(q) }))}>{paused(q) ? "Resume" : "Pause"}</Button>
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More for this queue" {...p} />} items={[{ label: "Clear", note: "Removes every message that waits", icon: Trash2, danger: true, run: () => void takeOut(w.id, () => rpc("queue.clear", { workspaceId: w.id })) }]} />
       </div>}
       {/* One list for both, so that a box stays the same one, with the keyboard in it, when its message goes. */}

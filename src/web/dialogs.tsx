@@ -4,6 +4,7 @@ import { Ellipsis, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { plain } from "../core/untrusted.ts";
+import { midTurn } from "../shared/archiving.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { newest, type Commit, type ProjectConfig, type Workspace } from "../shared/types.ts";
 import { openWorkspace } from "./nav.ts";
@@ -13,7 +14,7 @@ import { Act, Button, Confirm, Dialog, Field, IconButton, Menu, Notice } from ".
 import "./dialogs.css";
 
 /** "a, b and c" */
-const inWords = (list: Workspace[]): string => list.map(titleOf).join(", ").replace(/, ([^,]*)$/, " and $1");
+export const inWords = (list: Workspace[]): string => list.map(titleOf).join(", ").replace(/, ([^,]*)$/, " and $1");
 
 export function ProjectMenu({ project, onRemove }: { project: ProjectConfig; onRemove(): void }) {
   return <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label={`More for ${project.name}`} {...p} />}
@@ -168,10 +169,7 @@ export function UpdateDialog({ w, onClose }: { w: Workspace; onClose(): void }) 
   );
 }
 
-/** At work, about to be, or waiting for a word in the middle of it. */
-const midTurn = (w: Workspace) => w.state === "running" && ["starting", "working", "waiting"].includes(w.agent.state);
-
-/** The same, but for one that waits for a word: that can be put away without a question. */
+/** In the middle of a turn, but for one that waits for a word: that can be put away without a question. */
 const atWork = (w: Workspace) => midTurn(w) && w.agent.state !== "waiting";
 
 const stopNow = (w: Workspace) => attempt(() => rpc("workspace.stop", { id: w.id }));

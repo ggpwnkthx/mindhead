@@ -143,7 +143,7 @@ test("edit, reorder, delete and clear", () => {
   expect(app.queue.view("w11111").items).toHaveLength(1);
 });
 
-test("archiving keeps what was lined up, pauses it, and forgets the turn that was under way", async () => {
+test("archiving keeps what was lined up, pauses it until it is back, and forgets the turn that was under way", async () => {
   const { queue } = app;
   queue.add(config.id, "first");
   queue.add(config.id, "second");
@@ -155,21 +155,41 @@ test("archiving keeps what was lined up, pauses it, and forgets the turn that wa
   await app.workspaces.archive(config.id);
   // The person wrote these, so they stay; but nothing goes out, and nothing is waited for.
   expect(texts()).toEqual(["second"]);
-  expect(queue.view(config.id)).toMatchObject({ paused: true, held: "Its workspace is archived.", ready: false });
+  expect(queue.view(config.id)).toMatchObject({ paused: true, pausedBy: "archiving", held: "Its workspace is archived.", ready: false });
   expect((queue as any).turns.size).toBe(0);
   for (let i = 0; i < 3; i++) await flush();
   expect(typed).toEqual(["first"]);
-  // Brought back and started, it is still paused: nothing is typed into it by surprise.
+  // Brought back, it goes on where it was.
+  app.workspaces.unarchive(config.id);
+  expect(queue.view(config.id)).not.toHaveProperty("paused");
+  idle(10_000);
+  await flush();
+  expect(typed).toEqual(["first", "second"]);
+});
+
+test("a queue that the person paused stays paused when its agent was archived and is back", async () => {
+  const { queue } = app;
+  (app.hosts as any).engine = () => { throw new Error("its host is away"); };
+  queue.add(config.id, "first");
+  queue.pause(config.id, true);
+  await app.workspaces.archive(config.id);
+  expect(queue.view(config.id)).toMatchObject({ paused: true });
+  expect(queue.view(config.id)).not.toHaveProperty("pausedBy");
   app.workspaces.unarchive(config.id);
   idle(10_000);
   await flush();
-  expect(typed).toEqual(["first"]);
+  expect(typed).toEqual([]);
   expect(queue.view(config.id)).toMatchObject({ paused: true, ready: false });
   expect(queue.view(config.id).held).toBeUndefined();
   // Until the person says so.
   queue.pause(config.id, false);
   await flush();
-  expect(typed).toEqual(["first", "second"]);
+  expect(typed).toEqual(["first"]);
+  // Paused by them while it was away, it is theirs as well.
+  await app.workspaces.archive(config.id);
+  queue.pause(config.id, true);
+  app.workspaces.unarchive(config.id);
+  expect(queue.view(config.id)).toMatchObject({ paused: true });
 });
 
 test("Mindhead's news and the person's queue: one thing at a time, whoever waited longest first", async () => {

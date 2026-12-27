@@ -5,17 +5,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { demoState } from "../../src/demo/state.ts";
+import type { Back } from "../../src/shared/archiving.ts";
 import type { AppState, SentHow } from "../../src/shared/types.ts";
 
 const home = mkdtempSync(join(tmpdir(), "mindhead-cli-"));
 let state: AppState;
 let how: SentHow = "sent";
+let back: Back = {};
 const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   fetch(req) {
     const { pathname } = new URL(req.url);
     if (pathname === "/health") return new Response("mindhead");
-    return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : undefined });
+    return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : pathname === "/api/workspace.archive" ? back : undefined });
   },
 });
 mkdirSync(join(home, "state"), { recursive: true });
@@ -60,4 +62,11 @@ test("tasks --problems lists what doesn't add up, or says that nothing does", as
   expect(await run("tasks", "--project", "storefront", "--problems")).toBe("Nothing stands out.");
   state.tasks = state.tasks.filter((t) => t.name !== "payments");
   expect(await run("tasks", "--project", "storefront", "--problems")).toBe("No task points at workspace payments (w_payments), which is the orchestrator's (running).");
+});
+
+test("unarchive says what the window says, and how to start one that was stopped", async () => {
+  expect(await run("unarchive", "sale-banner")).toBe("sale-banner is back\nIt is stopped. Start it with: mindhead start sale-banner");
+  back = { started: true, cut: true };
+  expect(await run("unarchive", "sale-banner")).toBe("sale-banner is back. The turn it was in was cut short.");
+  expect(await run("unarchive", "metrics")).toBe("metrics isn't archived.");
 });

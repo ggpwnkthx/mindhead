@@ -2,8 +2,9 @@
 
 import { Archive, ArchiveRestore, Pin, PinOff } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { isBack } from "../shared/archiving.ts";
 import type { Workspace } from "../shared/types.ts";
-import { ArchiveDialog, cutsShort } from "./dialogs.tsx";
+import { ArchiveDialog, cutsShort, inWords } from "./dialogs.tsx";
 import { attempt, plural, rpc, toast, useApp } from "./store.ts";
 import type { Item } from "./ui.tsx";
 
@@ -25,7 +26,7 @@ async function archiveAll(list: Workspace[]): Promise<boolean> {
   const one = async (w: Workspace) => { if ((await attempt(() => rpc("workspace.archive", { id: w.id }))).ok) gone.push(w); };
   await Promise.all(list.filter((w) => !w.role).map(one));
   await Promise.all(list.filter((w) => w.role).map(one));
-  if (gone.length) toast(gone.length === 1 ? `${gone[0]!.name} is archived` : `${plural(gone.length, "agent")} are archived`, { action: { label: "Undo", run: () => { for (const w of gone) void unarchive(w); } } });
+  if (gone.length) toast(gone.length === 1 ? `${gone[0]!.name} is archived` : `${plural(gone.length, "agent")} are archived`, { action: { label: "Undo", run: () => void unarchiveAll(gone) } });
   return gone.length === list.length;
 }
 
@@ -59,8 +60,18 @@ export function ArchiveQuestion(): ReactNode {
   }} />;
 }
 
+/** As it was when it was archived, or the notice says what isn't. */
 export async function unarchive(w: Workspace): Promise<void> {
-  await attempt(() => rpc("workspace.archive", { id: w.id, archived: false }), `${w.name} is back`);
+  await attempt(() => rpc("workspace.archive", { id: w.id, archived: false }), (back) => isBack(w.name, back));
+}
+
+/** Several, with one notice for all of them. */
+async function unarchiveAll(list: Workspace[]): Promise<void> {
+  if (list.length === 1) return unarchive(list[0]!);
+  const backs = await Promise.all(list.map(async (w) => ({ w, r: await attempt(() => rpc("workspace.archive", { id: w.id, archived: false })) })));
+  const back = backs.flatMap(({ w, r }) => (r.ok ? [{ w, cut: r.value.cut }] : []));
+  const cut = back.filter((b) => b.cut).map((b) => b.w);
+  if (back.length) toast(back.length === 1 ? isBack(back[0]!.w.name, back[0]!) : `${plural(back.length, "agent")} are back${cut.length ? `. Turns that were cut short: ${inWords(cut)}.` : ""}`);
 }
 
 /** What a workspace's menu has for these two. */

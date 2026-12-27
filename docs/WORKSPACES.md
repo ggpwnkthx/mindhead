@@ -26,7 +26,7 @@ files included. Then it leaves the table of agents, Overview, the Inbox and
 ```sh
 mindhead archive checkout
 mindhead ls --archived
-mindhead unarchive checkout      # back in the list, stopped; start it like any other
+mindhead unarchive checkout      # back in the list, and started again if it ran
 ```
 
 In the window, an agent's menu has Pin and Archive, the search has both for the
@@ -41,8 +41,13 @@ work. One that is idle, waits for you or is stopped is archived without a questi
 
 Nothing is sent to an archived workspace, its forwarded ports are closed, and it
 takes no room in an orchestrator's limits. Messages you lined up for it stay,
-since you wrote them, but its queue is paused: nothing is typed into it when it
-is started again, until you resume the queue.
+since you wrote them, but its queue is paused while it is away.
+
+"Undo", "Bring back" and `mindhead unarchive` bring it back as it was. If it was
+running, it is started again and picks up its last conversation. If it was stopped,
+it stays stopped. Its queue goes on, unless you had paused it yourself. Only a turn
+that was cut short can't be brought back: "metrics is back. The turn it was in was
+cut short." Tell the agent to go on, then.
 
 An orchestrator is told once when the workspace of one of its tasks is archived,
 as when one is stopped. A question that agent had asked it is closed as archived,

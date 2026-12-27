@@ -11,14 +11,16 @@ let calls: unknown[] = [];
 let toasts: { text: string; action?: { label: string; run(): void } }[] = [];
 let works = true;
 let saved: string | undefined;
+/** Those that were in a turn when they were archived. */
+let cut: string[] = [];
 standIn({
   useApp: () => state,
-  rpc: async (method: string, p: unknown) => { calls.push([method, p]); return { saved }; },
+  rpc: async (method: string, p: unknown) => { calls.push([method, p]); return (p as { archived?: boolean }).archived === false ? cut.includes((p as { id: string }).id) ? { started: true, cut: true } : {} : { saved }; },
   toast: (text: string, { action }: { action?: { label: string; run(): void } } = {}) => { toasts.push({ text, action }); },
-  attempt: async (job: () => Promise<unknown>, done?: string) => {
+  attempt: async (job: () => Promise<unknown>, done?: string | ((value: unknown) => string)) => {
     if (!works) return { ok: false };
     const value = await job();
-    if (done) toasts.push({ text: done });
+    if (done) toasts.push({ text: typeof done === "string" ? done : done(value) });
     return { ok: true, value };
   },
 });
@@ -29,7 +31,7 @@ const { Palette } = await import("../../src/web/palette.tsx");
 const { Menu } = await import("../../src/web/ui.tsx");
 const { AgentsPage } = await import("../../src/web/pages/agents.tsx");
 
-beforeEach(() => { state = demoState(); calls = []; toasts = []; works = true; saved = undefined; });
+beforeEach(() => { state = demoState(); calls = []; toasts = []; works = true; saved = undefined; cut = []; });
 const agent = (id: string) => state.workspaces.find((w) => w.id === id)!;
 /** In the demo one of each. */
 const ORDINARY = "w_search_claude", PINNED = "w_dark", ARCHIVED = "w_banner";
@@ -202,4 +204,21 @@ describe("asked before a turn is cut short", () => {
     await page.redraw();
     expect(questions()).toEqual([]);
   });
+});
+
+test("Undo says which turns were cut short, for one and for several", async () => {
+  const { putAway } = await import("../../src/web/organize.tsx");
+  const undo = async (...ids: string[]) => {
+    await putAway(ids.map(agent));
+    toasts.at(-1)!.action!.run();
+    await page.pass(0);
+    return toasts.at(-1)!.text;
+  };
+  await page.show(() => null);
+  expect(await undo("w_docs")).toBe("api-docs is back");
+  expect(await undo("w_docs", ORDINARY)).toBe("2 agents are back");
+  // Idle when this window looked, and at work when it was archived.
+  cut = ["w_docs"];
+  expect(await undo("w_docs")).toBe("api-docs is back. The turn it was in was cut short.");
+  expect(await undo("w_docs", ORDINARY)).toBe("2 agents are back. Turns that were cut short: api-docs.");
 });
