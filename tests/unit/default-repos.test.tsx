@@ -12,7 +12,7 @@ import { Store } from "../../src/core/store.ts";
 import { DemoBackend } from "../../src/demo/backend.ts";
 import { demoApi } from "../../src/demo/api.ts";
 import { demoState } from "../../src/demo/state.ts";
-import { DEFAULT_REPOS, GUIDE, GUIDE_HEAD, notFetched, repoName } from "../../src/shared/default-repos.ts";
+import { DEFAULT_REPOS, fetchFailed, GUIDE, GUIDE_HEAD, notFetched, repoName } from "../../src/shared/default-repos.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { OFFLINE, tempDir } from "../home.ts";
 import { git, skillRepo } from "../skill-repo.ts";
@@ -42,6 +42,8 @@ function commit(dir: string): string {
   git(dir, "commit", "-qm", "more");
   return Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: dir }).stdout.toString().trim();
 }
+/** The commit that adds one more skill. */
+const commitOf = (path: string): string => { skill(source, path); return commit(source); };
 const made = skillRepo((dir) => { for (const path of ["skills/plan", ".agents/skills/plugin-work", "tests/fixture"]) skill(dir, path); commit(dir); });
 
 const [ONE, TWO, THREE] = [DEFAULT_REPOS[0].id, DEFAULT_REPOS[1].id, DEFAULT_REPOS[2].id];
@@ -125,8 +127,10 @@ test("a failed fetch is noted at the entry only, and tried again by hand and at 
   }
   // A choice made meanwhile is kept.
   repos.share(TWO, ["shop"]);
-  await expect(repos.update(ONE)).rejects.toThrow(`${ONE} couldn't be fetched yet`);
+  // The window goes by how this starts to tell that the entry says it, too.
+  const failed = await repos.update(ONE).catch((err: Error) => err.message);
   expect(get(ONE).waiting?.problem).toBeTruthy();
+  expect(failed).toBe(fetchFailed(ONE) + get(ONE).waiting!.problem);
   renameSync(away, source);
   const { added } = await repos.update(ONE);
   expect(added).toHaveLength(3);
@@ -233,6 +237,8 @@ test("what comes after the download gives up too, once Mindhead stops or the rep
       spy.mockRestore();
     }
     expect(ended).toBe(true);
+    // Nothing is noted at the entry, so the error isn't the one that says so.
+    if (end === "stop") await expect(repos.update(ONE)).rejects.toThrow(`Mindhead stopped before ${ONE} was fetched`);
     if (end === "stop") for (const r of store.skillRepos.all()) expect(r).toMatchObject({ skills: [], waiting: {} });
     else {
       expect(ids()).toEqual([]);
@@ -307,6 +313,43 @@ test("an installation from before gets them once, and keeps what it had", async 
   open().remove(THREE);
   await open().start();
   expect(ids()).toEqual(["acme/own", TWO]);
+});
+
+test("one that is there under another spelling is not given a second time", async () => {
+  const url = `https://github.com/${TWO}.git`;
+  const shouted = "Obra/Superpowers";
+  defaults = { [TWO]: { ...defaults[TWO]!, url } };
+  reroute({ [`https://github.com/${shouted}`]: source, [url]: source });
+  const repos = new SkillRepos({ store, changed() {}, project: (id: string) => ({ id }) } as unknown as Controller, undefined, () => join(home, "bare"), defaults);
+  await repos.add(shouted, ["shop"]);
+  const own = structuredClone(get(shouted));
+  defaults[TWO]!.commit = commitOf("skills/newer");
+  await repos.start();
+  expect(store.skillRepos.all()).toEqual([own]);
+  // It counts as given: once removed, it stays away.
+  repos.remove(shouted);
+  await repos.start();
+  expect(ids()).toEqual([]);
+});
+
+test("an index from before anything was left out can be read until the update", async () => {
+  const { without } = defaults[THREE]!;
+  delete defaults[THREE]!.without;
+  await open().add(THREE, ["shop"]);
+  // As it was stored then.
+  expect(get(THREE)).not.toHaveProperty("without");
+  defaults[THREE]!.without = without;
+  const repos = open();
+  await repos.start();
+  const id = `${THREE}/plugin-work`;
+  const { commit: pin, rev } = get(THREE).skills.find((s) => s.id === id)!;
+  expect((await repos.pick(id, pin)).rev).toBe(rev);
+  expect((await repos.get("shop", id)).rev).toBe(rev);
+  expect(await repos.inspect(id, pin)).toContain("name: plugin-work");
+  expect((await repos.update(THREE)).gone.sort()).toEqual([`${THREE}/fixture`, id]);
+  expect(get(THREE)).toMatchObject({ commit: pin, without, projects: ["shop"] });
+  await expect(repos.pick(id, pin)).rejects.toThrow("current commit");
+  expect((await repos.pick(`${THREE}/plan`)).id).toBe("plan");
 });
 
 test("the switch leaves them out, and a configuration that can't be read doesn't stop the start", async () => {

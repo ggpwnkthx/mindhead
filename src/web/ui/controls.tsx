@@ -45,7 +45,7 @@ export function Pick({ icon: Icon, children, className = "", ...rest }: ButtonHT
 /** One of a few. With `follow` it is a radio group to the keyboard: one stop for Tab, and the arrows pick. Without, they only go along, for where a pick takes the keyboard elsewhere. */
 export function Segmented<T extends string>({ value, options, onChange, label, follow }: { value: T; options: { value: T; label: string; icon?: LucideIcon }[]; onChange(value: T): void; label: string; follow?: boolean }) {
   const pickAlong = (e: KeyboardEvent<HTMLElement>) => {
-    alongRow(e);
+    alongRow(e, { upDown: true });
     const to = [...e.currentTarget.children].indexOf(document.activeElement!);
     // By where the keyboard went and not by `value`, which may be a keypress behind.
     if (to >= 0 && document.activeElement !== e.target) onChange(options[to]!.value);

@@ -169,6 +169,8 @@ test("there is a workspace in every status, and a pinned, an archived and a sign
 
 // ── The API ──────────────────────────────────────────────────────────────
 
+const { id: publicId, commit: publicCommit } = state.skillRepos[0]!.skills[0]!;
+const publicSkill = { id: publicId, commit: publicCommit };
 /** What each method is called with here. One that does with `{}` isn't listed. */
 const PARAMS: Record<string, unknown> = {
   "usage.bias": { provider: "openai", bias: "more" },
@@ -191,7 +193,7 @@ const PARAMS: Record<string, unknown> = {
   "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
-  "skill.repo.add": { id: "demo/tools" }, "skill.repo.update": { id: "demo/tools" }, "skill.repo.copy": { id: "demo/tools/example", commit: "demo" },
+  "skill.repo.add": { id: "demo/tools" }, "skill.repo.update": { id: "demo/tools" }, "skill.repo.get": publicSkill, "skill.repo.copy": publicSkill,
   "skill.delete": { id: "release-notes" }, "skill.get": { id: "stripe-testing" }, "skill.put": { name: "x", files: { "SKILL.md": "" } }, "skill.update": { id: "release-notes", projects: [] },
   "skill.give": { id: "w_dark", skill: "release-notes" }, "skill.take": { id: "w_dark", skill: "release-notes" },
   "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },
@@ -487,7 +489,28 @@ test("demo usage preferences can be set, cleared and reset", () => {
   // A service that nothing has run on yet has no usage, and can have a preference all the same.
   api["usage.bias"]({ provider: "google", bias: "more" });
   expect(demo.state().usage.find((u) => u.provider === "google")).toMatchObject({ bias: "more", windows: [], source: "unknown" });
-  expect(() => api["usage.bias"]({ provider: "nobody", bias: "more" })).toThrow('no provider "nobody"');
+  // Neither is a service: a registry, another git host, and a harness's own sign-in.
+  const [npm, github] = ["npm", "github"].map((id) => demo.state().logins.find((l) => l.id === id)!);
+  demo.state().logins.push({ ...github!, id: "codeberg.org" }, { ...npm!, id: "own", group: "models", harnessOnly: true });
+  const before = structuredClone(demo.state().usage);
+  for (const provider of ["nobody", "npm", "codeberg.org", "own"]) expect(() => api["usage.bias"]({ provider, bias: "more" })).toThrow(`there is no provider "${provider}"`);
+  demo.state().usage = demo.state().usage.filter((u) => u.provider !== "google");
+  expect(() => api["usage.bias"]({ provider: "google", bias: "most" as "more" })).toThrow("less, more or none");
+  expect(demo.state().usage).toEqual(before.filter((u) => u.provider !== "google"));
+  api["usage.bias"]({ provider: "github", bias: "less" });
+  expect(demo.state().usage.find((u) => u.provider === "github")?.bias).toBe("less");
+});
+
+test("each public skill in the demo is shown and copied as itself", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const all = demo.state().skillRepos.flatMap((r) => r.skills);
+  for (const { id, commit, name, description, repository, path } of all) {
+    expect(await api["skill.repo.get"]({ id, commit })).toStartWith(`---\nname: ${name}\ndescription: ${description}\n`);
+    await api["skill.repo.copy"]({ id, commit });
+    expect(demo.state().skills.find((s) => s.id === name)).toMatchObject({ description, source: { repository, path, commit } });
+  }
+  expect(() => api["skill.repo.get"]({ id: all[0]!.id, commit: "other" })).toThrow("current commit");
 });
 
 describe("demo usage refresh", () => {

@@ -111,6 +111,8 @@ test("arrows go along tabs that are links, and along choices", () => {
   const row = [0, 1, 2].map((i) => ({ focus: () => { at = i; } }));
   const press = (key: string, held = {}) => { alongRow({ key, ...held, target: row[at], currentTarget: { children: row }, preventDefault() {} } as unknown as Parameters<typeof alongRow>[0]); return at; };
   expect(["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft", "Home", "End", "x"].map((k) => press(k))).toEqual([1, 2, 0, 2, 0, 2, 2]);
+  // Along a row of links Up and Down scroll the page.
+  expect(["ArrowUp", "ArrowDown"].map((k) => press(k))).toEqual([2, 2]);
   // With another key it is somebody else's.
   expect(press("ArrowLeft", { ctrlKey: true, shiftKey: true })).toBe(2);
 });
