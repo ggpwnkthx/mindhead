@@ -159,7 +159,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
     <input
       ref={input} autoFocus value={query} placeholder="Search conversations" aria-label="Search conversations" {...box.field}
       {...(folded ? { "aria-expanded": false, "aria-activedescendant": undefined } : {})}
-      onChange={(e) => { setQuery(e.target.value); if (!e.target.value.trim()) box.setAt(); setReached(false); setFolded(false); eager.current = 0; }}
+      onChange={(e) => { setQuery(e.target.value); box.setAt(); setReached(false); setFolded(false); eager.current = 0; }}
       onKeyDown={(e) => {
         if (workspaceId && e.key === "Enter") { e.preventDefault(); e.stopPropagation(); return step(e.shiftKey ? -1 : 1); }
         if (box.onKeyDown(e, pick)) { e.stopPropagation(); setFolded(false); if (e.key !== "Enter") setReached(true); }

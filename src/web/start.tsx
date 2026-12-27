@@ -35,7 +35,7 @@ function rival(app: AppState, than: string): string | undefined {
 /** As many as Compare can show next to each other. */
 const MOST = 4;
 
-/** What was written when somebody left for the settings from here. It is there again the next time. */
+/** What was written when somebody followed a link from here. It is there again the next time. */
 let draft = "";
 
 export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus = true, folded = false, several = false }: { project?: string; host?: string; /** Opens with a second harness picked, to compare the two. */ several?: boolean; onDone?(): void; autoFocus?: boolean; /** One line until somebody goes into it. */ folded?: boolean }) {
@@ -87,6 +87,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   // An Undo comes later than the text it is asked in.
   const written = useRef(text);
   written.current = text;
+  const leave = () => { draft = written.current; onDone?.(); };
   const templates = useTemplates(area, { read: () => written.current, write: setText, known: { project: project.name, base: base || project.defaultBranch }, later: LATER });
 
   // One agent for this task, or the one that has others work on it.
@@ -132,7 +133,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   };
   const begin = async (hostId: string) => {
     if (leading) {
-      const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true, force }), undefined, onDone);
+      const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true, force }), undefined, leave);
       if (!r.ok) return;
       const { how } = r.value;
       if (how && how !== "sent") toast(sentWords("")(how));
@@ -178,7 +179,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
         e.preventDefault();
         void run();
       }}
-      onClick={(e) => { if ((e.target as Element).closest("a[href^='#/']")) { draft = text; onDone?.(); } }}>
+      onClick={(e) => { if ((e.target as Element).closest("a[href^='#/']")) leave(); }}>
       {!shut && <div className="start-ways">
         <div className="segmented" role="radiogroup" aria-label="How to start" onKeyDown={wayKeys}>
           {ways.map((w) => <button key={w} type="button" role="radio" aria-checked={w === way} tabIndex={w === way ? 0 : -1} onClick={() => pickWay(w)}>{WAYS[w]}</button>)}
