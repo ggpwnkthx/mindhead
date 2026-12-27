@@ -11,7 +11,7 @@ import { waitingFor } from "../../shared/skills.ts";
 import { nameList, whyOf } from "../../shared/waiting.ts";
 import { type Entry, entryLabel, entryOf, inboxOf, type NeedEntry } from "../inbox.ts";
 import { Counts } from "../changes.tsx";
-import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
+import { ArchiveDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
 import { wordsOn } from "../removal.ts";
 import { pathOf, workspacePath } from "../route.ts";
@@ -74,6 +74,8 @@ export function Board({ projectId }: { projectId: string }) {
   const target = dialog && "id" in dialog ? app.workspaces.find((w) => w.id === dialog.id) : undefined;
   // The card as it is now: the orchestrator may have accepted the task, or gone, while the question was open.
   const accepting = dialog?.kind === "accept" ? all.find((c) => c.key === dialog.card.key && movesOf(c).done === "accept") : undefined;
+  // As it is now: its turn may have ended, or begun, since it was dragged.
+  const archiving = dialog?.kind === "archive" ? app.workspaces.find((w) => w.id === dialog.card.w!.id) : undefined;
   if (!project) return <div className="board"><Empty title="That project is gone">It was removed from Mindhead.</Empty></div>;
 
   const harnessOf = (c: Card) => c.w?.harness ?? c.task!.harness;
@@ -159,11 +161,7 @@ export function Board({ projectId }: { projectId: string }) {
       {dialog?.kind === "update" && target && <UpdateDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "stop" && target && <StopDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && target && <RemoveDialog w={target} onClose={() => setDialog(undefined)} />}
-      {dialog?.kind === "archive" && (
-        <Confirm title={`Archive ${titleOf(dialog.card.w!)}?`} action="Archive" onClose={() => setDialog(undefined)} run={async () => { await archive(dialog.card.w!); return true; }}>
-          <p>It stops and is put out of the way. You can bring it back.</p>
-        </Confirm>
-      )}
+      {archiving && <ArchiveDialog list={[archiving]} onClose={() => setDialog(undefined)} run={() => archive(archiving)} />}
       {accepting && <AcceptTask card={accepting} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "drop" && <DropTask card={dialog.card} onClose={() => setDialog(undefined)} />}
     </div>

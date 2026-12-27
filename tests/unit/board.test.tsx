@@ -123,8 +123,9 @@ let state = app;
 let narrow = false;
 const calls: string[] = [];
 let went = "";
-standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id?: string; workspaceId?: string; text?: string }) => void calls.push([method, p.id ?? p.workspaceId, p.text].filter(Boolean).join(" ")) });
+standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id?: string; workspaceId?: string; text?: string }) => { calls.push([method, p.id ?? p.workspaceId, p.text].filter(Boolean).join(" ")); return {}; } });
 const { Board, menuOf } = await import("../../src/web/views/board.tsx");
+const { ArchiveQuestion } = await import("../../src/web/organize.tsx");
 
 const show = (projectId = "p_shop", next: AppState = app) => {
   state = next;
@@ -476,6 +477,54 @@ describe("an open task on the board", () => {
       expect(over.defaultPrevented).toBe(false);
       expect(host.querySelector("[data-drop]")).not.toBeNull();
     });
+  });
+});
+
+describe("archiving from the board", () => {
+  const CUT = "It is in the middle of a turn, which is cut short.";
+  type Win = Window & typeof globalThis;
+  const questions = (win: Win) => [...win.document.querySelectorAll("dialog")];
+  const press = async (win: Win, words: string, within = "") => { await act(async () => { [...win.document.querySelectorAll<HTMLElement>(`${within} button`)].find((b) => b.textContent === words)!.click(); }); };
+  const dragToDone = async (host: HTMLElement, win: Win, name: string) => {
+    const fire = async (target: Element, type: string) => {
+      const e = new win.DragEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, "dataTransfer", { value: new win.DataTransfer() });
+      await act(() => { target.dispatchEvent(e); });
+    };
+    await fire(host.querySelector(`[data-card="${name}"]`)!, "dragstart");
+    await fire(host.querySelector('[data-column="done"]')!, "drop");
+  };
+
+  for (const [name, id, cut] of [["search-codex", "w_search_codex", true], ["search-claude", "w_search_claude", false]] as const) test(`by a drag to Done asks once, and ${cut ? "says that a turn is cut short" : "says nothing of a turn where none is"}`, async () => {
+    state = app;
+    calls.length = 0;
+    await withView(<><Board projectId="p_shop" /><ArchiveQuestion /></>, async (host, win) => {
+      await dragToDone(host, win, name);
+      expect(questions(win)).toHaveLength(1);
+      expect(questions(win)[0]!.textContent).toContain(`Archive ${name}?`);
+      expect(questions(win)[0]!.textContent!.includes(CUT)).toBe(cut);
+      expect(calls).toEqual([]);
+      await press(win, "Archive", "dialog");
+      expect(calls).toEqual([`workspace.archive ${id}`]);
+      expect(questions(win)).toEqual([]);
+    });
+  });
+
+  test("by the menu asks once, with the same words", async () => {
+    state = app;
+    calls.length = 0;
+    await withView(<><Board projectId="p_shop" /><ArchiveQuestion /></>, async (host, win) => {
+      win.HTMLElement.prototype.showPopover = () => {};
+      for (const [key, value] of Object.entries({ Element: win.Element, innerWidth: 1280, innerHeight: 800 })) Object.defineProperty(globalThis, key, { configurable: true, value });
+      await act(async () => { host.querySelector<HTMLElement>('[aria-label="More for search-codex"]')!.click(); });
+      await act(async () => { [...win.document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((b) => b.textContent!.startsWith("Archive"))!.click(); });
+      expect(questions(win)).toHaveLength(1);
+      expect(questions(win)[0]!.textContent).toContain(CUT);
+      expect(calls).toEqual([]);
+      await press(win, "Archive", "dialog");
+      expect(calls).toEqual(["workspace.archive w_search_codex"]);
+      expect(questions(win)).toEqual([]);
+    }).finally(() => { for (const key of ["Element", "innerWidth", "innerHeight"]) Reflect.deleteProperty(globalThis, key); });
   });
 });
 

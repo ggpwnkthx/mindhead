@@ -40,8 +40,11 @@ export function against(a: Workspace, b: Workspace, path: string): { text: strin
   return { text: before === after ? "" : unified([{ path, before, after }]), truncated: false };
 }
 
+/** The made-up commits count back from here, so that each listing has the same times. */
+const STARTED = Date.now();
+
 export function log(id: string): Commit[] {
-  return workOf(id).commits.map((subject, i) => ({ id: sha(`${id} ${subject}`), subject, at: Date.now() - (i + 1) * 23 * 60_000 }));
+  return workOf(id).commits.map((subject, i) => ({ id: sha(`${id} ${subject}`), subject, at: STARTED - (i + 1) * 23 * 60_000 }));
 }
 
 export function status(w: Workspace): RepoStatus {

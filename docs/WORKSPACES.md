@@ -44,7 +44,8 @@ opened: its chat and its test results stay readable.
 If an agent is in the middle of a turn, the window asks before it archives it, since that
 turn is cut short. For several ticked agents it asks once, and names those that are at
 work. One that is idle, waits for you or is stopped is archived without a question, with
-"Undo" in the notice. `mindhead archive` never asks.
+"Undo" in the notice. The board, for a card dragged to Done, and Compare always ask, and
+say in the same words if a turn is cut short. `mindhead archive` never asks.
 
 Nothing is sent to an archived workspace, its forwarded ports are closed, and it
 takes no room in an orchestrator's limits. Messages you lined up for it stay,

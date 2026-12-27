@@ -57,28 +57,28 @@ test("a row of the list only has it once there is something to hurry for", async
   await page.show(() => <CacheTimer w={w} />);
   expect(shown()).toBeUndefined();
   await page.pass(4 * MINUTE);
-  expect(shown()).toEqual(["cache 1:00 · 128k", "soon"]);
+  expect(shown()).toEqual(["1:00 · 128k", "soon"]);
   // A narrow row leaves out how much it holds.
   expect(page.get(".cache .size").textContent).toBe(" · 128k");
   await page.pass(MINUTE);
-  expect(shown()).toEqual(["cache cold · 128k", "cold"]);
+  expect(shown()).toEqual(["cold · 128k", "cold"]);
   await page.pass(20 * SECOND);
   expect(shown()).toBeUndefined();
 });
 
-test("the table of all agents has it", async () => {
+test("the table of all agents has it, under its heading and so without the word, which would cut off the size", async () => {
   state.workspaces = [w];
   await page.show(() => <AgentsTable agents={[w]} empty="" />);
   expect(shown()).toBeUndefined();
   await page.pass(4 * MINUTE + 10 * SECOND);
-  expect(shown()).toEqual(["cache 0:50 · 128k", "soon"]);
+  expect(shown()).toEqual(["0:50 · 128k", "soon"]);
 });
 
 test("the demo has one about to go cold and one that is cold, for the table to show", async () => {
   state = demoState({ now: NOON });
   const agents = ["w_inventory", "w_sensor"].map((id) => state.workspaces.find((x) => x.id === id)!);
   await page.show(() => <AgentsTable agents={agents} empty="" />);
-  expect(page.all(".cache").map((el) => el.textContent).sort()).toEqual(["cache 0:50 · 96k", "cache cold · 131k"]);
+  expect(page.all(".cache").map((el) => el.textContent).sort()).toEqual(["0:50 · 96k", "cold · 131k"]);
 });
 
 test("while it waits for a person the turn's timer counts the wait, and the turn again after the answer", async () => {

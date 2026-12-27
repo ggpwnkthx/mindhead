@@ -191,16 +191,24 @@ export function StopDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
 /** Whether a person is asked before these are archived. */
 export const cutsShort = (list: Workspace[]): boolean => list.some(atWork);
 
+/** What a question before archiving says of the turns that it cuts short, if any. `named`: "It" wouldn't say which one is meant. */
+export function turnsCut(list: Workspace[], named = list.length > 1): string | undefined {
+  const busy = list.filter(atWork);
+  if (!busy.length) return undefined;
+  if (!named) return "It is in the middle of a turn, which is cut short.";
+  return `${inWords(busy)} ${busy.length === 1 ? "is in the middle of a turn, which is cut short" : "are in the middle of a turn, and those are cut short"}.`;
+}
+
 /** One question for all of them, which names those that are at work. `run` archives them, and says whether that worked. */
 export function ArchiveDialog({ list, onClose, run }: { list: Workspace[]; onClose(): void; run(): Promise<boolean> }) {
-  const busy = list.filter(atWork);
+  const cut = turnsCut(list);
   const [w] = list;
   return (
     <Confirm title={list.length > 1 ? `Archive ${plural(list.length, "agent")}?` : w!.role ? "Archive the orchestrator?" : `Archive ${w!.name}?`} action="Archive" danger onClose={onClose} run={run}>
       {list.length > 1 ? <>
-        {busy.length > 0 && <p>{inWords(busy)} {busy.length === 1 ? "is in the middle of a turn, which is cut short" : "are in the middle of a turn, and those are cut short"}.</p>}
+        {cut && <p>{cut}</p>}
         <p>Their files and branches are safe. Messages lined up for them wait until they are brought back.</p>
-      </> : <p>{busy.length ? "It is in the middle of a turn, which is cut short. " : ""}Its files and branch are safe. Messages lined up for it wait until it is brought back.</p>}
+      </> : <p>{cut && `${cut} `}Its files and branch are safe. Messages lined up for it wait until it is brought back.</p>}
     </Confirm>
   );
 }

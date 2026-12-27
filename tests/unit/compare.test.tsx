@@ -9,6 +9,8 @@ import { against as versions, between } from "../../src/core/against.ts";
 import { parseDiff } from "../../src/web/diff.ts";
 import { against, lines, match, patches, suggestions, union, type Edit } from "../../src/web/views/compare/data.ts";
 import { parseRoute } from "../../src/web/route.ts";
+import { act } from "react";
+import { withView } from "./view-dom.ts";
 
 const { state, search } = comparisonFixture();
 const agents = state.workspaces.filter(w => w.projectId === "p_shop" && !w.archivedAt);
@@ -59,11 +61,20 @@ test("refuse unknown, binary, partial, deleted, renamed and differently based re
 
 let address = "";
 let app = state;
+let toasts: { text: string; action?: { label: string } }[] = [];
+let archived: string[] = [];
+/** One that the server won't archive. */
+let refuses = "";
 standIn({
+  toast: (text: string, opts: { action?: { label: string } } = {}) => { toasts.push({ text, ...opts }); },
+  attempt: async (job: () => Promise<unknown>) => { try { return { ok: true, value: await job() }; } catch { return { ok: false }; } },
   useApp: () => app, useRoute: () => parseRoute(address), replace: (to: string) => { address = "#" + to; },
   rpc: async (method: string, p: { id: string; archived?: boolean }) => {
+    if (method === "workspace.archive" && p.id === refuses) throw new Error("busy");
+    if (method === "workspace.archive") archived.push(p.id);
     if (method === "workspace.archive") app = { ...app, workspaces: app.workspaces.map(w => w.id === p.id ? { ...w, archivedAt: p.archived === false ? undefined : 1 } : w) };
-    return {};
+    // What the page reads about the agents never arrives: nothing here looks at it.
+    return method === "workspace.archive" ? {} : new Promise(() => {});
   },
 });
 const { Compare, groupsOf, openingAt, replaceAgent } = await import("../../src/web/views/compare.tsx");
@@ -114,6 +125,15 @@ test("the first four are compared and the rest accounted for", () => {
   expect(html.split("<thead>")[1]!.split("</thead>")[0]).not.toContain("email-receipts");
 });
 
+test("an agent that is still being made can't be archived, so no other one can be kept over it", () => {
+  app = comparisonFixture().state;
+  app.workspaces = app.workspaces.map(w => w.id === search[1]!.id ? { ...w, state: "creating" as const } : w);
+  const row = linked(...search.map(w => w.id)).split('<th scope="row">Actions</th>')[1]!.split("</tr>")[0]!;
+  const off = [...row.matchAll(/<td>(.*?)<\/td>/g)].map(([, cell]) => [...cell!.matchAll(/<button[^>]*?disabled=""[^>]*>(?:<[^>]*>)*([^<]+)/g)].map(m => m[1]));
+  expect(off).toEqual([["Keep this one"], ["Archive"], ["Keep this one"]]);
+  app = state;
+});
+
 test("changing one phone slot keeps other pairs and can swap with an omitted agent", () => {
   expect(replaceAgent(["a", "b", "c"], 0, "d")).toEqual(["d", "b", "c"]);
   expect(replaceAgent(["a", "b", "c", "d", "e"], 2, "e")).toEqual(["a", "b", "e", "d", "c"]);
@@ -137,7 +157,59 @@ const drawnPage = () => drawn(() => Compare({ projectId: "p_shop" }));
 /** The page as it is now, at the address it is at. */
 const now = () => renderToStaticMarkup(<Compare projectId="p_shop" />);
 const ids = search.map(w => w.id);
-afterEach(() => { app = state; });
+afterEach(() => { app = state; refuses = ""; toasts = []; archived = []; });
+
+describe("asked before Compare archives", () => {
+  type Win = Window & typeof globalThis;
+  const click = async (el: Element) => { await act(async () => { (el as HTMLElement).click(); }); };
+  /** The button with these words, in the column of one of the three. */
+  const press = (win: Win, words: string, column: number) => click([...win.document.querySelectorAll("table[aria-label='Agent summary'] button")].filter(b => b.textContent === words)[column]!);
+  const question = (win: Win) => { const all = win.document.querySelectorAll("dialog"); expect(all).toHaveLength(1); return all[0]!; };
+  const said = (win: Win) => [...question(win).querySelectorAll("p")].map(p => p.textContent);
+  const confirm = (win: Win) => click([...question(win).querySelectorAll("button")].find(b => b.textContent!.startsWith("Archive "))!);
+  const on = async (check: (win: Win) => Promise<void>) => {
+    app = comparisonFixture().state;
+    linked(...ids);
+    await withView(<Compare projectId="p_shop" />, async (_, win) => check(win));
+  };
+
+  test("one that is in a turn: it is said that the turn is cut short", () => on(async win => {
+    await press(win, "Archive", 1);
+    expect(said(win)[0]).toBe("It is in the middle of a turn, which is cut short.");
+    await confirm(win);
+    expect(archived).toEqual(["w_search_codex"]);
+    expect(win.document.querySelector("dialog")).toBeNull();
+    expect(toasts.map(t => t.text)).toEqual(["search-codex is archived"]);
+  }));
+
+  test("one that isn't: nothing is said of a turn", () => on(async win => {
+    await press(win, "Archive", 0);
+    expect(said(win).join()).not.toContain("turn");
+  }));
+
+  test("keeping one names those whose turn is cut short, asks once, and gives one notice, on the page", () => on(async win => {
+    await press(win, "Keep this one", 0);
+    expect(said(win)[0]).toBe("search-codex is in the middle of a turn, which is cut short.");
+    await confirm(win);
+    expect(archived).toEqual(["w_search_codex", "w_search_opencode"]);
+    expect(win.document.querySelector("dialog")).toBeNull();
+    expect(toasts).toEqual([]);
+    expect(win.document.body.textContent).toContain("Kept search-claude. Archived search-codex and search-opencode.");
+  }));
+
+  test("keeping the one that is in a turn cuts nothing short", () => on(async win => {
+    await press(win, "Keep this one", 1);
+    expect(said(win).join()).not.toContain("turn");
+  }));
+
+  test("when one of them can't be archived, those that went have a notice with Undo", () => on(async win => {
+    refuses = "w_search_opencode";
+    await press(win, "Keep this one", 0);
+    await confirm(win);
+    expect(toasts).toMatchObject([{ text: "search-codex is archived", action: { label: "Undo" } }]);
+    expect(win.document.body.textContent).not.toContain("Kept search-claude");
+  }));
+});
 
 describe("after keeping one", () => {
   async function keepFirst() {
