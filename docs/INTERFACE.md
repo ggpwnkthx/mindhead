@@ -332,6 +332,11 @@ A file the agent added is one change as a whole, so restoring it removes the fil
 The button then says "Remove this added file", and asks first. Restoring the change of
 a file the agent deleted brings the file back.
 
+Restoring is refused when those lines, or others within a few lines of them, changed
+since you looked, and then nothing is touched. Changes further away in the file don't
+matter and stay. Undo is refused too when that part changed after the restore. The last
+20 restores in a workspace can be undone, and only until the workspace is restarted.
+
 ### Committing and publishing
 
 What isn't committed yet can be committed below the list of files: write a message and

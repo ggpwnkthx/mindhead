@@ -142,8 +142,8 @@ const undoable = new WeakMap<Tree, Map<string, Uint8Array>>();
 const KEPT = 20;
 
 /**
- * Restores a hunk, or with undo brings back what restoring it did. A file that
- * changed in the meantime is left alone, and said so.
+ * Restores a hunk, or with undo brings back what restoring it did. A hunk that
+ * changed in the meantime is left alone, and said so; the rest of the file may.
  */
 export async function restore(tree: Tree, p: { path: string; hunk: HunkRef; undo?: boolean }): Promise<void> {
   if (!inside(p.path)) throw new Error("only files in the workspace can be restored");
@@ -153,13 +153,13 @@ export async function restore(tree: Tree, p: { path: string; hunk: HunkRef; undo
   if (p.undo) {
     const patch = late.get(key);
     if (!patch) throw new Error("that was restored too long ago to undo; the file is as it is now");
-    try { await tree.apply(patch, false); } catch { throw new Error("the file changed since that was restored, so it can't be undone; nothing was changed"); }
+    try { await tree.apply(patch, false); } catch { throw new Error("that part of the file changed since that was restored, so it can't be undone; nothing was changed"); }
     late.delete(key);
     return;
   }
   const patch = hunkPatch(await tree.diff(), p.path, p.hunk ?? { header: "", hash: "" });
-  if (!patch) throw new Error("that change isn't in the file any more: it changed since you looked; nothing was changed");
-  try { await tree.apply(patch, true); } catch { throw new Error("the file changed while that was being restored; nothing was changed"); }
+  if (!patch) throw new Error("that part of the file changed since you looked, so that change isn't in the file any more; nothing was changed");
+  try { await tree.apply(patch, true); } catch { throw new Error("that part of the file changed while that was being restored; nothing was changed"); }
   late.set(key, patch);
   if (late.size > KEPT) late.delete(late.keys().next().value!);
 }
