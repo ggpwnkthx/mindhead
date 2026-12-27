@@ -1,7 +1,9 @@
 /** Lists that open from a button or at the pointer. */
 
 import { Check, type LucideIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { plural } from "../format.ts";
+import { comboboxField, OptionGroup, Said } from "./combobox.tsx";
 import { Pick } from "./controls.tsx";
 import "./menu.css";
 
@@ -13,7 +15,7 @@ export type Item =
 interface MenuProps {
   items: Item[];
   /** What opens it. */
-  trigger(props: { onClick(e: { currentTarget: Element }): void; "aria-expanded": boolean; "aria-haspopup": "menu" }): ReactNode;
+  trigger(props: { onClick(e: { currentTarget: Element }): void; "aria-expanded": boolean; "aria-haspopup": "menu" | "dialog" }): ReactNode;
   /** Adds a box to search in. */
   search?: string;
   /** Stays open when something is picked, for lists with checks. */
@@ -27,7 +29,7 @@ export function Menu({ items, trigger, search, sticky, empty = "Nothing found", 
   const [anchor, setAnchor] = useState<Element>();
   return (
     <>
-      {trigger({ onClick: (e) => { if (anchor) setAnchor(undefined); else { setAnchor(e.currentTarget); onOpen?.(); } }, "aria-expanded": !!anchor, "aria-haspopup": "menu" })}
+      {trigger({ onClick: (e) => { if (anchor) setAnchor(undefined); else { setAnchor(e.currentTarget); onOpen?.(); } }, "aria-expanded": !!anchor, "aria-haspopup": search === undefined ? "menu" : "dialog" })}
       {anchor && <MenuList at={anchor} {...{ items, search, sticky, empty, align }} onClose={(refocus) => { setAnchor(undefined); if (refocus) (anchor as HTMLElement).focus?.(); }} />}
     </>
   );
@@ -81,19 +83,35 @@ export function MenuList({ at, items, search, sticky, empty, align = "start", on
   };
   useEffect(() => { if (active !== undefined) ref.current?.querySelector(`[data-n="${active}"]`)?.scrollIntoView({ block: "nearest" }); }, [active]);
 
+  // With a box to search in, it is a combobox with a list of options. Without one, the menu itself has the keyboard.
+  const id = useId();
+  const searched = search !== undefined;
+  // By the place in all of them, so that the same row keeps its id while others are left out.
+  const rowId = (n: number) => `${id}${items.indexOf(shown[n]!)}`;
+  const chosen = active === undefined ? undefined : rowId(active);
+  const rows: ReactNode[] = [];
+  let group: { name: string; rows: ReactNode[] } | undefined;
+  const end = () => { if (group) rows.push(<OptionGroup key={`g${rows.length}`} name={group.name}>{group.rows}</OptionGroup>); group = undefined; };
+  shown.forEach((item, n) => {
+    if (item === "line") { end(); rows.push(<hr key={n} aria-hidden="true" />); }
+    else if ("title" in item) { end(); group = { name: item.title, rows: [] }; }
+    else (group?.rows ?? rows).push(
+      <button key={n} id={rowId(n)} type="button" role={searched ? "option" : item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-selected={searched ? active === n : undefined} aria-checked={item.checked} tabIndex={searched ? -1 : undefined} data-n={n} className={`${active === n ? "active" : ""} ${item.danger ? "danger" : ""}`} disabled={item.disabled} onPointerMove={() => active !== n && setCurrent(n)} onClick={() => pick(n)}>
+        {item.icon && <item.icon />}
+        <span><b>{item.label}</b>{item.note && <small>{item.note}</small>}</span>
+        {item.checked && <Check className="check" />}
+        {item.keys && <kbd>{item.keys}</kbd>}
+      </button>,
+    );
+  });
+  end();
+
   return (
-    <div ref={ref} popover="manual" className="menu" role="menu" tabIndex={-1} onKeyDown={onKeyDown}>
-      {search !== undefined && <input value={query} onChange={(e) => { setQuery(e.target.value); setCurrent(undefined); }} placeholder={search} aria-label={search} />}
+    <div ref={ref} popover="manual" className="menu" role={searched ? "dialog" : "menu"} aria-label={search} aria-activedescendant={searched ? undefined : chosen} tabIndex={-1} onKeyDown={onKeyDown}>
+      {searched && <input value={query} onChange={(e) => { setQuery(e.target.value); setCurrent(undefined); }} placeholder={search} aria-label={search} {...comboboxField(`${id}list`, chosen, pickable.length > 0)} />}
+      {searched && <Said>{!words.length ? "" : pickable.length ? plural(pickable.length, "hit") : empty ?? "Nothing found"}</Said>}
       <div className="menu-items">
-        {shown.map((item, n) =>
-          item === "line" ? <hr key={n} /> : "title" in item ? <h4 key={n}>{item.title}</h4> : (
-            <button key={n} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} data-n={n} className={`${active === n ? "active" : ""} ${item.danger ? "danger" : ""}`} disabled={item.disabled} onPointerMove={() => active !== n && setCurrent(n)} onClick={() => pick(n)}>
-              {item.icon && <item.icon />}
-              <span><b>{item.label}</b>{item.note && <small>{item.note}</small>}</span>
-              {item.checked && <Check className="check" />}
-              {item.keys && <kbd>{item.keys}</kbd>}
-            </button>
-          ))}
+        {searched ? <div id={`${id}list`} role="listbox" aria-label={search}>{rows}</div> : rows}
         {!shown.length && <p>{empty}</p>}
       </div>
     </div>

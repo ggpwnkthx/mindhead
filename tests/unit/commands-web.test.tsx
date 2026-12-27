@@ -30,7 +30,7 @@ const w = () => state.workspaces.find((x) => x.id === "w_dark")!;
 beforeEach(() => { state = demoState(); state.commands = [TEST, LINT, command("vet", "go vet", ["p_atlas"])]; did = []; shellInFront.set(undefined); });
 
 const tab = (rest: string[] = []) => <AgentShell w={w()} rest={rest} visit={0} repo={{} as never} blocked={{ list: [], look: () => {} }} />;
-const menu = () => page.all(".menu .menu-items > *").map((e) => (e.localName === "h4" ? `# ${e.textContent}` : `${e.querySelector("b")!.textContent}: ${e.querySelector("small")!.textContent}`));
+const menu = () => page.all(".menu .menu-items :is(h4, button)").map((e) => (e.localName === "h4" ? `# ${e.textContent}` : `${e.querySelector("b")!.textContent}: ${e.querySelector("small")!.textContent}`));
 
 test("a menu of commands has each for a new shell, and first for the one in front if there is one", () => {
   const ran: string[] = [];

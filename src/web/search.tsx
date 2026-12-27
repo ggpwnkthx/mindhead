@@ -6,7 +6,8 @@ import { SKIPPED } from "../shared/search.ts";
 import type { SearchHit, SearchResults, Workspace } from "../shared/types.ts";
 import { order } from "./orders.ts";
 import { ago, fullTitle, message, rpc, useApp, useClock } from "./store.ts";
-import { Hint, Segmented, Spinner } from "./ui.tsx";
+import { plural } from "./format.ts";
+import { Hint, OptionGroup, Said, Segmented, Spinner, useCombobox } from "./ui.tsx";
 import "./search.css";
 
 const WHO = { person: { label: "You", icon: User }, agent: { label: "Agent", icon: Bot }, mindhead: { label: "Mindhead", icon: Sparkles } } as const;
@@ -56,52 +57,51 @@ export function ConversationSearch({ here, initial = "", workspaceId, onClose }:
   const shown = results ?? stale;
   const groups = useMemo(() => byWorkspace(shown?.hits ?? []), [shown]);
   const flat = groups.flatMap((g) => g.hits);
-  const [at, setAt] = useState(0);
+  const box = useCombobox("talk-list", flat);
   const input = useRef<HTMLInputElement>(null);
   const title = (id: string) => { const w = app.workspaces.find((x) => x.id === id); return w ? fullTitle(w) : "An agent that is gone"; };
   const pick = (hit: SearchHit | undefined) => { if (!hit) return; onClose(); setTimeout(() => order(hit.workspaceId, { do: "show", hit })); };
   // Those without a hit of their own are told about together, at the end.
   const left = shown?.skipped.filter((s) => !groups.some((g) => g.id === s.workspaceId)) ?? [];
+  // How much there is, once it is known. While the next answer is on its way, what was said last stays.
+  const count = !query.trim() ? "" : failed ?? (results && (results.hits.length ? `${plural(results.hits.length, "hit")} in ${plural(groups.length, "agent")}${results.more ? `, ${results.more} more not shown` : ""}` : "Nothing found"));
+  const said = useRef("");
+  if (count !== undefined) said.current = count;
 
   return (
     <>
       <input
-        ref={input} autoFocus value={query} placeholder="Search conversations" aria-label="Search conversations" role="combobox" aria-expanded="true" aria-controls="talk-list"
-        onChange={(e) => { setQuery(e.target.value); setAt(0); }}
-        onKeyDown={(e) => {
-          if (!flat.length) return;
-          if (e.key === "ArrowDown") setAt((at + 1) % flat.length);
-          else if (e.key === "ArrowUp") setAt((at - 1 + flat.length) % flat.length);
-          else if (e.key === "Enter") pick(flat[at]);
-          else return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
+        ref={input} autoFocus value={query} placeholder="Search conversations" aria-label="Search conversations" {...box.field}
+        onChange={(e) => { setQuery(e.target.value); box.setAt(0); }}
+        onKeyDown={(e) => { if (box.onKeyDown(e, (i) => pick(flat[i]))) e.stopPropagation(); }}
       />
       {here && !workspaceId && (
         <div className="talk-scope">
           <span>Search</span>
-          <Segmented value={where} onChange={(w) => { setWhere(w); setAt(0); input.current?.focus(); }} label="Where to search" options={[{ value: "everywhere", label: "Everywhere" }, { value: "project", label: "This project" }, { value: "agent", label: "This agent" }]} />
+          <Segmented value={where} onChange={(w) => { setWhere(w); box.setAt(0); input.current?.focus(); }} label="Where to search" options={[{ value: "everywhere", label: "Everywhere" }, { value: "project", label: "This project" }, { value: "agent", label: "This agent" }]} />
         </div>
       )}
-      <div className={`menu-items talk ${stale && searching ? "stale" : ""}`} id="talk-list" role="listbox">
-        {groups.map((g) => {
-          const skip = shown?.skipped.find((s) => s.workspaceId === g.id);
-          return [
-            <h4 key={`g${g.id}`}><span>{title(g.id)}</span>{g.hits[0]!.at && <time>{ago(g.hits[0]!.at)}</time>}</h4>,
-            ...g.hits.map((h) => {
-              const i = flat.indexOf(h);
-              const Icon = WHO[h.by].icon;
-              return (
-                <button key={i} ref={(el) => { if (i === at) el?.scrollIntoView({ block: "nearest" }); }} type="button" role="option" aria-selected={i === at} className={i === at ? "active" : ""} onPointerMove={() => at !== i && setAt(i)} onClick={() => pick(h)}>
-                  <Icon />
-                  <span><b>{WHO[h.by].label} · {KIND[h.kind]}</b><small>{h.at ? ago(h.at) : "time unknown"}</small><p><Words parts={h.snippet} /></p></span>
-                </button>
-              );
-            }),
-            skip && <p key={`s${g.id}`} className="talk-note">{SKIPPED[skip.why]}</p>,
-          ];
-        })}
+      <Said>{said.current}</Said>
+      <div className={`menu-items talk ${stale && searching ? "stale" : ""}`}>
+        <div {...box.list} aria-label="Hits">
+          {groups.map((g) => {
+            const skip = shown?.skipped.find((s) => s.workspaceId === g.id);
+            return (
+              <OptionGroup key={g.id} name={title(g.id)} side={g.hits[0]!.at && <time>{ago(g.hits[0]!.at)}</time>} note={skip && <p className="talk-note">{SKIPPED[skip.why]}</p>}>
+                {g.hits.map((h) => {
+                  const i = flat.indexOf(h);
+                  const Icon = WHO[h.by].icon;
+                  return (
+                    <button key={i} {...box.option(i)} onClick={() => pick(h)}>
+                      <Icon />
+                      <span><span className="talk-who"><b>{WHO[h.by].label} · {KIND[h.kind]}</b><small>{h.at ? ago(h.at) : "time unknown"}</small></span><p><Words parts={h.snippet} /></p></span>
+                    </button>
+                  );
+                })}
+              </OptionGroup>
+            );
+          })}
+        </div>
         {!query.trim() && <p>Type words to find them in what was said: tasks, messages, questions, answers, reports, and what the agents themselves wrote. Put "several words" in quotes to find them together.</p>}
         {searching && !shown && <p><Spinner>Searching</Spinner></p>}
         {failed && <p className="bad">{failed}</p>}

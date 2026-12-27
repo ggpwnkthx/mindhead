@@ -551,6 +551,7 @@ In particular places:
 
 | Where | Keys |
 | --- | --- |
+| Search | ⌘Enter (Ctrl+Enter) searches the conversations for what is typed |
 | Tabs, tables, the Inbox | arrows move, Home and End go to the ends, Enter opens |
 | A table with boxes to tick | Space ticks the row |
 | Agents, Issues, Settings | / goes to the box that filters |
@@ -596,8 +597,8 @@ window is in the background, you get a notification, if notifications are on.
 ## Finding what was said
 
 At the end of the day: which agent was it that said something, and what did I tell it? Press ⌘K
-(Ctrl+Shift+K) and pick "Search conversations", or type words there and press Enter when nothing
-else matches. To search one conversation, use "Search this conversation" in the agent's "…" menu,
+(Ctrl+Shift+K) and type words: the last row of the list is "Search conversations for “…”", and
+⌘Enter (Ctrl+Enter) goes there at once. Or pick "Search conversations" and type there. To search one conversation, use "Search this conversation" in the agent's "…" menu,
 or ⌘F (Ctrl+F) in its chat. Words are found in any case, and all of them have to be there;
 "several words" in quotes are found together, in that order.
 

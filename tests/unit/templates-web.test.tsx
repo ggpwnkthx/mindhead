@@ -44,7 +44,7 @@ beforeEach(() => {
 
 type Area = FakeElement & { value: string; selectionStart: number; selectionEnd: number };
 const area = (label: string) => page.get(`textarea[aria-label="${label}"]`) as Area;
-const menu = () => page.all(".menu .menu-items > *").map((e) => (e.localName === "hr" ? "—" : (e.querySelector("b") ?? e).textContent));
+const menu = () => page.all(".menu .menu-items :is(h4, button, hr)").map((e) => (e.localName === "hr" ? "—" : (e.querySelector("b") ?? e).textContent));
 const blanks = async (box: Area, n: number, shiftKey = false) => { const seen = []; for (let i = 0; i < n; i++) { await page.press("Tab", { shiftKey }); seen.push([page.selected(box), box.selectionStart]); } return seen; };
 
 // ── The menu ─────────────────────────────────────────────────────────────
