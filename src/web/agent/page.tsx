@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { PromptTemplate, SearchHit, Workspace } from "../../shared/types.ts";
 import { NET_ICON, networkName } from "../agent-settings.tsx";
-import { canOnlyRead, type Next, nextStep, type Step } from "../attention.ts";
+import { canOnlyRead, needsOf, type Next, nextStep, type Step } from "../attention.ts";
 import { openTab, useVisit } from "../nav.ts";
 import { type Order, useOrders } from "../orders.ts";
 import { archive, unarchive } from "../organize.tsx";
@@ -131,7 +131,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={menu.items(w)} />
       </Header>
       {!narrow && <Facts w={w} blocked={blocked.list.length} />}
-      <RightNow w={w} />
+      <RightNow w={w} waitingForAnswer={needsOf(app, w).some((need) => need.kind === "question")} />
       {running && <TaskSignals w={w} />}
       <AskBar w={w} talking={tab === "conversation"} />
       {!narrow && (

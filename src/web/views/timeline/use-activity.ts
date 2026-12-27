@@ -19,7 +19,7 @@ export function useActivity(id: string) {
   const [error, setError] = useState(false);
   const [olderError, setOlderError] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
-  const actions = useRef({ reload: () => {}, older: () => {} });
+  const actions = useRef({ reload: () => {}, older: (_all?: boolean) => {} });
 
   useEffect(() => {
     let gone = false, reading = false, paging = false;
@@ -66,22 +66,29 @@ export function useActivity(id: string) {
       }
     };
 
-    const older = async () => {
+    const older = async (all = false) => {
       if (gone || paging || !before) return;
-      const boundary = before;
       paging = true;
       setOlderBusy(true);
       setOlderError(false);
       try {
-        const page = await rpc("activity.list", { id, before: boundary, limit: PAGE });
-        if (gone || before !== boundary) return;
-        if (keepSteps(coverage, page)) { setOlderError(true); return; }
-        const first = page.events[0]?.id;
-        const advanced = !!first && first < boundary;
-        if (advanced) before = first;
-        setHistory(old => old && ({
-          ...old, events: mergeEvents(old.events, page.events), more: advanced && page.more,
-        }));
+        let more: boolean;
+        do {
+          const boundary: string = before!;
+          const page = await rpc("activity.list", { id, before: boundary, limit: PAGE });
+          if (gone || before !== boundary) return;
+          const first = page.events[0]?.id;
+          const advanced = !!first && first < boundary;
+          if (keepSteps(coverage, page) || (page.more && !advanced)) {
+            setOlderError(true);
+            return;
+          }
+          if (advanced) before = first;
+          more = page.more;
+          setHistory(old => old && ({
+            ...old, events: mergeEvents(old.events, page.events), more: page.more,
+          }));
+        } while (all && more);
       } catch {
         if (!gone) setOlderError(true);
       } finally {
@@ -90,7 +97,7 @@ export function useActivity(id: string) {
       }
     };
 
-    actions.current = { reload: () => void read(), older: () => void older() };
+    actions.current = { reload: () => void read(), older: (all) => void older(all) };
     void read();
     document.addEventListener("visibilitychange", read);
     return () => {

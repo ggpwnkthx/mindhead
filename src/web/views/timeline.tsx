@@ -9,7 +9,7 @@ import { useClock } from "../store.ts";
 import { ago, plural } from "../format.ts";
 import { Banner, Button, Dialog, Empty, Hint, List, ListRow, Loading, Menu, Notice, StatusBadge, StatusDot, Toolbar } from "../ui.tsx";
 import { Time, TimelineEvent } from "./timeline/event.tsx";
-import { duration, filesTouched, filterEntries, groupTurns, kinds, summarise, type Entry, type Filters, type Kind, type TouchedFile, type Turn } from "./timeline/model.ts";
+import { duration, filesTouched, filterEntries, groupTurns, kinds, summarise, turnTitle, type Entry, type Filters, type Kind, type TouchedFile, type Turn } from "./timeline/model.ts";
 import { useActivity } from "./timeline/use-activity.ts";
 import "./timeline.css";
 
@@ -48,7 +48,7 @@ const TurnRow = memo(function TurnRow({ item, open, full, look, toggle, openFile
   const row = useRef<HTMLLIElement>(null);
   const prompt = turn.prompt?.event;
   const hasWork = turn.entries.some(entry => entry.event.kind === "tool");
-  const title = prompt && "text" in prompt ? prompt.text.slice(0, 400) : turn.startAt !== undefined ? "Turn" : hasWork ? "Earlier activity" : "Between turns";
+  const title = turnTitle(turn);
   const reveal = () => setLimit(limit + SHOWN);
   return <li className="tl-turn" ref={row} data-turn={turn.id} onKeyDown={e => {
     if (open && e.key === "Escape") {
@@ -61,7 +61,7 @@ const TurnRow = memo(function TurnRow({ item, open, full, look, toggle, openFile
       {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
       <span className="tl-turn-description">
         <span className="tl-turn-title">{title}</span>
-        {(prompt || turn.startAt !== undefined || hasWork) && <span className="tl-turn-summary"><TurnSummary summary={summary} full={full} /></span>}
+        {(prompt || turn.trigger || turn.startAt !== undefined || hasWork) && <span className="tl-turn-summary"><TurnSummary summary={summary} full={full} /></span>}
       </span>
       <span className="tl-turn-meta">
         <span><Time at={turn.at} />{turn.ms !== undefined ? <> · {duration(turn.ms)}</> : current && <LiveDuration at={turn.startAt ?? turn.at} />}</span>
@@ -114,10 +114,20 @@ function Density({ items, look, jump }: { items: ShownTurn[]; look: Look; jump(i
   </nav>;
 }
 
-function FilesTouched({ files, choose, close }: { files: TouchedFile[]; choose(path: string): void; close(): void }) {
+function FilesTouched({ files, remaining, choose, close }: {
+  files: TouchedFile[];
+  remaining?: { turns: number; busy: boolean; error: boolean; load(): void };
+  choose(path: string): void;
+  close(): void;
+}) {
   const [count, setCount] = useState(SHOWN);
   return <Dialog title="Files touched" onClose={close}>
     <div className="tl-files">
+      {remaining && <>
+        <Hint>From the last {plural(remaining.turns, "turn")}. Older activity isn't loaded.</Hint>
+        {remaining.error && <Notice tone="failed">Couldn't read older activity. Try loading it again.</Notice>}
+        <Button onClick={remaining.load} busy={remaining.busy}>Load all</Button>
+      </>}
       {files.length ? <List>{files.slice(0, count).map(file => (
         <ListRow key={file.path} title={file.path} tip={file.path} note={plural(file.count, "change")}
           side={<time dateTime={new Date(file.at).toISOString()} title={new Date(file.at).toLocaleString()}>{ago(file.at)}</time>}
@@ -152,7 +162,7 @@ function AgentTimeline({ w }: { w: Workspace }) {
   const summaries = useMemo(() => turns.map(turn => summarise(turn.entries)), [turns]);
   const working = w.agent.state === "working" || w.agent.state === "waiting";
   const latest = turns.at(-1);
-  const current = working && latest && !latest.ended && (latest.startAt !== undefined || latest.prompt) ? latest.id : undefined;
+  const current = working && latest && !latest.ended && (latest.startAt !== undefined || latest.prompt || latest.trigger) ? latest.id : undefined;
   const look = workspaceLook(w.agent.state === "waiting" ? "waiting" : "working");
   const filtering = !!(filters.kinds.length || text.trim() || filters.file || filters.errors);
   const shown = useMemo(() => {
@@ -208,7 +218,7 @@ function AgentTimeline({ w }: { w: Workspace }) {
           {!error && history.why && <ActivityNote w={w} why={history.why} retry={reload} />}
           {error && <Banner tone="failed" actions={retry(reload)}><p>Couldn’t update activity. Try again to see new events.</p></Banner>}
           {olderError && <Notice tone="failed">Couldn’t read older activity. Try loading it again.</Notice>}
-          {history.more && <div className="tl-load"><Button onClick={older} busy={olderBusy}>{olderBusy ? "Reading older activity" : "Load older activity"}</Button></div>}
+          {history.more && <div className="tl-load"><Button onClick={() => older()} busy={olderBusy}>{olderBusy ? "Reading older activity" : "Load older activity"}</Button></div>}
           {shown.length ? <ol className="tl-turns" aria-label="Turns">
             {shown.map(item => <TurnRow key={item.turn.id} item={item} open={expanded[item.turn.id] ?? (item.current || filtering)}
               full={full} look={look} toggle={toggle} openFile={openFile} restore={setCheckpoint} />)}
@@ -222,7 +232,9 @@ function AgentTimeline({ w }: { w: Workspace }) {
 
   return <section className="timeline" aria-label="Activity timeline">
     {content}
-    {filesOpen && <FilesTouched files={files} choose={file => { setFilters(f => ({ ...f, file })); setFilesOpen(false); }} close={() => setFilesOpen(false)} />}
+    {filesOpen && <FilesTouched files={files}
+      remaining={history?.more ? { turns: turns.length, busy: olderBusy, error: olderError, load: () => older(true) } : undefined}
+      choose={file => { setFilters(f => ({ ...f, file })); setFilesOpen(false); }} close={() => setFilesOpen(false)} />}
     {checkpoint !== undefined && <RestoreDialog w={w} n={checkpoint} onClose={() => setCheckpoint(undefined)} onDone={reload} />}
   </section>;
 }

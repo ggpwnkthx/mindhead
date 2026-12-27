@@ -216,8 +216,10 @@ There are three ways to read it, and the window remembers which one you picked l
 **Chat** is laid out to read: what you, other agents and Mindhead said to the agent, what it
 answered, and the steps it took in between. Steps are folded into a line each, or one line
 for several. Unfold one for the command, its output or the edit. Point at a message, or
-select part of it, to copy it or quote it in your own. ⌘F (Ctrl+F) searches the
-conversation.
+select part of it, to copy it or quote it in your own.
+
+In Chat and Timeline, ⌘F (Ctrl+F) opens the conversation search, even in the answer
+field or message box. A terminal pane keeps its own search.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
 read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits
@@ -233,8 +235,9 @@ goes to it.
 **Timeline** is the same history by turn: for each, how long it took, the commands,
 the files edited, the test runs and the questions, and whether something failed. Open a
 turn for its events. A bar above jumps to a time, a box filters by words, "Filters" by
-kind or to errors only, and "Files touched" lists every file and shows what happened to
-it. From a checkpoint in it you can restore the code.
+kind or to errors only, and "Files touched" lists the files edited in the turns you have
+loaded. If older activity is still missing, "Load all" in the list reads it too. From a
+checkpoint you can restore the code.
 
 A file that is named together with a line, in the chat, at a failed test or in an
 error's stack, opens at that line and marks it.
@@ -512,7 +515,7 @@ With an agent open:
 | The conversation beside the other tabs | ⌘\\ | Ctrl+Shift+\\ |
 | The Shell tab, with a new shell if there is none | ⌃` | Ctrl+` |
 | Archive it | ⌘E | Ctrl+Shift+E |
-| Search the conversation, in the chat | ⌘F | Ctrl+F |
+| Search the conversation in Chat or Timeline | ⌘F | Ctrl+F |
 | Pick an element, in a preview | ⌘B | Ctrl+Shift+B |
 | Screenshot of the visible page, in a preview | ⌘Y | Ctrl+Shift+Y |
 | Screenshot of the picked element, in a preview | ⌘U | Ctrl+Shift+U |

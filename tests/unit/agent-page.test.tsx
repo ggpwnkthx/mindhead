@@ -1,5 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createDemo } from "../../src/demo/index.ts";
+import { serve } from "../../src/server/server.ts";
+import { hasBrowser, startBrowser } from "../e2e/browser.ts";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { type AgentTab, parseRoute, type Reading, type Route } from "../../src/web/route.ts";
@@ -147,3 +150,75 @@ test("the menu has no views, and what goes out goes out from Changes", () => {
   expect(labels).toEqual(expect.arrayContaining(["Rename", "Stop", "Archive", "Remove", "Open on GitLab"]));
   for (const no of ["Publish", "Push new commits", "Chat", "Timeline", "Tests", "Changes"]) expect(labels).not.toContain(no);
 });
+
+test("the agent page shows a pending question once above the chat", () => {
+  const question = app.inbox.find((item) => item.id === "i_dark")!.body;
+  const html = page("w_dark", { at: "chat", wide: 390 });
+  const aboveChat = html.split('<div class="chat"')[0]!;
+  expect(times(aboveChat, question)).toBe(1);
+  expect(aboveChat).toContain("<li>Waiting for an answer</li>");
+  expect(aboveChat.indexOf(question)).toBeLessThan(aboveChat.indexOf('aria-label="Your answer"'));
+});
+
+test.skipIf(!hasBrowser)("Ctrl+F opens conversation search from the answer, composer, Timeline and page body", async () => {
+  const browser = await startBrowser();
+  try {
+    const server = await serve({ port: 0, demo: createDemo() });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_dark/chat`);
+      const answer = `document.querySelector('[aria-label="Your answer"]')`;
+      const composer = `document.querySelector('[aria-label="Message the agent"]')`;
+      const search = `document.querySelector('dialog[open] [aria-label="Search conversations"]')`;
+      const press = async (key: string, code: string, windowsVirtualKeyCode: number, modifiers = 0) => {
+        for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers });
+      };
+      const find = () => press("f", "KeyF", 70, 2);
+      const escape = () => press("Escape", "Escape", 27);
+      const findAndType = async () => {
+        await find();
+        await page.until(`${search} && document.activeElement === ${search}`);
+        await page.send("Input.insertText", { text: "choice" });
+        expect(await page.run(`${search}.value`)).toBe("choice");
+        await escape();
+        await page.until(`!${search}`);
+      };
+      await page.until(`${answer} && document.activeElement === ${answer}`);
+      await findAndType();
+      expect(await page.run(`${answer}.value`)).toBe("");
+
+      await page.run('[...document.querySelectorAll(".say button")].find(el => el.textContent === "Say something else").click()');
+      await page.until(`${composer} && document.activeElement === ${composer}`);
+      await page.send("Input.insertText", { text: "a draft" });
+      await findAndType();
+      expect(await page.run(`${composer}.value`)).toBe("a draft");
+
+      await page.run('location.hash = "#/w/w_dark/timeline"');
+      await page.until('!!document.querySelector(".timeline")');
+      await page.run(`${answer}.focus()`);
+      await findAndType();
+      expect(await page.run(`${answer}.value`)).toBe("");
+
+      await page.run("document.activeElement.blur()");
+      expect(await page.run("document.activeElement === document.body")).toBe(true);
+      await findAndType();
+
+      const files = '[...document.querySelectorAll(".timeline button")].find(el => el.textContent === "Files touched")';
+      await page.until(`!!${files}`);
+      await page.run(`${files}.click()`);
+      await page.until(`!!document.querySelector('dialog[open][aria-label="Files touched"]')`);
+      await find();
+      expect(await page.run("document.querySelectorAll('dialog[open]').length")).toBe(1);
+
+      await escape();
+      await page.run('location.hash = "#/w/w_dark/terminal"');
+      await page.until('!!document.querySelector(".xterm")');
+      await find();
+      expect(await page.run(`!!${search}`)).toBe(false);
+      await page.close();
+    } finally {
+      server.stop();
+    }
+  } finally {
+    browser.stop();
+  }
+}, 30_000);
