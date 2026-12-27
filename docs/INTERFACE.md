@@ -450,11 +450,13 @@ markers with a note each, black out what nobody should see, and crop. Then copy 
 download it, or send it to the agent. The picture is saved in the workspace, outside
 the repository, and the message says where it is and what is drawn on it. "Add to
 message" puts that into the message box, for you to go on writing. Up to eight
-captures are kept until you reload the window. When the tray is full, a new capture
-replaces the oldest sent capture without a drawing, or the oldest capture without
-an unsent drawing. The notice says which was removed and offers Undo. If all eight
-have unsent drawings, the new capture opens in the editor. Delete a capture from
-the tray to keep the new one. When you delete a capture, its notice offers Undo.
+captures are kept until you reload the window, or fewer if they are very large. After
+that a new capture replaces the oldest sent capture without a drawing, or the oldest
+capture without an unsent drawing. A notice says which was removed and offers Undo. A
+capture with an unsent drawing is never removed by itself: if all of them have one, or
+you undo a removal, the new one is kept as well. Then the tray is full. The camera button
+and the shortcuts open it instead of taking another, until you delete a capture. When you
+delete one, its notice offers Undo.
 
 The editor starts with Arrow on a fresh picture and Select when it already has a
 drawing. A numbered marker opens its note below the picture. Enter goes back to

@@ -2,6 +2,7 @@
 
 import { PREVIEW_LIMITS, type PreviewError } from "../../../shared/preview.ts";
 import type { PageLoad } from "../../preview-bridge.ts";
+import { sameKey } from "./message.ts";
 
 export type Filter = "all" | "error" | "rejection" | "console" | "request";
 
@@ -91,11 +92,17 @@ export const untold = (errors: readonly PreviewError[], told: readonly string[])
 /** Enough to remember. A page that has more is told of again. */
 export const remember = (told: readonly string[], errors: readonly PreviewError[]): string[] => [...new Set([...told, ...errors.map(signOf)])].slice(-300);
 
+/**
+ * What makes an error one that was sent: the same that makes it one in the message. Not signOf(),
+ * by which "failure 2" would count as sent once "failure 1" was.
+ */
+export const sentSign = (e: PreviewError): string => hash(sameKey(e));
+
 /** When what was sent: signs with times, the latest last. */
 export type Sent = [sign: string, at: number][];
 
 export const withSent = (sent: Sent, errors: readonly PreviewError[], at = Date.now()): Sent => {
-  const now = new Set(errors.map(signOf));
+  const now = new Set(errors.map(sentSign));
   return [...sent.filter(([sign]) => !now.has(sign)), ...[...now].map((sign): Sent[number] => [sign, at])].slice(-300);
 };
 

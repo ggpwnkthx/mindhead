@@ -15,7 +15,7 @@ import { isMod } from "../web/ui/keys.ts";
 import { capture } from "./capture.ts";
 import { describe } from "./describe.ts";
 import { ErrorLog, watchErrors } from "./errors.ts";
-import { heardFrom, reportTo, watchFrames } from "./frames.ts";
+import { heardFrom, reportTo, Senders, watchFrames } from "./frames.ts";
 import { Picker } from "./pick.ts";
 
 const tag = document.currentScript as HTMLScriptElement | null;
@@ -101,18 +101,23 @@ function run(): void {
 
   // ── Mindhead's shortcuts ───────────────────────────────────────────────
 
-  /** The one that is held down, whose end the page doesn't get either. */
-  let held: string | undefined;
+  /** Those that are held down, whose end the page doesn't get either. */
+  const held = new Set<string>();
   const keep = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
   window.addEventListener("keydown", (e) => {
-    held = undefined;
-    const code = e.isTrusted && isMod(e) ? PREVIEW_KEYS.find((c) => c === e.code) : undefined;
-    if (!code) return;
-    held = code;
+    if (!e.isTrusted) return;
+    const code = isMod(e) ? PREVIEW_KEYS.find((c) => c === e.code) : undefined;
+    if (!code) {
+      // It repeats without the keys that made it a shortcut, once those are up.
+      if (e.repeat && held.has(e.code)) return keep(e);
+      // Pressed anew: its end wasn't seen, because the focus went elsewhere or ⌘ was down on a Mac.
+      return void held.delete(e.code);
+    }
+    held.add(code);
     keep(e);
     if (!e.repeat) say({ type: "key", code });
   }, true);
-  window.addEventListener("keyup", (e) => { if (e.code === held) { held = undefined; keep(e); } }, true);
+  window.addEventListener("keyup", (e) => { if (e.isTrusted && held.delete(e.code)) keep(e); }, true);
 
   // ── What the window asks for ───────────────────────────────────────────
 
@@ -134,9 +139,10 @@ function run(): void {
     say({ type: "captured", id, shot, png }, [png]);
   };
 
+  const senders = new Senders(window);
   addEventListener("message", (e) => {
     // Of what a frame says only errors are taken, and they go on under its own address.
-    const frame = e.source !== parent && heardFrom(e, ours);
+    const frame = e.source !== parent && heardFrom(e, ours, senders);
     if (frame) {
       e.stopImmediatePropagation();
       for (const { count, id: _, first: __, last: ___, ...error } of frame.errors) log.add({ ...error, page: location.href }, Date.now(), count);

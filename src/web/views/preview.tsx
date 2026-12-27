@@ -162,8 +162,10 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     return ok;
   };
   const sendPicks = async () => {
-    const files = await filesFor(places, picks.all.flatMap((p) => p.element.source?.file ?? []));
-    if (await passOn(picksMessage(picks.all, here, files))) { picks.clear(); setTray(undefined); }
+    // Others can be picked, written or brought back while it is on its way.
+    const those = picks.all;
+    const files = await filesFor(places, those.flatMap((p) => p.element.source?.file ?? []));
+    if (await passOn(picksMessage(those, here, files)) && !picks.sent(those)) setTray((now) => (now === "picks" ? undefined : now));
   };
   const writeErrors = async (some: PreviewError[], itself = false) => errorsTold(some, here, { files: await filesFor(places, some.slice(0, MESSAGE_LIMITS.errors).flatMap((e) => e.source?.url ?? [])), itself });
   const [sentAt, noteSent] = useSent(`${key}.sent`);

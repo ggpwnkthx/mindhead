@@ -118,7 +118,7 @@ test("the panel filters by kind, and says why it is empty", () => {
   expect(panel([], { off: true })).toContain("can&#x27;t be seen from here");
 });
 
-const tray = (notes: string[], over: object = {}) => plain(renderToStaticMarkup(<PickTray {...{ w, here, places, say }} picks={{ all: notes.map((note, i) => ({ id: String(i), element, note })), add: () => "", picture: none, write: none, remove: () => none, clear: () => none }} canPick onPick={none} onSend={async () => {}} onClose={none} {...over} />));
+const tray = (notes: string[], over: object = {}) => plain(renderToStaticMarkup(<PickTray {...{ w, here, places, say }} picks={{ all: notes.map((note, i) => ({ id: String(i), element, note })), add: () => "", picture: none, write: none, remove: () => none, clear: () => none, sent: () => false }} canPick onPick={none} onSend={async () => {}} onClose={none} {...over} />));
 
 test("a card says what was picked, as text, and nothing goes out without a word about it", () => {
   const html = tray([""]);
@@ -218,6 +218,64 @@ describe("writing about picks, and taking them back", () => {
     expect(host.textContent).toContain("Only 10 fit in one message. Remove 1 first.");
     await press(0, { ctrlKey: true });
     expect(sent).toBe(0);
+  }));
+});
+
+describe("sending picks takes what went out, and only that", () => {
+  const KEY = "preview.w1.5173.picks";
+  const pick = (id: string, note: string): Pick => ({ id, note, element: { ...element, text: `no ${id}`, source: undefined } });
+  const left = () => (stored[KEY] as Pick[]).map((p) => [p.element.text, p.note]);
+  const press = (host: HTMLElement, label: string) => act(async () => button(host, label).click());
+  /** The message is on its way until `arrive`. */
+  const sending = async (picks: Pick[], check: (host: HTMLElement, win: Window & typeof globalThis, send: () => Promise<void>, arrive: () => Promise<void>) => Promise<void>) => {
+    stored[KEY] = picks;
+    let done = () => {};
+    const messages: string[] = [];
+    rpcs = (method, params) => method === "queue.send" ? new Promise((resolve) => { messages.push((params as { text: string }).text); done = () => resolve({}); }) : Promise.resolve({});
+    page = { ...page, pick: async () => ({ ...element, text: "no new", source: undefined }) };
+    await withView(<Preview w={w} port={5173} />, async (host, win) => {
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-tip="What you picked"]')!.click());
+      await check(host, win, async () => { await press(host, "Send to the agent"); expect(messages).toHaveLength(1); }, () => act(async () => done()));
+    });
+  };
+  const trayIn = (host: HTMLElement) => host.querySelector('[aria-label="Picked elements"]');
+
+  test("all of them when nothing else happened, and the tray closes", () => sending([pick("a", "bigger")], async (host, _, send, arrive) => {
+    await send();
+    expect(left()).toHaveLength(1);
+    await arrive();
+    expect(left()).toEqual([]);
+    expect(trayIn(host)).toBeNull();
+  }));
+
+  test("one that was picked meanwhile stays, with the tray", () => sending([pick("a", "bigger")], async (host, _, send, arrive) => {
+    await send();
+    await press(host, "Pick another");
+    await arrive();
+    expect(left()).toEqual([["no new", ""]]);
+    expect(trayIn(host)).not.toBeNull();
+  }));
+
+  test("one that Undo brought back meanwhile stays", () => sending([pick("a", "bigger"), pick("b", "bigger")], async (host, _, send, arrive) => {
+    await press(host, "Remove b “no a”");
+    await send();
+    await act(async () => notices[0]!.undo!());
+    await arrive();
+    expect(left()).toEqual([["no a", "bigger"]]);
+  }));
+
+  test("one whose note was changed meanwhile stays", () => sending([pick("a", "bigger"), pick("b", "red")], async (host, win, send, arrive) => {
+    await send();
+    const area = host.querySelectorAll("textarea")[1]!;
+    // React was loaded without a page, so it looks for what was typed when a key goes up in the box that has the focus.
+    await act(async () => area.focus());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, "value")!.set!.call(area, "red, and round");
+      area.dispatchEvent(new win.KeyboardEvent("keyup", { key: "d", bubbles: true }));
+    });
+    expect(left()[1]).toEqual(["no b", "red, and round"]);
+    await arrive();
+    expect(left()).toEqual([["no b", "red, and round"]]);
   }));
 });
 
@@ -401,6 +459,15 @@ describe("what is counted, and what is sent", () => {
     expect(primary(host)).toBeUndefined();
     await press(row(host, "two"), "Send to the agent");
     expect(messages).toHaveLength(3);
+  }));
+
+  test("what there was no room for isn't marked, however alike it is, and goes next", () => opened(Array.from({ length: 21 }, (_, i) => error({ id: i + 1, last: i, message: `failure ${i}` })), async (host) => {
+    await press(host, "Send 21 errors");
+    expect(host.querySelectorAll(".preview-error-sent")).toHaveLength(20);
+    expect(row(host, "failure 0").querySelector(".preview-error-sent")).toBeNull();
+    await press(host, "Send 1 new error");
+    expect(messages[1]).toContain("failure 0");
+    expect(primary(host)).toBeUndefined();
   }));
 
   test("the mark holds after the window is loaded again, and isn't there if it wasn't sent", async () => {

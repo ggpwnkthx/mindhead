@@ -159,6 +159,8 @@ export type FromPage =
  * name of its own, so that the window can't take it for something the page says.
  */
 export interface FromFrame {
+  /** A random number of the frame's own, by which the page knows it again when the browser doesn't say any more who speaks. */
+  from: string;
   /** New since the last time, with how often each came up since then. `page` is the frame's address. */
   errors: PreviewError[];
   /** As "elsewhere", for frames in the frame. */
@@ -252,7 +254,7 @@ const readErrors = (raw: unknown): PreviewError[] => list(raw, PREVIEW_LIMITS.er
 /** For the script of the page. Who said it is for the caller to check. */
 export function readFromFrame(raw: unknown): FromFrame | undefined {
   const m = object(raw);
-  return m?.mindhead === "preview-frame" && m.v === PREVIEW_VERSION ? { errors: readErrors(m.errors), hosts: readHosts(m.hosts) } : undefined;
+  return m?.mindhead === "preview-frame" && m.v === PREVIEW_VERSION ? { from: text(m.from, 60), errors: readErrors(m.errors), hosts: readHosts(m.hosts) } : undefined;
 }
 
 /** For the window. Nothing when it isn't ours, has another version, or makes no sense. */

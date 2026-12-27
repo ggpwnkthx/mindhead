@@ -71,6 +71,33 @@ const FILES: Record<string, [type: string, body: string]> = {
     const ours = { mindhead: "preview", v: 1 }, page = "forged", at = { url: "$PREVIEW/forged", title: "Forged" };
     const error = { id: 1, kind: "error", level: "error", message: "forged by " + self.origin, page: "$PREVIEW/forged", count: 1, first: 1, last: 1 };
     setInterval(() => { for (const to of [parent, parent.parent, top]) for (const m of [{ ...ours, type: "key", code: "KeyG" }, { ...ours, type: "location", location: at }, { ...ours, type: "errors", list: [error] }, { ...ours, type: "hello", page, location: at, errors: [error] }, { ...ours, type: "elsewhere", hosts: ["forged.example"] }, ...(self.origin === "$ELSEWHERE" ? [{ ...ours, mindhead: "preview-frame", errors: [error], hosts: ["forged.example"] }] : [])]) to.postMessage(m, "*"); }, 50);`],
+  // Beside the page instead of in it. It says so to the page's script, also as it goes, and then to the page.
+  "/sibling": ["text/html", `<!doctype html><title>Sibling</title><script src="/sibling.js"></script>`],
+  "/sibling.js": ["text/javascript", `
+    const tell = (message) => { for (const m of [{ mindhead: "preview-frame", v: 1, from: "me", errors: [{ kind: "console", message, page: location.href }], hosts: ["sibling.example"] }, message]) parent.frames[0].postMessage(m, "*"); };
+    tell("sibling"); addEventListener("pagehide", () => tell("sibling that left"));`],
+  "/hears": ["text/html", `<!doctype html><title>Hears</title><script src="/hears.js"></script>`],
+  "/hears.js": ["text/javascript", `addEventListener("message", (e) => { if (typeof e.data === "string") document.title += ", " + e.data; });`],
+  // A frame that does what its address says, in a page that does what the frame says.
+  "/with": ["text/html", `<!doctype html><title>With</title><script src="/with.js"></script><body>`],
+  "/with.js": ["text/javascript", `
+    addEventListener("message", (e) => {
+      if (e.data === "move") setTimeout(() => location.replace("/two"), 0);
+      if (e.data === "route") history.pushState({}, "", "/after");
+    });
+    addEventListener("DOMContentLoaded", () => document.body.append(Object.assign(document.createElement("iframe"), { src: (location.search === "?near" ? "" : "$BESIDE") + "/does" + location.hash })));`],
+  "/does": ["text/html", `<!doctype html><title>Does</title><script src="/does.js"></script>`],
+  "/does.js": ["text/javascript", `
+    const what = location.hash.slice(1);
+    if (what === "leaves") addEventListener("beforeunload", () => console.error("as it left"));
+    if (what === "goes") addEventListener("pagehide", () => console.error("as the frame went"));
+    setTimeout(() => {
+      if (what === "goes") return location.replace("/two-framed");
+      if (what !== "leaves") for (let i = 0; i < (what === "many" ? 60 : 1); i++) console.error("before it moved " + "abcdefgh"[i >> 3] + "abcdefgh"[i & 7]);
+      if (what === "pushes") return parent.history.pushState({}, "", "/after");
+      parent.postMessage(what === "routes" || what === "many" ? "route" : "move", "*");
+    }, 250);`],
+  "/two-framed": ["text/html", "<title>Two in a frame</title>"],
   "/data": ["application/json", "{}"],
   "/red.svg": ["image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="rgb(255,0,0)"/></svg>`],
   "/early.js": ["text/javascript", `throw new TypeError("too early")`],
@@ -137,7 +164,7 @@ if (!hasBrowser) {
 }
 
 /** Pages that may be in a frame of another page. */
-const FRAMED = ["/nest", "/inner", "/forge"];
+const FRAMED = ["/nest", "/inner", "/forge", "/does", "/two-framed"];
 
 /** With Ctrl and Shift, unless it says otherwise. */
 const press = async (page: Page, code: string, modifiers = 2 | 8) => {
@@ -338,6 +365,58 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     expect(await page.run("[page.errors, page.elsewhere ?? null]")).toEqual([[], null]);
   });
 
+  test("a page beside this one can't report errors to it", async () => {
+    await page.run("page.navigate('/hears')");
+    await page.until(`page.connected && page.location.title === "Hears"`);
+    await page.run(`void document.body.append(Object.assign(document.createElement("iframe"), { id: "sibling", src: "${beside}/sibling" }))`);
+    // What it said last has arrived, so what it said before that has, too.
+    await page.until(`page.location.title === "Hears, sibling"`);
+    // Once it goes elsewhere, the browser doesn't say any more who sent its last words.
+    await page.run(`void (document.getElementById("sibling").src = "${beside}/two-framed")`);
+    await page.until(`page.location.title === "Hears, sibling, sibling that left"`);
+    await Bun.sleep(300);
+    expect(await page.run("[page.errors, page.elsewhere ?? null]")).toEqual([[], null]);
+    await page.run(`document.getElementById("sibling").remove()`);
+  });
+
+  /** Opens the page with the frame, at its own port or beside it. */
+  const withFrame = async (where: "near" | "beside", what: string) => {
+    await page.run("page.navigate('/two')");
+    await page.until(`page.connected && page.location.title === "Two"`);
+    await page.run(`(() => { shown.length = 0; page.navigate("/with?${where}#${what}"); })()`);
+    await page.until(`shown.some((s) => s.startsWith("${preview}/with"))`);
+  };
+
+  for (const where of ["near", "beside"] as const) {
+    const port = where === "near" ? "its own port" : "another port";
+
+    test(`an error in a frame of ${port} right before the page goes elsewhere is still told`, async () => {
+      for (const what of ["moves", ...(where === "near" ? ["leaves"] : [])]) {
+        await withFrame(where, what);
+        await page.until(`page.connected && page.location.title === "Two"`);
+        expect(await page.run("shown")).toContain(`${preview}/with?${where}#${what} ${what === "leaves" ? "as it left" : "before it moved aa"}`);
+        expect(await page.run("page.errors")).toEqual([]);
+      }
+    });
+
+    test(`an error in a frame of ${port} belongs to the address the page had at the time`, async () => {
+      for (const [what, count] of [[where === "near" ? "pushes" : "routes", 1], ["many", 60]] as const) {
+        await withFrame(where, what);
+        await page.until(`page.location.url === "${preview}/after"`);
+        await page.until(`page.errors.length === ${count}`);
+        const errors: any[] = await page.run("page.errors");
+        expect([...new Set(errors.map((e) => e.page))]).toEqual([`${preview}/with?${where}#${what}`]);
+        expect(new Set(errors.map((e) => e.message)).size).toBe(count);
+      }
+    });
+
+    test(`an error of a frame of ${port} that goes elsewhere by itself is told`, async () => {
+      await withFrame(where, "goes");
+      await page.until("page.errors.length === 1");
+      expect(await page.run("page.errors")).toMatchObject([{ message: "as the frame went", frame: `${where === "near" ? preview : beside}/does#goes` }]);
+    });
+  }
+
   test("the page keeps its keys but for Mindhead's, and can only claim one while it has the keyboard", async () => {
     await page.run(`(() => { window.heard = []; addEventListener("keydown", (e) => heard.push(e.code + " " + e.target.localName), true); document.activeElement.blur(); })()`);
     await page.run("page.navigate('/keys')");
@@ -352,6 +431,28 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     await press(page, "KeyK", 0);
     await page.until(`page.location.title === "keydown KeyE, keyup KeyE, keydown KeyK, keyup KeyK"`);
     expect(await page.run(`heard.filter((k) => k !== "KeyG iframe")`)).toEqual(["KeyK iframe"]);
+  });
+
+  test("the page doesn't get the end of a shortcut that another key overlaps", async () => {
+    await page.run("page.navigate('/two')");
+    await page.until(`page.connected && page.location.title === "Two"`);
+    await page.run("page.navigate('/keys')");
+    await page.until(`page.connected && page.location.url.endsWith("/keys")`);
+    await page.click(400, 300);
+    const send = (type: string, code: string, modifiers = 2 | 8, more = {}) => page.send("Input.dispatchKeyEvent", { type, code, key: code.replace("Key", ""), modifiers, ...more });
+    for (const [type, code] of [["rawKeyDown", "KeyK"], ["rawKeyDown", "KeyE"], ["keyUp", "KeyK"], ["keyUp", "KeyE"]] as const) await send(type, code);
+    await page.until(`page.location.title.endsWith("keyup KeyE")`);
+    expect(await page.run("page.location.title")).toBe("keydown KeyE, keyup KeyE");
+    // The modifiers go up first: what repeats now is still the shortcut, not a letter.
+    await send("rawKeyDown", "KeyK");
+    await send("rawKeyDown", "KeyK", 0, { autoRepeat: true });
+    await send("keyUp", "KeyK", 0);
+    // Its end can stay unseen, as with ⌘ on a Mac. Then the next press is the page's, all of it.
+    await send("rawKeyDown", "KeyK");
+    await press(page, "KeyK", 0);
+    await press(page, "KeyA", 0);
+    await page.until(`page.location.title.endsWith("keyup KeyA")`);
+    expect(await page.run("page.location.title")).toBe("keydown KeyE, keyup KeyE, keydown KeyK, keyup KeyK, keydown KeyA, keyup KeyA");
   });
 
   test("the cropped PNG blacks out the capture at every editor zoom", async () => {
