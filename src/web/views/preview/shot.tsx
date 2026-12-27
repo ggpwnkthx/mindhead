@@ -19,16 +19,31 @@ type Target = Extract<CaptureOf, string>;
 type Open = "tray" | "editor" | "capture";
 const TRAY_LIMIT = 8;
 const TRAY_BYTES = 96 * 1024 * 1024;
-const NONE: Shot[] = [];
-const trays = new Map<string, Shot[]>();
+interface Tray {
+  shots: Shot[];
+  undo?: { before: Shot[]; text: string };
+}
+const EMPTY: Tray = { shots: [] };
+const trays = new Map<string, Tray>();
+const trayOf = (workspace: string) => trays.get(workspace) ?? EMPTY;
+const full = (shots: Shot[]) => shots.length > TRAY_LIMIT || shots.reduce((n, s) => n + s.picture.png.size, 0) > TRAY_BYTES;
+const hasRoom = (workspace: string) => !full(trayOf(workspace).shots);
 const listeners = new Set<() => void>();
 const subscribe = (tell: () => void) => { listeners.add(tell); return () => void listeners.delete(tell); };
 
-function store(workspace: string, shots: Shot[]) {
-  if (shots.length) trays.set(workspace, shots);
+function store(workspace: string, next: Tray) {
+  const previous = trayOf(workspace);
+  const retained = new Set([...next.shots, ...(next.undo?.before ?? [])].map((shot) => shot.src));
+  for (const src of new Set([...previous.shots, ...(previous.undo?.before ?? [])].map((shot) => shot.src))) {
+    if (!retained.has(src)) URL.revokeObjectURL(src);
+  }
+  if (next.shots.length || next.undo) trays.set(workspace, next);
   else trays.delete(workspace);
   for (const tell of listeners) tell();
 }
+
+const drawn = (shot: Shot) => !!(shot.history.now.shapes.length || shot.history.now.crop);
+const captureNumber = (shots: Shot[], shot: Shot) => shots.length - shots.indexOf(shot);
 
 const reason = (error: unknown) => error instanceof Error ? withoutControls(error.message.slice(0, 500)) : "";
 
@@ -44,7 +59,8 @@ function pickedIn(picture: Screenshot, pick: PickedElement | undefined, url?: st
 
 export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   const say = useSay(w);
-  const tray = useSyncExternalStore(subscribe, () => trays.get(w.id) ?? NONE, () => NONE);
+  const { shots: tray, undo } = useSyncExternalStore(subscribe, () => trayOf(w.id), () => EMPTY);
+  const pending = full(tray) ? tray[0] : undefined;
   const [open, setOpen] = useState<Open>();
   const [active, setActive] = useState<string>();
   const [busy, setBusy] = useState<"page" | "screen">();
@@ -65,18 +81,26 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   }).slice(0, 2000);
 
   const keep = (picture: Screenshot, method: Shot["method"], where: string, element?: ElementAt) => {
-    const all = trays.get(w.id) ?? NONE;
-    if (all.length >= TRAY_LIMIT || all.reduce((n, s) => n + s.picture.png.size, picture.png.size) > TRAY_BYTES) {
-      setProblem({ text: "The capture tray is full. Delete a screenshot to make room." });
-      if (!dismissed.current) setOpen("tray");
-      return;
-    }
+    const { shots: before } = trayOf(w.id);
     const shot: Shot = {
       id: crypto.randomUUID(), picture, src: URL.createObjectURL(picture.png), url: where,
       method, at: Date.now(), history: emptyHistory(), note: "", picked: element,
     };
-    // The first picture stays available, even if its replacement shows more.
-    store(w.id, [shot, ...all]);
+    let kept = before;
+    // Try the whole change before removing anything, in case even that won't make room.
+    const first = (s: Shot) => !drawn(s) && s.sent === s.history.now;
+    const candidates = before.toReversed()
+      .filter((s) => !drawn(s) || s.sent === s.history.now)
+      .sort((a, b) => Number(first(b)) - Number(first(a)));
+    for (const candidate of candidates) {
+      if (!full([shot, ...kept])) break;
+      kept = kept.filter((s) => s !== candidate);
+    }
+    if (full([shot, ...kept])) kept = before;
+    const removed = before.filter((s) => !kept.includes(s));
+    const text = removed.length === 1 ? `Capture ${captureNumber(before, removed[0]!)} was removed to make room.`
+      : `Captures ${removed.map((s) => captureNumber(before, s)).join(", ")} were removed to make room.`;
+    store(w.id, { shots: [shot, ...kept], undo: removed.length ? { before, text } : undefined });
     if (!dismissed.current) {
       setActive(shot.id);
       setOpen("editor");
@@ -84,19 +108,31 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   };
 
   const update = (shot: Shot) => {
-    const all = trays.get(w.id) ?? NONE;
-    if (all.some((s) => s.id === shot.id)) store(w.id, all.map((s) => s.id === shot.id ? shot : s));
+    const saved = trayOf(w.id);
+    if (saved.shots.some((s) => s.id === shot.id)) {
+      store(w.id, { ...saved, shots: saved.shots.map((s) => s.id === shot.id ? shot : s) });
+    }
   };
 
   const remove = (shot: Shot) => {
-    URL.revokeObjectURL(shot.src);
-    store(w.id, (trays.get(w.id) ?? NONE).filter((s) => s.id !== shot.id));
-    if (problem && !problem.fallback) setProblem(undefined);
+    store(w.id, { shots: trayOf(w.id).shots.filter((s) => s.id !== shot.id) });
   };
+
+  const restore = () => {
+    const { shots, undo } = trayOf(w.id);
+    if (!undo) return;
+    const current = new Map(shots.map((shot) => [shot.id, shot]));
+    const added = shots.filter((shot) => !undo.before.some((s) => s.id === shot.id));
+    store(w.id, { shots: [...added, ...undo.before.map((s) => current.get(s.id) ?? s)] });
+  };
+  const trayNotice = <>
+    {undo && <Notice><span role="status">{undo.text}</span> <Button kind="ghost" onClick={restore}>Undo</Button></Notice>}
+    {pending && <Notice>Full: this one isn't kept unless you delete another</Notice>}
+  </>;
 
   /** `element` is the one that was picked just now, for this. */
   const capture = async (of: Target, element = picked) => {
-    if (running.current) return;
+    if (running.current || !hasRoom(w.id)) return;
     const at = pageUrl();
     running.current = true;
     dismissed.current = false;
@@ -121,7 +157,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
 
   /** The page takes the keyboard and the pointer for this, so nothing may stand in front of it. */
   const pickOne = async () => {
-    if (running.current || page.picking) return;
+    if (running.current || !hasRoom(w.id) || page.picking) return;
     if (!page.connected) { setProblem({ text: "Elements can't be picked on this page.", fallback: "picked" }); return setOpen("capture"); }
     flushSync(() => { setProblem(undefined); setOpen(undefined); });
     let element: PickedElement | undefined;
@@ -137,7 +173,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
 
   const share = async (from?: Shot) => {
     const el = frame.current;
-    if (!el || running.current || !screen) return;
+    if (!el || running.current || !hasRoom(w.id) || !screen) return;
     const at = pageUrl();
     running.current = true;
     dismissed.current = false;
@@ -181,14 +217,14 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   const captureOptions = () => { setProblem(undefined); setOpen("capture"); };
   return <>
     <span className="shot-trigger" ref={button}>
-      <IconButton icon={Camera} label={busy === "screen" ? "Capturing shared tab" : "Take a screenshot"} keys={keyName("Y")} aria-busy={!!busy} disabled={!!busy}
+      <IconButton icon={Camera} label={busy === "screen" ? "Capturing shared tab" : "Take a screenshot"} keys={keyName("Y")} aria-busy={!!busy} disabled={!!busy || !!pending}
         aria-haspopup="dialog" onClick={captureOptions} />
       <IconButton icon={Images} label={tray.length ? `View ${plural(tray.length, "capture")}` : "View captures"} aria-haspopup="dialog"
         disabled={!!busy} onClick={() => { setProblem(undefined); setOpen("tray"); }} />
     </span>
     {open && createPortal(open === "editor" && current
       ? <ShotEditor key={current.id} shot={current} say={say} workspace={w.id} update={update} onClose={close}
-        onTray={() => setOpen("tray")} canRetry={screen} onRetry={() => void share(current)} />
+        onTray={() => setOpen("tray")} trayNotice={trayNotice} canRetry={screen && !pending} onRetry={() => void share(current)} />
       : open === "capture"
         ? <Dialog title="Take a screenshot" onClose={close}>
           <div className="shot-captures">
@@ -208,6 +244,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
         </Dialog>
         : <Dialog title="Captures" onClose={close}>
           <div className="shot-captures">
+            {trayNotice}
             {problem && <Notice tone="needs">{problem.text}</Notice>}
             {tray.length === 0
               ? <Empty icon={Images} title="No captures yet" action={<Button onClick={captureOptions}>Take a screenshot</Button>}>Take a screenshot to mark it up or use it again during this session.</Empty>
@@ -219,7 +256,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
                   </button>
                   <IconButton icon={Trash2} label={`Delete capture ${tray.length - i}`} onClick={() => remove(shot)} />
                 </li>)}</List>
-                <Button icon={Camera} onClick={captureOptions}>Take a screenshot</Button>
+                <Button icon={Camera} onClick={captureOptions} disabled={!!pending}>Take a screenshot</Button>
               </>}
           </div>
         </Dialog>, document.body)}

@@ -1,5 +1,5 @@
 import { Clipboard, Download, ListPlus, PencilLine, Send } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { toBase64 } from "../../base64.ts";
 import type { Screenshot } from "../../preview-bridge.ts";
 import type { Say } from "../../say.ts";
@@ -27,6 +27,8 @@ export interface Shot {
   /** When it was taken. */
   at: number;
   history: History;
+  /** The drawing that last went out or was queued. */
+  sent?: Drawing;
   note: string;
   /** The bridge picked the element this picture is of. */
   picked?: ElementAt;
@@ -53,9 +55,9 @@ function imageDownload(png: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canRetry, onRetry }: {
+export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canRetry, onRetry, trayNotice }: {
   shot: Shot; say: Say; workspace: string; update(shot: Shot): void; onClose(): void; onTray(): void;
-  canRetry: boolean; onRetry?(): void;
+  canRetry: boolean; onRetry?(): void; trayNotice?: ReactNode;
 }) {
   const [tool, setTool] = useState<Tool>("select");
   const [ink, setInk] = useState<Shape["ink"]>(INKS[0].value);
@@ -256,6 +258,7 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
           // Lined up is said already.
           const now = say.now;
           if (!await say.send(text)) throw new Error("The message couldn't be sent.");
+          change({ sent: shot.history.now });
           if (now) toast("Sent to the agent");
         }
         setPath(newPath());
@@ -289,6 +292,7 @@ export function ShotEditor({ shot, say, workspace, update, onClose, onTray, canR
         <span>{captureWords[shot.method]} · {shot.picture.viewport.width} × {shot.picture.viewport.height}</span>
         <Button kind="ghost" onClick={onTray} disabled={!!busy}>View captures</Button>
       </div>
+      {trayNotice}
       {shot.picture.missing.length > 0 && <Notice>
         <details><summary>The page capture is incomplete.</summary><ul>{shot.picture.missing.map((m, i) => <li key={i}>{m}</li>)}</ul></details>
         {canRetry && <Button onClick={onRetry} disabled={!!busy}>Share this tab instead</Button>}
