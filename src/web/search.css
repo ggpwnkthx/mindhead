@@ -20,3 +20,14 @@
 .passage header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; color: var(--dim); }
 .passage header time { margin-left: auto; color: var(--faint); }
 .passage-text { padding: 8px 14px 18px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 90ch; }
+.passage-acts { padding: 0 14px 14px; }
+.passage > .hint { padding: 6px 14px 0; }
+/* The box of one conversation's search, with what a browser's own has beside it. */
+.palette > .talk-find { display: flex; align-items: center; gap: var(--space-1); padding-right: var(--space-2); }
+.talk-find > input { flex: 1; min-width: 0; border: 0; border-radius: 12px 12px 0 0; background: none; font-size: var(--size-write); padding: 13px 16px; }
+.talk-find > input:focus { outline: 0; }
+.talk-nth { flex: none; padding-right: var(--space-1); color: var(--dim); font-size: var(--size-s); font-variant-numeric: tabular-nums; }
+.talk-find + .said + .menu-items:not([hidden]) { border-top: 1px solid var(--line); }
+/* Folded, it lies over the chat, which is what to look at then. */
+dialog:has(.menu-items.talk[hidden])::backdrop { background: none; }
+.palette > .passage { height: auto; max-height: 50vh; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-l) var(--radius-l); }

@@ -81,6 +81,15 @@ export function placeIn(rest: string[]): { path: string; line?: number } | undef
   return Number(line) ? { path, line: Number(line) } : { path };
 }
 
+/** Something that was said, as an address has it: when, and the words that were searched for, which are marked in it. */
+export interface Said { at: number; words: string }
+export const saidParts = ({ at, words }: Said): string[] => [String(at), words].filter(Boolean);
+
+/** What the address of a chat leads to, if it is more than the chat. */
+export function saidIn([at = "", ...words]: string[]): Said | undefined {
+  return /^[1-9]\d{0,15}$/.test(at) ? { at: Number(at), words: words.join("/") } : undefined;
+}
+
 export const projectPath = (id: string, tab: ProjectTab = "overview") => pathOf({ page: "project", id, tab, rest: [] });
 export const workspacePath = (id: string, tab: AgentTab | Reading = "conversation", ...rest: string[]) => {
   const reading = one(READINGS, tab);

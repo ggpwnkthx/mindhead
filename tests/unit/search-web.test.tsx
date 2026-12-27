@@ -11,15 +11,16 @@ import { standIn } from "./fake-store.ts";
 let state = demoState();
 let did: unknown[] = [];
 let asked: object[] = [];
+let visits = 0;
 /** The server's answer to each question. */
 let find: (p: { query: string }) => Promise<SearchResults>;
 standIn({
-  useApp: () => state, go: (to: string) => did.push(to), ago: (at: number) => `${(Date.now() - at) / 60_000}m`,
+  useApp: () => state, go: (to: string) => { did.push(to); location.hash = `#${to}`; }, replace: (to: string) => { did.push(`instead ${to}`); location.hash = `#${to}`; }, useVisits: () => visits, ago: (at: number) => `${(Date.now() - at) / 60_000}m`,
   message: (err: Error) => err.message,
   rpc: async (method: string, p: { query: string }) => { expect(method).toBe("search"); asked.push(p); return find(p); },
 });
 const page = openPage();
-const { ConversationSearch, PassageTab } = await import("../../src/web/search.tsx");
+const { ConversationSearch, PassageTab, useLeft, whyNot } = await import("../../src/web/search.tsx");
 const { useOrders } = await import("../../src/web/orders.ts");
 
 const results = (over: Partial<SearchResults> = {}): SearchResults => ({ hits: [], skipped: [], more: 0, tookMs: 20, ...over });
@@ -107,7 +108,7 @@ test("arrows go through the hits of all agents as they are listed, and Enter sho
   expect(rows().map((r) => r.getAttribute("aria-selected"))).toEqual(["false", "false", "true"]);
   await page.press("Enter");
   await page.pass(0);
-  expect(did).toEqual(["closed", "/w/w_metrics", { do: "show", hit: hits[1] }]);
+  expect(did).toEqual(["closed", `/w/w_metrics/chat/${hits[1]!.at}/o`, { do: "show", hit: hits[1], words: "o" }]);
 });
 
 test("a hit can be pressed, and the pointer marks it", async () => {
@@ -119,7 +120,7 @@ test("a hit can be pressed, and the pointer marks it", async () => {
   expect(active()).toEqual(["two"]);
   await page.click(rows()[1]!);
   await page.pass(0);
-  expect(did).toEqual(["closed", "/w/w_dark", { do: "show", hit: hits[1] }]);
+  expect(did).toEqual(["closed", `/w/w_dark/chat/${hits[1]!.at}/o`, { do: "show", hit: hits[1], words: "o" }]);
 });
 
 test("nothing found is said, and only once the answer is there", async () => {
@@ -210,14 +211,103 @@ test("without an agent there is nothing to narrow to, and the search of one conv
   expect(asked).toEqual([{ query: "theme", workspaceId: "w_dark" }]);
 });
 
-test("one hit on its own has all of its passage, and says when its terminal is gone", async () => {
-  await page.show(() => <PassageTab hit={hit("w_dark", "before *theme* after", { kind: "report", passage: [{ text: "All of it: " }, { text: "theme", hit: true }] })} />);
+test("one hit on its own has all of its passage, why it is shown so, and a way to the terminal", async () => {
+  await page.show(() => <PassageTab hit={hit("w_dark", "before *theme* after", { kind: "report", passage: [{ text: "All of it: " }, { text: "theme", hit: true }] })} why="It was cut." />);
   expect(page.get(".passage header").textContent).toBe("Agentreport5m");
   expect(page.get(".passage-text").textContent).toBe("All of it: theme");
   expect(page.get(".passage-text mark").textContent).toBe("theme");
-  expect(page.text()).not.toContain("terminal");
-  await page.show(() => <PassageTab hit={hit("w_dark", "x", { find: { terminal: "gone", line: 4, term: "x" } })} />);
-  expect(page.text()).toContain("This was on the agent's terminal, which doesn't show it now.");
+  expect(page.text()).toContain("It was cut.");
+  expect(page.buttons("Open terminal")).toEqual([]);
+  await page.show(() => <PassageTab hit={hit("w_dark", "x")} why="" onTerminal={() => did.push("terminal")} />);
+  await page.click(page.button("Open terminal"));
+  expect(did).toEqual(["terminal"]);
+  const why = (over: Partial<SearchHit>, id = "w_dark") => whyNot(state.workspaces.find((w) => w.id === id)!, hit(id, "x", over));
+  expect(why({ kind: "note" })).toContain("wasn't sent");
+  expect(why({ at: undefined })).toContain("Nobody knows when");
+  expect(why({}, "w_email")).toContain("has no chat to go to");
+  expect(why({ find: { terminal: "gone", line: 4, term: "x" } })).toContain("This was on the agent's terminal, which doesn't show it now.");
+});
+
+describe("the search of one conversation", () => {
+  const hits = ["one", "two", "three"].map((words, i) => hit("w_dark", words, { at: 3000 - i }));
+  const count = () => page.all(".talk-nth").map((e) => e.textContent).join();
+  const place = (i: number) => `/w/w_dark/chat/${hits[i]!.at}/o`;
+  const went = () => did.filter((d) => typeof d === "string");
+  beforeEach(() => { history.replaceState(null, ""); find = async () => results({ hits }); });
+
+  test("Enter goes to the next hit and Shift+Enter to the one before, around the ends, and it stays open", async () => {
+    await open({ workspaceId: "w_dark" });
+    expect(count()).toBe("");
+    await search("o");
+    expect(count()).toBe("1 of 3");
+    // The first is a step for Back. The others take its place.
+    for (const [shiftKey, i, how] of [[false, 0, ""], [false, 1, "instead "], [false, 2, "instead "], [false, 0, "instead "], [true, 2, "instead "], [true, 1, "instead "]] as const) {
+      did = [];
+      expect(await page.press("Enter", { shiftKey })).toBe(false);
+      expect(did).toEqual([how + place(i), { do: "show", hit: hits[i], words: "o" }]);
+      expect(count()).toBe(`${i + 1} of 3`);
+    }
+    await page.click(page.button("Next hit"));
+    expect(count()).toBe("3 of 3");
+    await page.click(page.button("Previous hit"));
+    expect(count()).toBe("2 of 3");
+    expect(page.document.activeElement).toBe(input());
+  });
+
+  test("the list folds so that the chat can be seen, and a screen reader is told so and which hit it is", async () => {
+    await open({ workspaceId: "w_dark" });
+    await search("o");
+    expect(input().getAttribute("aria-expanded")).toBe("true");
+    await page.press("Enter");
+    expect(list().hasAttribute("hidden")).toBe(true);
+    expect(input().getAttribute("aria-expanded")).toBe("false");
+    expect(input().getAttribute("aria-activedescendant")).toBeNull();
+    expect(page.get("[role=status]").textContent).toBe("1 of 3");
+    await page.press("ArrowDown");
+    expect(list().hasAttribute("hidden")).toBe(false);
+    expect(input().getAttribute("aria-activedescendant")).toBe(rows()[1]!.id);
+    // That one is chosen in the list, so Enter takes it and not the one after.
+    await page.press("Enter");
+    expect(went().at(-1)).toBe(`instead ${place(1)}`);
+    await page.type(input(), "on");
+    expect(list().hasAttribute("hidden")).toBe(false);
+  });
+
+  test("Enter before the answer is there takes the first hit of that answer", async () => {
+    await open({ workspaceId: "w_dark" });
+    await page.type(input(), "o");
+    await page.press("Enter");
+    expect(did).toEqual([]);
+    await page.pass(250);
+    expect(went()).toEqual([place(0)]);
+  });
+
+  test("when there are more than are listed, the count says so", async () => {
+    find = async () => results({ hits, more: 5 });
+    await open({ workspaceId: "w_dark" });
+    await search("o");
+    expect(count()).toBe("1 of the newest 3");
+  });
+
+  test("where it was left, it opens again with the same words and hit, once", async () => {
+    await open({ workspaceId: "w_dark" });
+    await search("o");
+    await page.press("ArrowDown");
+    await page.press("Enter");
+    const back: unknown[] = [];
+    const Back = ({ id }: { id?: string }) => { useLeft(id, (left) => back.push(left)); return null; };
+    await page.show(() => <><Back /><Back id="w_metrics" /></>);
+    expect(back).toEqual([]);
+    await page.show(() => <Back id="w_dark" />);
+    const left = { words: "o", where: "everywhere" as const, at: 1, workspaceId: "w_dark" };
+    expect(back).toEqual([left]);
+    visits++;
+    await page.redraw();
+    expect(back).toHaveLength(1);
+    await page.show(() => <ConversationSearch workspaceId="w_dark" left={left} onClose={() => {}} />);
+    await page.pass(250);
+    expect(count()).toBe("2 of 3");
+  });
 });
 
 describe("what a screen reader is told", () => {

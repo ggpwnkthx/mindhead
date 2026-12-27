@@ -212,6 +212,8 @@ export class FakeElement extends FakeNode {
   get children(): FakeElement[] { return this.childNodes.filter((c) => c instanceof FakeElement); }
   get id(): string { return this.getAttribute("id") ?? ""; }
   get className(): string { return this.getAttribute("class") ?? ""; }
+  /** To read only, and for names of one word. */
+  get dataset(): Record<string, string> { return Object.fromEntries([...this.attributes].filter(([name]) => name.startsWith("data-")).map(([name, value]) => [name.slice(5), value])); }
   get disabled(): boolean { return this.hasAttribute("disabled"); }
   get classList() {
     const now = () => this.className.split(/\s+/).filter(Boolean);
@@ -319,6 +321,7 @@ const globals = (window: FakeTarget, document: FakeDocument) => ({
   window: globalThis, document, Node: FakeNode, Element: FakeElement, HTMLElement: FakeElement, HTMLIFrameElement: FakeFrame,
   addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window),
   location: { hash: "#/", hostname: "localhost", host: "localhost", protocol: "http:", pathname: "/", origin: "http://localhost" },
+  history: { state: null as unknown, replaceState(state: unknown) { this.state = state; } },
   innerWidth: 1440, innerHeight: 900,
   matchMedia: () => ({ matches: false, addEventListener: nothing, removeEventListener: nothing }),
   ResizeObserver: class { observe = nothing; disconnect = nothing; },

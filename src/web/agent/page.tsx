@@ -11,7 +11,7 @@ import { type Order, useOrders } from "../orders.ts";
 import { archive, unarchive } from "../organize.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
 import { AGENT_TABS, type AgentTab, projectPath, type Route, workspacePath } from "../route.ts";
-import { ConversationSearch, PassageTab } from "../search.tsx";
+import { ConversationSearch, type Left, PassageTab, placeOf, useLeft, whyNot } from "../search.tsx";
 import { PhoneBar } from "../shell/nav.tsx";
 import { SendTemplate } from "../snippets.tsx";
 import { auditLook, pullLook, workspaceLook } from "../status.ts";
@@ -80,23 +80,34 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
     return () => clearTimeout(timer);
   }, [w.id, tab, both, running]);
 
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState<true | Left>();
+  useLeft(w.id, setFinding);
   const [sending, setSending] = useState<PromptTemplate>();
-  const [passage, setPassage] = useState<SearchHit>();
+  /** What can't be shown in its place, and why. */
+  const [passage, setPassage] = useState<{ hit: SearchHit; why: string }>();
   const led = useRef<SearchHit>(undefined);
-  /** On the terminal it was said on, if that is still there: its pane takes the order as soon as it can. On its own otherwise. */
-  const show = (hit: SearchHit): boolean => {
-    const t = running && w.terminals.find((x) => x.id === hit.find?.terminal);
-    if (!t) { setPassage(hit); return true; }
-    if (led.current !== hit) { led.current = hit; openTab(w.id, t === w.terminals.findLast((x) => x.kind === "agent") ? { tab: "agent" } : { tab: "terminal", terminal: t.id }); }
-    return false;
+  /** The address leads to its place. On a terminal its pane takes the order as soon as it can, and the chat says if it doesn't have it. */
+  const show = (hit: SearchHit, words: string): boolean => {
+    const there = placeOf(w, hit, words);
+    setPassage(there ? undefined : { hit, why: whyNot(w, hit) });
+    led.current = hit;
+    return !(there && hit.find);
   };
+  const unshown = (at: number, why: string) => {
+    // A link that was kept has no hit to show instead.
+    if (led.current?.at === at) setPassage({ hit: led.current, why });
+    else toast(why, { bad: true });
+  };
+  const endFind = () => { setFinding(undefined); setPassage(undefined); };
+  const screen = running && w.terminals.some((t) => t.kind === "agent") ? () => { endFind(); openTab(w.id, { tab: "agent" }); } : undefined;
+  const shownPassage = passage && <PassageTab {...passage} onTerminal={screen} />;
   useOrders(w.id, (o: Order) => {
     switch (o.do) {
       case "rename": case "update": case "stop": case "remove": menu.ask(o.do, w); return true;
       case "find": setFinding(true); return true;
       case "template": setSending(app.templates.find((t) => t.id === o.template)); return true;
-      case "show": return show(o.hit);
+      case "show": return show(o.hit, o.words);
+      case "unshown": unshown(o.at, o.why); return true;
       // The bar takes "answer", and the shells take "command".
       default: return false;
     }
@@ -152,8 +163,8 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
       {narrow && <PhoneBar label="Of this agent" here={tab} items={items} />}
       {menu.dialog}
       {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
-      {passage && <Dialog title="What was said" onClose={() => setPassage(undefined)}><PassageTab hit={passage} /></Dialog>}
-      {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
+      {passage && !finding && <Dialog title="What was said" onClose={() => setPassage(undefined)}>{shownPassage}</Dialog>}
+      {finding && <Dialog size="top" onClose={endFind}><div className="palette"><ConversationSearch workspaceId={w.id} left={finding === true ? undefined : finding} onClose={endFind}>{shownPassage}</ConversationSearch></div></Dialog>}
     </main>
   );
 }

@@ -120,7 +120,7 @@ export function TerminalPane({ workspace, terminal, shown, focus, onFocus }: { w
     const found = search.current.findNext(find.term, { decorations: FOUND });
     const at = t.getSelectionPosition();
     // Not there any more, or only above: it is shown on its own then, as one that no terminal has.
-    if (!found || !at || at.start.y < find.line) order(workspace, { do: "show", hit: { ...o.hit, find: { ...find, terminal: "" } } });
+    if (!found || !at || at.start.y < find.line) order(workspace, { ...o, hit: { ...o.hit, find: { ...find, terminal: "" } } });
     return true;
   });
   useEffect(() => { if (term.current) { term.current.options.fontSize = terminalSize; refit.current(); } }, [terminalSize]);
