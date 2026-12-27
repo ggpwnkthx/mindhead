@@ -32,6 +32,16 @@ export const PREVIEW_LIMITS = {
   png: 64 * 1024 * 1024,
 } as const;
 
+/**
+ * Mindhead's shortcuts that work while the page has the keyboard, by `code`, each with
+ * the keys of `isMod()`. The page doesn't get them, and can claim that one was pressed.
+ * So only what shows something is here. What does something at once (archiving, a new
+ * shell) isn't, nor what leads to a question of an agent, where the next Enter answers.
+ * The arrows are the page's, to select text and to scroll.
+ */
+export const PREVIEW_KEYS = ["KeyB", "KeyY", "KeyU", "KeyK", "KeyJ", "KeyG", "Backslash", "Semicolon"] as const;
+export type PreviewKey = (typeof PREVIEW_KEYS)[number];
+
 export interface PreviewLocation {
   url: string;
   title: string;
@@ -129,6 +139,8 @@ export type FromPage =
   /** The page is about to go. */
   | { type: "bye"; page: string }
   | { type: "location"; location: PreviewLocation }
+  /** One of Mindhead's shortcuts was pressed in the page. */
+  | { type: "key"; code: PreviewKey }
   /** New ones, and ones that came up again: the same `id`, with a higher count. `all` when it is the whole list. */
   | { type: "errors"; list: PreviewError[]; all?: boolean }
   /** Without an element when the person changed their mind. */
@@ -224,6 +236,10 @@ export function readFromPage(raw: unknown): FromPage | undefined {
     case "hello": return { type: "hello", page: text(m.page, 60), location: readLocation(m.location), errors: errors(m.errors) };
     case "bye": return { type: "bye", page: text(m.page, 60) };
     case "location": return { type: "location", location: readLocation(m.location) };
+    case "key": {
+      const code = one(m.code, PREVIEW_KEYS);
+      return code && { type: "key", code };
+    }
     case "errors": return tidy({ type: "errors" as const, list: errors(m.list), all: m.all === true || undefined });
     case "picked": {
       const raw = object(m.element);

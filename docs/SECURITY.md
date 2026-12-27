@@ -291,6 +291,16 @@ pictures and collect errors. It holds no secret and answers only to Mindhead's w
 but the page can say anything in its name. Look at what comes from there before you
 send it to an agent.
 
+That script also passes on Mindhead's shortcuts, since keys go to the page while it has the
+focus. The window takes only those on one list (`PREVIEW_KEYS` in
+[preview.ts](../src/shared/preview.ts)), only from the frame it made, and only while the
+keyboard is in that frame. The page can still claim that you pressed one, and can take the
+focus to do so. Then it gets what the key does and no more: the search or the box for a new
+agent opens, picking or a screenshot begins, another part of the window is shown. So what
+does something at once isn't on the list, like archiving the agent, and neither is what
+leads to an agent's question, where your next Enter would be the answer. The keyboard goes
+where the shortcut takes it, so look at what has opened before you type on.
+
 **Ports of a workspace open on your loopback only when you say so:** one by one, or by
 number for a project. An agent can't open one, and neither can a host whose workspaces
 Mindhead finds. Otherwise an agent could listen on 5432 and wait for a program of yours

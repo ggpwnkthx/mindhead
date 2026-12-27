@@ -494,6 +494,10 @@ With an agent open:
 | Screenshot of the visible page, in a preview | ⌘Y | Ctrl+Shift+Y |
 | Screenshot of the picked element, in a preview | ⌘U | Ctrl+Shift+U |
 
+While the page in a preview has the keyboard, these work too, except for those that
+archive the agent, open its shell, or go to the Inbox or another agent. Click outside of
+the page first for them.
+
 In particular places:
 
 | Where | Keys |

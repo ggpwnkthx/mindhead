@@ -157,6 +157,8 @@ All keys go to the terminal, but for Mindhead's own. Those are with ⌘, or Ctrl
 `isMod(e)` says so, and `shortcut(e, run)` does it, unless a dialog or a menu lies over the
 page (`covered()`). Both are in [ui/keys.ts](../src/web/ui/keys.ts). A new one also gets a line
 under Shortcuts in `settings.tsx` and in [INTERFACE.md](INTERFACE.md#shortcuts).
+While a previewed page has the keyboard, only those in `PREVIEW_KEYS`
+([shared/preview.ts](../src/shared/preview.ts)) work; what may be one of them is said there.
 
 ⌘; goes from one part of the page to the next, since Tab belongs to the terminal. A part says
 so with `data-part="content"` ([parts.ts](../src/web/parts.ts)). A page that opens gives the

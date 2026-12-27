@@ -182,8 +182,10 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
   latestPick.current = pick;
   useEffect(() => {
     const onKey = (e: KeyboardEvent & { mindhead?: boolean }) => {
-      // Two previews side by side: the first one takes it.
+      // Two previews side by side: the one it was pressed in takes it, or else the first.
       if (!isMod(e) || e.code !== "KeyB" || e.mindhead) return;
+      const pressedIn = (e.target as Element | null)?.closest?.(".preview");
+      if (pressedIn && pressedIn !== pickButton.current?.closest(".preview")) return;
       // Under a dialog, a menu or the search nobody sees what it would pick.
       shortcut(e, () => void latestPick.current());
     };
