@@ -206,7 +206,7 @@ describe("an id stands for an Enter that was written", () => {
       const again = await send();
       expect(again?.ago).toBeUndefined();
       if (method === "agent.tell") expect(again).toEqual({ taken: true });
-      expect(writes.at(-1)).toBe('"\\r"');
+      expect(writes).toEqual(typedOnce(`by ${method}`));
       expect(written().typed.map(([id]: [string]) => id)).toContain(method);
     }
   });
@@ -221,6 +221,22 @@ describe("an id stands for an Enter that was written", () => {
     two.open(file);
     expect(await two.once("a", async () => "typed")).toEqual({ ago: expect.any(Number) });
     expect(await two.once("b", async () => "typed")).toBe("typed");
+  });
+
+  test("a try that failed leaves what was kept as it was, also when there is no room for more", async () => {
+    const file = join(tempDir("typed-"), "typed.json");
+    const d = new Deliveries() as any;
+    d.open(file);
+    for (let i = 0; i < 500; i++) d.typed.set(String(i), i);
+    const before = [...d.typed];
+    await d.once("fail", async (sending: () => boolean, failed: () => void) => { sending(); failed(); });
+    expect([...d.typed]).toEqual(before);
+    expect(JSON.parse(readFileSync(file, "utf8")).typed).toEqual(before);
+    expect(await d.once("0", async () => "typed again")).toEqual({ ago: expect.any(Number) });
+    // Nor is anything forgotten for one that couldn't be written down.
+    const { save } = d;
+    expect(await d.once("full", async (sending: () => boolean) => { d.save = () => false; sending(); d.save = save; }, { careful: true })).toEqual({ unnoted: true });
+    expect([...d.typed]).toEqual(before);
   });
 
   test("closed between the first task and its Enter: it isn't taken for typed, and the next agent hears it", async () => {
@@ -306,5 +322,23 @@ test("only the harness that runs here starts a turn with its hook", async () => 
       // Tests are about the code, whoever ran them.
       expect(ran).toEqual(["claude"]);
     } finally { await s.request({}, "term.close", { id: "agent-1" }); }
+  }
+});
+
+test("a late hook of a harness that has ended, or whose terminal is closed, starts no turn", async () => {
+  for (const how of ["ended", "closed"]) {
+    const s = new Supervisor({ id: "w1", name: "api", seed: {} }) as any;
+    const kept: unknown[] = [];
+    s.checkpoint = async (...args: unknown[]) => { kept.push(args); };
+    await s.request({}, "term.open", { id: "agent-1", kind: "agent", title: "x", cwd: "/", argv: how === "ended" ? ["true"] : ["bash", "-c", "trap '' HUP; echo ready; exec sleep 15"], status: "claude" });
+    const agent: Terminal = s.agent();
+    if (how === "ended") await agent.gone;
+    else {
+      await until("it runs", () => agent.lastOutput > 0);
+      await s.request({}, "term.close", { id: "agent-1" });
+    }
+    await s.request({}, "hook", { source: "claude", data: { hook_event_name: "UserPromptSubmit", prompt: "late" } });
+    expect([how, kept, s.turn, s.prompt, s.status.state]).toEqual([how, [], false, undefined, how === "ended" ? "exited" : "starting"]);
+    await agent.gone;
   }
 });

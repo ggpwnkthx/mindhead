@@ -264,7 +264,7 @@ export class Terminal {
   }
 
   private typing?: Promise<Typed>;
-  /** The text whose Enter was refused, for when it is typed again. */
+  /** The text whose Enter was refused or failed, for when it is typed again. */
   private half?: string;
 
   /**
@@ -285,14 +285,14 @@ export class Terminal {
 
   private async typeNow(text: string, submit: boolean, may?: MayType, enter?: Enter, guess = false): Promise<Typed> {
     const clean = typable(text);
-    // It was typed before, up to its Enter. If it still stands there, only that is missing. Where it is seen to be gone, because somebody cleared it or a prompt swallowed it, it goes in again. Without `may` somebody said to type it whatever is there.
-    const before = !!may && submit && this.half === clean.trim();
+    // It was typed before, up to its Enter. If it still stands there, only that is missing. Where it is seen to be gone, because somebody cleared it or a prompt swallowed it, it goes in again. Without `may` somebody said to type it whatever is there, so it is also typed where nobody can tell.
+    const before = submit && this.half === clean.trim();
     const stands = before && standing(await this.visible(), clean);
     await this.parsed();
     // From each check to what is written after it nothing is waited for.
     if (!this.running) return "ended";
     if (may && !may("text")) return "refused";
-    if (before && stands === undefined && !guess) return "stuck";
+    if (may && before && stands === undefined && !guess) return "stuck";
     const paste = this.screen.modes.bracketedPasteMode;
     this.draft = 0;
     if (!stands) {

@@ -66,6 +66,8 @@ export class AgentStatus {
   later = 0;
   /** The turn that is running, or the last one: when it began, and once it is over how long it took. */
   turn?: { at: number; ms?: number };
+  /** The one that was told last. A turn that changes is a new object. */
+  private toldTurn?: { at: number; ms?: number };
   /** The prompt cache the last request left at the service, as far as its record says. */
   cache?: Entry;
   private readonly transcripts = new Transcripts();
@@ -286,11 +288,26 @@ export class AgentStatus {
     this.tell();
   }
 
-  /** What Claude Code is at, for everybody else: at a prompt if there is one, and else what its turn is at. The prompt's words are those of one that still waits, the oldest first: it shows first. */
+  /** What Claude Code is at, for everybody else: at a prompt if there is one, and else what its turn is at. The prompt's words are those of what still waits. */
   private tell(): void {
-    if (this.pending || this.up) return this.set("waiting", this.asked.find((a) => !a.over && a.about)?.about ?? (this.up ? this.title : undefined));
+    if (this.pending || this.up) return this.set("waiting", this.waits() ?? (this.up ? this.title : undefined));
     const { state, message, failed } = this.turnAt;
     this.set(state, message, failed);
+  }
+
+  /**
+   * What the prompt is about, as far as hooks told. Of several that wait nothing
+   * says which one shows: the first can be allowed and the next one there before
+   * its tool is done. Somebody may decide by this line whether to type there, so
+   * it names them all, each cut so that the first two are in what they see of it.
+   * What only a notification told of is mostly one of the others, told late.
+   */
+  private waits(): string | undefined {
+    const open = this.asked.filter((a) => !a.over && a.about);
+    const abouts = [...new Set(open.filter((a) => a.tool).map((a) => a.about!))];
+    if (abouts.length < 2) return abouts[0] ?? open[0]?.about;
+    const each = Math.max(24, Math.floor(84 / abouts.length));
+    return text(`One of ${abouts.length}, nothing says which: ${abouts.map((a) => (a.length > each ? `${a.slice(0, each - 1)}…` : a)).join(" | ")}`);
   }
 
   private forget(): void {
@@ -402,7 +419,8 @@ export class AgentStatus {
   }
 
   private set(state: AgentState, message?: string, failed = false): void {
-    if (state === this.state && message === this.message && failed === this.failed) return;
+    // A turn can end or begin behind a prompt, with nothing else to tell.
+    if (state === this.state && message === this.message && failed === this.failed && this.turn === this.toldTurn) return;
     const now = Date.now();
     if (state !== this.state) {
       this.since = now;
@@ -413,6 +431,7 @@ export class AgentStatus {
     this.state = state;
     this.message = message;
     this.failed = failed;
+    this.toldTurn = this.turn;
     this.changed(this);
   }
 }
@@ -477,17 +496,20 @@ export function claudeScreen(shown: string): { box: boolean; asks: boolean; dial
   const rows = shown.split("\n").map((l) => l.trimEnd()).filter(Boolean);
   const lines = rows.map((l) => l.trim());
   const titled = (from: number) => ({ box: false, asks: true, dialog: from < 0 ? undefined : lines.slice(from + 1).find((l) => /\p{L}/u.test(l)) });
-  const end = lines.slice(-2).join(" ");
+  /** Two rows of one line, broken between two words by Claude Code or anywhere by the terminal. */
+  const joined = (a: string, b: string) => [`${a} ${b}`, a + b];
+  const end = lines.slice(-2);
+  const ends = (is: RegExp) => joined(end[0] ?? "", end[1] ?? "").some((l) => is.test(l));
   // A menu that somebody opened has another line above it.
-  if (KEYS.test(end)) return titled(lines.findLastIndex((l) => /^[─▔]{10}/.test(l)));
-  if (BEHIND.test(end)) return { box: false, asks: true };
+  if (ends(KEYS)) return titled(lines.findLastIndex((l) => /^[─▔]{10}/.test(l)));
+  if (ends(BEHIND)) return { box: false, asks: true };
   /** The line above a text that has more lines than the box shows. */
   const more = (l: string) => /^─+ ↑ \d+ more ─/.test(l);
   const frames = rows.flatMap((l, i) => (/^─{10}/.test(l) || more(l) ? [i] : []));
   const warns = (l: string) => l.toLowerCase().startsWith(WARNING) || (/^send or c[^…]*…$/i.test(l) && WARNING.startsWith(l.slice(0, -1).trimEnd().toLowerCase()));
   /** Does such a line begin in the last rows before `to`, by itself or as two rows of one? */
   const begins = (is: (l: string) => boolean, from: number, to: number, within: number) =>
-    lines.slice(0, to).some((l, i) => i >= from && (is(l) ? i >= to - within : i + 1 < to && i + 1 >= to - within && is(`${l} ${lines[i + 1]}`)));
+    lines.slice(0, to).some((l, i) => i >= from && (is(l) ? i >= to - within : i + 1 < to && i + 1 >= to - within && joined(l, lines[i + 1]!).some(is)));
   let box = false, keys = false;
   for (const [n, to] of frames.entries()) {
     const top = n ? frames[n - 1]! : -1;
