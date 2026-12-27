@@ -9,7 +9,7 @@ import { useClock } from "../store.ts";
 import { ago, plural } from "../format.ts";
 import { Banner, Button, Dialog, Empty, Hint, List, ListRow, Loading, Menu, Notice, StatusBadge, StatusDot, Toolbar } from "../ui.tsx";
 import { Time, TimelineEvent } from "./timeline/event.tsx";
-import { duration, filesTouched, filterEntries, groupTurns, kinds, summarise, type Entry, type Filters, type Kind, type TouchedFile, type Turn } from "./timeline/model.ts";
+import { duration, filesTouched, filterEntries, groupTurns, kinds, summarise, turnTitle, type Entry, type Filters, type Kind, type TouchedFile, type Turn } from "./timeline/model.ts";
 import { useActivity } from "./timeline/use-activity.ts";
 import "./timeline.css";
 
@@ -48,7 +48,7 @@ const TurnRow = memo(function TurnRow({ item, open, full, look, toggle, openFile
   const row = useRef<HTMLLIElement>(null);
   const prompt = turn.prompt?.event;
   const hasWork = turn.entries.some(entry => entry.event.kind === "tool");
-  const title = prompt && "text" in prompt ? prompt.text.slice(0, 400) : turn.startAt !== undefined ? "Turn" : hasWork ? "Earlier activity" : "Between turns";
+  const title = turnTitle(turn);
   const reveal = () => setLimit(limit + SHOWN);
   return <li className="tl-turn" ref={row} data-turn={turn.id} onKeyDown={e => {
     if (open && e.key === "Escape") {
@@ -61,7 +61,7 @@ const TurnRow = memo(function TurnRow({ item, open, full, look, toggle, openFile
       {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
       <span className="tl-turn-description">
         <span className="tl-turn-title">{title}</span>
-        {(prompt || turn.startAt !== undefined || hasWork) && <span className="tl-turn-summary"><TurnSummary summary={summary} full={full} /></span>}
+        {(prompt || turn.trigger || turn.startAt !== undefined || hasWork) && <span className="tl-turn-summary"><TurnSummary summary={summary} full={full} /></span>}
       </span>
       <span className="tl-turn-meta">
         <span><Time at={turn.at} />{turn.ms !== undefined ? <> · {duration(turn.ms)}</> : current && <LiveDuration at={turn.startAt ?? turn.at} />}</span>
@@ -152,7 +152,7 @@ function AgentTimeline({ w }: { w: Workspace }) {
   const summaries = useMemo(() => turns.map(turn => summarise(turn.entries)), [turns]);
   const working = w.agent.state === "working" || w.agent.state === "waiting";
   const latest = turns.at(-1);
-  const current = working && latest && !latest.ended && (latest.startAt !== undefined || latest.prompt) ? latest.id : undefined;
+  const current = working && latest && !latest.ended && (latest.startAt !== undefined || latest.prompt || latest.trigger) ? latest.id : undefined;
   const look = workspaceLook(w.agent.state === "waiting" ? "waiting" : "working");
   const filtering = !!(filters.kinds.length || text.trim() || filters.file || filters.errors);
   const shown = useMemo(() => {

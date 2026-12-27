@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { timelineFixture } from "../../src/demo/timeline.ts";
 import { eventId, page, type ActivityEvent } from "../../src/shared/activity.ts";
-import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry } from "../../src/web/views/timeline/model.ts";
+import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry, turnTitle } from "../../src/web/views/timeline/model.ts";
 import { standIn } from "./fake-store.ts";
 
 standIn();
@@ -23,6 +23,38 @@ test("groups events in order with prompts before or after the start marker", () 
   expect(current?.ended).toBeUndefined();
   expect(current?.entries.map(e => e.event.kind)).toEqual(["person", "note", "tool", "tool", "checkpoint", "tool"]);
   expect(turns.flatMap(t => t.entries.map(e => e.event.id))).toEqual(events.filter(e => !["turn-start", "turn-end"].includes(e.kind)).map(e => e.id));
+});
+
+test("a prompt stays with work that begins two minutes later, past startup and a checkpoint", () => {
+  const work = groupTurns([
+    { id: "prompt", at: 0, kind: "person", text: "Fix checkout" },
+    { id: "start", at: 1000, kind: "start" },
+    { id: "checkpoint", at: 2000, kind: "checkpoint", n: 1, text: "Before editing" },
+    { id: "begin", at: 120_000, kind: "turn-start" },
+    { id: "edit", at: 121_000, kind: "tool", tool: "edit", name: "Edit", title: "src/checkout.ts", input: '{"path":"src/checkout.ts"}', ok: true },
+    { id: "test", at: 122_000, kind: "tool", tool: "command", name: "Bash", title: "bun test", input: "", ok: false },
+    { id: "end", at: 123_000, kind: "turn-end" },
+  ]);
+  expect(work).toHaveLength(1);
+  expect(turnTitle(work[0]!)).toBe("Fix checkout");
+  expect(summarise(work[0]!.entries)).toMatchObject({ commands: 0, edited: 1, tests: 1, failed: 1 });
+  expect(filterEntries(work[0]!.entries, { kinds: [], text: "", errors: true })).toHaveLength(1);
+});
+
+test("unprompted turns use the Mindhead news or answer that started them", () => {
+  const work = groupTurns([
+    { id: "prompt", at: 0, kind: "person", text: "Run checkout tests" },
+    { id: "first-response", at: 500, kind: "agent", text: "Checkout tests passed." },
+    { id: "end", at: 1000, kind: "turn-end" },
+    { id: "news", at: 2000, kind: "message", by: "mindhead", text: "Checkout is ready to review.\nOne task is next." },
+    { id: "begin", at: 3000, kind: "turn-start" },
+    { id: "response", at: 4000, kind: "agent", text: "I'll review the changes." },
+    { id: "next", at: 5000, kind: "person", text: "Check pickup too" },
+    { id: "end-check", at: 6000, kind: "turn-end" },
+    { id: "answer", at: 7000, kind: "answer", by: "person", inboxId: "pickup", text: "Yes, for all orders." },
+    { id: "continue", at: 8000, kind: "turn-start" },
+  ]);
+  expect(work.map(turnTitle)).toEqual(["Run checkout tests", "Checkout is ready to review.", "Check pickup too", "Yes, for all orders."]);
 });
 
 test("summarises commands, distinct changed files, recorded line counts, tests and questions", () => {

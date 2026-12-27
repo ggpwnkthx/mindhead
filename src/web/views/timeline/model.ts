@@ -79,6 +79,7 @@ export interface Turn {
   at: number;
   lastAt: number;
   prompt?: Entry;
+  trigger?: string;
   entries: Entry[];
   /** An explicit marker lets us attach a prompt delivered just before it. */
   startAt?: number;
@@ -86,7 +87,8 @@ export interface Turn {
   ms?: number;
 }
 
-const isPrompt = (e: ActivityEvent) => e.kind === "person" || e.kind === "message";
+const isPrompt = (e: ActivityEvent) => e.kind === "person" || (e.kind === "message" && e.by === "agent");
+const isWork = ({ event }: Entry) => event.kind === "agent" || event.kind === "thinking" || event.kind === "tool";
 
 export function groupTurns(events: readonly ActivityEvent[]): Turn[] {
   const turns: Turn[] = [];
@@ -98,10 +100,9 @@ export function groupTurns(events: readonly ActivityEvent[]): Turn[] {
   };
   for (const event of events) {
     if (event.kind === "turn-start") {
-      const first = turn?.prompt?.event;
-      const promptFirst = turn && first && turn.startAt === undefined && !turn.ended && turn.entries.length === 1 && event.at - first.at < 60_000;
-      const repeated = turn && turn.startAt !== undefined && !turn.ended && !turn.entries.length;
-      const next = promptFirst || repeated ? turn! : begin(event);
+      // Starting the harness can take a while. A message can arrive before it starts working.
+      const next = turn && !turn.ended && (turn.startAt === undefined ? turn.prompt || turn.trigger : !turn.entries.length)
+        ? turn : begin(event);
       next.startAt ??= event.at;
       next.lastAt = event.at;
       continue;
@@ -115,16 +116,28 @@ export function groupTurns(events: readonly ActivityEvent[]): Turn[] {
       continue;
     }
     const prompt = isPrompt(event);
-    // A person can speak between turns. Several messages during one turn stay together.
-    if (!turn || event.kind === "start" && turn.ended || prompt && (turn.ended || turn.startAt === undefined && turn.entries.length > 0)) begin(event);
+    const trigger = (event.kind === "message" && event.by === "mindhead") || (event.kind === "answer" && event.by === "person")
+      ? event.text : undefined;
+    const followsWork = (prompt || trigger) && turn && !turn.ended && turn.entries.some(isWork);
+    if (!turn || (turn.ended && (event.kind === "start" || prompt || trigger))
+      || (prompt && (turn.prompt || followsWork || (turn.startAt === undefined && turn.entries.length > 0)))) begin(event);
     const next = turn!;
     const entry = toEntry(event);
-    if (prompt && !next.prompt) next.prompt = entry;
+    if (prompt) next.prompt = entry;
+    if (trigger && !next.prompt && !followsWork) next.trigger ??= trigger;
     next.entries.push(entry);
     next.lastAt = event.at;
     if (event.kind === "exit" || event.kind === "signed-out") next.ended = true;
   }
   return turns.filter(turn => turn.entries.length || (turn.startAt !== undefined && !turn.ended));
+}
+
+export function turnTitle(turn: Turn): string {
+  const prompt = turn.prompt?.event;
+  if (prompt && "text" in prompt) return prompt.text.slice(0, 400);
+  if (turn.trigger) return turn.trigger.slice(0, 400).split("\n", 1)[0]!;
+  if (turn.startAt !== undefined) return "Turn";
+  return turn.entries.some(entry => entry.event.kind === "tool") ? "Earlier activity" : "Between turns";
 }
 
 const isEdit = (entry: Entry): entry is Entry & { event: ToolEvent } => entry.event.kind === "tool" && entry.event.tool === "edit" && entry.event.ok === true;
