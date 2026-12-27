@@ -2,7 +2,7 @@
 
 import { withoutControls } from "./plain.ts";
 import { awaited, unassessed } from "./skills.ts";
-import { crewOf, type AppState, type Task } from "./types.ts";
+import { crewOf, type AppState, type Host, type Task } from "./types.ts";
 import { clockAt } from "./usage.ts";
 
 /**
@@ -37,6 +37,8 @@ type State = Pick<AppState, "tasks" | "hosts" | "projects"> & Partial<Pick<AppSt
 /** Agents and strangers choose these names, so there is only so much of one, and nothing in it that a terminal would obey. */
 const clean = (name: string): string => withoutControls(name.slice(0, 161)).slice(0, 160) + (name.length > 160 ? "…" : "");
 
+export const fitsTask = (h: Host, nested: boolean) => h.state === "online" && (!nested || !!h.facts?.nesting.ok);
+
 /** Only meant for a task whose turn hasn't come. Whoever asks about many tasks of a project makes the index once and hands it over. */
 export function waitOf(t: Task, app: State, byName: TaskIndex = indexOf(app.tasks, t.projectId)): Wait {
   const names = t.after.filter((name) => byName.get(name)?.state !== "done");
@@ -56,6 +58,7 @@ export function waitOf(t: Task, app: State, byName: TaskIndex = indexOf(app.task
   const ids = t.hostId ? [t.hostId] : (crew?.hosts ?? []);
   const hosts = ids.map((id) => app.hosts.find((h) => h.id === id));
   if (ids.length && !hosts.some((h) => h?.state === "online")) return { on: "host", name: ids.length > 1 ? "its hosts" : (hosts[0]?.name ?? "its host"), ids };
+  if (lead?.nested && ids.length && !hosts.some(h => h && fitsTask(h, true))) return { on: "host", name: "a host that supports nesting", ids };
   if (t.held) return { on: "service", name: t.held.provider, until: t.held.until };
   // Started over, and its last workspace still has the name.
   if (t.leaving?.some((id) => app.workspaces?.some((w) => w.id === id && !w.archivedAt))) return { on: "removal" };

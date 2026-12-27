@@ -314,7 +314,7 @@ archived one.
 The **board** has one card for every agent and every task that has no agent yet, in
 columns: Planned (when there are tasks), Working, Needs you, To check, Idle (when somebody
 is) and Done. A planned task is "Next" when it only waits for room, "Blocked" when its host is
-offline, its orchestrator is archived or its service turns requests away, and otherwise "Waiting". The card says for what, and
+offline or lacks required nesting support, its orchestrator is archived or its service turns requests away, and otherwise "Waiting". The card says for what, and
 the graph and `mindhead tasks` say the same. A card that needs you has a link to its entry in the
 [Inbox](INTERFACE.md#inbox), where you answer or publish. So has a planned task that waits
 for your approval, and so have its details in the graph; it stays in Planned, with an amber edge. Filters narrow it to
