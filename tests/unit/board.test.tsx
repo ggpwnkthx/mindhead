@@ -85,10 +85,10 @@ test("cards keep their order when their state changes", () => {
 });
 
 test("a card can only be dragged where that means something", () => {
-  expect(movesOf(named("e2e-tests"))).toEqual({ done: "drop" });
+  expect(movesOf(named("e2e-tests"))).toEqual({ drop: "drop" });
   expect(movesOf(named("cart-service"))).toEqual({});
-  // Stopping a task's agent leaves it idle. Dropping the task finishes it.
-  expect(movesOf(named("checkout-ui"))).toEqual({ done: "drop", idle: "stop" });
+  // Stopping a task's agent leaves it idle. Done is for finished work, so it doesn't take the card.
+  expect(movesOf(named("checkout-ui"))).toEqual({ drop: "drop", idle: "stop" });
   expect(movesOf(named("search-codex"))).toEqual({ done: "archive", idle: "stop" });
   // It asked something: stopped, it would still be waiting for the answer.
   expect(movesOf(named("dark-mode"))).toEqual({ done: "archive" });
@@ -123,7 +123,7 @@ let state = app;
 let narrow = false;
 const calls: string[] = [];
 let went = "";
-standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id: string }) => void calls.push(`${method} ${p.id}`) });
+standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id?: string; workspaceId?: string; text?: string }) => void calls.push([method, p.id ?? p.workspaceId, p.text].filter(Boolean).join(" ")) });
 const { Board, menuOf } = await import("../../src/web/views/board.tsx");
 
 const show = (projectId = "p_shop", next: AppState = app) => {
@@ -386,4 +386,95 @@ describe("dragging a card on the board", () => {
       });
     });
   }
+});
+
+describe("an open task on the board", () => {
+  const open = (c: Card) => !!c.task && !["done", "dropped"].includes(c.task.state);
+  const leadless = { ...app, workspaces: app.workspaces.filter((w) => w.id !== "w_lead") };
+  const labels = (state: AppState, c: Card) => menuOf(state, c, () => {}, () => {}).flatMap((i) => (i !== "line" && "run" in i ? [i.label] : []));
+
+  test("is dropped on a place of its own, and is never dropped or archived by Done", () => {
+    const all = cardsOf(app, new Set(app.projects.map((p) => p.id)), statusFor(app));
+    for (const c of all.filter(open)) {
+      expect(movesOf(c).drop).toBe("drop");
+      expect(movesOf(c).done).toBe(c.task!.name === "inventory-sync" ? "accept" : undefined);
+    }
+    for (const c of all.filter((c) => !open(c))) expect(movesOf(c).drop).toBeUndefined();
+    expect(show()).not.toContain("data-drop");
+  });
+
+  test("can be accepted once it is to be checked, if there is an orchestrator to merge it", () => {
+    expect(movesOf(named("inventory-sync")).done).toBe("accept");
+    state = app;
+    expect(labels(app, named("inventory-sync"))).toEqual(expect.arrayContaining(["Accept", "Drop the task"]));
+    expect(labels(app, named("checkout-ui"))).not.toContain("Accept");
+    const alone = named("inventory-sync", cardsOf(leadless, shop, statusFor(leadless)));
+    expect(alone.column).toBe("check");
+    expect(movesOf(alone)).toEqual({ drop: "drop" });
+    expect(labels(leadless, alone)).not.toContain("Accept");
+    // Checked work of an agent without a task has nobody to merge it: Done archives it, as before.
+    expect(movesOf(named("search-claude")).done).toBe("archive");
+    expect(labels(app, named("search-claude"))).not.toContain("Accept");
+  });
+
+  for (const ready of [false, true]) test(`tells the orchestrator from the menu, ${ready ? "at once when it is idle" : "in its queue while it is busy"}`, async () => {
+    state = structuredClone(app);
+    state.queued.w_lead = { items: [], ready };
+    calls.length = 0;
+    await withView(<Board projectId="p_shop" />, async (host, win) => {
+      // The menu lies in the top layer, which happy-dom doesn't have.
+      win.HTMLElement.prototype.showPopover = () => {};
+      for (const [key, value] of Object.entries({ Element: win.Element, innerWidth: 1280, innerHeight: 800 })) Object.defineProperty(globalThis, key, { configurable: true, value });
+      const click = async (el: Element) => { await act(async () => { (el as HTMLElement).click(); }); };
+      const button = (words: string) => [...win.document.querySelectorAll("button")].find((b) => b.textContent === words)!;
+      await click(host.querySelector('[data-card="inventory-sync"] [aria-label="More for inventory-sync"]')!);
+      await click(button("Accept"));
+      expect(calls).toEqual([]);
+      expect(win.document.querySelector("dialog")!.textContent).toContain("The orchestrator is told to merge it");
+      await click([...win.document.querySelectorAll("dialog button")].find((b) => b.textContent === "Accept")!);
+      expect(calls).toEqual([`${ready ? "queue.send" : "queue.add"} w_lead The person accepts inventory-sync: merge it.`]);
+      expect(win.document.querySelector("dialog")).toBeNull();
+    }).finally(() => { for (const key of ["Element", "innerWidth", "innerHeight"]) Reflect.deleteProperty(globalThis, key); });
+  });
+
+  for (const to of ["done", "drop"] as const) test(`asks before it is ${to === "done" ? "accepted by a drag to Done" : "dropped by a drag to its place"}`, async () => {
+    state = app;
+    calls.length = 0;
+    await withView(<Board projectId="p_shop" />, async (host, win) => {
+      const card = host.querySelector<HTMLElement>('[data-card="inventory-sync"]')!;
+      const dataTransfer = new win.DataTransfer();
+      const drag = async (target: Element, type: string) => {
+        const event = new win.DragEvent(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+        await act(() => { target.dispatchEvent(event); });
+        return event;
+      };
+      await drag(card, "dragstart");
+      const done = host.querySelector('[data-column="done"]')!;
+      expect(done.textContent).toContain("Drop here to accept it: the orchestrator merges it");
+      expect(done.textContent).not.toContain("drop the task");
+      const target = to === "done" ? done : host.querySelector("[data-drop]")!;
+      expect(target.textContent).toContain(to === "done" ? "accept" : "Drop the task");
+      expect((await drag(target, "dragover")).defaultPrevented).toBe(true);
+      expect(target.classList.contains("over")).toBe(true);
+      await drag(target, "drop");
+      expect(host.querySelector("[data-drop]")).toBeNull();
+      expect(calls).toEqual([]);
+      expect(win.document.querySelector("dialog")!.textContent).toContain(to === "done" ? "Accept inventory-sync?" : "Drop the task inventory-sync?");
+    });
+  });
+
+  test("that isn't checked yet is refused by Done", async () => {
+    state = app;
+    await withView(<Board projectId="p_shop" />, async (host, win) => {
+      const event = (type: string) => { const e = new win.DragEvent(type, { bubbles: true, cancelable: true }); Object.defineProperty(e, "dataTransfer", { value: new win.DataTransfer() }); return e; };
+      await act(() => { host.querySelector('[data-card="checkout-ui"]')!.dispatchEvent(event("dragstart")); });
+      const done = host.querySelector('[data-column="done"]')!;
+      expect(done.classList.contains("refuses")).toBe(true);
+      const over = event("dragover");
+      await act(() => { done.dispatchEvent(over); });
+      expect(over.defaultPrevented).toBe(false);
+      expect(host.querySelector("[data-drop]")).not.toBeNull();
+    });
+  });
 });

@@ -315,10 +315,22 @@ is) and Done. A planned task is "Next" when it only waits for room, "Blocked" wh
 offline or its service turns requests away, and otherwise "Waiting". The card says for what, and
 the graph and `mindhead tasks` say the same. A card that needs you has a link to its entry in the
 [Inbox](INTERFACE.md#inbox), where you answer or publish. So has a planned task that waits
-for your approval, and so have its details in the graph; it stays in Planned, with an amber edge. Drag a card to another column to
-start, stop, archive or bring back an agent, or to drop a task; the card's menu does the
-same. Filters narrow it to tasks or other agents, a harness or a host, or widen it to
-all projects.
+for your approval, and so have its details in the graph; it stays in Planned, with an amber edge. Filters narrow it to
+tasks or other agents, a harness or a host, or widen it to all projects.
+
+Drag a card to another column to start, stop, archive or bring back an agent; the card's
+menu does the same. A task that is neither done nor dropped is finished only in one of two
+ways:
+
+- **Accept** it, when its card is in To check and the project has an orchestrator: pick
+  "Accept" in the card's menu, or drag the card to Done. The orchestrator is told
+  `The person accepts <task>: merge it.`, now if it is idle and after its turn otherwise,
+  like a message from its message box. It merges with `mindhead accept` and handles any
+  conflict; Mindhead merges nothing by itself here. The card stays in To check until then.
+- **Drop** it: pick "Drop the task" in its menu, or drag its card to the "Drop the task"
+  area, which shows below the columns while the card is dragged.
+
+Done takes no other open task, so a drag there never drops one.
 
 ![The task graph: tasks in columns by what they wait for, with lines between them and the longest chain of unfinished ones marked](graph.png)
 

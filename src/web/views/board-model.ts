@@ -69,6 +69,8 @@ export interface Card {
   projectId: string;
   task?: Task;
   w?: Workspace;
+  /** The project's orchestrator, if it has one that isn't put away. */
+  lead?: Workspace;
   status?: Status;
   column: Column;
   /** What keeps a planned task from starting. */
@@ -101,7 +103,8 @@ export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (
     const column = columnOf({ task: task?.state, status, archived, reported: !!report, work: w && workOf(w) });
     const folded = column !== "done" ? undefined : archived ? "archived" : task?.state === "dropped" ? "dropped" : undefined;
     const wait = task?.state === "waiting" ? waitOf(task, app, indexFor(projectId)) : undefined;
-    return { key, projectId, task, w, status, column, wait, folded, needs, asked: mine.some((i) => i.kind !== "report"), report, askedAgent };
+    const lead = app.workspaces.find((x) => x.projectId === projectId && x.role && !x.archivedAt);
+    return { key, projectId, task, w, lead, status, column, wait, folded, needs, asked: mine.some((i) => i.kind !== "report"), report, askedAgent };
   };
   const out: Card[] = [];
   const taken = new Set<string>();
@@ -120,14 +123,19 @@ export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (
 }
 
 /** What a drag does. Each of them is in the card's menu too. */
-export type Move = "start" | "stop" | "drop" | "archive" | "bringBack";
+export type Move = "start" | "stop" | "drop" | "accept" | "archive" | "bringBack";
 
-const isOpen = (t: Task) => t.state !== "done" && t.state !== "dropped";
+/** A column, or the place to drop a task that shows while its card is dragged. */
+export type Target = Column | "drop";
 
-/** Where a card can be dragged, and what that does. A move only counts if the card then is where it was put. */
-export function movesOf(c: Card): Partial<Record<Column, Move>> {
-  const moves: Partial<Record<Column, Move>> = {};
+export const isOpen = (t: Task) => t.state !== "done" && t.state !== "dropped";
+
+/** Where a card can be dragged, and what that does. A move to a column only counts if the card then is where it was put. */
+export function movesOf(c: Card): Partial<Record<Target, Move>> {
+  const moves: Partial<Record<Target, Move>> = {};
   const { w, task } = c;
+  const open = !!task && isOpen(task);
+  if (open) moves.drop = "drop";
   const facts: Facts = { task: task?.state, reported: !!c.report, work: w && workOf(w) };
   const stopped: Facts = { ...facts, status: c.asked ? "waiting" : "stopped" };
   const busy = w?.state === "creating" || w?.state === "removing";
@@ -135,10 +143,10 @@ export function movesOf(c: Card): Partial<Record<Column, Move>> {
     if (columnOf(stopped) === "idle") moves.idle = "bringBack";
     return moves;
   }
-  if (c.column !== "done") {
-    if (task && isOpen(task)) moves.done = "drop";
-    else if (w && !busy) moves.done = "archive";
-  }
+  // Done is for finished work. An open task gets there by being accepted, which its orchestrator does once the person says so.
+  if (open) {
+    if (task.state === "review" && c.column === "check" && w && c.lead) moves.done = "accept";
+  } else if (c.column !== "done" && w && !busy) moves.done = "archive";
   if (w && (w.state === "stopped" || w.state === "error") && c.column !== "working") moves.working = "start";
   if (w?.state === "running" && c.column !== "idle" && columnOf(stopped) === "idle") moves.idle = "stop";
   return moves;
