@@ -14,15 +14,27 @@ const FAILURES: Record<string, string> = {
   max_output_tokens: "Its answer got too long",
 };
 
-/** Something Claude Code asks on its screen. `helper`: which of its own agents wants it, if one does. */
-interface Asked { helper?: string; tool?: string; input?: string }
+/**
+ * Something Claude Code asks on its screen, as a hook told. `helper`: which of
+ * its own agents wants it, if one does. `id`: the call it belongs to, where the
+ * hook gives one: PreToolUse and PostToolUse do, PermissionRequest doesn't
+ * (2.1.358, and its documentation). `permitted`: its permission was asked as
+ * well; false for one that PreToolUse told of and that may still ask for it. `over`: going by the screen it is answered, but its tool isn't done,
+ * and it may show again.
+ */
+interface Asked { helper?: string; tool?: string; input?: string; id?: string; permitted?: boolean; over?: boolean }
+
+/** What the turn of Claude Code's main conversation is at. A prompt on its screen is not part of that. */
+interface Turn { state: "starting" | "working" | "idle" | "waiting"; message?: string; failed?: boolean }
 
 /** Tools that are a question themselves. Their input comes back with the answers in it. */
 const DIALOGS = ["AskUserQuestion", "ExitPlanMode"];
 /** A prompt that never showed on the screen this long after it was announced has been answered by something else. */
 const SHOWS_MS = 3000;
-/** So many looks in a row at a box to write in mean that a prompt is over. After a text is pasted at one, the box is there for up to a second, and then the prompt again. */
+/** So many looks in a row at a box to write in mean that a prompt is over. After a text is pasted at one, the box is there for up to a second, and then the prompt again. Between two prompts it is there for a moment as well. */
 const LOOKS = 5;
+/** Notifications that tell of no prompt. Any other is taken for one, also a kind that isn't known yet. */
+const NO_PROMPT = ["idle_prompt", "auth_success", "auth_storage_failure", "elicitation_complete", "elicitation_response", "agent_completed", "quota_auto_resume_fired", "quota_auto_resume_disabled", "plugin_notification"];
 
 type Source = "claude" | "codex" | "generic";
 
@@ -57,17 +69,27 @@ export class AgentStatus {
   private lastBusy = 0;
   /** The program said itself that it waits for somebody, and hasn't said yet that it goes on. */
   private blocked = false;
-  /** What Claude Code asks and hasn't got an answer to, as far as its hooks tell. */
+  /**
+   * Claude Code. Three things are kept apart: what its turn is at, which only
+   * its hooks and the clock say; what it asks, as hooks told; and whether its
+   * screen showed a dialog at the last look. It waits at a prompt while one of
+   * the last two holds, whatever the turn is at. A prompt ends on evidence
+   * only: its own tool is done, or the box to write in is back and stays. The
+   * end of the turn, a failure, a helper that gets done and a quiet screen are
+   * none.
+   */
+  private turnAt: Turn = { state: "starting" };
+  /** What it asks and hasn't got an answer to, as far as its hooks tell. */
   private asked: Asked[] = [];
   private askedAt = 0;
-  /** Since then its screen had no box to write in, and how often in a row it has one again. */
+  /** Since then its screen had no box to write in. */
   private hidden = false;
+  /** How often in a row its screen had the box, and no dialog. */
   private boxes = 0;
-  /** Going by the screen, that is over. A hook hasn't said so yet, and the prompt may show again. */
-  private over = false;
-  private askedWhat?: string;
-  /** Its conversation has begun. Before that it asks things no hook tells of. */
-  private begun = false;
+  /** Its screen showed a dialog, and hasn't had the box for long enough since. */
+  private up = false;
+  /** What the prompt is about, in a line. */
+  private about?: string;
 
   constructor(
     private readonly changed: (status: AgentStatus) => void,
@@ -86,15 +108,15 @@ export class AgentStatus {
     this.lastBusy = Date.now();
     this.signedOut = this.refused = this.shown = this.blocked = false;
     this.later = 0;
-    this.asked = [];
-    this.begun = false;
+    this.forget();
+    this.turnAt = { state: "starting" };
     // A harness that starts over has no cache to go back to.
     this.turn = this.cache = this.record = this.thread = undefined;
     this.set("starting");
   }
 
   exited(code: number | undefined): void {
-    this.asked = [];
+    this.forget();
     this.set("exited", code ? `The harness ended with exit code ${code}` : undefined);
   }
 
@@ -122,7 +144,7 @@ export class AgentStatus {
 
   /** Somebody pressed keys at a prompt that only a bell told of, so nothing will tell that it is over. It is taken for a harness that comes up, until it says or shows otherwise. */
   answered(): void {
-    if (this.state !== "waiting" || this.blocked) return;
+    if (this.state !== "waiting" || this.blocked || this.source === "claude") return;
     this.ticks = [];
     this.lastBusy = Date.now();
     this.set("starting");
@@ -144,59 +166,66 @@ export class AgentStatus {
     this.set(state === "working" ? "working" : state === "clear" ? "starting" : "idle");
   }
 
-  /** A harness's own hook called in. */
+  /**
+   * A harness's own hook called in. Claude Code's say nothing of the launch
+   * they are from, so a late one of the harness that ran here before is taken
+   * for this one's. None of them ends a prompt that the screen shows.
+   */
   hook(source: string, data: any): void {
     if (source === "claude") {
       if (typeof data?.transcript_path === "string") this.record = data.transcript_path;
       const helper = typeof data?.agent_id === "string" ? data.agent_id : undefined;
-      this.begun = true;
       switch (data?.hook_event_name) {
         case "UserPromptSubmit":
           this.lastBusy = Date.now();
           // It takes a pasted text also at a prompt, which stays where it is.
-          if (this.pending) return;
-          return this.set("working");
+          return this.turns({ state: "working" });
         case "PostToolUse":
-        case "PostToolUseFailure": {
-          const before = this.pending;
-          const answered = this.asked.findIndex((a) => same(a, asks(data)));
-          if (answered >= 0) this.asked.splice(answered, 1);
-          // Another tool that ran at the same time doesn't answer a prompt.
-          if (this.pending) return;
-          // A helper in the background isn't the turn, which is over.
-          if (helper && !before && this.state === "idle") return;
+        case "PostToolUseFailure":
+          this.done(asks(data));
           this.lastBusy = Date.now();
-          return this.set("working");
+          // A helper in the background isn't the turn, which is over, or failed.
+          if (helper && (this.turnAt.state === "idle" || this.turnAt.failed)) return this.tell();
+          // Another tool that ran at the same time doesn't answer a prompt: that shows by itself.
+          return this.turns({ state: "working" });
+        case "PermissionRequest": {
+          this.rest();
+          const what = asks(data);
+          // A question has said already what it is: that is the same call, once.
+          const told = this.asked.find((a) => a.permitted === false && !a.over && same(a, what));
+          if (told) told.permitted = true;
+          else this.ask({ ...what, id: undefined, permitted: true }, wants(data));
+          return this.goesOn(helper);
         }
-        case "PermissionRequest":
+        case "PreToolUse": {
+          // Only these are a prompt by themselves. Another tool's shows with its PermissionRequest, if it has one.
+          if (!DIALOGS.includes(data.tool_name)) return;
           this.rest();
-          // A question has said already what it is.
-          if (this.ask(asks(data)) || this.state !== "waiting") this.set("waiting", wants(data));
-          return;
-        case "PreToolUse":
-          this.rest();
-          this.ask(asks(data));
-          return this.set("waiting", data.tool_name === "ExitPlanMode" ? "Has a plan for you to look at" : question(data) ?? "Has a question");
+          const what = asks(data);
+          if (!what.id || !this.asked.some((a) => a.id === what.id)) this.ask({ ...what, permitted: false }, data.tool_name === "ExitPlanMode" ? "Has a plan for you to look at" : question(data) ?? "Has a question");
+          return this.goesOn(helper);
+        }
         case "Notification":
-          // Sixty idle seconds after a finished turn is not news.
-          if (data.notification_type === "idle_prompt" || this.state === "idle") return;
+          // Sixty idle seconds after a finished turn is not news, and some tell of something else altogether.
+          if (NO_PROMPT.includes(data.notification_type)) return;
           // The prompt it is about is known by then, and better described.
           if (this.pending) return;
           this.rest();
-          this.ask({});
-          return this.set("waiting", text(data.message));
+          // It counts whatever the turn is at: something in the background asks after it, too.
+          this.ask({}, text(data.message));
+          return this.tell();
         case "Stop":
           this.setRefused(false);
           this.later = count(data.background_tasks) + count(data.session_crons);
           this.rest();
           this.ended(data.last_assistant_message);
-          if (this.onlyHelpersAsk()) return;
-          return this.set("idle", text(data.last_assistant_message));
+          this.asked = this.asked.filter((a) => a.helper || !a.over);
+          return this.turns({ state: "idle", message: text(data.last_assistant_message) });
         case "StopFailure":
           this.setRefused(data.error === "authentication_failed");
           this.rest();
-          if (this.onlyHelpersAsk()) return;
-          return this.set("waiting", text(data.error_message) ?? FAILURES[data.error] ?? text(data.last_assistant_message) ?? "Its turn failed; the terminal says why", true);
+          this.asked = this.asked.filter((a) => a.helper || !a.over);
+          return this.turns({ state: "waiting", message: text(data.error_message) ?? FAILURES[data.error] ?? text(data.last_assistant_message) ?? "Its turn failed; the terminal says why", failed: true });
       }
     } else if (source === "codex" && data?.type === "agent-turn-complete") {
       this.ticks = [];
@@ -208,63 +237,87 @@ export class AgentStatus {
     }
   }
 
-  /** Notes something it asks. Not if it is noted already. */
-  private ask(what: Asked): boolean {
-    if (this.over) this.asked = [];
-    if (this.asked.some((a) => same(a, what))) return false;
+  /** Notes something it asks. Each time it is told counts: the same command can be asked for twice. */
+  private ask(what: Asked, about: string | undefined): void {
     this.asked.push(what);
     this.askedAt = Date.now();
-    this.hidden = this.over = false;
+    this.hidden = false;
     this.boxes = 0;
-    return true;
+    this.about = about;
   }
 
-  /** Does it still wait for an answer? */
+  /** A tool is done, and what it asked with it: the one with its id, or else one that is like it. One that the screen took for over goes first, since the other may be what shows. */
+  private done(what: Asked): void {
+    const like = (over: boolean) => this.asked.findIndex((a) => !a.id && !!a.over === over && same(a, what));
+    const byId = what.id ? this.asked.findIndex((a) => a.id === what.id) : -1;
+    const answered = byId >= 0 ? byId : like(true) >= 0 ? like(true) : like(false);
+    if (answered >= 0) this.asked.splice(answered, 1);
+  }
+
+  /** Does a hook's prompt still wait for an answer? */
   private get pending(): boolean {
-    return this.asked.length > 0 && !this.over;
+    return this.asked.some((a) => !a.over);
   }
 
-  /** The main conversation's turn is over, and its questions with it. Is there one of a helper in the background left? */
-  private onlyHelpersAsk(): boolean {
-    this.asked = this.asked.filter((a) => a.helper);
-    return this.pending;
+  /** The main conversation asks only in a turn of its own, also one that no hook told the start of. A helper's question says nothing about that. */
+  private goesOn(helper: string | undefined): void {
+    if (helper || this.turnAt.state === "working") return this.tell();
+    this.lastBusy = Date.now();
+    this.turns({ state: "working" });
+  }
+
+  private turns(turn: Turn): void {
+    this.turnAt = turn;
+    this.tell();
+  }
+
+  /** What Claude Code is at, for everybody else: at a prompt if there is one, and else what its turn is at. */
+  private tell(): void {
+    if (this.pending || this.up) return this.set("waiting", this.about);
+    const { state, message, failed } = this.turnAt;
+    this.set(state, message, failed);
+  }
+
+  private forget(): void {
+    this.asked = [];
+    this.up = this.hidden = false;
+    this.boxes = 0;
   }
 
   /**
    * What Claude Code shows, looked at a few times a second. No hook tells that
    * a prompt was allowed, only that the tool is done, nor that it was turned
    * down, nor of a question before the conversation begins. But a prompt takes
-   * the place of the box one writes in, so where that box is, nothing is asked.
+   * the place of the box one writes in. So a dialog on the screen is a prompt,
+   * whatever the hooks said and whenever it comes, and it is over once the box
+   * has been there for a while with no dialog. A screen that is neither says
+   * nothing: it starts no prompt, and ends none.
    */
   screen(shown: string): void {
     if (this.source !== "claude" || this.state === "exited") return;
-    const { box, dialog } = claudeScreen(shown);
-    if (!this.begun) {
-      if (box) {
-        this.begun = true;
-        if (this.state !== "waiting") return;
-        this.lastBusy = Date.now();
-        this.set("starting");
-      } else if (dialog) this.set("waiting", text(dialog));
-      return;
-    }
-    if (!this.asked.length) return;
+    const { box, asks, dialog } = claudeScreen(shown);
     if (!box) {
       this.boxes = 0;
-      if (this.over && dialog && this.state === "working") {
-        this.over = false;
-        this.set("waiting", this.askedWhat);
-      }
       this.hidden = true;
-      return;
+      if (!asks) return;
+      this.up = true;
+      if (!this.pending) {
+        // One that was taken for over shows again, and is what a hook said. Another is only known by its first line.
+        if (this.asked.length) for (const a of this.asked) a.over = false;
+        else this.about = text(dialog);
+      }
+      return this.tell();
     }
-    if (this.over) return;
-    // The hook can be here before the prompt is drawn, and between two prompts the box can flash up.
-    if ((!this.hidden && Date.now() - this.askedAt < SHOWS_MS) || ++this.boxes < LOOKS) return;
-    this.over = true;
-    this.askedWhat = this.message;
+    if (++this.boxes < LOOKS || !(this.pending || this.up)) return;
+    // The hook can be here before the prompt is drawn.
+    if (this.pending && !this.hidden && Date.now() - this.askedAt < SHOWS_MS) return;
+    this.up = false;
+    // What only a notification told of has no tool that could still end it.
+    this.asked = this.asked.filter((a) => a.tool);
+    for (const a of this.asked) a.over = true;
+    // What it does next takes its time from here.
     this.lastBusy = Date.now();
-    this.set("working");
+    this.tell();
   }
 
   /**
@@ -286,11 +339,18 @@ export class AgentStatus {
 
   private idleCheck(): void {
     const quiet = Date.now() - this.lastBusy;
-    if (this.state === "starting" && quiet > QUIET_MS) this.set("idle");
-    else if (this.state === "working" && quiet > (this.source === "claude" ? CLAUDE_QUIET_MS : QUIET_MS)) {
-      this.rest();
+    if (this.source === "claude") {
+      // A quiet screen is what a prompt looks like, so it ends none, and no turn under one. Nor a turn that failed.
+      if (this.state !== "starting" && this.state !== "working") return;
+      if (quiet <= (this.state === "starting" ? QUIET_MS : CLAUDE_QUIET_MS)) return;
+      if (this.state === "working") this.rest();
       // What shows from here on is nothing that this turn asked.
       this.asked = [];
+      return this.turns({ state: "idle" });
+    }
+    if (this.state === "starting" && quiet > QUIET_MS) this.set("idle");
+    else if (this.state === "working" && quiet > QUIET_MS) {
+      this.rest();
       this.set("idle");
     }
   }
@@ -354,6 +414,7 @@ const asks = (data: any): Asked => ({
   helper: typeof data?.agent_id === "string" ? data.agent_id : undefined,
   tool: typeof data?.tool_name === "string" ? data.tool_name : undefined,
   input: DIALOGS.includes(data?.tool_name) ? undefined : JSON.stringify(data?.tool_input),
+  id: typeof data?.tool_use_id === "string" ? data.tool_use_id : undefined,
 });
 
 const same = (a: Asked, b: Asked): boolean => a.helper === b.helper && a.tool === b.tool && a.input === b.input;
@@ -366,19 +427,35 @@ function wants(data: any): string {
   return text(tool === "Bash" && about ? `Wants to run: ${about}` : `Wants to use ${tool}${about ? `: ${about}` : ""}`)!;
 }
 
+/** The line a dialog ends with says which keys it takes. On a narrow terminal it takes two rows. */
+const KEYS = /\b(enter to confirm|esc to (cancel|exit|reject|decline))\b/i;
+/** Behind what was said, when somebody looks at that. */
+const BEHIND = /\bdialog waiting\b/i;
+/** Below a prompt, above a text in the box that isn't sent. */
+const WARNING = "send or clear your message to answer";
+
 /**
  * What is on Claude Code's screen: the box to write in, which is between two
- * lines across, or a dialog in its place, by its first line. Its last line
- * says which keys a dialog takes. With a text in the box that isn't sent, a
- * prompt can be above it, and says that it waits for that. Where neither is
- * recognized, both are missing. Checked with 2.1.358 and 2.1.300.
+ * lines across, or a dialog in its place. A dialog is known by itself: by its
+ * last line with the keys, or, with a text in the box that isn't sent, by the
+ * warning between the two, which is cut short where it has no room. That goes
+ * before the box, and nothing else tells them apart: a text in the box can
+ * look like a list to choose from. `dialog` is the dialog's first line.
+ * Where neither is recognized, both are missing. Checked with 2.1.358, also
+ * at 20, 30 and 44 columns; the first version with 2.1.300 as well.
  */
-export function claudeScreen(shown: string): { box: boolean; dialog?: string } {
+export function claudeScreen(shown: string): { box: boolean; asks: boolean; dialog?: string } {
   const lines = shown.split("\n").map((l) => l.trim()).filter(Boolean);
   const across = (l: string) => /^─{10}/.test(l);
+  const titled = (from: number) => ({ box: false, asks: true, dialog: from < 0 ? undefined : lines.slice(from + 1).find((l) => /\p{L}/u.test(l)) });
   const bottom = lines.findLastIndex(across);
-  if (/\b(enter to confirm|esc to (cancel|exit|reject))\b/i.test(lines.at(-1) ?? "")) return { box: false, dialog: lines.slice(bottom + 1).find((l) => /\p{L}/u.test(l)) };
+  const end = lines.slice(-2).join(" ");
+  // A menu that somebody opened has another line above it.
+  if (KEYS.test(end)) return titled(lines.findLastIndex((l) => /^[─▔]{10}/.test(l)));
+  if (BEHIND.test(end)) return { box: false, asks: true };
   const top = lines.slice(0, Math.max(bottom, 0)).findLastIndex(across);
-  if (/\bsend or clear your message to answer\b/i.test(lines[top - 1] ?? "")) return { box: false };
-  return { box: top >= 0 && /^[❯>!#](?!\s*\d+\. )/.test(lines[top + 1]!) };
+  const above = lines.slice(Math.max(top - 2, 0), Math.max(top, 0)).map((l) => l.toLowerCase());
+  const warns = (l: string) => l.startsWith(WARNING) || (/^send or c[^…]*…$/.test(l) && WARNING.startsWith(l.slice(0, -1).trimEnd()));
+  if (above.some(warns) || above.join(" ").startsWith(WARNING)) return titled(lines.slice(0, top).findLastIndex(across));
+  return { box: top >= 0 && /^[❯>!#]/.test(lines[top + 1]!), asks: false };
 }
