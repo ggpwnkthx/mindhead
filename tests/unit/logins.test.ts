@@ -405,6 +405,10 @@ test("Claude Code says when a turn failed for want of a login, and a turn that w
   // The screen has nothing to say about it, which doesn't mean that it's over.
   status.setShown(false);
   expect(status.signedOut).toBe(true);
+  // A late end of the turn that failed is not one that works.
+  status.hook("claude", { hook_event_name: "Stop", last_assistant_message: "Done" });
+  expect(status.signedOut).toBe(true);
+  status.hook("claude", { hook_event_name: "UserPromptSubmit" });
   status.hook("claude", { hook_event_name: "Stop", last_assistant_message: "Done" });
   expect(status.signedOut).toBe(false);
   status.setShown(true);

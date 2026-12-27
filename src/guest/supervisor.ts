@@ -345,6 +345,7 @@ export class Supervisor {
           if (!this.turn || prompt?.trim() !== this.prompt?.trim()) await this.startTurn(prompt);
         }
         this.tests.observe(p.source, p.data);
+        // The status takes it only from the harness that runs here.
         return this.status.hook(String(p.source), p.data);
       }
       case "agent": {
