@@ -20,6 +20,12 @@ export function filtered(errors: readonly PreviewError[], filter: Filter): Previ
   return errors.filter((e) => !kinds || kinds.includes(e.kind)).sort((a, b) => b.last - a.last || b.id - a.id);
 }
 
+/**
+ * What the button for all sends of what is shown: errors, and warnings only when the person
+ * picked a kind that has them. Among all kinds they are there to be seen.
+ */
+export const toSend = (shown: readonly PreviewError[], filter: Filter): PreviewError[] => shown.filter((e) => e.level === "error" || filter !== "all");
+
 /** What decides how they look together. */
 export const worstOf = (errors: readonly Pick<PreviewError, "level">[]): "error" | "warning" | "none" => (errors.some((e) => e.level === "error") ? "error" : errors.length ? "warning" : "none");
 
@@ -70,7 +76,7 @@ export const current = (loads: readonly Load[], idleFrom: number): PreviewError[
 export function signOf(e: PreviewError): string {
   const plain = (text: string) => text.slice(0, 500).replace(/\b[0-9a-f]{8,}\b|\d+/gi, "0");
   const path = (url: string | undefined) => plain((url ?? "").replace(/^\w+:\/\/[^/]*/, "").replace(/[?#].*$/, ""));
-  return hash([e.kind, plain(e.message.replace(/https?:\/\/localhost:\d+/g, "")), path(e.source?.url), e.request?.method ?? "", path(e.request?.url)].join("\n"));
+  return hash([e.level === "warning" ? `${e.kind} warning` : e.kind, plain(e.message.replace(/https?:\/\/localhost:\d+/g, "")), path(e.source?.url), e.request?.method ?? "", path(e.request?.url)].join("\n"));
 }
 
 function hash(text: string): string {
@@ -84,6 +90,14 @@ export const untold = (errors: readonly PreviewError[], told: readonly string[])
 
 /** Enough to remember. A page that has more is told of again. */
 export const remember = (told: readonly string[], errors: readonly PreviewError[]): string[] => [...new Set([...told, ...errors.map(signOf)])].slice(-300);
+
+/** When what was sent: signs with times, the latest last. */
+export type Sent = [sign: string, at: number][];
+
+export const withSent = (sent: Sent, errors: readonly PreviewError[], at = Date.now()): Sent => {
+  const now = new Set(errors.map(signOf));
+  return [...sent.filter(([sign]) => !now.has(sign)), ...[...now].map((sign): Sent[number] => [sign, at])].slice(-300);
+};
 
 /**
  * Whether a message may go out by itself: only when the agent has finished its

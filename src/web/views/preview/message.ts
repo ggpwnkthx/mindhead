@@ -119,9 +119,9 @@ export function merged(errors: readonly PreviewError[]): PreviewError[] {
 }
 
 /** "3 errors and 1 warning" */
-export function countText(errors: readonly PreviewError[], and = " and "): string {
+export function countText(errors: readonly PreviewError[], and = " and ", kind = ""): string {
   const warnings = errors.filter((e) => e.level === "warning").length;
-  return [errors.length - warnings && plural(errors.length - warnings, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(and);
+  return [errors.length - warnings && plural(errors.length - warnings, `${kind}error`), warnings && plural(warnings, `${kind}warning`)].filter(Boolean).join(and);
 }
 
 /** Goes on after what is said of the page now: ", and 3 from earlier loads". Warnings only count when there is nothing else. */

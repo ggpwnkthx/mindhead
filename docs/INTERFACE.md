@@ -405,12 +405,18 @@ comes from a page the agent wrote, so read it before you send it.
   ⌘Enter (Ctrl+Enter) sends all from any of them. Send up to ten to the agent at once;
   "What the agent gets" shows the message. Clear, and removing one, can be undone.
 - **Errors.** A count of the page's uncaught errors, rejected promises, console errors
-  and failed requests. Open it for the stacks, and send one or all of them. Errors stay
+  and failed requests, and of what it couldn't load or its own policy blocked. Warnings
+  (`console.warn`, and what a policy that is only tried out would block) are listed too,
+  but not counted; the count's tooltip has their number. Open it for the stacks, and send
+  one or all of them. The button for all takes errors only, unless you pick a kind that
+  has warnings, such as Console, and says what goes. What was sent says so with the time.
+  That button skips it then; the error's own button can send it again. Errors stay
   when the page loads again or goes elsewhere, up to 300, until you press Clear or leave
   the preview. Each load is a group with its address and time, the newest open, and the
   count is of that one. Switch off "Keep over loads" to start over with each load. "Tell the
   agent about new errors" sends them by itself: only while the preview is in front, the
-  agent is idle and nothing is lined up, and at most once a turn.
+  agent is idle and nothing is lined up, and at most once a turn. When errors are listed
+  already as you switch it on, it asks whether to send those now.
 - **Screenshots** (⌘Y, Ctrl+Shift+Y; ⌘U, Ctrl+Shift+U for the picked element). If the
   page can't be captured from inside, "Share this tab" takes the picture through the
   browser.

@@ -18,7 +18,7 @@ import { filesFor } from "./preview/place.tsx";
 import { usePlaces } from "./preview/places.ts";
 import { Screenshots } from "./preview/shot.tsx";
 import { type Size, SIZES, Stage } from "./preview/stage.tsx";
-import { useTelling } from "./preview/telling.ts";
+import { useSent, useTelling } from "./preview/telling.ts";
 import "./preview.css";
 
 /** What a tool of the preview gets to work with. */
@@ -165,13 +165,14 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     if (await passOn(picksMessage(picks.all, here, files))) { picks.clear(); setTray(undefined); }
   };
   const writeErrors = async (some: PreviewError[], itself = false) => errorsTold(some, here, { files: await filesFor(places, some.slice(0, MESSAGE_LIMITS.errors).flatMap((e) => e.source?.url ?? [])), itself });
+  const [sentAt, noteSent] = useSent(`${key}.sent`);
   const sendErrors = async (some: PreviewError[]) => {
     const { text, listed } = await writeErrors(some);
-    if (await passOn(text)) mark(listed);
+    if (await passOn(text)) { mark(listed); noteSent(listed); }
   };
   const mark = useTelling(w, `${key}.told`, telling, news, async (news, begin) => {
     const { text, listed } = await writeErrors(news, true);
-    if (begin(listed)) await passOn(text, `Told the agent about ${plural(listed.length, "new error")}`);
+    if (begin(listed) && await passOn(text, `Told the agent about ${plural(listed.length, "new error")}`)) noteSent(listed);
   });
 
   // ── Picking ────────────────────────────────────────────────────────────
@@ -213,6 +214,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
   if (error) return <div className="preview"><Toolbar><PortPick w={w} port={port} /></Toolbar><Empty title="The port can't be opened" action={<Button onClick={again}>Try again</Button>}>{error}</Empty></div>;
   const url = straight ? straight + at : origin && origin + at;
   const look = previewLook(off || !page.connected ? undefined : worstOf(errors));
+  const failures = errors.filter((e) => e.level === "error").length;
   const errorWords = (off || !page.connected ? look.label : countText(errors, ", ") || look.label) + earlierText(loads.filter(isEarlier).flatMap((l) => l.errors));
   return (
     <div className="preview">
@@ -229,7 +231,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
             <IconButton icon={MousePointerClick} label={off ? "Elements can't be picked on this page" : page.picking ? "Stop picking" : "Pick an element"} keys={keyName("B")} active={page.picking} disabled={!page.connected} onClick={() => void pick()} />
           </span>
           {picks.all.length > 0 && <button type="button" className="btn ghost" aria-expanded={tray === "picks"} aria-label={`${plural(picks.all.length, "element")} picked`} data-tip="What you picked" onClick={() => toggle("picks")}><Count n={picks.all.length} label={plural(picks.all.length, "element")} />Picked</button>}
-          <button type="button" className="btn ghost" aria-expanded={tray === "errors"} aria-label={`Errors of the page: ${errorWords}`} data-tip={errorWords} onClick={() => toggle("errors")}><StatusDot look={look} quiet />{errors.length || "Errors"}</button>
+          <button type="button" className="btn ghost" aria-expanded={tray === "errors"} aria-label={`Errors of the page: ${errorWords}`} data-tip={errorWords} onClick={() => toggle("errors")}><StatusDot look={look} quiet />{failures || "Errors"}</button>
           {url && TOOLS.map((Tool, i) => <Tool key={i} {...{ w, port, url, frame, page, reload }} picked={picks.all.find((p) => p.id === fresh)?.element} />)}
         </div>
       </Toolbar>
@@ -245,7 +247,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
       {tray && (
         <div className="preview-below" onKeyDown={closeOnEscape}>
           {tray === "picks" ? <PickTray {...{ w, picks, fresh, here, places, say }} canPick={page.connected && !page.picking} onPick={() => void pick()} onSend={sendPicks} onClose={() => setTray(undefined)} />
-            : <ErrorsPanel {...{ w, loads, off, here, places, say, telling, keep }} onKeep={setKeep} onTelling={(on) => { if (on) mark(loads.flatMap((l) => l.errors)); setTelling(on); }} onSend={(some) => sendErrors(some)} onClear={clearErrors} onClose={() => setTray(undefined)} />}
+            : <ErrorsPanel {...{ w, loads, off, here, places, say, telling, keep, sentAt }} onKeep={setKeep} onTelling={(on) => { if (on) mark(loads.flatMap((l) => l.errors)); setTelling(on); }} onSend={sendErrors} onClear={clearErrors} onClose={() => setTray(undefined)} />}
         </div>
       )}
     </div>
