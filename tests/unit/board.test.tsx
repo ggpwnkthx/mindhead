@@ -6,9 +6,11 @@ import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
 import { statusIn } from "../../src/web/attention.ts";
 import type { Status } from "../../src/web/status.ts";
 import { wordsOn } from "../../src/web/removal.ts";
-import { type Card, cardsOf, COLUMNS, columnOf, movesOf, whyWaiting, workOf } from "../../src/web/views/board-model.ts";
+import { type Card, cardsOf, COLUMNS, columnOf, movesOf, workOf } from "../../src/web/views/board-model.ts";
+import { whyWaiting } from "../../src/shared/waiting.ts";
 import { standIn } from "./fake-store.ts";
 import { withView } from "./view-dom.ts";
+import { CAUSES, kept } from "./waits.ts";
 
 const STATUSES: Status[] = ["building", "working", "waiting", "held", "done", "ready", "stopped", "failed", "lost"];
 const STATES: Task["state"][] = ["waiting", "running", "review", "failed", "done", "dropped"];
@@ -98,7 +100,8 @@ test("a card can only be dragged where that means something", () => {
 
 test("a planned task says what it waits for", () => {
   const why = (name: string, state: AppState = app) => whyWaiting(state.tasks.find((t) => t.name === name)!, state);
-  expect(why("e2e-tests")).toBe("After checkout-ui and payments");
+  expect(why("e2e-tests")).toBe("Waits for checkout-ui and payments");
+  expect(why("load-test")).toBe("Waits for e2e-tests");
   expect(why("admin-orders")).toBe("Waits for build-server");
   expect(why("translations")).toStartWith("Waits for OpenAI's limit until ");
   const paused = structuredClone(app);
@@ -150,7 +153,7 @@ test("a card says what it is, and links to the Inbox without a form", () => {
   expect(dark).toContain("Claude Code");
   expect(dark).toContain("this machine");
   expect(cardOf(html, "payments")).toContain("Asked the orchestrator");
-  expect(cardOf(html, "e2e-tests")).toContain("After checkout-ui and payments");
+  expect(cardOf(html, "e2e-tests")).toContain("Waits for checkout-ui and payments");
   expect(cardOf(html, "inventory-sync")).toContain("The orchestrator checks it");
   const publish = cardOf(show("p_atlas"), "order-pagination");
   expect(publish).toContain('href="#/inbox/i_publish"');
@@ -260,6 +263,64 @@ test("a task's details have its history, folded until asked for", async () => {
   // What an agent wrote is text.
   expect(renderToStaticMarkup(<HistoryList task={{ ...email, history: [{ at: 1, what: "asked", by: "agent", detail: { text: "<img src=x>" } }] }} />)).toContain("&lt;img src=x&gt;");
   expect(renderToStaticMarkup(<TasksPanel w={app.workspaces.find((w) => w.id === "w_lead")!} reloadRepo={() => {}} />)).toContain("<b>email-receipts</b>");
+});
+
+describe("a planned task on the board", () => {
+  const says = (html: string, name: string) => {
+    const card = cardOf(html, name);
+    return { tone: /data-tone="(\w+)"/.exec(card)![1]!, line: /class="board-line">(.*?)<\/p>/.exec(card)![1]!.replaceAll("&#x27;", "'"), badges: /class="board-badges">(.*?)<\/div>/s.exec(card)![1]!.replace(/<[^>]*>/g, "") };
+  };
+
+  for (const cause of CAUSES) test(`has the badge and the reason for ${cause.on}`, () => {
+    const { line, badges, tone } = says(show("p_shop", kept(cause).app), "translations");
+    expect(line).toMatch(cause.why);
+    expect({ badges, tone }).toEqual({ badges: cause.label, tone: cause.tone });
+  });
+
+  test("the demo's say who they wait for", () => {
+    const html = show();
+    expect(["load-test", "admin-orders", "a11y-check", "translations"].map((name) => says(html, name).badges)).toEqual(["Waiting", "Blocked", "Waiting", "Blocked"]);
+  });
+});
+
+describe("a planned task that waits for an approval", () => {
+  const link = '<a class="btn board-acts" href="#/inbox/i_skill">Approve …</a>';
+
+  test("leads to its entry, and stays in Planned with the amber edge", () => {
+    const html = show();
+    expect(cardOf(html, "a11y-check")).toContain(link);
+    expect(cardOf(html, "a11y-check")).toContain('data-tone="needs"');
+    expect(named("a11y-check").column).toBe("planned");
+    // The request is on the orchestrator's card already, so it is counted once.
+    expect(html).toContain("<h2>Needs you<span>3</span></h2>");
+    expect(html).toContain("<h2>Planned<span>6</span></h2>");
+    for (const name of ["e2e-tests", "admin-orders", "translations"]) expect(cardOf(html, name)).not.toContain("board-acts");
+  });
+
+  test("has the way there in its menu", () => {
+    state = app;
+    went = "";
+    const items = menuOf(app, named("a11y-check"), () => {}, () => {}).flatMap((i) => (i !== "line" && "run" in i ? [i] : []));
+    expect(items.map((i) => i.label)).toEqual(["Approve …", "Drop the task"]);
+    items[0]!.run();
+    expect(went).toBe("/inbox/i_skill");
+  });
+
+  test("is named on the card of the orchestrator that asks", () => {
+    const lead = cardOf(show(), "Orchestrator");
+    expect(lead).toContain("For the task a11y-check");
+    expect(lead).toContain(link);
+  });
+
+  test("has no button when it waits for another task first, or once it was approved", () => {
+    const later = structuredClone(app);
+    later.tasks.find((t) => t.name === "a11y-check")!.after = ["payments"];
+    expect(cardOf(show("p_shop", later), "a11y-check")).not.toContain("board-acts");
+    const approved = structuredClone(app);
+    approved.inbox.find((i) => i.id === "i_skill")!.answeredAt = 1;
+    expect(cardOf(show("p_shop", approved), "a11y-check")).toContain("Waits for room");
+    expect(cardOf(show("p_shop", approved), "a11y-check")).not.toContain("board-acts");
+  });
 });
 
 describe("dragging a card on the board", () => {

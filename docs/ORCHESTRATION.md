@@ -310,8 +310,11 @@ without an orchestrator; the graph shows an orchestrator's tasks.
 
 The **board** has one card for every agent and every task that has no agent yet, in
 columns: Planned (when there are tasks), Working, Needs you, To check, Idle (when somebody
-is) and Done. A card that needs you has a link to its entry in the
-[Inbox](INTERFACE.md#inbox), where you answer or publish. Drag a card to another column to
+is) and Done. A planned task is "Next" when it only waits for room, "Blocked" when its host is
+offline or its service turns requests away, and otherwise "Waiting". The card says for what, and
+the graph and `mindhead tasks` say the same. A card that needs you has a link to its entry in the
+[Inbox](INTERFACE.md#inbox), where you answer or publish. So has a planned task that waits
+for your approval, and so have its details in the graph; it stays in Planned, with an amber edge. Drag a card to another column to
 start, stop, archive or bring back an agent, or to drop a task; the card's menu does the
 same. Filters narrow it to tasks or other agents, a harness or a host, or widen it to
 all projects.
@@ -320,7 +323,8 @@ all projects.
 
 The **graph** puts each task to the right of what it waits for. A solid line still blocks,
 a dashed one no longer does, and the longest chain of unfinished tasks is marked: it
-decides how long the goal takes. Point at a task to see what leads to it and what it
+decides how long the goal takes. A diamond on a card means that the task waits for something
+that isn't a task, like a host or your approval. Point at a task to see what leads to it and what it
 holds up, click it for its description, report and host, and to open its agent or drop
 it. Finished tasks and those that wait for nothing can be folded away, and "Show outline"
 is the same as a list.

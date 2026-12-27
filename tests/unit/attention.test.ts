@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
-import type { AppState, InboxItem, Workspace } from "../../src/shared/types.ts";
+import type { AppState, InboxItem, Task, Workspace } from "../../src/shared/types.ts";
 import { canOnlyRead, hasEnded, needing, needsOf, needText, nextStep, openItems, statusIn, summaryIn, tally, wishOf } from "../../src/web/attention.ts";
-import { inboxOf } from "../../src/web/inbox.ts";
+import { entryLabel, entryOf, inboxOf } from "../../src/web/inbox.ts";
 import { workspaceStatus } from "../../src/web/status.ts";
 
 const agentTerminal = { id: "agent-w", kind: "agent", running: true };
@@ -63,6 +63,25 @@ test("a request on behalf of another is the asker's, and is shown with both", ()
   expect(openItems(state, child, true)).toEqual([request]);
   // With the asker gone, somebody still has to see it.
   expect(needing(app([child], [request])).map((w) => w.id)).toEqual(["w"]);
+});
+
+test("the approval a planned task waits for is found by the task, though the request is its orchestrator's", () => {
+  const skill = { id: "a/b/c", name: "c", repository: "a/b", commit: "1", path: "c", rev: "r1", projectId: "p" };
+  const task = (over: Partial<Task> = {}) => ({ id: "t", projectId: "p", name: "t", state: "waiting", after: [], publicSkills: [skill], ...over }) as unknown as Task;
+  const lead = ws({ id: "lead", role: "orchestrator" });
+  const question = item({ id: "ask", workspaceId: "lead" });
+  const wish = item({ id: "wish", workspaceId: "lead", kind: "skill", body: "Asks", skill });
+  const found = (of: Parameters<typeof entryOf>[1], inbox = [question, wish], w = lead) => entryOf(inboxOf(app([w], inbox), {}).needs, of)?.key;
+  expect(found({ task: task() })).toBe("wish");
+  // An agent's is still the first of its own.
+  expect(found({ w: lead })).toBe("ask");
+  expect(found({ w: ws() })).toBeUndefined();
+  for (const other of [task({ publicSkills: undefined }), task({ projectId: "p2" }), task({ state: "running" }), task({ publicSkills: [{ ...skill, rev: "r2" }] })]) expect(found({ task: other })).toBeUndefined();
+  // Dealt with, or not in the Inbox because its orchestrator was put away: there is nowhere to lead to.
+  expect(found({ task: task() }, [{ ...wish, answeredAt: 5 }])).toBeUndefined();
+  expect(found({ task: task() }, [wish], { ...lead, archivedAt: 5 })).toBeUndefined();
+  const labels = inboxOf(app([lead, ws({ id: "w", state: "error" })], [question, wish]), {}).needs.map((e) => e.kind === "need" && entryLabel(e as Parameters<typeof entryLabel>[0]));
+  expect(labels).toEqual(["Answer", "Approve …", "Inbox"]);
 });
 
 test("an agent that asked to publish needs you, whatever it is at itself", () => {

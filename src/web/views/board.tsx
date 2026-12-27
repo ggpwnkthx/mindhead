@@ -3,11 +3,13 @@
  * every planned task is a card, in the column that says what happens next.
  */
 
-import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, ShieldQuestionMark, Trash2, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
-import { inboxOf } from "../inbox.ts";
+import { waitingFor } from "../../shared/skills.ts";
+import { nameList, whyOf } from "../../shared/waiting.ts";
+import { type Entry, entryLabel, entryOf, inboxOf, type NeedEntry } from "../inbox.ts";
 import { Counts } from "../changes.tsx";
 import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
@@ -21,7 +23,7 @@ import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, Me
 import { RightNow } from "../ui/right-now.tsx";
 import { TaskHistory } from "../ui/task-history.tsx";
 import { SignalBadge } from "../ui/task-signals.tsx";
-import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, whyWaiting, workOf } from "./board-model.ts";
+import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, workOf } from "./board-model.ts";
 import { newAgent, openTab, openWorkspace, useStatus, useTaskLook } from "./kit.ts";
 import "./board.css";
 
@@ -109,7 +111,7 @@ export function Board({ projectId }: { projectId: string }) {
   };
 
   const card = (c: Card) => (
-    <CardView entry={needs.find(e => e.kind === "need" && e.w.id === c.w?.id)?.key} key={c.key} card={c} moved={moved.has(c.key)} showProject={everywhere} dragged={drag === c.key}
+    <CardView entry={entryFor(needs, c)} key={c.key} card={c} moved={moved.has(c.key)} showProject={everywhere} dragged={drag === c.key}
       onMenu={(x, y) => { trigger.current = document.activeElement as HTMLElement; setMenu({ at: { x, y }, key: c.key }); }}
       onDrag={narrow || !Object.keys(movesOf(c)).length ? undefined : (on) => { setDrag(on ? c.key : undefined); if (!on) setOver(undefined); }} />
   );
@@ -175,6 +177,9 @@ function DropTask({ card: c, onClose }: { card: Card; onClose(): void }) {
   );
 }
 
+/** The Inbox entry a card leads to: its agent's, or the one that its task waits for. */
+const entryFor = (needs: Entry[], { w, task, wait }: Card) => entryOf(needs, { w, task: wait?.on === "approval" ? task : undefined });
+
 /** What a card's menu has: what goes with its state first, then what every agent's menu has. */
 export function menuOf(app: ReturnType<typeof useApp>, c: Card, show: (dialog: Dialogs) => void, act: (c: Card, move: Move) => void): Item[] {
   const { w, task } = c;
@@ -185,6 +190,8 @@ export function menuOf(app: ReturnType<typeof useApp>, c: Card, show: (dialog: D
     if (w.agent.signedOut && w.state === "running") items.push({ label: "Sign in", icon: IdCard, run: () => openWorkspace(w.id) });
     if (w.changes?.files) items.push({ label: w.state === "running" ? "Review and publish" : "Review changes", icon: FileDiff, run: () => openTab(w.id, { tab: "changes" }) });
   }
+  const approval = c.wait?.on === "approval" && entryFor(inboxOf(app, {}).needs, c);
+  if (approval) items.push({ label: entryLabel(approval), icon: ShieldQuestionMark, run: () => go(pathOf({ page: "inbox", item: approval.key })) });
   if (task && task.state !== "done" && task.state !== "dropped") items.push({ label: "Drop the task", icon: Trash2, danger: true, run: () => act(c, "drop") });
   if (w) {
     if (items.length) items.push("line");
@@ -201,7 +208,7 @@ function useMoved(cards: Card[]): Set<string> {
   return moved;
 }
 
-function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag }: { entry?: string; card: Card; moved: boolean; showProject: boolean; dragged: boolean; onMenu(x: number, y: number): void; onDrag?(on: boolean): void }) {
+function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag }: { entry?: NeedEntry; card: Card; moved: boolean; showProject: boolean; dragged: boolean; onMenu(x: number, y: number): void; onDrag?(on: boolean): void }) {
   const app = useApp();
   const status = useStatus();
   const taskLook = useTaskLook();
@@ -249,7 +256,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       <div className="board-meta">
         {!!changes?.files && <Counts add={changes.additions} del={changes.deletions} />}
         <time>{ago(w ? w.archivedAt ?? w.agent.since : task!.endedAt ?? task!.at)}</time>
-        {entry && <a className="btn board-acts" href={`#${pathOf({ page: "inbox", item: entry })}`}>{c.needs[0]?.kind === "question" ? "Answer" : "Inbox"}</a>}
+        {entry && <a className="btn board-acts" href={`#${pathOf({ page: "inbox", item: entry.key })}`}>{entryLabel(entry)}</a>}
       </div>
       <details className="board-more">
         <summary>Details</summary>
@@ -267,7 +274,7 @@ function lineOf(app: ReturnType<typeof useApp>, c: Card): string {
   const { w, task, status } = c;
   if (w && c.needs[0]) return firstLine(needText(c.needs[0], w));
   if (w?.archivedAt) return firstLine(task?.report) || w.branch;
-  if (task?.state === "waiting") return whyWaiting(task, app);
+  if (c.wait) return whyOf(c.wait);
   if (task?.state === "dropped") return firstLine(task.note) || wordsOn(task, app).removal || "Dropped";
   if (task?.state === "done" && c.column === "done") return firstLine(task.report);
   if (task?.state === "review" && c.column === "check") return firstLine(task.report);
@@ -278,8 +285,13 @@ function lineOf(app: ReturnType<typeof useApp>, c: Card): string {
   return task!.state === "running" ? "Starting" : firstLine(task!.brief);
 }
 
-/** Who it waits for, where that isn't the person and the badge doesn't say it. */
+/** Who it waits for, where that isn't the person and the badge doesn't say it. Or who waits for what it asks the person. */
 function waitsFor(app: ReturnType<typeof useApp>, c: Card): string | undefined {
+  const need = c.needs[0];
+  if (need?.kind === "skill") {
+    const names = waitingFor(need.item, app.tasks).map((t) => cut(t.name, 200));
+    return names.length ? `For the ${names.length === 1 ? "task" : "tasks"} ${nameList(names, 3)}` : undefined;
+  }
   if (c.w?.archivedAt || c.column === "needs") return undefined;
   if (c.task?.state === "review") return "The orchestrator checks it";
   if (c.status !== "held" || !c.askedAgent) return undefined;

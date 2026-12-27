@@ -57,6 +57,9 @@
 }
 .graph .graph-node[data-critical="true"] { border-left: 4px double var(--tone); }
 .graph .graph-node[data-related="true"] { border-color: var(--blue); background: var(--frame); }
+/* What a task waits for that isn't a task: no line leads to that. Above where the lines come in. */
+.graph .graph-mark { width: 9px; height: 9px; rotate: 45deg; background: var(--tone); }
+.graph .graph-node .graph-mark { position: absolute; top: var(--space-4); left: -6px; outline: 2px solid var(--work); }
 .graph .graph-node:is(:hover, :focus-visible) { background: var(--frame); outline: 2px solid var(--blue); }
 .graph .graph-node strong, .graph .graph-node time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph .graph-node strong { font-size: var(--size-m); }
@@ -92,6 +95,7 @@
 .graph .graph-legend { gap: var(--space-3); }
 .graph .graph-legend i { width: var(--space-4); border-top: 2px dashed var(--graph-ink); }
 .graph .graph-legend i[data-tone] { border-top-style: solid; }
+.graph .graph-legend .graph-mark { width: 9px; border: 0; background: var(--dim); }
 .graph .graph-legend .graph-chain-key { border-top: 4px double var(--text); }
 .graph .graph-keys { gap: var(--space-1); }
 .graph .graph-outline { padding: var(--space-4); overflow-wrap: anywhere; }

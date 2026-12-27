@@ -19,6 +19,7 @@ import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
 import { sentLine } from "../shared/sent.ts";
 import { wideLine } from "../shared/wide.ts";
+import { indexOf, WAIT_LABEL, waitOf, whyOf } from "../shared/waiting.ts";
 import { cacheText, entryOf, tokens, turnText } from "../shared/timers.ts";
 import { readSkill } from "./skills.ts";
 
@@ -347,9 +348,11 @@ async function main(): Promise<void> {
       if (paused) console.log(paused === "limit" ? "Paused after many new agents in a row. Let it go on with: mindhead orchestrate --resume\n" : "Paused. Let it go on with: mindhead orchestrate --resume\n");
       const now = rightNow(tasks.map((t) => (t.state === "running" ? s.workspaces.find((x) => x.id === t.workspaceId) : undefined)));
       const under = tasks.map((t, i) => [...(flags.wide ? [wideLine(t, s.workspaces.find((x) => x.id === t.workspaceId), (id) => s.hosts.find((h) => h.id === id)?.name)] : []), ...(now[i + 1] ?? [])]);
+      const byName = indexOf(tasks, p.id);
       return table([["TASK", "STATE", "AGENT", "HOST", "AFTER", ""], ...tasks.map((t) => {
+        const wait = t.state === "waiting" ? waitOf(t, s, byName) : undefined;
         const w = s.workspaces.find((x) => x.id === t.workspaceId);
-        return [t.name, t.state, `${t.harness}${w && w.state === "running" ? `: ${w.agent.state}` : ""}`, s.hosts.find((h) => h.id === w?.hostId)?.name ?? "", t.after.join(","), (t.note ?? t.report ?? t.brief).split("\n")[0]!.slice(0, 80)];
+        return [t.name, wait ? WAIT_LABEL[wait.on].toLowerCase() : t.state, `${t.harness}${w && w.state === "running" ? `: ${w.agent.state}` : ""}`, s.hosts.find((h) => h.id === w?.hostId)?.name ?? "", t.after.join(","), wait ? whyOf(wait) : (t.note ?? t.report ?? t.brief).split("\n")[0]!.slice(0, 80)];
       })], Object.fromEntries(under.map((lines, i) => [i + 1, lines])));
     }
     case "attach": {

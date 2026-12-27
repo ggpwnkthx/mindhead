@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ProjectConfig, Task, Workspace } from "../../shared/types.ts";
+import { indexOf, type TaskIndex, waitOf } from "../../shared/waiting.ts";
 import type { Look, Status } from "../status.ts";
 import { taskLook, workspaceLook } from "../status.ts";
 import { message, statusOf, useApp, useSeen } from "../store.ts";
@@ -27,11 +28,20 @@ export function useStatus(): (w: Workspace) => { status: Status; look: Look } {
   return (w) => { const status = statusOf(w, seen[w.id]); return { status, look: workspaceLook(status) }; };
 }
 
-/** The sign for a task: that of its agent while one is at it. */
+/** The sign for a task: that of its agent while one is at it, and before that what it waits for. */
 export function useTaskLook(): (t: Task) => Look {
-  const { workspaces } = useApp();
+  const app = useApp();
   const status = useStatus();
-  return (t) => { const w = workspaces.find((x) => x.id === t.workspaceId); return taskLook(t, w && status(w).status); };
+  const indexes = new Map<string, TaskIndex>();
+  return (t) => {
+    if (t.state === "waiting") {
+      let index = indexes.get(t.projectId);
+      if (!index) indexes.set(t.projectId, index = indexOf(app.tasks, t.projectId));
+      return taskLook(t, undefined, waitOf(t, app, index));
+    }
+    const w = app.workspaces.find((x) => x.id === t.workspaceId);
+    return taskLook(t, w && status(w).status);
+  };
 }
 
 /**
