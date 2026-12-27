@@ -6,14 +6,14 @@
  * ever rendered as text, and bounded before they arrive (shared/tests.ts).
  */
 
-import { CircleSlash, FlaskConical, Play, Send, Square } from "lucide-react";
+import { CircleSlash, Ellipsis, FlaskConical, Play, Send, Square } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { TestCase, TestCaseRef, TestCommand, TestRun, TestRunSummary } from "../../shared/tests.ts";
 import type { Workspace } from "../../shared/types.ts";
 import { projectSettingsPath } from "../route.ts";
 import { testLook } from "../status.ts";
 import { ago, attempt, message, plural, rpc, useClock } from "../store.ts";
-import { Act, Badge, Banner, Button, Card, Empty, Hint, Loading, Notice, Section, StatusBadge, StatusDot } from "../ui.tsx";
+import { Act, Badge, Banner, Button, Card, Empty, Hint, IconButton, Loading, Menu, Notice, Section, StatusBadge, StatusDot } from "../ui.tsx";
 import { block, dataFrom, quoted, withoutBlanks } from "../quote.ts";
 import { openTab, type Say, usePolled, useProject, useSay } from "./kit.ts";
 import "./tests.css";
@@ -272,11 +272,27 @@ function History({ runs, shown, onPick }: { runs: TestRunSummary[]; shown: strin
   );
 }
 
+/** The main action follows the filter. The menu can include failures outside it. */
+export function failureActions(run: TestRun, shown: Group[], filtered: boolean, say: ViewProps["say"]) {
+  const all = run.cases.filter((t) => t.state === "failed");
+  if (!all.length || (!filtered && all.length === 1)) return;
+  const selected = filtered ? shown.flatMap((group) => group.cases) : all;
+  const verb = say.now ? "Send" : "Queue";
+  const allLabel = all.length === 1 ? `${verb} 1 failure` : `${verb} all ${all.length} failing`;
+  const send = (cases: TestCase[]) => say.send(agentMessage(run.command, cases));
+  return {
+    label: filtered ? `${verb} the ${selected.length} shown` : allLabel,
+    disabled: !selected.length,
+    run: () => selected.length ? send(selected) : Promise.resolve(false),
+    other: selected.length < all.length ? { label: allLabel, run: () => void send(all) } : undefined,
+  };
+}
+
 type ResultsProps = ViewProps & { result: TestRun; running: boolean; flaky: Set<string>; filter: string; setFilter(v: string): void };
 
 function Results({ result: run, running, flaky, filter, setFilter, ...p }: ResultsProps) {
   const sorted = sortResults(run.cases, filter);
-  const failing = run.cases.filter((t) => t.state === "failed");
+  const bulk = failureActions(run, sorted.failed, !!filter.trim(), p.say);
   const count = (groups: Group[]) => groups.reduce((n, g) => n + g.cases.length, 0);
   const flips = run.cases.filter((t) => flaky.has(caseKey(t)));
   const send = (tests: TestCase[]) => p.say.send(agentMessage(run.command, tests));
@@ -317,7 +333,9 @@ function Results({ result: run, running, flaky, filter, setFilter, ...p }: Resul
       {run.cases.length > 0 && (
         <div className="tests-tools">
           <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter tests" aria-label="Filter tests" />
-          {failing.length > 1 && <Act icon={Send} disabled={!canSend} run={() => send(failing)}>{p.say.now ? "Send all failing" : "Queue all failing"}</Act>}
+          {bulk && <Act icon={Send} disabled={!canSend || bulk.disabled} run={bulk.run}>{bulk.label}</Act>}
+          {bulk?.other && <Menu align="end" items={[{ ...bulk.other, disabled: !canSend }]}
+            trigger={(props) => <IconButton icon={Ellipsis} label="More ways to send failures" disabled={!canSend} {...props} />} />}
         </div>
       )}
       {run.cases.length > 0 && !count(sorted.failed) && !count(sorted.passed) && !count(sorted.skipped) && <Hint>No test matches the filter.</Hint>}

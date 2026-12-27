@@ -349,9 +349,10 @@ can't guess, you type it there.
 
 A run shows the counts, how long it took and who started it, and what is newly failing
 or fixed since the run before. Failed tests come first, each with its message, output and
-the line it failed at. Send one, or all that failed, to the agent. Earlier runs are one
-click away, and a test that keeps changing between passing and failing is marked as
-flaky. The last 20 runs are kept, and can be read while the workspace is stopped. Test
+the line it failed at. Send or queue one failure or all the failures shown. With a
+filter, the menu beside the button can send or queue every failure in that run.
+Earlier runs are one click away, and a test that keeps changing between passing and
+failing is marked as flaky. The last 20 runs are kept, and can be read while the workspace is stopped. Test
 runs that Claude Code starts itself are recorded as well; those of other harnesses
 aren't.
 
