@@ -1,6 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentApi } from "../../src/core/agents.ts";
 import type { Controller } from "../../src/core/controller.ts";
@@ -9,8 +8,9 @@ import type { Engine } from "../../src/engine/engine.ts";
 import { SkillRepos } from "../../src/core/skill-repos.ts";
 import { Skills } from "../../src/core/skills.ts";
 import { Store } from "../../src/core/store.ts";
+import { tempDir } from "../home.ts";
 
-const home = mkdtempSync(join(tmpdir(), "skills-"));
+const home = tempDir("skills-");
 const store = new Store(":memory:");
 const app = { store, changed() {}, project: (id: string) => ({ id }), workspaces: { all: () => [] } } as unknown as Controller;
 Object.assign(app, { skills: new Skills(app) });
@@ -86,11 +86,13 @@ test("pins raw git objects and reports each refused folder without losing its ne
 });
 
 test("neither guest commands nor agent requests on a workspace link manage skill repositories", async () => {
-  for (const args of [["repo", "ls"], ["repo", "add", id], ["repo", "update", id], ["repo", "rm", id], ["add", id + "/notes"], ["give", "notes", "w"], ["take", "notes", "child"]]) {
-    const result = Bun.spawnSync([process.execPath, "-e", 'import {runCli} from "./src/guest/cli.ts"; await runCli("skill", ' + JSON.stringify(args) + ')'], { env: { ...process.env, MINDHEAD_ROLE: "orchestrator" } });
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stderr.toString()).toContain("use mindhead skill ls, mindhead skill find");
-  }
+  // Each is a process of its own, so they are started together.
+  await Promise.all([["repo", "ls"], ["repo", "add", id], ["repo", "update", id], ["repo", "rm", id], ["add", id + "/notes"], ["give", "notes", "w"], ["take", "notes", "child"]].map(async (args) => {
+    const result = Bun.spawn([process.execPath, "-e", 'import {runCli} from "./src/guest/cli.ts"; await runCli("skill", ' + JSON.stringify(args) + ')'], { env: { ...process.env, MINDHEAD_ROLE: "orchestrator" }, stderr: "pipe" });
+    const [exitCode, stderr] = await Promise.all([result.exited, new Response(result.stderr).text()]);
+    expect(exitCode).not.toBe(0);
+    expect(stderr).toContain("use mindhead skill ls, mindhead skill find");
+  }));
   const workspace = `
     import { Peer, PROTOCOL_VERSION } from "${new URL("../../src/shared/protocol.ts", import.meta.url).pathname}";
     const peer = new Peer((d) => process.stdout.write(d), {
