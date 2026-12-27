@@ -25,22 +25,38 @@ export function watchFrames(ours: readonly string[], tell: (hosts: string[]) => 
   }, true);
 }
 
-/** In a frame: hands everything to the page, which is at one of these origins. Browsers deliver it to no other. */
+/**
+ * In a frame: hands everything to the page, which is at one of these origins. Browsers deliver it to no other.
+ * A new error goes at once: what the frame does next may be what takes the page elsewhere. Only how often it came up again can wait.
+ */
 export function reportTo(page: Window, origins: readonly string[], ours: readonly string[]): void {
   const from = [...crypto.getRandomValues(new Uint32Array(4))].map((n) => n.toString(36)).join("");
   const say = (m: Omit<FromFrame, "from">) => {
     const data = frameEnvelope({ ...m, from });
+    // At the page's own origin it can be handed over right here, and is there before anything else happens.
+    try {
+      if (page.location.origin === location.origin) return void page.dispatchEvent(new (page as Window & typeof globalThis).MessageEvent("message", { data, origin: location.origin, source: window }));
+    } catch { /* it is at another one */ }
     for (const to of origins) try { page.postMessage(data, to); } catch { /* it's gone */ }
   };
+  /** How often each came up, as far as the page knows. It counts on from there. */
+  const told = new Map<number, number>();
   let telling = false;
   const tell = () => {
     telling = false;
-    const errors = log.all();
-    // The page's script counts on from what it has.
-    log.clear();
+    const errors = log.news().map((e) => {
+      const before = told.get(e.id) ?? 0;
+      told.set(e.id, e.count);
+      // The log has dropped that one.
+      told.delete(e.id - PREVIEW_LIMITS.errors);
+      return { ...e, count: e.count - before };
+    });
     if (errors.length) say({ errors, hosts: [] });
   };
-  const log = new ErrorLog(() => { if (!telling) { telling = true; setTimeout(tell, 100); } });
+  const log = new ErrorLog((added) => {
+    if (added) return tell();
+    if (!telling) { telling = true; setTimeout(tell, 100); }
+  });
   // So that the page knows it by the time it goes, see Senders.
   say({ errors: [], hosts: [] });
   watchErrors(log);

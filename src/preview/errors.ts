@@ -15,7 +15,8 @@ export class ErrorLog {
   private changed = new Set<PreviewError>();
   private last = 0;
 
-  constructor(private readonly tell: () => void = () => {}, private readonly max: number = PREVIEW_LIMITS.errors) {}
+  /** `tell` hears of each error, and whether it is a new one. */
+  constructor(private readonly tell: (added: boolean) => void = () => {}, private readonly max: number = PREVIEW_LIMITS.errors) {}
 
   /** `times` for one that somebody else has counted already. */
   add(entry: Entry, now = Date.now(), times = 1): void {
@@ -46,7 +47,7 @@ export class ErrorLog {
         this.changed.delete(gone);
       }
     }
-    this.tell();
+    this.tell(!known);
   }
 
   all(): PreviewError[] {
