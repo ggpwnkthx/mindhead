@@ -343,8 +343,10 @@ open one of the same workspace. There it only collects errors and hands them to 
 the page. The window listens to the page itself and to no frame in it, and what frames send has
 a name of its own. So one at another address can't press a shortcut, say where the page is,
 or answer for it. The page's script takes only errors and the names of hosts from a frame,
-only from those origins, and notes the origin that the browser gives, whatever the frame
-says. All of it is still a claim: a frame can make up errors, and one at the page's own
+only from those origins and only from frames that are inside the page. Another preview beside
+it can reach it, but isn't part of it. The script notes the origin that the browser gives,
+whatever the frame says. The last words of a frame that goes elsewhere can come without a
+sender, too, so they count only with the random number that a frame inside gave before. All of it is still a claim: a frame can make up errors, and one at the page's own
 address can do whatever the page can.
 
 **Ports of a workspace open on your loopback only when you say so:** one by one, or by

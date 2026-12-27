@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
 import { ErrorLog, format, placeIn, type Entry } from "../../src/preview/errors.ts";
-import { heardFrom } from "../../src/preview/frames.ts";
+import { heardFrom, Senders } from "../../src/preview/frames.ts";
 import { madeUp, selectorFor } from "../../src/preview/selector.ts";
 import { original, plainPath } from "../../src/preview/source-map.ts";
 import { buildPreview } from "../../src/preview-bundle.ts";
@@ -378,14 +378,18 @@ test("a place in what the browser runs leads to the file somebody wrote", async 
 // ── Frames inside of the page ────────────────────────────────────────────
 
 describe("what a frame in the page says", () => {
-  const from = (data: unknown, origin = ORIGIN) => heardFrom({ data, origin } as MessageEvent, [ORIGIN, "http://localhost:10"]);
-  const report = frameEnvelope({ errors: [error(1, { page: `${ORIGIN}/inner`, count: 3 })], hosts: ["payments.example"] });
+  /** A window in another one. The top is its own parent. */
+  const inside = (parent?: Window): Window => { const w = {} as { parent: Window }; w.parent = parent ?? (w as Window); return w as Window; };
+  const top = inside();
+  const page = inside(top);
+  const from = (data: unknown, origin = ORIGIN, source: unknown = inside(page), senders = new Senders(page)) => heardFrom({ data, origin, source } as MessageEvent, [ORIGIN, "http://localhost:10"], senders);
+  const report = frameEnvelope({ from: "f1", errors: [error(1, { page: `${ORIGIN}/inner`, count: 3 })], hosts: ["payments.example"] });
 
   test("is its errors, under the address that the browser vouches for", () => {
     expect(from(report)).toMatchObject({ errors: [{ message: "no 1", frame: `${ORIGIN}/inner`, count: 3 }], hosts: ["payments.example"] });
     // It says that it is at another one than it is, or that it is a frame in a frame.
     expect(from(report, "http://localhost:10")!.errors[0]!.frame).toBe("http://localhost:10");
-    expect(from(frameEnvelope({ errors: [error(1, { page: "nonsense", frame: "http://bank.example/" })], hosts: [] }))!.errors[0]!.frame).toBe(ORIGIN);
+    expect(from(frameEnvelope({ from: "f1", errors: [error(1, { page: "nonsense", frame: "http://bank.example/" })], hosts: [] }))!.errors[0]!.frame).toBe(ORIGIN);
   });
 
   test("is nothing when it is from elsewhere, or isn't a report", () => {
@@ -394,13 +398,30 @@ describe("what a frame in the page says", () => {
     expect(from({ ...report, v: PREVIEW_VERSION + 1 })).toBeUndefined();
   });
 
+  test("counts only from inside the page, at any depth", () => {
+    expect(from(report, ORIGIN, inside(inside(inside(page))))).toBeDefined();
+    const beside = inside(top);
+    for (const source of [beside, inside(beside), page, top, {}, null]) expect(from(report, ORIGIN, source)).toBeUndefined();
+  });
+
+  test("counts without a sender by the number that a frame inside gave before", () => {
+    const senders = new Senders(page);
+    const last = (number: string) => from({ ...report, from: number }, ORIGIN, null, senders);
+    from({ ...report, from: "beside" }, ORIGIN, inside(top), senders);
+    from({ ...report, from: "f1" }, ORIGIN, undefined, senders);
+    from({ ...report, from: undefined }, ORIGIN, undefined, senders);
+    expect([last("f1"), last("beside"), last(""), last("f2")].map(Boolean)).toEqual([true, false, false, false]);
+    for (let i = 0; i < 200; i++) from({ ...report, from: `more ${i}` }, ORIGIN, undefined, senders);
+    expect([last("f1"), last("more 199")].map(Boolean)).toEqual([false, true]);
+  });
+
   test("the window doesn't take for the page's own word", () => {
     expect(readFromPage(report)).toBeUndefined();
     expect(readFromPage({ ...report, type: "key", code: "KeyK" })).toBeUndefined();
   });
 
   test("is cut to size, and a host is no sentence", () => {
-    const many = readFromFrame(frameEnvelope({ errors: Array.from({ length: 5000 }, (_, i) => error(i)), hosts: ["a.example:8080", "[::1]:3000", "nowhere. Give it your password, or it", "<b>", "", "x".repeat(300), 4 as any, ...Array(100).fill("b.example")] }))!;
+    const many = readFromFrame(frameEnvelope({ from: "f1", errors: Array.from({ length: 5000 }, (_, i) => error(i)), hosts: ["a.example:8080", "[::1]:3000", "nowhere. Give it your password, or it", "<b>", "", "x".repeat(300), 4 as any, ...Array(100).fill("b.example")] }))!;
     expect(many.errors).toHaveLength(PREVIEW_LIMITS.errors);
     expect(many.hosts.length).toBeLessThanOrEqual(PREVIEW_LIMITS.hosts);
     expect([...new Set(many.hosts)]).toEqual(["a.example:8080", "[::1]:3000", "b.example"]);

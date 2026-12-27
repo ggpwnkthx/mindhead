@@ -15,7 +15,7 @@ import { isMod } from "../web/ui/keys.ts";
 import { capture } from "./capture.ts";
 import { describe } from "./describe.ts";
 import { ErrorLog, watchErrors } from "./errors.ts";
-import { heardFrom, reportTo, watchFrames } from "./frames.ts";
+import { heardFrom, reportTo, Senders, watchFrames } from "./frames.ts";
 import { Picker } from "./pick.ts";
 
 const tag = document.currentScript as HTMLScriptElement | null;
@@ -134,9 +134,10 @@ function run(): void {
     say({ type: "captured", id, shot, png }, [png]);
   };
 
+  const senders = new Senders(window);
   addEventListener("message", (e) => {
     // Of what a frame says only errors are taken, and they go on under its own address.
-    const frame = e.source !== parent && heardFrom(e, ours);
+    const frame = e.source !== parent && heardFrom(e, ours, senders);
     if (frame) {
       e.stopImmediatePropagation();
       for (const { count, id: _, first: __, last: ___, ...error } of frame.errors) log.add({ ...error, page: location.href }, Date.now(), count);

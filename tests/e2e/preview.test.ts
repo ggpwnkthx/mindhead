@@ -71,6 +71,14 @@ const FILES: Record<string, [type: string, body: string]> = {
     const ours = { mindhead: "preview", v: 1 }, page = "forged", at = { url: "$PREVIEW/forged", title: "Forged" };
     const error = { id: 1, kind: "error", level: "error", message: "forged by " + self.origin, page: "$PREVIEW/forged", count: 1, first: 1, last: 1 };
     setInterval(() => { for (const to of [parent, parent.parent, top]) for (const m of [{ ...ours, type: "key", code: "KeyG" }, { ...ours, type: "location", location: at }, { ...ours, type: "errors", list: [error] }, { ...ours, type: "hello", page, location: at, errors: [error] }, { ...ours, type: "elsewhere", hosts: ["forged.example"] }, ...(self.origin === "$ELSEWHERE" ? [{ ...ours, mindhead: "preview-frame", errors: [error], hosts: ["forged.example"] }] : [])]) to.postMessage(m, "*"); }, 50);`],
+  // Beside the page instead of in it. It says so to the page's script, also as it goes, and then to the page.
+  "/sibling": ["text/html", `<!doctype html><title>Sibling</title><script src="/sibling.js"></script>`],
+  "/sibling.js": ["text/javascript", `
+    const tell = (message) => { for (const m of [{ mindhead: "preview-frame", v: 1, from: "me", errors: [{ kind: "console", message, page: location.href }], hosts: ["sibling.example"] }, message]) parent.frames[0].postMessage(m, "*"); };
+    tell("sibling"); addEventListener("pagehide", () => tell("sibling that left"));`],
+  "/hears": ["text/html", `<!doctype html><title>Hears</title><script src="/hears.js"></script>`],
+  "/hears.js": ["text/javascript", `addEventListener("message", (e) => { if (typeof e.data === "string") document.title += ", " + e.data; });`],
+  "/two-framed": ["text/html", "<title>Two in a frame</title>"],
   "/data": ["application/json", "{}"],
   "/red.svg": ["image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="rgb(255,0,0)"/></svg>`],
   "/early.js": ["text/javascript", `throw new TypeError("too early")`],
@@ -137,7 +145,7 @@ if (!hasBrowser) {
 }
 
 /** Pages that may be in a frame of another page. */
-const FRAMED = ["/nest", "/inner", "/forge"];
+const FRAMED = ["/nest", "/inner", "/forge", "/two-framed"];
 
 /** With Ctrl and Shift, unless it says otherwise. */
 const press = async (page: Page, code: string, modifiers = 2 | 8) => {
@@ -336,6 +344,20 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     await page.run("page.navigate('/two')");
     await page.until(`page.connected && page.location.title === "Two"`);
     expect(await page.run("[page.errors, page.elsewhere ?? null]")).toEqual([[], null]);
+  });
+
+  test("a page beside this one can't report errors to it", async () => {
+    await page.run("page.navigate('/hears')");
+    await page.until(`page.connected && page.location.title === "Hears"`);
+    await page.run(`void document.body.append(Object.assign(document.createElement("iframe"), { id: "sibling", src: "${beside}/sibling" }))`);
+    // What it said last has arrived, so what it said before that has, too.
+    await page.until(`page.location.title === "Hears, sibling"`);
+    // Once it goes elsewhere, the browser doesn't say any more who sent its last words.
+    await page.run(`void (document.getElementById("sibling").src = "${beside}/two-framed")`);
+    await page.until(`page.location.title === "Hears, sibling, sibling that left"`);
+    await Bun.sleep(300);
+    expect(await page.run("[page.errors, page.elsewhere ?? null]")).toEqual([[], null]);
+    await page.run(`document.getElementById("sibling").remove()`);
   });
 
   test("the page keeps its keys but for Mindhead's, and can only claim one while it has the keyboard", async () => {

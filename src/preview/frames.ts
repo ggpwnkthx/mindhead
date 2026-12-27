@@ -27,7 +27,11 @@ export function watchFrames(ours: readonly string[], tell: (hosts: string[]) => 
 
 /** In a frame: hands everything to the page, which is at one of these origins. Browsers deliver it to no other. */
 export function reportTo(page: Window, origins: readonly string[], ours: readonly string[]): void {
-  const say = (m: FromFrame) => { for (const to of origins) try { page.postMessage(frameEnvelope(m), to); } catch { /* it's gone */ } };
+  const from = [...crypto.getRandomValues(new Uint32Array(4))].map((n) => n.toString(36)).join("");
+  const say = (m: Omit<FromFrame, "from">) => {
+    const data = frameEnvelope({ ...m, from });
+    for (const to of origins) try { page.postMessage(data, to); } catch { /* it's gone */ }
+  };
   let telling = false;
   const tell = () => {
     telling = false;
@@ -37,9 +41,39 @@ export function reportTo(page: Window, origins: readonly string[], ours: readonl
     if (errors.length) say({ errors, hosts: [] });
   };
   const log = new ErrorLog(() => { if (!telling) { telling = true; setTimeout(tell, 100); } });
+  // So that the page knows it by the time it goes, see Senders.
+  say({ errors: [], hosts: [] });
   watchErrors(log);
   watchFrames(ours, (hosts) => say({ errors: [], hosts }));
   addEventListener("pagehide", tell);
+}
+
+/** Frames that are remembered. A page that has more loses only what the first of them say as they go. */
+const MOST_SENDERS = 200;
+
+/**
+ * In the page: which senders are frames inside of it, at any depth. Another preview beside this one
+ * is at an origin of ours as well, and can reach this page, but isn't part of it. What a frame says as
+ * it goes has no sender any more in Chrome, so then it counts by the random number it gave before.
+ */
+export class Senders {
+  private readonly known = new Set<string>();
+  constructor(private readonly page: Window) {}
+
+  /** `from` is the number in the message. */
+  isInside(source: MessageEventSource | null, from: string): boolean {
+    if (!source) return this.known.has(from);
+    if (!this.holds(source as Window)) return false;
+    if (from) this.known.add(from);
+    if (this.known.size > MOST_SENDERS) this.known.delete(this.known.values().next().value!);
+    return true;
+  }
+
+  private holds(source: Window): boolean {
+    // The top is its own parent. A worker has none.
+    for (let at = source; at.parent && at.parent !== at; at = at.parent) if (at.parent === this.page) return true;
+    return false;
+  }
 }
 
 /**
@@ -47,9 +81,9 @@ export function reportTo(page: Window, origins: readonly string[], ours: readonl
  * which origin a message is from, so a frame can't claim to be at another one. The rest is
  * what it says.
  */
-export function heardFrom(e: MessageEvent, ours: readonly string[]): FromFrame | undefined {
+export function heardFrom(e: MessageEvent, ours: readonly string[], senders: Senders): FromFrame | undefined {
   const m = ours.includes(e.origin) ? readFromFrame(e.data) : undefined;
-  if (!m) return undefined;
+  if (!m || !senders.isInside(e.source, m.from)) return undefined;
   const at = (url: string) => { try { return new URL(url).origin === e.origin ? url : e.origin; } catch { return e.origin; } };
   return { ...m, errors: m.errors.map((x) => ({ ...x, frame: at(x.page) })) };
 }
