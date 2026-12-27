@@ -4,7 +4,7 @@
  */
 
 import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, ReviewNote, Task, TerminalInfo, Workspace } from "../shared/types.ts";
-import { WORK } from "./code.ts";
+import { freshWork, WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
@@ -63,6 +63,8 @@ export interface DemoOptions {
 
 export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions = {}): AppState {
   const ago = (ms: number) => now - ms;
+  // What an earlier demo in this process restored is back.
+  freshWork();
 
   const hosts: Host[] = [
     { id: "local", name: "this machine", state: "online", facts: { engine: "podman", engineVersion: "5.6.1", rootless: true, userns: true, cgroup: "v2", arch: "x64", os: "Fedora Linux 45", cpus: 16, memoryBytes: 64 * 2 ** 30, seccomp: true, apparmor: false, selinux: true, nesting: { ok: true } }, starting: 1, startsFailed: 3 },

@@ -219,3 +219,11 @@ export const WORK: Record<string, Work> = {
   w_sensor: { changes: [edit("p_fw", "main/main.c", main.replace("pdMS_TO_TICKS(1000)", "pdMS_TO_TICKS(CONFIG_REPORT_MS)"))], commits: ["Make the report interval configurable"] },
   w_ota: { changes: [add("main/ota.c", file('#include "esp_https_ota.h"', "", "void ota_check(void) {", "    // TODO: verify the image before booting it", "}"))], commits: [], dirty: true },
 };
+
+const FIXTURE = { ...WORK };
+
+/** As a demo starts. What one changes, it puts in place of an entry and never into it. */
+export const freshWork = () => void Object.assign(WORK, FIXTURE);
+
+/** Where a file stands among what a workspace changed at the start, so that one that comes back is where it was. */
+export const placeOf = (id: string, path: string) => FIXTURE[id]?.changes.findIndex((c) => c.path === path) ?? 0;

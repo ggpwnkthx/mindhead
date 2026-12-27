@@ -193,7 +193,8 @@ export class DemoConversations {
     const live = w.agent.state === "working" && !partly(w) ? present(w, this.since.get(id) ?? this.began - 20 * SECOND, Date.now()) : [];
     const all = [...events, ...live, ...(this.said.get(id) ?? []), ...this.inbox(w)];
     if (w.state === "running") for (const c of checkpoints(w)) {
-      const at = Math.min(this.began, w.agent.since) - (60 - c.n) * SECOND;
+      // One that was taken while the demo runs has a time of its own.
+      const at = c.at > this.began ? c.at : Math.min(this.began, w.agent.since) - (60 - c.n) * SECOND;
       all.push({ at, id: eventId(at, `checkpoint:${c.n}`), kind: "checkpoint", n: c.n, text: c.prompt ?? "" });
     }
     const why = partly(w);
