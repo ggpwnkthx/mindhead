@@ -1,13 +1,13 @@
 /** A small git host that behaves like Gitea: one private repository, one token. */
 
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tempDir } from "./home.ts";
 
 export const TOKEN = "good-token";
 
 export function startForge() {
-  const root = tempDir("mindhead-forge-");
+  const root = mkdtempSync(join(tmpdir(), "mindhead-forge-"));
   const git = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", ...args], { env: { PATH: process.env.PATH!, HOME: root } }).stdout.toString().trim();
   git("init", "-q", "-b", "main", join(root, "work"));
   git("-C", join(root, "work"), "commit", "-q", "--allow-empty", "-m", "First");
