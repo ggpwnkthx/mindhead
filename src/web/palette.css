@@ -3,4 +3,6 @@
 .palette .menu-items { max-height: 52vh; }
 .palette .menu-items button > span:not(.status) { display: flex; gap: 10px; align-items: baseline; }
 .palette .menu-items b { flex: none; max-width: 60%; }
+/* A name with no note beside it has the whole row. */
+.palette .menu-items b:only-child { flex: 0 1 auto; max-width: 100%; }
 .palette .menu-items small { white-space: nowrap; }

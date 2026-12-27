@@ -1,6 +1,6 @@
 /** The search (⌘K): what it lists, how one gets to it with the keys, and what each entry for the open agent does. What it has of templates, saved commands, pinning and conversations is tested with those. */
 
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { Order } from "../../src/web/orders.ts";
 import { type FakeElement, openPage } from "./fake-page.ts";
@@ -56,6 +56,9 @@ async function run(name: string): Promise<unknown[]> {
   expect(did.shift()).toBe("closed");
   return did;
 }
+
+/** What the conversation search has in its box. */
+const taken = () => (page.get('input[aria-label="Search conversations"]') as FakeElement & { value: string }).value;
 
 test("before anything is typed, everything is under a heading, and the keyboard is in the box", async () => {
   await open();
@@ -246,5 +249,56 @@ test("words that lead nowhere here are taken along to the conversations", async 
   await open();
   await page.type(input(), "zebra crossing");
   await page.click(page.button("Search conversations for “zebra crossing”"));
-  expect((page.get('input[aria-label="Search conversations"]') as FakeElement & { value: string }).value).toBe("zebra crossing");
+  expect(taken()).toBe("zebra crossing");
+});
+
+describe("the words and the conversations", () => {
+  const offer = (words: string) => `Search conversations for “${words}”`;
+  const all = () => rows().map(nameOf);
+
+  test("whenever words are typed, the last row offers to search the conversations for them", async () => {
+    await open();
+    expect(all().some((n) => n.startsWith("Search conversations for"))).toBe(false);
+    // With other hits, and without.
+    await page.type(input(), "theme ");
+    expect(all().length).toBeGreaterThan(1);
+    expect(all().at(-1)).toBe(offer("theme"));
+    await page.type(input(), "zebra");
+    expect(all()).toEqual([offer("zebra")]);
+    // Also when there are more hits than are listed.
+    await page.type(input(), "e");
+    expect(all()).toHaveLength(41);
+    expect(all().at(-1)).toBe(offer("e"));
+  });
+
+  test("the row takes the words along, after other hits too", async () => {
+    await open();
+    await page.type(input(), "theme");
+    await page.press("ArrowUp");
+    expect(active()).toEqual([offer("theme")]);
+    await page.press("Enter");
+    expect(taken()).toBe("theme");
+    expect(did).toEqual([]);
+  });
+
+  test("a shortcut goes there with the words, and is shown on the row", async () => {
+    for (const held of [{ metaKey: true }, { ctrlKey: true }]) {
+      await open();
+      await page.type(input(), "theme");
+      expect(page.button(offer("theme")).querySelector("kbd")!.textContent).toBe("Ctrl+Enter");
+      expect(await page.press("Enter", held)).toBe(false);
+      await page.pass(0);
+      expect(taken()).toBe("theme");
+      expect(did).toEqual([]);
+    }
+  });
+
+  test("the entry that searches conversations keeps what was typed besides its own name", async () => {
+    for (const [typed, kept] of [["search conversations", ""], ["Conv", ""], ["search said", "said"], ["what was said", "what was said"]]) {
+      await open();
+      await page.type(input(), typed!);
+      await page.click(page.button("Search conversations"));
+      expect(taken()).toBe(kept!);
+    }
+  });
 });
