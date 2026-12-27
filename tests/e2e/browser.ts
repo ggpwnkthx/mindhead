@@ -30,17 +30,29 @@ export const hasBrowser = !!(given || program);
 export async function startBrowser(): Promise<{ open(url: string): Promise<Page>; stop(): void }> {
   let address = given?.startsWith("http") ? given : "";
   let stop = () => {};
-  if (!address) {
+  async function launch(noSandbox: boolean) {
     const dir = mkdtempSync(join(tmpdir(), "mindhead-browser-"));
-    const proc = Bun.spawn([program!, "--headless", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "about:blank"], { stdout: "ignore", stderr: "pipe" });
-    stop = () => { proc.kill(); void proc.exited.then(() => rmSync(dir, { recursive: true, force: true })); };
     let said = "";
-    for await (const chunk of proc.stderr) {
-      const port = /ws:\/\/127\.0\.0\.1:(\d+)/.exec((said += new TextDecoder().decode(chunk)))?.[1];
-      if (port) { address = `http://127.0.0.1:${port}`; break; }
+    try {
+      const proc = Bun.spawn([program!, "--headless", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", ...(noSandbox ? ["--no-sandbox"] : []), "about:blank"], { stdout: "ignore", stderr: "pipe" });
+      for await (const chunk of proc.stderr) {
+        const port = /ws:\/\/127\.0\.0\.1:(\d+)/.exec((said += new TextDecoder().decode(chunk)))?.[1];
+        if (port) {
+          address = `http://127.0.0.1:${port}`;
+          stop = () => { proc.kill(); void proc.exited.then(() => rmSync(dir, { recursive: true, force: true })); };
+          return;
+        }
+      }
+    } finally {
+      if (!address) rmSync(dir, { recursive: true, force: true });
     }
-    if (!address) throw new Error(`the browser didn't start: ${said}`);
+    if (!noSandbox && /no usable sandbox|suid sandbox helper|failed to move to new namespace|sandbox.*operation not permitted/i.test(said)) {
+      await launch(true);
+    } else {
+      throw new Error(`the browser didn't start: ${said}`);
+    }
   }
+  if (!address) await launch(process.getuid?.() === 0);
 
   return {
     stop,

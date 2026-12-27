@@ -8,12 +8,15 @@ bun run test:e2e               # real containers on this machine
 MINDHEAD_E2E_HOSTS=local,you@build-server:22 bun run test:e2e
 ```
 
-The preview is tested in a real browser when there is one: a Chrome or Chromium that is
-installed, or one that runs already. Without one those tests are skipped.
+The preview tests use Chrome or Chromium on `PATH`, or a browser set with
+`MINDHEAD_E2E_BROWSER`. When there is no browser, the suite prints one line
+and skips the preview tests. Set `MINDHEAD_E2E_REQUIRE_BROWSER=1` to fail the
+suite if there is no browser. When the test runner starts Chromium as root or
+Chromium can't use its sandbox, it starts Chromium with `--no-sandbox`.
 
 ```sh
 docker run -d --network host docker.io/chromedp/headless-shell
-MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
 ```
 
 ## Demo mode

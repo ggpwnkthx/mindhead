@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
@@ -7,6 +8,7 @@ import type { Status } from "../../src/web/status.ts";
 import { wordsOn } from "../../src/web/removal.ts";
 import { type Card, cardsOf, COLUMNS, columnOf, movesOf, whyWaiting, workOf } from "../../src/web/views/board-model.ts";
 import { standIn } from "./fake-store.ts";
+import { withView } from "./view-dom.ts";
 
 const STATUSES: Status[] = ["building", "working", "waiting", "held", "done", "ready", "stopped", "failed", "lost"];
 const STATES: Task["state"][] = ["waiting", "running", "review", "failed", "done", "dropped"];
@@ -258,4 +260,45 @@ test("a task's details have its history, folded until asked for", async () => {
   // What an agent wrote is text.
   expect(renderToStaticMarkup(<HistoryList task={{ ...email, history: [{ at: 1, what: "asked", by: "agent", detail: { text: "<img src=x>" } }] }} />)).toContain("&lt;img src=x&gt;");
   expect(renderToStaticMarkup(<TasksPanel w={app.workspaces.find((w) => w.id === "w_lead")!} reloadRepo={() => {}} />)).toContain("<b>email-receipts</b>");
+});
+
+describe("dragging a card on the board", () => {
+  for (const outcome of ["accepted", "refused", "cancelled with Escape"] as const) {
+    test(outcome, async () => {
+      state = app;
+      narrow = false;
+      calls.length = 0;
+      await withView(<Board projectId="p_atlas" />, async (host, win) => {
+        const card = host.querySelector<HTMLElement>('[data-card="flaky-test"]')!;
+        const accepts = outcome !== "refused";
+        const column = host.querySelector(accepts ? '[data-column="working"]' : '[data-column="check"]')!;
+        const dataTransfer = new win.DataTransfer();
+        const drag = async (target: Element, type: string) => {
+          const event = new win.DragEvent(type, { bubbles: true, cancelable: true });
+          Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+          await act(() => { target.dispatchEvent(event); });
+          return event;
+        };
+
+        expect(card.getAttribute("draggable")).toBe("true");
+        await drag(card, "dragstart");
+        expect(dataTransfer.getData("text/plain")).toBe("flaky-test");
+        expect(card.classList.contains("dragged")).toBe(true);
+        expect(column.classList.contains(accepts ? "takes" : "refuses")).toBe(true);
+        expect((await drag(column, "dragover")).defaultPrevented).toBe(accepts);
+        expect(column.classList.contains("over")).toBe(accepts);
+
+        if (outcome === "cancelled with Escape") {
+          // The browser ends a native drag on Escape by sending dragend without a drop.
+          await act(() => { card.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+          await drag(card, "dragend");
+        } else {
+          await drag(column, "drop");
+        }
+        expect(calls).toEqual(outcome === "accepted" ? ["workspace.start w_flaky"] : []);
+        expect(host.querySelector("dialog[open]")).toBeNull();
+        expect(host.querySelectorAll(".dragged, .board-column.takes, .board-column.refuses, .board-column.over")).toHaveLength(0);
+      });
+    });
+  }
 });

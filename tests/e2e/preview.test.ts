@@ -1,4 +1,4 @@
-/** A page in the preview, in a real browser: the proxy, the script in the page and the window's hook together. Skipped without a browser, see browser.ts. */
+/** The preview and screenshot editor in a real browser. */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
@@ -43,6 +43,11 @@ const PAGE = `<!doctype html>
 const FILES: Record<string, [type: string, body: string]> = {
   "/": ["text/html", PAGE],
   "/two": ["text/html", "<title>Two</title><p>Second"],
+  "/secret": ["text/html", `<!doctype html><style>
+    body { margin: 0; background: rgb(240, 240, 255) }
+    div { position: fixed; top: 238px; left: 282px; width: 36px; height: 24px; background: rgb(236, 17, 93) }
+    aside { position: fixed; top: 220px; left: 260px; width: 12px; height: 12px; background: rgb(7, 188, 91) }
+    </style><div></div><aside></aside>`],
   "/data": ["application/json", "{}"],
   "/red.svg": ["image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="rgb(255,0,0)"/></svg>`],
   "/early.js": ["text/javascript", `throw new TypeError("too early")`],
@@ -62,15 +67,29 @@ const FILES: Record<string, [type: string, body: string]> = {
 /** A window as the real one, as far as this goes: React, the hook, and Mindhead's own policy. */
 const WINDOW = `
   import { useRef, useState } from "react";
+  import { flushSync } from "react-dom";
   import { createRoot } from "react-dom/client";
   import { usePreviewBridge } from ${JSON.stringify(join(import.meta.dir, "../../src/web/preview-bridge.ts"))};
+  import { ShotEditor } from ${JSON.stringify(join(import.meta.dir, "../../src/web/views/preview/shot-editor.tsx"))};
+  import { emptyHistory } from ${JSON.stringify(join(import.meta.dir, "../../src/web/views/preview/shot-model.ts"))};
   const url = new URLSearchParams(location.search).get("url");
   function App() {
     const frame = useRef(null);
     const [turn, setTurn] = useState(0);
+    const [shot, setShot] = useState();
     window.page = usePreviewBridge(frame, new URL(url).origin);
     window.again = () => setTurn(turn + 1);
-    return <iframe key={turn} ref={frame} src={url} style={{ position: "absolute", left: 100, top: 50, width: 600, height: 500, border: 0 }} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals" />;
+    const history = () => ({ ...emptyHistory(), now: { shapes: [], crop: { x: 520, y: 440, width: 160, height: 120 } } });
+    window.editCapture = async () => {
+      const picture = await page.capture("view");
+      setShot({ id: "secret", picture, src: URL.createObjectURL(picture.png), url, method: "page", at: Date.now(), history: history(), note: "" });
+    };
+    window.resetDrawing = () => flushSync(() => setShot((shot) => ({ ...shot, history: history() })));
+    window.clickNow = (button) => flushSync(() => button.click());
+    return <>
+      <iframe key={turn} ref={frame} src={url} style={{ position: "absolute", left: 100, top: 50, width: 600, height: 500, border: 0 }} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals" />
+      {shot && <ShotEditor shot={shot} update={setShot} workspace="test" say={{ now: true, label: "Send" }} onClose={() => { URL.revokeObjectURL(shot.src); setShot(undefined); }} onTray={() => {}} canRetry={false} />}
+    </>;
   }
   window.shoot = async (of) => {
     const { png, ...shot } = await page.capture(of);
@@ -82,6 +101,15 @@ const WINDOW = `
   };
   createRoot(document.getElementById("root")).render(<App />);
 `;
+
+if (!hasBrowser) {
+  const missing = "The preview browser tests need Chrome or Chromium on PATH, or MINDHEAD_E2E_BROWSER.";
+  if (process.env.MINDHEAD_E2E_REQUIRE_BROWSER === "1") {
+    test("the preview needs a browser", () => { throw new Error(missing); });
+  } else {
+    console.warn(`Skipping the preview browser tests. ${missing}`);
+  }
+}
 
 describe.skipIf(!hasBrowser)("the preview in a browser", () => {
   const closing: (() => void)[] = [];
@@ -96,20 +124,33 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
       const file = FILES[pathname];
       return file ? new Response(file[1], { headers: { "Content-Type": file[0], ...(file[0] === "text/html" ? { "X-Frame-Options": "DENY" } : {}) } }) : new Response("no", { status: 404 });
     } });
+    closing.push(() => void app.stop(true));
     const entry = join(import.meta.dir, "window.tsx");
     const built = await Bun.build({ entrypoints: [entry], files: { [entry]: WINDOW }, target: "browser", define: { "process.env.NODE_ENV": '"production"' } });
     const script = await built.outputs[0]!.text();
-    const host = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => (new URL(req.url).pathname === "/w.js" ? new Response(script, { headers: { "Content-Type": "text/javascript" } }) : new Response(`<!doctype html><div id="root"></div><script src="/w.js"></script>`, { headers: { "Content-Type": "text/html", "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-src http://localhost:*; frame-ancestors 'none'" } })) });
+    const styles = await built.outputs.find((output) => output.path.endsWith(".css"))!.text();
+    const host = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+      switch (new URL(req.url).pathname) {
+        case "/w.js": return new Response(script, { headers: { "Content-Type": "text/javascript" } });
+        case "/w.css": return new Response(styles, { headers: { "Content-Type": "text/css" } });
+        default: return new Response(`<!doctype html><link rel="stylesheet" href="/w.css"><div id="root"></div><script src="/w.js"></script>`, { headers: { "Content-Type": "text/html", "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-src http://localhost:*; frame-ancestors 'none'" } });
+      }
+    } });
+    closing.push(() => void host.stop(true));
     const sockets = new Set<Socket>();
     const proxy = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (s) => { sockets.add(s); void relay(s, { port: app.port!, windows: [`http://127.0.0.1:${host.port}`] }); });
     await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+    closing.push(() => { proxy.close(); for (const s of sockets) s.destroy(); });
     preview = `http://localhost:${(proxy.address() as AddressInfo).port}`;
     browser = await startBrowser();
+    closing.push(() => browser.stop());
     page = await browser.open(`http://127.0.0.1:${host.port}/?url=${encodeURIComponent(`${preview}/`)}`);
-    closing.push(() => browser.stop(), () => void app.stop(true), () => void host.stop(true), () => { proxy.close(); for (const s of sockets) s.destroy(); });
     await page.until("window.page?.connected");
   }, 60_000);
-  afterAll(async () => { await page?.close(); for (const close of closing) close(); });
+  afterAll(async () => {
+    try { await page?.close(); }
+    finally { for (const close of closing.reverse()) close(); }
+  });
 
   test("the page's errors, from the very first", async () => {
     await page.until("window.page.errors.length >= 9");
@@ -226,4 +267,106 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     await page.run("again()");
     await page.until(`page.connected && page.location.title === "Shop"`);
   });
+
+  test("the cropped PNG blacks out the capture at every editor zoom", async () => {
+    await page.run("page.navigate('/secret')");
+    await page.until(`page.connected && page.location.url.endsWith("/secret")`);
+    await page.run("editCapture()");
+    await page.until('document.querySelector(".shot-picture")?.getBoundingClientRect().height < 500');
+
+    const download = () => page.run<{
+      width: number; height: number; secret: number; unmasked: number; corner: string; outside: string;
+    }>(`(async () => {
+      const button = [...document.querySelectorAll("dialog footer button")].find(b => b.textContent === "Download");
+      const blob = await new Promise((resolve, reject) => {
+        // Read the file handed to the browser, without saving a copy to its downloads folder.
+        const click = HTMLAnchorElement.prototype.click;
+        const timer = setTimeout(() => {
+          HTMLAnchorElement.prototype.click = click;
+          reject(new Error("The editor did not download a PNG."));
+        }, 2000);
+        HTMLAnchorElement.prototype.click = function () {
+          HTMLAnchorElement.prototype.click = click;
+          clearTimeout(timer);
+          fetch(this.href).then(response => response.blob()).then(resolve, reject);
+        };
+        button.click();
+      });
+      const image = await createImageBitmap(blob);
+      const { width, height } = image;
+      const ctx = new OffscreenCanvas(width, height).getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      image.close();
+      const pixels = ctx.getImageData(0, 0, width, height).data;
+      const at = (x, y) => pixels.slice(4 * (y * width + x), 4 * (y * width + x + 1)).join();
+      const [start, end] = window.maskPoints ?? [];
+      const masked = start && end && {
+        left: Math.floor(start.x) - 520, top: Math.floor(start.y) - 440,
+        right: Math.ceil(end.x) - 520, bottom: Math.ceil(end.y) - 440,
+      };
+      let secret = 0, unmasked = 0;
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        const i = 4 * (y * width + x);
+        const [r, g, b, a] = pixels.subarray(i, i + 4);
+        if (r === 236 && g === 17 && b === 93) secret++;
+        if (masked && x >= masked.left && x < masked.right && y >= masked.top && y < masked.bottom
+          && (r > 17 || r !== g || g !== b || a !== 255)) unmasked++;
+      }
+      return { width, height, secret, unmasked, corner: at(0, 0), outside: at(12, 60) };
+    })()`);
+
+    const cropped = { width: 160, height: 120, corner: "7,188,91,255", outside: "240,240,255,255" };
+    expect(await download()).toMatchObject({ ...cropped, secret: 72 * 48 });
+
+    // Reversing direction after rounding or reaching a limit can expose other zooms.
+    const paths = new Map<number, string[]>([[100, []]]);
+    for (const [zoom, path] of paths) {
+      const { next, start, end } = await page.run<{
+        next: Record<string, number>; start: number[]; end: number[];
+      }>(`(async () => {
+        const zoomButton = document.querySelector(".shot-zoom");
+        const level = () => Number(zoomButton.getAttribute("aria-label").match(/\\d+/)[0]);
+        const go = (steps) => {
+          clickNow(zoomButton);
+          for (const step of steps) clickNow(document.querySelector('[aria-label="' + step + '"]'));
+        };
+        resetDrawing();
+        const path = ${JSON.stringify(path)};
+        const next = {};
+        for (const step of ["Zoom out", "Zoom in"]) {
+          go([...path, step]);
+          next[step] = level();
+        }
+        go(path);
+        if (level() !== ${zoom}) throw new Error("Unexpected editor zoom " + level());
+        clickNow(document.querySelector('[aria-keyshortcuts="B"]'));
+        // Let the editor remeasure fit after scrollbars appear or disappear.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const picture = document.querySelector(".shot-picture");
+        const surface = picture.parentElement;
+        surface.scrollLeft = (surface.scrollWidth - surface.clientWidth) / 2;
+        surface.scrollTop = (surface.scrollHeight - surface.clientHeight) / 2;
+        const rect = picture.getBoundingClientRect();
+        window.maskPoints = [];
+        for (const type of ["pointerdown", "pointerup"]) {
+          picture.addEventListener(type, e => {
+            const bounds = picture.getBoundingClientRect();
+            maskPoints.push({ x: (e.clientX - bounds.left) * 1200 / bounds.width, y: (e.clientY - bounds.top) * 1000 / bounds.height });
+          }, { once: true });
+        }
+        const point = (x, y) => [rect.left + x * rect.width / 1200, rect.top + y * rect.height / 1000];
+        return { next, start: point(550, 465), end: point(650, 535) };
+      })()`);
+      for (const [step, level] of Object.entries(next)) if (!paths.has(level)) paths.set(level, [...path, step]);
+      const mouse = (type: string, [x, y]: number[], buttons: number) =>
+        page.send("Input.dispatchMouseEvent", { type, x, y, buttons, ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }) });
+      await mouse("mousePressed", start, 1);
+      await mouse("mouseMoved", end, 1);
+      await mouse("mouseReleased", end, 0);
+      expect(await page.run("maskPoints.length"), `at ${zoom}% of fit`).toBe(2);
+      expect(await download(), `at ${zoom}% of fit`).toEqual({ ...cropped, secret: 0, unmasked: 0 });
+    }
+    expect(Math.min(...paths.keys())).toBe(50);
+    expect(Math.max(...paths.keys())).toBe(400);
+  }, 120_000);
 });
