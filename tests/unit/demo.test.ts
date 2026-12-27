@@ -7,6 +7,7 @@ import { hunkRef } from "../../src/guest/hunks.ts";
 import { DemoBackend } from "../../src/demo/backend.ts";
 import { unified } from "../../src/demo/diff.ts";
 import { files, workOf } from "../../src/demo/repo.ts";
+import { cacheState, entryOf } from "../../src/shared/timers.ts";
 import { demoState } from "../../src/demo/state.ts";
 import { signalsOf, tripped } from "../../src/shared/signals.ts";
 import type { AppState, Task } from "../../src/shared/types.ts";
@@ -488,5 +489,20 @@ describe("the comparison", () => {
     const { text } = await demoApi(new DemoBackend(demoState()), 1)["repo.against"]({ id: "w_search_claude", other: "w_search_codex", path });
     const file = parseDiff(text)[0]!;
     expect([file.additions, file.deletions]).toEqual([4, 2]);
+  });
+});
+
+describe("the demo's cache timers", () => {
+  test("one idle agent's cache goes cold in under a minute, and another's is cold", () => {
+    const now = Date.now();
+    const state = demoState({ now });
+    const of = (id: string) => {
+      const { agent } = state.workspaces.find((w) => w.id === id)!;
+      return { state: agent.state, cache: cacheState(entryOf(agent)!, now)! };
+    };
+    const soon = of("w_inventory");
+    expect([soon.state, soon.cache.phase]).toEqual(["idle", "soon"]);
+    expect(soon.cache.leftMs).toBeLessThan(60_000);
+    expect(of("w_sensor")).toEqual({ state: "idle", cache: { phase: "cold", leftMs: 0 } });
   });
 });

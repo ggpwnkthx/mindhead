@@ -74,6 +74,13 @@ test("the table of all agents has it", async () => {
   expect(shown()).toEqual(["cache 0:50 · 128k", "soon"]);
 });
 
+test("the demo has one about to go cold and one that is cold, for the table to show", async () => {
+  state = demoState({ now: NOON });
+  const agents = ["w_inventory", "w_sensor"].map((id) => state.workspaces.find((x) => x.id === id)!);
+  await page.show(() => <AgentsTable agents={agents} empty="" />);
+  expect(page.all(".cache").map((el) => el.textContent).sort()).toEqual(["cache 0:50 · 96k", "cache cold · 131k"]);
+});
+
 test("while it waits for a person the turn's timer counts the wait, and the turn again after the answer", async () => {
   const turn = { at: NOON - 11 * MINUTE };
   w = idle({ state: "waiting", asks: "person", since: NOON, turn });
