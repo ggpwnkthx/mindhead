@@ -359,10 +359,19 @@ describe("what a screen reader is told", () => {
     expect(page.get("[role=status]").getAttribute("aria-live")).toBe("polite");
     expect(said()).toBe("");
     await page.type(input(), "agents metrics");
+    // Not for every letter: once the typing pauses.
+    expect(said()).toBe("");
+    await page.pass(500);
     expect(said()).toBe("1 hit");
     await page.type(input(), "theme");
+    expect(said()).toBe("1 hit");
+    await page.pass(500);
     expect(said()).toBe(`${rows().length - 1} hits`);
     await page.type(input(), "zebra");
+    await page.pass(500);
     expect(said()).toBe("Nothing found");
+    // An empty box has nothing found in it, at once.
+    await page.type(input(), "");
+    expect(said()).toBe("");
   });
 });

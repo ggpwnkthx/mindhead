@@ -113,7 +113,7 @@ export function MenuList({ at, items, search, sticky, empty, align = "start", on
   return (
     <div ref={ref} popover="manual" className="menu" role={searched ? "dialog" : "menu"} aria-label={search} aria-activedescendant={searched ? undefined : chosen} tabIndex={-1} onKeyDown={onKeyDown}>
       {searched && <input value={query} onChange={(e) => { setQuery(e.target.value); setCurrent(undefined); }} placeholder={search} aria-label={search} {...comboboxField(`${id}list`, chosen, pickable.length > 0)} />}
-      {searched && <Said>{!words.length ? "" : pickable.length ? plural(pickable.length, "hit") : empty ?? "Nothing found"}</Said>}
+      {searched && <Said calm>{!words.length ? "" : pickable.length ? plural(pickable.length, "hit") : empty ?? "Nothing found"}</Said>}
       <div className="menu-items">
         {searched ? <div id={`${id}list`} role="listbox" aria-label={search}>{rows}</div> : rows}
         {!shown.length && <p>{empty}</p>}

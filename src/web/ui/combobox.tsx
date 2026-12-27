@@ -3,7 +3,7 @@
  * to type in: what a screen reader needs to follow that, the ARIA combobox pattern.
  */
 
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import "./combobox.css";
 
 /** For the box: that there is a list, whether there is anything in it, and which row Enter would take. */
@@ -69,7 +69,21 @@ export function OptionGroup({ name, side, note, children }: { name: string; side
   );
 }
 
-/** Says to a screen reader what changed, when it is quiet. It has to be there before there is something to say. */
-export function Said({ children }: { children: string }) {
-  return <div className="said" role="status" aria-live="polite">{children}</div>;
+/** How long nothing must change before a count that follows typing is said. */
+export const SAID_AFTER = 500;
+
+/**
+ * Says to a screen reader what changed, when it is quiet. It has to be there before there is
+ * something to say. With `calm`, for what follows typing: it is said once the typing pauses,
+ * after the chosen row and not for every letter on the way.
+ */
+export function Said({ children, calm }: { children: string; calm?: boolean }) {
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    if (!calm) return;
+    if (!children) return setSettled("");
+    const timer = setTimeout(() => setSettled(children), SAID_AFTER);
+    return () => clearTimeout(timer);
+  }, [calm, children]);
+  return <div className="said" role="status" aria-live="polite">{calm ? (children ? settled : "") : children}</div>;
 }
