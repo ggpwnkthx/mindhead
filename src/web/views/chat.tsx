@@ -114,8 +114,8 @@ function Now({ w, onTerminal, asks, error, retry }: { w: Workspace; onTerminal()
   if (error) return <Notice tone="failed">What is new can't be read. {error} <Button onClick={retry}>Try again</Button></Notice>;
   // Also with a question open: it may go on with something else until it has the answer.
   if (w.state === "running" && !w.agent.signedOut && (w.agent.state === "working" || w.agent.state === "starting")) return <p className="chat-now" role="status"><StatusDot look={workspaceLook("working")} quiet />{turnTimer && w.agent.turn ? <TurnTimer w={w} /> : since("working", w.agent.since)}</p>;
-  // A permission or a menu, which only its own program can show. A question that came the proper way is a row above.
-  if (status === "waiting" && w.agent.state === "waiting" && !asks) return <Banner tone="needs" icon={MessageCircleQuestionMark} actions={<Button kind="primary" onClick={onTerminal}>Open the terminal</Button>}><p>It waits in its terminal.{w.agent.message && <span>{w.agent.message}</span>}</p></Banner>;
+  // A permission or a menu, which only its own program can show, or a turn that failed. A question that came the proper way is a row above.
+  if (status === "waiting" && w.agent.state === "waiting" && !asks) return <Banner tone="needs" icon={MessageCircleQuestionMark} actions={<Button kind="primary" onClick={onTerminal}>Open the terminal</Button>}><p>{w.agent.failed ? "Its last turn failed." : "It waits in its terminal."}{w.agent.message && <span>{w.agent.message}</span>}</p></Banner>;
   return null;
 }
 

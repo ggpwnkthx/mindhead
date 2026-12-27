@@ -404,6 +404,7 @@ export class Queue {
     if (w.agent.signedOut) return "Its harness isn't signed in.";
     if (w.agent.asks === "person") return "It asked you something.";
     if (w.agent.asks === "agent") return "It waits for another agent's answer.";
+    if (w.agent.failed && !w.agent.asks) { const line = promptLine(w.agent); return line ? `Its last turn failed: ${line}` : "Its last turn failed."; }
     if (atPrompt(w.agent)) { const line = promptLine(w.agent); return line ? `It waits in its terminal: ${line}` : "It waits in its terminal."; }
     if (w.agent.state === "exited" || w.agent.state === "none") return "Its harness isn't running.";
     return undefined;

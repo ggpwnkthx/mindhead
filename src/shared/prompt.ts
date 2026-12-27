@@ -10,8 +10,8 @@ import type { Workspace } from "./types.ts";
 
 type Agent = Workspace["agent"];
 
-/** As far as Mindhead knows; see docs/SECURITY.md. What it asked through Mindhead is no prompt: that has answers of its own. */
-export const atPrompt = (agent: Pick<Agent, "state" | "asks">): boolean => agent.state === "waiting" && !agent.asks;
+/** As far as Mindhead knows; see docs/SECURITY.md. What it asked through Mindhead is no prompt: that has answers of its own. Nor is a turn that failed: its box is there to write in. */
+export const atPrompt = (agent: Pick<Agent, "state" | "asks" | "failed">): boolean => agent.state === "waiting" && !agent.asks && !agent.failed;
 
 /** What it says there, in one line. It comes out of the workspace. */
 export const promptLine = ({ message }: Pick<Agent, "message">): string | undefined => withoutControls(message ?? "").trim().split("\n")[0]!.slice(0, 120) || undefined;

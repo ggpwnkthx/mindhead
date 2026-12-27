@@ -20,6 +20,6 @@ export function leadBusy(lead: Workspace, tasks: Task[], inbox: InboxItem[]): st
   const left = inbox.filter((i) => i.answeredAt === undefined && ((i.by ?? i.workspaceId) === lead.id || i.to === lead.id));
   if (left.some((i) => i.kind === "publish")) return "A request to publish waits for a decision";
   if (left.some((i) => i.kind === "ask")) return "A question waits for an answer";
-  if (lead.agent.state === "waiting") return "It waits for an answer in its terminal";
+  if (lead.agent.state === "waiting") return lead.agent.failed ? "Its last turn failed" : "It waits for an answer in its terminal";
   return undefined;
 }

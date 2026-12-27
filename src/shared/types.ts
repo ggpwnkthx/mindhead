@@ -684,10 +684,11 @@ export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
   detail?: string;
   /** Set while it is being made, and kept when that failed. */
   progress?: { steps: Step[]; log: string };
-  /** `asks`: who it waits for, when it put a question with `mindhead ask`. `ownLogin`: somebody signed in in there. */
+  /** `failed`: it waits because its last turn failed, and not at a prompt. `asks`: who it waits for, when it put a question with `mindhead ask`. `ownLogin`: somebody signed in in there. */
   agent: {
     state: AgentState;
     message?: string;
+    failed?: boolean;
     since: number;
     signedOut?: boolean;
     ownLogin?: boolean;

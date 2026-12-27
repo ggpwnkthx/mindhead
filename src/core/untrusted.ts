@@ -24,6 +24,7 @@ export function agentStatus(raw: any): Workspace["agent"] {
   return {
     state: AGENT_STATES.includes(raw?.state) ? raw.state : "none",
     message: plain(raw?.message, 500) || undefined,
+    failed: (raw?.state === "waiting" && raw.failed === true) || undefined,
     // Its clock may be off, or lie.
     since: Math.min(count(raw?.since, 8.64e15) || Date.now(), Date.now()),
     signedOut: raw?.signedOut === true || undefined,

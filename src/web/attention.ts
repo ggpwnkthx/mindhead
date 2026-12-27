@@ -93,7 +93,7 @@ export function needText(need: Need, w: Workspace): string {
     case "skill": return plain(need.item.body, 500);
     case "signIn": return "Not signed in";
     case "paused": return "Paused after many new agents";
-    case "terminal": return plain(w.agent.message, 4000) || "Waits for an answer in its terminal";
+    case "terminal": return plain(w.agent.message, 4000) || (w.agent.failed ? "Its last turn failed" : "Waits for an answer in its terminal");
     case "failed": return plain(w.detail, 4000) || "Couldn't be started";
     case "setup": return "The setup command failed";
   }

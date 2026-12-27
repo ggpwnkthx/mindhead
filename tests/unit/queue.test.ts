@@ -94,6 +94,10 @@ test("the queue holds, and says why, when the agent waits for a person", async (
   app.queue.add(config.id, "go on");
   agent("waiting", Date.now(), { message: "Which one?" });
   await held("It waits in its terminal: Which one?");
+  agent("waiting", Date.now(), { failed: true, message: "It hit a rate limit" });
+  await held("Its last turn failed: It hit a rate limit");
+  agent("waiting", Date.now(), { failed: true });
+  await held("Its last turn failed.");
   agent("idle");
   app.store.inbox.put({ id: "q1", workspaceId: config.id, kind: "ask", body: "Cents or a string?", at: 1, to: "user" });
   await held("It asked you something.");
