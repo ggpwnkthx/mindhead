@@ -3,7 +3,7 @@
  * every planned task is a card, in the column that says what happens next.
  */
 
-import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, ShieldQuestionMark, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, ShieldQuestionMark, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
@@ -14,7 +14,7 @@ import { Counts } from "../changes.tsx";
 import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
 import { wordsOn } from "../removal.ts";
-import { pathOf, projectPath, workspacePath } from "../route.ts";
+import { pathOf, workspacePath } from "../route.ts";
 import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
 import { needText } from "../attention.ts";
@@ -143,8 +143,6 @@ export function Board({ projectId }: { projectId: string }) {
         {hasTasks && <Choice label="What kind of work" value={filters.kind ?? EVERYTHING} onChange={(v) => pick({ kind: v === EVERYTHING ? undefined : v })} options={[{ value: EVERYTHING, label: "All work" }, { value: "tasks", label: "Planned tasks" }, { value: "own", label: "Other agents" }]} />}
         {harnesses.length > 1 && <Choice label="Harness" value={filters.harness ?? EVERYTHING} onChange={(v) => pick({ harness: v === EVERYTHING ? undefined : v })} options={[{ value: EVERYTHING, label: "Every harness" }, ...harnesses.map((h) => ({ value: h, label: nameOfHarness(h) }))]} />}
         {hosts.length > 1 && <Choice label="Host" value={filters.host ?? EVERYTHING} onChange={(v) => pick({ host: v === EVERYTHING ? undefined : v })} options={[{ value: EVERYTHING, label: "Every host" }, ...hosts.map((h) => ({ value: h, label: nameOfHost(h) }))]} />}
-        <span className="grow" />
-        {hasTasks && <a className="btn ghost board-graph" href={`#${projectPath(projectId, "graph")}`} aria-label="Task graph"><Workflow /><span>Task graph</span></a>}
       </Toolbar>
       {!all.length ? <Empty icon={Columns3} title="Nothing on the board yet" action={<Button kind="primary" icon={Plus} onClick={() => newAgent(projectId)}>New agent</Button>}>Every agent and every task the orchestrator plans shows up here, by how far it is.</Empty>
         : narrow ? <>
@@ -230,6 +228,12 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
   const line = cut(lineOf(app, c));
   const who = waitsFor(app, c);
   const adopted = task && wordsOn(task, app).adopted;
+  const planned = c.column === "planned";
+  const details = <>
+    {cut([harness, model, host].filter(Boolean).join(" · "))}
+    <RightNow w={w} />
+    {task && <TaskHistory task={task} />}
+  </>;
   return (
     <li className={`board-card ${moved ? "moved" : ""} ${dragged ? "dragged" : ""}`} data-tone={look.tone} data-card={name}
       draggable={onDrag ? true : undefined}
@@ -258,13 +262,15 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
         <time>{ago(w ? w.archivedAt ?? w.agent.since : task!.endedAt ?? task!.at)}</time>
         {entry && <a className="btn board-acts" href={`#${pathOf({ page: "inbox", item: entry.key })}`}>{entryLabel(entry)}</a>}
       </div>
-      <details className="board-more">
+      {(!planned || w) && <details className="board-more">
         <summary>Details</summary>
-        {cut([harness, model, host].filter(Boolean).join(" · "))}
-        <RightNow w={w} />
-        {task && <TaskHistory task={task} />}
-      </details>
-      {!w && open && task && <TaskText task={task} />}
+        {planned && task && <TaskText task={task} />}
+        {details}
+      </details>}
+      {!w && open && task && <div className="board-more">
+        <TaskText task={task} />
+        {planned && details}
+      </div>}
     </li>
   );
 }
@@ -303,12 +309,12 @@ function waitsFor(app: ReturnType<typeof useApp>, c: Card): string | undefined {
 function TaskText({ task: t }: { task: Task }) {
   const { note, removal, starts } = wordsOn(t, useApp());
   return (
-    <div className="board-more">
+    <>
       <h4>Task</h4><pre>{cut(t.brief, 4000)}</pre>
       {t.report && <><h4>Report</h4><pre>{cut(t.report, 4000)}</pre></>}
       {note && <><h4>{t.state === "failed" ? "What went wrong" : "Why"}</h4><pre>{cut(note, 4000)}</pre></>}
       {starts && <><h4>Starts</h4><pre>{cut(starts, 4000)}</pre></>}
       {removal && <><h4>Its workspace</h4><pre>{removal}</pre></>}
-    </div>
+    </>
   );
 }

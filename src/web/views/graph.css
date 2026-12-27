@@ -1,4 +1,5 @@
 .graph {
+  --graph-chain-width: 3px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -42,11 +43,12 @@
   vector-effect: non-scaling-stroke;
 }
 .graph .graph-edge[data-tone] { stroke-dasharray: none; }
-.graph .graph-edge[data-critical="true"] { stroke-width: 3; }
+.graph .graph-edge[data-critical="true"] { stroke-width: var(--graph-chain-width); }
 .graph .graph-edge[data-dim="true"] { opacity: 0.24; }
 .graph .graph-node {
   position: absolute;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   justify-content: stretch;
   gap: var(--space-1);
@@ -64,6 +66,7 @@
 .graph .graph-node strong, .graph .graph-node time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph .graph-node strong { font-size: var(--size-m); }
 .graph .graph-node-title, .graph .graph-node-status { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.graph .graph-node-status .badge { max-width: 100%; height: auto; min-height: 20px; padding-block: 3px; white-space: normal; line-height: 1.25; }
 .graph .graph-node-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; }
 .graph .graph-node-note, .graph .graph-node time { color: var(--dim); font-size: var(--size-xs); }
 .graph .graph-zoom {
@@ -96,7 +99,7 @@
 .graph .graph-legend i { width: var(--space-4); border-top: 2px dashed var(--graph-ink); }
 .graph .graph-legend i[data-tone] { border-top-style: solid; }
 .graph .graph-legend .graph-mark { width: 9px; border: 0; background: var(--dim); }
-.graph .graph-legend .graph-chain-key { border-top: 4px double var(--text); }
+.graph .graph-legend .graph-chain-key { border-top-width: var(--graph-chain-width); }
 .graph .graph-keys { gap: var(--space-1); }
 .graph .graph-outline { padding: var(--space-4); overflow-wrap: anywhere; }
 .graph .graph-outline .list-row {

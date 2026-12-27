@@ -145,7 +145,7 @@ describe("the graph view", () => {
       await click(host, first);
       expect(host.querySelector(".graph-outline")).toBeTruthy();
       await click(host, "Show graph");
-      await click(host, "Fold first tasks");
+      await click(host, "Fold tasks without dependencies");
       await click(host, "Fold finished");
       const initial = transform(host);
       await click(host, "Zoom in");
@@ -193,10 +193,10 @@ describe("the graph view", () => {
       expect(all).toContain("api-contract");
       expect(all).toContain("cart-service");
       expect(all).toContain(task.name);
-      await click("Fold first tasks");
+      await click("Fold tasks without dependencies");
       expect(nodes()).not.toContain("api-contract");
       expect(nodes()).toContain("cart-service");
-      await click("Fold first tasks");
+      await click("Fold tasks without dependencies");
       expect(nodes()).toEqual(all);
       await click("Fold finished");
       expect(nodes()).not.toContain("cart-service");

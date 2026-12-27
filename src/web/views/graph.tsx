@@ -108,7 +108,7 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
     <Toolbar>
       <span className="graph-total">{plural(tasks.length, "task")}{blocked > 0 && ` · ${blocked} blocked`}</span>
       <div className="graph-filters">
-        <Button aria-pressed={foldIndependent} onClick={() => pick({ foldIndependent: !foldIndependent })} data-tip="Tasks with no dependencies">Fold first tasks</Button>
+        <Button aria-pressed={foldIndependent} onClick={() => pick({ foldIndependent: !foldIndependent })}>Fold tasks without dependencies</Button>
         <Button aria-pressed={foldFinished} onClick={() => pick({ foldFinished: !foldFinished })}>Fold finished</Button>
       </div>
       <Button icon={outline ? Workflow : ListTree} onClick={() => pick({ outline: !outline })}>{outline ? "Show graph" : "Show outline"}</Button>
@@ -240,7 +240,7 @@ function Diagram({ projectId, plan, rows, visible, chain, onOpen }: {
         <li><i data-tone="held" />Still blocks</li>
         <li><i />Doesn’t block</li>
         <li><i className="graph-mark" />Waits for something else</li>
-        <li><i className="graph-chain-key" />Critical chain</li>
+        <li><i className="graph-chain-key" data-tone="held" />Critical chain</li>
       </ul>
       <p id={label} className="graph-sr">Use the arrow keys to pan, plus or minus to zoom, and zero to fit the graph.</p>
       <p className="graph-keys" aria-hidden="true"><Kbd>↑↓←→</Kbd> Pan <Kbd>+</Kbd><Kbd>−</Kbd> Zoom <Kbd>0</Kbd> Fit</p>
