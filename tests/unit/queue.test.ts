@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { AgentState, ProjectConfig, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
+import { AtPrompt } from "../../src/shared/prompt.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 
@@ -318,6 +319,41 @@ test("a message that couldn't be sent at once stays in the queue", async () => {
   await expect(app.queue.send({ workspaceId: config.id, id: item.id })).rejects.toThrow("isn't running");
   expect(texts()).toEqual(["mine"]);
   expect(app.queue.view(config.id).ready).toBe(true);
+});
+
+test("what wasn't typed starts no turn and ends none, however many were refused at once", async () => {
+  const turns = () => (app.queue as any).turns as Map<string, unknown>;
+  const { say } = app.workspaces;
+  (app.workspaces as any).say = async () => { await Bun.sleep(1); throw new AtPrompt(); };
+  await Promise.allSettled([app.queue.say(config.id, "x"), app.queue.say(config.id, "y")]);
+  expect(turns().size).toBe(0);
+  app.workspaces.say = say;
+  await app.queue.say(config.id, "ok");
+  const turn = turns().get(config.id);
+  expect(turn).toBeDefined();
+  for (const why of [new AtPrompt(), new Error("there is nothing to say"), new Error("api isn't running")]) {
+    (app.workspaces as any).say = async () => { throw why; };
+    await expect(app.queue.say(config.id, "z")).rejects.toThrow(why.message);
+    expect(turns().get(config.id)).toBe(turn);
+  }
+});
+
+test("while something is said at once, the queue and Mindhead's news type nothing", async () => {
+  const typing = Promise.withResolvers<void>();
+  (app.workspaces as any).say = () => typing.promise;
+  app.queue.add(config.id, "mine");
+  const said = app.queue.say(config.id, "now");
+  await flush();
+  expect(typed).toEqual([]);
+  app.messenger.tell(config.id, "an agent finished");
+  await news();
+  expect([typed, app.queue.view(config.id).ready]).toEqual([[], false]);
+  typing.resolve();
+  await said;
+  await flush();
+  await news();
+  // Now for the turn that it started.
+  expect(typed).toEqual([]);
 });
 
 test("somebody typing in the terminal is not typed over", async () => {

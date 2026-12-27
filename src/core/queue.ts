@@ -28,7 +28,7 @@
  */
 
 import { isBlank } from "../shared/plain.ts";
-import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
+import { atPrompt, promptLine } from "../shared/prompt.ts";
 import type { AppState, SentHow, QueuedMessage, Said, TakenOut, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
@@ -56,6 +56,8 @@ export class Queue {
   /** How long a message stays held after a window last said that it is being edited there. */
   editMs = 3 * 60_000;
   private readonly speaking = new Set<string>();
+  /** Where something is being said at once, and how much. Nothing else goes in meanwhile. */
+  private readonly saying = new Map<string, number>();
   private readonly turns = new Map<string, Turn>();
   /** The messages that are being typed in right now: it is too late to take one of them out. */
   private readonly going = new Set<string>();
@@ -220,28 +222,27 @@ export class Queue {
 
   /** Said now, as the person asked: it interrupts, and starts a turn that the queue waits out. Kept for later, it starts none. */
   async say(workspaceId: string, text: string, by: Said["by"] = "person", force = false): Promise<SentHow> {
-    const before = this.turns.get(workspaceId);
-    const turn: Turn = { began: false, sentAt: Date.now() };
-    this.turns.set(workspaceId, turn);
-    // Nothing was typed, so what was waited for before still is.
-    const untouched = () => {
-      if (this.turns.get(workspaceId) !== turn) return;
-      if (before) this.turns.set(workspaceId, before);
-      else this.turns.delete(workspaceId);
-    };
+    const at = Date.now();
+    this.saying.set(workspaceId, (this.saying.get(workspaceId) ?? 0) + 1);
     try {
       const how = await this.app.workspaces.say(workspaceId, text, by, force);
-      if (how === "later") untouched();
+      // Only what went in starts a turn. Until then, and if it didn't, what was waited for before still is.
+      if (how !== "later") this.beginTurn(workspaceId, at);
       // What an orchestrator says goes into the history with what else that changes; see its send().
       if (by === "person") this.app.orchestrators.heard(workspaceId, text, how);
       return how;
-    } catch (err) {
-      if (err instanceof AtPrompt) untouched();
-      else this.turns.delete(workspaceId);
-      throw err;
     } finally {
+      const left = this.saying.get(workspaceId)! - 1;
+      if (left) this.saying.set(workspaceId, left);
+      else this.saying.delete(workspaceId);
       this.app.changed();
     }
+  }
+
+  /** Something went in that was sent off at `at`. Of two that overlap the later one counts. */
+  private beginTurn(workspaceId: string, at: number): void {
+    const now = this.turns.get(workspaceId);
+    if (!now || now.sentAt <= at) this.turns.set(workspaceId, { began: false, sentAt: at });
   }
 
   /** Keeps what can't be typed yet, behind what was kept like this before and ahead of what was lined up. */
@@ -280,7 +281,7 @@ export class Queue {
     const w = this.app.workspaces.get(workspaceId);
     const paused = this.paused(workspaceId);
     const held = this.held(w);
-    return { items, ready: !paused && !held && !this.turns.has(workspaceId) && this.app.workspaces.listens(workspaceId), ...(paused ? { paused } : {}), ...(this.pausedByArchiving(workspaceId) ? { pausedBy: "archiving" as const } : {}), ...(held ? { held } : {}), ...(editing.length ? { editing } : {}), ...(Object.keys(gone).length ? { gone } : {}) };
+    return { items, ready: !paused && !held && !this.turns.has(workspaceId) && !this.saying.has(workspaceId) && !items.some((m) => this.going.has(m.id)) && this.app.workspaces.listens(workspaceId), ...(paused ? { paused } : {}), ...(this.pausedByArchiving(workspaceId) ? { pausedBy: "archiving" as const } : {}), ...(held ? { held } : {}), ...(editing.length ? { editing } : {}), ...(Object.keys(gone).length ? { gone } : {}) };
   }
 
   all(): Record<string, ReturnType<Queue["view"]>> {
@@ -295,7 +296,7 @@ export class Queue {
    * a turn of its own), and the person's next message hasn't waited longer.
    */
   take(to: string, at: number): boolean {
-    if (this.speaking.has(to) || this.turns.has(to)) return false;
+    if (this.speaking.has(to) || this.saying.has(to) || this.turns.has(to)) return false;
     const head = this.next(to);
     if (head && head.at < at && this.view(to).ready) return false;
     this.speaking.add(to);
@@ -305,7 +306,7 @@ export class Queue {
   /** It may type again. What was said started a turn, which the queue waits out; what wasn't, changed nothing. */
   release(to: string, told: boolean): void {
     this.speaking.delete(to);
-    if (told) this.turns.set(to, { began: false, sentAt: Date.now() });
+    if (told) this.beginTurn(to, Date.now());
   }
 
   // ── Saying them ────────────────────────────────────────────────────────
@@ -340,16 +341,17 @@ export class Queue {
       else return;
     }
     const head = this.next(id);
-    if (!head) return;
+    if (!head || this.saying.has(id)) return;
     if (this.held(w) || !this.app.workspaces.listens(id)) return;
     // News that has waited longer goes first.
     if (this.app.store.messages.all().some((m) => m.to === id && m.at <= head.at)) return;
     this.speaking.add(id);
     this.going.add(head.id);
-    this.turns.set(id, { began: false, sentAt: Date.now() });
+    const at = Date.now();
     try {
       const { taken } = await this.app.workspaces.link(id).call<{ taken: boolean }>("agent.tell", { text: head.text }, 20_000);
-      if (taken !== true) { this.turns.delete(id); return; }
+      if (taken !== true) return;
+      this.beginTurn(id, at);
       this.app.store.queued.delete(head.id);
       this.went(head, "sent");
       // Kept, so that it can be found again: see search.ts.
@@ -359,7 +361,6 @@ export class Queue {
       this.app.changed();
     } catch {
       // It went away in the meantime. The message is still here.
-      this.turns.delete(id);
     } finally {
       this.speaking.delete(id);
       this.going.delete(head.id);
