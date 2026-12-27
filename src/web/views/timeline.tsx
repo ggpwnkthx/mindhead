@@ -114,10 +114,20 @@ function Density({ items, look, jump }: { items: ShownTurn[]; look: Look; jump(i
   </nav>;
 }
 
-function FilesTouched({ files, choose, close }: { files: TouchedFile[]; choose(path: string): void; close(): void }) {
+function FilesTouched({ files, remaining, choose, close }: {
+  files: TouchedFile[];
+  remaining?: { turns: number; busy: boolean; error: boolean; load(): void };
+  choose(path: string): void;
+  close(): void;
+}) {
   const [count, setCount] = useState(SHOWN);
   return <Dialog title="Files touched" onClose={close}>
     <div className="tl-files">
+      {remaining && <>
+        <Hint>From the last {plural(remaining.turns, "turn")}. Older activity isn't loaded.</Hint>
+        {remaining.error && <Notice tone="failed">Couldn't read older activity. Try loading it again.</Notice>}
+        <Button onClick={remaining.load} busy={remaining.busy}>Load all</Button>
+      </>}
       {files.length ? <List>{files.slice(0, count).map(file => (
         <ListRow key={file.path} title={file.path} tip={file.path} note={plural(file.count, "change")}
           side={<time dateTime={new Date(file.at).toISOString()} title={new Date(file.at).toLocaleString()}>{ago(file.at)}</time>}
@@ -208,7 +218,7 @@ function AgentTimeline({ w }: { w: Workspace }) {
           {!error && history.why && <ActivityNote w={w} why={history.why} retry={reload} />}
           {error && <Banner tone="failed" actions={retry(reload)}><p>Couldn’t update activity. Try again to see new events.</p></Banner>}
           {olderError && <Notice tone="failed">Couldn’t read older activity. Try loading it again.</Notice>}
-          {history.more && <div className="tl-load"><Button onClick={older} busy={olderBusy}>{olderBusy ? "Reading older activity" : "Load older activity"}</Button></div>}
+          {history.more && <div className="tl-load"><Button onClick={() => older()} busy={olderBusy}>{olderBusy ? "Reading older activity" : "Load older activity"}</Button></div>}
           {shown.length ? <ol className="tl-turns" aria-label="Turns">
             {shown.map(item => <TurnRow key={item.turn.id} item={item} open={expanded[item.turn.id] ?? (item.current || filtering)}
               full={full} look={look} toggle={toggle} openFile={openFile} restore={setCheckpoint} />)}
@@ -222,7 +232,9 @@ function AgentTimeline({ w }: { w: Workspace }) {
 
   return <section className="timeline" aria-label="Activity timeline">
     {content}
-    {filesOpen && <FilesTouched files={files} choose={file => { setFilters(f => ({ ...f, file })); setFilesOpen(false); }} close={() => setFilesOpen(false)} />}
+    {filesOpen && <FilesTouched files={files}
+      remaining={history?.more ? { turns: turns.length, busy: olderBusy, error: olderError, load: () => older(true) } : undefined}
+      choose={file => { setFilters(f => ({ ...f, file })); setFilesOpen(false); }} close={() => setFilesOpen(false)} />}
     {checkpoint !== undefined && <RestoreDialog w={w} n={checkpoint} onClose={() => setCheckpoint(undefined)} onDone={reload} />}
   </section>;
 }

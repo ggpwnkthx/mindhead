@@ -235,8 +235,9 @@ goes to it.
 **Timeline** is the same history by turn: for each, how long it took, the commands,
 the files edited, the test runs and the questions, and whether something failed. Open a
 turn for its events. A bar above jumps to a time, a box filters by words, "Filters" by
-kind or to errors only, and "Files touched" lists every file and shows what happened to
-it. From a checkpoint in it you can restore the code.
+kind or to errors only, and "Files touched" lists the files edited in the turns you have
+loaded. If older activity is still missing, "Load all" in the list reads it too. From a
+checkpoint you can restore the code.
 
 A file that is named together with a line, in the chat, at a failed test or in an
 error's stack, opens at that line and marks it.

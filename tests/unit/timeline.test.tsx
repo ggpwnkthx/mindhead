@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createDemo } from "../../src/demo/index.ts";
+import { serve } from "../../src/server/server.ts";
+import { hasBrowser, startBrowser } from "../e2e/browser.ts";
 import { timelineFixture } from "../../src/demo/timeline.ts";
-import { eventId, page, type ActivityEvent } from "../../src/shared/activity.ts";
+import { eventId, page, type ActivityEvent, type ActivityQuery } from "../../src/shared/activity.ts";
 import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry, turnTitle } from "../../src/web/views/timeline/model.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -152,3 +155,45 @@ test("renders every activity and tool kind with text and a time", () => {
   expect(html).toContain("&lt;script&gt;");
   expect(html).not.toContain("<script>");
 });
+
+test.skipIf(!hasBrowser)("Files touched says when a page is missing and Load all adds its file", async () => {
+  const edit = (at: number, path: string): ActivityEvent => ({
+    id: eventId(at, path), at, kind: "tool", tool: "edit", name: "Edit", title: path, input: JSON.stringify({ path }), ok: true,
+  });
+  const now = Date.now();
+  const history = [
+    edit(now - 86_400_000, "src/old.ts"),
+    ...Array.from({ length: 99 }, (_, i): ActivityEvent => ({
+      at: now - 100 + i, id: eventId(now - 100 + i, "note"), kind: "agent", text: "Working on checkout.",
+    })),
+    edit(now, "src/new.ts"),
+  ];
+
+  const browser = await startBrowser();
+  try {
+    const demo = createDemo();
+    demo.api = { ...demo.api, "activity.list": (query: ActivityQuery) => page(history, query, "full") };
+    const server = await serve({ port: 0, demo });
+    try {
+      const tab = await browser.open(`${server.info.url}/#/w/w_dark/timeline`);
+      const button = (label: string) => `[...document.querySelectorAll("button")].find(el => el.textContent === ${JSON.stringify(label)})`;
+      await tab.until(`!!${button("Files touched")}`);
+      await tab.run(`${button("Files touched")}.click()`);
+      const dialog = `document.querySelector('dialog[open][aria-label="Files touched"]')`;
+      const words = () => tab.run<string>(`${dialog}.textContent`);
+      expect(await words()).toContain("From the last 1 turn. Older activity isn't loaded.");
+      expect(await words()).toContain("src/new.ts");
+      expect(await words()).not.toContain("src/old.ts");
+
+      await tab.run(`${button("Load all")}.click()`);
+      await tab.until(`${dialog}.textContent.includes("src/old.ts")`);
+      expect(await words()).toContain("src/new.ts");
+      expect(await words()).not.toContain("Older activity isn't loaded.");
+      await tab.close();
+    } finally {
+      server.stop();
+    }
+  } finally {
+    browser.stop();
+  }
+}, 30_000);
