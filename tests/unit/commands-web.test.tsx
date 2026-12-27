@@ -80,7 +80,7 @@ test("without a command for the project the menu says so, with or without a shel
     did = [];
     await page.show(() => tab());
     await page.click(page.button("Saved commands"));
-    expect(page.all(".menu .menu-items > *").map((e) => e.textContent)).toEqual(["No saved commands for this project", "Add one"]);
+    expect(page.all(".menu .menu-items :is(h4, button)").map((e) => e.textContent)).toEqual(["No saved commands for this project", "Add one"]);
     await page.click(page.button("Add one"));
     expect(did).toEqual(["/settings/snippets/commands"]);
   }
