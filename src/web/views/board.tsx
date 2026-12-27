@@ -23,7 +23,7 @@ import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, Me
 import { RightNow } from "../ui/right-now.tsx";
 import { TaskHistory } from "../ui/task-history.tsx";
 import { SignalBadge } from "../ui/task-signals.tsx";
-import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, isOpen, type Move, movesOf, type Target, workOf } from "./board-model.ts";
+import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, isOpen, mergeRequest, type Move, movesOf, reviewKey, type Target, workOf } from "./board-model.ts";
 import { newAgent, openTab, openWorkspace, useSay, useStatus, useTaskLook } from "./kit.ts";
 import "./board.css";
 
@@ -51,6 +51,7 @@ export function Board({ projectId }: { projectId: string }) {
   const status = useStatus();
   const { needs } = inboxOf(app, useSeen());
   const [stored, setFilters] = useStored<Filters>(`board.${projectId}`, {});
+  const [pending, setPending] = useStored<string[]>("board.accepting", []);
   const [tab, setTab] = useState<Column>();
   const trigger = useRef<HTMLElement | null>(null);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; key: string }>();
@@ -69,7 +70,11 @@ export function Board({ projectId }: { projectId: string }) {
   const project = app.projects.find((p) => p.id === projectId);
   const everywhere = !!stored.everywhere;
   const ids = new Set(everywhere ? app.projects.map((p) => p.id) : [projectId]);
-  const all = project ? cardsOf(app, ids, (w) => status(w).status) : [];
+  const all = project ? cardsOf(app, ids, (w) => status(w).status, pending) : [];
+  const accepted = (card: Card) => {
+    const reviews = new Set(app.tasks.filter(t => t.state === "review").map(reviewKey));
+    setPending([...pending.filter(key => reviews.has(key)), reviewKey(card.task!)]);
+  };
   const moved = useMoved(all);
   const target = dialog && "id" in dialog ? app.workspaces.find((w) => w.id === dialog.id) : undefined;
   // The card as it is now: the orchestrator may have accepted the task, or gone, while the question was open.
@@ -162,7 +167,7 @@ export function Board({ projectId }: { projectId: string }) {
       {dialog?.kind === "stop" && target && <StopDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && target && <RemoveDialog w={target} onClose={() => setDialog(undefined)} />}
       {archiving && <ArchiveDialog list={[archiving]} onClose={() => setDialog(undefined)} run={() => archive(archiving)} />}
-      {accepting && <AcceptTask card={accepting} onClose={() => setDialog(undefined)} />}
+      {accepting && <AcceptTask card={accepting} accepted={accepted} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "drop" && <DropTask card={dialog.card} onClose={() => setDialog(undefined)} />}
     </div>
   );
@@ -172,11 +177,12 @@ export function Board({ projectId }: { projectId: string }) {
 const MOVE_WORDS: Record<Exclude<Move, "drop">, string> = { start: "Drop here to start it", stop: "Drop here to stop it", accept: "Drop here to accept it: the orchestrator merges it", archive: "Drop here to archive it", bringBack: "Drop here to bring it back" };
 
 /** Only the orchestrator merges, so this is a message to it, sent the way every message box sends one. */
-function AcceptTask({ card: c, onClose }: { card: Card; onClose(): void }) {
+function AcceptTask({ card: c, accepted, onClose }: { card: Card; accepted(card: Card): void; onClose(): void }) {
   const say = useSay(c.lead!);
   const name = c.task!.name;
   const run = async () => {
-    const sent = await say.send(`The person accepts ${name}: merge it.`);
+    const sent = await say.send(mergeRequest(name));
+    if (sent) accepted(c);
     // A message that had to be lined up says so by itself.
     if (sent && say.now) toast(`Told the orchestrator to merge ${name}`);
     return sent;
@@ -275,6 +281,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       {line && <p className="board-line">{line}</p>}
       <div className="board-badges">
         <StatusBadge look={look}>{archived ? "Archived" : undefined}</StatusBadge>
+        {c.accepting && <Badge>Acceptance pending</Badge>}
         <SignalBadge lines={signals} />
         {(work === "merged" || work === "published") && <Badge>{work === "merged" ? "Merged" : "Published"}</Badge>}
         {adopted && <Badge tip={adopted}>Adopted</Badge>}

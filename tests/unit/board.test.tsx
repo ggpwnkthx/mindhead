@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { act } from "react";
+import { act, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Task, Workspace } from "../../src/shared/types.ts";
@@ -123,7 +123,7 @@ let state = app;
 let narrow = false;
 const calls: string[] = [];
 let went = "";
-standIn({ go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id?: string; workspaceId?: string; text?: string }) => { calls.push([method, p.id ?? p.workspaceId, p.text].filter(Boolean).join(" ")); return {}; } });
+standIn({ useStored: <T,>(_key: string, fallback: T) => useState(fallback), go: (to: string) => { went = to; }, useApp: () => state, useNarrow: () => narrow, rpc: async (method: string, p: { id?: string; workspaceId?: string; text?: string }) => { calls.push([method, p.id ?? p.workspaceId, p.text].filter(Boolean).join(" ")); return {}; } });
 const { Board, menuOf } = await import("../../src/web/views/board.tsx");
 const { ArchiveQuestion } = await import("../../src/web/organize.tsx");
 
@@ -418,6 +418,13 @@ describe("an open task on the board", () => {
     expect(labels(app, named("search-claude"))).not.toContain("Accept");
   });
 
+  test("a paused merge instruction already in the queue prevents another acceptance", () => {
+    const queued = structuredClone(app);
+    queued.queued.w_lead = { ready: false, paused: true, items: [{ id: "q", workspaceId: "w_lead", at: Date.now(), pos: 0, text: "The person accepts inventory-sync: merge it." }] };
+    const card = named("inventory-sync", cardsOf(queued, shop, statusFor(queued)));
+    expect(movesOf(card).done).toBeUndefined();
+  });
+
   for (const ready of [false, true]) test(`tells the orchestrator from the menu, ${ready ? "at once when it is idle" : "in its queue while it is busy"}`, async () => {
     state = structuredClone(app);
     state.queued.w_lead = { items: [], ready };
@@ -433,6 +440,9 @@ describe("an open task on the board", () => {
       expect(calls).toEqual([]);
       expect(win.document.querySelector("dialog")!.textContent).toContain("The orchestrator is told to merge it");
       await click([...win.document.querySelectorAll("dialog button")].find((b) => b.textContent === "Accept")!);
+      await click(host.querySelector('[data-card="inventory-sync"] [aria-label="More for inventory-sync"]')!);
+      expect(!!button("Accept")).toBe(false);
+      expect(host.querySelector('[data-card="inventory-sync"]')?.textContent).toContain("Acceptance pending");
       expect(calls).toEqual([`${ready ? "queue.send" : "queue.add"} w_lead The person accepts inventory-sync: merge it.`]);
       expect(win.document.querySelector("dialog")).toBeNull();
     }).finally(() => { for (const key of ["Element", "innerWidth", "innerHeight"]) Reflect.deleteProperty(globalThis, key); });

@@ -71,6 +71,7 @@ export interface Card {
   w?: Workspace;
   /** The project's orchestrator, if it has one that isn't put away. */
   lead?: Workspace;
+  accepting?: boolean;
   status?: Status;
   column: Column;
   /** What keeps a planned task from starting. */
@@ -86,10 +87,15 @@ export interface Card {
   askedAgent?: InboxItem;
 }
 
-type State = Pick<AppState, "workspaces" | "tasks" | "inbox" | "projects" | "hosts" | "assessments">;
+type State = Pick<AppState, "workspaces" | "tasks" | "inbox" | "projects" | "hosts" | "assessments" | "queued">;
+
+export const mergeRequest = (name: string) => `The person accepts ${name}: merge it.`;
+
+/** Another attempt or a new report is fresh work to check. */
+export const reviewKey = (task: Task) => JSON.stringify([task.id, task.workspaceId, task.startedAt ?? task.at, task.history?.findLast(e => e.what === "reported")?.at]);
 
 /** A task and its workspace are one card. In an order that doesn't change while things happen. */
-export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (w: Workspace) => Status): Card[] {
+export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (w: Workspace) => Status, pending: readonly string[] = []): Card[] {
   const spaces = new Map(app.workspaces.filter((w) => projectIds.has(w.projectId)).map((w) => [w.id, w]));
   const indexes = new Map<string, TaskIndex>();
   const indexFor = (id: string) => { let index = indexes.get(id); if (!index) indexes.set(id, index = indexOf(app.tasks, id)); return index; };
@@ -104,7 +110,9 @@ export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (
     const folded = column !== "done" ? undefined : archived ? "archived" : task?.state === "dropped" ? "dropped" : undefined;
     const wait = task?.state === "waiting" ? waitOf(task, app, indexFor(projectId)) : undefined;
     const lead = app.workspaces.find((x) => x.projectId === projectId && x.role && !x.archivedAt);
-    return { key, projectId, task, w, lead, status, column, wait, folded, needs, asked: mine.some((i) => i.kind !== "report"), report, askedAgent };
+    const accepting = task?.state === "review" && (pending.includes(reviewKey(task))
+      || !!lead && !!app.queued[lead.id]?.items.some(item => item.text === mergeRequest(task.name)));
+    return { key, projectId, task, w, lead, accepting, status, column, wait, folded, needs, asked: mine.some((i) => i.kind !== "report"), report, askedAgent };
   };
   const out: Card[] = [];
   const taken = new Set<string>();
@@ -145,7 +153,7 @@ export function movesOf(c: Card): Partial<Record<Target, Move>> {
   }
   // Done is for finished work. An open task gets there by being accepted, which its orchestrator does once the person says so.
   if (open) {
-    if (task.state === "review" && c.column === "check" && w && c.lead) moves.done = "accept";
+    if (task.state === "review" && c.column === "check" && w && c.lead && !c.accepting) moves.done = "accept";
   } else if (c.column !== "done" && w && !busy) moves.done = "archive";
   if (w && (w.state === "stopped" || w.state === "error") && c.column !== "working") moves.working = "start";
   if (w?.state === "running" && c.column !== "idle" && columnOf(stopped) === "idle") moves.idle = "stop";

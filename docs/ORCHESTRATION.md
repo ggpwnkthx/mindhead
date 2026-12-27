@@ -329,6 +329,7 @@ ways:
   `The person accepts <task>: merge it.`, now if it is idle and after its turn otherwise,
   like a message from its message box. It merges with `mindhead accept` and handles any
   conflict; Mindhead merges nothing by itself here. The card stays in To check until then.
+  It shows "Acceptance pending" and this browser won’t offer Accept again for that review.
 - **Drop** it: pick "Drop the task" in its menu, or drag its card to the "Drop the task"
   area, which shows below the columns while the card is dragged.
 
