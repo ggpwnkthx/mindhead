@@ -1,3 +1,10 @@
+.preview .preview-load-head { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 28px; padding: 0 var(--space-3) 0 var(--space-2); text-align: left; background: var(--raise); border-bottom: 1px solid var(--line); color: var(--dim); font-size: var(--size-s); }
+.preview .preview-load-head:hover { background: var(--hover); }
+.preview .preview-load-head .chev { width: 13px; height: 13px; color: var(--faint); flex: none; }
+.preview .preview-load-at { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .preview-load-count { flex: none; }
+.preview .preview-load-head time { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.preview .preview-keep { display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .preview .preview-error { border-bottom: 1px solid var(--line); }
 .preview .preview-error-head { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 32px; padding: 0 var(--space-3) 0 var(--space-2); text-align: left; }
 .preview .preview-error-head:hover { background: var(--hover); }
@@ -15,5 +22,6 @@
   .preview .preview-error-kind { display: none; }
   .preview .preview-error-more { padding-left: var(--space-3); }
   .preview .preview-error-foot { flex-wrap: wrap; }
+  .preview .preview-tray > .toolbar { height: auto; min-height: 38px; flex-wrap: wrap; }
 }
-@media (max-width: 760px) { .preview .preview-error-head { min-height: 44px; } }
+@media (max-width: 760px) { .preview :is(.preview-error-head, .preview-load-head) { min-height: 44px; } }

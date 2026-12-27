@@ -124,6 +124,12 @@ export function countText(errors: readonly PreviewError[], and = " and "): strin
   return [errors.length - warnings && plural(errors.length - warnings, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(and);
 }
 
+/** Goes on after what is said of the page now: ", and 3 from earlier loads". Warnings only count when there is nothing else. */
+export function earlierText(earlier: readonly PreviewError[]): string {
+  const errors = earlier.filter((e) => e.level === "error").length;
+  return earlier.length ? `, and ${errors || plural(earlier.length, "warning")} from earlier loads` : "";
+}
+
 /** A stack without the message that some browsers repeat at its top. */
 export function stackOf(e: PreviewError): string {
   const stack = e.stack ?? "";
@@ -140,6 +146,14 @@ export const errorsMessage = (errors: readonly PreviewError[], here: Here, optio
  */
 export function errorsTold(errors: readonly PreviewError[], here: Here, { files = new Map(), itself }: ErrorsOptions = {}): { text: string; listed: PreviewError[] } {
   const all = merged(errors);
+  const pages = [...new Set(errors.map((e) => e.page))];
+  /** Said with each when they are of several: the same one can be from more than one. */
+  const from = (e: PreviewError) => {
+    if (pages.length < 2) return "";
+    const key = sameKey(e);
+    const on = [...new Set(errors.filter((o) => sameKey(o) === key).map((o) => o.page))].filter(Boolean);
+    return on.length ? `, at ${on.slice(0, 3).map((page) => quoted(asInside(page, here), 500)).join(" and ")}${on.length > 3 ? ` and ${on.length - 3} more` : ""}` : "";
+  };
   const parts: string[] = [];
   let size = 0;
   for (const e of all.slice(0, MESSAGE_LIMITS.errors)) {
@@ -147,7 +161,7 @@ export function errorsTold(errors: readonly PreviewError[], here: Here, { files 
     const at = e.source && placeText(e.source.url, e.source.line, e.source.column);
     const stack = stackOf(e);
     const part = [
-      `${parts.length + 1}. ${kindOf(e)}${e.count > 1 ? `, ${e.count} times` : ""}${file ? `, in the file ${quoted(file, 500)}` : ""}:`,
+      `${parts.length + 1}. ${kindOf(e)}${e.count > 1 ? `, ${e.count} times` : ""}${file ? `, in the file ${quoted(file, 500)}` : ""}${from(e)}:`,
       "",
       block(asInside([cut(e.message, MESSAGE_LIMITS.message), stack ? cut(stack, MESSAGE_LIMITS.stack) : at ? `at ${at}` : ""].filter(Boolean).join("\n"), here), MESSAGE_LIMITS.message + MESSAGE_LIMITS.stack + 500, "text"),
     ].join("\n");
@@ -155,7 +169,6 @@ export function errorsTold(errors: readonly PreviewError[], here: Here, { files 
     size += part.length;
     parts.push(part);
   }
-  const pages = [...new Set(all.map((e) => e.page))];
   const left = all.length - parts.length;
   const where = pages.length === 1 && pages[0] ? `the page at ${quoted(asInside(pages[0], here), 500)}` : `the page on port ${here.port}`;
   const inIt = new Set(all.slice(0, parts.length).map(sameKey));

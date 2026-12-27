@@ -1,6 +1,7 @@
 /** A page's errors: which are shown, how they look, and which an agent hasn't heard of. No React here, so it can be tested. */
 
-import type { PreviewError } from "../../../shared/preview.ts";
+import { PREVIEW_LIMITS, type PreviewError } from "../../../shared/preview.ts";
+import type { PageLoad } from "../../preview-bridge.ts";
 
 export type Filter = "all" | "error" | "rejection" | "console" | "request";
 
@@ -21,6 +22,43 @@ export function filtered(errors: readonly PreviewError[], filter: Filter): Previ
 
 /** What decides how they look together. */
 export const worstOf = (errors: readonly Pick<PreviewError, "level">[]): "error" | "warning" | "none" => (errors.some((e) => e.level === "error") ? "error" : errors.length ? "warning" : "none");
+
+// ── Over several loads ───────────────────────────────────────────────────
+
+/** A load of the page with what went wrong in it. */
+export interface Load extends PageLoad {
+  errors: readonly PreviewError[];
+  /** When it was over. The one that is shown now has none. */
+  left?: number;
+}
+
+/**
+ * The loads, newest first, once the page is at `now`; nothing when it can't be asked.
+ * Earlier ones stay if they have errors, and all together no more than one page may have.
+ * The same list again when nothing is different.
+ */
+export function withLoad(loads: readonly Load[], now: { load?: PageLoad; errors: readonly PreviewError[] }, keep: boolean, at = Date.now()): readonly Load[] {
+  const { load, errors } = now;
+  const [newest] = loads;
+  if (load ? newest?.id === load.id && newest.errors === errors && newest.left === undefined && (keep || loads.length === 1) : keep ? newest?.left !== undefined || !newest : !loads.length) return loads;
+  const earlier = keep ? loads.filter((l) => l.id !== load?.id && l.errors.length).map((l) => (l.left === undefined ? { ...l, left: at } : l)) : [];
+  let room: number = PREVIEW_LIMITS.errors - (load ? errors.length : 0);
+  const kept: Load[] = load ? [{ ...load, errors }] : [];
+  for (const l of earlier) {
+    if (room <= 0) break;
+    kept.push(l.errors.length > room ? { ...l, errors: l.errors.slice(-room) } : l);
+    room -= l.errors.length;
+  }
+  return kept;
+}
+
+export const isEarlier = (l: Load) => l.left !== undefined;
+
+/**
+ * What may be passed on by itself: what is on the page, and what a page had that was left while
+ * the agent was idle. What was left before that may be mended by now.
+ */
+export const current = (loads: readonly Load[], idleFrom: number): PreviewError[] => loads.flatMap((l) => (l.left === undefined || l.left >= idleFrom ? l.errors : []));
 
 // ── Telling the agent by itself ──────────────────────────────────────────
 

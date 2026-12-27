@@ -73,7 +73,8 @@ function run(): void {
     moved();
     if (document.head) new MutationObserver(moved).observe(document.head, { childList: true, subtree: true, characterData: true });
   });
-  addEventListener("pagehide", () => say({ type: "bye", page }));
+  // What went wrong right before it leaves is what a person is most likely to miss.
+  addEventListener("pagehide", () => { const errors = log.news(); say({ type: "bye", page, ...(errors.length ? { errors } : {}) }); });
   window.addEventListener("pageshow", (e) => { if (e.persisted) hello(); });
 
   // ── Mindhead's shortcuts ───────────────────────────────────────────────

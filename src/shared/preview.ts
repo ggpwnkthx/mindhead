@@ -136,8 +136,8 @@ export type ToPage =
 export type FromPage =
   /** `page` is another one after each load. */
   | { type: "hello"; page: string; location: PreviewLocation; errors: PreviewError[] }
-  /** The page is about to go. */
-  | { type: "bye"; page: string }
+  /** The page is about to go. `errors` are the last ones, that it hasn't told of yet. */
+  | { type: "bye"; page: string; errors?: PreviewError[] }
   | { type: "location"; location: PreviewLocation }
   /** One of Mindhead's shortcuts was pressed in the page. */
   | { type: "key"; code: PreviewKey }
@@ -234,7 +234,10 @@ export function readFromPage(raw: unknown): FromPage | undefined {
   const errors = (v: unknown) => list(v, PREVIEW_LIMITS.errors).flatMap(readError);
   switch (m.type) {
     case "hello": return { type: "hello", page: text(m.page, 60), location: readLocation(m.location), errors: errors(m.errors) };
-    case "bye": return { type: "bye", page: text(m.page, 60) };
+    case "bye": {
+      const last = errors(m.errors);
+      return tidy({ type: "bye" as const, page: text(m.page, 60), errors: last.length ? last : undefined });
+    }
     case "location": return { type: "location", location: readLocation(m.location) };
     case "key": {
       const code = one(m.code, PREVIEW_KEYS);

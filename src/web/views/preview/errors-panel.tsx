@@ -8,16 +8,17 @@ import type { Say } from "../../say.ts";
 import { previewLook } from "../../status.ts";
 import { ago, plural, useClock } from "../../store.ts";
 import { Act, Badge, Button, Count, Hint, IconButton, StatusDot, Switch, Tabs, Toolbar } from "../../ui.tsx";
-import { type Filter, filtered, FILTERS, worstOf } from "./errors.ts";
-import { asInside, countText, type Here, kindOf, placeText, stackOf } from "./message.ts";
+import { type Filter, filtered, FILTERS, isEarlier, type Load, worstOf } from "./errors.ts";
+import { asInside, countText, earlierText, type Here, kindOf, placeText, stackOf } from "./message.ts";
 import { sendWords } from "./picks.tsx";
 import { Place } from "./place.tsx";
 import { framesOf, type Places } from "./places.ts";
 import "./errors-panel.css";
 
-export function ErrorsPanel({ w, errors, off, here, places, say, telling, onTelling, onSend, onClear, onClose, first = "all" }: {
+export function ErrorsPanel({ w, loads, off, here, places, say, telling, onTelling, keep, onKeep, onSend, onClear, onClose, first = "all" }: {
   w: Workspace;
-  errors: readonly PreviewError[];
+  /** The newest first. */
+  loads: readonly Load[];
   /** The page can't be asked. */
   off: boolean;
   here: Here;
@@ -26,6 +27,9 @@ export function ErrorsPanel({ w, errors, off, here, places, say, telling, onTell
   /** New ones go to the agent by themselves. */
   telling: boolean;
   onTelling(on: boolean): void;
+  /** Errors stay when the page is loaded again. */
+  keep: boolean;
+  onKeep(on: boolean): void;
   onSend(errors: PreviewError[]): Promise<unknown>;
   onClear(): void;
   onClose(): void;
@@ -33,19 +37,36 @@ export function ErrorsPanel({ w, errors, off, here, places, say, telling, onTell
 }) {
   useClock();
   const [filter, setFilter] = useState<Filter>(first);
-  const [open, setOpen] = useState<number>();
+  const [open, setOpen] = useState<string>();
+  /** What a person opened or folded. By itself the newest load is open and the others aren't. */
+  const [turned, setTurned] = useState<Readonly<Record<string, boolean>>>({});
+  const errors = loads.flatMap((l) => l.errors);
+  const now = loads.find((l) => !isEarlier(l));
   const shown = filtered(errors, filter);
+  const groups = loads.map((load) => ({ load, some: filtered(load.errors, filter) })).filter((g) => g.some.length || !isEarlier(g.load));
   return (
     <section className="preview-tray" aria-label="Errors of the page">
       <Toolbar>
-        <span className="grow">{errors.length ? countText(errors, ", ") : "Errors"}</span>
+        <span className="grow">{errors.length ? `${countText(now?.errors ?? [], ", ") || (now ? "No errors" : "Errors can't be seen")}${earlierText(loads.filter(isEarlier).flatMap((l) => l.errors))}` : "Errors"}</span>
+        <label className="preview-keep" data-tip="Errors stay in the list when the page is loaded again or goes elsewhere"><Switch on={keep} onChange={onKeep} label="Keep over loads" /><span>Keep over loads</span></label>
         {errors.length > 0 && <Button kind="ghost" icon={Eraser} onClick={onClear}>Clear</Button>}
         <IconButton icon={X} label="Close" onClick={onClose} />
       </Toolbar>
       {errors.length > 0 && <Tabs<Filter> label="Kinds of errors" value={filter} onChange={setFilter} items={(Object.keys(FILTERS) as Filter[]).map((value) => { const some = filtered(errors, value); return { value, label: FILTERS[value].label, count: some.length, tone: previewLook(worstOf(some)).tone }; })} />}
       <div className="preview-scroll">
         {!shown.length && <Hint>{errors.length ? "None of this kind." : off ? "This page's errors can't be seen from here." : "None on this page. What it throws, writes to the console as an error or can't load shows up here."}</Hint>}
-        <ul className="preview-errors">{shown.map((e) => <ErrorRow key={e.id} {...{ w, e, here, places, say }} open={open === e.id} toggle={() => setOpen(open === e.id ? undefined : e.id)} send={() => onSend([e])} />)}</ul>
+        {shown.length > 0 && groups.map(({ load, some }, i) => {
+          const isOpen = turned[`${isEarlier(load)} ${load.id}`] ?? i === 0;
+          const Fold = isOpen ? ChevronDown : ChevronRight;
+          return (
+            <section key={load.id} className="preview-load">
+              <button type="button" className="preview-load-head" aria-expanded={isOpen} onClick={() => setTurned({ ...turned, [`${isEarlier(load)} ${load.id}`]: !isOpen })}>
+                <Fold className="chev" /><span className="preview-load-at">{asInside(load.url, here)}</span><span className="preview-load-count">{countText(some, ", ") || "None"}</span><time dateTime={new Date(load.at).toISOString()}>{clock(load.at)}</time>
+              </button>
+              {isOpen && (some.length ? <ul className="preview-errors">{some.map((e) => { const id = `${load.id} ${e.id}`; return <ErrorRow key={id} {...{ w, e, here, places, say }} open={open === id} toggle={() => setOpen(open === id ? undefined : id)} send={() => onSend([e])} />; })}</ul> : <Hint>None since the page was loaded.</Hint>)}
+            </section>
+          );
+        })}
       </div>
       <div className="preview-foot">
         <label className="preview-tell"><Switch on={telling} onChange={onTelling} label="Tell the agent about new errors" /><span>Tell the agent about new errors<small>Once a turn at most, while this preview is in front. The page's words reach it unread.</small></span></label>

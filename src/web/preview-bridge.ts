@@ -18,12 +18,17 @@ import { mac } from "./ui/keys.ts";
 export type { CaptureOf, PickedElement, PreviewError, PreviewLocation, PreviewShot } from "../shared/preview.ts";
 export type Screenshot = PreviewShot & { png: Blob };
 
+/** One time that a page was loaded. The page says so, but `at` is this window's clock. */
+export interface PageLoad { id: string; url: string; at: number }
+
 export interface PreviewState {
   /** The script is in the page that is shown. Not for a picture or JSON, on another site, or while a page loads. */
   connected: boolean;
   picking: boolean;
   /** Oldest first. They start over with each page that is loaded. */
   errors: PreviewError[];
+  /** The load that the errors are of. It stays until another page says hello. */
+  load?: PageLoad;
   /** Where it was last, when it isn't connected. */
   location?: PreviewLocation;
 }
@@ -132,16 +137,27 @@ export class PreviewBridge {
   }
 
   private readonly hear = (e: MessageEvent) => {
-    if (!this.origin || e.origin !== this.origin || !this.frame || e.source !== this.frame.contentWindow) return;
+    if (!this.origin || e.origin !== this.origin || !this.frame || (e.source && e.source !== this.frame.contentWindow)) return;
     const m = readFromPage(e.data);
     if (!m) return;
+    // What a page says as it goes has no sender any more in Chrome. It could be from any page of that
+    // origin, so only a goodbye counts, by the number of the load, and it can only add errors.
+    if (!e.source) {
+      if (m.type === "bye" && this.state.connected && m.page === this.page && m.errors) this.set({ errors: merged(this.state.errors, m.errors) });
+      return;
+    }
     if (m.type === "hello") {
       clearTimeout(this.late);
       if (m.page !== this.page) this.gone();
       this.page = m.page;
-      return this.set({ connected: true, location: m.location, errors: m.errors });
+      const { load } = this.state;
+      return this.set({ connected: true, location: m.location, errors: m.errors, load: load?.id === m.page ? load : { id: m.page, url: m.location.url, at: Date.now() } });
     }
-    if (m.type === "bye") return void (m.page === this.page && this.gone());
+    if (m.type === "bye") {
+      if (m.page !== this.page) return;
+      if (m.errors) this.set({ errors: merged(this.state.errors, m.errors) });
+      return this.gone();
+    }
     if (!this.state.connected) return;
     switch (m.type) {
       case "location": return this.set({ location: m.location }, true);

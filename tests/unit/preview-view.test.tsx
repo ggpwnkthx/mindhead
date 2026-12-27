@@ -1,6 +1,6 @@
 import { standIn } from "./fake-store.ts";
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { act } from "react";
+import { act, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { button, withView } from "./view-dom.ts";
 import type { Workspace } from "../../src/shared/types.ts";
@@ -23,7 +23,7 @@ standIn({
   toast: (text: string, opts?: { action?: { run(): void } }) => { notices.push({ text, undo: opts?.action?.run }); },
   saveStored: (key: string, value: unknown) => { stored[key] = value; },
   loadStored: (key: string, fallback: unknown) => stored[key] ?? fallback,
-  useStored: (key: string, fallback: unknown) => [stored[key] ?? fallback, () => {}],
+  useStored: (key: string, fallback: unknown) => { const [value, set] = useState(stored[key] ?? fallback); return [value, (next: unknown) => { stored[key] = next; set(next); }]; },
 });
 // All of the rest stays what it is, for the test of the bridge itself.
 const bridge = { ...(await import("../../src/web/preview-bridge.ts")) };
@@ -31,6 +31,8 @@ mock.module("../../src/web/preview-bridge.ts", () => ({ ...bridge, usePreviewBri
 
 const { Preview } = await import("../../src/web/views/preview.tsx");
 const { ErrorsPanel } = await import("../../src/web/views/preview/errors-panel.tsx");
+const { current, withLoad } = await import("../../src/web/views/preview/errors.ts");
+const { errorsMessage } = await import("../../src/web/views/preview/message.ts");
 const { PickTray, usePicks } = await import("../../src/web/views/preview/picks.tsx");
 
 const w = { id: "w1", name: "api", state: "running", agent: { state: "idle", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
@@ -50,7 +52,7 @@ beforeEach(() => {
   notices = [];
   beside = {};
   state = { workspaces: [], templates: [], commands: [], projects: [], queued: { w1: { items: [], ready: true } }, forwards: [{ workspaceId: "w1", port: 5173, localPort: 40002 }], previews: [{ workspaceId: "w1", port: 5173, url: `${ORIGIN}/`, origin: ORIGIN }] };
-  page = { connected: true, picking: false, errors: [], location: { url: `${ORIGIN}/cart?a=1`, title: "Cart", canGoBack: true, canGoForward: false }, pick: async () => undefined, cancelPick: none, capture: async () => { throw new Error("no"); }, clearErrors: none, navigate: () => true, reload: none, back: none, forward: none };
+  page = { connected: true, picking: false, errors: [], load: { id: "a", url: `${ORIGIN}/`, at: 1000 }, location: { url: `${ORIGIN}/cart?a=1`, title: "Cart", canGoBack: true, canGoForward: false }, pick: async () => undefined, cancelPick: none, capture: async () => { throw new Error("no"); }, clearErrors: none, navigate: () => true, reload: none, back: none, forward: none };
 });
 
 test("the toolbar shows where the page is, and leads to the plain port in a browser tab", () => {
@@ -88,7 +90,7 @@ test("without an address yet it says what it waits for, and from elsewhere why t
   expect(show()).toContain("Not from this computer");
 });
 
-const panel = (errors: PreviewError[], over: object = {}) => plain(renderToStaticMarkup(<ErrorsPanel {...{ w, errors, here, places, say }} off={false} telling={false} onTelling={none} onSend={async () => {}} onClear={none} onClose={none} {...over} />));
+const panel = (errors: PreviewError[], over: object = {}) => plain(renderToStaticMarkup(<ErrorsPanel {...{ w, here, places, say }} loads={[{ id: "a", url: `${ORIGIN}/`, at: 1000, errors }]} keep onKeep={none} off={false} telling={false} onTelling={none} onSend={async () => {}} onClear={none} onClose={none} {...over} />));
 
 test("the panel lists errors with kind, count and time, and passing them on by itself is off", () => {
   const html = panel([error({ count: 12, message: `at ${ORIGIN}/x <img src=x onerror=alert(1)>` }), error({ id: 2, kind: "network", message: "GET /a answered 500" })]);
@@ -228,5 +230,104 @@ test("of two previews side by side, the one a shortcut was pressed in takes it",
     // Elsewhere in the window: the first.
     await press(win.document.body);
     expect(picked).toEqual(["second", "first", "first"]);
+  });
+});
+
+describe("the errors of several loads", () => {
+  const PAGES = { cart: { id: "a", url: `${ORIGIN}/cart`, at: 1000 }, done: { id: "b", url: `${ORIGIN}/done`, at: 2000 }, home: { id: "c", url: `${ORIGIN}/`, at: 3000 } };
+  /** What the script says once the page is loaded. */
+  let goTo: (load: keyof typeof PAGES, errors: PreviewError[]) => Promise<void>;
+  let cleared = 0;
+  function Shown() {
+    const [, draw] = useState(0);
+    const update = (next: Partial<PreviewControls>) => act(async () => { page = { ...page, ...next }; draw((n) => n + 1); });
+    goTo = (load, errors) => update({ load: PAGES[load], errors });
+    page.clearErrors = () => { cleared++; page = { ...page, errors: [] }; draw((n) => n + 1); };
+    return <Preview w={w} port={5173} />;
+  }
+  const broken = (id: number, message: string, over: Partial<PreviewError> = {}) => error({ id, message, last: id, ...over });
+  const press = (host: HTMLElement, label: string) => act(async () => button(host, label).click());
+  const inToolbar = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[aria-label^="Errors of the page"]')!;
+  const groups = (host: HTMLElement) => [...host.querySelectorAll(".preview-load")].map((g) => ({
+    at: g.querySelector(".preview-load-at")!.textContent, open: g.querySelector(".preview-load-head")!.getAttribute("aria-expanded") === "true", errors: [...g.querySelectorAll(".preview-error-text")].map((e) => e.textContent),
+  }));
+  /** Two on the first page, then one on the next, with the panel open. */
+  const two = (check: (host: HTMLElement) => Promise<void>) => withView(<Shown />, async (host) => {
+    await goTo("cart", [broken(1, "no cart"), broken(2, "no price")]);
+    await goTo("done", [broken(1, "no receipt")]);
+    await act(async () => inToolbar(host).click());
+    await check(host);
+  });
+
+  test("each load is a group with its address, the newest open, and the toolbar counts that one", () => two(async (host) => {
+    expect(inToolbar(host).textContent).toBe("1");
+    expect(inToolbar(host).getAttribute("data-tip")).toBe("1 error, and 2 from earlier loads");
+    expect(groups(host)).toEqual([{ at: "http://localhost:5173/done", open: true, errors: ["no receipt"] }, { at: "http://localhost:5173/cart", open: false, errors: [] }]);
+    await act(async () => host.querySelectorAll<HTMLButtonElement>(".preview-load-head")[1]!.click());
+    expect(groups(host)[1]).toEqual({ at: "http://localhost:5173/cart", open: true, errors: ["no price", "no cart"] });
+    // A page without any is there as well, or the next one would look like the current one.
+    await goTo("home", []);
+    expect(inToolbar(host).getAttribute("data-tip")).toBe("No errors, and 3 from earlier loads");
+    expect(groups(host).map((g) => [g.at, g.open])).toEqual([["http://localhost:5173/", true], ["http://localhost:5173/done", false], ["http://localhost:5173/cart", true]]);
+  }));
+
+  test("Clear empties the list, of all loads", () => two(async (host) => {
+    cleared = 0;
+    await press(host, "Clear");
+    expect(cleared).toBe(1);
+    expect(groups(host)).toEqual([]);
+    expect(inToolbar(host).getAttribute("data-tip")).toBe("No errors");
+    await goTo("home", [broken(1, "again")]);
+    expect(groups(host).map((g) => g.errors)).toEqual([["again"]]);
+  }));
+
+  test("without the switch the list starts over with each load", () => two(async (host) => {
+    const keep = button(host, "Keep over loads");
+    expect(keep.getAttribute("aria-checked")).toBe("true");
+    await act(async () => keep.click());
+    expect(groups(host).map((g) => g.errors)).toEqual([["no receipt"]]);
+    await goTo("home", [broken(1, "no home")]);
+    expect(groups(host).map((g) => g.errors)).toEqual([["no home"]]);
+    expect(stored["preview.w1.5173.keep"]).toBe(false);
+  }));
+
+  test("the message says where each is from when they are of several addresses", async () => {
+    const cart = broken(1, "no cart", { page: PAGES.cart.url });
+    expect(errorsMessage([cart, broken(2, "no price", { page: PAGES.cart.url })], here)).not.toContain(", at");
+    const text = errorsMessage([cart, broken(1, "no receipt", { page: PAGES.done.url }), broken(2, "no cart", { page: PAGES.done.url })], here);
+    expect(text).toContain("1. Uncaught error, 2 times, at `http://localhost:5173/cart` and `http://localhost:5173/done`:");
+    expect(text).toContain("2. Uncaught error, at `http://localhost:5173/done`:");
+  });
+});
+
+describe("what is kept of earlier loads", () => {
+  const load = (id: string) => ({ id, url: `${ORIGIN}/${id}`, at: 1 });
+  const some = (n: number) => Array.from({ length: n }, (_, i) => error({ id: i + 1, message: `no ${i + 1}` }));
+
+  test("all together no more than one page may have, the oldest go first", () => {
+    let loads = withLoad([], { load: load("a"), errors: some(200) }, true, 10);
+    loads = withLoad(loads, { load: load("b"), errors: some(150) }, true, 20);
+    loads = withLoad(loads, { load: load("c"), errors: some(50) }, true, 30);
+    expect(loads.map((l) => [l.id, l.errors.length, l.left])).toEqual([["c", 50, undefined], ["b", 150, 30], ["a", 100, 20]]);
+    expect(loads[2]!.errors.at(-1)!.id).toBe(200);
+    expect(withLoad(loads, { load: loads[0], errors: loads[0]!.errors }, true)).toBe(loads);
+    expect(withLoad(loads, { load: load("d"), errors: some(300) }, true).map((l) => l.id)).toEqual(["d"]);
+  });
+
+  test("a page without errors leaves nothing, and one that can't be asked has no errors", () => {
+    let loads = withLoad([], { load: load("a"), errors: [] }, true);
+    loads = withLoad(loads, { load: load("b"), errors: some(1) }, true);
+    expect(loads.map((l) => l.id)).toEqual(["b"]);
+    loads = withLoad(loads, { errors: [] }, true, 5);
+    expect(loads.map((l) => [l.id, l.left])).toEqual([["b", 5]]);
+    expect(withLoad(loads, { errors: [] }, true)).toBe(loads);
+    expect(withLoad(loads, { errors: [] }, false)).toEqual([]);
+    // It only took long to answer.
+    expect(withLoad(loads, { load: load("b"), errors: some(1) }, true).map((l) => [l.id, l.left])).toEqual([["b", undefined]]);
+  });
+
+  test("the agent isn't told by itself of what was left before it finished its turn", () => {
+    const loads = [{ ...load("c"), errors: [error({ message: "now" })] }, { ...load("b"), left: 30, errors: [error({ message: "right before" })] }, { ...load("a"), left: 20, errors: [error({ message: "mended by now" })] }];
+    expect(current(loads, 25).map((e) => e.message)).toEqual(["now", "right before"]);
   });
 });

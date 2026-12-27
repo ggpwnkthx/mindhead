@@ -23,7 +23,7 @@ test("what is sent is what is read, both ways", () => {
   for (const m of down) expect(readToPage(envelope(m))).toEqual(m);
   const up: FromPage[] = [
     { type: "hello", page: "p", location: { ...at, canGoBack: false }, errors: [error(1, { stack: "a\nb", source: { url: "http://x/a.js", line: 3 }, request: { method: "GET", url: "/a", status: 404 } })] },
-    { type: "bye", page: "p" }, { type: "location", location: at }, { type: "errors", list: [error(2)] },
+    { type: "bye", page: "p" }, { type: "bye", page: "p", errors: [error(1)] }, { type: "location", location: at }, { type: "errors", list: [error(2)] },
     { type: "picked", id: 1 },
     { type: "picked", id: 1, element: { selector: "#a", tag: "a", classes: ["b"], text: "x", html: "<a>", box: { x: -1, y: 2, width: 3, height: 4 }, styles: { color: "red" }, url: at.url, source: { file: "a.tsx", line: 4, components: ["App"], by: "react" } } },
     { type: "captured", id: 2, png: png(20, 10), shot: { width: 20, height: 10, viewport: { width: 10, height: 5 }, ratio: 2, box: { x: 0, y: 0, width: 10, height: 5 }, missing: ["A video"] } },
@@ -95,8 +95,31 @@ test("errors come together by their number, and start over with another page", (
   expect(bridge.get().errors).toHaveLength(PREVIEW_LIMITS.errors);
   hear({ type: "bye", page: "p" });
   expect(bridge.get().connected).toBe(false);
+  expect(bridge.get().load).toMatchObject({ id: "p", url: at.url });
+  const { load } = bridge.get();
+  hear(hello("p"));
+  expect(bridge.get().load).toBe(load!);
   hear(hello("q"));
   expect(bridge.get().errors).toEqual([]);
+  expect(bridge.get().load).toMatchObject({ id: "q", url: at.url });
+});
+
+test("what goes wrong right before a page leaves is heard, though it has no sender by then", () => {
+  const { bridge, hear } = bridged();
+  hear(hello("p", [error(1)]));
+  const last = { type: "bye", page: "p", errors: [error(2)] };
+  hear({ ...last, page: "q" }, { source: null });
+  hear(last, { source: null, origin: "http://localhost:10" });
+  hear(last, { source: {} });
+  // Nothing else is taken from nobody.
+  hear(hello("x"), { source: null });
+  hear({ type: "errors", list: [error(3)] }, { source: null });
+  hear({ type: "location", location: { url: "http://localhost:9/x", title: "x" } }, { source: null });
+  expect(bridge.get()).toMatchObject({ connected: true, location: at, errors: [error(1)] });
+  hear(last, { source: null });
+  expect(bridge.get().errors.map((e) => e.id)).toEqual([1, 2]);
+  hear({ ...last, errors: [error(3)] });
+  expect(bridge.get()).toMatchObject({ connected: false, errors: [error(1), error(2), error(3)] });
 });
 
 test("questions are answered once, by number, and end when the page goes", async () => {

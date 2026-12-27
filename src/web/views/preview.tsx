@@ -1,7 +1,7 @@
 /** The app an agent works on, next to the agent: to look at, to point at, and to see what goes wrong in it. */
 
 import { ArrowLeft, ArrowRight, ExternalLink, MonitorSmartphone, MousePointerClick, RotateCw, Unplug } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ComponentType, type KeyboardEvent as Key, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as Key, type RefObject } from "react";
 import type { Workspace } from "../../shared/types.ts";
 import { AWAY, isHere, PortPick } from "../ports.tsx";
 import { type PickedElement, type PreviewControls, type PreviewError, usePreviewBridge } from "../preview-bridge.ts";
@@ -10,9 +10,9 @@ import { previewLook } from "../status.ts";
 import { loadStored, message, plural, rpc, saveStored, toast, useApp, useStored } from "../store.ts";
 import { Banner, Button, Choice, Count, Empty, IconButton, isMod, keyName, Loading, shortcut, StatusDot, Toolbar } from "../ui.tsx";
 import { addressIn, pathIn } from "./preview/address.ts";
-import { worstOf } from "./preview/errors.ts";
+import { current, isEarlier, type Load, withLoad, worstOf } from "./preview/errors.ts";
 import { ErrorsPanel } from "./preview/errors-panel.tsx";
-import { countText, errorsTold, type Here, MESSAGE_LIMITS, picksMessage } from "./preview/message.ts";
+import { countText, earlierText, errorsTold, type Here, MESSAGE_LIMITS, picksMessage } from "./preview/message.ts";
 import { PickTray, usePicks } from "./preview/picks.tsx";
 import { filesFor } from "./preview/place.tsx";
 import { usePlaces } from "./preview/places.ts";
@@ -118,8 +118,20 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     return () => clearTimeout(timer);
   }, [loaded, page.connected, plain]);
   const off = plain || silent;
+
+  // ── What went wrong, in this load and in earlier ones ──────────────────
+
+  const [keep, setKeep] = useStored(`${key}.keep`, true);
+  const [known, setKnown] = useState<readonly Load[]>([]);
   // What is left from the page before isn't about this one.
-  const errors = off ? NONE : page.errors;
+  const loads = withLoad(known, off ? { errors: NONE } : page, keep);
+  if (loads !== known) setKnown(loads);
+  const errors = loads.find((l) => !isEarlier(l))?.errors ?? NONE;
+  const clearErrors = () => { setKnown([]); page.clearErrors(); };
+  const idle = w.agent.state === "idle";
+  const [rest, setRest] = useState({ idle, from: 0 });
+  if (rest.idle !== idle) setRest({ idle, from: Date.now() });
+  const news = useMemo(() => current(loads, rest.from), [loads, rest.from]);
 
   // ── Where it is ────────────────────────────────────────────────────────
 
@@ -157,7 +169,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     const { text, listed } = await writeErrors(some);
     if (await passOn(text)) mark(listed);
   };
-  const mark = useTelling(w, `${key}.told`, telling, errors, async (news, begin) => {
+  const mark = useTelling(w, `${key}.told`, telling, news, async (news, begin) => {
     const { text, listed } = await writeErrors(news, true);
     if (begin(listed)) await passOn(text, `Told the agent about ${plural(listed.length, "new error")}`);
   });
@@ -201,7 +213,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
   if (error) return <div className="preview"><Toolbar><PortPick w={w} port={port} /></Toolbar><Empty title="The port can't be opened" action={<Button onClick={again}>Try again</Button>}>{error}</Empty></div>;
   const url = straight ? straight + at : origin && origin + at;
   const look = previewLook(off || !page.connected ? undefined : worstOf(errors));
-  const errorWords = off || !page.connected ? look.label : countText(errors, ", ") || look.label;
+  const errorWords = (off || !page.connected ? look.label : countText(errors, ", ") || look.label) + earlierText(loads.filter(isEarlier).flatMap((l) => l.errors));
   return (
     <div className="preview">
       <Toolbar onSubmit={(e) => { e.preventDefault(); goTo(String(new FormData(e.currentTarget).get("path"))); (document.activeElement as HTMLElement | null)?.blur(); }}>
@@ -233,7 +245,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
       {tray && (
         <div className="preview-below" onKeyDown={closeOnEscape}>
           {tray === "picks" ? <PickTray {...{ w, picks, fresh, here, places, say }} canPick={page.connected && !page.picking} onPick={() => void pick()} onSend={sendPicks} onClose={() => setTray(undefined)} />
-            : <ErrorsPanel {...{ w, errors, off, here, places, say, telling }} onTelling={(on) => { if (on) mark(errors); setTelling(on); }} onSend={(some) => sendErrors(some)} onClear={page.clearErrors} onClose={() => setTray(undefined)} />}
+            : <ErrorsPanel {...{ w, loads, off, here, places, say, telling, keep }} onKeep={setKeep} onTelling={(on) => { if (on) mark(loads.flatMap((l) => l.errors)); setTelling(on); }} onSend={(some) => sendErrors(some)} onClear={clearErrors} onClose={() => setTray(undefined)} />}
         </div>
       )}
     </div>

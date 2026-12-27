@@ -56,6 +56,9 @@ const FILES: Record<string, [type: string, body: string]> = {
     const seen = [];
     for (const type of ["keydown", "keyup"]) addEventListener(type, (e) => { seen.push(type + " " + e.code); document.title = seen.join(", "); }, true);
     setInterval(() => parent.postMessage({ mindhead: "preview", v: 1, type: "key", code: "KeyG" }, "*"), 50);`],
+  // It is gone at once, before anything would have been told by itself.
+  "/leaves": ["text/html", `<!doctype html><title>Leaves</title><script src="/leaves.js"></script>`],
+  "/leaves.js": ["text/javascript", `setTimeout(() => { location.href = "/two"; throw new Error("right before it left"); }, 300);`],
   "/data": ["application/json", "{}"],
   "/red.svg": ["image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="rgb(255,0,0)"/></svg>`],
   "/early.js": ["text/javascript", `throw new TypeError("too early")`],
@@ -87,6 +90,7 @@ const WINDOW = `
     const [shot, setShot] = useState();
     window.page = usePreviewBridge(frame, new URL(url).origin);
     window.again = () => setTurn(turn + 1);
+    (window.shown ??= []).push(page.load?.url + " " + page.errors.map((e) => e.message).join());
     const history = () => ({ ...emptyHistory(), now: { shapes: [], crop: { x: 520, y: 440, width: 160, height: 120 } } });
     window.editCapture = async () => {
       const picture = await page.capture("view");
@@ -281,6 +285,13 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     await page.until(`page.connected && page.location.title === "Shop"`);
   });
 
+  test("an error right before the page goes elsewhere is still told", async () => {
+    await page.run("page.navigate('/leaves')");
+    await page.until(`page.connected && page.location.title === "Two"`);
+    expect(await page.run("shown")).toContain(`${preview}/leaves Error: right before it left`);
+    expect(await page.run("page.load.url")).toBe(`${preview}/two`);
+  });
+
   test("the page keeps its keys but for Mindhead's, and can only claim one while it has the keyboard", async () => {
     await page.run(`(() => { window.heard = []; addEventListener("keydown", (e) => heard.push(e.code + " " + e.target.localName), true); document.activeElement.blur(); })()`);
     await page.run("page.navigate('/keys')");
@@ -444,5 +455,28 @@ describe.skipIf(!hasBrowser)("Mindhead's window, with the keyboard in the previe
     await clickIn();
     await press(page, "KeyY");
     await page.until(`document.querySelector("dialog[open] .shot-picture") !== null`);
+  });
+
+  test("an error is still there after a link was followed", async () => {
+    // Wide enough for the link to be at the right of the page's own header.
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.run(`document.querySelector("dialog[open]")?.close()`);
+    const said = `document.querySelector('[aria-label^="Errors of the page"]').getAttribute("data-tip")`;
+    await page.until(`/^[1-9].* errors?/.test(${said})`);
+    expect(await page.run(said)).not.toContain("earlier");
+    const { x, y } = await page.run(`(() => { const b = document.querySelector("iframe").getBoundingClientRect(); return { x: b.right - 70, y: b.y + 32 }; })()`);
+    await page.click(x, y);
+    await page.until(`document.querySelector('[aria-label="Path"]').value === "/checkout"`);
+    await page.until(`/from earlier loads$/.test(${said})`);
+    await page.run(`document.querySelector('[aria-label^="Errors of the page"]').click()`);
+    await page.until(`document.querySelectorAll(".preview-load-head").length === 2`);
+    await page.run(`document.querySelectorAll(".preview-load-head")[1].click()`);
+    await page.until(`document.querySelectorAll(".preview-load")[1].querySelectorAll(".preview-error").length > 0`);
+    const [now, before] = await page.run(`[...document.querySelectorAll(".preview-load")].map((l) => l.textContent)`);
+    expect(now).toStartWith("http://localhost:5173/checkout");
+    expect(before).toMatch(/^http:\/\/localhost:5173\/\d/);
+    // The picture that only the first page has.
+    expect(before).toContain("BAG-02.svg");
+    expect(now).not.toContain("BAG-02.svg");
   });
 });

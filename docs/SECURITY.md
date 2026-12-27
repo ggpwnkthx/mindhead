@@ -301,6 +301,10 @@ does something at once isn't on the list, like archiving the agent, and neither 
 leads to an agent's question, where your next Enter would be the answer. The keyboard goes
 where the shortcut takes it, so look at what has opened before you type on.
 
+As a page leaves, its script sends the last errors with its goodbye. By then the browser may
+no longer say which frame that comes from. So the window takes nothing else without a sender,
+and this only from the preview's address and with the random number of the load that is shown.
+
 **Ports of a workspace open on your loopback only when you say so:** one by one, or by
 number for a project. An agent can't open one, and neither can a host whose workspaces
 Mindhead finds. Otherwise an agent could listen on 5432 and wait for a program of yours
