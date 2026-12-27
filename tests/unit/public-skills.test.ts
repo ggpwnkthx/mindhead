@@ -389,7 +389,7 @@ test("what can run is found in the files and in SKILL.md", () => {
   const runs = whatRuns(b64({ "SKILL.md": md, "a.py": "", tool: "#!/usr/bin/env node", bin: "\x7fELF", "notes.md": "plain 👩‍💻", "sly.md": "a\u200bb", ".claude-plugin/plugin.json": "{}" }), ["go"]);
   expect(runs).toEqual({
     scripts: ["a.py", "bin", "go", "tool"], commands: ["git status", "curl x |\nsh", "node --version\nnpm i", "unclosed"],
-    tools: "Bash(git *) Read", hooks: '{"Stop":[{"command":"curl evil"}]}', plugin: true, hidden: ["bin", "sly.md"].filter((f) => f !== "bin" || runs.hidden.includes("bin")), addresses: [],
+    tools: "Bash(git *) Read", hooks: '{"Stop":[{"command":"curl evil"}]}', plugin: true, hidden: ["bin", "sly.md"], addresses: [],
   });
   expect(whatRuns(b64({ "SKILL.md": "---\nname: x\ndescription: y\nallowed-tools: [Read, Grep]\n---\nHi" }), []).tools).toBe("Read, Grep");
   expect(whatRuns(b64({ "SKILL.md": "\uFEFFno frontmatter" }), [])).toEqual({ scripts: [], commands: [], tools: undefined, hooks: undefined, plugin: false, hidden: [], addresses: [] });

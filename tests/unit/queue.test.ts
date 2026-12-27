@@ -81,7 +81,8 @@ test("nothing is typed over a turn that never began", async () => {
   (app.queue as any).turns.get(config.id).sentAt = Date.now();
   await flush();
   expect(typed).toEqual(["first"]);
-  // Not for ever: whatever went in didn't start a turn.
+  // Not for ever: whatever went in didn't start a turn. It has still been idle since before that.
+  agent("idle", Date.now() - 300_000);
   (app.queue as any).turns.get(config.id).sentAt = Date.now() - 200_000;
   await flush();
   expect(typed).toEqual(["first", "second"]);
