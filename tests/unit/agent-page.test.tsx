@@ -283,6 +283,36 @@ browserTest("a long question can be read in full on a phone", async () => {
   } finally { browser.stop(); }
 }, 30_000);
 
+browserTest("Ctrl+F opens conversation search from the tabs, the header and the navigation, where the keyboard is when the page opens", async () => {
+  const browser = await startBrowser();
+  try {
+    const server = await serve({ port: 0, demo: createDemo() });
+    try {
+      const search = `document.querySelector('dialog[open] [aria-label="Search conversations"]')`;
+      // An agent at work that asks nothing: Timeline has no box to type in, so the keyboard starts on the tabs.
+      const page = await browser.open(`${server.info.url}/#/w/w_metrics/timeline`);
+      await page.until('!!document.querySelector(".timeline") && !!document.activeElement?.closest(".agent-tabs")');
+      const find = async () => {
+        for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 });
+        await page.until(`${search} && document.activeElement === ${search}`);
+        for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        await page.until(`!${search}`);
+      };
+      await find();
+      for (const from of ['main header button', 'button.nav-find', '.agent-tabs [aria-current]']) {
+        await page.run(`document.querySelector('${from}').focus()`);
+        expect(await page.run(`document.activeElement === document.querySelector('${from}')`)).toBe(true);
+        await find();
+      }
+      await page.run('location.hash = "#/w/w_metrics/chat"');
+      await page.until('!!document.querySelector(".chat")');
+      await page.run(`document.querySelector('.agent-tabs [aria-current]').focus()`);
+      await find();
+      await page.close();
+    } finally { server.stop(); }
+  } finally { browser.stop(); }
+}, 30_000);
+
 browserTest("Ctrl+F belongs to the visible chat, including read-only chats, and leaves adjacent tabs alone", async () => {
   const browser = await startBrowser();
   try {

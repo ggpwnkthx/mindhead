@@ -48,7 +48,8 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
     // The browser's search only sees the rows that are drawn.
     const keys = (e: KeyboardEvent) => {
       if (!chatFind(e) || document.querySelector("dialog[open]")) return;
-      if (e.target instanceof Element && e.target !== document.body && !e.target.closest(".conversation, .needs-strip")) return;
+      // Wherever the keyboard is, also on the tabs and in the navigation, where it is when the page opens. Another tab beside the conversation keeps the key, and so does a terminal.
+      if (e.target instanceof Element && e.target.closest('[data-part="content"], .term-pane, .xterm')) return;
       e.preventDefault();
       openSearch();
     };
