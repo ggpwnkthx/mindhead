@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Begun, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
+import { type AppState, type Begun, type Crew, crewOf, newest, type ProviderUsage, type SentHow, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
 import { isBack, pinned } from "../shared/organizing.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, usageRefreshText, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
@@ -218,7 +218,9 @@ async function call<M extends ApiMethod>(method: M, params?: ApiParams<M>): Prom
 const orForce = <T>(sending: Promise<T>): Promise<T> => sending.catch((err) => { throw err instanceof AtPrompt ? new Error(`${err.message}, or add --force to type this there all the same`) : err; });
 
 /** --force is for the agent's terminal as this command saw it. One that is started later isn't typed into with it. */
-const forceIn = (force: boolean | undefined, w: Pick<Workspace, "terminals"> | undefined): string | boolean | undefined => (force ? w?.terminals.find((t) => t.kind === "agent" && t.running)?.id ?? true : undefined);
+const forceIn = (force: boolean | undefined, w: Pick<Workspace, "terminals"> | undefined): string | undefined => (force ? w?.terminals.find((t) => t.kind === "agent" && t.running)?.id ?? "" : undefined);
+
+const deliveryLine = (how: SentHow): string => how === "later" && flags.force ? "It waits in the queue without force." : sentLine(how);
 
 const state = () => call("state") as Promise<AppState>;
 
@@ -380,7 +382,7 @@ async function main(): Promise<void> {
       const typed = args.slice(1).join(" ");
       const text = flags.template ? [(await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? ""))).text, typed].filter((x) => x.trim()).join("\n\n") : typed;
       if (!text.trim()) throw new Error("what should be sent?");
-      return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: forceIn(flags.force, w) }))));
+      return console.log(deliveryLine(await orForce(call("agent.say", { id: w.id, text, force: forceIn(flags.force, w) }))));
     }
     case "template": {
       const s = await state();
@@ -411,7 +413,7 @@ async function main(): Promise<void> {
       const w = await workspace(args[0]);
       const text = flags.queue || args.slice(1).join(" ");
       if (!text) throw new Error('what should be said? mindhead say <workspace> "<text>", or --queue "<text>" to line it up');
-      if (!flags.queue) return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: forceIn(flags.force, w) }))));
+      if (!flags.queue) return console.log(deliveryLine(await orForce(call("agent.say", { id: w.id, text, force: forceIn(flags.force, w) }))));
       await call("queue.add", { workspaceId: w.id, text });
       return console.log(`Lined up for ${w.name}. See: mindhead queue ${w.name}`);
     }
@@ -754,10 +756,10 @@ async function orchestrate(goal: string): Promise<void> {
     const numbers = list(flags.issue ?? "").map((n) => { if (!/^#?\d+$/.test(n)) throw new Error(`"${n}" isn't the number of an issue`); return Number(n.replace("#", "")); });
     if (Object.keys(crew).length) await call("orchestrator.update", { projectId: p.id, crew });
     const w = flags.reset ? await call("orchestrator.reset", { projectId: p.id }) : await orForce(call("orchestrator.issues", { projectId: p.id, numbers, force: forceIn(flags.force, lead) }));
-    return there && !flags.reset ? console.log(told(w)) : settled(w.id);
+    return (there || "how" in w) && !flags.reset ? console.log(told(w)) : settled(w.id);
   }
   const w = await orForce(call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined, force: forceIn(flags.force, lead) }));
-  if (there) {
+  if (there || w.how) {
     if (goal) return console.log(told(w));
     const now = crewOf((await state()).projects.find((x) => x.id === p.id)!);
     console.log(`${w.name} is there already. Its agents may use ${now.harnesses.map((id) => { const allowed = now.allowedModels?.[id]; return `${s.harnesses.find((h) => h.id === id)?.name ?? id}${allowed?.length ? ` (${allowed.join(", ")})` : ""}`; }).join(", ")}. Look with: mindhead attach ${w.name}`);
@@ -767,7 +769,7 @@ async function orchestrate(goal: string): Promise<void> {
 }
 
 /** What became of a goal, if it didn't just go in. */
-const told = ({ name, how }: Begun): string => (!how || how === "sent" ? `Told ${name}.` : sentLine(how));
+const told = ({ name, how }: Begun): string => (!how || how === "sent" ? `Told ${name}.` : deliveryLine(how));
 
 /** What a person lined up for an agent, and what to do with it. */
 const QUEUE_WORDS = new Set(["add", "edit", "move", "now", "rm", "clear", "pause", "resume"]);
@@ -803,7 +805,7 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
   if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, workspaceId: w.id, to: Number(rest[1]) - 1 }));
   if (what === "now") {
     const how = await orForce(call("queue.send", { workspaceId: w.id, id: at(rest[0]).id, force: forceIn(flags.force, w) }));
-    return console.log(how === "sent" ? `Sent to ${w.name} now.` : sentLine(how));
+    return console.log(how === "sent" ? `Sent to ${w.name} now.` : deliveryLine(how));
   }
   if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id, workspaceId: w.id }));
   if (what === "clear") return void (await call("queue.clear", { workspaceId: w.id }));

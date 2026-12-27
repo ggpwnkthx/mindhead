@@ -173,7 +173,8 @@ didn't answer in time, so that the message waits in its queue and goes in once. 
 write down what was typed either, it says that the message may not have arrived. `mindhead send`,
 `mindhead say` and `mindhead orchestrate` on your machine say the same. To an agent that waits at a prompt in its terminal nothing is
 typed, since that could answer the prompt: the command says what the prompt says, and `--force` types it
-there all the same.
+there all the same. On your machine that holds only for the terminal the command saw running.
+If it saw none and a prompt comes up, the text waits in the queue without force.
 
 ### What doesn't add up
 

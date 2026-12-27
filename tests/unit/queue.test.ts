@@ -590,3 +590,41 @@ describe("a message that somebody edits", () => {
     expect([typed, atOnce]).toEqual([["one"], []]);
   });
 });
+
+test("a replacement workspace can't know what the old one typed", async () => {
+  app.queue.keep(config.id, "news", "mindhead", "row", false, true, "original");
+  const carried = app.queue.takeOut(config.id)!;
+  app.queue.putIn(config.id, carried);
+  await flush();
+  expect(typed).toEqual([]);
+  expect(app.store.queued.get("row")).toMatchObject({ tried: true, maybe: true, as: "original" });
+});
+
+test("a goal keeps its place after an earlier row was removed", () => {
+  const queue = app.queue;
+  for (const goal of ["gone", "one", "two"]) queue.keep(config.id, goal, "person", goal);
+  queue.delete("gone");
+  queue.keep(config.id, "one", "person", "one");
+  expect(texts()).toEqual(["one", "two"]);
+});
+
+test("a goal being edited holds the next goal", async () => {
+  app.store.workspaces.put({ ...config, role: "orchestrator" });
+  const queue = app.queue;
+  queue.keep(config.id, "one", "person", "one");
+  queue.keep(config.id, "two", "person", "two");
+  queue.hold("one", true);
+  await flush();
+  expect(typed).toEqual([]);
+  queue.hold("one", false);
+  await flush();
+  expect(typed).toEqual(["one"]);
+});
+
+test("a failed link on a retry says nothing about the earlier try", async () => {
+  app.queue.keep(config.id, "one", "person", "row", false, true);
+  live().link.call = async () => { throw new Error("not connected"); };
+  await flush();
+  app.queue.putBack(config.id, app.queue.delete("row"));
+  expect(app.store.queued.get("row")).toMatchObject({ tried: true, maybe: true });
+});

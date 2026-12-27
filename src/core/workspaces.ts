@@ -1154,6 +1154,8 @@ export class Workspaces {
 
   /** Which terminal a yes to typing at a prompt is for: the one that was named, or else the agent's that runs now. Asked when the yes arrives, before anything is waited for: what comes up later nobody has seen. */
   forced(id: string | undefined, force: Force): string | false {
+    // An empty name means the caller saw none. That never matches a terminal.
+    if (force === "") return "";
     if (!force || !id) return false;
     return typeof force === "string" ? force : this.agentTerminal(id) ?? false;
   }
@@ -1180,7 +1182,7 @@ export class Workspaces {
         if (!typed) return later();
       } catch (err) {
         // A yes that was for another terminal is none for this prompt, and whoever gave it isn't asked again here: it waits.
-        if ((done === "started" || (yes && !forced)) && unsent(err)) return later();
+        if ((done === "started" || (yes !== false && !forced)) && unsent(err)) return later();
         if (!(err instanceof Unanswered)) throw err;
         // It may be typed yet, or was. The queue asks again under the same name until it knows. If the workspace can't write it down that could type it twice, so then a person has a look.
         this.app.queue.keep(id, text, by, message, unnoted, true);

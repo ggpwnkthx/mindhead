@@ -290,9 +290,9 @@ Enter would be left. An agent can use `--force` too, but only on the agents it s
 
 That yes is for one terminal: the agent's terminal that was at the prompt. The refusal names it,
 and "Type it there" sends that name back. `--force` names the agent's terminal as the command
-saw it, and where no name comes, Mindhead takes the one that runs when the request arrives,
-before it waits for anything. The yes holds while that terminal runs. If the harness has ended
-or been started anew by the time the text is typed, the yes counts for nothing: the text is
+saw it on your machine. If it saw none, it says so to the controller and the text waits in
+the queue without force if a prompt has come up since. The yes holds while that terminal runs.
+If the harness has ended or been started anew by the time the text is typed, the yes counts for nothing: the text is
 typed if no prompt is known there, and waits in the queue otherwise. A workspace has one agent
 at a time. Mindhead starts it once however many ask for it together, the others line up behind
 that start, and the supervisor opens no second agent's terminal while one runs and types into
@@ -339,7 +339,9 @@ again. News is in the queue from the moment it is tried like this, and nobody ca
 remove it there until the try is over. Sent by hand it is the same delivery, so a supervisor that
 still runs confirms what it typed. A message that was tried without an answer, taken out of the
 queue and put back with Undo comes back as one that "may not have arrived" as well: while it was
-out, nobody asked about its id. The agent can change that file, since it runs as the same user, but it only gets its own
+out, nobody asked about its id. The same goes for a message carried to a replacement workspace
+after a try without an answer. The new supervisor has no record of that try.
+The agent can change that file, since it runs as the same user, but it only gets its own
 workspace's messages typed twice or not at all.
 
 These gaps are left:
@@ -392,6 +394,9 @@ These gaps are left:
   a second time before the one Enter.
 - If the workspace ends in the instant between remembering an id and the Enter, the message
   counts as typed and isn't. A harness that ends right after the Enter may not have kept it either.
+- A yes without a terminal name from an agent's `mindhead send --force`, an older window or
+  an older API caller counts for the terminal running when it arrives. That may be another
+  terminal than the one the caller read.
 - Force is for one terminal, not for one prompt. If that terminal is at another prompt by the time
   the text arrives, the text goes there. `--force` can be given without anybody having seen a
   prompt, and then holds for whatever the terminal it names shows. An agent that is only started

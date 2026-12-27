@@ -28,6 +28,7 @@ const server = Bun.serve({
     if (atPrompt && /agent\.say|queue\.send|orchestrator\.(begin|issues)/.test(pathname)) {
       const p = await req.json();
       atPrompt.push([pathname.slice(5), p]);
+      if (p.force === "") return Response.json({ result: pathname.includes("orchestrator") ? { ...state.workspaces.find((w) => w.id === "w_lead"), how: "later" } : "later" });
       return p.force ? Response.json({ result: pathname.includes("orchestrator") ? state.workspaces.find((w) => w.id === "w_lead") : "sent" }) : Response.json(failure(new AtPrompt("Allow this?")), { status: 400 });
     }
     if (pathname === "/health") return new Response("mindhead");
@@ -137,6 +138,16 @@ test("the queue says which message may not have arrived", async () => {
 describe("at a prompt in its terminal", () => {
   const ways: [string, string[], string][] = [["agent.say", ["send", "checkout-ui", "go on"], "Sent."], ["agent.say", ["say", "checkout-ui", "go on"], "Sent."], ["queue.send", ["queue", "now", "checkout-ui", "1"], "Sent to checkout-ui now."],
     ["orchestrator.begin", ["orchestrate", "--project", "storefront", "Build the cart"], "Told storefront-lead."], ["orchestrator.issues", ["orchestrate", "--project", "storefront", "--issue", "12"], "Told storefront-lead."]];
+
+  test("an unnamed force sees no running terminal and says the text waits", async () => {
+    for (const w of state.workspaces) w.terminals = [];
+    atPrompt = [];
+    try {
+      const answers = await Promise.all(ways.map(([, args]) => run(...args, "--force")));
+      expect(atPrompt.map(([, p]) => p.force)).toEqual(ways.map(() => ""));
+      expect(answers).toEqual(ways.map(() => "It waits in the queue without force."));
+    } finally { atPrompt = undefined; }
+  });
 
   test("what is sent at once is refused with what the prompt says, and --force sends it", async () => {
     atPrompt = [];

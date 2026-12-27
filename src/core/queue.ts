@@ -149,7 +149,12 @@ export class Queue {
   /** The next one to go in: the first that nobody edits, and that can't have gone in already. Of a queue that is paused, only what was meant to go in at once. */
   private next(workspaceId: string): QueuedMessage | undefined {
     const paused = this.paused(workspaceId);
-    return this.items(workspaceId).find((m) => !this.edits.get(m.id)?.held && !m.maybe && (!paused || m.first));
+    for (const m of this.items(workspaceId)) {
+      if (m.maybe || (paused && !m.first)) continue;
+      if (!this.edits.get(m.id)?.held) return m;
+      // Another goal can't pass one that is being edited.
+      if (m.first && !m.by && this.app.workspaces.config(workspaceId).role) return;
+    }
   }
 
   /** Puts a message at a place in the line, counting from 0; the others close up. */
@@ -315,10 +320,19 @@ export class Queue {
   keep(workspaceId: string, text: string, by: Said["by"], id: string = newId(), maybe?: boolean, tried?: boolean, as?: string): void {
     const clean = said(text);
     const was = this.app.store.queued.get(id);
-    as ??= was?.text === clean ? was.as : undefined;
+    // Waiting again says nothing about an earlier try.
+    const same = was?.text === clean ? was : undefined;
+    as ??= same?.as;
+    tried ||= same?.tried;
+    maybe ||= same?.maybe;
+    if (same?.first) {
+      // It already has its place among the goals that wait.
+      this.app.store.queued.put({ ...same, sending: undefined, tried, maybe, as });
+      return this.app.changed();
+    }
     const items = this.items(workspaceId).filter((m) => m.id !== id);
     const at = items.findLastIndex((m) => m.first) + 1;
-    items.splice(at, 0, { id, workspaceId, text: clean, pos: at, at: Date.now(), first: true, ...(by === "person" ? {} : { by }), ...(maybe ? { maybe } : {}), ...(tried ? { tried } : {}), ...(as ? { as } : {}) });
+    items.splice(at, 0, { id, workspaceId, text: clean, pos: at, at: same?.at ?? Date.now(), first: true, ...(by === "person" ? {} : { by }), ...(maybe ? { maybe } : {}), ...(tried ? { tried } : {}), ...(as ? { as } : {}) });
     items.forEach((m, pos) => this.app.store.queued.put({ ...m, pos }));
     this.app.changed();
   }
@@ -335,9 +349,9 @@ export class Queue {
     return item && item.text === said(text) ? deliveryOf(item) : delivery(id, text);
   }
 
-  /** Does something wait that was said at once and kept: a goal, say, that couldn't be typed yet, or may be typed still? What is said after it lines up behind it. Not what only a person sends again. */
-  owed(workspaceId: string): boolean {
-    return this.items(workspaceId).some((m) => m.first && !m.maybe && !m.by);
+  /** The first goal still owed, apart from what only a person sends again. */
+  owed(workspaceId: string): string | undefined {
+    return this.items(workspaceId).find((m) => m.first && !m.maybe && !m.by)?.id;
   }
 
   /** Somebody else is typing this one in, or has stopped: until then nobody sends, changes or removes it. */
@@ -348,7 +362,8 @@ export class Queue {
 
   /** Takes everything out that waits for a workspace, for the one that comes in its place. */
   takeOut(workspaceId: string): { items: QueuedMessage[]; paused?: boolean } | undefined {
-    const items = this.items(workspaceId).map(({ sending, ...m }) => m);
+    // The next supervisor can't tell us what this one typed.
+    const items = this.items(workspaceId).map(({ sending, ...m }) => sending || m.tried || this.going.has(m.id) ? { ...m, maybe: true } : m);
     if (!items.length) return undefined;
     const paused = this.paused(workspaceId);
     this.app.store.queued.deleteWhere((m) => m.workspaceId === workspaceId);
@@ -457,8 +472,10 @@ export class Queue {
     } catch (err) {
       // It went away in the meantime. The message is still here, and if it went in all the same, the next try finds out. Where that can't be, there is none.
       const now = this.app.store.queued.get(head.id);
-      if (!(err instanceof Unanswered)) this.doubt(head.id, false);
-      else if (now && !now.tried) this.app.store.queued.put({ ...now, tried: true });
+      if (!(err instanceof Unanswered)) {
+        // A failed retry tells us nothing about an earlier try.
+        if (now) this.app.store.queued.put({ ...now, maybe: head.maybe });
+      } else if (now && !now.tried) this.app.store.queued.put({ ...now, tried: true });
     } finally {
       this.speaking.delete(id);
       this.going.delete(head.id);

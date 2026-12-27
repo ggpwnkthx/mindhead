@@ -76,7 +76,7 @@ export function createApi(app: Controller) {
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
     "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
-    /** `force`, here and wherever something is typed at once: true, or the id of the agent's terminal that was seen at its prompt, as the refusal named it. It holds for that terminal only. */
+    /** `force`, here and wherever something is typed at once: true, or the id of the agent's terminal that was seen at its prompt, as the refusal named it. It holds for that terminal only. An empty name means the caller saw no terminal. */
     "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: Force }) => app.queue.send({ ...p, force: yes(p.force) }),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
@@ -193,7 +193,7 @@ export function createApi(app: Controller) {
 }
 
 /** A yes to typing at a prompt, as a client may say it: for the terminal it names, or for the one that runs now. */
-const yes = (force: unknown): Force => (typeof force === "string" && /^agent-[\w-]{1,80}$/.test(force) ? force : force === true);
+const yes = (force: unknown): Force => (force === "" || (typeof force === "string" && /^agent-[\w-]{1,80}$/.test(force)) ? force : force === true);
 
 /** The workspace a client names with a message of the queue, if it names one. */
 const own = (workspaceId: unknown): string | undefined => (workspaceId === undefined ? undefined : String(workspaceId));
