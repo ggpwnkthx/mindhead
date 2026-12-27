@@ -1,12 +1,38 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { DefaultRepoId } from "../shared/default-repos.ts";
 import { reservedSkill, SKILL_ID_MAX, type GivenSkill } from "../shared/skills.ts";
 import type { RepoSkill, SkillRepo, SkillInfo } from "../shared/types.ts";
+import { loadConfig } from "./config.ts";
 import type { Controller } from "./controller.ts";
 import { shortHash } from "./names.ts";
 import { paths } from "./paths.ts";
 import { blobs, git } from "./repos.ts";
 import { checkSkill } from "./skills.ts";
+
+export interface DefaultRepo {
+  url: string;
+  /** What this release fetches. Only the person's Update goes on from there. */
+  commit: string;
+  /** Folders whose skills aren't listed, at any commit: their authors don't ship them to users either. */
+  without?: string[];
+}
+
+/** Given to each installation once; see `start`. Each commit was the head of `main` on 2026-12-27. */
+export const DEFAULTS: Record<DefaultRepoId, DefaultRepo> = {
+  // Drafts that may change or go without notice, and tools that are no longer looked after.
+  "mattpocock/skills": { url: "https://github.com/mattpocock/skills.git", commit: "a4351dd7ce7ab86cc94a183efb05abaccbae2470", without: ["skills/in-progress", "skills/misc"] },
+  "obra/superpowers": { url: "https://github.com/obra/superpowers.git", commit: "522986dabe61efd8bee711a6ffe30df679cf6195" },
+  // For work on the plugin itself, and a fixture of its tests.
+  "EveryInc/compound-engineering-plugin": { url: "https://github.com/EveryInc/compound-engineering-plugin.git", commit: "3caca6887f0f81651556f5c6479b7c314343cfe7", without: [".agents", "tests"] },
+};
+
+/** The setting with the ids of the defaults that this installation was given, whether it still has them or not. */
+const GIVEN = "defaultSkillRepos";
+/** Nobody waits for these, so one that hangs is given up on. */
+const PATIENCE_MS = 10 * 60_000;
+
+const plain = (url: string) => url.replace(/\.git$/, "");
 
 function remote(input: string) {
   const url = input.startsWith("https://") ? input : `https://github.com/${input}`;
@@ -57,11 +83,11 @@ async function read(dir: string, files: File[]) {
   return Object.fromEntries(files.map((f, i) => [f.path, data[i]!]));
 }
 
-async function scan(dir: string, repository: string, commit: string) {
+async function scan(dir: string, repository: string, commit: string, without: string[] = []) {
   const all = await tree(dir, commit);
   const skills: RepoSkill[] = [];
   for (const entry of all) {
-    if (entry.path.split("/").at(-1) !== "SKILL.md") continue;
+    if (entry.path.split("/").at(-1) !== "SKILL.md" || without.some((w) => entry.path.startsWith(w + "/"))) continue;
     const path = entry.path.slice(0, -"/SKILL.md".length) || ".";
     const files = inside(all, path);
     const exec = files.filter((f) => f.mode === "100755").map((f) => f.path).sort();
@@ -96,8 +122,62 @@ type Removed = (repository: string, projectId?: string) => void;
 export class SkillRepos {
   private readonly busy = new Set<string>();
   private readonly listeners = new Set<Removed>();
+  /** Defaults that are being fetched for the first time. */
+  private readonly firsts = new Map<string, Promise<void>>();
+  private readonly ended = new AbortController();
 
-  constructor(private readonly app: Controller, private readonly resolve = remote, private readonly root = () => join(paths.mirrors(), "..", "skill-repos")) {}
+  constructor(private readonly app: Controller, private readonly resolve = remote, private readonly root = () => join(paths.mirrors(), "..", "skill-repos"), private readonly defaults: Record<string, DefaultRepo> = DEFAULTS) {}
+
+  /**
+   * Gives this installation the defaults it was never given, then fetches those that
+   * weren't yet, now or at an earlier start. One that was removed stays away, as its id
+   * stays in the record. Nothing waits for this, and a failure is only noted at the entry.
+   */
+  async start(): Promise<void> {
+    try {
+      if (!loadConfig().defaultSkillRepos) return;
+    } catch {
+      return; // Whoever needs the file says what is wrong with it.
+    }
+    const { settings, skillRepos } = this.app.store;
+    const given = new Set<string>(JSON.parse(settings.get(GIVEN)?.value ?? "[]"));
+    const fresh = Object.entries(this.defaults).filter(([id]) => !given.has(id));
+    for (const [id, { url, commit }] of fresh) if (!skillRepos.get(id)) skillRepos.put({ id, url, commit, projects: [], skills: [], waiting: {} });
+    if (fresh.length) settings.put({ id: GIVEN, value: JSON.stringify([...given, ...fresh.map(([id]) => id)]) });
+    await Promise.allSettled(skillRepos.all().filter((r) => r.waiting).map((r) => this.first(r.id)));
+  }
+
+  stop(): void {
+    this.ended.abort();
+  }
+
+  /** Fetches a default that has yet to be, at the commit this release names. Who asks meanwhile gets the same answer. */
+  private first(id: string): Promise<void> {
+    const running = this.firsts.get(id);
+    if (running) return running;
+    const job = this.fetchFirst(id).finally(() => this.firsts.delete(id));
+    this.firsts.set(id, job);
+    return job;
+  }
+
+  private async fetchFirst(id: string): Promise<void> {
+    const { store } = this.app;
+    const repo = this.repo(id);
+    const { url, commit } = this.defaults[id] ?? repo;
+    store.skillRepos.put({ ...repo, url, commit, waiting: {} });
+    this.app.changed();
+    try {
+      await this.fetch(id, url, undefined, commit);
+    } catch (err) {
+      const problem = err instanceof Error ? err.message : String(err);
+      const now = store.skillRepos.get(id);
+      if (now?.waiting && !this.ended.signal.aborted) {
+        store.skillRepos.put({ ...now, waiting: { problem } });
+        this.app.changed();
+      }
+      throw new Error(`${id} couldn't be fetched yet: ${problem}`);
+    }
+  }
 
   private dir(id: string) {
     return join(this.root(), new Bun.CryptoHasher("sha256").update(id).digest("hex") + ".git");
@@ -195,7 +275,9 @@ export class SkillRepos {
 
   async update(id: string) {
     const before = this.repo(id);
-    const after = await this.fetch(id, before.url);
+    // The first time it is what this release names, not what is newest.
+    if (before.waiting) await this.first(id);
+    const after = before.waiting ? this.repo(id) : await this.fetch(id, before.url);
     const old = new Map(before.skills.map((s) => [s.id, s]));
     return {
       commit: after.commit,
@@ -209,16 +291,17 @@ export class SkillRepos {
     if (this.busy.has(id)) throw new Error(`wait for ${id} to finish fetching`);
   }
 
-  private async fetch(id: string, url: string, projects?: string[]): Promise<SkillRepo> {
+  private async fetch(id: string, url: string, projects?: string[], pin?: string): Promise<SkillRepo> {
     this.idle(id);
     const dir = this.dir(id);
+    const known = this.defaults[id];
     this.busy.add(id);
     try {
       mkdirSync(dir, { recursive: true });
       await git(dir, ["init", "-q", "--bare", "."]);
-      await git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=1", url, "+HEAD:refs/heads/source"]);
+      await git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=1", url, `+${pin ?? "HEAD"}:refs/heads/source`], { signal: this.ended.signal, ...(pin ? { timeoutMs: PATIENCE_MS } : {}) });
       const commit = (await git(dir, ["rev-parse", "--verify", "refs/heads/source^{commit}"])).trim();
-      const skills = await scan(dir, id, commit);
+      const skills = await scan(dir, id, commit, known && plain(known.url) === plain(url) ? known.without : undefined);
       const repo = this.app.store.skillRepos.put({ id, url, commit, skills, projects: projects ? this.projects(projects) : this.repo(id).projects });
       this.app.changed();
       return repo;
@@ -229,9 +312,9 @@ export class SkillRepos {
   }
 
   remove(id: string) {
-    this.idle(id);
-    this.repo(id);
-    rmSync(this.dir(id), { recursive: true, force: true });
+    // The person needn't wait for a fetch they didn't ask for. It clears its folder away itself when it ends.
+    if (!this.repo(id).waiting) this.idle(id);
+    if (!this.busy.has(id)) rmSync(this.dir(id), { recursive: true, force: true });
     this.app.store.skillRepos.delete(id);
     for (const f of this.listeners) f(id);
     this.app.changed();

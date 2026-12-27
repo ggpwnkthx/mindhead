@@ -24,7 +24,7 @@ process.env.MINDHEAD_HOME = home;
 mkdirSync(join(home, "config"));
 // The public catalog of models, but for these tests: small, and always the same.
 const catalog = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ minimax: { id: "minimax", npm: "@ai-sdk/anthropic", api: "https://api.minimax.io/anthropic/v1", models: { "MiniMax-M4": { tool_call: true, cost: { input: 7, output: 9 }, limit: { context: 1_000_000 }, release_date: "2026-12-03", description: "x" }, "MiniMax-M9-Nova": { tool_call: true, limit: { context: 200_000 }, release_date: "2027-01-01", description: "Brand new" } } } }) });
-writeFileSync(join(home, "config/config.json"), JSON.stringify({ modelCatalog: `http://127.0.0.1:${catalog.port}/api.json`, ...JSON.parse(process.env.MINDHEAD_E2E_CONFIG ?? "{}") }));
+writeFileSync(join(home, "config/config.json"), JSON.stringify({ modelCatalog: `http://127.0.0.1:${catalog.port}/api.json`, defaultSkillRepos: false, ...JSON.parse(process.env.MINDHEAD_E2E_CONFIG ?? "{}") }));
 const AGENT = `#!/bin/bash
 [ "$1" = --version ] && { echo script 1; exit; }
 # A service whose login changes each time it is renewed: "script login" asks for days and a number, "script renew" makes the next one.

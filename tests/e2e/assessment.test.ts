@@ -19,7 +19,7 @@ import type { SkillAssessment } from "../../src/shared/types.ts";
 const home = mkdtempSync(join(tmpdir(), "mindhead-e2e-assess-"));
 process.env.MINDHEAD_HOME = home;
 mkdirSync(join(home, "config"));
-writeFileSync(join(home, "config/config.json"), JSON.stringify({ modelCatalog: "", ...JSON.parse(process.env.MINDHEAD_E2E_CONFIG ?? "{}") }));
+writeFileSync(join(home, "config/config.json"), JSON.stringify({ modelCatalog: "", defaultSkillRepos: false, ...JSON.parse(process.env.MINDHEAD_E2E_CONFIG ?? "{}") }));
 
 const SCRIPT = `#!/bin/bash
 [ "$1" = --version ] && { echo script 1; exit; }

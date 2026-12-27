@@ -9,7 +9,7 @@ import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
 import { issueOf } from "./issues.ts";
-import { demoAssessment, demoDecisions, demoGiven, demoRepo, demoWish } from "./public-skills.ts";
+import { demoAssessment, demoDecisions, demoDefaults, demoGiven, demoRepo, demoWish } from "./public-skills.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
 
@@ -260,7 +260,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { provider: "openrouter", source: "service", at: ago(20 * MIN), inUse: true, windows: [{ label: "Credit", left: 12.5, unit: "USD" }] },
       { provider: "github", source: "service", at: ago(HOUR), windows: [{ label: "Premium requests", used: 250, limit: 300, unit: "requests", resetsAt: now + 5 * DAY }] },
     ],
-    skillRepos: [demoRepo("p_shop")],
+    skillRepos: [...demoDefaults(), demoRepo("p_shop")],
     skillDecisions: demoDecisions("p_shop", ago(3 * DAY)),
     assessments: [demoAssessment(ago(7 * MIN))],
     assessing: [],

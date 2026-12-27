@@ -21,6 +21,8 @@ export interface Config {
   /** Where to read what models there are and what they cost, at each start. Empty: nowhere. */
   modelCatalog: string;
   usageBias?: Record<string, UsageBias>;
+  /** Whether the public skill repositories that come with Mindhead are added, and fetched from GitHub. */
+  defaultSkillRepos: boolean;
 }
 
 const DEFAULTS: Config = {
@@ -28,6 +30,7 @@ const DEFAULTS: Config = {
   build: {},
   allow: ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "crates.io", "static.crates.io", "index.crates.io", "proxy.golang.org", "sum.golang.org"],
   modelCatalog: "https://models.dev/api.json",
+  defaultSkillRepos: true,
 };
 
 function settings(): Partial<Config> {

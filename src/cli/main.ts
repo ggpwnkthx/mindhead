@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { DEFAULT_REPOS, GUIDE, GUIDE_HEAD, notFetched, repoName } from "../shared/default-repos.ts";
 import { type AppState, type Begun, type Crew, crewOf, newest, type ProviderUsage, type SentHow, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
 import { isBack, pinned } from "../shared/organizing.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, usageRefreshText, windowText } from "../shared/usage.ts";
@@ -135,7 +136,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        for every project or for some; they are kept here and given to every harness
   mindhead skill add <folder | SKILL.md> [--name n] [--project p]   keep one, read from this machine
   mindhead skill repo add <owner/repo> [--project p]   pin a public repository
-  mindhead skill repo ls
+  mindhead skill repo ls                    three come with Mindhead, shared with no project until you say so
+  mindhead skill repo guide                 which of those three to choose
   mindhead skill repo share <owner/repo> --project p [--off]
   mindhead skill repo update <owner/repo>
   mindhead skill repo rm <owner/repo>
@@ -1102,6 +1104,12 @@ async function skill([what, target, id]: string[]): Promise<void> {
     if (result.why) throw new Error(`Saved the change for ${w.name}. ${result.why}`);
     return console.log(what === "give" ? `Gave ${target} to ${w.name}. ${result.when}` : `Took ${target} from ${w.name}.`);
   }
+  if (what === "repo" && target === "guide") {
+    table([[...GUIDE_HEAD], ...GUIDE.map((row) => [...row])]);
+    console.log();
+    for (const r of DEFAULT_REPOS) console.log(`${r.name} is ${r.id}`);
+    return;
+  }
   const s = await state();
   const named = async (key: string) => (await byName(s.skills.map((x) => ({ id: x.id, name: x.id, skill: x })), key, "skill")).skill;
   /** Who has a skill, in words: every project, the projects' names, or nobody. */
@@ -1120,18 +1128,21 @@ async function skill([what, target, id]: string[]): Promise<void> {
     if (target === "ls") {
       if (!s.skillRepos.length) return console.log("Add a repository with mindhead skill repo add <owner/repo>");
       for (const r of s.skillRepos) {
-        console.log(`${r.id} at ${r.commit} · orchestrators for ${who(r.projects)}`);
+        const name = repoName(r);
+        console.log(`${name ? `${name}, ` : ""}${r.id} at ${r.commit} · orchestrators for ${who(r.projects)}`);
+        if (r.waiting) console.log(`  ${notFetched(r)}${r.waiting.problem ? ` To try now: mindhead skill repo update ${r.id}` : ""}`);
         for (const k of r.skills) console.log(`  ${k.id}  ${k.why ?? k.description}  (${k.license ?? "no license given"})`);
       }
       return;
     }
-    if (!id) throw new Error("mindhead skill repo add|update|share|rm <owner/repo>");
+    if (!id) throw new Error("mindhead skill repo add|update|share|rm <owner/repo>, or mindhead skill repo ls|guide");
     if (target === "add") {
       const r = await call("skill.repo.add", { id, projects: flags.project ? [(await project(s)).id] : [] });
       return console.log(`${r.id} at ${r.commit}, ${r.skills.length} skills. See mindhead skill repo ls`);
     }
     if (target === "update") {
       const diff = await call("skill.repo.update", { id });
+      if (s.skillRepos.find((r) => r.id === id)?.waiting) return console.log(`${id} at ${diff.commit}, ${diff.added.length} skills. See mindhead skill repo ls`);
       return console.log(`${id} at ${diff.commit}\n${skillChanges(diff)}`);
     }
     if (target === "rm") {

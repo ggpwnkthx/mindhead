@@ -11,7 +11,7 @@ const { Controller } = await import("../../src/core/controller.ts");
 
 let answer: (name: string) => Response;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => answer(decodeURIComponent(new URL(req.url).pathname)) });
-writeFileSync(paths.configFile(), JSON.stringify({ build: { registry: server.url.href }, modelCatalog: "" }));
+writeFileSync(paths.configFile(), JSON.stringify({ build: { registry: server.url.href }, modelCatalog: "", defaultSkillRepos: false }));
 const app = new Controller();
 afterAll(() => {
   app.store.close();
