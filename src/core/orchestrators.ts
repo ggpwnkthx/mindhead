@@ -24,7 +24,7 @@ import { skillFolders, skillIds } from "../shared/skills.ts";
 import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { causesOf, signalSentence, signalsOf, tripped } from "../shared/signals.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
-import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
+import { biasHint, clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
 import { allowedOf, modelFor, modelsFor, refused, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { ISSUES, issuesGoal } from "./forges.ts";
@@ -1070,7 +1070,7 @@ export class Orchestrators {
     const project = this.app.project(task.projectId);
     const hostId = crew.hosts[0] ?? LOCAL;
     const mine = this.usageOf(task, crew)?.provider;
-    const out = new Map<string, { words: string; flags?: string }>();
+    const out = new Map<string, { words: string; flags?: string; rank: number }>();
     for (const id of crew.harnesses) {
       const h = harness(id);
       // The usual one first: it is what a task gets when it names none.
@@ -1083,10 +1083,11 @@ export class Orchestrators {
         // A service with too many models to list is named, but none of them can be.
         const canName = !!h.modelFlag && !model.includes("<");
         const flags = id === task.harness ? (canName ? `--model ${model}` : undefined) : `--harness ${id}${canName ? ` --model ${model}` : ""}`;
-        out.set(`${id} ${u.provider}`, { words: `${h.name} with ${canName ? model : `any model of ${who}`} (${who})`, ...(flags ? { flags } : {}) });
+        const rank = u.bias === "more" ? -1 : u.bias === "less" ? 1 : 0;
+        out.set(`${id} ${u.provider}`, { rank, words: `${h.name} with ${canName ? model : `any model of ${who}`} (${who}${biasHint(u)})`, ...(flags ? { flags } : {}) });
       }
     }
-    return [...out.values()];
+    return [...out.values()].sort((a, b) => a.rank - b.rank);
   }
 
   // ── Words ──────────────────────────────────────────────────────────────

@@ -12,9 +12,16 @@ service is turning requests away right now.
 - **On the command line**:
 
 ```sh
-mindhead usage            # what is known
+mindhead usage            # what is known and which services you prefer or spare
 mindhead usage --now      # ask every service that can tell, then show it
+mindhead usage bias openai more       # prefer OpenAI
+mindhead usage bias anthropic less    # spare Anthropic
+mindhead usage bias openai none       # no preference for OpenAI
+mindhead usage bias --reset           # no preference for any service
 ```
+
+Use the provider id. These hints apply to [orchestrators](ORCHESTRATION.md) in all
+projects. They leave your defaults and anything you pick by hand alone.
 
 Mindhead says where each number comes from: *measured by the service*, *told by
 Claude Code*, *seen by Mindhead*, or *nothing known*.

@@ -170,6 +170,7 @@ test("there is a workspace in every status, and a pinned, an archived and a sign
 
 /** What each method is called with here. One that does with `{}` isn't listed. */
 const PARAMS: Record<string, unknown> = {
+  "usage.bias": { provider: "openai", bias: "more" },
   "activity.list": { id: "w_dark" },
   "agent.launch": { id: "w_docs" }, "agent.say": { id: "w_docs", text: "hi" },
   "checkpoint.diff": { id: "w_dark", n: 1 }, "checkpoint.list": { id: "w_dark" }, "checkpoint.plan": { id: "w_dark", n: 1 }, "checkpoint.restore": { id: "w_dark", n: 1 }, "checkpoint.take": { id: "w_dark" },
@@ -468,6 +469,19 @@ describe("the demo's repositories change with what is done to them", () => {
       expect(parseDiff(text)[0]!.hunks.length).toBeGreaterThan(0);
     }
   });
+});
+
+test("demo usage preferences can be set, cleared and reset", () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const bias = () => demo.state().usage.find((u) => u.provider === "openai")?.bias;
+  api["usage.bias"]({ provider: "openai", bias: "less" });
+  expect(bias()).toBe("less");
+  api["usage.bias"]({ provider: "openai", bias: "none" });
+  expect(bias()).toBeUndefined();
+  api["usage.bias"]({ provider: "openai", bias: "more" });
+  api["usage.resetBias"]({});
+  expect(bias()).toBeUndefined();
 });
 
 describe("demo usage refresh", () => {

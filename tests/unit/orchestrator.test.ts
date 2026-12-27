@@ -654,6 +654,34 @@ test("status says how full each plan is, in a line for each service and not for 
   ]);
 }, 30_000);
 
+test("status only names preferences for allowed services, and advice prefers those with room without switching the default", async () => {
+  signedIn();
+  try {
+    app.usage.setBias({ provider: "minimax", bias: "less" });
+    app.usage.setBias({ provider: "openai", bias: "more" });
+    app.orchestrators.update(project.id, { allowedModels: { claude: ["opus"], codex: ["gpt-6.3-astra"] } });
+    const status = async () => {
+      const s = await app.agents.handle(lead.id, "status", {}) as { agents: { harnesses: { usage: Record<string, string> }[] } };
+      return s.agents.harnesses.map((h) => h.usage);
+    };
+    expect(await status()).toEqual([
+      { Anthropic: "unknown; 0 agents running or waiting on it" },
+      { OpenAI: "unknown; 0 agents running or waiting on it; the person prefers this one" },
+    ]);
+    app.orchestrators.update(project.id, { allowedModels: { claude: ["opus", "minimax"], codex: ["gpt-6.3-astra"] } });
+    expect(JSON.stringify(await status())).toContain("the person wants this one spared");
+    says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });
+    for (const id of ["openai", "minimax"]) says(id, { windows: [{ label: "Weekly", usedPercent: 20 }] });
+    const { note } = await spawn({ name: "api" });
+    expect(note).toContain("With room: Codex with gpt-6.3-astra (OpenAI; the person prefers this one), Claude Code with minimax/MiniMax-M4 (MiniMax; the person wants this one spared)");
+    expect(task("api")).toMatchObject({ harness: "claude", model: "opus", state: "waiting" });
+    says("openai", { windows: [{ label: "Weekly", usedPercent: 95 }] });
+    expect((await spawn({ name: "ui" })).note).toContain("With room: Claude Code with minimax/MiniMax-M4 (MiniMax; the person wants this one spared).");
+  } finally {
+    app.usage.setBias();
+  }
+});
+
 test("planning says when the service is limited or nearly used up, and what else has room", async () => {
   signedIn();
   says("anthropic", { limited: true, limitedUntil: T0 + 30 * MINUTE });

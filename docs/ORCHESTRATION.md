@@ -66,6 +66,14 @@ at once, and its list of tasks says which service and until when. When an agent 
 turned away by its service, Mindhead tells the orchestrator once, with what else has
 room and the `mindhead retry` that moves the task.
 
+With [`mindhead usage bias`](USAGE.md) you can tell all your orchestrators which
+services to prefer or spare. Each sees that in `mindhead status` only for services
+its project allows. A harness or model you name for the task comes first. A service
+with room comes before one turning requests away or nearly used up. Among choices
+that suit the task and have room, the orchestrator prefers services marked “Use more”,
+then those with no preference, then “Use less”. It can still use one you want spared.
+When your preference decides the choice, it tells you so.
+
 `mindhead status` also lists the hosts it may use: how many agents are on each, how many
 workspaces are starting there right now, and how many starts failed there in the last hour.
 Why one failed is in the message it gets, see [WORKSPACES.md](WORKSPACES.md#when-a-start-fails).

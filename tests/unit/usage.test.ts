@@ -1,10 +1,11 @@
 /** Usage: what each service says, what Mindhead sees, and how often it asks. Stand-ins answer for every service. */
 
 import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { paths } from "../../src/core/paths.ts";
-import { addresses, turnedAway } from "../../src/core/usage.ts";
+import { createApi } from "../../src/server/api.ts";
+import { addresses, turnedAway, Usage } from "../../src/core/usage.ts";
 import { fullest, inWords, levelOf, limitedSays, SOURCE, usageLine, windowText } from "../../src/shared/usage.ts";
 import type { ProviderUsage, WorkspaceConfig } from "../../src/shared/types.ts";
 
@@ -119,6 +120,34 @@ afterEach(() => {
 const usage = (id: string): ProviderUsage => app.usage.all().find((u) => u.provider === id)!;
 const tick = () => (app.usage as any).tick();
 const between = (a: number, b: number) => (n: number | undefined) => { expect(n).toBeGreaterThan(a); expect(n).toBeLessThan(b); };
+
+test("usage preferences survive a restart, reject bad input and clear without changing other settings", () => {
+  const file = paths.configFile();
+  const original = readFileSync(file);
+  const api = createApi(app);
+  const saved = () => JSON.parse(readFileSync(file, "utf8"));
+  const other = { allow: ["example.org"], build: { network: "host" } };
+  try {
+    writeFileSync(file, JSON.stringify({ ...other, usageBias: { nobody: "more", github: "never", openai: "less" } }));
+    expect(new Usage(app).all().map((u) => [u.provider, u.bias])).toEqual([["openai", "less"]]);
+    api["usage.bias"]({ provider: "anthropic", bias: "more" });
+    expect(saved()).toEqual({ ...other, usageBias: { openai: "less", anthropic: "more" } });
+    expect(new Usage(app).all()).toEqual(app.usage.all());
+    expect(usage("anthropic").bias).toBe("more");
+    expect(() => api["usage.bias"]({ provider: "nobody", bias: "less" })).toThrow("no provider");
+    expect(() => api["usage.bias"]({ provider: "openai", bias: "always" as never })).toThrow("less, more or none");
+    expect(usage("openai").bias).toBe("less");
+    api["usage.bias"]({ provider: "openai", bias: "none" });
+    expect(saved().usageBias).toEqual({ anthropic: "more" });
+    api["usage.bias"]({ provider: "github", bias: "less" });
+    api["usage.resetBias"]();
+    expect(saved()).toEqual(other);
+    expect(new Usage(app).all()).toEqual([]);
+    expect(app.usage.all()).toEqual([]);
+  } finally {
+    writeFileSync(file, original);
+  }
+});
 
 test("every service that tells is read in its own words", async () => {
   signedIn();
