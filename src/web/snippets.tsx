@@ -3,8 +3,9 @@
 import { ChevronDown, Copy, NotebookPen, Plus, SquarePen, SquareTerminal, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ProjectsPick } from "./agent-settings.tsx";
-import { fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
+import { blanks, fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
 import type { AppState, PromptTemplate, SavedCommand, Workspace } from "../shared/types.ts";
+import { withInserted } from "./drafts.ts";
 import { attempt, firstLine, rpc, sentWords, titleOf, toast, useApp } from "./store.ts";
 import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, type Item, keyName, Menu, PageHead, Row, Switch } from "./ui.tsx";
 
@@ -172,15 +173,17 @@ export function knownIn(app: AppState, w: Workspace): Record<string, string> {
 /**
  * In a box that may hold a template: the first blank is selected when one
  * goes in, and Tab goes to the next. So a person writes over each blank
- * instead of hunting for it.
+ * instead of hunting for it. `from` is where the template begins, below what
+ * was there already.
  */
-export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number): void {
+export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number, from = 0): void {
   useEffect(() => {
     const el = area.current;
-    const first = el && picked ? nextBlank(el.value, 0) : undefined;
+    const first = el && picked ? blanks(el.value).find((b) => b.start >= from) : undefined;
     if (!el || !first) return;
-    el.focus();
+    // In this order the box scrolls to what is selected.
     el.setSelectionRange(first.start, first.end);
+    el.focus();
   }, [picked]);
   useEffect(() => {
     const el = area.current;
@@ -196,6 +199,35 @@ export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: n
     el.addEventListener("keydown", onKey);
     return () => el.removeEventListener("keydown", onKey);
   }, [area]);
+}
+
+/**
+ * Templates in a box that somebody writes in: the one that is picked goes below
+ * what is there, and the notice about it can undo that. `read` and `write` are
+ * the text of the box, wherever that is kept, and `known` is what is filled in.
+ */
+export function useTemplates(area: RefObject<HTMLTextAreaElement | null>, box: { read(): string; write(text: string): void; known: Record<string, string | undefined> }) {
+  const [put, setPut] = useState({ n: 0, from: 0 });
+  // How often something went out from here: what is written after that isn't what an Undo is about.
+  const went = useRef(0);
+  useBlanks(area, put.n, put.from);
+  return {
+    pick(t: PromptTemplate): void {
+      const before = box.read();
+      const { text } = fill(t.body, box.known);
+      const after = withInserted(before, text);
+      const then = went.current;
+      box.write(after);
+      setPut(({ n }) => ({ n: n + 1, from: after.length - text.length }));
+      toast(`Put in ${t.name}`, { action: { label: "Undo", run: () => {
+        if (went.current !== then) return toast("It has gone out already");
+        box.write(before);
+        area.current?.focus();
+      } } });
+    },
+    /** The text went out. */
+    sent: () => void went.current++,
+  };
 }
 
 /** Says so, and refuses, when a text with blanks in it would go out as it is. */

@@ -6,7 +6,6 @@
 
 import { Bot, ChevronDown, ChevronRight, CircleDot, FolderGit2, GitBranch, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { fill } from "../shared/snippets.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AppState } from "../shared/types.ts";
 import { AgentRows, CrewRows, crewWords, startWords } from "./agent-settings.tsx";
@@ -14,7 +13,7 @@ import { chosen, differing, type Own, startOf } from "./levels.ts";
 import { loginNote, loginsOf } from "./login-words.ts";
 import { pathOf, projectSettingsPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
-import { blanksLeft, SaveTemplate, TemplatePick, useBlanks } from "./snippets.tsx";
+import { blanksLeft, SaveTemplate, TemplatePick, useTemplates } from "./snippets.tsx";
 import { loginTrouble } from "./status.ts";
 import { attempt, go, plural, rpc, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
 import { Button, Choice, Dialog, isMod, keyName, Menu, Notice, Pick, Row, Segmented } from "./ui.tsx";
@@ -82,10 +81,11 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   useEffect(() => { const el = area.current!; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text, shut]);
   // It is the last thing on its page, so most of what opens would be below the edge.
   useEffect(() => { if (folded && !shut) area.current!.closest(".start-box")!.scrollIntoView({ block: "nearest" }); }, [folded, shut]);
-  // A template went in: its first blank is selected, and Tab goes to the next.
-  const [putIn, setPutIn] = useState(0);
   const [saving, setSaving] = useState(false);
-  useBlanks(area, putIn);
+  // An Undo comes later than the text it is asked in.
+  const written = useRef(text);
+  written.current = text;
+  const templates = useTemplates(area, { read: () => written.current, write: setText, known: { project: project.name, base: base || project.defaultBranch } });
 
   // One agent for this task, or the one that has others work on it.
   const [mode, setMode] = useState<"agent" | "orchestrator">(several ? "agent" : picked?.mode ?? "agent");
@@ -131,6 +131,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       if (!r.ok) return;
       setPrefs({ lastProject: project.id });
       setText("");
+      templates.sent();
       onDone?.();
       return go(`/w/${r.value.id}`);
     }
@@ -147,6 +148,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
     // Only what isn't the project's, so that a change there isn't held up by what was the same once.
     setPrefs({ lastProject: project.id, picks: { ...prefs.picks, [project.id]: { hostId: own.hostId, harnesses: own.harnesses && harnesses, models: own.models, mode } } });
     setText("");
+    templates.sent();
     setIssue(undefined);
     setSkills([]);
     onDone?.();
@@ -185,7 +187,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
             { title: "Two to four, each with an agent of its own" },
             ...app.harnesses.map((h) => ({ label: h.name, note: loginNote(app, h.id, project.id), checked: harnesses.includes(h.id), disabled: harnesses.includes(h.id) ? harnesses.length <= 2 : harnesses.length >= MOST, run: () => setHarnesses(harnesses.includes(h.id) ? harnesses.filter((x) => x !== h.id) : [...harnesses, h.id]) })),
           ]} />}
-          {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={(t) => { setText(fill(t.body, { project: project.name, base: base || project.defaultBranch }).text); setPutIn((n) => n + 1); }} onSave={() => setSaving(true)} />}
+          {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={templates.pick} onSave={() => setSaving(true)} />}
           {way === "agent" && canGive && <SkillPicker label="Skills" picked={skills} onPick={(s) => setSkills((was) => {
             const id = skillPickId(s);
             return was.some((p) => skillPickId(p) === id) ? was.filter((p) => skillPickId(p) !== id) : [...was, s];

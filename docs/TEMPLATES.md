@@ -7,8 +7,10 @@ search (⌘K, Ctrl+Shift+K).
 
 ## Prompt templates
 
-Picking a template puts its text where you are writing, for you to edit before
-you send it:
+Picking a template adds its text to what you are writing, for you to edit before
+you send it. What is in the box already stays: the template goes below it, with
+an empty line between, and its first blank is selected. "Undo" in the notice puts
+the box back to how it was. You can pick one:
 
 - in the box for a new agent or an orchestrator, where "Templates" is next to
   the project;

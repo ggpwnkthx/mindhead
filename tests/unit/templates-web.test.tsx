@@ -1,6 +1,6 @@
 /** Prompt templates where they are used: the menu in both boxes, the blanks in a box, and sending one to an agent. What is filled in and how is in snippets.test.ts. */
 
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { useRef, useState } from "react";
 import { demoState } from "../../src/demo/state.ts";
 import type { PromptTemplate } from "../../src/shared/types.ts";
@@ -11,9 +11,11 @@ import { standIn } from "./fake-store.ts";
 let state = demoState();
 let calls: { method: string; p: unknown }[] = [];
 let toasts: string[] = [];
+/** What the last notice offers to do. */
+let offered: { label: string; run(): void } | undefined;
 let works = true;
 standIn({
-  useApp: () => state, usePrefs: () => ({ picks: {} }), toast: (text: string) => toasts.push(text),
+  useApp: () => state, usePrefs: () => ({ picks: {} }), toast: (text: string, opts?: { action?: typeof offered }) => { toasts.push(text); offered = opts?.action; },
   rpc: async (method: string, p: unknown) => { calls.push({ method, p }); return { id: "w_new" }; },
   attempt: async (job: () => Promise<unknown>) => (works ? { ok: true, value: await job() } : { ok: false }),
 });
@@ -38,6 +40,7 @@ beforeEach(() => {
   ];
   calls = [];
   toasts = [];
+  offered = undefined;
   works = true;
   for (const { id } of state.workspaces) clearDraft(`message ${id}`, draftOf(`message ${id}`));
 });
@@ -157,7 +160,7 @@ test("a message with a blank in it doesn't go out, and one without does", async 
   // Enter would send it all the same, so that says what is missing.
   await page.press("Enter");
   expect(calls).toEqual([]);
-  expect(toasts).toEqual(["Fill in {{what}}, {{where}} first"]);
+  expect(toasts).toEqual(["Put in port", "Fill in {{what}}, {{where}} first"]);
   await page.type(area("Message the agent"), "Move a to b.");
   expect(page.button("Send").disabled).toBe(false);
   await page.click(page.button("Send"));
@@ -185,7 +188,7 @@ test("no agent starts with a blank in its task", async () => {
   await page.press("Enter");
   await page.click(page.all("button").find((b) => b.classList.contains("primary"))!);
   expect(calls).toEqual([]);
-  expect(toasts).toEqual(Array(2).fill("Fill in {{branch}}, {{what}}, {{where}} first"));
+  expect(toasts).toEqual(["Put in port", ...Array(2).fill("Fill in {{branch}}, {{what}}, {{where}} first")]);
   await page.type(area("The task"), "Move a to b.");
   await page.press("Enter");
   expect(calls).toMatchObject([{ method: "workspace.create", p: { projectId: "p_shop", prompt: "Move a to b." } }]);
@@ -202,6 +205,53 @@ test("what was written can be kept as a template, under a name", async () => {
   await page.click(page.button("Save"));
   expect(calls).toEqual([{ method: "template.put", p: { name: "look", body: "Look at {{what}}", projects: "all" } }]);
   expect(page.all("dialog")).toEqual([]);
+});
+
+// ── Added to what is there ───────────────────────────────────────────────
+
+describe("picking a template keeps what was written, in both boxes", () => {
+  const Notice = () => <button type="button" onClick={() => offered!.run()}>Undo</button>;
+  const BOXES = [
+    ["the message box", "Message the agent", () => <><Composer w={agent()} /><Notice /></>],
+    ["the box for a new agent", "The task", () => <><StartBox project="p_shop" /><Notice /></>],
+  ] as const;
+  beforeEach(() => { state.templates = [template("move", "In {{project}}: move {{what}} to {{where}}."), template("plain", "Go on.")]; });
+
+  for (const [where, label, box] of BOXES) {
+    test(`${where}: into an empty one it goes as it is, and Undo empties it`, async () => {
+      await page.show(box);
+      await pick("move");
+      expect(area(label).value).toBe("In storefront: move {{what}} to {{where}}.");
+      expect(page.selected(area(label))).toBe("{{what}}");
+      expect([toasts, offered?.label]).toEqual([["Put in move"], "Undo"]);
+      await page.click(page.button("Undo"));
+      expect(area(label).value).toBe("");
+    });
+
+    test(`${where}: it goes below a text, its own first blank is selected, and Undo gives back the text`, async () => {
+      const text = "Two things about {{this}}.\nFirst:  \n";
+      await page.show(box);
+      await page.type(area(label), text);
+      await pick("move");
+      expect(area(label).value).toBe("Two things about {{this}}.\nFirst:\n\nIn storefront: move {{what}} to {{where}}.");
+      expect(page.document.activeElement).toBe(area(label));
+      expect(page.selected(area(label))).toBe("{{what}}");
+      // Also once a blank was filled in.
+      await page.type(area(label), area(label).value.replace("{{what}}", "a"));
+      await page.click(page.button("Undo"));
+      expect(area(label).value).toBe(text);
+    });
+  }
+
+  test("once it was sent, Undo leaves what is written next alone", async () => {
+    await page.show(BOXES[0][2]);
+    await pick("plain");
+    await page.click(page.button("Send"));
+    await page.type(area("Message the agent"), "And then");
+    await page.click(page.button("Undo"));
+    expect(area("Message the agent").value).toBe("And then");
+    expect(toasts.at(-1)).toBe("It has gone out already");
+  });
 });
 
 // ── "Send template …" ────────────────────────────────────────────────────
