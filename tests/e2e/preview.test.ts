@@ -56,6 +56,21 @@ const FILES: Record<string, [type: string, body: string]> = {
     const seen = [];
     for (const type of ["keydown", "keyup"]) addEventListener(type, (e) => { seen.push(type + " " + e.code); document.title = seen.join(", "); }, true);
     setInterval(() => parent.postMessage({ mindhead: "preview", v: 1, type: "key", code: "KeyG" }, "*"), 50);`],
+  // It is gone at once, before anything would have been told by itself.
+  "/leaves": ["text/html", `<!doctype html><title>Leaves</title><script src="/leaves.js"></script>`],
+  "/leaves.js": ["text/javascript", `setTimeout(() => { location.href = "/two"; throw new Error("right before it left"); }, 300);`],
+  // Parts of a page: at the same port, a frame in a frame at another port that is shown, and somewhere else.
+  "/frames": ["text/html", `<!doctype html><title>Frames</title><style>body { margin: 0 } iframe { display: block; border: 0; width: 100%; height: 100px }</style>
+    <iframe src="/inner"></iframe><iframe src="$BESIDE/nest"></iframe><iframe src="$ELSEWHERE/forge"></iframe>`],
+  "/nest": ["text/html", `<!doctype html><title>Nest</title><iframe src="/inner?deep"></iframe><script src="/forge.js"></script>`],
+  "/inner": ["text/html", `<!doctype html><title>Inner</title><script src="/inner.js"></script><script src="/forge.js"></script>`],
+  "/inner.js": ["text/javascript", `for (let i = 0; i < 3; i++) setTimeout(() => { throw new Error("in the frame"); }, i * 200);`],
+  "/forge": ["text/html", `<!doctype html><title>Forge</title><script src="/forge.js"></script>`],
+  // It tries to speak for the page, to the window and to the page's script, and to be a frame at the page's address.
+  "/forge.js": ["text/javascript", `
+    const ours = { mindhead: "preview", v: 1 }, page = "forged", at = { url: "$PREVIEW/forged", title: "Forged" };
+    const error = { id: 1, kind: "error", level: "error", message: "forged by " + self.origin, page: "$PREVIEW/forged", count: 1, first: 1, last: 1 };
+    setInterval(() => { for (const to of [parent, parent.parent, top]) for (const m of [{ ...ours, type: "key", code: "KeyG" }, { ...ours, type: "location", location: at }, { ...ours, type: "errors", list: [error] }, { ...ours, type: "hello", page, location: at, errors: [error] }, { ...ours, type: "elsewhere", hosts: ["forged.example"] }, ...(self.origin === "$ELSEWHERE" ? [{ ...ours, mindhead: "preview-frame", errors: [error], hosts: ["forged.example"] }] : [])]) to.postMessage(m, "*"); }, 50);`],
   "/data": ["application/json", "{}"],
   "/red.svg": ["image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="rgb(255,0,0)"/></svg>`],
   "/early.js": ["text/javascript", `throw new TypeError("too early")`],
@@ -88,6 +103,7 @@ const WINDOW = `
     const [shot, setShot] = useState();
     window.page = usePreviewBridge(frame, new URL(url).origin);
     window.again = () => setTurn(turn + 1);
+    (window.shown ??= []).push(page.load?.url + " " + page.errors.map((e) => e.message).join());
     const history = () => ({ ...emptyHistory(), now: { shapes: [], crop: { x: 520, y: 440, width: 160, height: 120 } } });
     window.editCapture = async () => {
       const picture = await page.capture("view");
@@ -120,6 +136,9 @@ if (!hasBrowser) {
   }
 }
 
+/** Pages that may be in a frame of another page. */
+const FRAMED = ["/nest", "/inner", "/forge"];
+
 /** With Ctrl and Shift, unless it says otherwise. */
 const press = async (page: Page, code: string, modifiers = 2 | 8) => {
   for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, code, key: code.replace("Key", ""), modifiers });
@@ -130,13 +149,17 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
   let browser: Awaited<ReturnType<typeof startBrowser>>;
   let page: Page;
   let preview = "";
+  /** Another port of the same workspace, and an address without the script. */
+  let beside = "";
+  let elsewhere = "";
 
   beforeAll(async () => {
     const app = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
       const { pathname } = new URL(req.url);
       if (pathname === "/font.woff2") return new Response(FONT);
       const file = FILES[pathname];
-      return file ? new Response(file[1], { headers: { "Content-Type": file[0], ...(file[0] === "text/html" ? { "X-Frame-Options": "DENY" } : {}) } }) : new Response("no", { status: 404 });
+      const body = file?.[1].replaceAll("$PREVIEW", preview).replaceAll("$BESIDE", beside).replaceAll("$ELSEWHERE", elsewhere);
+      return file ? new Response(body, { headers: { "Content-Type": file[0], ...(file[0] === "text/html" && !FRAMED.includes(pathname) ? { "X-Frame-Options": "DENY" } : {}) } }) : new Response("no", { status: 404 });
     } });
     closing.push(() => void app.stop(true));
     const entry = join(import.meta.dir, "window.tsx");
@@ -152,10 +175,15 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     } });
     closing.push(() => void host.stop(true));
     const sockets = new Set<Socket>();
-    const proxy = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (s) => { sockets.add(s); void relay(s, { port: app.port!, windows: [`http://127.0.0.1:${host.port}`] }); });
-    await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
-    closing.push(() => { proxy.close(); for (const s of sockets) s.destroy(); });
-    preview = `http://localhost:${(proxy.address() as AddressInfo).port}`;
+    const shown = async (others: () => string[]) => {
+      const proxy = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (s) => { sockets.add(s); void relay(s, { port: app.port!, windows: [`http://127.0.0.1:${host.port}`], beside: others() }); });
+      await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+      closing.push(() => { proxy.close(); for (const s of sockets) s.destroy(); });
+      return `http://localhost:${(proxy.address() as AddressInfo).port}`;
+    };
+    preview = await shown(() => [beside]);
+    beside = await shown(() => [preview]);
+    elsewhere = `http://127.0.0.1:${app.port}`;
     browser = await startBrowser();
     closing.push(() => browser.stop());
     page = await browser.open(`http://127.0.0.1:${host.port}/?url=${encodeURIComponent(`${preview}/`)}`);
@@ -280,6 +308,34 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     await page.until(`page.connected && page.location.title === "Two"`);
     await page.run("again()");
     await page.until(`page.connected && page.location.title === "Shop"`);
+  });
+
+  test("an error right before the page goes elsewhere is still told", async () => {
+    await page.run("page.navigate('/leaves')");
+    await page.until(`page.connected && page.location.title === "Two"`);
+    expect(await page.run("shown")).toContain(`${preview}/leaves Error: right before it left`);
+    expect(await page.run("page.load.url")).toBe(`${preview}/two`);
+  });
+
+  test("errors in frames are found, with the frame's address, and a frame can't speak for the page", async () => {
+    await page.run(`(() => { window.pressed = []; addEventListener("keydown", (e) => pressed.push(e.code), true); })()`);
+    await page.run("page.navigate('/frames')");
+    await page.until(`page.connected && page.errors.filter((e) => e.count === 3).length === 2 && !!page.elsewhere`);
+    // The keyboard is in the first frame, where a key that was pressed would come from.
+    await page.click(400, 100);
+    await Bun.sleep(500);
+    const errors: any[] = await page.run("page.errors");
+    expect(errors.map((e) => [e.message, e.frame, e.page, e.count]).sort()).toEqual([["Error: in the frame", `${beside}/inner?deep`, `${preview}/frames`, 3], ["Error: in the frame", `${preview}/inner`, `${preview}/frames`, 3]].sort());
+    expect(errors[0].source.url).toEndWith("/inner.js");
+    expect(await page.run("page.elsewhere")).toEqual([new URL(elsewhere).host]);
+    expect(await page.run("page.location")).toMatchObject({ url: `${preview}/frames`, title: "Frames" });
+    expect(await page.run("page.load.url")).toBe(`${preview}/frames`);
+    expect(await page.run("document.activeElement.localName")).toBe("iframe");
+    expect(await page.run("pressed")).toEqual([]);
+    // They are the page's now, so they go with it.
+    await page.run("page.navigate('/two')");
+    await page.until(`page.connected && page.location.title === "Two"`);
+    expect(await page.run("[page.errors, page.elsewhere ?? null]")).toEqual([[], null]);
   });
 
   test("the page keeps its keys but for Mindhead's, and can only claim one while it has the keyboard", async () => {
@@ -455,5 +511,28 @@ describe.skipIf(!hasBrowser)("Mindhead's window, with the keyboard in the previe
     await clickIn();
     await press(page, "KeyY");
     await page.until(`document.querySelector("dialog[open] .shot-picture") !== null`);
+  });
+
+  test("an error is still there after a link was followed", async () => {
+    // Wide enough for the link to be at the right of the page's own header.
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.run(`document.querySelector("dialog[open]")?.close()`);
+    const said = `document.querySelector('[aria-label^="Errors of the page"]').getAttribute("data-tip")`;
+    await page.until(`/^[1-9].* errors?/.test(${said})`);
+    expect(await page.run(said)).not.toContain("earlier");
+    const { x, y } = await page.run(`(() => { const b = document.querySelector("iframe").getBoundingClientRect(); return { x: b.right - 70, y: b.y + 32 }; })()`);
+    await page.click(x, y);
+    await page.until(`document.querySelector('[aria-label="Path"]').value === "/checkout"`);
+    await page.until(`/from earlier loads$/.test(${said})`);
+    await page.run(`document.querySelector('[aria-label^="Errors of the page"]').click()`);
+    await page.until(`document.querySelectorAll(".preview-load-head").length === 2`);
+    await page.run(`document.querySelectorAll(".preview-load-head")[1].click()`);
+    await page.until(`document.querySelectorAll(".preview-load")[1].querySelectorAll(".preview-error").length > 0`);
+    const [now, before] = await page.run(`[...document.querySelectorAll(".preview-load")].map((l) => l.textContent)`);
+    expect(now).toStartWith("http://localhost:5173/checkout");
+    expect(before).toMatch(/^http:\/\/localhost:5173\/\d/);
+    // The picture that only the first page has.
+    expect(before).toContain("BAG-02.svg");
+    expect(now).not.toContain("BAG-02.svg");
   });
 });

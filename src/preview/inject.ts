@@ -5,25 +5,38 @@
  * It does nothing unless the page is in a frame of one of Mindhead's windows.
  * To that window, and to nobody else, it tells what the page is and what goes
  * wrong on it, and on request lets a person pick an element or takes a picture.
+ * In a frame inside of such a page it only collects errors, for the page's own
+ * script to pass on, see frames.ts.
  * It must never be what breaks a page.
  */
 
-import { envelope, PREVIEW_KEYS, readToPage, type FromPage, type PreviewLocation, type ToPage } from "../shared/preview.ts";
+import { envelope, PREVIEW_KEYS, PREVIEW_LIMITS, readToPage, type FromPage, type PreviewLocation, type ToPage } from "../shared/preview.ts";
 import { isMod } from "../web/ui/keys.ts";
 import { capture } from "./capture.ts";
 import { describe } from "./describe.ts";
 import { ErrorLog, watchErrors } from "./errors.ts";
+import { heardFrom, reportTo, watchFrames } from "./frames.ts";
 import { Picker } from "./pick.ts";
 
 const tag = document.currentScript as HTMLScriptElement | null;
 const parents = tag?.dataset.parents?.split(" ").filter(Boolean) ?? [];
+/** Where the script is, too: here, and at the other ports of the same workspace that are shown. */
+const ours = [location.origin, ...(tag?.dataset.beside?.split(" ").filter(Boolean) ?? [])];
 // A framework that compares the page with what it made itself would stumble over it.
 tag?.remove();
 
-/** Chrome and Safari say who frames the page. Otherwise it shows with the first message. */
-const framedBy = location.ancestorOrigins?.[0];
-// Mindhead can't be in a frame, so its frames are right below the top.
-if (window.parent !== window && window.parent === window.top && parents.length && (!framedBy || parents.includes(framedBy))) run();
+/** Chrome and Safari say who frames the page, nearest first. Otherwise it shows with the first message. */
+const above = location.ancestorOrigins && [...location.ancestorOrigins];
+const framedBy = above?.[0];
+if (window.parent !== window && parents.length) {
+  // Mindhead can't be in a frame, so its frames are right below the top.
+  if (window.parent === window.top) { if (!framedBy || parents.includes(framedBy)) run(); }
+  else if (!above || (parents.includes(above.at(-1)!) && ours.includes(above.at(-2)!))) {
+    let page = window.parent;
+    while (page.parent !== window.top) page = page.parent;
+    reportTo(page, above ? [above.at(-2)!] : ours, ours);
+  }
+}
 
 function run(): void {
   const parent = window.parent;
@@ -44,6 +57,15 @@ function run(): void {
   });
   let shooting = 0;
   watchErrors(log, () => shooting > 0);
+
+  /** Where frames are from that nothing is known of. */
+  const elsewhere = new Set<string>();
+  const alsoFrom = (hosts: string[]) => {
+    const before = elsewhere.size;
+    for (const host of hosts) if (elsewhere.size < PREVIEW_LIMITS.hosts) elsewhere.add(host);
+    if (elsewhere.size > before) say({ type: "elsewhere", hosts: [...elsewhere] });
+  };
+  watchFrames(ours, alsoFrom);
 
   // ── Where it is ────────────────────────────────────────────────────────
 
@@ -68,12 +90,13 @@ function run(): void {
   }
   addEventListener("popstate", () => setTimeout(moved));
   addEventListener("hashchange", moved);
-  const hello = () => { say({ type: "hello", page, location: where(), errors: log.all() }); };
+  const hello = () => { say({ type: "hello", page, location: where(), errors: log.all(), ...(elsewhere.size ? { elsewhere: [...elsewhere] } : {}) }); };
   addEventListener("DOMContentLoaded", () => {
     moved();
     if (document.head) new MutationObserver(moved).observe(document.head, { childList: true, subtree: true, characterData: true });
   });
-  addEventListener("pagehide", () => say({ type: "bye", page }));
+  // What went wrong right before it leaves is what a person is most likely to miss.
+  addEventListener("pagehide", () => { const errors = log.news(); say({ type: "bye", page, ...(errors.length ? { errors } : {}) }); });
   window.addEventListener("pageshow", (e) => { if (e.persisted) hello(); });
 
   // ── Mindhead's shortcuts ───────────────────────────────────────────────
@@ -112,6 +135,13 @@ function run(): void {
   };
 
   addEventListener("message", (e) => {
+    // Of what a frame says only errors are taken, and they go on under its own address.
+    const frame = e.source !== parent && heardFrom(e, ours);
+    if (frame) {
+      e.stopImmediatePropagation();
+      for (const { count, id: _, first: __, last: ___, ...error } of frame.errors) log.add({ ...error, page: location.href }, Date.now(), count);
+      return alsoFrom(frame.hosts);
+    }
     if (e.source !== parent || !parents.includes(e.origin)) return;
     const m = readToPage(e.data);
     if (!m) return;
