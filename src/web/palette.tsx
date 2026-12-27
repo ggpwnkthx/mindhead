@@ -11,7 +11,7 @@ import { canOnlyRead } from "./attention.ts";
 import { stop } from "./dialogs.tsx";
 import { order } from "./orders.ts";
 import { pin, putAway, unarchive } from "./organize.tsx";
-import { ago, attempt, firstLine, go, rpc, sentWords, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
+import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { openProject, openProjectSettings, openTab } from "./nav.ts";
 import { AGENT_TABS, PROJECT_TABS, projectSettingsPath, READINGS, workspacePath } from "./route.ts";
 import { sayTo } from "./say.ts";
