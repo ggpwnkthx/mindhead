@@ -260,6 +260,10 @@ shows how many messages wait for each.
 
 The queue holds, and says why, while the agent waits in its terminal or for an
 answer from you or another agent, isn't signed in, or its workspace is stopped.
+The page of an agent that is stopped or archived shows the queue as well, below its
+conversation. There you can read, edit, move and remove what waits, and line up more;
+only sending one now has to wait until the agent runs. Point at "Start" to see how
+many messages will go to it.
 Mindhead's own messages to an agent (news for an orchestrator, answers) go in
 one at a time with yours, whoever has waited longest first. What another agent
 sends it, review notes and a goal for an orchestrator go in at once, as

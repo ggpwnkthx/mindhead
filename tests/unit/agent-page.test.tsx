@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
@@ -146,4 +146,39 @@ test("the menu has no views, and what goes out goes out from Changes", () => {
   renderToStaticMarkup(<Probe />);
   expect(labels).toEqual(expect.arrayContaining(["Rename", "Stop", "Archive", "Remove", "Open on GitLab"]));
   for (const no of ["Publish", "Push new commits", "Chat", "Timeline", "Tests", "Changes"]) expect(labels).not.toContain(no);
+});
+
+describe("what is lined up for one that doesn't run", () => {
+  const queue = (html: string) => html.slice(html.indexOf('class="queue"'));
+
+  test("is on its page, with the reason, and can be changed but not sent", () => {
+    for (const [id, text, why] of [["w_flaky", "Run it a hundred times before you call it fixed.", "Waits until the agent is started."], ["w_banner", "Take the banner down again on 2 January.", "Waits until it is brought back and you resume the queue."]] as const) {
+      const html = queue(page(id));
+      expect(html).toContain(text);
+      expect(html).toContain(why);
+      for (const label of ["Move up", "Move down", "Remove"]) expect(html).toContain(`aria-label="${label}"`);
+      expect(html).not.toContain("Send now");
+      // As `mindhead queue add` does, the box lines up what is written.
+      expect(html).toContain('aria-label="Message the agent"');
+      expect(buttons(html)).toContain("Queue");
+    }
+    expect(buttons(queue(page("w_flaky")))).toContain("Pause");
+    expect(buttons(queue(page("w_banner")))).toContain("Resume");
+  });
+
+  test("is shown for one that couldn't be started, which has no box", () => {
+    const of: AppState = { ...app, queued: { ...app.queued, w_email: { ready: false, items: [{ id: "q", workspaceId: "w_email", pos: 0, at: 1, text: "And in German." }] } } };
+    expect(queue(page("w_email", { of }))).toContain("And in German.");
+    expect(page("w_email", { of })).toContain("Waits until the agent is started.");
+    expect(page("w_email", { of })).not.toContain('aria-label="Message the agent"');
+    expect(page("w_email")).not.toContain('class="queue"');
+  });
+
+  test("Start says how many messages go to it", () => {
+    const start = (html: string) => html.match(/<button[^>]*>Start</)![0];
+    expect(start(page("w_flaky"))).toContain('data-tip="2 queued messages will go to the agent once it runs"');
+    const paused: AppState = { ...app, queued: { w_flaky: { ...app.queued.w_flaky!, paused: true } } };
+    expect(start(page("w_flaky", { of: paused }))).toContain("Its queue is paused, so 2 messages will wait until you resume it");
+    expect(start(page("w_flaky", { of: { ...app, queued: {} } }))).not.toContain("data-tip");
+  });
 });

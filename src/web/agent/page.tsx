@@ -27,6 +27,7 @@ import { HarnessModel } from "./composer.tsx";
 import { Conversation } from "./conversation.tsx";
 import { useBlocked } from "./environment.tsx";
 import { type TabProps, useRepo } from "./kit.ts";
+import { startTip } from "./lined.tsx";
 import { useAgentMenu } from "./menu.tsx";
 import { startShell } from "./shell.tsx";
 import "./page.css";
@@ -169,11 +170,13 @@ function TaskSignals({ w }: { w: Workspace }) {
 const LIFE: Partial<Record<Step, LucideIcon>> = { bringBack: ArchiveRestore, start: CirclePlay, retry: RefreshCw, resume: Play, host: Server, pull: GitBranch, archive: Archive };
 
 function NextButton({ w, next: { step, label, quiet }, icon }: { w: Workspace; next: Next; icon: LucideIcon }) {
-  const forge = useApp().forges[w.projectId];
+  const { forges, queued } = useApp();
+  const forge = forges[w.projectId];
   if (step === "pull" && w.pr) return <Button onClick={() => window.open(w.pr!.url, "_blank", "noreferrer")} data-tip={`Open the ${forge?.pr ?? "pull request"} on ${forge?.name ?? "its page"}. It is ${pullLook(w.pr).label.toLowerCase()}`}><PullIcon pr={w.pr} />{label}</Button>;
   if (step === "host") return <a className="btn" href="#/hosts"><Server />{label}</a>;
   const run = () => step === "bringBack" ? unarchive(w) : step === "archive" ? archive(w) : step === "resume" ? attempt(() => rpc("agent.launch", { id: w.id, resume: true })) : attempt(() => rpc("workspace.start", { id: w.id }));
-  return <Act kind={quiet ? "plain" : "primary"} icon={icon} run={run}>{label}</Act>;
+  const tip = step === "start" || step === "retry" ? startTip(queued[w.id]) : undefined;
+  return <Act kind={quiet ? "plain" : "primary"} icon={icon} run={run} {...(tip ? { "data-tip": tip, "aria-description": tip } : {})}>{label}</Act>;
 }
 
 /** Where it runs and with what, in one line. Each leads to where it can be changed. */

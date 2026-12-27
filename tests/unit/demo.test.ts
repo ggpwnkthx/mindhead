@@ -215,7 +215,7 @@ test("a project goes with all that is in it, unless one of its hosts is away", a
   expect(s.projects.some((p) => p.id === "p_shop")).toBe(false);
   const there = new Set(s.workspaces.map((w) => w.id));
   for (const x of [...s.inbox, ...s.notes, ...s.forwards]) expect(there.has(x.workspaceId)).toBe(true);
-  expect(Object.keys(s.queued)).toEqual([]);
+  for (const id of Object.keys(s.queued)) expect(there.has(id)).toBe(true);
   expect([...s.tasks, ...s.schedules].some((x) => x.projectId === "p_shop")).toBe(false);
   // ota-updates is on a host that can't be reached.
   await expect(remove({ id: "p_fw", agents: true })).rejects.toThrow(/sensor-firmware stays.*ota-updates/);

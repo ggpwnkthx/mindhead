@@ -14,6 +14,7 @@ import { Timeline } from "../views/timeline.tsx";
 import { NotRunning } from "./away.tsx";
 import { Composer } from "./composer.tsx";
 import type { TabProps } from "./kit.ts";
+import { LinedAway } from "./lined.tsx";
 import "./conversation.css";
 
 /** Harnesses whose record Mindhead can read. Their chat has all of it, so it comes first; for the others that is the terminal. */
@@ -33,7 +34,8 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
   const { reading: picked } = usePrefs();
   // Beside another tab the address is that tab's. What is picked there holds until the agent gets to something else.
   const [here, setHere] = useState<{ since: number; reading: Reading }>();
-  if (w.state !== "running") return <NotRunning w={w} />;
+  if (w.state === "removing") return <NotRunning w={w} />;
+  if (w.state !== "running") return <div className="conversation"><div className="conversation-body"><NotRunning w={w} /></div><LinedAway w={w} /></div>;
   const mine = route.page === "workspace" && route.id === w.id && route.tab === "conversation";
   const asked = mine ? route.reading : here?.since === w.agent.since ? here.reading : undefined;
   const reading = readingOf(w, { asked, onScreen: needsOf(app, w).some((n) => n.kind === "terminal"), picked });

@@ -245,7 +245,7 @@ without the workspace.
 | Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md); what keeps it from being reset [shared/lead.ts](../src/shared/lead.ts) |
-| What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), its box [web/agent/composer.tsx](../src/web/agent/composer.tsx) |
+| What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), in the window [web/agent/lined.tsx](../src/web/agent/lined.tsx) |
 | Which models an orchestrator's agents may use | [core/allowed.ts](../src/core/allowed.ts), picked in [web/allowed.tsx](../src/web/allowed.tsx) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
 | Noticing what changed in a repository | [guest/changes.ts](../src/guest/changes.ts), [guest/repo.ts](../src/guest/repo.ts) |

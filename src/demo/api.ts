@@ -45,8 +45,8 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return found;
   };
   const edit = (id: string, patch: Partial<Workspace>) => change(() => Object.assign(demo.workspace(id), patch));
-  const start = (id: string) => edit(id, { state: "running", detail: undefined, progress: undefined, archivedAt: undefined, terminals: [terminal(id, "agent")], agent: { state: "idle", since: Date.now() } });
-  const stop = (id: string) => edit(id, { state: "stopped", terminals: [], ports: [], agent: { state: "none", since: Date.now() } });
+  const start = (id: string) => { const q = demo.state().queued[id]; if (q) Object.assign(q, { held: undefined, ready: !q.paused }); return edit(id, { state: "running", detail: undefined, progress: undefined, archivedAt: undefined, terminals: [terminal(id, "agent")], agent: { state: "idle", since: Date.now() } }); };
+  const stop = (id: string) => { const q = demo.state().queued[id]; if (q) q.ready = false; return edit(id, { state: "stopped", terminals: [], ports: [], agent: { state: "none", since: Date.now() } }); };
   const answer = (id: string, text: string) => change((s) => {
     const item = s.inbox.find((i) => i.id === id);
     if (!item || item.answeredAt !== undefined) throw new Error("that request was dealt with already");
@@ -227,7 +227,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
     "workspace.archive": (p) => {
       if (p.archived === false) edit(p.id, { archivedAt: undefined });
-      else { stop(p.id); edit(p.id, { archivedAt: Date.now(), pinnedAt: undefined }); }
+      else { stop(p.id); const q = demo.state().queued[p.id]; if (q) q.paused = true; edit(p.id, { archivedAt: Date.now(), pinnedAt: undefined }); }
       return {};
     },
     "workspace.remove": (p) => change((s) => { demo.workspace(p.id); drop(s.workspaces, p.id); drop(s.inbox.filter((i) => i.workspaceId === p.id), p.id); return {}; }),

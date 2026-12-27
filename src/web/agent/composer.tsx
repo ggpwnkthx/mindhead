@@ -1,17 +1,18 @@
 /** The box under a conversation: what is lined up for it, and what to say next. */
 
-import { ArrowDown, ArrowUp, GripVertical, ListPlus, MessageSquarePlus, Pause, Play, Send, Trash2, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { ListPlus, MessageSquarePlus, Send } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { fill } from "../../shared/snippets.ts";
-import type { QueuedMessage, Workspace } from "../../shared/types.ts";
+import type { Workspace } from "../../shared/types.ts";
 import { needsOf } from "../attention.ts";
 import { clearDraft, draftOf, setDraft, useDraft, withInserted } from "../drafts.ts";
 import { AgentModel, modelName } from "../models.tsx";
 import { knownIn, TemplatePick, useBlanks } from "../snippets.tsx";
 import { useSay } from "../say.ts";
-import { attempt, plural, rpc, sentWords, useApp, useNarrow } from "../store.ts";
+import { useApp, useNarrow } from "../store.ts";
 import { CacheLeft } from "../timers.tsx";
-import { Button, IconButton, Pick } from "../ui.tsx";
+import { Button, Pick } from "../ui.tsx";
+import { Lined } from "./lined.tsx";
 import "./composer.css";
 
 const draftKey = (workspaceId: string) => `message ${workspaceId}`;
@@ -132,68 +133,5 @@ function Box({ w, area }: { w: Workspace; area: RefObject<HTMLTextAreaElement | 
         <TemplatePick projectId={w.projectId} compact onPick={(t) => { setText(fill(t.body, knownIn(app, w)).text); setPutIn((n) => n + 1); }} />
       </SayRow>
     </form>
-  );
-}
-
-/** The messages that wait for their turn. */
-function Lined({ w }: { w: Workspace }) {
-  const q = useApp().queued[w.id];
-  const { why } = useSay(w);
-  const [editing, setEditing] = useState<string>();
-  const items = q?.items ?? [];
-  if (!items.length) return null;
-  const move = (id: string, to: number) => void attempt(() => rpc("queue.move", { id, to }));
-  return (
-    <>
-      <div className="queue-head">
-        <span>{plural(items.length, "message")} waiting</span>
-        {why && <span className="queue-why">{why}</span>}
-        <span className="grow" />
-        <Button kind="ghost" icon={q?.paused ? Play : Pause} onClick={() => void attempt(() => rpc("queue.pause", { workspaceId: w.id, paused: !q?.paused }))}>{q?.paused ? "Resume" : "Pause"}</Button>
-        <Button kind="ghost" icon={Trash2} onClick={() => void attempt(() => rpc("queue.clear", { workspaceId: w.id }))}>Clear</Button>
-      </div>
-      <ol className="queue-list">
-        {items.map((m, n) => <Queued key={m.id} m={m} n={n} last={items.length - 1} editing={editing === m.id} onEdit={setEditing} move={move} />)}
-      </ol>
-    </>
-  );
-}
-
-function Queued({ m, n, last, editing, onEdit, move }: { m: QueuedMessage; n: number; last: number; editing: boolean; onEdit(id: string | undefined): void; move(id: string, to: number): void }) {
-  const [draft, setDraft] = useState(m.text);
-  const [over, setOver] = useState(false);
-  const row = useRef<HTMLLIElement>(null);
-  const followed = useRef(false);
-  const edit = () => { setDraft(m.text); onEdit(m.id); };
-  const save = async () => { if ((await attempt(() => rpc("queue.update", { id: m.id, text: draft }))).ok) onEdit(undefined); };
-  const step = (to: number) => { followed.current = true; move(m.id, to); };
-  // Moved with the keys, the row stays under the fingers.
-  useEffect(() => { if (followed.current) { followed.current = false; row.current?.focus(); } }, [n]);
-  const keys = (e: KeyboardEvent) => {
-    if (e.altKey && e.key === "ArrowUp" && n > 0) { e.preventDefault(); step(n - 1); }
-    else if (e.altKey && e.key === "ArrowDown" && n < last) { e.preventDefault(); step(n + 1); }
-  };
-  const drop = (e: DragEvent) => {
-    e.preventDefault();
-    setOver(false);
-    const id = e.dataTransfer.getData("text/plain");
-    if (id && id !== m.id) move(id, n);
-  };
-  return (
-    <li ref={row} draggable={!editing} tabIndex={0} className={over ? "over" : ""} aria-label={`Message ${n + 1} of ${last + 1}`} onKeyDown={keys} onDragStart={(e) => e.dataTransfer.setData("text/plain", m.id)} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-      <GripVertical className="grip" />
-      <span className="queue-n">{n + 1}</span>
-      {editing ? (
-        <textarea autoFocus value={draft} rows={Math.min(6, draft.split("\n").length)} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void save(); } else if (e.key === "Escape") onEdit(undefined); }} aria-label="Edit the message" />
-      ) : (
-        <button type="button" className="queue-text" onClick={edit} data-tip="Edit it">{m.text}</button>
-      )}
-      {editing ? <Button kind="primary" onClick={() => void save()}>Save</Button> : <>
-        <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />
-        <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
-        <IconButton icon={Send} label="Send now" onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />
-      </>}
-      <IconButton icon={editing ? X : Trash2} label={editing ? "Cancel" : "Remove"} onClick={() => (editing ? onEdit(undefined) : void attempt(() => rpc("queue.delete", { id: m.id })))} />
-    </li>
   );
 }
