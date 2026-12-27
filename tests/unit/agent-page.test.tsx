@@ -282,3 +282,35 @@ browserTest("a long question can be read in full on a phone", async () => {
     } finally { server.stop(); }
   } finally { browser.stop(); }
 }, 30_000);
+
+browserTest("Ctrl+F belongs to the visible chat, including read-only chats, and leaves adjacent tabs alone", async () => {
+  const browser = await startBrowser();
+  try {
+    const server = await serve({ port: 0, demo: createDemo() });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_checkout/tests`);
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 800, deviceScaleFactor: 1, mobile: false });
+      const find = async (selector: string) => {
+        const target = `document.querySelector('${selector}')`;
+        await page.until(`!!${target} && !!document.querySelector(".chat")`);
+        return page.run(`(() => {
+          const field = ${target};
+          field.tabIndex = 0;
+          field.focus();
+          return !field.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true }));
+        })()`);
+      };
+      const taken = [await find('[aria-label="Filter tests"]')];
+      for (const id of ["w_flaky", "w_banner"]) {
+        await page.run(`location.hash = "#/w/${id}/chat"`);
+        taken.push(await find(`.chat[data-workspace="${id}"]`));
+        if (taken.at(-1)) {
+          await page.until('!!document.querySelector(\'dialog[open] [aria-label="Search conversations"]\')');
+          await page.key("Escape");
+        }
+      }
+      expect(taken).toEqual([false, true, true]);
+      await page.close();
+    } finally { server.stop(); }
+  } finally { browser.stop(); }
+}, 30_000);

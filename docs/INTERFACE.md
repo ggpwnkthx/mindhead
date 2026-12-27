@@ -221,7 +221,7 @@ for several. Unfold one for the command, its output or the edit. Point at a mess
 select part of it, to copy it or quote it in your own.
 
 In Chat and Timeline, ⌘F (Ctrl+F) opens the [search of this conversation](#finding-what-was-said),
-even in the answer field or message box. A terminal pane keeps its own search.
+even in the answer field or message box. It also works in a stopped or archived agent’s chat. When another tab has the keyboard beside the conversation, Ctrl+F stays with that tab. A terminal pane keeps its own search.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
 read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits

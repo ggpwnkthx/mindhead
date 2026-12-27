@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Workspace } from "../../shared/types.ts";
-import { hasEnded, needsOf } from "../attention.ts";
+import { canOnlyRead, hasEnded, needsOf } from "../attention.ts";
 import { order } from "../orders.ts";
 import { type Reading, READINGS, workspacePath } from "../route.ts";
 import { go, setPrefs, useApp, useNarrow, usePrefs, useRoute } from "../store.ts";
@@ -44,17 +44,17 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
   const reading = readingOf(w, { asked, onScreen: needsOf(app, w).some((n) => n.kind === "terminal"), picked });
   const openSearch = useCallback(() => order(w.id, { do: "find" }), [w.id]);
   useEffect(() => {
-    if (!running || reading === "terminal") return;
+    if (running ? reading === "terminal" : !canOnlyRead(w)) return;
     // The browser's search only sees the rows that are drawn.
     const keys = (e: KeyboardEvent) => {
       if (!chatFind(e) || document.querySelector("dialog[open]")) return;
-      if (e.target instanceof Element && e.target.closest(".term-pane, .xterm")) return;
+      if (e.target instanceof Element && e.target !== document.body && !e.target.closest(".conversation, .needs-strip")) return;
       e.preventDefault();
       openSearch();
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [openSearch, running, reading]);
+  }, [openSearch, running, reading, w.state, w.archivedAt]);
   if (w.state === "removing") return <NotRunning w={w} />;
   if (!running) return <div className="conversation"><div className="conversation-body"><NotRunning w={w} /></div><LinedAway w={w} /></div>;
   const agent = w.terminals.findLast((t) => t.kind === "agent");
