@@ -19,6 +19,17 @@ docker run -d --network host docker.io/chromedp/headless-shell
 MINDHEAD_E2E_REQUIRE_BROWSER=1 MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
 ```
 
+A test of the window that only looks at what a component draws first needs no page:
+`renderToStaticMarkup`, with [fake-store.ts](../tests/unit/fake-store.ts) in the store's
+place. For what happens after that there are two pages, and there shouldn't be a third.
+[fake-page.ts](../tests/unit/fake-page.ts) is a stand-in of our own, the first choice: to
+type, press keys and click, and to let time go by. It is no browser: it has the elements
+React makes, their events and simple selectors, but no layout and no styles.
+[view-dom.ts](../tests/unit/view-dom.ts) (`withView`) is happy-dom's DOM, for what needs
+more of a browser than that, such as dragging, pointer events or a canvas to put a
+stand-in on. Run the tests with `--parallel`, as `bun run test` does: files with different
+pages in one process can get in each other's way.
+
 ## Demo mode
 
 ```sh
