@@ -61,7 +61,7 @@ function useCache(w: Workspace, words: boolean): { phase: string; text: string; 
   const state = entry && cacheState(entry, now);
   if (!entry || !state) return undefined;
   const left = state.phase === "cold" ? "cold" : countdown(state.leftMs);
-  return { phase: state.phase, text: `${words ? "Cache" : "cache"} ${left}`, size: entry.tokens ? ` · ${tokens(entry.tokens)}` : undefined, tip: cacheTip(entry, now)! };
+  return { phase: state.phase, text: words ? `Cache ${left}` : left, size: entry.tokens ? ` · ${tokens(entry.tokens)}` : undefined, tip: cacheTip(entry, now)! };
 }
 
 // ── Where they are shown ─────────────────────────────────────────────────
@@ -77,7 +77,7 @@ export function TurnTimer({ w }: { w: Workspace }) {
   return <time data-tip={turn?.tip}>{turn?.text ?? (w.state === "running" ? ago(w.agent.since) : "")}</time>;
 }
 
-/** For a row of the table: the cache countdown, once there is something to hurry for. Until then it is beside the agent's message box. */
+/** For a row of the table, under "Cache", so without the word, which would push the size out of the column: the countdown, once there is something to hurry for. Until then it is beside the agent's message box. */
 export function CacheTimer({ w }: { w: Workspace }) {
   const cache = useCache(w, false);
   return cache && cache.phase !== "warm" ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span> : null;
