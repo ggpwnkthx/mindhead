@@ -44,7 +44,7 @@ export const SETTINGS: readonly Setting[] = [
   { label: "Terminal commands", to: "snippets/commands", words: "saved shell snippets run by itself" },
   { label: "Hosts", to: "hosts", words: "machines ssh server podman docker engine images clean up" },
   { label: "Logins may be used here", to: "hosts", words: "trust host" },
-  { label: "Usage", to: "usage", words: "quota limits plan subscription credit requests" },
+  { label: "Usage", to: "usage", words: "quota limits plan subscription credit requests bias preference preferred spare use less more" },
   { label: "Harnesses", to: "harnesses", words: "versions update claude code codex opencode gemini models prices" },
   { label: "Schedules", to: "schedules", words: "cron repeat every day automatic" },
   { label: "Add a project", to: "projects/new", words: "repository clone new" },

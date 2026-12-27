@@ -133,6 +133,7 @@ test("the inbox, the queue and the notes have each kind of thing", () => {
   expect(Object.values(state.queued).some((q) => q.items.length > 1)).toBe(true);
   expect(Object.values(state.queued).some((q) => q.paused)).toBe(true);
   expect(state.usage.some((u) => u.limited)).toBe(true);
+  expect(new Set(state.usage.map((u) => u.bias))).toEqual(new Set(["less", "more", undefined]));
   expect(state.logins.some((l) => l.problem)).toBe(true);
   for (const part of [state.forwards, state.templates, state.commands, state.skills, state.schedules, state.notes, state.devices]) expect(part.length).toBeGreaterThan(0);
   expect(state.workspaces.some((w) => w.ports.length)).toBe(true);
@@ -482,6 +483,11 @@ test("demo usage preferences can be set, cleared and reset", () => {
   api["usage.bias"]({ provider: "openai", bias: "more" });
   api["usage.resetBias"]({});
   expect(bias()).toBeUndefined();
+  expect(demo.state().usage.some((u) => u.bias)).toBe(false);
+  // A service that nothing has run on yet has no usage, and can have a preference all the same.
+  api["usage.bias"]({ provider: "google", bias: "more" });
+  expect(demo.state().usage.find((u) => u.provider === "google")).toMatchObject({ bias: "more", windows: [], source: "unknown" });
+  expect(() => api["usage.bias"]({ provider: "nobody", bias: "more" })).toThrow('no provider "nobody"');
 });
 
 describe("demo usage refresh", () => {

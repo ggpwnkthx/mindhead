@@ -100,7 +100,13 @@ at the agent.
 ## Usage
 
 Every service with how much of its plan or key is used up and when it starts over, those that
-run short first. "Ask again" asks them all. See [USAGE.md](USAGE.md).
+run short first. "Ask again" asks them all.
+
+"Use less", "No preference" and "Use more" next to a service tell orchestrators in every project
+whether to spare or prefer it when they choose a harness and model, among what the project allows.
+What you pick by hand stays as it is. Tab goes to the choice of a service and the arrow keys
+change it. "Reset preferences" sets all back to no preference. The search finds the page by
+"bias" and "prefer" too. See [USAGE.md](USAGE.md#prefer-or-spare-a-service).
 
 ## Agents
 

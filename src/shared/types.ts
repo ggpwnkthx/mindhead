@@ -476,6 +476,8 @@ export interface LoginInfo {
   models?: boolean;
   /** Kept for git alone: no harness gets it for models. Only for a provider that has a git host and models on its account. */
   gitOnly?: boolean;
+  /** One harness's own sign-in and not a service, so there is no usage of it to prefer or spare. */
+  harnessOnly?: boolean;
   /** Whose agents get it. For git hosts and other services; a model provider's login goes to every agent that can use it. */
   projects?: "all" | string[];
   files?: string[];

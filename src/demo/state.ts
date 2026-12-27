@@ -255,9 +255,9 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     logins,
     usageChecks: { anthropic: 0, openai: 0, openrouter: 0, github: 0 },
     usage: [
-      { provider: "anthropic", source: "agent", at: ago(2 * MIN), inUse: true, windows: [{ label: "5-hour limit", usedPercent: 62, resetsAt: now + 2 * HOUR }, { label: "Weekly limit", usedPercent: 34, resetsAt: now + 4 * DAY }] },
+      { provider: "anthropic", bias: "less", source: "agent", at: ago(2 * MIN), inUse: true, windows: [{ label: "5-hour limit", usedPercent: 62, resetsAt: now + 2 * HOUR }, { label: "Weekly limit", usedPercent: 34, resetsAt: now + 4 * DAY }] },
       { provider: "openai", source: "service", at: ago(8 * MIN), inUse: true, limited: true, limitedUntil: now + 2 * HOUR, limitedBy: "service", windows: [{ label: "5-hour limit", usedPercent: 100, resetsAt: now + 2 * HOUR }] },
-      { provider: "openrouter", source: "service", at: ago(20 * MIN), inUse: true, windows: [{ label: "Credit", left: 12.5, unit: "USD" }] },
+      { provider: "openrouter", bias: "more", source: "service", at: ago(20 * MIN), inUse: true, windows: [{ label: "Credit", left: 12.5, unit: "USD" }] },
       { provider: "github", source: "service", at: ago(HOUR), windows: [{ label: "Premium requests", used: 250, limit: 300, unit: "requests", resetsAt: now + 5 * DAY }] },
     ],
     skillRepos: [demoRepo("p_shop")],

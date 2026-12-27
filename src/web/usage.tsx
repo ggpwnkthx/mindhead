@@ -1,11 +1,11 @@
 /** How much of each plan or key is used up: on a page of its own, the plans in use on Overview, and on the logins page. */
 
 import { plain } from "../core/untrusted.ts";
-import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
+import type { AppState, ProviderUsage, UsageBias, UsageWindow } from "../shared/types.ts";
 import { byNeed, clockAt, fullest, inWords, isLimited, limitedSays, levelOf, NEAR, share, SOURCE, usageRefreshText, usageWaitText, windowText } from "../shared/usage.ts";
 import { usageLook } from "./status.ts";
 import { ago, attempt, rpc, useApp, useClock } from "./store.ts";
-import { Hint, StatusBadge, StatusDot } from "./ui.tsx";
+import { Button, Hint, Segmented, StatusBadge, StatusDot } from "./ui.tsx";
 import "./usage.css";
 
 const nameOf = (app: AppState, id: string) => plain(app.logins.find((l) => l.id === id)?.name ?? id, 120);
@@ -62,22 +62,57 @@ function Meter({ w, limited }: { w: UsageWindow; limited?: boolean }) {
   );
 }
 
-/** Everything that is known about each provider. */
+type Preference = UsageBias | "none";
+const PREFERENCES: { value: Preference; label: string }[] = [{ value: "less", label: "Use less" }, { value: "none", label: "No preference" }, { value: "more", label: "Use more" }];
+
+/** Whether orchestrators should prefer or spare a service. Saved at once. */
+function Bias({ u, name }: { u: ProviderUsage; name: string }) {
+  const set = (bias: Preference) => void attempt(() => rpc("usage.bias", { provider: u.provider, bias }), bias === "more" ? `Orchestrators prefer ${name} now` : bias === "less" ? `Orchestrators spare ${name} now` : `No preference for ${name}`);
+  return <div className="usage-bias" data-bias={u.bias}><Segmented follow label={`Preference for ${name}`} value={u.bias ?? "none"} options={PREFERENCES} onChange={set} /></div>;
+}
+
+/** What the preferences do, and the way back to none. */
+function AboutBias() {
+  const some = useApp().usage.some((u) => u.bias);
+  // It isn't `disabled` when there is nothing to reset: pressing it would take the keyboard away from it.
+  const reset = () => { if (some) void attempt(() => rpc("usage.resetBias"), "No preference for any service"); };
+  return <div className="usage-prefer">
+    <p>Orchestrators prefer or spare these services when they choose a harness and model, among what a project allows. This doesn’t change what you pick by hand, and never switches a model by itself.</p>
+    <Button {...(some ? {} : { "aria-disabled": true })} onClick={reset}>Reset preferences</Button>
+  </div>;
+}
+
+/** Agents can run on it: there is a login that isn't for git alone, or a key. */
+const signedIn = (app: AppState, id: string) => app.logins.some((l) => l.id === id && (l.key || (l.signedIn && !l.gitOnly)));
+
+/** What is known about each service, and those that some harness gets a login or a key for but nothing has run on yet. */
+function servicesOf(app: AppState): ProviderUsage[] {
+  const known = new Set(app.usage.map((u) => u.provider));
+  const unused = app.logins.filter((l) => !known.has(l.id) && !l.harnessOnly && signedIn(app, l.id) && l.harnesses.some((h) => h.gets));
+  // By name where the need is the same, so that a row stays where it is, with the keyboard in it, once it has a preference.
+  return [...app.usage, ...unused.map((l): ProviderUsage => ({ provider: l.id, windows: [], source: "unknown", at: 0 }))]
+    .sort((a, b) => byNeed(a, b) || nameOf(app, a.provider).localeCompare(nameOf(app, b.provider)));
+}
+
+/** Everything that is known about each provider, and whether orchestrators should prefer or spare it. */
 export function Usage() {
   const app = useApp();
   useClock();
-  const list = [...app.usage].sort(byNeed);
+  const list = servicesOf(app);
   return (
     <>
+      {list.length > 0 && <AboutBias />}
       {list.length ? <div className="usage-list">
         {list.map((u) => {
+          const name = nameOf(app, u.provider);
           const look = usageLook(u);
           const limited = isLimited(u);
           const balance = levelOf(u) === "balance";
           return <section key={u.provider} className="usage">
             <header className="usage-heading">
-              <h2>{nameOf(app, u.provider)}</h2>
+              <h2>{name}</h2>
               {balance ? <small>{look.label}</small> : look.tone === "ready" || look.tone === "unknown" ? <StatusDot look={look} /> : <StatusBadge look={look} />}
+              {(u.bias || u.inUse || signedIn(app, u.provider)) && <Bias u={u} name={name} />}
             </header>
             {u.windows.map((w) => <Meter key={w.label} w={w} limited={limited} />)}
             {limited && <small>{limitedLine(u)}</small>}

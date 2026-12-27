@@ -571,8 +571,12 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "login.renew": () => true,
     "login.out": (p) => change((s) => { const login = s.logins.find((l) => l.id === p.id); if (login) Object.assign(login, { signedIn: false, problem: undefined, account: undefined }); }),
     "usage.bias": ({ provider, bias }) => change((s) => {
-      const usage = s.usage.find((u) => u.provider === provider);
-      if (!usage) throw new Error(`there is no provider "${provider}"`);
+      if (!s.usage.some((u) => u.provider === provider)) {
+        // One that nothing has run on yet is only among the logins.
+        if (!s.logins.some((l) => l.id === provider)) throw new Error(`there is no provider "${provider}"`);
+        s.usage.push({ provider, windows: [], source: "unknown", at: 0 });
+      }
+      const usage = s.usage.find((u) => u.provider === provider)!;
       if (bias === "none") delete usage.bias;
       else if (bias === "less" || bias === "more") usage.bias = bias;
       else throw new Error("usage bias must be less, more or none");
