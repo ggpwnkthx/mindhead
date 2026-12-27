@@ -133,20 +133,23 @@ test("a goal for an orchestrator asks the same, keeps what was written on a no, 
   expect(goal().value).toBe("");
 });
 
-test("opening the orchestrator's terminal closes the New agent dialog", async () => {
+test("opening the orchestrator's terminal closes New agent and keeps the goal for next time", async () => {
   function Start() {
     const [open, setOpen] = useState(true);
-    return <>{open && <StartDialog project="p_shop" onClose={() => setOpen(false)} />}<TypeThere /></>;
+    return <>{open ? <StartDialog project="p_shop" onClose={() => setOpen(false)} /> : <button onClick={() => setOpen(true)}>New agent</button>}<TypeThere /></>;
   }
   await page.show(() => <Start />);
   await page.click(page.button("Orchestrator"));
-  await page.type(page.get('textarea[aria-label="The task"]'), "Build the cart");
+  const goal = () => page.get('textarea[aria-label="The task"]') as FakeElement & { value: string };
+  await page.type(goal(), "Build the cart");
   await page.press("Enter");
   expect(page.get('dialog[aria-label="New agent"]')).toBeDefined();
   const terminal = page.get('dialog footer a');
   expect(terminal.getAttribute("href")).toBe("#/w/w_lead/terminal");
   await page.click(terminal);
   expect(page.all("dialog")).toEqual([]);
+  await page.click(page.button("New agent"));
+  expect(goal().value).toBe("Build the cart");
   expect(calls).toHaveLength(1);
 });
 

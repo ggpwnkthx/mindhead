@@ -55,6 +55,7 @@ function useSought(w: Workspace, talk: Conversation) {
   useLayoutEffect(() => {
     if (!said) return;
     // Closing search can return focus to the draft. Only what happens after the lookup starts counts.
+    // Pressing Keep looking starts a new batch and asks to go to the message again.
     let free = !document.activeElement?.closest(".talk-find");
     const keep = () => { free = false; };
     const pointed = (e: Event) => {
@@ -71,7 +72,7 @@ function useSought(w: Workspace, talk: Conversation) {
     };
     focus.current = () => { stop(); return free; };
     return stop;
-  }, [talk, said?.at, said?.words, said && visit]);
+  }, [talk, batch, said?.at, said?.words, said && visit]);
   useEffect(() => {
     setPaused(false);
     setSought(undefined);

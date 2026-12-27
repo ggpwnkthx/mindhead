@@ -112,6 +112,23 @@ test("arrows go through the hits of all agents as they are listed, and Enter sho
   expect(did).toEqual(["closed", `/w/w_metrics/chat/${hits[1]!.at}/o`, { do: "show", hit: hits[1], words: "o" }]);
 });
 
+test.each([["arrow"], ["pointer"]])("changing the words drops a choice made by %s", async (how) => {
+  const old = [hit("w_dark", "first *cart*"), hit("w_dark", "second *cart* total")];
+  const best = hit("w_dark", "best *cart total*");
+  const fresh = [best, hit("w_dark", "second *cart total*")];
+  find = async ({ query }) => results({ hits: query === "cart" ? old : fresh });
+  await open();
+  await search("cart");
+  if (how === "arrow") await page.press("ArrowDown");
+  else await page.point(rows()[1]!);
+  expect(active()).toEqual(["second cart total"]);
+  await search("cart total");
+  expect(active()).toEqual(["best cart total"]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did.at(-1)).toEqual({ do: "show", hit: best, words: "cart total" });
+});
+
 test.each([[true], [false]])("new results keep the chosen hit only if it is still there (%s)", async (stays) => {
   const old = [hit("w_dark", "*one* two"), hit("w_dark", "*one* and two"), hit("w_dark", "last *one*")];
   const fresh = [hit("w_dark", "first *two*"), hit("w_dark", "second *two*")];
