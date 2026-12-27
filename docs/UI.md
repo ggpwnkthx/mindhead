@@ -471,12 +471,13 @@ Ctrl+Shift+K elsewhere, or the Search button in the navigation.
    is said as you enter it. In the conversation search, the group is the agent's name. (With
    words typed, the search lists the best first, without groups.)
 3. **The count.** Type `theme` slowly in both. The count is said at most once for each new
-   result, not again for a letter that changes nothing. Clear the field: nothing is counted,
-   and Enter does nothing.
+   result, not again for a letter that changes nothing. Clear the field and press Enter.
+   There is no count. The main search opens Overview, and the conversation search stays open.
 4. **"Search conversations for …"** In the search, type `theme` and press ↑ once: that row
    is read, and Enter opens the conversation search with the word.
 5. **Where you are afterwards.** Put the keyboard on a link, open the search, press Escape:
-   you are on the link again. Search `light theme` or `dark theme`, Enter: the same. In the
+   you are on the link again. Search `light theme` or `dark theme`, use the arrows to select
+   the theme command if needed, and press Enter. Focus returns to the link again. In the
    conversation search, find `remember the choice` and press Enter: the chat opens and the
    message is read. Then open the agent `dark-mode`, press ⌘F or Ctrl+F, type `theme` and
    press Enter three times: each time the number, who said it and the words are said. Escape

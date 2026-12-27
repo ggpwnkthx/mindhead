@@ -214,23 +214,24 @@ export async function log(): Promise<{ id: string; subject: string; at: number }
   return out.split("\x1e").map((row) => row.trim().split("\x1f")).filter((f) => f.length === 3).map(([id, subject, at]) => ({ id: id!, subject: subject!, at: Number(at) * 1000 }));
 }
 
-export async function diff(p: { path?: string }): Promise<{ text: string; truncated: boolean }> {
-  const out = await diffBytes(p);
+export async function diff(p: { path?: string }, cwd?: string): Promise<{ text: string; truncated: boolean; base: string }> {
+  const { bytes: out, base } = await diffBytes({ path: p.path, cwd });
   // An end in the middle of a character would only show up as a garbled one.
   const truncated = out.length > MAX_DIFF;
   let end = truncated ? MAX_DIFF : out.length;
   while (truncated && end > 0 && (out[end]! & 0xc0) === 0x80) end--;
-  return { text: new TextDecoder().decode(out.subarray(0, end)), truncated };
+  return { text: new TextDecoder().decode(out.subarray(0, end)), truncated, base };
 }
 
-/** The diff as git writes it, for a patch made from it that goes back to git. */
-export async function diffBytes(p: { path?: string; cwd?: string } = {}): Promise<Uint8Array> {
+/** Keep the commit used for the diff with the bytes git wrote. */
+export async function diffBytes(p: { path?: string; cwd?: string } = {}) {
   const from = await base(p.cwd);
-  return withEverything(
+  const bytes = await withEverything(
     (env) => gitBytes([...DIFF, "-U4", from, ...(p.path ? ["--", p.path] : [])], { env, cwd: p.cwd }),
     ["-N"],
     p.cwd,
   );
+  return { bytes, base: from };
 }
 
 /** Puts a patch into the working tree, or takes it out again. It fails, changing nothing, if it doesn't fit. */

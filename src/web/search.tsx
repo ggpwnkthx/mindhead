@@ -41,7 +41,7 @@ export function whyNot(w: Workspace, hit: SearchHit): string {
 
 type Where = "everywhere" | "project" | "agent";
 /** A search that somebody left for one of its hits. */
-export interface Left { words: string; where: Where; /** Which row was chosen. */ at: number; /** That of one conversation. */ workspaceId?: string }
+export interface Left { words: string; where: Where; /** Which hit was chosen. */ hit: string; /** That of one conversation. */ workspaceId?: string }
 
 /** Kept with the place in the browser's history that is left, so that Back returns to the search as well. */
 const leave = (search: Left) => history.replaceState({ ...history.state, search }, "");
@@ -83,6 +83,11 @@ function useSearch(query: string, scope: { projectId?: string; workspaceId?: str
   return { results: last?.asked === asked ? last.results : undefined, stale: last && last.asked !== asked ? last.results : undefined, words: last?.text ?? "", failed: text ? failed : undefined, searching: !!text && found?.asked !== asked };
 }
 
+/** If the excerpt moves, let the person choose again. */
+function hitKey(h: SearchHit): string {
+  return JSON.stringify([h.workspaceId, h.by, h.kind, h.at, h.find?.terminal, h.find?.line, h.passage.map((p) => p.text).join("")]);
+}
+
 /** Hits by workspace, in the order the workspaces come in. */
 function byWorkspace(hits: SearchHit[]): { id: string; hits: SearchHit[] }[] {
   const groups = new Map<string, SearchHit[]>();
@@ -108,7 +113,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
   const flat = groups.flatMap((g) => g.hits);
   /** Whether somebody went to a hit of what was found before, while the next answer is on its way. Without that, Enter takes none of those. */
   const [reached, setReached] = useState(false);
-  const box = useCombobox("talk-list", flat, was?.at, searching && !reached);
+  const box = useCombobox("talk-list", flat, { first: was?.hit, none: searching && !reached, keyOf: hitKey });
   const input = useRef<HTMLInputElement>(null);
   const title = (id: string) => { const w = app.workspaces.find((x) => x.id === id); return w ? fullTitle(w) : "An agent that is gone"; };
   /** Goes to a hit. The first time that is a step in the browser's history, and after that the next hit takes its place. */
@@ -117,7 +122,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
     const path = placeOf(app.workspaces.find((w) => w.id === hit.workspaceId), hit, words);
     const at = parseRoute(location.hash);
     const goes = path ? `#${path}` !== location.hash : !(at.page === "workspace" && at.id === hit.workspaceId);
-    if (goes && !again) leave({ words, where, at: i, workspaceId });
+    if (goes && !again) leave({ words, where, hit: hitKey(hit), workspaceId });
     order(hit.workspaceId, { do: "show", hit, words }, path ? { path, replaces: again && goes } : undefined);
     return goes;
   };
@@ -154,7 +159,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
     <input
       ref={input} autoFocus value={query} placeholder="Search conversations" aria-label="Search conversations" {...box.field}
       {...(folded ? { "aria-expanded": false, "aria-activedescendant": undefined } : {})}
-      onChange={(e) => { setQuery(e.target.value); box.setAt(0); setReached(false); setFolded(false); eager.current = 0; }}
+      onChange={(e) => { setQuery(e.target.value); if (!e.target.value.trim()) box.setAt(); setReached(false); setFolded(false); eager.current = 0; }}
       onKeyDown={(e) => {
         if (workspaceId && e.key === "Enter") { e.preventDefault(); e.stopPropagation(); return step(e.shiftKey ? -1 : 1); }
         if (box.onKeyDown(e, pick)) { e.stopPropagation(); setFolded(false); if (e.key !== "Enter") setReached(true); }
@@ -173,7 +178,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
       {here && !workspaceId && (
         <div className="talk-scope">
           <span>Search</span>
-          <Segmented value={where} onChange={(w) => { setWhere(w); box.setAt(0); setReached(false); input.current?.focus(); }} label="Where to search" options={[{ value: "everywhere", label: "Everywhere" }, { value: "project", label: "This project" }, { value: "agent", label: "This agent" }]} />
+          <Segmented value={where} onChange={(w) => { setWhere(w); box.setAt(); setReached(false); input.current?.focus(); }} label="Where to search" options={[{ value: "everywhere", label: "Everywhere" }, { value: "project", label: "This project" }, { value: "agent", label: "This agent" }]} />
         </div>
       )}
       <Said>{folded ? told : said.current}</Said>

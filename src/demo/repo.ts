@@ -27,7 +27,7 @@ export function list(w: Pick<Workspace, "id" | "projectId">, path: string): { na
   return [...found.values()].sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
 }
 
-export const diff = (id: string, path?: string) => ({ text: unified(workOf(id).changes.filter((c) => !path || c.path === path)), truncated: false });
+export const diff = (id: string, path?: string) => ({ text: unified(workOf(id).changes.filter((c) => !path || c.path === path)), truncated: false, base: sha("main") });
 
 /** One workspace's version of a file against another's. */
 export function against(a: Workspace, b: Workspace, path: string): { text: string; truncated: boolean } {
@@ -62,7 +62,10 @@ const asLines = (text: string | undefined) => (text ? text.replace(/\n$/, "").sp
  */
 export function tree(w: Workspace): Tree {
   const found = trees.get(w) ?? {
-    diff: async () => new TextEncoder().encode(diff(w.id).text),
+    diff: async () => {
+      const { text, base } = diff(w.id);
+      return { bytes: new TextEncoder().encode(text), base };
+    },
     apply: async (patch: Uint8Array, reverse: boolean) => apply(w, patch, reverse),
   };
   trees.set(w, found);

@@ -72,13 +72,13 @@ test("it says why it holds, and that it is paused", () => {
   const items = [item("a", "first thing", 0)];
   expect(show({ items, ready: false, held: "It waits in its terminal: Which one?" })).toContain("Holding: It waits in its terminal: Which one?");
   const paused = show({ items, ready: false, paused: true });
-  expect(paused).toContain("Paused. Nothing goes out until you resume.");
+  expect(paused).toContain("Queue paused.");
   expect(paused).toContain('placeholder="Message the agent. The queue is paused."');
   expect(paused).toContain(">Resume</button>");
   // Paused comes first: that is the person's own doing.
   // Archiving paused this one, so there is nothing to resume.
   expect(show({ items, ready: false, paused: true, pausedBy: "archiving" })).toContain(">Pause</button>");
-  expect(show({ items, ready: false, paused: true, held: "Its workspace is stopped." })).toContain("Paused. Nothing goes out until you resume.");
+  expect(show({ items, ready: false, paused: true, held: "Its workspace is stopped." })).toContain("Queue paused.");
 });
 
 test("what is written stays outside of the box, one for each agent, and can be added to", () => {

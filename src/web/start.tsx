@@ -132,7 +132,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   };
   const begin = async (hostId: string) => {
     if (leading) {
-      const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true, force }));
+      const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true, force }), undefined, onDone);
       if (!r.ok) return;
       const { how } = r.value;
       if (how && how !== "sent") toast(sentWords("")(how));

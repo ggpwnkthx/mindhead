@@ -137,10 +137,12 @@ export function time(raw: unknown): number {
   return Math.min(count(raw, 8.64e15), Date.now());
 }
 
-/** A diff out of a workspace, as the window and the CLI get it: plain text, and whether it was cut. */
-export function diff(raw: unknown): { text: string; truncated: boolean } {
-  const said = raw as { text?: unknown; truncated?: unknown } | null;
-  return { text: plain(said?.text, 4 * 1024 * 1024), truncated: said?.truncated === true };
+/** A diff out of a workspace: plain text, whether it was cut, and the commit it used if known. */
+export function diff(raw: unknown): { text: string; truncated: boolean; base?: string } {
+  const said = raw as { text?: unknown; truncated?: unknown; base?: unknown } | null;
+  let base: string | undefined;
+  try { base = commitId(said?.base); } catch {}
+  return { text: plain(said?.text, 4 * 1024 * 1024), truncated: said?.truncated === true, ...(base ? { base } : {}) };
 }
 
 /** What a workspace says it found in its agent's own words, checked and cut down. */

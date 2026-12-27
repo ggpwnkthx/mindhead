@@ -29,7 +29,7 @@ const AT_REST = 6000;
 const MARKED = 3000;
 
 /** The event an address leads to. `n` goes up each time somebody is led there. */
-interface Sought { id: string; words: string; n: number }
+interface Sought { id: string; words: string; n: number; takeFocus(): boolean }
 
 /** Why what was said isn't in the chat, though all of the chat that is needed was read. */
 function whyMissing(app: AppState, w: Workspace, { coverage, why }: Snapshot): string {
@@ -51,11 +51,33 @@ function useSought(w: Workspace, talk: Conversation) {
   const [seeking, setSeeking] = useState(false);
   const latest = useRef({ app, w });
   latest.current = { app, w };
+  const focus = useRef<() => boolean>(() => false);
+  useLayoutEffect(() => {
+    if (!said) return;
+    // Closing search can return focus to the draft. Only what happens after the lookup starts counts.
+    let free = !document.activeElement?.closest(".talk-find");
+    const keep = () => { free = false; };
+    const pointed = (e: Event) => {
+      const active = document.activeElement;
+      if (active !== document.body && active?.contains(e.target as Node)) keep();
+    };
+    document.addEventListener("focusin", keep);
+    document.addEventListener("pointerdown", pointed);
+    document.addEventListener("input", keep);
+    const stop = () => {
+      document.removeEventListener("focusin", keep);
+      document.removeEventListener("pointerdown", pointed);
+      document.removeEventListener("input", keep);
+    };
+    focus.current = () => { stop(); return free; };
+    return stop;
+  }, [talk, said?.at, said?.words, said && visit]);
   useEffect(() => {
     setPaused(false);
     setSought(undefined);
     if (!said) return;
     let wanted = true;
+    const takeFocus = focus.current;
     setSeeking(true);
     const missing = (why: string) => order(w.id, { do: "unshown", at: said.at, why });
     void talk.reach(said.at - NEAR, () => wanted).then(result => {
@@ -68,7 +90,7 @@ function useSought(w: Workspace, talk: Conversation) {
       if (found === "cut") return missing("The chat has only the beginning of this message, and the words come later in it.");
       if (!found) return missing(whyMissing(latest.current.app, latest.current.w, talk.snapshot));
       talk.anchor = { id: found.id, by: 0 };
-      setSought({ id: found.id, words: said.words, n: visit });
+      setSought({ id: found.id, words: said.words, n: visit, takeFocus });
     }).catch((err) => { if (wanted) missing(`The chat can't be read up to there. ${message(err)}`); }).finally(() => { if (wanted) setSeeking(false); });
     return () => { wanted = false; talk.awaitingContinuation = false; setSeeking(false); };
   }, [talk, batch, said?.at, said?.words, said && visit]);
@@ -189,10 +211,9 @@ function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; tal
     highlight(words);
     if (!aim.current || !row) return;
     if (!el) { talk.anchor = { id: aim.current.id, by: 0 }; placed.current.top = box.current!.scrollTop; again(); return; }
-    const { id } = aim.current;
+    const { id, takeFocus } = aim.current;
     aim.current = undefined;
-    // Not out of a box that somebody is writing in. Under the open search of this conversation the browser leaves it where it is.
-    if (!(document.activeElement as HTMLInputElement | null)?.value) (el as HTMLElement).focus({ preventScroll: true });
+    if (takeFocus()) (el as HTMLElement).focus({ preventScroll: true });
     const view = box.current!.clientHeight;
     // Long code scrolls in a box of its own.
     for (let up = words[0]?.startContainer.parentElement; up && up !== el; up = up.parentElement) {

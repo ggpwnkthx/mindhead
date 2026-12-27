@@ -3,7 +3,7 @@ import { chmodSync, existsSync, rmSync, readFileSync, statSync, writeFileSync } 
 import { tempDir } from "../home.ts";
 import { join } from "node:path";
 import { hunkPatch, hunkRef, inside, restore, type HunkRef } from "../../src/guest/hunks.ts";
-import { applyPatch, diffBytes } from "../../src/guest/repo.ts";
+import { applyPatch, diff, diffBytes } from "../../src/guest/repo.ts";
 import { parseDiff } from "../../src/web/diff.ts";
 
 /**
@@ -22,7 +22,10 @@ async function repo() {
   // The repository as the supervisor hands it to restoring, on this one instead of the workspace's.
   const tree = { diff: () => diffBytes({ cwd: dir }), apply: (patch: Uint8Array, reverse: boolean) => applyPatch(patch, reverse, dir) };
   /** The hunks as the window reads them, named the way it names them. */
-  const hunks = async (path: string): Promise<HunkRef[]> => parseDiff(new TextDecoder().decode(await tree.diff())).filter((f) => f.path === path).flatMap((f) => f.hunks.map(hunkRef));
+  const hunks = async (path: string): Promise<HunkRef[]> => {
+    const { text, base } = await diff({}, dir);
+    return parseDiff(text).filter((f) => f.path === path).flatMap((f) => f.hunks.map((h) => hunkRef(h, base)));
+  };
   return { dir, git, write, read, tree, hunks };
 }
 
@@ -150,6 +153,43 @@ test("a stale hunk cannot restore an identical hunk elsewhere in the file", asyn
   }
 });
 
+test("a stale hunk cannot restore an identical hunk after the base moves", async () => {
+  const scratch = await repo();
+  const path = "duplicates.txt";
+  const block = lines(12, "repeat");
+  const edited = block.replace("repeat 6", "edited");
+  try {
+    scratch.write(path, block.repeat(3));
+    await scratch.git("add", path);
+    await scratch.git("commit", "-qm", "base with duplicate text");
+    await scratch.git("update-ref", "refs/mindhead/base", "HEAD");
+    await scratch.git("switch", "-qc", "work");
+
+    scratch.write(path, block + edited.repeat(2));
+    await scratch.git("commit", "-qam", "edit two blocks");
+    const [, last] = await scratch.hunks(path);
+
+    await scratch.git("switch", "-q", "main");
+    const above = lines(12, "new");
+    scratch.write(path, above + block.repeat(3));
+    await scratch.git("commit", "-qam", "add a block above");
+    await scratch.git("switch", "-q", "work");
+    await scratch.git("merge", "-qm", "merge main", "main");
+    await scratch.git("update-ref", "refs/mindhead/base", "main");
+
+    const [shifted, current] = await scratch.hunks(path);
+    expect(shifted).toMatchObject({ header: last!.header, hash: last!.hash });
+    await expect(restore(scratch.tree, { path, hunk: last! })).rejects.toThrow("base commit has changed");
+    const oldRef = { header: last!.header, hash: last!.hash };
+    await expect(restore(scratch.tree, { path, hunk: oldRef as HunkRef })).rejects.toThrow("diff didn't name a base commit");
+    expect(scratch.read(path).toString()).toBe(above + block + edited.repeat(2));
+    await restore(scratch.tree, { path, hunk: current! });
+    expect(scratch.read(path).toString()).toBe(above + block + edited + block);
+  } finally {
+    rmSync(scratch.dir, { recursive: true, force: true });
+  }
+});
+
 test("taking back a restore brings the change back", async () => {
   await reset();
   const changed = swap(swap(lines(30), "line 2\n", "LINE 2\n"), "line 28\n", "LINE 28\n");
@@ -211,7 +251,7 @@ test("CRLF that git normalises on its own", async () => {
     r.write("normalised.txt", "one\r\nTWO\r\nthree\r\n");
     const [hunk] = await r.hunks("normalised.txt");
     // What git shows has no carriage returns in it.
-    expect(new TextDecoder().decode(await r.tree.diff())).not.toContain("\r");
+    expect(new TextDecoder().decode((await r.tree.diff()).bytes)).not.toContain("\r");
 
     await restore(r.tree, { path: "normalised.txt", hunk: hunk! });
     expect(r.read("normalised.txt").toString()).toBe("one\r\ntwo\r\nthree\r\n");
@@ -229,7 +269,7 @@ test("the only hunk of an added file takes the file away, of a deleted file brin
   // An empty file is added too, but has nothing in it to put back.
   r.write("empty.txt", "");
 
-  await expect(restore(r.tree, { path: "empty.txt", hunk: { header: "", hash: "" } })).rejects.toThrow("no longer matches the current diff");
+  await expect(restore(r.tree, { path: "empty.txt", hunk: { base: (await r.tree.diff()).base, header: "", hash: "" } })).rejects.toThrow("no longer matches the current diff");
   for (const [path, header] of [["added.sh", "@@ -0,0 +1,2 @@"], ["staged.txt", "@@ -0,0 +1,1 @@"]] as const) {
     const [hunk] = await r.hunks(path);
     expect(hunk!.header).toBe(header);
@@ -249,7 +289,7 @@ test("a mode that changed stays as it is", async () => {
   await reset();
   r.write("tool.sh", "one\nTWO\nthree\n", 0o755);
   const [hunk] = await r.hunks("tool.sh");
-  expect(new TextDecoder().decode(await r.tree.diff())).toContain("old mode 100644");
+  expect(new TextDecoder().decode((await r.tree.diff()).bytes)).toContain("old mode 100644");
 
   await restore(r.tree, { path: "tool.sh", hunk: hunk! });
   expect(r.read("tool.sh").toString()).toBe("one\ntwo\nthree\n");
@@ -263,7 +303,7 @@ test("names and bytes that are not text", async () => {
   // A byte that is no character, in the line that is there now. The window reads it as a replacement character.
   const latin = (text: string, at: number, byte: number) => Uint8Array.from([...new TextEncoder().encode(text.slice(0, at)), byte, ...new TextEncoder().encode(text.slice(at))]);
   r.write("latin.txt", latin("one\nTWO\nthree\n", 6, 0xd6));
-  expect(new TextDecoder().decode(await r.tree.diff())).toContain("TW\uFFFD");
+  expect(new TextDecoder().decode((await r.tree.diff()).bytes)).toContain("TW\uFFFD");
   for (const path of paths) {
     const [hunk] = await r.hunks(path);
     await restore(r.tree, { path, hunk: hunk! });
@@ -275,7 +315,7 @@ test("a binary file has no hunks to put back", async () => {
   await reset();
   r.write("pic.bin", new Uint8Array([0, 1, 2, 9, 0, 255, 7]));
   expect(await r.hunks("pic.bin")).toEqual([]);
-  await expect(restore(r.tree, { path: "pic.bin", hunk: { header: "@@ -1,7 +1,7 @@", hash: "x" } })).rejects.toThrow("no longer matches the current diff");
+  await expect(restore(r.tree, { path: "pic.bin", hunk: { base: (await r.tree.diff()).base, header: "@@ -1,7 +1,7 @@", hash: "x" } })).rejects.toThrow("no longer matches the current diff");
   expect([...r.read("pic.bin")]).toEqual([0, 1, 2, 9, 0, 255, 7]);
 });
 
@@ -290,6 +330,8 @@ test("only files of the workspace", async () => {
 });
 
 // ── Without a repository ─────────────────────────────────────────────────
+
+const nameHunk = (hunk: Parameters<typeof hunkRef>[0]) => hunkRef(hunk, "a".repeat(40));
 
 const DIFF = `diff --git a/a.txt b/a.txt
 index 1111111..2222222 100644
@@ -311,7 +353,7 @@ test("a patch is made of one hunk alone, as git wrote it", () => {
   const diff = new TextEncoder().encode(DIFF);
   const text = (patch: Uint8Array | undefined) => patch && new TextDecoder().decode(patch);
   const at = (ref: HunkRef) => hunkPatch(diff, "a.txt", ref);
-  const [first, second] = parseDiff(DIFF).flatMap((f) => f.hunks.map(hunkRef));
+  const [first, second] = parseDiff(DIFF).flatMap((f) => f.hunks.map(nameHunk));
   expect(text(hunkPatch(diff, "b.txt", first!))).toBeUndefined();
   expect(text(at(first!))).toBe(`diff --git a/a.txt b/a.txt
 --- a/a.txt
@@ -332,14 +374,14 @@ test("a patch is made of one hunk alone, as git wrote it", () => {
  ten
 \\ No newline at end of file
 `);
-  expect(text(at({ header: "@@ -1,3 +1,3 @@", hash: "nope" }))).toBeUndefined();
+  expect(text(at({ ...first!, hash: "nope" }))).toBeUndefined();
   expect(at({ ...first!, hash: second!.hash })).toBeUndefined();
 });
 
 test("two hunks that say the same: the one where it was seen", () => {
   const same = (at: number) => `@@ -${at},3 +${at},3 @@\n x\n-y\n+Y\n z\n`;
   const diff = new TextEncoder().encode(`diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n${same(1)}${same(20)}`);
-  const [first, second] = parseDiff(new TextDecoder().decode(diff)).flatMap((f) => f.hunks.map(hunkRef));
+  const [first, second] = parseDiff(new TextDecoder().decode(diff)).flatMap((f) => f.hunks.map(nameHunk));
   expect(first!.hash).toBe(second!.hash);
   const head = (patch: Uint8Array | undefined) => new TextDecoder().decode(patch).split("\n")[3];
   expect(head(hunkPatch(diff, "a.txt", first!))).toBe("@@ -1,3 +1,3 @@");
@@ -349,34 +391,35 @@ test("two hunks that say the same: the one where it was seen", () => {
 
 test("a hunk is named by where it is and what it says", () => {
   const hunk = { header: "fn main()", lines: [{ kind: "context" as const, text: "a", old: 4, new: 4 }, { kind: "del" as const, text: "b", old: 5 }, { kind: "add" as const, text: "c", new: 5 }, { kind: "add" as const, text: "d", new: 6 }] };
-  expect(hunkRef(hunk).header).toBe("@@ -4,2 +4,3 @@ fn main()");
+  expect(nameHunk(hunk).header).toBe("@@ -4,2 +4,3 @@ fn main()");
   // Context is part of what it says, and so is the order of the lines.
-  expect(hunkRef(hunk).hash).not.toBe(hunkRef({ ...hunk, lines: [hunk.lines[0]!, hunk.lines[2]!, hunk.lines[1]!, hunk.lines[3]!] }).hash);
-  expect(hunkRef(hunk).hash).not.toBe(hunkRef({ ...hunk, lines: [hunk.lines[0]!, { ...hunk.lines[1]!, kind: "add" }, hunk.lines[2]!, hunk.lines[3]!] }).hash);
-  expect(hunkRef(hunk).hash).not.toBe(hunkRef({ ...hunk, lines: [hunk.lines[0]!, hunk.lines[1]!, hunk.lines[2]!, hunk.lines[3]!].map((l) => ({ ...l, text: l.text.toUpperCase() })) }).hash);
+  expect(nameHunk(hunk).hash).not.toBe(nameHunk({ ...hunk, lines: [hunk.lines[0]!, hunk.lines[2]!, hunk.lines[1]!, hunk.lines[3]!] }).hash);
+  expect(nameHunk(hunk).hash).not.toBe(nameHunk({ ...hunk, lines: [hunk.lines[0]!, { ...hunk.lines[1]!, kind: "add" }, hunk.lines[2]!, hunk.lines[3]!] }).hash);
+  expect(nameHunk(hunk).hash).not.toBe(nameHunk({ ...hunk, lines: [hunk.lines[0]!, hunk.lines[1]!, hunk.lines[2]!, hunk.lines[3]!].map((l) => ({ ...l, text: l.text.toUpperCase() })) }).hash);
 });
 
 test("the diff is made plain before the window or the CLI gets it, and a hunk is still the same hunk", async () => {
   const { createApi } = await import("../../src/server/api.ts");
   await reset();
   r.write("colour.txt", swap(lines(10), "line 2\n", "LINE 2\x1b[31m\r\n"));
-  let answer: unknown = { text: new TextDecoder().decode(await r.tree.diff()), truncated: false };
+  let answer: unknown = await diff({}, r.dir);
   const api = createApi({ workspaces: { link: () => ({ call: async () => answer }) } } as unknown as Parameters<typeof createApi>[0]);
-  const { text, truncated } = await api["repo.diff"]({ id: "w" });
+  const { text, truncated, base } = await api["repo.diff"]({ id: "w" });
+  expect(base).toBe(await r.git("rev-parse", "refs/mindhead/base"));
   expect([text.includes("\x1b"), text.includes("\r"), truncated]).toEqual([false, false, false]);
   // What isn't text is no diff at all.
-  answer = { text: 123, truncated: "no" };
+  answer = { text: 123, truncated: "no", base: "not a commit" };
   expect(await api["repo.diff"]({ id: "w" })).toEqual({ text: "", truncated: false });
   // The window names the hunk from what it was shown, and the workspace finds that name in what it has.
-  const [hunk] = parseDiff(text).flatMap((f) => f.hunks.map(hunkRef));
+  const [hunk] = parseDiff(text).flatMap((f) => f.hunks.map((h) => hunkRef(h, base!)));
   await restore(r.tree, { path: "colour.txt", hunk: hunk! });
   expect(r.read("colour.txt").toString()).toBe(lines(10));
 });
 
 test("characters outside the first plane are told apart: 😀 is not 😡", () => {
   const diff = (face: string) => `diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+one ${face}\n`;
-  const [seen] = parseDiff(diff("😀")).flatMap((f) => f.hunks.map(hunkRef));
-  const [now] = parseDiff(diff("😡")).flatMap((f) => f.hunks.map(hunkRef));
+  const [seen] = parseDiff(diff("😀")).flatMap((f) => f.hunks.map(nameHunk));
+  const [now] = parseDiff(diff("😡")).flatMap((f) => f.hunks.map(nameHunk));
   expect(now!.hash).not.toBe(seen!.hash);
   expect(hunkPatch(new TextEncoder().encode(diff("😀")), "a.txt", seen!)).toBeDefined();
   expect(hunkPatch(new TextEncoder().encode(diff("😡")), "a.txt", seen!)).toBeUndefined();
