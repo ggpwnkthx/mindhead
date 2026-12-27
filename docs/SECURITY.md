@@ -330,7 +330,7 @@ These gaps are left:
 | --- | --- | --- |
 | Claude Code | its hooks, and its screen, which is looked at about three times a second | A question, a plan and a permission prompt are known as they show (tried with 2.1.358). A command in its sandbox that asks for the network is only reported about 6 seconds later. Before a conversation begins, a question is told by its last line, "enter to confirm" or "esc to cancel": whether to trust the folder, or to use an MCP server that the repository's `.mcp.json` names. One that ends otherwise is missed, and any can be missed for the first third of a second. |
 | Pi | it reports its dialogs (OSC 7501, tried with 1.12.0) | A Pi from before it had these reports, and an extension that draws a question of its own without saying that it blocks. |
-| Codex | OSC 7501 reports when a dialog opens and closes. Codex CLI 0.180.0 reported command approval, file-edit approval, and startup folder trust without a bell or desktop notification. | Prompts without a status report or terminal alert can be missed. The turn-complete hook can also fire for background work such as generating a title. It cannot clear a reported dialog. Forced sends selected the default affirmative option in all three trials. |
+| Codex | it reports its dialogs (OSC 7501). Seen with Codex CLI 0.180.0: command approval, file-edit approval and folder trust, with no bell. | Sign-in and model pickers were not tried. Its turn-complete hook also fires for background work, like making a title. That no longer ends a reported dialog. |
 | All others | a bell or a desktop notification from the terminal, if they send one | Every prompt that comes without one. |
 
 A prompt that is missed looks like an agent at work, and once the screen has been still for

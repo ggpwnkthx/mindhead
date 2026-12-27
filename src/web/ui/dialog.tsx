@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Act, Button, IconButton } from "./controls.tsx";
 import "./dialog.css";
 
-export function Dialog({ title, onClose, children, footer, size = "" }: { title?: string; onClose(): void; children: ReactNode; footer?: ReactNode; size?: "" | "wide" | "top" | "full" }) {
+export function Dialog({ title, label, onClose, children, footer, size = "" }: { title?: string; /** Its name, where no title shows. */ label?: string; onClose(): void; children: ReactNode; footer?: ReactNode; size?: "" | "wide" | "top" | "full" }) {
   const ref = useRef<HTMLDialogElement>(null);
   // Before anything inside measures itself or asks for focus, which a closed dialog can't give.
   useLayoutEffect(() => {
@@ -18,7 +18,7 @@ export function Dialog({ title, onClose, children, footer, size = "" }: { title?
     return () => el.close();
   }, []);
   return (
-    <dialog ref={ref} className={size} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => e.target === ref.current && onClose()}>
+    <dialog ref={ref} className={size} aria-label={title ?? label} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => e.target === ref.current && onClose()}>
       {title && <header><h2 tabIndex={-1}>{title}</h2><IconButton icon={X} label="Close" onClick={onClose} /></header>}
       <div className="dialog-body">{children}</div>
       {footer && <footer>{footer}</footer>}

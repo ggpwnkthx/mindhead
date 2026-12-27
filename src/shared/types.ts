@@ -964,7 +964,7 @@ export interface TaskEventDetails {
   answered: { text: string };
   reported: { text: string };
   /** `text`: its last words. */
-  stopped: { how: "no-report" | "stuck" | "exited"; text?: string };
+  stopped: { how: "no-report" | "stuck" | "failed" | "exited"; text?: string };
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
   told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
