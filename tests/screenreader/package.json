@@ -1,0 +1,15 @@
+{
+  "name": "mindhead-screenreader",
+  "private": true,
+  "type": "module",
+  "description": "Walks Mindhead's search with a real screen reader and writes down what it said.",
+  "scripts": {
+    "listen": "playwright test"
+  },
+  "devDependencies": {
+    "@guidepup/guidepup": "^0.41.1",
+    "@guidepup/playwright": "^0.22.0",
+    "@guidepup/setup": "^0.30.0",
+    "@playwright/test": "^1.66.1"
+  }
+}

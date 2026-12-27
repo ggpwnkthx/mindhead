@@ -149,7 +149,7 @@ export function Palette({ left, here, projectId, onClose, onNew }: { /** A conve
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setTalk(query.trim()); } else box.onKeyDown(e, (i) => pick(shown[i]));
           }}
         />
-        <Said>{!words.length ? "" : others ? plural(others, "hit") : "Nothing found"}</Said>
+        <Said calm>{!words.length ? "" : others ? plural(others, "hit") : "Nothing found"}</Said>
         <div className="menu-items">
           <div {...box.list} aria-label="Results">
             {words.length ? shown.map(row) : groups.map((group) => <OptionGroup key={group} name={group}>{shown.map((e, i) => e.group === group && row(e, i))}</OptionGroup>)}

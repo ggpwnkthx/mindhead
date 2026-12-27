@@ -19,6 +19,38 @@ docker run -d --network host docker.io/chromedp/headless-shell
 MINDHEAD_E2E_REQUIRE_BROWSER=1 MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
 ```
 
+### Listening with a screen reader
+
+[tests/screenreader](../tests/screenreader) walks the search with a real screen reader, with
+the keys pressed through it, and writes down what it said after each one: NVDA on Windows,
+VoiceOver on a Mac, Orca on Linux, whichever the machine has. It is a project of its own
+(Node, Playwright and [Guidepup](https://www.guidepup.dev)), so `bun install`, `bun run test`
+and the type check don't know it.
+
+On GitHub it is started by hand: Actions, "Screen reader", "Run workflow", or
+
+```sh
+gh workflow run screen-reader.yml --ref <branch> -f readers=all -f debug=true
+```
+
+What was said is on the run's summary page and in its artifacts (`results/*.md`). A failed
+check marks a line to read; the names a screen reader gives to things differ, so read the
+transcript before believing either a pass or a failure. The browsers are Playwright's builds
+of Chromium, Firefox and WebKit, not Chrome and Safari themselves, and a transcript is what
+was sent to the voice, not what a person made of it:
+[the checklist in UI.md](UI.md#listening-to-the-search-with-a-screen-reader) is still done by ear.
+
+On a machine of your own, which it changes (`guidepup setup` turns on what the screen reader
+needs to be driven):
+
+```sh
+cd tests/screenreader && npm ci && npx guidepup setup && npx guidepup install
+npx playwright install chromium firefox && npx playwright test --project=chromium
+```
+
+On Linux without a desktop, put `xvfb-run -a dbus-run-session --` before the last command,
+and use `--project=firefox`: with Orca the driver doesn't find a Chromium window.
+
 A test of the window that only looks at what a component draws first needs no page:
 `renderToStaticMarkup`, with [fake-store.ts](../tests/unit/fake-store.ts) in the store's
 place. For what happens after that there are two pages, and there shouldn't be a third.

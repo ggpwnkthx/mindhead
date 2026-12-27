@@ -37,8 +37,10 @@ test("with a box to search in, the box is a combobox of a list of options", asyn
   // A row keeps its id while others are left out.
   await page.type(box, "other");
   expect(box.getAttribute("aria-activedescendant")).toBe(ids[2]!);
+  await page.pass(500);
   expect(page.get("[role=status]").textContent).toBe("1 hit");
   await page.type(box, "zebra");
+  await page.pass(500);
   expect(box.getAttribute("aria-activedescendant")).toBeNull();
   expect(box.getAttribute("aria-expanded")).toBe("false");
   expect(page.get("[role=status]").textContent).toBe("Nothing found");
