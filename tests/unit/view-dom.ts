@@ -1,6 +1,5 @@
 import { Window as DOMWindow } from "happy-dom";
 import { act, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
 
 export async function withView(view: ReactNode, check: (host: HTMLElement, win: Window & typeof globalThis) => Promise<void>) {
   const dom = new DOMWindow({ settings: { disableJavaScriptEvaluation: true } });
@@ -12,6 +11,7 @@ export async function withView(view: ReactNode, check: (host: HTMLElement, win: 
   const previous = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value });
   const host = win.document.body.appendChild(win.document.createElement("div"));
+  const { createRoot } = await import("react-dom/client");
   const root = createRoot(host);
   try {
     await act(() => root.render(view));
