@@ -2,7 +2,7 @@
 
 import { plain } from "../core/untrusted.ts";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
-import { byNeed, clockAt, fullest, inWords, isLimited, limitedSays, NEAR, share, SOURCE, usageRefreshText, usageWaitText, windowText } from "../shared/usage.ts";
+import { byNeed, clockAt, fullest, inWords, isLimited, limitedSays, levelOf, NEAR, share, SOURCE, usageRefreshText, usageWaitText, windowText } from "../shared/usage.ts";
 import { usageLook } from "./status.ts";
 import { ago, attempt, rpc, useApp, useClock } from "./store.ts";
 import { Hint, StatusBadge, StatusDot } from "./ui.tsx";
@@ -73,10 +73,11 @@ export function Usage() {
         {list.map((u) => {
           const look = usageLook(u);
           const limited = isLimited(u);
+          const balance = levelOf(u) === "balance";
           return <section key={u.provider} className="usage">
             <header className="usage-heading">
               <h2>{nameOf(app, u.provider)}</h2>
-              {look.tone === "ready" || look.tone === "unknown" ? <StatusDot look={look} /> : <StatusBadge look={look} />}
+              {balance ? <small>{look.label}</small> : look.tone === "ready" || look.tone === "unknown" ? <StatusDot look={look} /> : <StatusBadge look={look} />}
             </header>
             {u.windows.map((w) => <Meter key={w.label} w={w} limited={limited} />)}
             {limited && <small>{limitedLine(u)}</small>}
@@ -98,14 +99,15 @@ export function Usage() {
 /** One plan in a small space: its fullest window. A quiet one has no sign to look at; one that runs short has it, and says so. */
 export function PlanRoom({ u }: { u: ProviderUsage }) {
   const app = useApp();
-  const full = fullest(u) ?? u.windows[0];
+  const full = fullest(u) ?? u.windows.find((w) => w.left !== undefined) ?? u.windows[0];
+  const balance = levelOf(u) === "balance";
   const limited = isLimited(u);
   const look = usageLook(u);
   const short = limited || look.tone === "needs";
   return <a className="room-cell" href="#/usage" data-tone={short ? look.tone : undefined}>
     <span className="room-name">{short && <StatusDot look={look} quiet />}<b title={nameOf(app, u.provider)}>{nameOf(app, u.provider)}</b><span className="room-value">{limited ? u.limitedUntil ? `Limited until ${clockAt(u.limitedUntil)}` : "Limited" : full ? plain(windowText(full), 120) : look.label}</span></span>
     {full && <Bar w={full} limited={limited} />}
-    {full && <small>{plain(full.label, 120)}{short && !limited ? `, ${look.label.toLowerCase()}` : ""}{full.resetsAt ? `, ${resets(full.resetsAt)}` : ""}</small>}
+    {full && <small>{balance ? look.label : plain(full.label, 120)}{short && !limited ? `, ${look.label.toLowerCase()}` : ""}{full.resetsAt ? `, ${resets(full.resetsAt)}` : ""}</small>}
   </a>;
 }
 

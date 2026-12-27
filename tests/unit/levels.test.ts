@@ -3,6 +3,8 @@ import { demoState } from "../../src/demo/state.ts";
 import type { AppState, ProjectConfig } from "../../src/shared/types.ts";
 import { chosen, differing, hostsIn, modelFor, origin, startOf, toDefaults } from "../../src/web/levels.ts";
 
+import { usageLook } from "../../src/web/status.ts";
+
 const app = demoState();
 app.hosts.push({ ...app.hosts[0]!, id: "h_small", name: "small", facts: { ...app.hosts[0]!.facts!, nesting: { ok: false, reason: "no user namespaces" } } });
 const shop: ProjectConfig = app.projects.find((p) => p.id === "p_shop")!;
@@ -79,4 +81,10 @@ test("it says where a value comes from", () => {
 
 test("allowed hosts, however they are written", () => {
   expect(hostsIn(" api.example.com, *.example.org\n\ndb.example.com:5432 ")).toEqual(["api.example.com", "*.example.org", "db.example.com:5432"]);
+});
+
+test("a balance has its own words and a plan with no figures is unknown", () => {
+  const balance = app.usage.find((u) => u.provider === "openrouter")!;
+  expect(usageLook(balance)).toEqual({ tone: "ready", label: "Balance only" });
+  expect(usageLook({ ...balance, windows: [] })).toEqual({ tone: "unknown", label: "Nothing known" });
 });

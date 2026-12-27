@@ -46,16 +46,16 @@ export function isLimited(usage: ProviderUsage, now = Date.now()): boolean {
 }
 
 /** What to show: red when limited, amber when near the limit, plain when there is room, nothing when there is nothing to say. */
-export function levelOf(usage: ProviderUsage, now = Date.now()): "limited" | "near" | "ok" | "unknown" {
+export function levelOf(usage: ProviderUsage, now = Date.now()): "limited" | "near" | "ok" | "balance" | "unknown" {
   if (isLimited(usage, now)) return "limited";
   const full = fullest(usage);
-  if (!full || share(full) === undefined) return "unknown";
+  if (!full) return usage.windows.some((w) => w.left !== undefined) ? "balance" : "unknown";
   return share(full)! >= NEAR ? "near" : "ok";
 }
 
 /** The ones to look at first: limited, then near the limit, then by how full. */
 export function byNeed(a: ProviderUsage, b: ProviderUsage): number {
-  const rank = (u: ProviderUsage) => ["limited", "near", "ok", "unknown"].indexOf(levelOf(u));
+  const rank = (u: ProviderUsage) => ["limited", "near", "ok", "balance", "unknown"].indexOf(levelOf(u));
   const full = (u: ProviderUsage) => { const w = fullest(u); return w ? share(w) ?? -1 : -1; };
   return rank(a) - rank(b) || full(b) - full(a);
 }
