@@ -68,6 +68,22 @@ test("before anything is typed, everything is under a heading, and the keyboard 
   expect(under("Agents")).not.toContain("sale-banner");
 });
 
+test("before anything is typed, no group is crowded out: each has its first entries, and typing finds the rest", async () => {
+  // More agents than a list could hold, and one of them open.
+  const one = agent("w_metrics");
+  state.workspaces.push(...Array.from({ length: 60 }, (_, i) => ({ ...one, id: `w_more${i}`, name: `more-${i}` })));
+  await open("w_checkout");
+  const titles = page.all("#palette-list h4").map((h) => h.textContent);
+  expect(titles).toEqual(["Go to", "checkout-ui", "Agents", "Projects", "Archived", "Ports", "Mindhead", "Settings"]);
+  expect(under("Agents")).toHaveLength(12);
+  // What one does with the open agent is all there, also the last of it.
+  expect(under("checkout-ui").at(-1)).toBe("Remove");
+  expect(under("Mindhead")[0]).toBe("New agent");
+  expect(under("Settings")[0]).toBe("General");
+  await page.type(input(), "more-59");
+  expect(names()[0]).toBe("more-59");
+});
+
 test("those that need somebody come before those at work, each with its sign and what it says", async () => {
   await open();
   const agents = under("Agents");

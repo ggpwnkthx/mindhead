@@ -36,6 +36,21 @@ const SECTIONS = [
 
 interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; look?: Look; keys?: string; /** Where it leads, for what the settings list as well. */ href?: string; /** Stays open, to go on in it. */ keep?: boolean; run(typed: string): void }
 
+/** How many rows a group has before anything is typed, so that none is crowded out of the list. The rest is found by typing. "Go to" and the open agent's own group are whole. */
+const ROOM = new Map([["Agents", 12], ["Projects", 8], ["Archived", 3], ["Ports", 4], ["Mindhead", 8], ["Settings", 8]]);
+/** How many are listed for typed words, best first. */
+const MOST_HITS = 40;
+
+/** The first of each group. */
+function firstOfEach(entries: Entry[]): Entry[] {
+  const had = new Map<string, number>();
+  return entries.filter((e) => {
+    const n = (had.get(e.group) ?? 0) + 1;
+    had.set(e.group, n);
+    return n <= (ROOM.get(e.group) ?? Infinity);
+  });
+}
+
 /** What stands for a page of the settings. One that isn't named here has no icon. */
 const SETTINGS_PAGES: Partial<Record<string, { icon: LucideIcon; note?: string }>> = {
   general: { icon: Settings }, shortcuts: { icon: Keyboard },
@@ -109,7 +124,7 @@ export function Palette({ left, here, projectId, onClose, onNew }: { /** A conve
   const places = new Set(hits.map((e) => e.href));
   hits.push(...findSettings(query, app.projects, projectId).filter((f) => !places.has(f.href)).slice(0, 20).map((f): Entry => ({ id: `${f.href} ${f.label}`, group: "Settings", label: f.label, note: `Settings, ${f.where}`, icon: Settings, run: () => go(f.href.slice(1)) })));
   if (words.length) hits.sort((a, b) => Number(b.label.toLowerCase().startsWith(words[0]!)) - Number(a.label.toLowerCase().startsWith(words[0]!)));
-  const shown = hits.slice(0, 40);
+  const shown = words.length ? hits.slice(0, MOST_HITS) : firstOfEach(hits);
   // The words may be in a conversation too, whatever else they lead to.
   if (words.length) shown.push({ id: "talk-for", group: "", label: `Search conversations for “${query.trim()}”`, icon: Search, keys: mac ? "⌘Enter" : "Ctrl+Enter", keep: true, run: () => setTalk(query.trim()) });
   const box = useCombobox("palette-list", shown.map((e) => e.id));
