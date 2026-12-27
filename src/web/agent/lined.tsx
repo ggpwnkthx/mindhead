@@ -1,6 +1,6 @@
 /** What is lined up for an agent: above the message box while it runs, and below why it doesn't when it doesn't. */
 
-import { ArrowDown, ArrowUp, Ellipsis, GripVertical, ListPlus, Pause, Play, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, GripVertical, ListPlus, Pause, Play, Trash2, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
 import type { AppState, QueuedMessage, TakenOut, Workspace } from "../../shared/types.ts";
 import { canOnlyRead } from "../attention.ts";
@@ -40,7 +40,7 @@ function LineUp({ w }: { w: Workspace }) {
   const say = useSay(w);
   const submit = async () => { if (await say.send(text)) clearDraft(key, text); };
   return (
-    <form className="say" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+    <form className="say line-up" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <textarea rows={Math.min(6, text.split("\n").length)} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} placeholder={w.archivedAt ? "Line up a message for when it is back" : w.state === "stopped" ? "Line up a message for when it is started" : say.placeholder} aria-label="Message the agent" />
       <div className="say-row"><span className="grow" /><Button kind="primary" type="submit" icon={ListPlus} disabled={!text.trim() || blanksLeft(text)}>Queue</Button></div>
     </form>
@@ -83,10 +83,12 @@ export function openEdit(m: QueuedMessage, text = m.text, gone?: Edit["gone"]): 
   focusOn(m.id, " textarea");
 }
 
+/** The keyboard goes back to the message that was edited. */
 export function closeEdit(id: string): void {
   setEdits(without(id));
   setDraft(editKey(id), "");
   void rpc("queue.hold", { id, on: false }).catch(() => {});
+  focusOn(id);
 }
 
 /** Tells the controller for as long as the edit is open. It forgets after three minutes, so one that got lost doesn't matter. */
@@ -198,7 +200,7 @@ function Queued({ m, n, last, editing, gone, move, w }: { m: QueuedMessage; n: n
         : editing ? <><Button kind="primary" onClick={() => void save()}>Save</Button><IconButton icon={X} label="Cancel" onClick={cancel} /></> : <>
           <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />
           <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
-          {w.state === "running" && <IconButton icon={Send} label="Send now" onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />}
+          {w.state === "running" && <IconButton icon={Zap} label={w.agent.state === "working" ? "Send now: interrupts what it is doing" : "Send now"} onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />}
           <IconButton icon={Trash2} label="Remove" onClick={() => void takeOut(m.workspaceId, () => rpc("queue.delete", { id: m.id }))} />
         </>}
     </li>

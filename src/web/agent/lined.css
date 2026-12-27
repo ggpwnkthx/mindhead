@@ -11,6 +11,8 @@
 .queue-n { min-width: 16px; margin-top: 4px; color: var(--faint); font-size: var(--size-s); font-variant-numeric: tabular-nums; text-align: right; }
 .queue-text { flex: 1; min-width: 0; max-height: 4.4em; padding: 3px 6px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-s); }
 .queue-text:hover { background: var(--select); }
+/* As high as what is written, also where one line takes several. */
+.queue-list textarea, .queue .line-up textarea { field-sizing: content; max-height: 140px; }
 .queue-list textarea { flex: 1; min-width: 0; resize: none; }
 /* The message is gone, and what was written stays until somebody says what becomes of it. */
 .queue-list li.gone { flex-wrap: wrap; }

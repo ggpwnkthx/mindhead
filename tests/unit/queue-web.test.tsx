@@ -53,7 +53,7 @@ test("the queue is a short list, with what each message can do", () => {
   expect([...html.matchAll(/draggable="true"/g)]).toHaveLength(2);
   expect(html.match(/aria-label="Move up"[^>]*disabled/g)).toHaveLength(1);
   expect(html.match(/aria-label="Move down"[^>]*disabled/g)).toHaveLength(1);
-  for (const label of ["Move up", "Move down", "Send now", "Remove"]) expect(html).toContain(`aria-label="${label}"`);
+  for (const label of ["Move up", "Move down", "Send now: interrupts what it is doing", "Remove"]) expect(html).toContain(`aria-label="${label}"`);
   expect(html).toContain(">Pause</button>");
   // Not beside Pause, where it is pressed by mistake.
   expect(html).not.toContain(">Clear</button>");
@@ -279,5 +279,45 @@ describe("an edit under way", () => {
     const html = show({ items: [a, b], ready: false });
     expect(html).toContain(">better</textarea>");
     expect(html).toContain(">also better</textarea>");
+  });
+});
+
+describe("Send now and the keyboard", () => {
+  const a = item("a", "first thing", 0);
+  const label = (state: string) => show({ items: [a], ready: false }, { of: { ...w, agent: { state, since: 1 } } as Workspace }).match(/aria-label="(Send now[^"]*)" data-tip="([^"]*)"/)!.slice(1);
+
+  test("Send now says that it interrupts, while there is something to interrupt", () => {
+    expect(label("working")).toEqual(Array(2).fill("Send now: interrupts what it is doing"));
+    for (const state of ["idle", "waiting", "exited"]) expect(label(state)).toEqual(["Send now", "Send now"]);
+  });
+
+  const after = async (press: (box: Props, all: ReactElement<Props>[]) => void) => {
+    openEdit(a, "better");
+    await settled();
+    expect(focused).toEqual(['[data-message="a"] textarea']);
+    const all = composer({ items: [a], ready: false });
+    press(labelled(all, "Edit the message")[0]!.props, all);
+    await settled();
+    await settled();
+    return focused.slice(1);
+  };
+  const key = (key: string) => ({ key, shiftKey: false, nativeEvent: {}, preventDefault() {} });
+
+  test("after Escape, Cancel and saving, the focus is on the message that was edited", async () => {
+    // It is on the row itself, which the selector finds.
+    expect(show({ items: [a], ready: false })).toMatch(/<li data-message="a"[^>]*tabindex="0"/i);
+    expect(await after((box) => box.onKeyDown(key("Escape")))).toEqual(['[data-message="a"]']);
+    focused = [];
+    expect(await after((_, all) => labelled(all, "Cancel")[0]!.props.onClick())).toEqual(['[data-message="a"]']);
+    focused = [];
+    expect(await after((box) => box.onKeyDown(key("Enter")))).toEqual(['[data-message="a"]']);
+    expect(calls).toContainEqual(["queue.update", { id: "a", text: "better" }]);
+  });
+
+  test("when the message is gone, the focus is on the message box", async () => {
+    there = (selector) => !selector.includes("data-message");
+    closeEdit("a");
+    await settled();
+    expect(focused).toEqual([".say textarea"]);
   });
 });
