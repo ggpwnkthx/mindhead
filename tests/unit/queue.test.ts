@@ -616,6 +616,7 @@ test("a goal being edited holds the next goal", async () => {
   queue.hold("one", true);
   await flush();
   expect(typed).toEqual([]);
+  expect(queue.view(config.id)).toMatchObject({ ready: false, held: "A goal is being edited." });
   queue.hold("one", false);
   await flush();
   expect(typed).toEqual(["one"]);
@@ -627,4 +628,17 @@ test("a failed link on a retry says nothing about the earlier try", async () => 
   await flush();
   app.queue.putBack(config.id, app.queue.delete("row"));
   expect(app.store.queued.get("row")).toMatchObject({ tried: true, maybe: true });
+});
+
+test("a lined-up message can pass a goal being edited", async () => {
+  app.store.workspaces.put({ ...config, role: "orchestrator" });
+  const queue = app.queue;
+  queue.keep(config.id, "one", "person", "one");
+  queue.keep(config.id, "two", "person", "two");
+  queue.add(config.id, "lined up");
+  queue.hold("one", true);
+  expect(queue.view(config.id).ready).toBe(true);
+  await flush();
+  expect(typed).toEqual(["lined up"]);
+  expect(texts()).toEqual(["one", "two"]);
 });

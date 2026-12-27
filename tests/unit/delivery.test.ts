@@ -465,6 +465,22 @@ describe("a workspace that can't write down what was typed", () => {
   const full = () => { const file = join(home, "full"); writeFileSync(file, ""); guest.deliveries.open(join(file, "typed.json")); };
   const again = async () => { kill(); live().state = "stopped"; talked(); await app.workspaces.start(config.id); full(); idle(); };
 
+  test("a prompt that refused the typing leaves no doubt", async () => {
+    await up();
+    const item = app.queue.add(config.id, "never typed");
+    // Only the supervisor has seen the prompt so far.
+    guest.status.program(guest.agent(), { state: "blocked", message: "Allow this?" });
+    live().agent = { state: "idle", since: 1 };
+    const save = guest.deliveries.save;
+    guest.deliveries.save = () => false;
+    expect(await app.queue.send({ workspaceId: config.id, id: item.id, force: "agent-gone" })).toBe("later");
+    expect(writes).toEqual([]);
+    guest.deliveries.save = save;
+    idle();
+    await flush();
+    expect([writes, items()]).toEqual([typedOnce("never typed"), []]);
+  });
+
   test("still gets what is said, and an answer in time settles it", async () => {
     await up();
     full();
@@ -1059,7 +1075,21 @@ test("a deferred Send now keeps a doubtful delivery under its own name", async (
   app.queue.keep(config.id, "news", "mindhead", "row", true, true, "original");
   await ends();
   expect(await app.queue.send({ workspaceId: config.id, id: "row" })).toBe("later");
-  expect(app.store.queued.get("row")).toMatchObject({ as: "original", tried: true, maybe: true });
+  expect(app.store.queued.get("row")).toMatchObject({ as: "original", tried: true });
+  expect(app.store.queued.get("row")?.maybe).toBeFalsy();
+});
+
+test("Send now lets a doubtful message go once the new harness leaves its prompt", async () => {
+  await up();
+  talked();
+  app.queue.keep(config.id, "again please", "person", "row", true, true);
+  await ends();
+  prompts = true;
+  expect(await app.queue.send({ workspaceId: config.id, id: "row" })).toBe("later");
+  expect(writes).toEqual([]);
+  idle();
+  await flush();
+  expect([writes, items()]).toEqual([typedOnce("again please"), []]);
 });
 
 test("a stopped orchestrator hears an older waiting goal first", async () => {

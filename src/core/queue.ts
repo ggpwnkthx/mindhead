@@ -20,8 +20,9 @@
  * Mindhead the next message goes as soon as its agent is idle.
  *
  * A message that somebody is editing is held, and the next one goes ahead of
- * it. Each window says so again and again while it has the edit open; once all
- * of them are done, or have been silent for a few minutes, the hold is over.
+ * it unless both are goals for an orchestrator. Each window renews the hold
+ * while the edit is open. Once all of them are done, or have been silent for
+ * a few minutes, the hold is over.
  *
  * With Mindhead's own news (messenger.ts) it shares one counter:
  *
@@ -147,14 +148,17 @@ export class Queue {
   }
 
   /** The next one to go in: the first that nobody edits, and that can't have gone in already. Of a queue that is paused, only what was meant to go in at once. */
-  private next(workspaceId: string): QueuedMessage | undefined {
+  private next(workspaceId: string, items = this.items(workspaceId)): { item?: QueuedMessage; held?: string } {
     const paused = this.paused(workspaceId);
-    for (const m of this.items(workspaceId)) {
+    let goalHeld = false;
+    for (const m of items) {
       if (m.maybe || (paused && !m.first)) continue;
-      if (!this.edits.get(m.id)?.held) return m;
-      // Another goal can't pass one that is being edited.
-      if (m.first && !m.by && this.app.workspaces.config(workspaceId).role) return;
+      const goal = m.first && !m.by;
+      if (goalHeld && goal) continue;
+      if (!this.edits.get(m.id)?.held) return { item: m };
+      if (goal && this.app.workspaces.config(workspaceId).role) goalHeld = true;
     }
+    return goalHeld ? { held: "A goal is being edited." } : {};
   }
 
   /** Puts a message at a place in the line, counting from 0; the others close up. */
@@ -324,7 +328,7 @@ export class Queue {
     const same = was?.text === clean ? was : undefined;
     as ??= same?.as;
     tried ||= same?.tried;
-    maybe ||= same?.maybe;
+    maybe ??= same?.maybe;
     if (same?.first) {
       // It already has its place among the goals that wait.
       this.app.store.queued.put({ ...same, sending: undefined, tried, maybe, as });
@@ -387,7 +391,7 @@ export class Queue {
     if (!this.app.store.workspaces.get(workspaceId)) return { items, ready: false };
     const w = this.app.workspaces.get(workspaceId);
     const paused = this.paused(workspaceId);
-    const held = this.held(w);
+    const held = this.held(w) ?? (editing.length ? this.next(workspaceId, items).held : undefined);
     return { items, ready: !paused && !held && !this.turns.has(workspaceId) && !this.saying.has(workspaceId) && !items.some((m) => this.going.has(m.id)) && this.app.workspaces.listens(workspaceId), ...(paused ? { paused } : {}), ...(this.pausedByArchiving(workspaceId) ? { pausedBy: "archiving" as const } : {}), ...(held ? { held } : {}), ...(editing.length ? { editing } : {}), ...(Object.keys(gone).length ? { gone } : {}) };
   }
 
@@ -404,7 +408,7 @@ export class Queue {
    */
   take(to: string, at: number): boolean {
     if (this.speaking.has(to) || this.saying.has(to) || this.turns.has(to)) return false;
-    const head = this.next(to);
+    const head = this.next(to).item;
     if (head && head.at < at && this.view(to).ready) return false;
     this.speaking.add(to);
     return true;
@@ -447,7 +451,7 @@ export class Queue {
       else if (turn.began || w.agent.since > turn.sentAt || Date.now() - turn.sentAt > this.staleMs) this.turns.delete(id);
       else return;
     }
-    const head = this.next(id);
+    const head = this.next(id).item;
     if (!head || this.saying.has(id)) return;
     if (this.held(w) || !this.app.workspaces.listens(id)) return;
     // News that has waited longer goes first.

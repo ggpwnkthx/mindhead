@@ -238,6 +238,7 @@ describe("an edit under way", () => {
   test("the line says that the queue waits for it", () => {
     expect(show({ items: [a], ready: true, editing: ["a"] })).toContain("Waiting while you edit it.");
     expect(show({ items: [a, b], ready: true, editing: ["a"] })).not.toContain("while you edit");
+    expect(show({ items: [a, b], ready: false, editing: ["a"], held: "A goal is being edited." })).toContain("Holding: A goal is being edited.");
     // A turn it is in is the nearer reason.
     expect(show({ items: [a], ready: false, editing: ["a"] })).toContain("Waiting for it to finish this turn.");
   });
