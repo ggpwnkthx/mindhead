@@ -1,10 +1,13 @@
 import { standIn } from "./fake-store.ts";
-import { expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { comparisonFixture } from "../../src/demo/compare.ts";
 import { unified } from "../../src/demo/diff.ts";
 import { WORK } from "../../src/demo/code.ts";
-import { against, patches, suggestions, union } from "../../src/web/views/compare/data.ts";
+import { against as versions, between } from "../../src/core/against.ts";
+import { parseDiff } from "../../src/web/diff.ts";
+import { against, lines, match, patches, suggestions, union, type Edit } from "../../src/web/views/compare/data.ts";
 import { parseRoute } from "../../src/web/route.ts";
 
 const { state, search } = comparisonFixture();
@@ -55,8 +58,16 @@ test("refuse unknown, binary, partial, deleted, renamed and differently based re
 });
 
 let address = "";
-standIn({ useApp: () => state, useRoute: () => parseRoute(address) });
-const { Compare, replaceAgent } = await import("../../src/web/views/compare.tsx");
+let app = state;
+standIn({
+  useApp: () => app, useRoute: () => parseRoute(address), replace: (to: string) => { address = "#" + to; },
+  rpc: async (method: string, p: { id: string; archived?: boolean }) => {
+    if (method === "workspace.archive") app = { ...app, workspaces: app.workspaces.map(w => w.id === p.id ? { ...w, archivedAt: p.archived === false ? undefined : 1 } : w) };
+    return {};
+  },
+});
+const { Compare, groupsOf, openingAt, replaceAgent } = await import("../../src/web/views/compare.tsx");
+const { Act } = await import("../../src/web/ui.tsx");
 
 /** The page at an address with these agents in it. */
 function linked(...ids: string[]) {
@@ -101,4 +112,169 @@ test("the first four are compared and the rest accounted for", () => {
 test("changing one phone slot keeps other pairs and can swap with an omitted agent", () => {
   expect(replaceAgent(["a", "b", "c"], 0, "d")).toEqual(["d", "b", "c"]);
   expect(replaceAgent(["a", "b", "c", "d", "e"], 2, "e")).toEqual(["a", "b", "e", "d", "c"]);
+});
+
+type Props = { children?: ReactNode; [name: string]: unknown };
+function elements(node: ReactNode): ReactElement<Props>[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  if (!node || typeof node !== "object" || !("props" in node)) return [];
+  const el = node as ReactElement<Props>;
+  return [el, ...elements(el.props.children)];
+}
+/** What a component gives on its first drawing, with its handlers. */
+function drawn(component: () => ReactNode): ReactElement<Props>[] {
+  let all: ReactElement<Props>[] = [];
+  const Probe = () => { const node = component(); all = elements(node); return node; };
+  renderToStaticMarkup(<Probe />);
+  return all;
+}
+const drawnPage = () => drawn(() => Compare({ projectId: "p_shop" }));
+/** The page as it is now, at the address it is at. */
+const now = () => renderToStaticMarkup(<Compare projectId="p_shop" />);
+const ids = search.map(w => w.id);
+afterEach(() => { app = state; });
+
+describe("after keeping one", () => {
+  async function keepFirst() {
+    const { agents, keep } = drawnPage().find(e => e.props.keep)!.props as { agents: typeof search; keep(w: unknown, others: unknown[]): Promise<void> };
+    await keep(agents[0], agents.slice(1));
+  }
+
+  for (const [name, start] of [["without agents in the address", []], ["with agents in the address", ids]] as const) test(name, async () => {
+    app = comparisonFixture().state;
+    linked(...start);
+    await keepFirst();
+    const html = now();
+    expect(address).toBe("#/p/p_shop/compare/" + ids.join("/"));
+    expect(html).toContain("Kept search-claude. Archived search-codex and search-opencode.");
+    for (const next of ["Undo", "Open its changes", "Publish", "Open agent", "#/w/w_search_claude/changes"]) expect(html).toContain(next);
+    for (const other of ["Keep this one", "checkout-ui", "payments", "inventory-sync", "email-receipts"]) expect(html).not.toContain(other);
+
+    const kept = drawnPage().find(e => e.props.archived)!;
+    const undo = drawn(() => (kept.type as (p: Props) => ReactNode)(kept.props)).flatMap(e => elements(e.props.actions as ReactNode)).find(e => e.type === Act)!;
+    await (undo.props.run as () => Promise<unknown>)();
+    const back = now();
+    expect(back).not.toContain("Kept search-claude");
+    expect(back.match(/Keep this one/g)).toHaveLength(3);
+    for (const w of search) expect(back.split("<thead>")[1]!.split("</thead>")[0]).toContain(w.name);
+  });
+
+  test("an agent that was left out for want of room doesn't take the place of the others", async () => {
+    app = comparisonFixture().state;
+    linked(...ids, "w_checkout", "w_payments");
+    await keepFirst();
+    expect(now()).toContain("Kept search-claude. Archived search-codex, search-opencode and checkout-ui.");
+    expect(now()).not.toContain("Keep this one");
+  });
+
+  test("the tab settles its group in the address when it opens, and only then", () => {
+    const best = (list: typeof agents) => groupsOf(list, state.tasks).best?.ids;
+    expect(openingAt(parseRoute("#/p/p_shop/compare"), "p_shop", best(agents))).toBe("/p/p_shop/compare/" + ids.join("/"));
+    for (const at of ["#/p/p_shop/compare/w_checkout", "#/p/p_shop/board", "#/p/p_atlas/compare", "#/w/w_dark"]) expect(openingAt(parseRoute(at), "p_shop", best(agents))).toBeUndefined();
+    expect(best(agents.filter(w => !ids.includes(w.id)))).toBeUndefined();
+  });
+
+  test("without a shared task nothing is compared, and the page says how to go on", () => {
+    app = { ...state, workspaces: state.workspaces.filter(w => !ids.includes(w.id)) };
+    const html = linked();
+    for (const text of ["Nothing to compare yet", "Choose agents", "Several to compare"]) expect(html).toContain(text);
+    expect(html).not.toContain("Keep this one");
+    expect(html).not.toContain("<table");
+  });
+});
+
+describe("A against B", () => {
+  const side = (name: string, text: string, truncated = false) => ({ name, files: patches(text), truncated });
+  const none = side("codex", "");
+  const base = "one\ntwo\nthree\nfour\n";
+  const edited = (name: string, after?: string, before: string | undefined = base) => side(name, unified([{ path: "a", before, after }]));
+  const rename = (name: string) => side(name, "diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n");
+  /** The text that is left without one kind of line. */
+  const without = (sign: "+" | "-", edits: Edit[]) => edits.filter(l => l.sign !== "@" && l.sign !== sign).map(l => l.text + "\n").join("");
+
+  test("edits one line apart are compared from the files", async () => {
+    const files: Record<string, string> = { a: base.replace("one", "ONE"), b: base.replace("three", "THREE") };
+    expect(match("a", edited("claude", files.a), edited("codex", files.b), true)).toEqual({ words: undefined, read: true });
+    const { text, truncated } = await versions(async id => ({ data: Buffer.from(files[id]!).toString("base64") }), "a", "b");
+    const edits = lines(parseDiff(text)[0]!);
+    expect(truncated).toBe(false);
+    expect(edits.filter(l => l.sign === "-").map(l => l.text)).toEqual(["ONE", "three"]);
+    expect(edits.filter(l => l.sign === "+").map(l => l.text)).toEqual(["one", "THREE"]);
+    expect(without("+", edits)).toBe(files.a!);
+    expect(without("-", edits)).toBe(files.b!);
+  });
+
+  test("the same text has no diff, binary files say so, and what can't be read is an error or too large", async () => {
+    const bytes = (text: string) => Buffer.from(text);
+    expect(await between(bytes("a\n"), bytes("a\n"))).toEqual({ text: "", truncated: false });
+    expect(parseDiff((await between(bytes("a\n"), bytes("a\0b"))).text)[0]!.binary).toBe(true);
+    const failing = (why: string) => versions(async () => { throw new Error(why); }, "a", "b");
+    expect(await failing("the file is too large to show (30 MB)")).toMatchObject({ tooLarge: true });
+    await expect(failing("ENOENT: no such file")).rejects.toThrow("ENOENT");
+  });
+
+  test("a file that one agent changed is compared with the base, whichever side it is on", () => {
+    const after = base.replace("two", "2");
+    const claude = edited("claude", after);
+    const left = match("a", claude, none, true), right = match("a", none, claude, true);
+    for (const m of [left, right]) expect(m.words).toStartWith("Only claude changed this file.");
+    expect([without("+", left.edits!), without("-", left.edits!)]).toEqual([after, base]);
+    expect([without("+", right.edits!), without("-", right.edits!)]).toEqual([base, after]);
+    // What is taken away comes first, as in every diff.
+    expect(left.edits!.filter(l => "+-".includes(l.sign)).map(l => l.sign)).toEqual(["-", "+"]);
+    expect(match("a", side("claude", unified([{ path: "a", after }])), none, true).words).toBe("Only claude added this file.");
+  });
+
+  test("deleted, renamed and binary files are said in words", () => {
+    const words = (a: ReturnType<typeof side>, b: ReturnType<typeof side>, path = "a") => {
+      const m = match(path, a, b, true);
+      expect(m.read ?? m.edits).toBeUndefined();
+      return m.words;
+    };
+    const codex = edited("codex", base.replace("two", "2"));
+    expect(words(edited("claude"), codex)).toBe("claude deleted this file. codex changed this file.");
+    expect(words(none, edited("claude"))).toBe("codex didn't change it. claude deleted this file.");
+    expect(words(edited("claude"), edited("codex"))).toBe("Both agents deleted this file.");
+    // The one that renamed it has no change under the old name.
+    expect(words(rename("claude"), codex)).toBe("claude renamed this file to b. codex changed this file.");
+    expect(words(rename("claude"), codex, "b")).toBe("claude renamed a to this name. codex still has it as a.");
+    expect(words(side("claude", "diff --git a/a b/a\nindex 1..2 100644\nBinary files a/a and b/a differ\n"), codex)).toBe("claude's version is a binary file. codex changed this file.");
+    expect(words(side("claude", "diff --git a/a b/a\nnew file mode 120000\n--- /dev/null\n+++ b/a\n@@ -0,0 +1 @@\n+to\n"), codex)).toContain("link");
+  });
+
+  test("another base and a part of the changes are refused with the reason", () => {
+    const claude = edited("claude", "x\n");
+    expect(match("a", claude, edited("codex", "y\n"), false)).toEqual({ words: "claude and codex didn't start from the same known commit, so their versions can't be compared directly." });
+    expect(match("a", claude, { ...none, truncated: true }, true)).toEqual({ words: expect.stringContaining("Only part of the changes arrived") });
+  });
+});
+
+describe("the task and the links", () => {
+  test("the shared task is there in full, once", () => {
+    app = comparisonFixture().state;
+    const task = "Add search. " + "Match every word of the query. ".repeat(20) + "The end.";
+    app.workspaces = app.workspaces.map(w => ids.includes(w.id) ? { ...w, prompt: task } : w);
+    const html = linked(...ids);
+    expect(html.split(task)).toHaveLength(2);
+    expect(html).toContain("Show all");
+    expect(html).not.toContain("different tasks");
+  });
+
+  test("different tasks are said to be different, and each is shown when asked for", () => {
+    const html = linked("w_checkout", "w_payments");
+    expect(html).toContain("These agents were given different tasks.");
+    expect(html).toContain("Show the tasks");
+    expect(html).not.toContain("Build the checkout form on top of the cart API.");
+  });
+
+  test("tests and changes lead to the agent's tabs", () => {
+    app = comparisonFixture().state;
+    const html = linked(...ids);
+    const row = (label: string) => html.split(`<th scope="row">${label}</th>`)[1]!.split("</tr>")[0]!;
+    for (const id of ids) {
+      expect(row("Tests")).toContain(`href="#/w/${id}/tests"`);
+      expect(row("Changes")).toContain(`href="#/w/${id}/changes"`);
+    }
+    expect(row("Tests")).toMatch(/<a href="#\/w\/w_search_claude\/tests">.*8 passed/);
+  });
 });

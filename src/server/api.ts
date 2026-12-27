@@ -3,6 +3,7 @@
 import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
+import { against } from "../core/against.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { HunkRef } from "../guest/hunks.ts";
@@ -77,6 +78,8 @@ export function createApi(app: Controller) {
     "repo.refresh": (p: { id: string }) => app.origins.look(p.id),
     "repo.status": (p: { id: string }) => ws.link(p.id).call<RepoStatus>("repo.status"),
     "repo.diff": async (p: { id: string; path?: string }) => untrusted.diff(await ws.link(p.id).call("repo.diff", { path: p.path })),
+    /** A file as one agent has it against the same file as another has it. */
+    "repo.against": (p: { id: string; other: string; path: string }) => against((id) => ws.link(id).call("fs.read", { path: p.path }), p.id, p.other),
     "repo.log": async (p: { id: string }) => untrusted.commits(await ws.link(p.id).call("repo.log")),
     "repo.commit": (p: { id: string; message: string }) => ws.link(p.id).call<{ head: string }>("repo.commit", { message: p.message }, 10 * 60_000),
     "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),

@@ -307,6 +307,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "repo.refresh": (p) => demo.workspace(p.id),
     "repo.status": (p) => repo.status(demo.workspace(p.id)),
     "repo.diff": (p) => repo.diff(p.id, p.path),
+    "repo.against": (p) => repo.against(demo.workspace(p.id), demo.workspace(p.other), p.path),
     "repo.log": (p) => repo.log(p.id),
     "repo.commit": (p) => {
       const w = demo.workspace(p.id);

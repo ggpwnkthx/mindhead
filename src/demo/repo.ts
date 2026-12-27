@@ -29,6 +29,17 @@ export function list(w: Pick<Workspace, "id" | "projectId">, path: string): { na
 
 export const diff = (id: string, path?: string) => ({ text: unified(workOf(id).changes.filter((c) => !path || c.path === path)), truncated: false });
 
+/** One workspace's version of a file against another's. */
+export function against(a: Workspace, b: Workspace, path: string): { text: string; truncated: boolean } {
+  const [before, after] = [a, b].map((w) => {
+    if (w.state !== "running") throw new Error(`${w.name} isn't running`);
+    const text = files(w).get(path);
+    if (text === undefined) throw new Error(`${path} isn't there`);
+    return text;
+  });
+  return { text: before === after ? "" : unified([{ path, before, after }]), truncated: false };
+}
+
 export function log(id: string): Commit[] {
   return workOf(id).commits.map((subject, i) => ({ id: sha(`${id} ${subject}`), subject, at: Date.now() - (i + 1) * 23 * 60_000 }));
 }

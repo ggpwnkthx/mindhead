@@ -452,16 +452,30 @@ project's setup command. "Saved commands" runs one of [yours](TEMPLATES.md#termi
 
 Give several agents the same task with "Several to compare" in the
 [box for a new agent](#starting-an-agent), and look at them next to each other in the
-project's Compare tab. It opens with the group that fits best. Pick two to four agents
-yourself, or take another group it suggests: those with the same prompt, or the tasks of an
-orchestrator.
+project's Compare tab. It opens with the agents that were given the same task, and stays with
+them. Pick two to four agents yourself, or take another group it suggests: those with the same
+prompt, or the tasks of an orchestrator.
 
 ![Three agents that were given the same task, side by side: status, changes, tests, buttons to open, archive or keep one, harness and model, time and commits, and the changed files below](compare.png)
 
+Above the table is the task they share. If their tasks differ, it says so and can show each.
 The table has each one's status, harness and model, host, use of CPU and memory, time,
-turns, changes, commits, test results and last message. Below are the files they
-changed; click one to see two agents' versions against each other, which needs them to
-have started from the same commit. "Keep this one" archives the others. Nothing is merged.
+turns, changes, commits, test results and last message. Changes and test results lead to the
+agent's own tabs.
+
+Below are the files they changed. Click one to see what each did to it side by side, or two
+agents' versions "A against B". That compares the files as the agents have them now, wherever
+in them the changes are:
+
+- A file that only one of the two changed is compared with how it was when they started.
+- For a file that one of them deleted, renamed or made binary, it says so in words.
+- Both have to run, and to have started from the same commit.
+- Files over 20 MB aren't read whole. They can only be compared where both changed the same
+  lines.
+
+"Keep this one" archives the others. Nothing is merged. The page then says what was archived,
+with "Undo", and leads on to the changes of the one that was kept, to publishing them, and to
+the agent.
 
 ## Settings
 

@@ -266,7 +266,7 @@ without the workspace.
 | What a running agent is doing right now | [guest/status-line.ts](../src/guest/status-line.ts), [shared/now.ts](../src/shared/now.ts), [web/ui/right-now.tsx](../src/web/ui/right-now.tsx) |
 | What happened to a task, and what doesn't add up | [shared/history.ts](../src/shared/history.ts), [shared/problems.ts](../src/shared/problems.ts), [web/ui/task-history.tsx](../src/web/ui/task-history.tsx) |
 | Test runs | [shared/tests.ts](../src/shared/tests.ts), [guest/tests.ts](../src/guest/tests.ts), reading results [guest/test-results.ts](../src/guest/test-results.ts), [web/views/tests.tsx](../src/web/views/tests.tsx) |
-| Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx) |
+| Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx), which has two versions of a file compared by [core/against.ts](../src/core/against.ts) |
 | The preview's view: picking, errors, screenshots | [web/views/preview.tsx](../src/web/views/preview.tsx), [web/views/preview](../src/web/views/preview) |
 | The preview: the proxy, the script in the page, what it and the window say to each other | [core/preview.ts](../src/core/preview.ts), [preview/inject.ts](../src/preview/inject.ts), [shared/preview.ts](../src/shared/preview.ts), [web/preview-bridge.ts](../src/web/preview-bridge.ts) |
 | API methods | [server/api.ts](../src/server/api.ts) |

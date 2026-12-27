@@ -133,7 +133,7 @@ const PARAMS: Record<string, unknown> = {
   "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
   "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
-  "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_checkout", path: "src/app.ts", hunk: hunkRef(parseDiff(unified(workOf("w_checkout").changes)).find((f) => f.path === "src/app.ts")!.hunks[0]!) },
+  "repo.against": { id: "w_search_claude", other: "w_search_codex", path: "src/search/products.ts" }, "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_checkout", path: "src/app.ts", hunk: hunkRef(parseDiff(unified(workOf("w_checkout").changes)).find((f) => f.path === "src/app.ts")!.hunks[0]!) },
   "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
@@ -470,5 +470,21 @@ describe("demo test runs", () => {
     await Bun.sleep(3500);
     expect((await api["tests.list"]({ id })).runs[0]).toEqual(cancelled);
     expect(demo.workspace(id).tests).toEqual(cancelled);
+
+describe("the comparison", () => {
+  const changed = (id: string) => workOf(id).changes.filter((c) => c.before !== undefined);
+
+  test("two agents edited an existing file at different lines, and one a file that only it edited", async () => {
+    const [claude, codex] = ["w_search_claude", "w_search_codex"].map(changed) as [ReturnType<typeof changed>, ReturnType<typeof changed>];
+    const path = "src/search/products.ts";
+    const lines = [claude, codex].map((all) => {
+      const { before, after } = all.find((c) => c.path === path)!;
+      return parseDiff(unified([{ path, before, after }]))[0]!.hunks.flatMap((h) => h.lines).filter((l) => l.kind === "del").map((l) => l.old!);
+    });
+    expect(lines).toEqual([[4], [6]]);
+    expect(claude.map((c) => c.path).filter((p) => !["w_search_codex", "w_search_opencode"].flatMap(changed).some((c) => c.path === p))).toEqual(["src/ui/header.ts"]);
+    const { text } = await demoApi(new DemoBackend(demoState()), 1)["repo.against"]({ id: "w_search_claude", other: "w_search_codex", path });
+    const file = parseDiff(text)[0]!;
+    expect([file.additions, file.deletions]).toEqual([4, 2]);
   });
 });

@@ -37,7 +37,7 @@ const MOST = 4;
 /** What was written when somebody left for the settings from here. It is there again the next time. */
 let draft = "";
 
-export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus = true, folded = false }: { project?: string; host?: string; onDone?(): void; autoFocus?: boolean; /** One line until somebody goes into it. */ folded?: boolean }) {
+export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus = true, folded = false, several = false }: { project?: string; host?: string; /** Opens with a second harness picked, to compare the two. */ several?: boolean; onDone?(): void; autoFocus?: boolean; /** One line until somebody goes into it. */ folded?: boolean }) {
   const app = useApp();
   const prefs = usePrefs();
   const [projectId, setProjectId] = useState(() => wanted ?? (app.projects.some((p) => p.id === prefs.lastProject) ? prefs.lastProject! : app.projects[0]!.id));
@@ -51,7 +51,12 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
     return differing(app, p, { hostId, harnesses, models });
   };
   const [last, setLast] = useState(() => before(project.id));
-  const [own, setOwn] = useState<Own>(() => (wantedHost ? differing(app, project, { ...last, hostId: wantedHost }) : last));
+  const [own, setOwn] = useState<Own>(() => {
+    const own = wantedHost ? differing(app, project, { ...last, hostId: wantedHost }) : last;
+    const [first, second] = startOf(app, project, own).harnesses.value;
+    const other = several && first && !second ? rival(app, first) : undefined;
+    return other ? chosen(app, project, own, { harnesses: [first!, other] }) : own;
+  });
   const [base, setBase] = useState<string>();
   const [name, setName] = useState("");
   const [skills, setSkills] = useState<SkillPick[]>([]);
@@ -83,7 +88,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   useBlanks(area, putIn);
 
   // One agent for this task, or the one that has others work on it.
-  const [mode, setMode] = useState<"agent" | "orchestrator">(picked?.mode ?? "agent");
+  const [mode, setMode] = useState<"agent" | "orchestrator">(several ? "agent" : picked?.mode ?? "agent");
   const lead = app.workspaces.find((w) => w.projectId === project.id && w.role);
   const leading = mode === "orchestrator";
   const pickMode = (mode: "agent" | "orchestrator") => { setMode(mode); setPrefs({ picks: { ...prefs.picks, [project.id]: { ...picked, mode } } }); };
@@ -215,7 +220,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   );
 }
 
-export function StartDialog({ onClose, ...rest }: { onClose(): void; project?: string; host?: string }) {
+export function StartDialog({ onClose, ...rest }: { onClose(): void; project?: string; host?: string; several?: boolean }) {
   // On a phone the box fills the screen, and there is no Escape and nothing beside it to press.
   const narrow = useNarrow();
   return <Dialog size="top" title={narrow ? "New agent" : undefined} onClose={onClose}><StartBox {...rest} autoFocus={!narrow} onDone={onClose} /></Dialog>;

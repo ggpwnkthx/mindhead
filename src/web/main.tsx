@@ -57,13 +57,13 @@ function Shell({ lost }: { lost: boolean }) {
   const seen = useSeen();
   const route = useRoute();
   const narrow = useNarrow();
-  const [creating, setCreating] = useState<{ project?: string }>();
+  const [creating, setCreating] = useState<{ project?: string; several?: boolean }>();
   const [finding, setFinding] = useState(false);
   const find = useCallback(() => setFinding(true), []);
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
   const project = app.projects.find((p) => p.id === (route.page === "project" ? route.id : here?.projectId));
   // Without a project there is nothing to start one for, and Overview says how to get one.
-  const onNew = (id = project?.id) => { if (app.projects.length) setCreating({ project: id }); else go("/"); };
+  const onNew = (id = project?.id, several?: boolean) => { if (app.projects.length) setCreating({ project: id, several }); else go("/"); };
   useNewAgent(onNew);
   const { needs } = inboxOf(app, seen);
 
