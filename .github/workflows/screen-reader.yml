@@ -18,11 +18,6 @@ on:
         type: boolean
         default: false
 
-  # For now, until the workflow is on the default branch: GitHub starts by hand only what is there.
-  push:
-    branches: [mindhead/group-rank-current-issues]
-    paths: [.github/workflows/screen-reader.yml, tests/screenreader/**]
-
 permissions:
   contents: read
 
