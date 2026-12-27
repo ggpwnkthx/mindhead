@@ -1,4 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { act, createElement } from "react";
+import { demoState } from "../../src/demo/state.ts";
+import { standIn } from "./fake-store.ts";
+import { button, withView } from "./view-dom.ts";
 import { criticalChain, layoutPlan, relatives } from "../../src/web/views/graph/layout.ts";
 
 const task = (name: string, ...after: string[]) => ({ name, id: name, after });
@@ -55,4 +59,59 @@ test("200 densely connected tasks lay out quickly", () => {
   expect(performance.now() - start).toBeLessThan(1000);
   expect(plan.layers.flat()).toEqual(ids);
   expect(plan.edges).toHaveLength(19_900);
+});
+
+describe("the graph view", () => {
+  test("folds the plan, shows the outline, and asks before dropping a task", async () => {
+    const state = demoState();
+    const task = state.tasks.find((t) => t.name === "e2e-tests")!;
+    const calls: { method: string; params: unknown }[] = [];
+    standIn({
+      useApp: () => state,
+      useStore: () => ({ state }),
+      rpc: async (method: string, params: unknown) => { calls.push({ method, params }); },
+    });
+    const { Graph } = await import("../../src/web/views/graph.tsx");
+    await withView(createElement(Graph, { projectId: "p_shop" }), async (host) => {
+      const click = async (label: string, scope: ParentNode = host) => act(async () => { button(scope, label).click(); });
+      const nodes = () => [...host.querySelectorAll(".graph-node-title strong")].map((node) => node.textContent);
+      const all = nodes();
+      expect(all).toContain("api-contract");
+      expect(all).toContain("cart-service");
+      expect(all).toContain(task.name);
+      await click("Fold first tasks");
+      expect(nodes()).not.toContain("api-contract");
+      expect(nodes()).toContain("cart-service");
+      await click("Fold first tasks");
+      expect(nodes()).toEqual(all);
+      await click("Fold finished");
+      expect(nodes()).not.toContain("cart-service");
+      expect(nodes()).toContain(task.name);
+      await click("Fold finished");
+      expect(nodes()).toEqual(all);
+
+      await click("Show outline");
+      expect(host.querySelector(".graph-diagram")?.hasAttribute("hidden")).toBe(true);
+      const outline = host.querySelector(".graph-outline")!;
+      expect(outline.querySelector("h2")?.textContent).toBe("Task outline");
+      const row = [...outline.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.querySelector("b")?.textContent === task.name)!;
+      expect(row.textContent).toContain("After checkout-ui and payments");
+      await act(() => { row.click(); });
+      const dialog = host.querySelector("dialog[open]")!;
+      expect(dialog.getAttribute("aria-label")).toBe(task.name);
+      expect(dialog.textContent).toContain(task.brief);
+
+      await click("Drop task", dialog);
+      expect(dialog.textContent).toContain("Drop this task?");
+      expect(calls).toEqual([]);
+      await click("Cancel", dialog);
+      expect(dialog.querySelector("pre")?.textContent).toBe(task.brief);
+      expect(calls).toEqual([]);
+
+      await click("Drop task", dialog);
+      await click("Drop task", dialog);
+      expect(calls).toEqual([{ method: "task.drop", params: { id: task.id } }]);
+      expect(host.querySelector("dialog[open]")).toBeNull();
+    });
+  });
 });
