@@ -182,6 +182,7 @@ const USAGE: Record<ReturnType<typeof levelOf>, Look> = {
   limited: look("failed", "Limited"),
   near: look("needs", "Nearly used up"),
   ok: look("ready", "Fine"),
+  balance: look("ready", "Balance only"),
   unknown: look("unknown", "Nothing known"),
 };
 export const usageLook = (u: ProviderUsage): Look => USAGE[levelOf(u)];

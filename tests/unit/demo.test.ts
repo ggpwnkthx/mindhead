@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
@@ -401,5 +401,74 @@ describe("the demo's repositories change with what is done to them", () => {
       expect(text).not.toBe(branch);
       expect(parseDiff(text)[0]!.hunks.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("demo usage refresh", () => {
+  test("fresh usage is published once and subsequent asks respect the cooldown", async () => {
+    const now = Date.now();
+    setSystemTime(now);
+    try {
+      const demo = new DemoBackend(demoState({ now }));
+      const api = demoApi(demo, 1);
+      const changes: number[] = [];
+      demo.on("state", () => changes.push(demo.state().usage.find((u) => u.provider === "openrouter")!.at));
+
+      const first = await api["usage.refresh"]({});
+      expect(first.asked).toEqual(["anthropic", "openai", "openrouter", "github"]);
+      expect(first.skipped).toEqual([]);
+      expect(first.usage.find((u) => u.provider === "openrouter")).toMatchObject({
+        at: now, windows: [{ left: 12.25 }],
+      });
+
+      setSystemTime(now + 10_000);
+      const second = await api["usage.refresh"]({ provider: "openrouter" });
+      expect(second).toEqual({
+        usage: first.usage, asked: [], skipped: [{ provider: "openrouter", until: now + 30_000 }],
+      });
+      expect(changes).toEqual([now]);
+
+      setSystemTime(now + 30_000);
+      expect((await api["usage.refresh"]({ provider: "openrouter" })).asked).toEqual(["openrouter"]);
+      expect(changes).toEqual([now, now + 30_000]);
+    } finally {
+      setSystemTime();
+    }
+  });
+});
+
+describe("demo test runs", () => {
+  test("a started run publishes results with one failure fixed and one new", async () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    const id = "w_checkout";
+    const previous = await api["tests.get"]({ id, run: "tr_c5" });
+    const states: string[] = [];
+    demo.on("state", () => states.push(demo.workspace(id).tests!.state));
+    const run = await api["tests.run"]({ id });
+    expect(run.state).toBe("running");
+    expect((await api["tests.list"]({ id })).runs[0]).toEqual(run);
+
+    await Bun.sleep(3500);
+    const result = await api["tests.get"]({ id, run: run.id });
+    expect(result.state).toBe("failed");
+    expect(result.totals).toEqual(previous.totals);
+    expect(result.diff.fixed.map((c) => c.name)).toEqual(["an empty cart costs nothing"]);
+    expect(result.diff.newlyFailing.map((c) => c.name)).toEqual(["adding the same product twice makes one line"]);
+    expect(demo.workspace(id).tests).toMatchObject({ id: run.id, state: "failed" });
+    expect(states).toEqual(["running", "failed"]);
+    expect(() => api["tests.cancel"]({ id, run: run.id })).toThrow("That test run is no longer running");
+  });
+
+  test("a cancelled run stays cancelled after its results would have appeared", async () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    const id = "w_checkout";
+    const run = await api["tests.run"]({ id });
+    const cancelled = await api["tests.cancel"]({ id, run: run.id });
+    expect(cancelled.state).toBe("cancelled");
+    await Bun.sleep(3500);
+    expect((await api["tests.list"]({ id })).runs[0]).toEqual(cancelled);
+    expect(demo.workspace(id).tests).toEqual(cancelled);
   });
 });

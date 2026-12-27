@@ -8,7 +8,7 @@ import { Rare } from "../agent-settings.tsx";
 import { checkLook, failedStarts, hostLook } from "../status.ts";
 import { attempt, bytes, go, plural, rpc, toast, useApp } from "../store.ts";
 import { Act, Button, Card, Confirm, Field, Header, Hint, IconButton, Level, List, Menu, Notice, Page, Row, StatusDot, StatusSign, Switch, Tabs } from "../ui.tsx";
-import { Usage } from "../usage.tsx";
+import { askUsage, Usage, useUsageWait } from "../usage.tsx";
 import "./hosts.css";
 
 /** Two tabs, each with an address of its own. */
@@ -22,10 +22,17 @@ export function HostsAndUsage({ tab }: { tab: "hosts" | "usage" }) {
   return <Level className="hosts-and-usage" header={<Header title="Hosts and usage">
     <div className="host-tabs" data-part="tabs"><Tabs label="Hosts and usage" value={tab} onChange={(next) => { setAdding(false); go(`/${next}`); }} items={[{ value: "hosts", label: "Hosts" }, { value: "usage", label: "Usage" }]} /></div>
     <div className="host-action" ref={action}>{tab === "usage"
-      ? <Act icon={RefreshCw} run={() => attempt(() => rpc("usage.refresh"), "Asked every service that can tell")}>Ask again</Act>
+      ? <AskAgain />
       : <Button icon={Plus} aria-label="Add a host" data-tip="Add a host" aria-expanded={adding} onClick={() => setAdding(!adding)} className="can-shrink"><span>Add a host</span></Button>}
     </div>
   </Header>}><Page>{tab === "usage" ? <Usage /> : <Hosts adding={adding} close={close} />}</Page></Level>;
+}
+
+export function AskAgain() {
+  const wait = useUsageWait();
+  return <span className="ask-again" data-tip={wait} tabIndex={wait ? 0 : undefined} aria-label={wait}>
+    <Act icon={RefreshCw} disabled={!!wait} run={() => askUsage()}>Ask again</Act>
+  </span>;
 }
 
 function Hosts({ adding, close }: { adding: boolean; close(): void }) {

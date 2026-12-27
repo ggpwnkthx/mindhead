@@ -460,6 +460,28 @@ test("asking is rare, only about services in use, and backs off when it goes wro
   await expect(app.usage.refresh("nobody")).rejects.toThrow('there is no provider "nobody"');
 });
 
+test("refresh returns the services it asked and when it can ask the others again", async () => {
+  setSystemTime(T0);
+  app.secrets.set("all", "OPENROUTER_API_KEY", "or-key");
+  expect(await app.usage.refresh("openrouter")).toEqual({
+    asked: ["openrouter"], skipped: [], usage: [usage("openrouter")],
+  });
+
+  app.secrets.set("all", "DEEPSEEK_API_KEY", "ds-key");
+  setSystemTime(T0 + 10_000);
+  expect(app.usage.refreshTimes()).toEqual({ openrouter: T0 + 30_000, deepseek: 0 });
+  const some = await app.usage.refresh();
+  expect(some.asked).toEqual(["deepseek"]);
+  expect(some.skipped).toEqual([{ provider: "openrouter", until: T0 + 30_000 }]);
+  expect(await app.usage.refresh("openrouter")).toEqual({
+    asked: [], skipped: some.skipped, usage: app.usage.all(),
+  });
+
+  setSystemTime(T0 + 30_000);
+  expect((await app.usage.refresh("openrouter")).asked).toEqual(["openrouter"]);
+  expect(asked.map((a) => a.path)).toEqual(["/openrouter", "/deepseek", "/openrouter"]);
+});
+
 test("an archived workspace and a schedule that is switched off are not in use, and aren't asked about", async () => {
   signedIn();
   project("p", "shell");
@@ -594,4 +616,12 @@ test("what a person is shown", () => {
   expect(inWords(15 * MINUTE)).toBe("15m");
   expect([inWords((2 * 60 + 15) * MINUTE), inWords(3 * 86_400_000 + 4 * HOUR), inWords(20_000), inWords(2 * HOUR)]).toEqual(["2h 15m", "3d 4h", "now", "2h"]);
   expect([windowText({ label: "a", usedPercent: 62.4 }), windowText({ label: "b", used: 250, limit: 300, unit: "requests" }), windowText({ label: "c", left: 12.5, unit: "USD" }), windowText({ label: "d", used: 1.5, limit: 2, unit: "USD" })]).toEqual(["62%", "250 of 300 requests (83%)", "$12.50 left", "$1.50 of $2.00 (75%)"]);
+});
+
+test("a balance is known without a limit to measure it against", () => {
+  const usage: ProviderUsage = { provider: "x", source: "service", at: 1, windows: [{ label: "Credit", left: 0, unit: "USD" }] };
+  expect(levelOf(usage)).toBe("balance");
+  expect(levelOf({ ...usage, windows: [] })).toBe("unknown");
+  expect(levelOf({ ...usage, limited: true })).toBe("limited");
+  expect(levelOf({ ...usage, windows: [...usage.windows, { label: "Daily limit", usedPercent: 82 }] })).toBe("near");
 });

@@ -15,8 +15,9 @@ import type { DemoBackend } from "./backend.ts";
 import { DemoConversations } from "./conversations.ts";
 import * as hunks from "../guest/hunks.ts";
 import * as repo from "./repo.ts";
-import { DEMO_GUESSES, demoTests } from "./tests.ts";
-import { testRunSummary, type TestRun } from "../shared/tests.ts";
+import { DEMO_GUESSES, DEMO_TEST_TIME, demoTestResult, demoTests } from "./tests.ts";
+import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shared/tests.ts";
+import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
@@ -138,7 +139,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const own = project(projectId).testCommand;
       return { runs: (testRuns[p.id] ?? []).map(testRunSummary), command: own ? { command: own, guessed: false } : DEMO_GUESSES[projectId] };
     },
-    // There is nothing to run them in: a run stays at it until it is cancelled.
+    // A short wait lets somebody see the earlier results and cancel the run.
     "tests.run": (p) => {
       const w = demo.workspace(p.id);
       const command = p.command ?? project(w.projectId).testCommand ?? DEMO_GUESSES[w.projectId]?.command;
@@ -146,9 +147,16 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       if (!command) throw new Error("No test command is set, and none could be guessed");
       const runs = (testRuns[p.id] ??= []);
       if (runs[0]?.state === "running") throw new Error("Tests are already running");
-      const run: TestRun = { id: newId("tr"), at: Date.now(), command, by: "person", state: "running", totals: { passed: 0, failed: 0, skipped: 0 }, cases: [], output: "", truncated: false, diff: { newlyFailing: [], fixed: [] } };
+      const previous = runs.find((r) => r.state === "passed" || r.state === "failed");
+      const run: TestRun = { id: newId("tr"), at: Date.now(), command, by: "person", state: "running", totals: emptyTotals(), cases: [], output: "", truncated: false, diff: { newlyFailing: [], fixed: [] } };
       runs.unshift(run);
+      if (runs.length > TEST_HISTORY) runs.pop();
       edit(p.id, { tests: testRunSummary(run) });
+      setTimeout(() => {
+        if (run.state !== "running" || !demo.state().workspaces.some((w) => w.id === p.id)) return;
+        Object.assign(run, demoTestResult(run, previous));
+        edit(p.id, { tests: testRunSummary(run) });
+      }, DEMO_TEST_TIME).unref();
       return testRunSummary(run);
     },
     "tests.cancel": (p) => {
@@ -502,7 +510,34 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "login.models": () => true,
     "login.renew": () => true,
     "login.out": (p) => change((s) => { const login = s.logins.find((l) => l.id === p.id); if (login) Object.assign(login, { signedIn: false, problem: undefined, account: undefined }); }),
-    "usage.refresh": () => demo.state().usage,
+    "usage.refresh": ({ provider }) => {
+      const s = demo.state();
+      if (provider && !s.logins.some((l) => l.id === provider)) throw new Error(`there is no provider "${provider}"`);
+      const now = Date.now();
+      const checks = s.usageChecks ?? {};
+      const asked: string[] = [];
+      const skipped: UsageRefresh["skipped"] = [];
+      for (const [id, until] of Object.entries(checks)) {
+        if ((provider && id !== provider) || !s.logins.some((l) => l.id === id && (l.key || (l.signedIn && !l.gitOnly)))) continue;
+        if (until > now) skipped.push({ provider: id, until });
+        else asked.push(id);
+      }
+      if (asked.length) change(() => {
+        for (const id of asked) checks[id] = now + USAGE_ASK_GAP;
+        s.usage = s.usage.map((u) => asked.includes(u.provider) ? {
+          ...u,
+          at: now,
+          source: "service",
+          windows: u.windows.map((w) => ({
+            ...w,
+            ...(w.usedPercent !== undefined && w.usedPercent < 100 ? { usedPercent: Math.min(100, w.usedPercent + 1) } : {}),
+            ...(w.used !== undefined && w.limit !== undefined ? { used: Math.min(w.limit, w.used + 1) } : {}),
+            ...(w.left !== undefined ? { left: Math.max(0, Math.round((w.left - 0.25) * 100) / 100) } : {}),
+          })),
+        } : u);
+      });
+      return { usage: s.usage, asked, skipped };
+    },
 
     "harness.update": none,
 
