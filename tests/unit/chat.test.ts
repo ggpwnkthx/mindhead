@@ -311,3 +311,12 @@ test("a timeout keeps the full view and cursor until the missing steps arrive", 
   expect(recovered.events).toHaveLength(2);
   expect(requests[2]).toBe(requests[1]);
 });
+
+test("a chat link reaches back a bounded number of pages at a time", async () => {
+  const { talk, state } = served(2100);
+  expect(await talk.reach(-120000, () => true)).toBe("more");
+  expect(state.asked).toBeLessThanOrEqual(11);
+  expect(talk.snapshot.events.length).toBeLessThanOrEqual(1100);
+  expect(await talk.reach(-120000, () => true)).toBe("done");
+  expect(talk.snapshot.events.length).toBe(2100);
+});

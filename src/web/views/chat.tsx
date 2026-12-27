@@ -40,32 +40,40 @@ function whyMissing(app: AppState, w: Workspace, { coverage, why }: Snapshot): s
 }
 
 /** Goes to what the address says, if it is one of this chat: loads up to there, and says what to show. */
-function useSought(w: Workspace, talk: Conversation): { sought?: Sought; seeking: boolean } {
+function useSought(w: Workspace, talk: Conversation) {
   const app = useApp();
   const route = useRoute();
   const visit = useVisit();
   const said: Said | undefined = route.page === "workspace" && route.id === w.id && route.reading === "chat" ? saidIn(route.rest) : undefined;
   const [sought, setSought] = useState<Sought>();
+  const [batch, resume] = useReducer((n: number) => n + 1, 0);
+  const [paused, setPaused] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const latest = useRef({ app, w });
   latest.current = { app, w };
   useEffect(() => {
+    setPaused(false);
     setSought(undefined);
     if (!said) return;
     let wanted = true;
     setSeeking(true);
     const missing = (why: string) => order(w.id, { do: "unshown", at: said.at, why });
-    void talk.reach(said.at - NEAR, () => wanted).then(() => {
+    void talk.reach(said.at - NEAR, () => wanted).then(result => {
       if (!wanted) return;
+      if (result === "more") {
+        talk.awaitingContinuation = true;
+        return setPaused(true);
+      }
       const found = eventOf(withoutTwins(talk.snapshot.events), said);
       if (found === "cut") return missing("The chat has only the beginning of this message, and the words come later in it.");
       if (!found) return missing(whyMissing(latest.current.app, latest.current.w, talk.snapshot));
       talk.anchor = { id: found.id, by: 0 };
       setSought({ id: found.id, words: said.words, n: visit });
     }).catch((err) => { if (wanted) missing(`The chat can't be read up to there. ${message(err)}`); }).finally(() => { if (wanted) setSeeking(false); });
-    return () => { wanted = false; setSeeking(false); };
-  }, [talk, said?.at, said?.words, said && visit]);
-  return { sought, seeking };
+    return () => { wanted = false; talk.awaitingContinuation = false; setSeeking(false); };
+  }, [talk, batch, said?.at, said?.words, said && visit]);
+  const stop = () => { talk.awaitingContinuation = false; setPaused(false); };
+  return { sought, seeking, paused, resume, stop };
 }
 
 /** `onTerminal` brings up its terminal where the chat is. Without it, that is another page. */
@@ -74,7 +82,7 @@ export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: 
   const running = w.state === "running";
   const working = running && (w.agent.state === "working" || w.agent.state === "starting");
   const talk = useMemo(() => conversationOf(w.id, () => new Conversation((q) => rpc("activity.list", { id: w.id, ...q }))), [w.id]);
-  const { sought, seeking } = useSought(w, talk);
+  const { sought, seeking, paused, resume, stop } = useSought(w, talk);
   const [, draw] = useReducer((n: number) => n + 1, 0);
   const { error, reload } = usePolled(w.id, () => talk.poll(), working ? AT_WORK : AT_REST);
   // Older parts come in between two looks, so this is newer than what the last one gave.
@@ -89,10 +97,11 @@ export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: 
   return (
     <div className="chat" data-workspace={w.id}>
       {!error && data.why && <ActivityNote w={w} why={data.why} retry={reload} chat />}
-      {rows.length ? <Rows w={w} talk={talk} rows={rows} more={data.more} sought={sought} onOlder={draw} end={<Now w={w} onTerminal={onTerminal} asks={asked.some((i) => i.to === "user" && i.kind !== "report" && i.answeredAt === undefined)} error={error} retry={reload} />} />
+      {rows.length ? <Rows w={w} talk={talk} rows={rows} more={data.more && !seeking && !paused} sought={sought} onOlder={draw} end={<Now w={w} onTerminal={onTerminal} asks={asked.some((i) => i.to === "user" && i.kind !== "report" && i.answeredAt === undefined)} error={error} retry={reload} />} />
         : error ? <Empty title="The conversation can't be read" action={<Button onClick={reload}>Try again</Button>}>{error}</Empty>
         : talk.asked ? <Empty title="Nothing was said yet">{running ? "What you tell the agent and what it answers shows up here." : "What was said to the agent shows up here."}</Empty>
         : <Loading>Reading the conversation</Loading>}
+      {paused && <div className="chat-seeking"><Button onClick={resume}>Keep looking in older messages</Button><Button kind="ghost" onClick={stop}>Stop looking</Button></div>}
       {seeking && rows.length > 0 && <p className="chat-seeking" role="status"><Spinner>Looking for the message</Spinner></p>}
     </div>
   );
