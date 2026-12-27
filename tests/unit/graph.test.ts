@@ -65,6 +65,55 @@ test("200 densely connected tasks lay out quickly", () => {
 });
 
 describe("the graph view", () => {
+  test("shows the plan and the way on without an orchestrator", async () => {
+    const state = demoState();
+    const task = state.tasks.find((t) => t.name === "e2e-tests")!;
+    const lead = state.workspaces.find((w) => w.id === "w_lead")!;
+    const calls: { method: string; params: unknown }[] = [];
+    let went = "";
+    standIn({
+      useApp: () => state,
+      useStore: () => ({ state }),
+      go: (path: string) => { went = path; },
+      rpc: async (method: string, params: unknown) => { calls.push({ method, params }); return { id: lead.id }; },
+    });
+    const { Graph } = await import("../../src/web/views/graph.tsx");
+    const view = createElement(Graph, { projectId: "p_shop" });
+    state.workspaces = state.workspaces.filter((w) => w !== lead);
+
+    await withView(view, async (host) => {
+      expect(host.querySelector(".banner")?.textContent).toContain("This plan has no orchestrator. Nothing starts until one takes it over.");
+      const node = [...host.querySelectorAll<HTMLButtonElement>(".graph-node")].find((n) => n.querySelector("strong")?.textContent === task.name)!;
+      await act(() => { node.click(); });
+      const dialog = host.querySelector("dialog[open]")!;
+      expect(dialog.querySelector("pre")?.textContent).toBe(task.brief);
+      expect(dialog.textContent).not.toContain("Drop task");
+      await act(() => { button(dialog, "Close").click(); });
+      await act(() => { button(host, "Start an orchestrator").click(); });
+      expect(calls).toEqual([{ method: "orchestrator.begin", params: { projectId: "p_shop" } }]);
+      expect(went).toBe("/w/w_lead");
+    });
+
+    state.workspaces.push({ ...lead, archivedAt: 1 });
+    await withView(view, async (host) => {
+      expect(host.querySelectorAll(".graph-node")).toHaveLength(state.tasks.filter((t) => t.projectId === "p_shop").length);
+      await act(() => { button(host, "Bring back the orchestrator").click(); });
+      expect(calls.at(-1)).toEqual({ method: "workspace.archive", params: { id: lead.id, archived: false } });
+    });
+
+    state.tasks = [];
+    await withView(view, async (host) => {
+      expect(host.querySelector(".empty")?.textContent).toContain("The graph shows the tasks the orchestrator plans and what each task waits for.");
+      expect(button(host, "Bring back the orchestrator")).toBeDefined();
+    });
+    state.workspaces = state.workspaces.filter((w) => w.id !== lead.id);
+    await withView(view, async (host) => {
+      expect(host.querySelector(".empty")?.textContent).toContain("No tasks planned");
+      expect(button(host, "Start an orchestrator")).toBeDefined();
+      expect(host.querySelector(".graph-node")).toBeNull();
+    });
+  });
+
   test("folds the plan, shows the outline, and asks before dropping a task", async () => {
     const state = demoState();
     const task = state.tasks.find((t) => t.name === "e2e-tests")!;

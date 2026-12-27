@@ -1,6 +1,6 @@
 /** What waits for what, on a project's page. */
 
-import { ArrowRight, ListTree, Maximize, Minus, Plus, Workflow } from "lucide-react";
+import { ArchiveRestore, ArrowRight, Bot, ListTree, Maximize, Minus, Plus, Workflow } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { withoutControls } from "../../shared/plain.ts";
 import { indexOf, nameList, type Wait, waitOf, whyOf } from "../../shared/waiting.ts";
@@ -8,10 +8,11 @@ import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
 import { entryLabel, entryOf, inboxOf } from "../inbox.ts";
+import { unarchive } from "../organize.tsx";
 import { wordsOn } from "../removal.ts";
 import { pathOf } from "../route.ts";
 import type { Look } from "../status.ts";
-import { ago, message, plural, rpc, useApp, useClock, useNarrow, useSeen, useStore } from "../store.ts";
+import { ago, attempt, message, plural, rpc, useApp, useClock, useNarrow, useSeen, useStore } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
 import { SignalBadge, SignalList } from "../ui/task-signals.tsx";
@@ -45,14 +46,25 @@ export function Graph({ projectId }: { projectId: string }) {
 
 function ProjectGraph({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
+  const { workspaces } = useApp();
   if (!project) return <Empty icon={Workflow} title="Project unavailable">Open an existing project to see its task plan.</Empty>;
-  if (!project.lead || !project.tasks.length) return <Empty icon={Workflow} title={project.lead ? "No tasks planned" : "No orchestrator"}>
+  const archived = !project.lead && workspaces.find((w) => w.projectId === projectId && w.role && w.archivedAt);
+  const action = project.lead ? undefined : archived
+    ? <Act kind="primary" icon={ArchiveRestore} run={() => unarchive(archived)}>Bring back the orchestrator</Act>
+    : <Act kind="primary" icon={Bot} run={async () => {
+      const r = await attempt(() => rpc("orchestrator.begin", { projectId }));
+      if (r.ok) openWorkspace(r.value.id);
+    }}>Start an orchestrator</Act>;
+  if (!project.tasks.length) return <Empty icon={Workflow} title="No tasks planned" action={action}>
     The graph shows the tasks the orchestrator plans and what each task waits for.
   </Empty>;
-  return <TaskPlan tasks={project.tasks} />;
+  return <>
+    {!project.lead && <Banner icon={Bot} actions={action}><p>This plan has no orchestrator. Nothing starts until one takes it over.</p></Banner>}
+    <TaskPlan tasks={project.tasks} hasLead={!!project.lead} />
+  </>;
 }
 
-function TaskPlan({ tasks }: { tasks: Task[] }) {
+function TaskPlan({ tasks, hasLead }: { tasks: Task[]; hasLead: boolean }) {
   useClock();
   const app = useApp();
   const taskLook = useTaskLook();
@@ -117,7 +129,7 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
           {row.task.state === "running" && row.agent && <> · <TurnTimer w={row.agent} /></>}{" "}
           <SignalBadge lines={row.signals} /></span>} onClick={() => setSelected(id)} />)}</List>
     </div>}
-    {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} onClose={() => setSelected(undefined)} />}
+    {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} hasLead={hasLead} onClose={() => setSelected(undefined)} />}
   </>;
 }
 
@@ -234,15 +246,16 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
   </>;
 }
 
-function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose(): void }) {
+function TaskDetail({ row, cycle, hasLead, onClose }: { row: Row; cycle: boolean; hasLead: boolean; onClose(): void }) {
   const app = useApp();
   const { harnesses, hosts } = app;
   const { task, agent } = row;
   const { note, removal, starts } = wordsOn(task, app);
   const { needs } = inboxOf(app, useSeen());
-  const approval = row.wait?.on === "approval" ? entryOf(needs, { task }) : undefined;
+  const approval = hasLead && row.wait?.on === "approval" ? entryOf(needs, { task }) : undefined;
   const [confirmDrop, setConfirm] = useState(false);
-  const confirm = confirmDrop && !finished(task);
+  const canDrop = hasLead && !finished(task);
+  const confirm = confirmDrop && canDrop;
   const [error, setError] = useState("");
   const harnessId = agent?.harness ?? task.harness;
   const hostId = agent?.hostId ?? task.hostId;
@@ -262,7 +275,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
     <Button kind="ghost" autoFocus onClick={() => { setConfirm(false); setError(""); }}>Cancel</Button>
     <Act kind="danger" run={drop}>Drop task</Act>
   </> : <>
-    {!finished(task) && <Button onClick={() => setConfirm(true)}>Drop task</Button>}
+    {canDrop && <Button onClick={() => setConfirm(true)}>Drop task</Button>}
     {approval && <a className="btn primary" href={`#${pathOf({ page: "inbox", item: approval.key })}`}>{entryLabel(approval)}</a>}
     {agent && <Button kind="primary" icon={ArrowRight} onClick={() => { onClose(); openWorkspace(agent.id); }}>Open agent</Button>}
   </>}>
@@ -271,7 +284,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
       <div className="graph-detail-status"><StatusBadge look={row.look} />{row.critical && <Badge>Critical chain</Badge>}{task.state === "running" && agent && <TurnTimer w={agent} />}</div>
       <SignalList lines={row.signals} />
       {row.note && <p>{row.note}.</p>}
-      {cycle && <Notice>This task is part of a dependency loop. Ask the orchestrator to check the plan.</Notice>}
+      {cycle && <Notice>This task is part of a dependency loop.{hasLead && " Ask the orchestrator to check the plan."}</Notice>}
       <dl className="graph-detail-meta">
         <dt>Dependencies</dt><dd>{row.after}</dd>
         <dt>Harness</dt><dd>{text(harnesses.find((h) => h.id === harnessId)?.name ?? harnessId)}</dd>
