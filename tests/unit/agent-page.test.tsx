@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDemo } from "../../src/demo/index.ts";
 import { serve } from "../../src/server/server.ts";
-import { hasBrowser, startBrowser } from "../e2e/browser.ts";
+import { browserTest, startBrowser } from "./browser.ts";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { type AgentTab, parseRoute, type Reading, type Route } from "../../src/web/route.ts";
@@ -160,7 +160,7 @@ test("the agent page shows a pending question once above the chat", () => {
   expect(aboveChat.indexOf(question)).toBeLessThan(aboveChat.indexOf('aria-label="Your answer"'));
 });
 
-test.skipIf(!hasBrowser)("Ctrl+F opens conversation search from the answer, composer, Timeline and page body", async () => {
+browserTest("Ctrl+F opens conversation search from the answer, composer, Timeline and page body", async () => {
   const browser = await startBrowser();
   try {
     const server = await serve({ port: 0, demo: createDemo() });

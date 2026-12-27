@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDemo } from "../../src/demo/index.ts";
 import { serve } from "../../src/server/server.ts";
-import { hasBrowser, startBrowser } from "../e2e/browser.ts";
+import { browserTest, startBrowser } from "./browser.ts";
 import { timelineFixture } from "../../src/demo/timeline.ts";
 import { eventId, page, type ActivityEvent, type ActivityQuery } from "../../src/shared/activity.ts";
 import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry, turnTitle } from "../../src/web/views/timeline/model.ts";
@@ -156,7 +156,7 @@ test("renders every activity and tool kind with text and a time", () => {
   expect(html).not.toContain("<script>");
 });
 
-test.skipIf(!hasBrowser)("Files touched says when a page is missing and Load all adds its file", async () => {
+browserTest("Files touched says when a page is missing and Load all adds its file", async () => {
   const edit = (at: number, path: string): ActivityEvent => ({
     id: eventId(at, path), at, kind: "tool", tool: "edit", name: "Edit", title: path, input: JSON.stringify({ path }), ok: true,
   });
