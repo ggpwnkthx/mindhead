@@ -474,6 +474,49 @@ describe("demo test runs", () => {
   });
 });
 
+describe("the demo's conversation search", () => {
+  const start = () => demoApi(new DemoBackend(demoState()), 1);
+  const marked = (parts: { text: string; hit?: boolean }[]) => parts.filter((p) => p.hit).map((p) => p.text);
+
+  test("finds what stands in a chat, with who said it and when, as the chat has it", async () => {
+    const api = start();
+    const { hits } = await api.search({ query: "euro" });
+    expect(hits.map((h) => [h.workspaceId, h.by, h.kind, marked(h.snippet)])).toEqual([["w_checkout", "agent", "answer", ["Euro"]]]);
+    const [stored] = (await api.search({ query: "localStorage", workspaceId: "w_checkout" })).hits;
+    expect(stored).toMatchObject({ workspaceId: "w_checkout", by: "agent", kind: "message" });
+    expect(marked(stored!.passage)).toEqual(["localStorage"]);
+    // So that a hit leads to its message.
+    const { events } = await api["activity.list"]({ id: "w_checkout", limit: 100 });
+    for (const h of [hits[0]!, stored!]) expect(events.some((e) => e.at === h.at && "text" in e && e.text.includes(marked(h.passage)[0]!))).toBe(true);
+  });
+
+  test("has all of the words, and the words of a phrase together", async () => {
+    const api = start();
+    const ids = async (query: string) => [...new Set((await api.search({ query })).hits.map((h) => h.workspaceId))].sort();
+    expect(await ids("address card")).toEqual(["w_checkout"]);
+    expect(await ids('"address card"')).toEqual([]);
+    expect(await ids('"card number"')).toEqual(["w_checkout"]);
+    await expect(start().search({ query: " " })).rejects.toThrow("what should be searched for?");
+  });
+
+  test("gives the newest of an agent, and how many more there are", async () => {
+    const { hits, more } = await start().search({ query: "metric handler", workspaceId: "w_metrics" });
+    expect(hits).toHaveLength(12);
+    expect(hits[0]!.snippet.map((p) => p.text).join("")).toBe("Add the metric for handler 380.");
+    expect(more).toBe(368);
+  });
+
+  test("finds what a terminal shows where the chat isn't whole, and says who can't be searched", async () => {
+    const { hits, skipped } = await start().search({ query: "bun test" });
+    const [screen] = hits.filter((h) => h.kind === "terminal");
+    expect(screen).toMatchObject({ workspaceId: "w_search_opencode", find: { terminal: "agent-w_search_opencode", term: "test" } });
+    expect(screen!.at).toBeUndefined();
+    expect(skipped).toContainEqual({ workspaceId: "w_inventory", why: "timeout" });
+    expect(skipped).toContainEqual({ workspaceId: "w_flaky", why: "stopped" });
+    expect(skipped).toContainEqual({ workspaceId: "w_ota", why: "offline" });
+  });
+});
+
 describe("the comparison", () => {
   const changed = (id: string) => workOf(id).changes.filter((c) => c.before !== undefined);
 
