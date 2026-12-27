@@ -331,6 +331,8 @@ These gaps are left:
   text went in after all, both do.
 - If the ids can't be written down, a task that was typed at the start is typed again after a restart,
   unless Mindhead heard of it before.
+- If the ids can't be written down just between a forced text and its Enter, the text is typed
+  a second time before the one Enter.
 - If the workspace ends in the instant between remembering an id and the Enter, the message
   counts as typed and isn't. A harness that ends right after the Enter may not have kept it either.
 - Force is for the agent that runs. If it is at another prompt by the time the text arrives, the
