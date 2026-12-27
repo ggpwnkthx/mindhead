@@ -470,6 +470,8 @@ describe("demo test runs", () => {
     await Bun.sleep(3500);
     expect((await api["tests.list"]({ id })).runs[0]).toEqual(cancelled);
     expect(demo.workspace(id).tests).toEqual(cancelled);
+  });
+});
 
 describe("the comparison", () => {
   const changed = (id: string) => workOf(id).changes.filter((c) => c.before !== undefined);
