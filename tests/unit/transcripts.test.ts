@@ -188,10 +188,13 @@ test("the last words of a turn are passed on, as the harness gave them", () => {
   const said: string[] = [];
   const status = new AgentStatus(() => {}, "claude", (text) => said.push(text));
   status.hook("claude", { hook_event_name: "Stop", last_assistant_message: "  Done with the login.  ", background_tasks: [] });
-  status.hook("codex", { type: "agent-turn-complete", "last-assistant-message": "All done." });
-  status.hook("codex", { type: "agent-turn-complete" });
+  // Another harness's hook is not this one's word.
+  status.hook("codex", { type: "agent-turn-complete", "last-assistant-message": "Not mine." });
   status.hook("claude", { hook_event_name: "Stop", last_assistant_message: "   " });
   status.hook("claude", { hook_event_name: "StopFailure", error: "rate_limit" });
-  expect(said).toEqual(["Done with the login.", "All done."]);
   expect(status.state).toBe("waiting");
+  status.launched("codex");
+  status.hook("codex", { type: "agent-turn-complete", "last-assistant-message": "All done." });
+  status.hook("codex", { type: "agent-turn-complete" });
+  expect(said).toEqual(["Done with the login.", "All done."]);
 });

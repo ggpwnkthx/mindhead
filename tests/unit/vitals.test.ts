@@ -467,6 +467,8 @@ test("the supervisor tells the vitals before the diff and the state they belong 
   s.broadcast = (event: string) => events.push(event);
   const told = () => events.splice(0);
   s.vitals.launched("claude");
+  s.status.launched("claude");
+  told();
   s.changes.tell(summary({ files: 1, rev: "r1" }));
   expect(told()).toEqual(["vitals", "changes"]);
   s.status.hook("claude", { hook_event_name: "PostToolUse" });

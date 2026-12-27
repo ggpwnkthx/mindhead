@@ -27,6 +27,12 @@ const WRAPPED = [draft("Send or clear your message to answer ·", "ctrl+s to sta
 /** Twenty columns: the line with the keys takes two rows. */
 const NARROW = `${RULE}\n Bash command\n Run it\n Do you want to\n proceed?\n ❯ 1. Yes\n   2. No\n tab to amend · esc\n to cancel`;
 const AUTO = `${RULE}\n  Make auto mode your default permission mode?\n  ❯ Yes, set auto mode as my default permission mode\n    No, keep manual mode\n  enter to confirm · esc to decline`;
+/** A draft of several lines, as 2.1.358 draws it: only its first line has the mark, so a line across in it looks like the box's own. */
+const LINES = "❯ typed\n  ──────────────────────────────\n  > quote\n  ❯ 1. Yes\n  ──────────────────────────────\n  last";
+const drafted = (warning: string, lines = LINES, top = RULE) => `● Running it\n  ⎿  $ touch made.txt\n${ASK}  ${warning}\n                  ◐ medium · /effort\n${top}\n${lines}\n${RULE}\n  ⏸ manual mode on`;
+/** One that has more lines than the box shows: the line above it says so. */
+const MORE = "─── ↑ 31 more ───────────────────────────────────────────────";
+const LONG = "  ──────────────────────────────\n  > quote 32\n  line 33\n  ──────────────────────────────\n  > quote 39\n  line 40\n  last";
 const HISTORY = `● Bash(touch made.txt)\n${RULE}\n  dialog waiting · Showing detailed transcript · ctrl+o to toggle · ? for shortcuts`;
 
 const TOUCH = { tool_name: "Bash", tool_input: { command: "touch made.txt", description: "Run it" } };
@@ -78,6 +84,22 @@ test("a prompt above a text that isn't sent is one also where its warning is cut
   expect(claudeScreen(`● Send or\n${RULE}\n❯ \n${RULE}\n  ? for shortcuts`)).toEqual({ box: true, asks: false });
 });
 
+test("a prompt above a draft with lines across in it is one, and so is one above a draft that is longer than its box", () => {
+  // What the second review made up: the draft goes on below the box.
+  expect(claudeScreen(`${ASK} Send or clear your message to answer\n${RULE}\n❯ pasted\n${RULE}\n  > quote\n${RULE}`)).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  // What 2.1.358 shows, at 100, 30 and 20 columns.
+  for (const warning of ["Send or clear your message to answer · ctrl+s to stash", "Send or clear your message …", "Send or clear you…"]) expect(claudeScreen(drafted(warning))).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  expect(claudeScreen(drafted("Send or clear your message to answer · ctrl+s to stash", LONG, MORE))).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  // The same drafts with no prompt above them are the box.
+  for (const [lines, top] of [[LINES, RULE], [LONG, MORE]] as const) expect(claudeScreen(`● Running it\n✻ Channeling…\n${top}\n${lines}\n${RULE}\n  ⏸ manual mode on`)).toEqual({ box: true, asks: false });
+});
+
+test("a box below the last line of a dialog is not taken for a box", () => {
+  expect(claudeScreen(`${ASK} tab to amend · esc to cancel\n${RULE}\n❯ please wait\n${RULE}\n  ⏸ manual mode on`)).toEqual({ box: false, asks: false });
+  // What was said further up doesn't count.
+  expect(claudeScreen(`● Press esc to cancel it\n● Done\n✻ Brewed for 6s\n${RULE}\n❯ \n${RULE}\n  ? for shortcuts`)).toEqual({ box: true, asks: false });
+});
+
 test("a dialog is one also where the line with its keys takes two rows", () => {
   expect(claudeScreen(NARROW)).toEqual({ box: false, asks: true, dialog: "Bash command" });
 });
@@ -126,9 +148,56 @@ describe("a permission prompt", () => {
     expect(looks(PROMPT)).toBe("waiting");
     expect(hook("PostToolUse", { ...TOUCH, tool_use_id: "toolu_2" })).toBe("waiting");
     expect(looks(box())).toBe("working");
-    // And with nothing to see, each end ends one.
+    // Which of the two a tool that is done belongs to isn't known, so neither end ends one: the box does.
     const blind = working();
-    for (const [event, state] of [["PermissionRequest", "waiting"], ["PermissionRequest", "waiting"], ["PostToolUse", "waiting"], ["PostToolUse", "working"]] as const) expect(blind.hook(event, TOUCH)).toBe(state);
+    for (const event of ["PermissionRequest", "PermissionRequest", "PostToolUse", "PostToolUse"]) expect(blind.hook(event, TOUCH)).toBe("waiting");
+    blind.looks(PROMPT, 1);
+    expect(blind.looks(box())).toBe("working");
+  });
+
+  test("isn't over because a call like it is done that asked nothing, where the ids tell them apart", () => {
+    const { s, hook } = working();
+    const call = (event: string, tool_use_id?: string) => hook(event, { ...TOUCH, tool_use_id });
+    call("PreToolUse", "old");
+    call("PreToolUse", "new");
+    call("PermissionRequest", "new");
+    expect(call("PostToolUse", "old")).toBe("waiting");
+    expect(atPrompt(s)).toBe(true);
+    expect(call("PostToolUse", "new")).toBe("working");
+  });
+
+  test("asked twice isn't over because one was turned down and a third call like them is done", () => {
+    const { s, hook, looks } = working();
+    const call = (event: string, tool_use_id?: string) => hook(event, { ...TOUCH, tool_use_id });
+    for (const event of ["PermissionRequest", "PermissionRequest"]) call(event);
+    call("PostToolUseFailure", "denied");
+    expect(call("PostToolUse", "allowed")).toBe("waiting");
+    expect(atPrompt(s)).toBe(true);
+    // A screen that isn't known ends nothing either.
+    looks(PROMPT, 1);
+    expect(looks("unknown", 8)).toBe("waiting");
+    expect(looks(box())).toBe("working");
+  });
+
+  test("holds while another one is only told by a notification, until the box is back", () => {
+    for (const other of [NETWORK, { notification_type: "permission_prompt", message: "Claude needs your permission to use Bash" }]) {
+      const { s, hook, looks } = working();
+      hook("PermissionRequest", TOUCH);
+      looks(PROMPT, 1);
+      hook("Notification", other);
+      expect(s.message).toBe("Wants to run: touch made.txt");
+      expect(hook("PostToolUse", TOUCH)).toBe("waiting");
+      expect(atPrompt(s)).toBe(true);
+      expect(hook("Stop")).toBe("waiting");
+      expect(looks(box(), 4)).toBe("waiting");
+      expect(looks(box(), 1)).toBe("idle");
+    }
+    // With no dialog on the screen yet, too.
+    const { s, hook } = working();
+    hook("PermissionRequest", TOUCH);
+    hook("Notification", NETWORK);
+    expect(hook("PostToolUse", TOUCH)).toBe("waiting");
+    expect(atPrompt(s)).toBe(true);
   });
 
   test("on the screen holds, though nothing is known of it: its hook was taken for another's, or there was none", () => {
@@ -175,8 +244,8 @@ describe("a permission prompt", () => {
     expect(looks(box())).toBe("working");
   });
 
-  test("with a text in the box below it holds, also where the warning has no room", () => {
-    for (const screen of [DRAFT, ...CUT, ...WRAPPED]) {
+  test("with a text in the box below it holds, also where the warning has no room, and where the text has lines across in it", () => {
+    for (const screen of [DRAFT, ...CUT, ...WRAPPED, drafted("Send or clear your message …"), drafted("Send or clear your message to answer · ctrl+s to stash", LONG, MORE)]) {
       const { hook, looks } = working();
       hook("PermissionRequest", TOUCH);
       looks(PROMPT);
@@ -320,6 +389,41 @@ test("a turn that failed stays failed when a helper gets done, and through a pro
   // A new turn is what ends it.
   hook("UserPromptSubmit");
   expect(s).toMatchObject({ state: "working", failed: false });
+});
+
+test("a turn that failed stays failed when a tool of it gets done late, or it stops late: only a new turn ends that", () => {
+  const failedTurn = { state: "waiting", failed: true, message: "It hit a rate limit" };
+  for (const [late, data] of [["PostToolUse", TOUCH], ["PostToolUseFailure", TOUCH], ["Stop", { last_assistant_message: "Done" }]] as const) {
+    const { s, hook, looks } = working();
+    hook("StopFailure", { error: "rate_limit" });
+    hook(late, data);
+    expect(s).toMatchObject(failedTurn);
+    expect(quiet(s)).toBe("waiting");
+    expect(s).toMatchObject(failedTurn);
+    // A prompt after it is one, and when it is over the turn has still failed.
+    hook("PermissionRequest", TOUCH);
+    expect(atPrompt(s)).toBe(true);
+    looks(PROMPT, 1);
+    hook("PostToolUse", TOUCH);
+    looks(box());
+    expect(s).toMatchObject(failedTurn);
+    hook("UserPromptSubmit");
+    expect(s).toMatchObject({ state: "working", failed: false });
+  }
+});
+
+test("what another harness's hook says is not about this one", () => {
+  const { s, looks } = working();
+  looks(PROMPT, 1);
+  s.hook("codex", { type: "agent-turn-complete", "last-assistant-message": "Finished." });
+  expect(s.state).toBe("waiting");
+  expect(atPrompt(s)).toBe(true);
+  // Nor Claude Code's about a harness that is only watched.
+  const other = new AgentStatus(() => {});
+  other.launched("generic");
+  other.hook("claude", { hook_event_name: "PermissionRequest", ...TOUCH });
+  other.hook("claude", { hook_event_name: "Stop" });
+  expect(other.state).toBe("starting");
 });
 
 describe("before the conversation", () => {

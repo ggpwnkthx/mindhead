@@ -343,7 +343,7 @@ These gaps are left:
 
 | Harness | How Mindhead learns of a prompt | What it misses |
 | --- | --- | --- |
-| Claude Code | its hooks, and its screen, which is looked at about three times a second | A question, a plan and a permission prompt are told by a hook as they show. Any dialog is also known by the screen alone, whatever the hooks said and whenever it comes: before the conversation, in a turn, and after one. It is known by its last line, which names its keys ("enter to confirm", "esc to cancel", "esc to reject", "esc to decline", "esc to exit"), also where that line takes two rows; under a text in the box that isn't sent, by its warning ("Send or clear your message to answer"), also where that is cut short; and behind the transcript, by "dialog waiting". Seen so with 2.1.358, also on a terminal of 20 columns: permission for a command and for a file, a question, folder trust, a new MCP server from the repository's `.mcp.json`, the question about auto mode, the model picker. A dialog that ends otherwise is missed unless a hook tells of it. Not tried: a sandboxed command that asks for the network and an MCP server's form. No hook comes as those show, only a notification about 6 seconds later, and not while somebody types. Any dialog can be missed for the first third of a second. A hook doesn't say which start of the harness it is from, so a late one of the harness that ran before counts for the new one: it can end the wait for the start early, but hides no dialog that is on the screen. |
+| Claude Code | its hooks, and its screen, which is looked at about three times a second | A question, a plan and a permission prompt are told by a hook as they show. Any dialog is also known by the screen alone, whatever the hooks said and whenever it comes: before the conversation, in a turn, and after one. It is known by its last line, which names its keys ("enter to confirm", "esc to cancel", "esc to reject", "esc to decline", "esc to exit"), also where that line takes two rows; under a text in the box that isn't sent, by its warning ("Send or clear your message to answer") right above the box, also where that is cut short, where the text has lines across of its own, and where it has more lines than the box shows; and behind the transcript, by "dialog waiting". Seen so with 2.1.358, also on a terminal of 20 columns: permission for a command and for a file, a question, folder trust, a new MCP server from the repository's `.mcp.json`, the question about auto mode, the model picker. A dialog that ends otherwise is missed unless a hook tells of it. Not tried: a sandboxed command that asks for the network and an MCP server's form. No hook comes as those show, only a notification about 6 seconds later, and not while somebody types. Any dialog can be missed for the first third of a second. The warning has to be on the visible screen: on a terminal so small that a dialog and a text below it push it out, the dialog is missed. A hook doesn't say which start of the harness it is from, so a late one of the harness that ran before counts for the new one: it can end the wait for the start early, but hides no dialog that is on the screen. A hook of another harness than the one that runs in the workspace is not counted at all. |
 | Pi | it reports its dialogs (OSC 7501, tried with 1.12.0) | A Pi from before it had these reports, and an extension that draws a question of its own without saying that it blocks. |
 | Codex | it reports its dialogs (OSC 7501). Seen with Codex CLI 0.180.0: command approval, file-edit approval and folder trust, with no bell. | Sign-in and model pickers were not tried. Its turn-complete hook also fires for background work, like making a title. That no longer ends a reported dialog. |
 | All others | a bell or a desktop notification from the terminal, if they send one | Every prompt that comes without one. |
@@ -362,24 +362,46 @@ For Claude Code, Mindhead keeps apart what the turn is at and whether a dialog i
 prompt ends only on evidence:
 
 - A prompt that a hook told of ends when its own tool is done. A question is known by the id of
-  its call. A permission request has no id (2.1.358), so each request counts as one, also two
-  for the same command, and each tool that is done ends one. It also ends when the box to write
-  in has been on the screen for a second and a half with no dialog; if the prompt never showed,
-  three seconds after it was told.
-- A dialog that only the screen told of, or only a notification, ends when the box has been
-  there for a second and a half. The box for a moment between two dialogs ends nothing.
+  its call. A permission request has no id (2.1.358; one that has is known by it), so it ends
+  when a tool like it is done: the same tool, with the same input, of the same helper. Two
+  requests for the same command at once are two, and a tool that is done ends neither, since
+  nothing says whose end it is.
+- Any prompt ends when the box to write in was on the screen at five looks in a row with no
+  dialog, which takes a bit more than a second. The box for a moment between two dialogs ends
+  nothing. A prompt that a hook told of and that never showed as a dialog ends so only once
+  three seconds have passed since it was told.
+- A notification about a prompt counts by itself, also when a prompt is known already: it may
+  be about another one. It ends by the box only, as does a dialog that only the screen told of.
 - The end of the turn, a turn that failed, a helper that is done and a quiet screen end no
-  prompt. A turn that failed stays failed until a new turn begins.
+  prompt.
+- A turn that failed stays failed until a new turn begins, which is when a text is sent to it.
+  A tool of the failed turn that gets done late and a late end of it change nothing.
 - When the harness ends or is started again, all of it is forgotten.
 
-So it also errs the other way. No hook of Claude Code's says that you allowed a command or
-turned it down, so after an answer the agent counts as waiting for up to two seconds more. A
-menu that you open yourself, like the model picker, counts as a prompt while it is open. And
-where Mindhead recognizes neither the box nor a dialog (the settings, or a Claude Code that
-draws its box another way), a prompt it knew of stays until its tool is done, the box shows
-again or the harness is started anew. Sending something then asks you once more than it has
-to. A turn that failed still needs you and holds the queue, but it is no prompt: what you send
-at once is typed.
+So it also errs the other way, and knowingly:
+
+- No hook of Claude Code's says that you allowed a command or turned it down (turning one down
+  with Esc sends none at all), so after an answer the agent counts as waiting until the box
+  was seen five times, and for three seconds where the dialog was never seen.
+- After a notification the prompt it told of counts until the box was seen five times, also
+  when it was about a prompt that is answered by then. Where no dialog was seen after it, that
+  takes three seconds, though the box was there all the time.
+- A menu that you open yourself, like the model picker, counts as a prompt while it is open.
+- A screen that is neither the box nor a dialog says nothing: it starts no prompt and ends
+  none. That is the settings, a Claude Code that draws its box another way, and a box right
+  below a line that names a dialog's keys, which what the agent said last can be. A dialog
+  that Mindhead saw stays then, also after its tool is done, until the box shows again or
+  the harness is started anew.
+- A turn that began without a text being sent, as one that a timer of the agent's starts, does
+  not end a failure before it.
+
+Sending something then asks you once more than it has to. A turn that failed still needs you
+and holds the queue, but it is no prompt: what you send at once is typed.
+
+And it still misses: a dialog in the first third of a second, and a prompt with a text below it
+whose warning is not on the screen. A tool that is done ends the one request like it, also
+when it was another call with the same input that asked nothing. Then only a dialog that the
+screen shows and Mindhead recognizes still holds.
 
 What a harness says of itself comes out of the workspace. An agent can fake a prompt or
 hide one; neither gets it more than it has in there anyway.

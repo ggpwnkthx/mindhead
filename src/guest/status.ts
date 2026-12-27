@@ -18,9 +18,11 @@ const FAILURES: Record<string, string> = {
  * Something Claude Code asks on its screen, as a hook told. `helper`: which of
  * its own agents wants it, if one does. `id`: the call it belongs to, where the
  * hook gives one: PreToolUse and PostToolUse do, PermissionRequest doesn't
- * (2.1.358, and its documentation). `permitted`: its permission was asked as
- * well; false for one that PreToolUse told of and that may still ask for it. `over`: going by the screen it is answered, but its tool isn't done,
- * and it may show again.
+ * (2.1.358, and its documentation); one that does keeps it. `permitted`: its
+ * permission was asked as well; false for one that PreToolUse told of and that
+ * may still ask for it. `over`: going by the screen it is answered, but its
+ * tool isn't done, and it may show again. One with no `tool` is what a
+ * notification told of.
  */
 interface Asked { helper?: string; tool?: string; input?: string; id?: string; permitted?: boolean; over?: boolean }
 
@@ -82,7 +84,7 @@ export class AgentStatus {
   /** What it asks and hasn't got an answer to, as far as its hooks tell. */
   private asked: Asked[] = [];
   private askedAt = 0;
-  /** Since then its screen had no box to write in. */
+  /** Since it was asked, its screen showed a dialog. */
   private hidden = false;
   /** How often in a row its screen had the box, and no dialog. */
   private boxes = 0;
@@ -167,11 +169,13 @@ export class AgentStatus {
   }
 
   /**
-   * A harness's own hook called in. Claude Code's say nothing of the launch
-   * they are from, so a late one of the harness that ran here before is taken
-   * for this one's. None of them ends a prompt that the screen shows.
+   * A harness's own hook called in. One of another harness than the one that
+   * runs here says nothing about this one. Claude Code's say nothing of the
+   * launch they are from, so a late one of the harness that ran here before is
+   * taken for this one's. None of them ends a prompt that the screen shows.
    */
   hook(source: string, data: any): void {
+    if (source !== this.source) return;
     if (source === "claude") {
       if (typeof data?.transcript_path === "string") this.record = data.transcript_path;
       const helper = typeof data?.agent_id === "string" ? data.agent_id : undefined;
@@ -184,17 +188,17 @@ export class AgentStatus {
         case "PostToolUseFailure":
           this.done(asks(data));
           this.lastBusy = Date.now();
-          // A helper in the background isn't the turn, which is over, or failed.
-          if (helper && (this.turnAt.state === "idle" || this.turnAt.failed)) return this.tell();
+          // A helper in the background isn't the turn, which is over. And a turn that failed stays so until a new one begins: this is a late word of it.
+          if (this.turnAt.failed || (helper && this.turnAt.state === "idle")) return this.tell();
           // Another tool that ran at the same time doesn't answer a prompt: that shows by itself.
           return this.turns({ state: "working" });
         case "PermissionRequest": {
           this.rest();
           const what = asks(data);
           // A question has said already what it is: that is the same call, once.
-          const told = this.asked.find((a) => a.permitted === false && !a.over && same(a, what));
+          const told = this.asked.find((a) => a.permitted === false && !a.over && (what.id && a.id ? a.id === what.id : same(a, what)));
           if (told) told.permitted = true;
-          else this.ask({ ...what, id: undefined, permitted: true }, wants(data));
+          else this.ask({ ...what, permitted: true }, wants(data));
           return this.goesOn(helper);
         }
         case "PreToolUse": {
@@ -208,13 +212,15 @@ export class AgentStatus {
         case "Notification":
           // Sixty idle seconds after a finished turn is not news, and some tell of something else altogether.
           if (NO_PROMPT.includes(data.notification_type)) return;
-          // The prompt it is about is known by then, and better described.
-          if (this.pending) return;
           this.rest();
+          // The prompt it is about may be known by then, and better described. Or it is another one: nothing says which, so it counts by itself, until the box is back.
+          if (this.pending) this.asked.push({});
           // It counts whatever the turn is at: something in the background asks after it, too.
-          this.ask({}, text(data.message));
+          else this.ask({}, text(data.message));
           return this.tell();
         case "Stop":
+          // A late one of the turn that failed. Only a new turn ends that.
+          if (this.turnAt.failed) return;
           this.setRefused(false);
           this.later = count(data.background_tasks) + count(data.session_crons);
           this.rest();
@@ -246,11 +252,15 @@ export class AgentStatus {
     this.about = about;
   }
 
-  /** A tool is done, and what it asked with it: the one with its id, or else one that is like it. One that the screen took for over goes first, since the other may be what shows. */
+  /**
+   * A tool is done, and what it asked with it: the one with its id. Where the
+   * request had no id, the one that is like it, if there is only one. With two
+   * of them nothing says whose end this is, so it ends none, and the box does.
+   */
   private done(what: Asked): void {
-    const like = (over: boolean) => this.asked.findIndex((a) => !a.id && !!a.over === over && same(a, what));
     const byId = what.id ? this.asked.findIndex((a) => a.id === what.id) : -1;
-    const answered = byId >= 0 ? byId : like(true) >= 0 ? like(true) : like(false);
+    const like = this.asked.filter((a) => a.tool && !a.id && same(a, what));
+    const answered = byId >= 0 ? byId : like.length === 1 ? this.asked.indexOf(like[0]!) : -1;
     if (answered >= 0) this.asked.splice(answered, 1);
   }
 
@@ -259,9 +269,9 @@ export class AgentStatus {
     return this.asked.some((a) => !a.over);
   }
 
-  /** The main conversation asks only in a turn of its own, also one that no hook told the start of. A helper's question says nothing about that. */
+  /** The main conversation asks only in a turn of its own, also one that no hook told the start of. A helper's question says nothing about that, and after a turn that failed nothing but a new turn's own start does. */
   private goesOn(helper: string | undefined): void {
-    if (helper || this.turnAt.state === "working") return this.tell();
+    if (helper || this.turnAt.state === "working" || this.turnAt.failed) return this.tell();
     this.lastBusy = Date.now();
     this.turns({ state: "working" });
   }
@@ -298,9 +308,8 @@ export class AgentStatus {
     const { box, asks, dialog } = claudeScreen(shown);
     if (!box) {
       this.boxes = 0;
-      this.hidden = true;
       if (!asks) return;
-      this.up = true;
+      this.hidden = this.up = true;
       if (!this.pending) {
         // One that was taken for over shows again, and is what a hook said. Another is only known by its first line.
         if (this.asked.length) for (const a of this.asked) a.over = false;
@@ -440,22 +449,30 @@ const WARNING = "send or clear your message to answer";
  * last line with the keys, or, with a text in the box that isn't sent, by the
  * warning between the two, which is cut short where it has no room. That goes
  * before the box, and nothing else tells them apart: a text in the box can
- * look like a list to choose from. `dialog` is the dialog's first line.
- * Where neither is recognized, both are missing. Checked with 2.1.358, also
- * at 20, 30 and 44 columns; the first version with 2.1.300 as well.
+ * look like a list to choose from, and it can have lines across of its own,
+ * since only its first line has the mark. So the warning counts wherever a
+ * line across comes right after it, and with a dialog's last line there, the
+ * screen is neither. `dialog` is the dialog's first line. Where neither is
+ * recognized, both are missing. Checked with 2.1.358, also at 20, 30 and 44
+ * columns; the first version with 2.1.300 as well.
  */
 export function claudeScreen(shown: string): { box: boolean; asks: boolean; dialog?: string } {
   const lines = shown.split("\n").map((l) => l.trim()).filter(Boolean);
-  const across = (l: string) => /^─{10}/.test(l);
+  /** The line above a text that has more lines than the box shows. */
+  const more = (l: string) => /^─+ ↑ \d+ more ─/.test(l);
+  const across = (l: string) => /^─{10}/.test(l) || more(l);
   const titled = (from: number) => ({ box: false, asks: true, dialog: from < 0 ? undefined : lines.slice(from + 1).find((l) => /\p{L}/u.test(l)) });
-  const bottom = lines.findLastIndex(across);
   const end = lines.slice(-2).join(" ");
   // A menu that somebody opened has another line above it.
   if (KEYS.test(end)) return titled(lines.findLastIndex((l) => /^[─▔]{10}/.test(l)));
   if (BEHIND.test(end)) return { box: false, asks: true };
-  const top = lines.slice(0, Math.max(bottom, 0)).findLastIndex(across);
-  const above = lines.slice(Math.max(top - 2, 0), Math.max(top, 0)).map((l) => l.toLowerCase());
-  const warns = (l: string) => l.startsWith(WARNING) || (/^send or c[^…]*…$/.test(l) && WARNING.startsWith(l.slice(0, -1).trimEnd()));
-  if (above.some(warns) || above.join(" ").startsWith(WARNING)) return titled(lines.slice(0, top).findLastIndex(across));
-  return { box: top >= 0 && /^[❯>!#]/.test(lines[top + 1]!), asks: false };
+  const above = lines.slice(0, Math.max(lines.findLastIndex(across), 0));
+  /** Where a dialog ends above a box: a line, or two rows of one, with a line across after it. One other line may be between, which says how hard it thinks. */
+  const edge = (i: number) => above.slice(i + 1, i + 3).some(across);
+  const ends = (is: (l: string) => boolean) => above.findIndex((l, i) => (is(l) ? edge(i) : is(`${l} ${above[i + 1]}`) && edge(i + 1)));
+  const warns = (l: string) => l.toLowerCase().startsWith(WARNING) || (/^send or c[^…]*…$/i.test(l) && WARNING.startsWith(l.slice(0, -1).trimEnd().toLowerCase()));
+  const warned = ends(warns);
+  if (warned >= 0) return titled(above.slice(0, warned).findLastIndex(across));
+  if (ends((l) => KEYS.test(l)) >= 0) return { box: false, asks: false };
+  return { box: above.some((l, i) => more(l) || (across(l) && /^[❯>!#]/.test(lines[i + 1]!))), asks: false };
 }
