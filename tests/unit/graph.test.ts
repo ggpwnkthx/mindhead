@@ -87,7 +87,7 @@ describe("the graph view", () => {
       await act(() => { node.click(); });
       const dialog = host.querySelector("dialog[open]")!;
       expect(dialog.querySelector("pre")?.textContent).toBe(task.brief);
-      expect(dialog.textContent).not.toContain("Drop task");
+      expect(dialog.textContent).toContain("Drop task");
       await act(() => { button(dialog, "Close").click(); });
       await act(() => { button(host, "Start an orchestrator").click(); });
       expect(calls).toEqual([{ method: "orchestrator.begin", params: { projectId: "p_shop" } }]);

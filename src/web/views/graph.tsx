@@ -256,7 +256,7 @@ function TaskDetail({ row, cycle, hasLead, onClose }: { row: Row; cycle: boolean
   const { needs } = inboxOf(app, useSeen());
   const approval = hasLead && row.wait?.on === "approval" ? entryOf(needs, { task }) : undefined;
   const [confirmDrop, setConfirm] = useState(false);
-  const canDrop = hasLead && !finished(task);
+  const canDrop = !finished(task);
   const confirm = confirmDrop && canDrop;
   const [error, setError] = useState("");
   const harnessId = agent?.harness ?? task.harness;
