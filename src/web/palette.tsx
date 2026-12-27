@@ -9,7 +9,7 @@ import { startShell } from "./agent/shell.tsx";
 import { canOnlyRead } from "./attention.ts";
 import { stop } from "./dialogs.tsx";
 import { order } from "./orders.ts";
-import { archive, pin, unarchive } from "./organize.tsx";
+import { pin, putAway, unarchive } from "./organize.tsx";
 import { ago, attempt, firstLine, go, rpc, sentWords, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { openProject, openProjectSettings, openTab } from "./nav.ts";
 import { AGENT_TABS, PROJECT_TABS, projectSettingsPath, READINGS, workspacePath } from "./route.ts";
@@ -80,7 +80,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
             })),
           ] : [{ id: "start", group: mine, label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
           { id: "pin", group: mine, label: here.pinnedAt ? "Unpin" : "Pin", icon: here.pinnedAt ? PinOff : Pin, run: () => void pin(here) },
-          { id: "archive", group: mine, label: "Archive", note: "Stops it and puts it out of the way", icon: Archive, keys: keyName("E"), run: () => void archive(here) },
+          { id: "archive", group: mine, label: "Archive", note: "Stops it and puts it out of the way", icon: Archive, keys: keyName("E"), run: () => void putAway([here]) },
         ]),
         { id: "remove", group: mine, label: "Remove", icon: Trash2, run: () => order(here.id, { do: "remove" }) },
       ] : []),

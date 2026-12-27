@@ -8,9 +8,12 @@ import { leadBusy } from "../shared/lead.ts";
 import { newest, type Commit, type ProjectConfig, type Workspace } from "../shared/types.ts";
 import { openWorkspace } from "./nav.ts";
 import { branchOf, branchStatus } from "./repo.ts";
-import { attempt, current, go, message, plural, rpc, toast, useApp } from "./store.ts";
+import { attempt, current, go, message, plural, rpc, titleOf, toast, useApp } from "./store.ts";
 import { Act, Button, Confirm, Dialog, Field, IconButton, Menu, Notice } from "./ui.tsx";
 import "./dialogs.css";
+
+/** "a, b and c" */
+const inWords = (list: Workspace[]): string => list.map(titleOf).join(", ").replace(/, ([^,]*)$/, " and $1");
 
 export function ProjectMenu({ project, onRemove }: { project: ProjectConfig; onRemove(): void }) {
   return <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label={`More for ${project.name}`} {...p} />}
@@ -168,6 +171,9 @@ export function UpdateDialog({ w, onClose }: { w: Workspace; onClose(): void }) 
 /** At work, about to be, or waiting for a word in the middle of it. */
 const midTurn = (w: Workspace) => w.state === "running" && ["starting", "working", "waiting"].includes(w.agent.state);
 
+/** The same, but for one that waits for a word: that can be put away without a question. */
+const atWork = (w: Workspace) => midTurn(w) && w.agent.state !== "waiting";
+
 const stopNow = (w: Workspace) => attempt(() => rpc("workspace.stop", { id: w.id }));
 
 /** Stops it, or has a person asked first when that would cut a turn short. `ask` shows the StopDialog. */
@@ -180,6 +186,23 @@ export function StopDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
   return (
     <Confirm title={w.role ? "Stop the orchestrator?" : `Stop ${w.name}?`} action="Stop" danger onClose={onClose} run={async () => (await stopNow(w)).ok}>
       <p>{midTurn(w) ? "It is in the middle of a turn, which is cut short. " : ""}Its files and branch are safe. Start it again, and it picks up its last conversation.</p>
+    </Confirm>
+  );
+}
+
+/** Whether a person is asked before these are archived. */
+export const cutsShort = (list: Workspace[]): boolean => list.some(atWork);
+
+/** One question for all of them, which names those that are at work. `run` archives them, and says whether that worked. */
+export function ArchiveDialog({ list, onClose, run }: { list: Workspace[]; onClose(): void; run(): Promise<boolean> }) {
+  const busy = list.filter(atWork);
+  const [w] = list;
+  return (
+    <Confirm title={list.length > 1 ? `Archive ${plural(list.length, "agent")}?` : w!.role ? "Archive the orchestrator?" : `Archive ${w!.name}?`} action="Archive" danger onClose={onClose} run={run}>
+      {list.length > 1 ? <>
+        {busy.length > 0 && <p>{inWords(busy)} {busy.length === 1 ? "is in the middle of a turn, which is cut short" : "are in the middle of a turn, and those are cut short"}.</p>}
+        <p>Their files and branches are safe. Messages lined up for them wait until they are brought back.</p>
+      </> : <p>{busy.length ? "It is in the middle of a turn, which is cut short. " : ""}Its files and branch are safe. Messages lined up for it wait until it is brought back.</p>}
     </Confirm>
   );
 }

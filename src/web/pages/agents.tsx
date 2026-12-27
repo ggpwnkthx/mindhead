@@ -8,7 +8,7 @@ import { Counts } from "../changes.tsx";
 import { filterOf } from "../inbox.ts";
 import { newAgent } from "../nav.ts";
 import { archived } from "../organize.ts";
-import { archive } from "../organize.tsx";
+import { putAway } from "../organize.tsx";
 import { AGENT_FILTERS, type AgentFilter, pathOf, workspacePath } from "../route.ts";
 import { testLook } from "../status.ts";
 import { ago, attempt, fullTitle, go, plural, rpc, statusOf, summary, titleOf, useApp, useAtLeast, useClock, useNarrow, useSeen, useStored } from "../store.ts";
@@ -128,7 +128,7 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
           {picked.length > 0 && <><span className="muted">{picked.length} ticked</span>
             {compare && <Button icon={GitCompare} onClick={() => go(pathOf({ page: "project", id: picked[0]!.projectId, tab: "compare", rest: picked.map((w) => w.id) }))}>Compare</Button>}
             {running.length > 0 && <Button icon={CircleStop} onClick={() => setStopping(running)}>Stop</Button>}
-            {toPut.length > 0 && <Button icon={Archive} onClick={() => { for (const w of toPut) void archive(w); setTicked(new Set()); }}>Archive</Button>}
+            {toPut.length > 0 && <Button icon={Archive} onClick={() => void putAway(toPut, () => setTicked(new Set()))}>Archive</Button>}
           </>}
         </div>
         <AgentsTable agents={agents} stored="agents" picked={selecting ? ticked : undefined} onPick={setTicked} empty={<Empty title={filtered && under[filter].length ? "Nothing found" : "No agents here"} action={!filtered && filter === "all" && <Button kind="primary" icon={Plus} onClick={() => newAgent()}>New agent</Button>}>{filtered && under[filter].length ? `Filters hide ${plural(under[filter].length, "agent")}. Choose Clear to see them.` : filter === "all" ? "Give one a task. It works on a copy of the project, on a branch of its own." : "The other tabs have the rest."}</Empty>} />
