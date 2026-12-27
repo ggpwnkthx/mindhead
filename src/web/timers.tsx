@@ -1,8 +1,8 @@
-/** The timers of a workspace: how long its turn has been running, and how long its prompt cache stays warm. */
+/** The timers of a workspace: how long its turn has been running or it has been waiting, and how long its prompt cache stays warm. */
 
 import { useEffect, useSyncExternalStore } from "react";
 import type { Workspace } from "../shared/types.ts";
-import { BIG_CACHE, cacheState, cacheTip, countdown, entryOf, span, tokens, turnState } from "../shared/timers.ts";
+import { awaitsPerson, BIG_CACHE, cacheState, cacheTip, countdown, entryOf, tokens, turnText, turnTip } from "../shared/timers.ts";
 import { ago, go, statusOf, titleOf, useApp, usePrefs, useSeen } from "./store.ts";
 import "./timers.css";
 
@@ -46,12 +46,11 @@ function useNow(active: boolean): number {
 
 function useTurn(w: Workspace): { text: string; tip: string } | undefined {
   const { turnTimer } = usePrefs();
-  const on = w.state === "running" && turnTimer && !!w.agent.turn;
-  // Only a turn that is still running needs the clock.
-  const now = useNow(on && w.agent.turn?.ms === undefined);
-  const turn = on ? turnState(w.agent, now) : undefined;
-  if (!turn) return undefined;
-  return { text: `${turn.running ? "Working" : "Worked"} ${span(turn.ms)}`, tip: turn.running ? "How long this turn has been running." : "How long the last turn took." };
+  const on = w.state === "running" && turnTimer;
+  // Only a turn or a wait that is still going on needs the clock.
+  const now = useNow(on && (awaitsPerson(w.agent) || (!!w.agent.turn && w.agent.turn.ms === undefined)));
+  const text = on ? turnText(w.agent, now) : undefined;
+  return text ? { text, tip: turnTip(w.agent, now)! } : undefined;
 }
 
 function useCache(w: Workspace, words: boolean): { phase: string; text: string; size?: string; tip: string } | undefined {
@@ -72,7 +71,7 @@ function Cache({ cache }: { cache: NonNullable<ReturnType<typeof useCache>> }) {
   return <span>{cache.text}{cache.size && <span className="size">{cache.size}</span>}</span>;
 }
 
-/** For a card or a line of a view: how long the turn has taken or took, by the second. */
+/** For a card or a line of a view: how long the turn has taken or took, or the wait for a person, by the second. */
 export function TurnTimer({ w }: { w: Workspace }) {
   const turn = useTurn(w);
   return <time data-tip={turn?.tip}>{turn?.text ?? (w.state === "running" ? ago(w.agent.since) : "")}</time>;
@@ -84,7 +83,7 @@ export function CacheTimer({ w }: { w: Workspace }) {
   return cache && cache.phase !== "warm" ? <span className={`cache ${cache.phase}`} data-tip={cache.tip}><Cache cache={cache} /></span> : null;
 }
 
-/** For the facts about an agent: its turn, by the second. Nothing where there is none. */
+/** For the facts about an agent: its turn, or its wait for a person, by the second. Nothing where there is neither. */
 export function TurnFact({ w }: { w: Workspace }) {
   const turn = useTurn(w);
   return turn ? <span className="timer" data-tip={turn.tip}>{turn.text}</span> : null;

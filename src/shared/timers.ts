@@ -68,10 +68,26 @@ export function turnState(agent: Agent, now: number): { running: boolean; ms: nu
   return { running: true, ms: now - turn.at };
 }
 
-/** "Working 4m 12s" or "Worked 4m 12s". */
-export function turnText(agent: Agent, now: number): string | undefined {
+type Timed = Agent & Pick<Workspace["agent"], "since" | "asks">;
+
+/** Waiting for another agent is part of the work; waiting for a person isn't, and is counted by itself. */
+export const awaitsPerson = (agent: Pick<Timed, "state" | "asks">): boolean => agent.state === "waiting" && agent.asks !== "agent";
+
+/** "Working 4m 12s", "Worked 4m 12s", or "Waiting 4m 12s" while it is up to a person. */
+export function turnText(agent: Timed, now: number): string | undefined {
+  if (awaitsPerson(agent)) return `Waiting ${span(now - agent.since)}`;
   const turn = turnState(agent, now);
   return turn && `${turn.running ? "Working" : "Worked"} ${span(turn.ms)}`;
+}
+
+/** What the turn's timer says in a tooltip. While it waits for a person, that is where the turn's own time is. */
+export function turnTip(agent: Timed, now: number): string | undefined {
+  const turn = turnState(agent, now);
+  if (awaitsPerson(agent)) {
+    const so = turn && (turn.running ? `This turn has taken ${span(turn.ms)} so far.` : `The last turn took ${span(turn.ms)}.`);
+    return ["How long it has been waiting for you.", so].filter(Boolean).join("\n");
+  }
+  return turn && (turn.running ? "How long this turn has been running." : "How long the last turn took.");
 }
 
 /** "Cache 4:05" or "Cache cold". */

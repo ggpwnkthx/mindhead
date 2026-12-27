@@ -567,16 +567,18 @@ In particular places:
 
 An agent's page has the times that matter for it right now.
 
-- **Its turn**, in the facts below its name. While it works: how long the turn has been running. Afterwards: how
-  long that turn took, until the next one begins.
+- **Its turn**, in the facts below its name. While it works: how long the turn has been running. While it waits
+  for you: "Waiting" and how long, with the turn's time so far in the tooltip. Afterwards: how long that turn took,
+  until the next one begins.
 - **Its prompt cache**, below the message box. Once it is idle or waiting for you: how long until the
   service that serves its model lets its cached context go cold. After that the
   next message sends the whole context again, pays for all of it, and is slower.
   The countdown is quiet, turns amber in its last minute, says "cold" for a
   moment, and is gone. The tooltip says how much context a cold start costs.
 
-The table of agents has both as well, the cache only when it is about to go cold or just
-has, and `mindhead ls` has them as a TIMER column. [What an agent is doing](ORCHESTRATION.md#what-an-agent-is-doing-right-now)
+The table of agents has the cache countdown in its Cache column, which is only there from 1400
+pixels of window width on, and only says something when a cache is about to go cold or just has.
+`mindhead ls` has both as a TIMER column, in the same words. [What an agent is doing](ORCHESTRATION.md#what-an-agent-is-doing-right-now)
 is on its page, too, and in `mindhead ls --now`. Settings, under General, turns each of them off.
 
 The countdown is an estimate, counted from the agent's last request. Claude Code
