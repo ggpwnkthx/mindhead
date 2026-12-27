@@ -64,7 +64,13 @@ jobs:
         run: npm ci
 
       - name: Set the machine up for ${{ matrix.reader }}
-        run: npx guidepup setup --ci ${{ runner.os == 'macOS' && '--macos-record' || '' }}
+        # On a Mac it presses keys in the system's own windows, which now and then isn't let through at the first try.
+        run: |
+          for attempt in 1 2 3; do
+            if npx guidepup setup --ci ${{ runner.os == 'macOS' && '--macos-record' || '' }}; then exit 0; fi
+            echo "Attempt $attempt didn't get through."; sleep 15
+          done
+          exit 1
 
       - name: Install ${{ matrix.reader }}
         run: npx guidepup install

@@ -40,7 +40,7 @@ const state = (page: Page) => page.evaluate(() => {
 });
 type State = Awaited<ReturnType<typeof state>>;
 type Heard = { said: string; now: State };
-type Reader = { press(key: string): Promise<void>; type(text: string): Promise<void>; spokenPhraseLog(): Promise<string[]>; navigateToWebContent(): Promise<void> };
+type Reader = { press(key: string): Promise<void>; type(text: string): Promise<void>; spokenPhraseLog(): Promise<string[]>; navigateToWebContent(): Promise<void>; capture<T>(action: () => Promise<T>, options?: { capture?: boolean }): Promise<{ spokenPhrase: string }> };
 
 /** A transcript of one walk, written to results/ after every step so that a walk that breaks leaves what it had. */
 function listening(part: string, page: Page, screenReader: Reader, browserName: string, again: number) {
@@ -56,7 +56,7 @@ function listening(part: string, page: Page, screenReader: Reader, browserName: 
   /** Does one thing and writes down what was said because of it. */
   async function step(what: string, act: () => Promise<unknown>): Promise<Heard> {
     const before = (await screenReader.spokenPhraseLog()).length;
-    await act();
+    const got = await act();
     // Until it has been quiet for a while: the count comes after the row, and not at once.
     for (let quiet = 0, last = -1, i = 0; quiet < 2 && i < 12; i++) {
       await pause(700);
@@ -64,7 +64,10 @@ function listening(part: string, page: Page, screenReader: Reader, browserName: 
       quiet = length === last ? quiet + 1 : 0;
       last = length;
     }
-    const said = (await screenReader.spokenPhraseLog()).slice(before).filter(Boolean);
+    let said = (await screenReader.spokenPhraseLog()).slice(before).filter(Boolean);
+    // What was listened to while something happened in the page comes back from it, and may not be in the log.
+    const heard = (got as { spokenPhrase?: string } | undefined)?.spokenPhrase;
+    if (!said.length && heard) said = [heard];
     const now = await state(page);
     lines.push(`## ${what}`, "", `- said: ${said.length ? said.map((s) => `"${s}"`).join(" | ") : "(nothing)"}`, `- chosen in the window: ${now.chosen ?? "(none)"}`, `- focus: ${now.focus ?? "(none)"}${now.dialog ? `, in the dialog "${now.dialog}"` : ""}`, ...(now.live ? [`- for a screen reader, the window has: ${now.live}`] : []), "");
     write();
@@ -137,8 +140,9 @@ test("the search says which hit is chosen", async ({ page, screenReader, browser
 
     // 3. The count: once, when the typing is over, and not for the letters on the way.
     // Typed in the page, at the pace of somebody who types: a screen reader's driver leaves
-    // a pause after every letter, and a pause is when the count is due.
-    const typed = await step('Typing "theme", as fast as a person does', () => page.keyboard.type("theme", { delay: 80 }));
+    // a pause after every letter, and a pause is when the count is due. It listens for as
+    // long as this takes, so the wait for the count is part of it.
+    const typed = await step('Typing "theme", as fast as a person does', () => screenReader.capture(async () => { await page.keyboard.type("theme", { delay: 80 }); await pause(2000); }, { capture: true }));
     expect.soft(typed.now.live, "typing: the window has a count").toMatch(/\d+ hits?/);
     const counts = typed.said.match(/\b\d+ hits?\b/g) ?? [];
     expect.soft(counts, `typing: the count "${typed.now.live}" is said once, and no other`).toEqual([plain(typed.now.live)]);
