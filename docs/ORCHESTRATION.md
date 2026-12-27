@@ -345,8 +345,13 @@ a dashed one no longer does, and the longest chain of unfinished tasks is marked
 decides how long the goal takes. A diamond on a card means that the task waits for something
 that isn't a task, like a host or your approval. Point at a task to see what leads to it and what it
 holds up, click it for its description, report and host, and to open its agent or drop
-it. Finished tasks and those that wait for nothing can be folded away, and "Show outline"
-is the same as a list.
+it. Finished tasks can be folded away, and so can tasks without dependencies: those that
+come after no other task, whatever else they wait for. "Show outline" is the same as a list,
+and is what a narrow window starts with.
+
+The graph is as you left it when you come back to it. What is folded, and whether it is the
+graph or the outline, is kept for each project in this browser. How far it is zoomed and where
+it stands is kept until the window is loaded again, and starts anew when you fold or unfold.
 
 ## Agents that start agents
 

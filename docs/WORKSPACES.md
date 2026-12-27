@@ -18,9 +18,11 @@ mindhead unpin checkout
 ```
 
 A pinned agent has a pin by its name: under "At hand", in the table of agents and on the
-board. "At hand" has eight places. The agent you have open and those that need you come
-first, then the pinned ones in the order you pinned them. If there are more, a line below
-says "and 3 more pinned" and leads to them. All of them are under Agents, in the Pinned
+board. "At hand" has eight places. The agent you have open and those that need you get
+theirs first, then the pinned ones, the longest pinned first, and those at work get what is
+left. They stand in the order of the list of agents, so that none jumps when its state
+changes. If there are more pinned ones, a line below says "and 3 more pinned" and leads to
+them. All of them are under Agents, in the Pinned
 tab, also in a window that is too narrow for "At hand". `mindhead ls` lists them first
 and marks them.
 
@@ -38,8 +40,10 @@ mindhead unarchive checkout      # back in the list, and started again if it ran
 
 In the window, an agent's menu has Pin and Archive, the search has both for the
 workspace you have open, and ⌘E (Ctrl+Shift+E elsewhere) archives it. Removing
-works from the Archived tab as from anywhere else. An archived agent can still be
-opened: its chat and its test results stay readable.
+works from the Archived tab as from anywhere else: tick rows there for "Bring back" and
+"Remove", which asks once for all of them and, of several, names those with changes that
+aren't published. An archived agent can still be opened: its chat and its test results stay
+readable.
 
 If an agent is in the middle of a turn, the window asks before it archives it, since that
 turn is cut short. For several ticked agents it asks once, and names those that are at
