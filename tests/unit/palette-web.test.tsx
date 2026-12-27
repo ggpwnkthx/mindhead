@@ -59,7 +59,8 @@ const taken = () => (page.get('input[aria-label="Search conversations"]') as Fak
 test("before anything is typed, everything is under a heading, and the keyboard is in the box", async () => {
   await open();
   expect(page.document.activeElement).toBe(input());
-  expect(under("Go to")).toEqual(["Overview", "Inbox", "Agents", "Projects", "Hosts and usage", "Usage", "Settings"]);
+  expect(under("Go to")).toEqual(["Overview", "Inbox", "Usage", "Agents", "Projects", "Settings"]);
+  expect(under("Settings")).toContain("Hosts");
   expect(under("Agents")).toContain("dark-mode");
   expect(under("Agents")).toContain("Orchestrator storefront-lead");
   expect(under("Projects")).toContain("Issues of atlas-api");
@@ -105,6 +106,18 @@ test("typing leaves what has every word, in its name, its note or its heading", 
   expect(names()[0]).toBe("Theme");
   expect(names()).toContain("dark-mode");
   expect(page.all("#palette-list h4")).toEqual([]);
+});
+
+test("Usage is there once, and Hosts is a page of the settings", async () => {
+  await open();
+  await page.type(input(), "usage");
+  expect(names().filter((n) => n.includes("Usage"))).toEqual(["Usage"]);
+  // By another word for it, it still isn't said to be in the settings.
+  await page.type(input(), "quota");
+  expect(page.button("Usage").querySelector("small")!.textContent).toBe("Usage");
+  expect(await run("Usage")).toEqual(["/usage"]);
+  await open();
+  expect(await run("Hosts")).toEqual(["/settings/hosts"]);
 });
 
 test("agents, settings and actions are found by typing, and lead to where they should", async () => {

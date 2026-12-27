@@ -23,7 +23,7 @@ export function Welcome() {
           <li>
             <StatusIcon look={online ? hostLook(online) : trying ? hostLook({ state: "connecting" }) : hostLook({ state: "offline" })} />
             <div><h3>{online ? `${online.facts!.engine === "podman" ? "Podman" : "Docker"} is ready` : trying ? "Looking for Podman or Docker" : "No container engine answers"}</h3>
-              {online ? <p>{online.facts!.nesting.ok ? "Agents can run containers of their own, too." : `Agents can't run containers of their own here: ${online.facts!.nesting.reason}`}</p> : !trying && <><p>{trouble?.error}</p><div className="row"><Act run={() => attempt(() => rpc("host.probe", { id: "local" }))}>Look again</Act><a className="btn ghost" href="#/hosts">Use another machine</a></div></>}</div>
+              {online ? <p>{online.facts!.nesting.ok ? "Agents can run containers of their own, too." : `Agents can't run containers of their own here: ${online.facts!.nesting.reason}`}</p> : !trying && <><p>{trouble?.error}</p><div className="row"><Act run={() => attempt(() => rpc("host.probe", { id: "local" }))}>Look again</Act><a className="btn ghost" href="#/settings/hosts">Use another machine</a></div></>}</div>
           </li>
           <li>
             {signedIn.length ? <StatusIcon look={loginLook(signedIn[0]!)} /> : <span className="n">2</span>}

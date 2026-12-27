@@ -1,6 +1,6 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Play, Plus, Search, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Play, Plus, Search, Server, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { canArchive } from "../shared/organizing.ts";
 import { notWeb } from "../shared/ports.ts";
@@ -25,13 +25,10 @@ import { plural } from "./format.ts";
 import { ctrlName, Dialog, keyName, mac, OptionGroup, Said, StatusDot, useCombobox } from "./ui.tsx";
 import "./palette.css";
 
-/** What of the settings' pages is a section, and so there already. */
-const ELSEWHERE = new Set<string>(["hosts"]);
-
 /** The six sections come first, as in the navigation. */
 const SECTIONS = [
-  { to: "/", label: "Overview", icon: LayoutDashboard }, { to: "/inbox", label: "Inbox", icon: Inbox, note: "What needs you, and what has finished" }, { to: "/agents", label: "Agents", icon: Bot }, { to: "/projects", label: "Projects", icon: FolderGit2 },
-  { to: "/hosts", label: "Hosts and usage", icon: ChartColumn }, { to: "/usage", label: "Usage", icon: ChartColumn, note: "How full each plan is" }, { to: "/settings/general", label: "Settings", icon: Settings },
+  { to: "/", label: "Overview", icon: LayoutDashboard }, { to: "/inbox", label: "Inbox", icon: Inbox, note: "What needs you, and what has finished" }, { to: "/usage", label: "Usage", icon: ChartColumn, note: "How full each plan is" }, { to: "/agents", label: "Agents", icon: Bot }, { to: "/projects", label: "Projects", icon: FolderGit2 },
+  { to: "/settings/general", label: "Settings", icon: Settings },
 ];
 
 interface Entry { id: string; group: string; label: string; note?: string; icon?: LucideIcon; look?: Look; keys?: string; /** Where it leads, for what the settings list as well. */ href?: string; /** Stays open, to go on in it. */ keep?: boolean; run(typed: string): void }
@@ -57,7 +54,7 @@ const SETTINGS_PAGES: Partial<Record<string, { icon: LucideIcon; note?: string }
   logins: { icon: IdCard, note: "Services, Git hosts, and keys, for every agent on every host" },
   skills: { icon: BookOpen, note: "Share instructions and files with agents" },
   snippets: { icon: NotebookPen, note: "Prompts and commands you keep" },
-  harnesses: { icon: Bot }, schedules: { icon: CalendarClock },
+  harnesses: { icon: Bot }, hosts: { icon: Server, note: "The machines your agents run on" }, schedules: { icon: CalendarClock },
 };
 
 export function Palette({ left, here, projectId, onClose, onNew }: { /** A conversation search to go on with. */ left?: Left; here?: Workspace; /** The project one is in, on its page or with one of its agents. */ projectId?: string; onClose(): void; onNew(project?: string): void }) {
@@ -74,7 +71,7 @@ export function Palette({ left, here, projectId, onClose, onNew }: { /** A conve
     const mine = here ? fullTitle(here) : "";
     const say = here && sayTo(app, here);
     return [
-      ...SECTIONS.map(({ to, ...e }): Entry => ({ id: `go-${to}`, group: "Go to", ...e, run: () => go(to) })),
+      ...SECTIONS.map(({ to, ...e }): Entry => ({ id: `go-${to}`, group: "Go to", ...e, href: `#${to}`, run: () => go(to) })),
       ...(here ? [
         ...AGENT_TABS.filter((t) => (t !== "tasks" || here.role) && (running || (AGENT_TAB[t].away && (canOnlyRead(here) || t !== "tests")))).map((t): Entry => ({ id: `tab-${t}`, group: mine, label: AGENT_TAB[t].label, note: AGENT_TAB[t].note, icon: AGENT_TAB[t].icon, keys: t === "changes" ? keyName("G") : t === "shell" ? ctrlName("`") : undefined, run: () => go(workspacePath(here.id, t)) })),
         ...(running ? READINGS.map((t): Entry => ({ id: `read-${t}`, group: mine, label: { chat: "Chat", terminal: "Terminal", timeline: "Timeline" }[t], note: { chat: "What was said, without the terminal", terminal: "The agent's own screen", timeline: "What the agent did, step by step" }[t], icon: { chat: MessagesSquare, terminal: SquareTerminal, timeline: History }[t], run: () => go(workspacePath(here.id, t)) })) : []),
@@ -112,7 +109,7 @@ export function Palette({ left, here, projectId, onClose, onNew }: { /** A conve
       ...app.projects.filter((p) => !app.workspaces.some((w) => w.projectId === p.id && w.role)).map((p): Entry => ({ id: `lead-${p.id}`, group: "Mindhead", label: `Start an orchestrator for ${p.name}`, note: "It plans the work and has other agents do it", icon: Bot, run: () => void attempt(() => rpc("orchestrator.begin", { projectId: p.id })).then((r) => r.ok && go(`/w/${r.value.id}`)) })),
       ...(app.projects.length > 1 ? app.projects.map((p): Entry => ({ id: `new-${p.id}`, group: "Mindhead", label: `New agent in ${p.name}`, icon: Plus, run: () => onNew(p.id) })) : []),
       { id: "theme", group: "Mindhead", label: prefs.theme === "light" ? "Dark theme" : "Light theme", icon: prefs.theme === "light" ? Moon : Sun, run: () => setPrefs({ theme: prefs.theme === "light" ? "dark" : "light" }) },
-      ...PAGES.flatMap((g) => [...g.pages]).filter((p) => !ELSEWHERE.has(p.to)).map((p): Entry => ({ id: `set-${p.to}`, group: "Settings", label: p.label, ...SETTINGS_PAGES[p.to], href: `#/settings/${p.to}`, run: () => go(`/settings/${p.to}`) })),
+      ...PAGES.flatMap((g) => [...g.pages]).map((p): Entry => ({ id: `set-${p.to}`, group: "Settings", label: p.label, ...SETTINGS_PAGES[p.to], href: `#/settings/${p.to}`, run: () => go(`/settings/${p.to}`) })),
       { id: "add", group: "Settings", label: "Add a project", icon: FolderGit2, href: "#/settings/projects/new", run: () => go("/settings/projects/new") },
       ...app.projects.map((p): Entry => ({ id: `p-${p.id}`, group: "Settings", label: `Settings of ${p.name}`, icon: FolderGit2, href: `#${projectSettingsPath(p.id)}`, run: () => openProjectSettings(p.id) })),
     ];
@@ -122,7 +119,7 @@ export function Palette({ left, here, projectId, onClose, onNew }: { /** A conve
   const hits = entries.filter((e) => words.every((w) => `${e.label} ${e.note ?? ""} ${e.group}`.toLowerCase().includes(w)));
   // Every single setting too, but only once words were typed: there are many. Not a second time what leads to the same place.
   const places = new Set(hits.map((e) => e.href));
-  hits.push(...findSettings(query, app.projects, projectId).filter((f) => !places.has(f.href)).slice(0, 20).map((f): Entry => ({ id: `${f.href} ${f.label}`, group: "Settings", label: f.label, note: `Settings, ${f.where}`, icon: Settings, run: () => go(f.href.slice(1)) })));
+  hits.push(...findSettings(query, app.projects, projectId).filter((f) => !places.has(f.href)).slice(0, 20).map((f): Entry => ({ id: `${f.href} ${f.label}`, group: "Settings", label: f.label, note: f.href.includes("/settings") ? `Settings, ${f.where}` : f.where, icon: Settings, run: () => go(f.href.slice(1)) })));
   if (words.length) hits.sort((a, b) => Number(b.label.toLowerCase().startsWith(words[0]!)) - Number(a.label.toLowerCase().startsWith(words[0]!)));
   const shown = words.length ? hits.slice(0, MOST_HITS) : firstOfEach(hits);
   // The words may be in a conversation too, whatever else they lead to.

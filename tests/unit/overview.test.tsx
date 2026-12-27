@@ -11,7 +11,7 @@ standIn({ useApp: () => state, useNarrow: () => narrow, usePrefs: () => ({ picks
 
 const { Overview } = await import("../../src/web/pages/overview.tsx");
 const { StartBox } = await import("../../src/web/start.tsx");
-const { HostsAndUsage } = await import("../../src/web/pages/hosts.tsx");
+const { Hosts } = await import("../../src/web/hosts.tsx");
 const { Nav } = await import("../../src/web/shell/nav.tsx");
 const { inboxOf } = await import("../../src/web/inbox.ts");
 
@@ -132,7 +132,7 @@ test("several harnesses make it several, with whom to compare in sight, and an o
 
 test("a host says how many starts failed there, unless none did", () => {
   reset();
-  const hosts = () => text(renderToStaticMarkup(<HostsAndUsage tab="hosts" />));
+  const hosts = () => text(renderToStaticMarkup(<Hosts />));
   expect(hosts().match(/\d+ starts? failed here in the last hour/g)).toEqual(["3 starts failed here in the last hour"]);
   state = { ...state, hosts: state.hosts.map((h) => ({ ...h, startsFailed: h.id === "local" ? 1 : 0 })) };
   expect(hosts()).toContain("1 start failed here in the last hour");

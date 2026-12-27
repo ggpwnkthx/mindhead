@@ -17,11 +17,11 @@ import { order } from "./orders.ts";
 import { atHand } from "./organize.ts";
 import { ArchiveQuestion, putAway } from "./organize.tsx";
 import { AgentsPage } from "./pages/agents.tsx";
-import { HostsAndUsage } from "./pages/hosts.tsx";
 import { InboxPage, nextEntry } from "./pages/inbox.tsx";
 import { Overview } from "./pages/overview.tsx";
 import { ProjectPage } from "./pages/project.tsx";
 import { ProjectsPage } from "./pages/projects.tsx";
+import { UsagePage } from "./pages/usage.tsx";
 import { Palette } from "./palette.tsx";
 import { enterPage, nextPart } from "./parts.ts";
 import { pathOf, type Route, workspacePath } from "./route.ts";
@@ -52,7 +52,7 @@ function Denied({ why }: { why?: string }) {
   );
 }
 
-const PAGE: Partial<Record<Route["page"], string>> = { inbox: "Inbox", agents: "Agents", projects: "Projects", hosts: "Hosts", usage: "Usage", settings: "Settings" };
+const PAGE: Partial<Record<Route["page"], string>> = { inbox: "Inbox", agents: "Agents", projects: "Projects", usage: "Usage", settings: "Settings" };
 
 function Shell({ lost }: { lost: boolean }) {
   const app = useApp();
@@ -141,7 +141,7 @@ function Current({ route, here, project }: { route: Route; here?: Workspace; pro
     case "inbox": return <InboxPage item={route.item} />;
     case "agents": return <AgentsPage filter={route.filter} />;
     case "projects": return <ProjectsPage />;
-    case "hosts": case "usage": return <HostsAndUsage tab={route.page} />;
+    case "usage": return <UsagePage />;
     case "settings": return <SettingsView section={route.section} item={route.item} />;
     case "project": if (project) return <ProjectPage key={project.id} project={project} tab={route.tab} />; break;
     case "workspace": if (here) return <AgentPage key={here.id} w={here} route={route} />; break;

@@ -39,7 +39,7 @@ person is in [INTERFACE.md](INTERFACE.md).
 | --- | --- |
 | [main.tsx](../src/web/main.tsx) | the frame: which page an address gets, the shortcuts, the dialog for a new agent |
 | [shell/nav.tsx](../src/web/shell/nav.tsx) | the six sections, "At hand" (`atHand()` in `organize.ts`), and `PhoneBar` |
-| [pages/](../src/web/pages) | a file for each page: Overview (without a project `welcome.tsx`), Inbox, Agents, Projects, a project, Hosts and usage |
+| [pages/](../src/web/pages) | a file for each page: Overview (without a project `welcome.tsx`), Inbox, Usage, Agents, Projects, a project |
 | [agent/](../src/web/agent) | an agent's page, the bar for what it needs, its menu, a file for each tab, the message box |
 | [views/](../src/web/views) | the larger things in a tab: chat, timeline, tests, preview, board, graph, compare |
 | [views.ts](../src/web/views.ts) | which tabs an agent and a project have: `AGENT_TAB`, `PROJECT_TAB` |
@@ -63,14 +63,14 @@ All that is shown is in the address, so Back returns to it. No layout is stored.
 | --- | --- |
 | `#/` | Overview |
 | `#/inbox/<key>` | the Inbox, at an entry |
+| `#/usage` | how full each plan is |
 | `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `pinned`, `archived`; without one, all |
 | `#/projects` | the table of projects |
 | `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `issues/<number>`, `compare/<id>/<id>`, `settings/<spot>` |
 | `#/w/<id>/<tab>` | an agent: conversation (without a tab), `tasks`, `changes/<path>`, `tests`, `preview/<port>`, `files/<path>:<line>`, `shell/<terminal>`, `environment` |
 | `#/w/<id>/chat`, `terminal`, `timeline` | the conversation, read in that way |
 | `#/w/<id>/chat/<time>/<words>` | the chat at what was said then, with these words marked |
-| `#/hosts`, `#/usage` | Hosts and usage |
-| `#/settings/<page>/<spot>` | Settings, at a setting |
+| `#/settings/<page>/<spot>` | Settings, at a setting; the hosts are `#/settings/hosts`, and `#/hosts` from before leads there |
 
 [route.ts](../src/web/route.ts) turns an address into a `Route` (`parseRoute`) and back
 (`pathOf`). One that means nothing is Overview, a tab that isn't there is the first, and an
@@ -294,7 +294,7 @@ Every setting has one place, and a level it holds for:
 
 | Level | Place | What |
 | --- | --- | --- |
-| Mindhead | `#/settings/<page>`, `#/hosts` | this window, logins and keys, harnesses, skills, templates, schedules; the hosts |
+| Mindhead | `#/settings/<page>` | this window, logins and keys, harnesses, hosts, skills, templates, schedules |
 | A project | `#/p/<id>/settings` | what its new agents start with, their workspace, its orchestrator |
 | This agent | the box it is started from, later the model at its message box, and Environment | the same, for this one only |
 

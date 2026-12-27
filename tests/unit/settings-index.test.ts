@@ -16,6 +16,16 @@ test("addresses from before still lead somewhere", () => {
   for (const hash of ["#/settings", "#/settings/nope/x", "#/settings/constructor"]) expect(settingsAt(hash)).toEqual({ section: "general", spot: undefined });
 });
 
+test("the pages of the settings, in order, with the hosts after what runs on them", () => {
+  expect(PAGES.flatMap((g) => g.pages.map((p) => p.label))).toEqual(["General", "Logins and keys", "Harnesses", "Hosts", "Skills", "Templates", "Schedules"]);
+});
+
+test("hosts and usage are found where they are", () => {
+  expect(findSettings("hosts", [])).toContainEqual({ label: "Hosts", where: "Hosts", href: "#/settings/hosts" });
+  expect(findSettings("trust host", [])).toEqual([{ label: "Logins may be used here", where: "Hosts", href: "#/settings/hosts" }]);
+  expect(findSettings("usage", [])).toEqual([{ label: "Usage", where: "Usage", href: "#/usage" }]);
+});
+
 test("a setting is found by its name first, and by what else it is known as", () => {
   expect(findSettings("theme", projects)[0]).toEqual({ label: "Theme", where: "General", href: "#/settings/general/theme" });
   expect(findSettings("firewall", projects).map((f) => f.where)).toContain("storefront");
@@ -29,7 +39,7 @@ test("a setting is found by its name first, and by what else it is known as", ()
 
 test("search links lead to the same settings as the old addresses", () => {
   for (const { label, to } of SETTINGS) {
-    const href = `#/${to === "hosts" || to === "usage" ? to : `settings/${to}`}`;
+    const href = `#/${to === "usage" ? to : `settings/${to}`}`;
     expect(findSettings(label, projects)).toContainEqual(expect.objectContaining({ label, href }));
     if (to !== "usage") expect(parseRoute(href)).toEqual(parseRoute(`#/settings/${to === "general/shortcuts" ? "shortcuts" : to}`));
   }
@@ -47,7 +57,7 @@ test("every setting has one home: a page that is there, and a place on it that i
   const pages = new Set<string>(PAGES.flatMap((g) => g.pages.map((p) => p.to)));
   for (const s of [...SETTINGS, ...PROJECT_SETTINGS]) {
     const [page, spot] = s.to.split("/");
-    if (!["p", "projects", "hosts", "usage"].includes(page!)) expect(pages.has(page!)).toBe(true);
+    if (!["p", "projects", "usage"].includes(page!)) expect(pages.has(page!)).toBe(true);
     if (spot && spot !== "new") expect([s.to, new RegExp(`spot="${spot}"|home\\("${spot}"\\)|id="set-${spot}"|, "${spot}"\\)`).test(src)]).toEqual([s.to, true]);
   }
   const homes = PROJECT_SETTINGS.map((s) => s.label);

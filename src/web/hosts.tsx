@@ -1,46 +1,29 @@
-/** The machines agents run on, and how full each plan is. */
+/** The machines agents run on: adding and removing them, and what each can do and may be used for. */
 
-import { Ellipsis, Plus, RefreshCw } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { plain } from "../../core/untrusted.ts";
-import type { Host } from "../../shared/types.ts";
-import { Rare } from "../agent-settings.tsx";
-import { checkLook, failedStarts, hostLook } from "../status.ts";
-import { attempt, bytes, go, plural, rpc, toast, useApp } from "../store.ts";
-import { Act, Button, Card, Confirm, Field, Header, Hint, IconButton, Level, List, Menu, Notice, Page, Row, StatusDot, StatusSign, Switch, Tabs } from "../ui.tsx";
-import { askUsage, Usage, useUsageWait } from "../usage.tsx";
+import { plain } from "../core/untrusted.ts";
+import type { Host } from "../shared/types.ts";
+import { Rare } from "./agent-settings.tsx";
+import { checkLook, failedStarts, hostLook } from "./status.ts";
+import { attempt, bytes, plural, rpc, toast, useApp } from "./store.ts";
+import { Act, Button, Card, Confirm, Field, Hint, IconButton, List, Menu, Notice, PageHead, Row, StatusDot, StatusSign, Switch } from "./ui.tsx";
 import "./hosts.css";
 
-/** Two tabs, each with an address of its own. */
-export function HostsAndUsage({ tab }: { tab: "hosts" | "usage" }) {
+/** A page of the settings. */
+export function Hosts() {
+  const { hosts, workspaces } = useApp();
   const [adding, setAdding] = useState(false);
   const action = useRef<HTMLDivElement>(null);
   const close = () => {
     setAdding(false);
     action.current?.querySelector("button")?.focus();
   };
-  return <Level className="hosts-and-usage" header={<Header title="Hosts and usage">
-    <div className="host-tabs" data-part="tabs"><Tabs label="Hosts and usage" value={tab} onChange={(next) => { setAdding(false); go(`/${next}`); }} items={[{ value: "hosts", label: "Hosts" }, { value: "usage", label: "Usage" }]} /></div>
-    <div className="host-action" ref={action}>{tab === "usage"
-      ? <AskAgain />
-      : <Button icon={Plus} aria-label="Add a host" data-tip="Add a host" aria-expanded={adding} onClick={() => setAdding(!adding)} className="can-shrink"><span>Add a host</span></Button>}
-    </div>
-  </Header>}><Page>{tab === "usage" ? <Usage /> : <Hosts adding={adding} close={close} />}</Page></Level>;
-}
-
-export function AskAgain() {
-  const wait = useUsageWait();
-  return <span className="ask-again" data-tip={wait} tabIndex={wait ? 0 : undefined} aria-label={wait}>
-    <Act icon={RefreshCw} disabled={!!wait} run={() => askUsage()}>Ask again</Act>
-  </span>;
-}
-
-function Hosts({ adding, close }: { adding: boolean; close(): void }) {
-  const { hosts, workspaces } = useApp();
   const counts = new Map<string, number>();
   for (const w of workspaces) if (!w.archivedAt) counts.set(w.hostId, (counts.get(w.hostId) ?? 0) + 1);
   return (
     <>
+      <PageHead title="Hosts" actions={<div ref={action}><Button icon={Plus} aria-expanded={adding} onClick={() => setAdding(!adding)}>Add a host</Button></div>}>The machines your agents run on. Which one an agent starts on is in its project's settings.</PageHead>
       {adding && <NewHost onDone={close} />}
       {hosts.length ? <List>{hosts.map((h) => <HostRow key={h.id} host={h} agents={counts.get(h.id) ?? 0} />)}</List> : <Hint>Hosts appear here when added.</Hint>}
     </>

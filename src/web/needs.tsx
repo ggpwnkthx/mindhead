@@ -201,7 +201,7 @@ function OfflineHost({ host, agents, onDone, settled }: { host: Host; agents: nu
   if (settled && resolved) return <Waits look={workspaceLook("done")} title="This entry is dealt with" />;
   const look = hostLook(live ?? host);
   return <Waits tone={look.tone === "failed" ? "failed" : undefined} look={look} title={look.label} form={<Said>{said}</Said>} actions={<>
-    <a className="btn ghost" href="#/hosts">Hosts</a>
+    <a className="btn ghost" href="#/settings/hosts">Hosts</a>
     <Act kind="primary" icon={RefreshCw} data-next="" run={check}>Check host</Act>
   </>}>{plural(agents, "agent")} on it.{live?.error && <>{"\n"}{plain(live.error, 4000)}</>}</Waits>;
 }
@@ -245,7 +245,7 @@ function SignIn({ w, onDone }: { w: Workspace; onDone?(): void }) {
   const service = w.model && all.find((l) => l.harnesses.some((x) => x.id === w.harness && x.model) && `${w.model}/`.startsWith(`${l.id}/`));
   const keyKind = accounts.length ? "ghost" : "primary";
   const actions = service ? <Button kind="primary" data-next="" onClick={() => ask({ w, key: service.id, afterClose })}>{service.key ? "Change the key" : "Add the key"}</Button>
-    : refused ? <a className="btn" href="#/hosts" data-next="">Hosts</a>
+    : refused ? <a className="btn" href="#/settings/hosts" data-next="">Hosts</a>
     : <>
       {keys.length === 1 ? <Button kind={keyKind} data-next={accounts.length ? undefined : ""} onClick={() => ask({ w, key: keys[0]!.id, afterClose })}>Use an API key</Button>
         : keys.length > 1 && <Menu align="end" items={keys.map((l) => ({ label: l.name, run: () => ask({ w, key: l.id, afterClose }) }))} trigger={(p) => <Button kind={keyKind} data-next={accounts.length ? undefined : ""} {...p}>Use an API key</Button>} />}

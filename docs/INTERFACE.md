@@ -6,10 +6,10 @@ At the left are six sections. They are there on every page.
 | --- | --- |
 | [Overview](#overview) | everything that is going on: a card for each project with its goal, its agents and what holds it up, the room that is left, and the box for the next task |
 | [Inbox](#inbox) | everything that waits for you, and what has finished |
+| [Usage](#usage) | how much of each plan or key is used up |
 | [Agents](#agents) | all of them in a table, to filter and to sort |
 | [Projects](#projects) | each project with its agents, [board and graph](ORCHESTRATION.md#the-board-and-the-graph), [issues](#issues), [comparison](#comparing-agents) and settings |
-| [Hosts and usage](#hosts-and-usage) | the machines agents run on, and how much of each plan is used up |
-| [Settings](#settings) | this window, logins and keys, harnesses, skills, templates, schedules |
+| [Settings](#settings) | this window, logins and keys, harnesses, the [hosts](#hosts) agents run on, skills, templates, schedules |
 
 Above them are Search and New agent. Below them, **At hand** has up to eight agents that
 are a click away: the one you have open, those that need you, the ones you
@@ -56,7 +56,7 @@ line below the cards. A card has:
 **Room** has a meter for each plan that something runs on whose limit is known, with its
 fullest limit, and what is left in words for a plan whose limit isn't known. Each host has
 its agents. It is quiet until a plan runs short or a host is offline. More is
-under [Hosts and usage](#hosts-and-usage).
+under [Usage](#usage), and in Settings under [Hosts](#hosts).
 
 Without a project, Overview has the four steps to set Mindhead up: the container engine,
 signing in, a project, and the first task.
@@ -96,6 +96,11 @@ to open the agent, but "Open agent" does. Once an entry is settled the next one 
 **Finished** has the agents that are done, with their reports. Nothing there waits for you,
 so it isn't counted. "Got it" clears an entry. One without a report also goes when you look
 at the agent.
+
+## Usage
+
+Every service with how much of its plan or key is used up and when it starts over, those that
+run short first. "Ask again" asks them all. See [USAGE.md](USAGE.md).
 
 ## Agents
 
@@ -161,16 +166,6 @@ other people: it is shown as text, and nothing in it is run or loaded.
 
 You stay on the list, and a note says where the issue went, with a link there. Search has
 "Issues of <project>" for every project.
-
-## Hosts and usage
-
-**Hosts** lists the machines your agents run on. "Add a host" connects another one over SSH
-([GETTING-STARTED.md](GETTING-STARTED.md)). A host's menu checks the connection and shows
-the details: whether logins may be used there, its isolation and images, and what can be
-cleaned up.
-
-**Usage** has how much of each plan or key is used up and when it starts over. See
-[USAGE.md](USAGE.md).
 
 ## An agent
 
@@ -588,7 +583,7 @@ the agent.
 ## Settings
 
 Settings has what holds for all of Mindhead: how this window looks and when it notifies you,
-logins and keys, harnesses, skills, templates and schedules. "Find a setting" searches the
+logins and keys, harnesses, [hosts](#hosts), skills, templates and schedules. "Find a setting" searches the
 projects' settings too, and so does ⌘K.
 
 What holds for one project is in the Settings tab of its page: what new agents start with,
@@ -596,6 +591,13 @@ the setup and test commands, the main branch, image, ports and limits, the skill
 its agents get, whether they may publish without asking, and its orchestrator, with whether it
 may give [public skills](SKILLS.md#a-public-skill-for-one-task), whether they are assessed first and by whom, and what you decided about them. What you
 choose for one agent goes before the project's setting.
+
+### Hosts
+
+The page Hosts lists the machines your agents run on. "Add a host" connects another one over SSH
+([GETTING-STARTED.md](GETTING-STARTED.md)). A host's menu checks the connection and shows
+the details: whether logins may be used there, its isolation and images, and what can be
+cleaned up.
 
 ## Shortcuts
 
@@ -736,7 +738,7 @@ is what a harness other than Claude Code and Codex wrote down.
 
 ## On a phone
 
-You get one thing at a time. The bar at the bottom has Overview, Inbox, Agents, Projects and,
+You get one thing at a time. The bar at the bottom has Overview, Inbox, Usage, Agents and,
 under More, the rest. On an agent's or a project's page the bar has the tabs of that page
 instead, and the arrow at the top left leads back to the table. The terminal has the keys a
 phone lacks. See
