@@ -271,19 +271,25 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       return item;
     }),
     "queue.update": (p) => change(() => Object.assign(queued(p.id).item, { text: p.text })),
+    "queue.hold": (p) => change((s) => {
+      for (const q of Object.values(s.queued)) {
+        q.editing = q.editing?.filter((id) => id !== p.id);
+        if (p.on && q.items.some((m) => m.id === p.id)) (q.editing ??= []).push(p.id);
+      }
+    }),
     "queue.move": (p) => change(() => {
       const { q, item } = queued(p.id);
       const rest = q.items.filter((m) => m !== item);
       q.items = rest.toSpliced(p.to, 0, item).map((m, pos) => ({ ...m, pos }));
     }),
-    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); return { items: [item], line }; }),
-    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; return { items, line: items.map((m) => m.id) }; }),
+    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
+    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) (q.gone ??= {})[m.id] = "removed"; return { items, line: items.map((m) => m.id) }; }),
     "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); q.items = [...q.items, ...p.items].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
     "queue.pause": (p) => change(() => void (queue(p.workspaceId).paused = p.paused)),
     "queue.send": (p) => change(() => {
       const text = p.text ?? queue(p.workspaceId).items.find((m) => m.id === p.id)?.text;
       if (text) conversations.say(p.workspaceId, text);
-      if (p.id) drop(queue(p.workspaceId).items, p.id);
+      if (p.id) { const q = queue(p.workspaceId); drop(q.items, p.id); (q.gone ??= {})[p.id] = "sent"; }
       demo.workspace(p.workspaceId).agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
       return "sent" as const;
     }),

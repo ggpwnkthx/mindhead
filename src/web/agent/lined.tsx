@@ -1,10 +1,10 @@
 /** What is lined up for an agent: above the message box while it runs, and below why it doesn't when it doesn't. */
 
 import { ArrowDown, ArrowUp, Ellipsis, GripVertical, ListPlus, Pause, Play, Send, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
 import type { AppState, QueuedMessage, TakenOut, Workspace } from "../../shared/types.ts";
 import { canOnlyRead } from "../attention.ts";
-import { clearDraft, useDraft } from "../drafts.ts";
+import { clearDraft, draftOf, setDraft, useDraft } from "../drafts.ts";
 import { useSay } from "../say.ts";
 import { blanksLeft } from "../snippets.tsx";
 import { attempt, message, plural, rpc, sentWords, toast, useApp } from "../store.ts";
@@ -28,9 +28,9 @@ export function startTip(q: Line): string | undefined {
 
 /** Below the conversation of one that doesn't run. What is written there is lined up, as `mindhead queue add` does. */
 export function LinedAway({ w }: { w: Workspace }) {
-  const q = useApp().queued[w.id];
+  const { items, gone } = useLine(w);
   const box = canOnlyRead(w);
-  if (!box && !q?.items.length) return null;
+  if (!box && !items.length && !gone.length) return null;
   return <div className="queue" data-part="composer"><Lined w={w} />{box && <LineUp w={w} />}</div>;
 }
 
@@ -61,42 +61,121 @@ async function putBack(workspaceId: string, taken: TakenOut): Promise<void> {
   try { await rpc("queue.putBack", { workspaceId, ...taken }); } catch (err) { toast(message(err), { bad: true, action: { label: "Try again", run: () => void putBack(workspaceId, taken) } }); }
 }
 
+// ── Editing ──────────────────────────────────────────────────────────────
+
+/**
+ * The messages that are being edited in this window, each as it was then. They
+ * are kept outside of the list, and what is written with the drafts, so that an
+ * edit is still there when its message is gone or another page was in front.
+ */
+interface Edit { m: QueuedMessage; /** What became of it, if it was gone when the edit was closed and opened again. */ gone?: "sent" | "removed" }
+let edits: readonly Edit[] = [];
+const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+const setEdits = (next: readonly Edit[]) => { edits = next; for (const l of listeners) l(); };
+const useEdits = () => useSyncExternalStore(subscribe, () => edits, () => edits);
+const editKey = (id: string) => `queued ${id}`;
+const without = (id: string) => edits.filter((e) => e.m.id !== id);
+
+export function openEdit(m: QueuedMessage, text = m.text, gone?: Edit["gone"]): void {
+  setDraft(editKey(m.id), text);
+  setEdits([...without(m.id), { m, gone }]);
+  focusOn(m.id, " textarea");
+}
+
+export function closeEdit(id: string): void {
+  setEdits(without(id));
+  setDraft(editKey(id), "");
+  void rpc("queue.hold", { id, on: false }).catch(() => {});
+}
+
+/** Tells the controller for as long as the edit is open. It forgets after three minutes, so one that got lost doesn't matter. */
+export function keepHeld(id: string, everyMs = 45_000): () => void {
+  const say = () => void rpc("queue.hold", { id, on: true }).catch(() => {});
+  say();
+  const timer = setInterval(say, everyMs);
+  return () => clearInterval(timer);
+}
+
+/** The keyboard goes to a message, or to something in it, once it is drawn. If it is gone, to the message box. */
+function focusOn(id: string, inside = ""): void {
+  setTimeout(() => {
+    const el = document.querySelector<HTMLElement>(`[data-message="${id}"]${inside}`) ?? document.querySelector<HTMLElement>(".say textarea");
+    el?.focus();
+    if (el && "setSelectionRange" in el) (el as HTMLTextAreaElement).setSelectionRange((el as HTMLTextAreaElement).value.length, (el as HTMLTextAreaElement).value.length);
+  });
+}
+
+// ── The list ─────────────────────────────────────────────────────────────
+
+/** What waits for an agent, and the edits whose message is gone. One that waits for another agent now is edited there. */
+function useLine(w: Workspace): { q: Line; items: QueuedMessage[]; gone: Edit[] } {
+  const { queued } = useApp();
+  const q = queued[w.id];
+  const gone = useEdits().filter((e) => e.m.workspaceId === w.id && !Object.values(queued).some((x) => x.items.some((m) => m.id === e.m.id)));
+  return { q, items: q?.items ?? [], gone };
+}
+
 /** The messages that wait for their turn. */
 export function Lined({ w }: { w: Workspace }) {
-  const q = useApp().queued[w.id];
+  const { q, items, gone } = useLine(w);
+  const open = useEdits();
   const say = useSay(w);
-  const why = awayWhy(w, q) ?? say.why;
-  const [editing, setEditing] = useState<string>();
-  const items = q?.items ?? [];
-  if (!items.length) return null;
+  const why = awayWhy(w, q) ?? say.why ?? (items.every((m) => q?.editing?.includes(m.id)) ? `Waiting while you edit ${items.length === 1 ? "it" : "them"}.` : undefined);
+  if (!items.length && !gone.length) return null;
   const move = (id: string, to: number) => void attempt(() => rpc("queue.move", { id, to }));
   return (
     <>
-      <div className="queue-head">
+      {items.length > 0 && <div className="queue-head">
         <span>{plural(items.length, "message")} waiting</span>
         {why && <span className="queue-why">{why}</span>}
         <span className="grow" />
         <Button kind="ghost" icon={q?.paused ? Play : Pause} onClick={() => void attempt(() => rpc("queue.pause", { workspaceId: w.id, paused: !q?.paused }))}>{q?.paused ? "Resume" : "Pause"}</Button>
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More for this queue" {...p} />} items={[{ label: "Clear", note: "Removes every message that waits", icon: Trash2, danger: true, run: () => void takeOut(w.id, () => rpc("queue.clear", { workspaceId: w.id })) }]} />
-      </div>
+      </div>}
+      {/* One list for both, so that a box stays the same one, with the keyboard in it, when its message goes. */}
       <ol className="queue-list">
-        {items.map((m, n) => <Queued key={m.id} m={m} n={n} last={items.length - 1} editing={editing === m.id} onEdit={setEditing} move={move} away={w.state !== "running"} />)}
+        {[
+          ...gone.map(({ m, gone }) => <Queued key={m.id} m={m} n={-1} last={-1} editing gone={q?.gone?.[m.id] ?? gone ?? "unknown"} move={move} w={w} />),
+          ...items.map((m, n) => <Queued key={m.id} m={m} n={n} last={items.length - 1} editing={open.some((e) => e.m.id === m.id)} move={move} w={w} />),
+        ]}
       </ol>
     </>
   );
 }
 
-function Queued({ m, n, last, editing, onEdit, move, away }: { m: QueuedMessage; n: number; last: number; editing: boolean; onEdit(id: string | undefined): void; move(id: string, to: number): void; away: boolean }) {
-  const [draft, setDraft] = useState(m.text);
+const GONE = {
+  sent: "This message was sent as it was. Send your version as a new one?",
+  removed: "This message was removed. Send your version as a new one?",
+  unknown: "This message isn't in the queue any more. Send your version as a new one?",
+};
+
+function Queued({ m, n, last, editing, gone, move, w }: { m: QueuedMessage; n: number; last: number; editing: boolean; /** It isn't in the line any more, and only the edit is left. */ gone?: keyof typeof GONE; move(id: string, to: number): void; w: Workspace }) {
+  const [draft, setText] = useDraft(editKey(m.id));
   const [over, setOver] = useState(false);
   const row = useRef<HTMLLIElement>(null);
   const followed = useRef(false);
-  const edit = () => { setDraft(m.text); onEdit(m.id); };
-  const save = async () => { if ((await attempt(() => rpc("queue.update", { id: m.id, text: draft }))).ok) onEdit(undefined); };
+  const saving = useRef(false);
+  const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    const r = await attempt<unknown>(() => (gone ? rpc("queue.add", { workspaceId: w.id, text: draft }) : rpc("queue.update", { id: m.id, text: draft })), gone && "Queued");
+    saving.current = false;
+    // What was written in the meantime isn't saved yet.
+    if (!r.ok || draftOf(editKey(m.id)) !== draft) return;
+    closeEdit(m.id);
+  };
+  const cancel = () => {
+    closeEdit(m.id);
+    if (draft.trim() && draft !== m.text) toast("Your changes are dropped", { action: { label: "Undo", run: () => openEdit(m, draft, gone === "unknown" ? undefined : gone) } });
+  };
+  // While this is in the page. Somebody who went elsewhere doesn't hold up the queue for long.
+  useEffect(() => (editing && !gone ? keepHeld(m.id) : undefined), [editing, !gone, m.id]);
   const step = (to: number) => { followed.current = true; move(m.id, to); };
   // Moved with the keys, the row stays under the fingers.
   useEffect(() => { if (followed.current) { followed.current = false; row.current?.focus(); } }, [n]);
   const keys = (e: KeyboardEvent) => {
+    if (gone) return;
     if (e.altKey && e.key === "ArrowUp" && n > 0) { e.preventDefault(); step(n - 1); }
     else if (e.altKey && e.key === "ArrowDown" && n < last) { e.preventDefault(); step(n + 1); }
   };
@@ -104,23 +183,24 @@ function Queued({ m, n, last, editing, onEdit, move, away }: { m: QueuedMessage;
     e.preventDefault();
     setOver(false);
     const id = e.dataTransfer.getData("text/plain");
-    if (id && id !== m.id) move(id, n);
+    if (id && id !== m.id && !gone) move(id, n);
   };
   return (
-    <li ref={row} draggable={!editing} tabIndex={0} className={over ? "over" : ""} aria-label={`Message ${n + 1} of ${last + 1}`} onKeyDown={keys} onDragStart={(e) => e.dataTransfer.setData("text/plain", m.id)} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-      <GripVertical className="grip" />
-      <span className="queue-n">{n + 1}</span>
+    <li ref={row} data-message={m.id} draggable={!editing} tabIndex={0} className={gone ? "gone" : over ? "over" : ""} aria-label={gone ? "Your version of a message that is gone" : `Message ${n + 1} of ${last + 1}`} onKeyDown={keys} onDragStart={(e) => e.dataTransfer.setData("text/plain", m.id)} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
+      {!gone && <GripVertical className="grip" />}
+      {!gone && <span className="queue-n">{n + 1}</span>}
       {editing ? (
-        <textarea autoFocus value={draft} rows={Math.min(6, draft.split("\n").length)} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void save(); } else if (e.key === "Escape") onEdit(undefined); }} aria-label="Edit the message" />
+        <textarea value={draft} rows={Math.min(6, draft.split("\n").length)} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void save(); } else if (e.key === "Escape") cancel(); }} aria-label="Edit the message" />
       ) : (
-        <button type="button" className="queue-text" onClick={edit} data-tip="Edit it">{m.text}</button>
+        <button type="button" className="queue-text" onClick={() => openEdit(m)} data-tip="Edit it">{m.text}</button>
       )}
-      {editing ? <Button kind="primary" onClick={() => void save()}>Save</Button> : <>
-        <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />
-        <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
-        {!away && <IconButton icon={Send} label="Send now" onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />}
-      </>}
-      <IconButton icon={editing ? X : Trash2} label={editing ? "Cancel" : "Remove"} onClick={() => (editing ? onEdit(undefined) : void takeOut(m.workspaceId, () => rpc("queue.delete", { id: m.id })))} />
+      {gone ? <div className="queue-gone"><p role="status">{GONE[gone]}</p><Button kind="ghost" onClick={cancel}>Discard</Button><Button kind="primary" icon={ListPlus} disabled={!draft.trim()} onClick={() => void save()}>Queue</Button></div>
+        : editing ? <><Button kind="primary" onClick={() => void save()}>Save</Button><IconButton icon={X} label="Cancel" onClick={cancel} /></> : <>
+          <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />
+          <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
+          {w.state === "running" && <IconButton icon={Send} label="Send now" onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />}
+          <IconButton icon={Trash2} label="Remove" onClick={() => void takeOut(m.workspaceId, () => rpc("queue.delete", { id: m.id }))} />
+        </>}
     </li>
   );
 }

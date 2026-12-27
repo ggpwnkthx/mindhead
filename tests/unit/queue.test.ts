@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { AgentState, ProjectConfig, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
@@ -388,5 +388,85 @@ describe("taking out and putting back", () => {
     expect(during).toEqual([[], ["two"]]);
     expect([typed, texts()]).toEqual([["one"], []]);
     expect(app.queue.delete(one!.id).items).toEqual([]);
+  });
+});
+
+describe("a message that somebody edits", () => {
+  /** The turn that was started is over, so the next message may go. */
+  const turnOver = async () => { working(); await flush(); idle(10_000); await flush(); };
+
+  test("is held, and the next one goes; the only one waits until the edit is over", async () => {
+    const one = app.queue.add(config.id, "one");
+    app.queue.add(config.id, "two");
+    app.queue.hold(one.id, true);
+    expect(app.queue.view(config.id).editing).toEqual([one.id]);
+    await flush();
+    expect([typed, texts()]).toEqual([["two"], ["one"]]);
+    await turnOver();
+    expect(typed).toEqual(["two"]);
+    app.queue.update(one.id, "one, and a half");
+    app.queue.hold(one.id, false);
+    expect(app.queue.view(config.id).editing).toBeUndefined();
+    await flush();
+    expect(typed).toEqual(["two", "one, and a half"]);
+  });
+
+  test("isn't held for ever when its window is away, but for as long as that says so", async () => {
+    const one = app.queue.add(config.id, "one");
+    const long = app.queue.editMs;
+    const start = Date.now();
+    const clock = spyOn(Date, "now").mockReturnValue(start);
+    try {
+      app.queue.hold(one.id, true);
+      clock.mockReturnValue(start + long - 1);
+      app.queue.hold(one.id, true);
+      clock.mockReturnValue(start + 2 * long - 2);
+      await flush();
+      expect(typed).toEqual([]);
+      clock.mockReturnValue(start + 2 * long);
+      await flush();
+    } finally {
+      clock.mockRestore();
+    }
+    expect(typed).toEqual(["one"]);
+    // It comes back, and hears what became of the message.
+    expect(app.queue.view(config.id)).toMatchObject({ items: [], gone: { [one.id]: "sent" } });
+    app.queue.hold(one.id, false);
+    expect(app.queue.view(config.id).gone).toBeUndefined();
+  });
+
+  test("says how it went when it was sent or removed all the same", async () => {
+    const [one, two, three] = ["one", "two", "three"].map((text) => app.queue.add(config.id, text));
+    for (const m of [one, two]) app.queue.hold(m!.id, true);
+    await app.queue.send({ workspaceId: config.id, id: one!.id });
+    app.queue.clear(config.id);
+    // Nobody edited the third, so nobody has to hear of it.
+    expect(app.queue.view(config.id).gone).toEqual({ [one!.id]: "sent", [two!.id]: "removed" });
+    app.queue.putBack(config.id, { items: [two!, three!], line: [two!.id, three!.id] });
+    expect(app.queue.view(config.id).gone).toEqual({ [one!.id]: "sent" });
+  });
+
+  test("doesn't hold up Mindhead's news", async () => {
+    const one = app.queue.add(config.id, "one");
+    app.store.queued.put({ ...one, at: 1 });
+    app.queue.hold(one.id, true);
+    app.messenger.tell(config.id, "an agent finished");
+    await news();
+    expect(typed).toEqual(["[Mindhead] an agent finished"]);
+  });
+
+  test("can't be saved or sent again while it is being typed in, so no text is lost and none goes twice", async () => {
+    const one = app.queue.add(config.id, "one");
+    const said: string[] = [];
+    const { link } = live();
+    live().link = { call: async (...p: unknown[]) => {
+      try { app.queue.update(one.id, "better"); } catch (err) { said.push(String(err)); }
+      await app.queue.send({ workspaceId: config.id, id: one.id }).catch((err) => said.push(String(err)));
+      return link.call(...p);
+    } };
+    await flush();
+    await Bun.sleep(1);
+    expect(said).toEqual(Array(2).fill("Error: that message is going out right now"));
+    expect([typed, atOnce]).toEqual([["one"], []]);
   });
 });

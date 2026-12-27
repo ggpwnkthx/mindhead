@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { FunctionComponent, ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { InboxItem, QueuedMessage, TakenOut, Workspace } from "../../src/shared/types.ts";
+import type { AppState, InboxItem, QueuedMessage, TakenOut, Workspace } from "../../src/shared/types.ts";
 import { standIn } from "./fake-store.ts";
 
 // The box reads the state and calls the server through the UI's store; here those are a stand-in.
-let state: { templates: never[]; commands: never[]; projects: never[]; harnesses: object[]; workspaces: Workspace[]; tasks: never[]; models: object; about: object; inbox: object[]; queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }> };
+type Q = AppState["queued"][string];
+let state: { templates: never[]; commands: never[]; projects: never[]; harnesses: object[]; workspaces: Workspace[]; tasks: never[]; models: object; about: object; inbox: object[]; queued: AppState["queued"] };
 type Notice = { text: string; bad?: boolean; action?: { label: string; run(): void } };
 const notices: Notice[] = [];
 const calls: [string, object][] = [];
@@ -20,11 +21,12 @@ standIn({
 
 const { addToMessage, Composer } = await import("../../src/web/agent/composer.tsx");
 const { Menu } = await import("../../src/web/ui.tsx");
+const { closeEdit, keepHeld, openEdit } = await import("../../src/web/agent/lined.tsx");
 const { clearDraft, draftOf, setDraft } = await import("../../src/web/drafts.ts");
 
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const item = (id: string, text: string, pos: number): QueuedMessage => ({ id, workspaceId: w.id, text, pos, at: pos });
-const show = (q?: { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }, { of = w, inbox = [], harnesses = [] }: { of?: Workspace; inbox?: Partial<InboxItem>[]; harnesses?: object[] } = {}) => {
+const show = (q?: Q, { of = w, inbox = [], harnesses = [] }: { of?: Workspace; inbox?: Partial<InboxItem>[]; harnesses?: object[] } = {}) => {
   state = { templates: [], commands: [], projects: [], harnesses, workspaces: [of], tasks: [], models: {}, about: { models: {} }, inbox, queued: q ? { [w.id]: q } : {} };
   return renderToStaticMarkup(<Composer w={of} />).replace(/<svg.*?<\/svg>/gs, "");
 };
@@ -132,10 +134,21 @@ function drawn(root: ReactNode): ReactElement<Props>[] {
 }
 /** The server's stand-in answers at once, so by the next task a press has done all that it does. */
 const settled = () => new Promise((done) => setTimeout(done, 1));
-type Q = { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string };
 const composer = (q: Q, of = w) => { show(q, { of }); return drawn(<Composer w={of} />); };
 const labelled = (all: ReactElement<Props>[], label: string) => all.filter((e) => typeof e.type === "string" && e.props["aria-label"] === label);
-afterEach(() => { notices.length = calls.length = 0; answers = {}; });
+/** What gets the keyboard, as the selector it was looked for with. `there` says what the page has. */
+let focused: string[] = [];
+let there = (_selector: string) => true;
+const page = globalThis.document;
+beforeEach(() => { globalThis.document = { querySelector: (s: string) => (there(s) ? { focus: () => focused.push(s) } : null) } as unknown as Document; });
+afterEach(async () => {
+  for (const id of ["a", "b", "c"]) closeEdit(id);
+  await settled();
+  globalThis.document = page;
+  notices.length = calls.length = focused.length = 0;
+  answers = {};
+  there = () => true;
+});
 
 describe("removing and undoing", () => {
   const three = [item("a", "first thing", 0), item("b", "second thing", 1), item("c", "third thing", 2)];
@@ -187,5 +200,84 @@ describe("removing and undoing", () => {
     await undo();
     expect(calls.map(([m]) => m)).toEqual(["queue.delete", "queue.putBack", "queue.putBack"]);
     expect(notices).toHaveLength(2);
+  });
+});
+
+describe("an edit under way", () => {
+  const a = item("a", "first thing", 0);
+  const b = item("b", "second thing", 1);
+  const box = (all: ReactElement<Props>[]) => labelled(all, "Edit the message")[0]!;
+  const key = (key: string) => ({ key, shiftKey: false, nativeEvent: {}, preventDefault() {} });
+  const press = (all: ReactElement<Props>[], words: string) => all.find((e) => e.type === "button" && [e.props.children].flat().includes(words))!.props.onClick();
+
+  test("the controller hears of it, again and again, until it is closed", async () => {
+    const stop = keepHeld("a", 5);
+    await Bun.sleep(30);
+    stop();
+    const beats = calls.length;
+    expect(beats).toBeGreaterThan(1);
+    expect(calls[0]).toEqual(["queue.hold", { id: "a", on: true }]);
+    await Bun.sleep(20);
+    expect(calls).toHaveLength(beats);
+    openEdit(a);
+    closeEdit("a");
+    expect(calls.at(-1)).toEqual(["queue.hold", { id: "a", on: false }]);
+  });
+
+  test("the line says that the queue waits for it", () => {
+    expect(show({ items: [a], ready: true, editing: ["a"] })).toContain("Waiting while you edit it.");
+    expect(show({ items: [a, b], ready: true, editing: ["a"] })).not.toContain("while you edit");
+    // A turn it is in is the nearer reason.
+    expect(show({ items: [a], ready: false, editing: ["a"] })).toContain("Waiting for it to finish this turn.");
+  });
+
+  test("the box stays with what was written when its message went out", async () => {
+    openEdit(a);
+    box(composer({ items: [a, b], ready: false })).props.onChange({ target: { value: "first thing, but better" } });
+    const html = show({ items: [b], ready: false, gone: { a: "sent" } });
+    expect(html).toContain("first thing, but better</textarea>");
+    expect(html).toContain("This message was sent as it was. Send your version as a new one?");
+    // Also when it was the last one, and on the page of one that doesn't run.
+    expect(show({ items: [], ready: true, gone: { a: "sent" } })).toContain("first thing, but better</textarea>");
+    expect(show({ items: [], ready: true, gone: { a: "removed" } })).toContain("This message was removed.");
+    expect(show({ items: [], ready: true })).toContain("isn&#x27;t in the queue any more");
+    press(composer({ items: [b], ready: false, gone: { a: "sent" } }), "Queue");
+    await settled();
+    expect(calls.filter(([m]) => m === "queue.add")).toEqual([["queue.add", { workspaceId: w.id, text: "first thing, but better" }]]);
+    expect(show({ items: [b], ready: false })).not.toContain("Edit the message");
+  });
+
+  test("what can't be saved stays in the box", async () => {
+    openEdit(a, "better");
+    answers = { "queue.update": () => { throw new Error("that message is going out right now"); } };
+    press(composer({ items: [a], ready: false }), "Save");
+    await settled();
+    expect(show({ items: [a], ready: false })).toContain("better</textarea>");
+  });
+
+  test("Escape, Cancel and Discard say what they drop, and Undo brings it back", async () => {
+    openEdit(a, "better");
+    box(composer({ items: [a], ready: false })).props.onKeyDown(key("Escape"));
+    expect(show({ items: [a], ready: false })).not.toContain("better");
+    expect(notices).toMatchObject([{ text: "Your changes are dropped", action: { label: "Undo" } }]);
+    notices[0]!.action!.run();
+    expect(show({ items: [a], ready: false })).toContain("better</textarea>");
+    press(composer({ items: [], ready: true, gone: { a: "sent" } }), "Discard");
+    expect(show({ items: [], ready: true })).not.toContain("better");
+    notices[1]!.action!.run();
+    expect(show({ items: [], ready: true })).toContain("This message was sent as it was.");
+    closeEdit("a");
+    // Nothing was changed, so there is nothing to say.
+    openEdit(b);
+    box(composer({ items: [b], ready: false })).props.onKeyDown(key("Escape"));
+    expect(notices).toHaveLength(2);
+  });
+
+  test("two messages can be edited at once, and neither loses its text", () => {
+    openEdit(a, "better");
+    openEdit(b, "also better");
+    const html = show({ items: [a, b], ready: false });
+    expect(html).toContain(">better</textarea>");
+    expect(html).toContain(">also better</textarea>");
   });
 });

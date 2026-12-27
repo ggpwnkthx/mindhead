@@ -12,6 +12,11 @@
 .queue-text { flex: 1; min-width: 0; max-height: 4.4em; padding: 3px 6px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-s); }
 .queue-text:hover { background: var(--select); }
 .queue-list textarea { flex: 1; min-width: 0; resize: none; }
+/* The message is gone, and what was written stays until somebody says what becomes of it. */
+.queue-list li.gone { flex-wrap: wrap; }
+.queue-list li.gone textarea { flex: 0 0 100%; }
+.queue-gone { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 0 4px 2px; }
+.queue-gone p { flex: 1; min-width: 0; color: var(--amber); font-size: var(--size-s); }
 .queue-list .icon-btn { width: 24px; height: 24px; }
 
 @media (max-width: 760px) {

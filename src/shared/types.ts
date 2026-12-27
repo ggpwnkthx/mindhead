@@ -1111,7 +1111,13 @@ export interface AppState {
   /** How many messages wait for an agent, by workspace. */
   untold: Record<string, number>;
   /** What a person has lined up for an agent, by workspace: what waits, whether a message would go in right now, and why not. */
-  queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }>;
+  queued: Record<string, {
+    items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string;
+    /** The messages that are held because somebody edits them. */
+    editing?: string[];
+    /** What became of messages that went while somebody was editing them, by id. */
+    gone?: Record<string, "sent" | "removed">;
+  }>;
   notes: ReviewNote[];
   schedules: Schedule[];
   logins: LoginInfo[];
