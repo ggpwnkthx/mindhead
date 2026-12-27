@@ -14,7 +14,7 @@ import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
 import { copyNotice, reservedSkill, missingLine, skillChanges } from "../shared/skills.ts";
-import { fill, forProject, knownFor } from "../shared/snippets.ts";
+import { fill, forProject, knownFor, LATER } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
 import { sentLine } from "../shared/sent.ts";
@@ -824,7 +824,8 @@ function listHarnesses(s: AppState, only?: string): void {
 async function create(prompt: string): Promise<void> {
   const s = await state();
   const p = await project(s);
-  const text = flags.template ? [await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch }), prompt].filter((x) => x.trim()).join("\n\n") : prompt;
+  // Its name and its branch come from the task, so those blanks stay in it until the controller has settled both.
+  const text = flags.template ? [await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch, ...Object.fromEntries(LATER.map((name) => [name, `{{${name}}}`])) }), prompt].filter((x) => x.trim()).join("\n\n") : prompt;
   const common = {
     projectId: p.id, harness: flags.harness, model: flags.model === "default" ? "" : flags.model, name: flags.name, base: flags.base, image: flags.image,
     skills: flags.skill,
@@ -832,7 +833,7 @@ async function create(prompt: string): Promise<void> {
     nested: on(flags.containers), egress: egress(),
     limits: { ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
   };
-  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: text || undefined });
+  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: text || undefined, fillIn: !!flags.template });
   return settled(w.id);
 }
 

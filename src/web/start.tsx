@@ -6,7 +6,7 @@
 
 import { Bot, ChevronDown, ChevronRight, CircleDot, FolderGit2, GitBranch, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { fill } from "../shared/snippets.ts";
+import { fill, LATER } from "../shared/snippets.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AppState } from "../shared/types.ts";
 import { AgentRows, CrewRows, crewWords, startWords } from "./agent-settings.tsx";
@@ -14,7 +14,7 @@ import { chosen, differing, type Own, startOf } from "./levels.ts";
 import { loginNote, loginsOf } from "./login-words.ts";
 import { pathOf, projectSettingsPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
-import { blanksLeft, SaveTemplate, TemplatePick, useBlanks } from "./snippets.tsx";
+import { FillFirst, SaveTemplate, TemplatePick, useTemplates } from "./snippets.tsx";
 import { loginTrouble } from "./status.ts";
 import { attempt, go, plural, rpc, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
 import { Button, Choice, Dialog, isMod, keyName, Menu, Notice, Pick, Row, Segmented } from "./ui.tsx";
@@ -82,10 +82,11 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   useEffect(() => { const el = area.current!; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text, shut]);
   // It is the last thing on its page, so most of what opens would be below the edge.
   useEffect(() => { if (folded && !shut) area.current!.closest(".start-box")!.scrollIntoView({ block: "nearest" }); }, [folded, shut]);
-  // A template went in: its first blank is selected, and Tab goes to the next.
-  const [putIn, setPutIn] = useState(0);
   const [saving, setSaving] = useState(false);
-  useBlanks(area, putIn);
+  // An Undo comes later than the text it is asked in.
+  const written = useRef(text);
+  written.current = text;
+  const templates = useTemplates(area, { read: () => written.current, write: setText, known: { project: project.name, base: base || project.defaultBranch }, later: LATER });
 
   // One agent for this task, or the one that has others work on it.
   const [mode, setMode] = useState<"agent" | "orchestrator">(several ? "agent" : picked?.mode ?? "agent");
@@ -119,18 +120,22 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const forge = app.forges[project.id];
   const hasIssues = forge?.api && ["github", "gitlab", "gitea"].includes(forge.kind);
   const pickProject = (id: string) => { setProjectId(id); compared.current = undefined; const was = before(id); setLast(was); setOwn(was); setBase(undefined); setName(""); setIssue(undefined); setIssues(undefined); setMode(prefs.picks[id]?.mode ?? "agent"); };
+  // The issue is the task then, and what was written before it waits.
+  const byIssue = !!issue && !leading;
+  const later = byIssue ? [] : fill(text, {}).left.filter((name) => LATER.includes(name));
   const run = async () => {
-    if (starting.current || lack || !hostId || blanksLeft(text)) return;
+    if (starting.current || lack || !hostId || (!byIssue && !templates.ready())) return;
     starting.current = true;
     setBusy(true);
     try { await begin(hostId); } finally { starting.current = false; setBusy(false); }
   };
   const begin = async (hostId: string) => {
     if (leading) {
-      const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined }));
+      const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true }));
       if (!r.ok) return;
       setPrefs({ lastProject: project.id });
       setText("");
+      templates.sent();
       onDone?.();
       return go(`/w/${r.value.id}`);
     }
@@ -140,13 +145,14 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       // Several at the same task are told apart by who is at it.
       const called = harnesses.length > 1 && name ? `${name}-${harness}` : name || undefined;
       const model = own.models?.[harness];
-      const r = await attempt(() => (issue ? rpc("workspace.fromIssue", { ...common, harness, model, name: called, number: issue.number }) : rpc("workspace.create", { ...common, harness, model, name: called, prompt: text.trim() || undefined })));
+      const r = await attempt(() => (issue ? rpc("workspace.fromIssue", { ...common, harness, model, name: called, number: issue.number }) : rpc("workspace.create", { ...common, harness, model, name: called, prompt: text.trim() || undefined, fillIn: true })));
       if (r.ok) made.push(r.value.id);
     }
     if (!made.length) return;
     // Only what isn't the project's, so that a change there isn't held up by what was the same once.
     setPrefs({ lastProject: project.id, picks: { ...prefs.picks, [project.id]: { hostId: own.hostId, harnesses: own.harnesses && harnesses, models: own.models, mode } } });
     setText("");
+    templates.sent();
     setIssue(undefined);
     setSkills([]);
     onDone?.();
@@ -178,6 +184,8 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       </div>}
       {issue && !leading && <div className="issue-pill"><CircleDot /><span>#{issue.number} {issue.title}</span><button type="button" aria-label="Remove the issue" onClick={() => setIssue(undefined)}><X /></button></div>}
       <textarea ref={area} autoFocus={autoFocus} rows={shut || (issue && !leading) ? 1 : 3} value={text} disabled={!!issue && !leading} onChange={(e) => setText(e.target.value)} placeholder={leading ? "What do you want to get done?" : issue ? "The issue is the task" : "What should the agent do?"} aria-label="The task" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !text.includes("\n")) { e.preventDefault(); void run(); } }} />
+      {!shut && !byIssue && <FillFirst text={text} missing={templates.missing} />}
+      {!shut && later.length > 0 && <p className="start-later">{later.map((name, i) => <span key={name}>{i > 0 && " and "}<mark>{`{{${name}}}`}</mark></span>)} {later.length > 1 ? "are" : "is"} filled in when {leading && lead ? "it is sent" : "it starts"}</p>}
       {!shut && <><div className="start-foot">
         <div className="chips">
           <Choice label="Project" icon={FolderGit2} value={project.id} onChange={pickProject} options={app.projects.map((p) => ({ value: p.id, label: p.name, note: p.source }))} search={app.projects.length > 6 ? "Find a project" : undefined} />
@@ -185,7 +193,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
             { title: "Two to four, each with an agent of its own" },
             ...app.harnesses.map((h) => ({ label: h.name, note: loginNote(app, h.id, project.id), checked: harnesses.includes(h.id), disabled: harnesses.includes(h.id) ? harnesses.length <= 2 : harnesses.length >= MOST, run: () => setHarnesses(harnesses.includes(h.id) ? harnesses.filter((x) => x !== h.id) : [...harnesses, h.id]) })),
           ]} />}
-          {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={(t) => { setText(fill(t.body, { project: project.name, base: base || project.defaultBranch }).text); setPutIn((n) => n + 1); }} onSave={() => setSaving(true)} />}
+          {(!issue || leading) && <TemplatePick projectId={project.id} canSave={!!text.trim()} onPick={templates.pick} onSave={() => setSaving(true)} />}
           {way === "agent" && canGive && <SkillPicker label="Skills" picked={skills} onPick={(s) => setSkills((was) => {
             const id = skillPickId(s);
             return was.some((p) => skillPickId(p) === id) ? was.filter((p) => skillPickId(p) !== id) : [...was, s];

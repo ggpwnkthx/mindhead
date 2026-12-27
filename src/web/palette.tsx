@@ -1,6 +1,6 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Plus, Search, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Play, Plus, Search, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
@@ -10,9 +10,10 @@ import { canOnlyRead } from "./attention.ts";
 import { stop } from "./dialogs.tsx";
 import { order } from "./orders.ts";
 import { archive, pin, unarchive } from "./organize.tsx";
-import { ago, attempt, firstLine, go, rpc, sentWords, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
+import { ago, attempt, firstLine, go, rpc, setPrefs, type Status, fullTitle, useApp, usePrefs, useSeen, statusOf, summary } from "./store.ts";
 import { openProject, openProjectSettings, openTab } from "./nav.ts";
 import { AGENT_TABS, PROJECT_TABS, projectSettingsPath, READINGS, workspacePath } from "./route.ts";
+import { sayTo } from "./say.ts";
 import { findSettings, PAGES } from "./settings-index.ts";
 import { type Look, workspaceLook } from "./status.ts";
 import { AGENT_TAB, PROJECT_TAB } from "./views.ts";
@@ -55,6 +56,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
     const spaces = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => ranks.indexOf(a.status) - ranks.indexOf(b.status));
     const running = here?.state === "running";
     const mine = here ? fullTitle(here) : "";
+    const say = here && sayTo(app, here);
     return [
       ...SECTIONS.map(({ to, ...e }): Entry => ({ id: `go-${to}`, group: "Go to", ...e, run: () => go(to) })),
       ...(here ? [
@@ -66,16 +68,16 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
             { id: "publish", group: mine, label: "Publish", note: "Under Changes: push the branch and open a pull request", icon: GitPullRequest, run: () => openTab(here.id, { tab: "changes" }) },
             { id: "stop", group: mine, label: "Stop", icon: CircleStop, run: () => stop(here, () => order(here.id, { do: "stop" })) },
             ...forProject(app.commands, here.projectId).flatMap((c): Entry[] => [
-              { id: `run-${c.id}`, group: mine, label: `Run ${c.name}`, note: c.command, icon: SquareTerminal, run: () => order(here.id, { do: "command", command: c.id }) },
-              ...(shellInFront.get() ? [{ id: `type-${c.id}`, group: mine, label: `Type ${c.name} in the shell in front`, note: "Without pressing Enter", icon: SquareTerminal, run: () => order(here.id, { do: "command", command: c.id, terminal: shellInFront.get() }) }] : []),
+              { id: `run-${c.id}`, group: mine, label: `Run ${c.name}`, note: c.command, icon: Play, run: () => order(here.id, { do: "command", command: c.id }) },
+              ...(shellInFront.get() ? [{ id: `type-${c.id}`, group: mine, label: `Type ${c.name} in the shell in front`, note: "Without pressing Enter", icon: Keyboard, run: () => order(here.id, { do: "command", command: c.id, terminal: shellInFront.get() }) }] : []),
             ]),
             ...forProject(app.templates, here.projectId).map((t): Entry => ({
-              id: `tpl-${t.id}`, group: mine, label: `Send template ${t.name} to this agent`, note: firstLine(fill(t.body, knownIn(app, here)).text), icon: NotebookPen,
+              id: `tpl-${t.id}`, group: mine, label: say!.now ? `Send template ${t.name} to this agent` : `Queue template ${t.name} for this agent`, note: firstLine(fill(t.body, knownIn(app, here)).text), icon: NotebookPen,
               run: () => {
                 const { text, left } = fill(t.body, knownIn(app, here));
-                // Nothing to fill in: it goes at once. Otherwise the workspace opens a box for the blanks.
+                // Nothing to fill in: it goes out, or behind what waits. Otherwise the workspace opens a box for the blanks.
                 if (left.length) order(here.id, { do: "template", template: t.id });
-                else void attempt(() => rpc("agent.say", { id: here.id, text }), sentWords(`Sent to ${fullTitle(here)}`));
+                else void say!.send(text, fullTitle(here));
               },
             })),
           ] : [{ id: "start", group: mine, label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),

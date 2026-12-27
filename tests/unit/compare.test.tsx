@@ -84,6 +84,11 @@ test("the linked comparison renders the demo, including only known tests and ind
   expect(html).not.toContain("x".repeat(4001));
 });
 
+test("agents at one task are compared though each has its own branch in it", () => {
+  const each = search.slice(0, 2).map((w) => ({ ...w, asked: "Fix it on {{branch}}", prompt: `Fix it on ${w.branch}` }));
+  expect(groupsOf(each, []).best?.ids).toEqual(each.map((w) => w.id));
+});
+
 test("Compare starts with attempts at the same prompt", () => {
   const html = linked();
   const heading = html.split("<thead>")[1]!.split("</thead>")[0]!;

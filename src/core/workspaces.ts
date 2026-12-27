@@ -16,6 +16,7 @@ import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
+import { fillAtStart } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, isMissing, LABEL } from "../engine/engine.ts";
@@ -50,6 +51,8 @@ export interface CreateParams {
   /** A branch, tag or commit; the project's default branch if left out. */
   base?: string;
   prompt?: string;
+  /** {{branch}} and {{workspace}} in the prompt are blanks of a template, and become its own. In any other text they are what somebody wrote. */
+  fillIn?: boolean;
   nested?: boolean;
   egress?: WorkspaceConfig["egress"];
   limits?: Partial<WorkspaceConfig["limits"]>;
@@ -231,7 +234,7 @@ export class Workspaces {
     const model = this.app.logins.wanted({ harness: h.id, projectId: project.id, hostId, model: asked.model ?? (h.id === project.defaults.harness ? project.defaults.model : undefined) });
     const skillCopies = picks === undefined ? [] : await this.app.skills.atStart(picks, h.id);
     const taken = (name: string) => this.app.store.workspaces.all().some((w) => w.name === name);
-    const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? p.prompt, taken);
+    const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? (p.prompt && p.fillIn ? fillAtStart(p.prompt, { name: "", branch: "" }) : p.prompt), taken);
 
     const mirror = this.app.mirror(project);
     const { stale } = await this.app.origins.update(project);
@@ -244,6 +247,9 @@ export class Workspaces {
     const barred = this.app.publicSkills.barred({ projectId: project.id, publicSkills: p.publicSkills });
     if (barred) throw new Barred(barred);
 
+    const branch = checkBranch(`mindhead/${name}`);
+    const written = p.prompt?.trim() || undefined;
+    const prompt = written && p.fillIn ? fillAtStart(written, { name, branch }) : written;
     const config: WorkspaceConfig = {
       id: newId(),
       name,
@@ -251,9 +257,10 @@ export class Workspaces {
       hostId,
       harness: h.id,
       model,
-      branch: checkBranch(`mindhead/${name}`),
+      branch,
       base,
-      prompt: p.prompt?.trim() || undefined,
+      prompt,
+      asked: prompt === written ? undefined : written,
       parentId: p.parentId,
       role: p.role,
       issue: p.issue,
@@ -513,7 +520,7 @@ export class Workspaces {
 
   private mainSpec(config: WorkspaceConfig, project: ProjectConfig, h: Harness, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, ip: string): ContainerSpec {
     const n = names(config.id);
-    const { prompt: _prompt, skillCopies, ...rest } = config;
+    const { prompt: _prompt, asked: _asked, skillCopies, ...rest } = config;
     // A label can recover library choices for a task. A person's copy needs the files kept with it.
     if (skillCopies?.length) rest.skills = rest.skills?.filter((id) => !skillCopies.some((s) => s.pick === id));
     return {

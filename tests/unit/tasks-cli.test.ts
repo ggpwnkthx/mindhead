@@ -10,10 +10,12 @@ import type { AppState, SentHow } from "../../src/shared/types.ts";
 const home = mkdtempSync(join(tmpdir(), "mindhead-cli-"));
 let state: AppState;
 let how: SentHow = "sent";
+let made: unknown[] = [];
 const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
-  fetch(req) {
+  async fetch(req) {
     const { pathname } = new URL(req.url);
+    if (pathname === "/api/workspace.create") { made.push(await req.json()); return Response.json({ result: state.workspaces.find((w) => w.state === "running") }); }
     if (pathname === "/health") return new Response("mindhead");
     return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : undefined });
   },
@@ -29,6 +31,18 @@ async function run(...args: string[]): Promise<string> {
   expect(err).toBe("");
   return out.trimEnd();
 }
+
+test("new --template leaves the branch to the controller, and only asks for the other blanks", async () => {
+  made = [];
+  await run("new", "--project", "storefront", "--template", "fix-issue", "--set", "what=the cart", "Be quick.");
+  await run("new", "--project", "storefront", "--template", "fix-issue", "--set", "what=the cart", "--set", "branch=main");
+  await run("new", "--project", "storefront", "Explain {{branch}}");
+  expect(made).toMatchObject([
+    { prompt: "Fix the cart on {{branch}}. Write a test that fails first.\n\nBe quick.", fillIn: true },
+    { prompt: "Fix the cart on main. Write a test that fails first.", fillIn: true },
+    { prompt: "Explain {{branch}}", fillIn: false },
+  ]);
+});
 
 test("send and say answer with how it was delivered", async () => {
   for (const [is, answer] of [["sent", "Sent."], ["later", "It is still starting; it gets this after its task."], ["started", "It wasn't running; started it with this."]] as const) {
