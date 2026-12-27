@@ -1,10 +1,11 @@
 /** Settings. What can be saved at once is saved at once. What there is and where, is in settings-index.ts. */
 
-import { Bell, BookOpen, Bot, CalendarClock, Copy, IdCard, NotebookPen, Plus, RefreshCw, SlidersHorizontal, Trash2, type LucideIcon } from "lucide-react";
+import { Bell, BookOpen, Bot, CalendarClock, Copy, IdCard, NotebookPen, Plus, RefreshCw, Server, SlidersHorizontal, Trash2, type LucideIcon } from "lucide-react";
 import { type ComponentType, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { plain } from "../core/untrusted.ts";
 import { newest, type Schedule } from "../shared/types.ts";
 import { AgentRows, Rare, Setting } from "./agent-settings.tsx";
+import { Hosts } from "./hosts.tsx";
 import { chosen, type Own, startOf } from "./levels.ts";
 import { Logins } from "./logins.tsx";
 import { aboutModel } from "./models.tsx";
@@ -17,7 +18,7 @@ import { ago, attempt, go, plural, rpc, setPrefs, signInLink, titleOf, useApp, u
 import { Act, Button, Card, Choice, copy, ctrlName, Field, Group, Header, Hint, IconButton, Kbd, keyName, Level, Notice, Page, PageHead, Row, Segmented, Spinner, StatusBadge, Switch } from "./ui.tsx";
 import "./settings.css";
 
-const ICONS: Record<string, LucideIcon> = { general: SlidersHorizontal, logins: IdCard, skills: BookOpen, snippets: NotebookPen, harnesses: Bot, schedules: CalendarClock };
+const ICONS: Record<string, LucideIcon> = { general: SlidersHorizontal, logins: IdCard, skills: BookOpen, snippets: NotebookPen, harnesses: Bot, hosts: Server, schedules: CalendarClock };
 const SECTIONS_NAV = PAGES.flatMap((g) => [...g.pages]);
 
 /** Brings the setting into view that an address leads to, and marks it for a moment. `at` is what else has to change for it to look again. */
@@ -217,4 +218,4 @@ function Schedules() {
   );
 }
 
-const SECTIONS: Record<string, ComponentType> = { general: General, harnesses: Harnesses, logins: Logins, skills: Skills, snippets: Snippets, schedules: Schedules };
+const SECTIONS: Record<string, ComponentType> = { general: General, harnesses: Harnesses, hosts: Hosts, logins: Logins, skills: Skills, snippets: Snippets, schedules: Schedules };

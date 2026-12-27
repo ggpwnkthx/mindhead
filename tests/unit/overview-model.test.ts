@@ -57,12 +57,12 @@ test("a task without a wish waits for a host when none of the project's is onlin
   const shop = app.projects.find((p) => p.id === "p_shop")!;
   const on = (orchestrator: typeof shop.orchestrator) => { shop.orchestrator = orchestrator; return holdupsOf(app, "p_shop").map((h) => [h.text, h.href]); };
   const room = [["1 task waits for room", "#/p/p_shop/board"]];
-  expect(on({ hosts: ["h_build"], atOnce: 4 })).toEqual([["1 task waits for build-server", "#/hosts"]]);
+  expect(on({ hosts: ["h_build"], atOnce: 4 })).toEqual([["1 task waits for build-server", "#/settings/hosts"]]);
   // One that is online will do, and without a choice it is the project's default.
   expect(on({ hosts: ["h_build", "local"] })).toEqual(room);
   expect(on(undefined)).toEqual(room);
   app.hosts.find((h) => h.id === "local")!.state = "offline";
-  expect(on({ hosts: ["h_build", "local"] })).toEqual([["1 task waits for its hosts", "#/hosts"]]);
+  expect(on({ hosts: ["h_build", "local"] })).toEqual([["1 task waits for its hosts", "#/settings/hosts"]]);
 });
 
 test("what waits for different things stays apart, whatever they are called", () => {
@@ -71,7 +71,7 @@ test("what waits for different things stays apart, whatever they are called", ()
   build.name = "room";
   app.hosts.push({ ...build, id: "h_other" });
   const holdups = holdupsOf(app, "p_atlas");
-  expect(holdups.map((h) => [h.text, h.href])).toEqual([["1 task waits for room", "#/hosts"], ["1 task waits for room", "#/p/p_atlas/board"], ["1 task waits for room", "#/hosts"]]);
+  expect(holdups.map((h) => [h.text, h.href])).toEqual([["1 task waits for room", "#/settings/hosts"], ["1 task waits for room", "#/p/p_atlas/board"], ["1 task waits for room", "#/settings/hosts"]]);
   expect(new Set(holdups.map((h) => h.key)).size).toBe(3);
 });
 

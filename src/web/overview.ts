@@ -135,7 +135,7 @@ export function holdupsOf(app: Pick<AppState, "tasks" | "hosts" | "projects" | "
   for (const wait of waits.values()) {
     if (wait.on === "tasks" || wait.on === "paused") continue;
     // By what it is and not by its name: a host can be called anything. Two logins of a service can have limits that end at different times.
-    const [key, href] = wait.on === "host" ? [`host ${wait.ids.toSorted().join(" ")}`, "#/hosts"]
+    const [key, href] = wait.on === "host" ? [`host ${wait.ids.toSorted().join(" ")}`, "#/settings/hosts"]
       : wait.on === "service" ? [`service ${wait.name} ${clockAt(wait.until)}`, "#/usage"]
       : wait.on === "approval" ? [`approval ${wait.ids.join(" ")}`, "#/inbox"]
       : wait.on === "assessment" ? [`assessment ${wait.ids.join(" ")}`, board] : [wait.on, board];

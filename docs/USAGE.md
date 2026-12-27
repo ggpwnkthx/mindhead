@@ -3,7 +3,7 @@
 How much of each plan or key is used up, when it starts over, and whether a
 service is turning requests away right now.
 
-- **Under Hosts and usage, in the Usage tab**: every service, with all of its limits.
+- **Under Usage**, in the navigation: every service, with all of its limits.
   Amber from 80% on, red when the service turns requests away. "Ask again" asks them all.
 - **On Overview**, under "Room": each service that something runs on, with its fullest limit.
   It stands out when it is nearly used up, or turns requests away.

@@ -5,20 +5,22 @@ import { renderToStaticMarkup as render } from "react-dom/server";
 import type { ReactElement, ReactNode } from "react";
 import { demoState } from "../../src/demo/state.ts";
 import { inboxOf } from "../../src/web/inbox.ts";
+import type { Route } from "../../src/web/route.ts";
 import { standIn } from "./fake-store.ts";
 
 let state = demoState();
 let narrow = false;
+let route: Route = { page: "overview" };
 let picks: Record<string, unknown> = {};
 let saved: { picks?: Record<string, { harnesses?: string[] }> } = {};
 const calls: { method: string; harness?: string }[] = [];
 standIn({
-  useApp: () => state, useNarrow: () => narrow, usePrefs: () => ({ picks }), setPrefs: (patch: typeof saved) => { saved = patch; },
+  useApp: () => state, useNarrow: () => narrow, useRoute: () => route, usePrefs: () => ({ picks }), setPrefs: (patch: typeof saved) => { saved = patch; },
   rpc: async (method: string, p: { harness?: string }) => { calls.push({ method, harness: p.harness }); return { id: `w_${calls.length}` }; },
 });
 
 const { StartBox } = await import("../../src/web/start.tsx");
-const { PhoneBar } = await import("../../src/web/shell/nav.tsx");
+const { Nav, PhoneBar } = await import("../../src/web/shell/nav.tsx");
 const { AskBar } = await import("../../src/web/agent/ask-bar.tsx");
 const { onwardFrom } = await import("../../src/web/pages/inbox.tsx");
 const { alongRow, Button, Menu, Segmented, shortcut, Tabs } = await import("../../src/web/ui.tsx");
@@ -40,7 +42,7 @@ function drawn(component: () => ReactNode): ReactElement<Props>[] {
 }
 
 const page = globalThis.document;
-afterEach(() => { globalThis.document = page; state = demoState(); picks = {}; narrow = false; calls.length = 0; });
+afterEach(() => { globalThis.document = page; state = demoState(); picks = {}; narrow = false; route = { page: "overview" }; calls.length = 0; });
 
 /** The server's stand-in answers at once, so by the next task a press has done all that it does. */
 const settled = () => new Promise((done) => setImmediate(done));
@@ -124,6 +126,25 @@ test("a button that is busy keeps the keyboard, and can't be pressed", () => {
   expect(pressed).toBe(0);
   click(false);
   expect(pressed).toBe(1);
+});
+
+test("the six sections, with Usage right after the Inbox and the hosts in Settings", () => {
+  const order = ["#/", "#/inbox", "#/usage", "#/agents", "#/projects", "#/settings/general"];
+  const list = () => /<ul>.*?<\/ul>/s.exec(render(<Nav />))![0];
+  expect([...list().matchAll(/href="([^"]*)"/g)].map((m) => m[1]!)).toEqual(order);
+  const here = () => /href="([^"]*)"[^>]*aria-current/.exec(list())?.[1];
+  route = { page: "usage" };
+  expect(here()).toBe("#/usage");
+  route = { page: "settings", section: "hosts" };
+  expect(here()).toBe("#/settings/general");
+  expect(render(<Nav />)).not.toContain("Hosts");
+
+  // On a phone the first four are in the bar, and the others under More.
+  narrow = true;
+  const bar = drawn(() => Nav()).find((e) => e.type === PhoneBar)!;
+  const items = bar.props.items as { label: string; href: string }[];
+  expect(items.map((t) => t.href)).toEqual(order);
+  expect(items.map((t) => t.label)).toEqual(["Overview", "Inbox", "Usage", "Agents", "Projects", "Settings"]);
 });
 
 test("the search is under More of every bar on a phone", () => {

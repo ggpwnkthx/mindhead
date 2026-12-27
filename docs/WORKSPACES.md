@@ -121,8 +121,8 @@ host doesn't tell within a few seconds is left out.
 A setup command that is still running after 15 minutes fails nothing: the start's log says
 so, and the agent starts beside it.
 
-A host's row under Hosts says how many starts failed there in the last hour, and the server
-prints a line for each. Both are only counted while Mindhead runs.
+A host's row in Settings, under Hosts, says how many starts failed there in the last hour, and
+the server prints a line for each. Both are only counted while Mindhead runs.
 
 ## Going back
 

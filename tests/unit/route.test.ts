@@ -30,9 +30,9 @@ const NOW: [string, Route][] = [
   ["/w/w_1/preview/5173", agent({ tab: "preview", rest: ["5173"] })],
   ["/w/w_1/shell/t_2", agent({ tab: "shell", rest: ["t_2"] })],
   ["/w/w_1/chat/1767614400000/login%20redirect", agent({ reading: "chat", rest: ["1767614400000", "login redirect"] })],
-  ["/hosts", { page: "hosts" }],
   ["/usage", { page: "usage" }],
   ["/settings/general", { page: "settings", section: "general" }],
+  ["/settings/hosts", { page: "settings", section: "hosts" }],
   ["/settings/logins/git", { page: "settings", section: "logins", item: "git" }],
 ];
 
@@ -50,7 +50,7 @@ test("addresses from before lead to where that is now", () => {
   leads("#/settings/projects/new", "/projects");
   leads("#/settings/projects/p_1", "/p/p_1/settings");
   leads("#/settings/projects/p_1/network", "/p/p_1/settings/network");
-  leads("#/settings/hosts", "/hosts");
+  for (const old of ["#/hosts", "#/hosts/", "#/hosts/h_build", "#/hosts/h_build/x"]) leads(old, "/settings/hosts");
   leads("#/settings/shortcuts", "/settings/general/shortcuts");
   // The settings page itself knows where the keys went.
   leads("#/settings/keys", "/settings/keys");

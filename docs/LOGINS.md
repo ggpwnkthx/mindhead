@@ -160,7 +160,7 @@ project.
 
 Mindhead shows how much of each plan or key is used up, when it starts over, and
 whether a service is turning requests away: on each card under Logins and keys, under
-Hosts and usage, and with `mindhead usage`. See [USAGE.md](USAGE.md).
+Usage, and with `mindhead usage`. See [USAGE.md](USAGE.md).
 
 A project's orchestrator sees the same in `mindhead status`, for the harnesses and
 models it may use, and goes by it when it picks one for a task: it spreads tasks over
