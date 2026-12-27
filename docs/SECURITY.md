@@ -296,7 +296,10 @@ If the harness has ended or been started anew by the time the text is typed, the
 typed if no prompt is known there, and waits in the queue otherwise. A workspace has one agent
 at a time. Mindhead starts it once however many ask for it together, the others line up behind
 that start, and the supervisor opens no second agent's terminal while one runs and types into
-no agent's terminal but that one.
+no agent's terminal but that one. An agent whose terminal is closed gets two seconds to end and is
+killed then, and the next one starts only once that process is gone. What was still to be typed
+into the closed terminal is refused as not delivered. Only the hooks of the harness that runs
+as the agent start a turn, not those of a Claude Code that somebody starts beside another harness.
 
 The supervisor in the workspace asks what it knows right before it writes, and once more before
 the Enter, which follows the text after a moment (60 or 150 ms). What it knows is what the
@@ -316,7 +319,8 @@ were read. A goal that waits in the queue, or whose typing Mindhead hasn't heard
 the next goal behind it there.
 
 Everything that is sent has an id, which the supervisor remembers once it presses Enter, also
-over a restart of the workspace. If its answer comes too late or the link breaks, Mindhead keeps
+over a restart of the workspace. If the terminal is closed before the Enter, or doesn't take it,
+the id isn't kept. If its answer comes too late or the link breaks, Mindhead keeps
 the message in the queue and asks again with the same id: a try that is still under way is waited
 for, and what was typed is confirmed and not typed again. An id is remembered while the message
 is in the queue or among Mindhead's news, and besides those the newest 500. A queued message that
@@ -324,7 +328,7 @@ is sent at once stays in the queue until it is known to have gone in, so it isn'
 ends meanwhile. A text that is sent at once without having been in the queue is in the queue only
 from the moment no answer came: if Mindhead ends before that, nothing is left of it there, and it
 may or may not have been typed. A task that is typed at
-the start is remembered in the same way: a workspace that is restarted before that types it then,
+the start is remembered in the same way, and one with nothing in it that can be seen counts as typed: a workspace that is restarted before that types it then,
 and one that is restarted after it doesn't type it again, also if its harness can't go on with the
 conversation, showed a sign-in right after its start, or is started over for a new login or model.
 The agent is then told that its conversation is lost, but not its task, and an orchestrator not
@@ -400,7 +404,12 @@ These gaps are left:
 - If the ids can't be written down just between a forced text and its Enter, the text is typed
   a second time before the one Enter.
 - If the workspace ends in the instant between remembering an id and the Enter, the message
-  counts as typed and isn't. A harness that ends right after the Enter may not have kept it either.
+  counts as typed and isn't. So it does if the Enter fails, the id can't be taken out of the file
+  because the home is full, and the workspace is restarted before that works again. A harness that ends right after the Enter may not have kept it either.
+- Only the harness's own process is waited for before the next agent starts. A program it started
+  that goes on without it isn't.
+- A second Claude Code that somebody starts beside one that is the agent can't be told from it by
+  its hooks, so its prompts start turns too.
 - A yes without a terminal name from an agent's `mindhead send --force`, an older window or
   an older API caller counts for the terminal running when it arrives. That may be another
   terminal than the one the caller read.

@@ -19,7 +19,7 @@ import { engineUp } from "./engine.ts";
 import { AgentStatus, QUIET_MS } from "./status.ts";
 import { isBlank } from "../shared/plain.ts";
 import { atPrompt } from "../shared/prompt.ts";
-import { answers, Terminal, type MayType, type OpenOptions, type Typed } from "./terminals.ts";
+import { answers, Terminal, type Enter, type MayType, type OpenOptions, type Typed } from "./terminals.ts";
 import * as repo from "./repo.ts";
 import * as hunks from "./hunks.ts";
 import { Changes } from "./changes.ts";
@@ -37,6 +37,8 @@ import { listeningPorts, others } from "./watchers.ts";
 export const SOCKET = "/run/mindhead/guest.sock";
 const HOME = "/home/agent";
 const MAX_FILE = 20 * 1024 * 1024;
+/** A new agent waits this long for the one before it to end, which is killed two seconds after it is closed. */
+const LAST_AGENT_MS = 10_000;
 
 /** Given through the environment, so that it holds without a controller around. Never secrets. */
 interface GuestConfig {
@@ -84,6 +86,8 @@ export const guide = (role?: string) => (role === "orchestrator" ? "/opt/mindhea
 
 export class Supervisor {
   private readonly terminals = new Map<string, Terminal>();
+  /** The agents' terminals whose process hasn't ended, also those that are closed already and not among `terminals` any more. */
+  private readonly alive = new Set<Terminal>();
   private readonly connections = new Set<Connection>();
   private readonly started = Date.now();
   private nextTerminal = 1;
@@ -291,7 +295,7 @@ export class Supervisor {
       case "checkpoint.plan": return this.checkpoints.plan(Number(p.n));
       case "checkpoint.restore": return this.checkpoints.restore({ n: Number(p.n), branch: p.branch === true }).finally(() => this.lookAtChanges());
       case "term.open":
-        this.oneAgent(p);
+        if (p.kind === "agent") await this.lastAgentGone();
         // A prompt that goes in with the command starts a turn as the agent starts: what the code was before it is kept before that.
         if (p.kind === "agent" && p.prompt) await this.startTurn(p.prompt);
         return this.open(p);
@@ -300,7 +304,7 @@ export class Supervisor {
       case "term.resize": return this.terminal(p.id).resize(p.cols, p.rows);
       case "term.close": return this.closeTerminal(p.id);
       case "term.read": return this.terminal(p.id).text(Math.min(Number(p.lines) || 60, 2000));
-      case "term.type": return this.deliveries.once(p.delivery, async (sending) => {
+      case "term.type": return this.deliveries.once(p.delivery, async (before, failed) => {
         const terminal = this.terminal(p.id);
         if (isBlank(String(p.text))) return;
         // An agent's terminal that isn't the one that runs gets nothing.
@@ -308,13 +312,15 @@ export class Supervisor {
         // Its task comes first, also ahead of what a person forces. The controller keeps this until then.
         if (terminal === this.untold) return { deferred: true };
         if (p.whenReady) await terminal.settled();
+        // It may have been closed meanwhile, and what is known of prompts and turns is another one's by now.
+        if (!terminal.running) throw new Error("the program in that terminal has ended");
         // Its harness waits at a prompt, and Enter could answer that. The controller says when that is fine.
         const may: MayType | undefined = p.notAtPrompt === true && terminal.kind === "agent" ? () => !atPrompt(this.status) : undefined;
         const refusal = () => ({ atPrompt: { line: this.status.message } });
         if (may && !may("text")) return refusal();
         // A prompt to the agent starts a turn: what the code is now is worth keeping. That takes a moment, too, so the terminal asks again.
         if (terminal.kind === "agent" && p.submit !== false) await this.startTurn(String(p.text));
-        const typed = await terminal.type(String(p.text), p.submit !== false, may, sending);
+        const typed = await terminal.type(String(p.text), p.submit !== false, may, { before, failed });
         if (typed === "ended") throw new Error("the program in that terminal has ended");
         if (typed === "refused") return refusal();
         if (typed === "half") return { ...refusal(), half: true };
@@ -331,7 +337,7 @@ export class Supervisor {
       case "activity.checkpoints": return this.checkpoints.list().then(all => all.slice(0, 100));
       case "activity.list": return this.activity.list(p);
       case "search": return this.search(p);
-      case "agent.tell": return this.deliveries.once(p.delivery, async (sending) => { const typed = await this.tell(String(p.text), sending, p.terminal); return { taken: typed === "typed", ...(typed === "stuck" ? { half: true } : {}) }; }, p).then((r) => ({ taken: !("unnoted" in r), ...r }));
+      case "agent.tell": return this.deliveries.once(p.delivery, async (before, failed) => { const typed = await this.tell(String(p.text), { before, failed }, p.terminal); return { taken: typed === "typed", ...(typed === "stuck" ? { half: true } : {}) }; }, p).then((r) => ({ taken: !("unnoted" in r), ...r }));
       case "fs.list": return listFolder(String(p.path));
       case "fs.read": return readBlob(String(p.path));
       case "fs.write": return writeBlob(String(p.path), String(p.data));
@@ -345,11 +351,13 @@ export class Supervisor {
       case "hook": {
         if (p.source === "claude-status") return this.limits.status(p.data);
         // Claude Code says what the prompt was; the others only say when a turn is over.
-        if (p.source === "claude" && p.data?.hook_event_name === "UserPromptSubmit") {
+        // One that somebody started by hand beside another harness gives that no turn.
+        if (p.source === "claude" && this.harness === "claude" && p.data?.hook_event_name === "UserPromptSubmit") {
           const prompt = typeof p.data.prompt === "string" ? p.data.prompt : undefined;
           // One that was typed, or went in with the command, is this same prompt and not a second.
           if (!this.turn || prompt?.trim() !== this.prompt?.trim()) await this.startTurn(prompt);
         }
+        // Tests that ran say how the code is, whoever ran them.
         this.tests.observe(p.source, p.data);
         // The status takes it only from the harness that runs here.
         return this.status.hook(String(p.source), p.data);
@@ -385,43 +393,50 @@ export class Supervisor {
     } else from.tunnels.get(frame.channel)?.frame(frame);
   }
 
-  /** The agent's terminal while its program runs. There is one at a time: see `oneAgent`. */
+  /** The agent's terminal while its program runs. There is one at a time: see `lastAgentGone`. */
   private agent(): Terminal | undefined {
     return [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
   }
 
-  /** A second agent would share the first one's status, and a prompt of one would not hold what goes to the other. */
-  private oneAgent(p: { kind?: unknown }): void {
-    if (p.kind === "agent" && this.agent()) throw new Error("the agent is running already");
+  /** Until no agent runs any more. A second one would share the first one's status, and a prompt of one would not hold what goes to the other. */
+  private async lastAgentGone(): Promise<void> {
+    if (this.agent()) throw new Error("the agent is running already");
+    // One that was closed is killed if it doesn't end by itself, so this is short.
+    const ended = Promise.all([...this.alive].map((t) => t.gone)).then(() => true);
+    if (!(await Promise.race([ended, Bun.sleep(LAST_AGENT_MS).then(() => false)]))) throw new Error("the agent that ran before hasn't ended yet");
   }
 
   /** Says something to the agent, if this is a moment to: between two turns, and with nobody typing. `terminal` is the one the controller means, if it says. "stuck": see Terminal.type. */
-  private async tell(text: string, sending?: () => boolean, terminal?: unknown): Promise<Typed | "busy"> {
+  private async tell(text: string, enter?: Enter, terminal?: unknown): Promise<Typed | "busy"> {
     const agent = this.agent();
     if (!agent || (typeof terminal === "string" && terminal !== agent.id)) return "busy";
     const free = () => this.agent() === agent && this.untold !== agent && !agent.composing && this.status.state === "idle" && !this.status.signedOut;
     if (!free()) return "busy";
     // This takes a moment, and so does what is being typed already. The terminal asks again right before it writes.
     await this.startTurn(text);
-    return agent.type(text, true, (what) => (what === "text" ? free() : !atPrompt(this.status)), sending);
+    return agent.type(text, true, (what) => (what === "text" ? free() : !atPrompt(this.status)), enter);
   }
 
   /** Types the task of a harness that doesn't take it with its command: once it is ready, no prompt is in the way and nobody is typing. If this ends before that, the controller hands the task over again at the next start, so it has to know. */
   private async typeTask(terminal: Terminal, text: string): Promise<void> {
     this.untold = terminal;
+    const told = () => this.broadcast("told", { task: terminal.id });
     const may: MayType = (what) => !atPrompt(this.status) && (what === "enter" || !terminal.composing);
     try {
       for (;; await Bun.sleep(300)) {
         await terminal.settled();
         if (!terminal.running) return;
+        // With nothing in it to type it is done, and the controller has to know that just the same.
+        if (isBlank(text)) {
+          this.deliveries.told(terminal.id);
+          return told();
+        }
         if (!may("text")) continue;
         await this.startTurn(text);
         // Its task is typed again where it isn't seen: without it the agent does nothing at all.
-        const typed = await terminal.type(text, true, may, () => {
-          this.deliveries.told(terminal.id);
-          this.broadcast("told", { task: terminal.id });
-        }, true);
-        if (typed === "typed" || typed === "ended") return;
+        const last = this.deliveries.task;
+        const typed = await terminal.type(text, true, may, { before: () => this.deliveries.told(terminal.id), failed: () => this.deliveries.told(last), after: told }, true);
+        if (typed === "typed") return;
       }
     } finally {
       if (this.untold === terminal) this.untold = undefined;
@@ -467,11 +482,13 @@ export class Supervisor {
 
   private open(p: OpenOptions & { typeWhenReady?: string; /** A prompt that goes in with the command, as the controller tells. */ prompt?: string; status?: "claude" | "codex" | "generic" }): TerminalInfo {
     if (this.terminals.has(p.id)) throw new Error("that terminal exists already");
-    this.oneAgent(p);
+    // Another one may have been opened since `lastAgentGone`.
+    if (p.kind === "agent" && (this.agent() || this.alive.size)) throw new Error("the agent is running already");
     const terminal = new Terminal(this.nextTerminal++, { ...p, env: { ...baseEnv(), ...p.env } }, {
       exit: (t) => {
-        // One that was closed to start another ends when the other is there already.
-        if (t.kind === "agent" && ![...this.terminals.values()].some((o) => o !== t && o.kind === "agent" && o.running)) {
+        this.alive.delete(t);
+        // Another starts only after this.
+        if (t.kind === "agent") {
           this.status.exited(t.exitCode);
           this.vitals.exited();
         }
@@ -488,6 +505,7 @@ export class Supervisor {
     });
     this.terminals.set(p.id, terminal);
     if (p.kind === "agent") {
+      this.alive.add(terminal);
       this.status.launched(p.status ?? "generic");
       this.harness = p.status ?? "generic";
       this.vitals.launched(terminal.program, () => terminal.visible());

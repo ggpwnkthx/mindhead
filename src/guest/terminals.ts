@@ -63,12 +63,25 @@ export type Typed = "typed" | "refused" | "half" | "ended" | "stuck";
 /** May this be written right now: the text, or the Enter after it? */
 export type MayType = (what: "text" | "enter") => boolean;
 
+/** Who has to know of the Enter that sends a text. Between these and the Enter nothing is waited for. */
+export interface Enter {
+  /** Right before it: from here on the text counts as sent. Unless it says no: then Enter isn't pressed. */
+  before?(): boolean | void;
+  /** It couldn't be written after all, so what `before` did is to be taken back. */
+  failed?(): void;
+  /** It is written. */
+  after?(): void;
+}
+
 export class Terminal {
   readonly id: string;
   readonly kind: TerminalInfo["kind"];
   title: string;
   exitCode?: number;
   lastOutput = 0;
+  /** Its process has ended, and `exit` was told. That can be a while after it was closed. */
+  readonly gone: Promise<void>;
+  private closed = false;
 
   private readonly screen: Screen;
   private readonly serializer = new SerializeAddon();
@@ -98,12 +111,12 @@ export class Terminal {
     // Programs ask their terminal questions (cursor position, device
     // attributes) and some don't start without an answer. This screen is
     // always there, so it answers, and the browsers' copies keep quiet.
-    this.screen.onData((data) => this.pty.write(data));
+    this.screen.onData((data) => this.reply(data));
     for (const [code, color] of [[10, "e6/e6/e6"], [11, "10/12/16"]] as const) {
       this.screen.parser.registerOscHandler(code, (data) => {
         if (data !== "?") return false;
         const [r, g, b] = color.split("/");
-        this.pty.write(`\x1b]${code};rgb:${r}${r}/${g}${g}/${b}${b}\x1b\\`);
+        this.reply(`\x1b]${code};rgb:${r}${r}/${g}${g}/${b}${b}\x1b\\`);
         return true;
       });
     }
@@ -122,7 +135,7 @@ export class Terminal {
     // A program tells how it stands only to a terminal that says it wants to know, and the answer to that is the question itself.
     if (this.kind === "agent") this.screen.parser.registerOscHandler(7501, (data) => {
       const status = programStatus(data);
-      if (data.startsWith("?")) this.pty.write("\x1b]7501;?\x1b\\");
+      if (data.startsWith("?")) this.reply("\x1b]7501;?\x1b\\");
       else if (status) events.status?.(this, status);
       return true;
     });
@@ -137,18 +150,18 @@ export class Terminal {
       },
     });
     this.pty = this.proc.terminal!;
-    void this.proc.exited.then((code) => {
+    this.gone = this.proc.exited.then(async (code) => {
       this.exitCode = code;
       // What the program said last may still be on its way.
-      setTimeout(() => {
-        this.flush();
-        events.exit(this);
-      }, 50);
+      await Bun.sleep(50);
+      this.flush();
+      events.exit(this);
     });
   }
 
+  /** Can something still be typed to it? Not once it is closed, though its process may take a moment to end: see `gone`. */
   get running(): boolean {
-    return this.exitCode === undefined;
+    return this.exitCode === undefined && !this.closed;
   }
 
   /** Its name, even if a shell prepares something first. */
@@ -166,6 +179,11 @@ export class Terminal {
     if (!this.running) return;
     this.lastInput = Date.now();
     this.pty.write(data);
+  }
+
+  /** The screen's own answer to a program. What is still read of its output after it was closed gets none. */
+  private reply(data: string): void {
+    if (this.running) this.pty.write(data);
   }
 
   /** What a person types, as opposed to what Mindhead does. */
@@ -254,18 +272,18 @@ export class Terminal {
    * time, or two texts become one. A text with nothing in it isn't typed, or it
    * would be the Enter alone. `may` is asked right before each of the two is
    * written: there is a wait before both, and a prompt can come up in it.
-   * `sending` is called right before the Enter: from then on it is sent, unless
-   * it says no. With `guess`, a text whose Enter was refused before is typed
-   * again where it can't be told whether it still stands there.
+   * `enter` hears of the Enter; a text with nothing in it has none. With `guess`,
+   * a text whose Enter was refused before is typed again where it can't be told
+   * whether it still stands there.
    */
-  async type(text: string, submit: boolean, may?: MayType, sending?: () => boolean | void, guess = false): Promise<Typed> {
+  async type(text: string, submit: boolean, may?: MayType, enter?: Enter, guess = false): Promise<Typed> {
     if (isBlank(text)) return "typed";
     while (this.typing) await this.typing;
-    this.typing = this.typeNow(text, submit, may, sending, guess).finally(() => { this.typing = undefined; });
+    this.typing = this.typeNow(text, submit, may, enter, guess).finally(() => { this.typing = undefined; });
     return this.typing;
   }
 
-  private async typeNow(text: string, submit: boolean, may?: MayType, sending?: () => boolean | void, guess = false): Promise<Typed> {
+  private async typeNow(text: string, submit: boolean, may?: MayType, enter?: Enter, guess = false): Promise<Typed> {
     const clean = typable(text);
     // It was typed before, up to its Enter. If it still stands there, only that is missing. Where it is seen to be gone, because somebody cleared it or a prompt swallowed it, it goes in again. Without `may` somebody said to type it whatever is there.
     const before = !!may && submit && this.half === clean.trim();
@@ -279,21 +297,32 @@ export class Terminal {
     this.draft = 0;
     if (!stands) {
       this.half = undefined;
-      this.write(paste ? `\x1b[200~${clean}\x1b[201~` : clean.replaceAll("\n", " "));
+      if (!this.wrote(paste ? `\x1b[200~${clean}\x1b[201~` : clean.replaceAll("\n", " "))) return "ended";
       if (!submit) return "typed";
       // Programs that tell pasting from typing by timing need a moment.
       await Bun.sleep(paste ? 150 : 60);
       await this.parsed();
       if (!this.running) return "ended";
     }
-    if ((may && !may("enter")) || sending?.() === false) {
-      this.half = clean.trim();
-      return "half";
+    // Until its Enter is written, the text is half typed.
+    this.half = clean.trim();
+    if ((may && !may("enter")) || enter?.before?.() === false) return "half";
+    if (!this.wrote("\r")) {
+      enter?.failed?.();
+      return "ended";
     }
     this.half = undefined;
-    this.write("\r");
+    enter?.after?.();
     await Bun.sleep(paste ? 80 : 20);
     return "typed";
+  }
+
+  /** False if the terminal doesn't take it any more. */
+  private wrote(data: string): boolean {
+    try {
+      this.write(data);
+      return true;
+    } catch { return false; }
   }
 
   /** Until the screen has read what came so far. A bell, or a program that says it is blocked, is only known then. */
@@ -319,10 +348,12 @@ export class Terminal {
   }
 
   close(): void {
-    if (this.running) {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.exitCode === undefined) {
       // The PTY's session leader is the program; closing hangs up on all of it.
       try { process.kill(-this.proc.pid, "SIGHUP"); } catch { /* already gone */ }
-      setTimeout(() => this.running && this.proc.kill("SIGKILL"), 2000);
+      setTimeout(() => this.exitCode === undefined && this.proc.kill("SIGKILL"), 2000);
     }
     this.pty.close();
   }

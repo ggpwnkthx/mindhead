@@ -627,6 +627,9 @@ describe("the supervisor", () => {
   test("one prompt is one checkpoint before it, however it is given", async () => {
     const s = make();
     (s as any).terminals.set("agent-1", { kind: "agent", running: true, composing: false, type: async () => {} });
+    // Claude Code is what runs here: the hooks of another harness start no turn.
+    (s as any).harness = "claude";
+    (s as any).status.launched("claude");
     await hook(s, { hook_event_name: "Stop", last_assistant_message: "Ready" });
     expect(kept).toEqual([]);
     // Mindhead's news is typed, and Claude Code says that it was submitted.
