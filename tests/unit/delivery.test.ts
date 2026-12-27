@@ -1033,3 +1033,82 @@ describe("a text whose Enter was refused", () => {
     expect(standing(box(""), "x".repeat(300))).toBeUndefined();
   });
 });
+
+test("a deferred Send now remembers the unanswered try through undo", async () => {
+  await up();
+  const item = app.queue.add(config.id, "earlier");
+  app.workspaces.tellMs = 220;
+  deaf = true;
+  await flush();
+  deaf = false;
+  expect(app.store.queued.get(item.id)?.tried).toBe(true);
+  await ends();
+  prompts = true;
+  expect(await app.queue.send({ workspaceId: config.id, id: item.id })).toBe("later");
+  const removed = app.queue.delete(item.id);
+  for (let i = 0; i < 501; i++) await guest.deliveries.once(String(i), async (send: any) => send());
+  app.queue.putBack(config.id, removed);
+  idle();
+  await flush();
+  expect(writes).toEqual(typedOnce("earlier"));
+  expect(app.store.queued.get(item.id)).toMatchObject({ tried: true, maybe: true });
+});
+
+test("a deferred Send now keeps a doubtful delivery under its own name", async () => {
+  await up();
+  app.queue.keep(config.id, "news", "mindhead", "row", true, true, "original");
+  await ends();
+  expect(await app.queue.send({ workspaceId: config.id, id: "row" })).toBe("later");
+  expect(app.store.queued.get("row")).toMatchObject({ as: "original", tried: true, maybe: true });
+});
+
+test("a stopped orchestrator hears an older waiting goal first", async () => {
+  await up();
+  lead();
+  talked();
+  app.queue.keep(config.id, "older", "person");
+  kill();
+  live().state = "stopped";
+  await app.orchestrators.begin(project.id, "newer");
+  await until("the restart", () => starts.length === 2 && live().state === "running");
+  await until("the first goal", async () => { idle(); await flush(); return writes.length === 2; });
+  expect([writes, items()]).toEqual([typedOnce("older"), ["newer"]]);
+});
+
+test("a stopped orchestrator that still owes its task keeps both goals in order", async () => {
+  lead();
+  prompts = true;
+  await app.workspaces.start(config.id);
+  kill();
+  live().state = "stopped";
+  await Promise.all(["one", "two"].map((goal) => app.orchestrators.begin(project.id, goal)));
+  await until("the restart", () => starts.length === 2 && live().state === "running");
+  expect([writes, items()]).toEqual([[], ["one", "two"]]);
+});
+
+test("a literal goal doesn't stand in for a request for issues", async () => {
+  await up();
+  lead();
+  app.issues = async () => [];
+  const literal = app.orchestrators.begin(project.id, "issues 1");
+  await expect(app.orchestrators.issues(project.id, [1])).rejects.toThrow("no open issue #1");
+  expect((await literal).how).toBe("sent");
+  expect(writes).toEqual(typedOnce("issues 1"));
+});
+
+test("a command that saw no terminal waits at a prompt", async () => {
+  const { createApi } = await import("../../src/server/api.ts");
+  await up();
+  guest.status.program(guest.agent(), { state: "blocked", message: "Allow this?" });
+  const api = createApi(app);
+  expect(await api["agent.say"]({ id: config.id, text: "later", force: "" })).toBe("later");
+  expect([writes, items()]).toEqual([[], ["later"]]);
+});
+
+test("a goal given before the first launch doesn't replace one still owed", async () => {
+  lead();
+  prompts = true;
+  await app.orchestrators.begin(project.id, "next");
+  await until("the start", () => live().state === "running");
+  expect([stored().prompt, items()]).toEqual([config.prompt, ["next"]]);
+});

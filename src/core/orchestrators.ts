@@ -58,7 +58,7 @@ export const isOpen = (t: Task) => t.state !== "done" && t.state !== "dropped";
 export class Orchestrators {
   private readonly busy = new Set<string>();
   /** What is being begun, by project, in the order it came. */
-  private readonly starting = new Map<string, { goal?: string; force: string | false; job: Promise<Begun> }[]>();
+  private readonly starting = new Map<string, { goal?: string; issues: boolean; force: string | false; job: Promise<Begun> }[]>();
   private readonly resetting = new Map<string, Promise<Workspace>>();
   /** Workspaces that a task left behind, and that are being removed right now. */
   private readonly clearing = new Map<string, Promise<void>>();
@@ -158,7 +158,8 @@ export class Orchestrators {
     goal = goal?.trim() || undefined;
     const line = this.starting.get(projectId) ?? [];
     // Two clicks don't make two of them, nor give one goal twice. Another goal waits for its turn, and so does the same one once somebody said yes to a prompt.
-    const same = line.find((b) => b.goal === goal && b.force === force);
+    const issues = !!opts.fetched;
+    const same = line.find((b) => b.goal === goal && b.issues === issues && b.force === force);
     if (same) return same.job;
     const ahead = line.at(-1)?.job;
     const job = (async () => {
@@ -168,7 +169,7 @@ export class Orchestrators {
       line.shift();
       if (!line.length) this.starting.delete(projectId);
     });
-    line.push({ goal, force, job });
+    line.push({ goal, issues, force, job });
     this.starting.set(projectId, line);
     return job;
   }
@@ -202,13 +203,15 @@ export class Orchestrators {
     const now = workspaces.get(id);
     if (now.state === "running") return now;
     if (now.state === "stopped" || now.state === "error") {
-      // One that never got as far as its first prompt gets this one.
-      if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal, asked: undefined });
-      const waits = goal && existing.launchedAt ? newId() : undefined;
+      // A failed first start may still owe its original goal.
+      const waits = goal && (existing.launchedAt || existing.prompt || this.app.queue.owed(id)) ? newId() : undefined;
+      if (goal && !waits) store.workspaces.put({ ...existing, prompt: goal, asked: undefined });
       // In the queue from here on, so that it isn't lost if it doesn't come up.
       if (goal && waits) this.app.queue.keep(id, goal, "person", waits);
       // What it is asked as it comes up nobody has seen yet, so that isn't forced.
-      void workspaces.start(id).then(() => (waits ? this.app.queue.send({ workspaceId: id, id: waits }) : undefined)).catch(() => { /* It still waits, or the queue has sent it. */ });
+      void workspaces.start(id).then(() => {
+        if (waits && this.app.queue.owed(id) === waits) return this.app.queue.send({ workspaceId: id, id: waits });
+      }).catch(() => { /* It still waits, or the queue has sent it. */ });
       if (goal) return { ...workspaces.get(id), how: waits ? "later" : "started" };
     } else if (goal) throw new Error(now.state === "creating" ? "it is just starting; tell it in a moment" : "it can't be reached right now");
     return workspaces.get(id);
