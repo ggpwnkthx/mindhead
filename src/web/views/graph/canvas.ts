@@ -4,6 +4,9 @@ export interface Point { x: number; y: number }
 export interface Bounds extends Point { width: number; height: number }
 interface Camera extends Point { scale: number }
 
+// Keep placements through tab changes until the window is reloaded.
+const placements = new Map<string, Camera>();
+
 const padding = 16;
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 const center = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -24,16 +27,18 @@ function zoomAt(camera: Camera, factor: number, from: Point, to = from): Camera 
   return { scale, x: to.x + (camera.x - from.x) * ratio, y: to.y + (camera.y - from.y) * ratio };
 }
 
-export function useCanvas(visible: Bounds) {
-  // Folding starts a new view. Later state changes leave its camera where it was.
-  const [bounds] = useState(visible);
+export function useCanvas(projectId: string, visible: Bounds) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [placed, setPlaced] = useState<Camera>();
-  const camera = placed ?? fit(bounds, size.width, size.height, true);
+  const [placed, setPlaced] = useState(() => placements.get(projectId));
+  const camera = placed ?? fit(visible, size.width, size.height, true);
   const points = useRef(new Map<number, { start: Point; last: Point }>());
   const dragging = useRef(false);
   const [grabbing, setGrabbing] = useState(false);
+
+  useLayoutEffect(() => {
+    if (placed) placements.set(projectId, placed);
+  }, [projectId, placed]);
 
   useLayoutEffect(() => {
     const el = ref.current!;

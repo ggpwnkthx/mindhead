@@ -12,7 +12,7 @@ import { unarchive } from "../organize.tsx";
 import { wordsOn } from "../removal.ts";
 import { pathOf } from "../route.ts";
 import type { Look } from "../status.ts";
-import { ago, attempt, message, plural, rpc, useApp, useClock, useNarrow, useSeen, useStore } from "../store.ts";
+import { ago, attempt, message, plural, rpc, useApp, useClock, useNarrow, useSeen, useStore, useStored } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
 import { SignalBadge, SignalList } from "../ui/task-signals.tsx";
@@ -60,24 +60,26 @@ function ProjectGraph({ projectId }: { projectId: string }) {
   </Empty>;
   return <>
     {!project.lead && <Banner icon={Bot} actions={action}><p>This plan has no orchestrator. Nothing starts until one takes it over.</p></Banner>}
-    <TaskPlan tasks={project.tasks} hasLead={!!project.lead} />
+    <TaskPlan projectId={projectId} tasks={project.tasks} hasLead={!!project.lead} />
   </>;
 }
 
-function TaskPlan({ tasks, hasLead }: { tasks: Task[]; hasLead: boolean }) {
+interface GraphPrefs { outline?: boolean; foldIndependent?: boolean; foldFinished?: boolean }
+
+function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Task[]; hasLead: boolean }) {
   useClock();
   const app = useApp();
   const taskLook = useTaskLook();
   const narrow = useNarrow();
-  const [outline, setOutline] = useState(narrow);
-  const [foldIndependent, setFoldIndependent] = useState(false);
-  const [foldFinished, setFoldFinished] = useState(false);
+  const [prefs, setPrefs] = useStored<GraphPrefs>(`graph.${projectId}`, {});
+  const { outline = narrow, foldIndependent = false, foldFinished = false } = prefs;
+  const pick = (patch: GraphPrefs) => setPrefs({ ...prefs, ...patch });
   const [selected, setSelected] = useState<string>();
   // The window gets whole snapshots. Only changes to the plan should redo its geometry.
   const topology = JSON.stringify(tasks.map(({ id, name, after }) => ({ id, name, after })));
   const plan = useMemo(() => layoutPlan(JSON.parse(topology) as PlanTask[]), [topology]);
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const byName = indexOf(tasks, tasks[0]!.projectId);
+  const byName = indexOf(tasks, projectId);
   const byAgent = new Map(app.workspaces.map((agent) => [agent.id, agent]));
   const chain = criticalChain(plan, new Set(tasks.filter((task) => !finished(task)).map((task) => task.id)));
   const critical = new Set(chain);
@@ -106,20 +108,20 @@ function TaskPlan({ tasks, hasLead }: { tasks: Task[]; hasLead: boolean }) {
     <Toolbar>
       <span className="graph-total">{plural(tasks.length, "task")}{blocked > 0 && ` · ${blocked} blocked`}</span>
       <div className="graph-filters">
-        <Button aria-pressed={foldIndependent} onClick={() => setFoldIndependent(!foldIndependent)} data-tip="Tasks with no dependencies">Fold first tasks</Button>
-        <Button aria-pressed={foldFinished} onClick={() => setFoldFinished(!foldFinished)}>Fold finished</Button>
+        <Button aria-pressed={foldIndependent} onClick={() => pick({ foldIndependent: !foldIndependent })} data-tip="Tasks with no dependencies">Fold first tasks</Button>
+        <Button aria-pressed={foldFinished} onClick={() => pick({ foldFinished: !foldFinished })}>Fold finished</Button>
       </div>
-      <Button icon={outline ? Workflow : ListTree} onClick={() => setOutline(!outline)}>{outline ? "Show graph" : "Show outline"}</Button>
+      <Button icon={outline ? Workflow : ListTree} onClick={() => pick({ outline: !outline })}>{outline ? "Show graph" : "Show outline"}</Button>
     </Toolbar>
     {(plan.cyclic.size > 0 || plan.missing.size > 0) && <Banner tone="needs"><p>
       {plan.cyclic.size > 0 && plan.missing.size > 0 ? "The plan has dependency loops and missing tasks." :
         plan.cyclic.size > 0 ? "The plan has a dependency loop." : "The plan names tasks that are missing."} Open a task to see what it waits for.
     </p></Banner>}
-    {!visible.size && <Empty title="All tasks are folded away" action={<Button onClick={() => { setFoldIndependent(false); setFoldFinished(false); }}>Show all tasks</Button>}>
+    {!visible.size && <Empty title="All tasks are folded away" action={<Button onClick={() => pick({ foldIndependent: false, foldFinished: false })}>Show all tasks</Button>}>
       Show all tasks to see the full plan.
     </Empty>}
     <div className="graph-diagram" hidden={outline || !visible.size}>
-      <Diagram key={`${foldIndependent}-${foldFinished}`} {...{ plan, rows, visible, chain }} onOpen={setSelected} />
+      <Diagram {...{ projectId, plan, rows, visible, chain }} onOpen={setSelected} />
     </div>
     {outline && visible.size > 0 && <div className="graph-outline">
       <h2>Task outline</h2>
@@ -171,8 +173,8 @@ function edgePath(edge: Edge, from: Bounds, to: Bounds) {
   return `M${x},${y} C${mid},${y} ${mid},${end} ${to.x},${end}`;
 }
 
-function Diagram({ plan, rows, visible, chain, onOpen }: {
-  plan: Plan; rows: Map<string, Row>; visible: Set<string>; chain: string[]; onOpen(id: string): void;
+function Diagram({ projectId, plan, rows, visible, chain, onOpen }: {
+  projectId: string; plan: Plan; rows: Map<string, Row>; visible: Set<string>; chain: string[]; onOpen(id: string): void;
 }) {
   const { positions, width, height } = useMemo(() => drawing(plan), [plan]);
   const [hover, setHover] = useState<string>();
@@ -186,7 +188,7 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
   const right = Math.max(...nodes.map((node) => node.x + node.width));
   const all = { x: 0, y: 0, width, height };
   const view = nodes.length ? { x: left, y: 0, width: right - left + 24, height: Math.max(...nodes.map((node) => node.y + node.height)) } : all;
-  const { ref, camera, zoom, fitView, grabbing, reveal, events } = useCanvas(view);
+  const { ref, camera, zoom, fitView, grabbing, reveal, events } = useCanvas(projectId, view);
   const label = useId();
   const marker = useId();
 

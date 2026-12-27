@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { demoState } from "../../src/demo/state.ts";
 import { standIn } from "./fake-store.ts";
 import { button, withView } from "./view-dom.ts";
@@ -114,6 +114,67 @@ describe("the graph view", () => {
     });
   });
 
+  test("remembers folding and the outline per project when returning and reloading", async () => {
+    const state = demoState();
+    const first = "p_shop";
+    const second = "p_atlas";
+    state.tasks.push({ ...state.tasks[0]!, id: "atlas-task", projectId: second, after: [] });
+    standIn({
+      useApp: () => state,
+      useStore: () => ({ state }),
+      useNarrow: () => true,
+      useStored: <T,>(key: string, fallback: T) => {
+        const storage = window.localStorage;
+        const [value, setValue] = useState<T>(() => JSON.parse(storage.getItem(key) ?? "null") ?? fallback);
+        return [value, (next: T) => { setValue(next); storage.setItem(key, JSON.stringify(next)); }];
+      },
+    });
+    const { Graph } = await import("../../src/web/views/graph.tsx");
+    function Tabs() {
+      const [projectId, setProject] = useState<string>();
+      return createElement("div", {}, ...[first, second, undefined].map((id) =>
+        createElement("button", { key: id ?? "Board", onClick: () => setProject(id) }, id ?? "Board")),
+      projectId && createElement(Graph, { projectId }));
+    }
+    const click = (host: HTMLElement, label: string) => act(() => { button(host, label).click(); });
+    const folded = (host: HTMLElement) => [...host.querySelectorAll(".graph-filters button")].map((b) => b.getAttribute("aria-pressed"));
+    const transform = (host: HTMLElement) => host.querySelector<HTMLElement>(".graph-drawing")!.style.transform;
+    let saved = "";
+
+    await withView(createElement(Tabs), async (host, win) => {
+      await click(host, first);
+      expect(host.querySelector(".graph-outline")).toBeTruthy();
+      await click(host, "Show graph");
+      await click(host, "Fold first tasks");
+      await click(host, "Fold finished");
+      const initial = transform(host);
+      await click(host, "Zoom in");
+      await act(() => { host.querySelector(".graph-canvas")!.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+      const moved = transform(host);
+      expect(moved).not.toBe(initial);
+      await click(host, "Board");
+      expect(host.querySelector(".graph")).toBeNull();
+      await click(host, first);
+      expect(folded(host)).toEqual(["true", "true"]);
+      expect(host.querySelector(".graph-outline")).toBeNull();
+      expect(transform(host)).toBe(moved);
+      await click(host, "Fit to view");
+      expect(transform(host)).not.toBe(moved);
+      await click(host, second);
+      expect(folded(host)).toEqual(["false", "false"]);
+      expect(host.querySelector(".graph-outline")).toBeTruthy();
+      saved = win.localStorage.getItem(`graph.${first}`)!;
+    });
+
+    await withView(createElement(Tabs), async (host, win) => {
+      win.localStorage.setItem(`graph.${first}`, saved);
+      await click(host, first);
+      expect(folded(host)).toEqual(["true", "true"]);
+      expect(host.querySelector(".graph-outline")).toBeNull();
+      expect(host.querySelector(".graph-diagram")?.hasAttribute("hidden")).toBe(false);
+    });
+  });
+
   test("folds the plan, shows the outline, and asks before dropping a task", async () => {
     const state = demoState();
     const task = state.tasks.find((t) => t.name === "e2e-tests")!;
@@ -121,6 +182,7 @@ describe("the graph view", () => {
     standIn({
       useApp: () => state,
       useStore: () => ({ state }),
+      useStored: <T,>(_key: string, fallback: T) => useState(fallback),
       rpc: async (method: string, params: unknown) => { calls.push({ method, params }); },
     });
     const { Graph } = await import("../../src/web/views/graph.tsx");
