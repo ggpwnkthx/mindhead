@@ -433,6 +433,28 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     expect(await page.run(`heard.filter((k) => k !== "KeyG iframe")`)).toEqual(["KeyK iframe"]);
   });
 
+  test("the page doesn't get the end of a shortcut that another key overlaps", async () => {
+    await page.run("page.navigate('/two')");
+    await page.until(`page.connected && page.location.title === "Two"`);
+    await page.run("page.navigate('/keys')");
+    await page.until(`page.connected && page.location.url.endsWith("/keys")`);
+    await page.click(400, 300);
+    const send = (type: string, code: string, modifiers = 2 | 8, more = {}) => page.send("Input.dispatchKeyEvent", { type, code, key: code.replace("Key", ""), modifiers, ...more });
+    for (const [type, code] of [["rawKeyDown", "KeyK"], ["rawKeyDown", "KeyE"], ["keyUp", "KeyK"], ["keyUp", "KeyE"]] as const) await send(type, code);
+    await page.until(`page.location.title.endsWith("keyup KeyE")`);
+    expect(await page.run("page.location.title")).toBe("keydown KeyE, keyup KeyE");
+    // The modifiers go up first: what repeats now is still the shortcut, not a letter.
+    await send("rawKeyDown", "KeyK");
+    await send("rawKeyDown", "KeyK", 0, { autoRepeat: true });
+    await send("keyUp", "KeyK", 0);
+    // Its end can stay unseen, as with ⌘ on a Mac. Then the next press is the page's, all of it.
+    await send("rawKeyDown", "KeyK");
+    await press(page, "KeyK", 0);
+    await press(page, "KeyA", 0);
+    await page.until(`page.location.title.endsWith("keyup KeyA")`);
+    expect(await page.run("page.location.title")).toBe("keydown KeyE, keyup KeyE, keydown KeyK, keyup KeyK, keydown KeyA, keyup KeyA");
+  });
+
   test("the cropped PNG blacks out the capture at every editor zoom", async () => {
     await page.run("page.navigate('/secret')");
     await page.until(`page.connected && page.location.url.endsWith("/secret")`);
