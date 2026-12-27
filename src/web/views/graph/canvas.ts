@@ -6,6 +6,7 @@ interface Camera extends Point { scale: number }
 
 // Keep placements through tab changes until the window is reloaded.
 const placements = new Map<string, Camera>();
+export function resetCamera(projectId: string) { placements.delete(projectId); }
 
 const padding = 16;
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);

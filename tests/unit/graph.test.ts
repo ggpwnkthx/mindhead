@@ -147,6 +147,11 @@ describe("the graph view", () => {
       await click(host, "Show graph");
       await click(host, "Fold tasks without dependencies");
       await click(host, "Fold finished");
+      await click(host, "Zoom in");
+      const zoomed = transform(host);
+      await click(host, "Fold finished");
+      expect(transform(host)).not.toBe(zoomed);
+      await click(host, "Fold finished");
       const initial = transform(host);
       await click(host, "Zoom in");
       await act(() => { host.querySelector(".graph-canvas")!.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
