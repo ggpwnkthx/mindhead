@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { AgentState, ProjectConfig, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
@@ -328,4 +328,65 @@ test("a queue survives a restart, and is gone with its workspace", async () => {
   app.store.workspaces.delete(config.id);
   await flush();
   expect(app.store.queued.all()).toEqual([]);
+});
+
+describe("taking out and putting back", () => {
+  const lineUp = (...words: string[]) => words.map((text) => app.queue.add(config.id, text));
+  const back = (taken: ReturnType<typeof app.queue.clear>) => app.queue.putBack(config.id, taken);
+
+  test("a message goes back to its place, with its text", () => {
+    const [, two] = lineUp("one", "two", "three");
+    const taken = app.queue.delete(two!.id);
+    expect(taken.items).toEqual([two!]);
+    expect(texts()).toEqual(["one", "three"]);
+    back(taken);
+    expect(texts()).toEqual(["one", "two", "three"]);
+    // Twice is once.
+    back(taken);
+    expect(texts()).toEqual(["one", "two", "three"]);
+  });
+
+  test("all of them go back in their order, ahead of what was lined up since", () => {
+    const [one] = lineUp("one", "two", "three");
+    app.queue.move(one!.id, 2);
+    const taken = app.queue.clear(config.id);
+    expect(texts()).toEqual([]);
+    lineUp("four");
+    back(taken);
+    expect(texts()).toEqual(["two", "three", "one", "four"]);
+  });
+
+  test("the order holds when the others have gone out or moved", async () => {
+    const [, two, three, four] = lineUp("one", "two", "three", "four");
+    const taken = app.queue.delete(three!.id);
+    // Those ahead of it are gone: it stays ahead of the one behind it.
+    await flush();
+    expect(typed).toEqual(["one"]);
+    app.queue.delete(two!.id);
+    back(taken);
+    expect(texts()).toEqual(["three", "four"]);
+    app.queue.move(four!.id, 0);
+    back(app.queue.delete(three!.id));
+    expect(texts()).toEqual(["four", "three"]);
+  });
+
+  test("what has to go in first stays first", () => {
+    const [one] = lineUp("one");
+    const taken = app.queue.delete(one!.id);
+    app.queue.keep(config.id, "at once", "person");
+    back(taken);
+    expect(texts()).toEqual(["at once", "one"]);
+  });
+
+  test("one that is being typed in can't be taken out, so it can't come back and go twice", async () => {
+    const [one] = lineUp("one", "two");
+    let during: string[][] = [];
+    const { link } = live();
+    live().link = { call: async (...p: unknown[]) => { during = [app.queue.delete(one!.id), app.queue.clear(config.id)].map((t) => t.items.map((m) => m.text)); return link.call(...p); } };
+    await flush();
+    await Bun.sleep(1);
+    expect(during).toEqual([[], ["two"]]);
+    expect([typed, texts()]).toEqual([["one"], []]);
+    expect(app.queue.delete(one!.id).items).toEqual([]);
+  });
 });

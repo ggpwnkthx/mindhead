@@ -22,7 +22,7 @@
  * It is kept in the store, so a restart or a closed laptop loses nothing.
  */
 
-import type { SentHow, QueuedMessage, Said, Workspace } from "../shared/types.ts";
+import type { SentHow, QueuedMessage, Said, TakenOut, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
 
@@ -39,6 +39,8 @@ export class Queue {
   staleMs = 120_000;
   private readonly speaking = new Set<string>();
   private readonly turns = new Map<string, Turn>();
+  /** The messages that are being typed in right now: it is too late to take one of them out. */
+  private readonly going = new Set<string>();
   private timer?: Timer;
   private off?: () => void;
 
@@ -80,13 +82,42 @@ export class Queue {
     this.app.changed();
   }
 
-  delete(id: string): void {
-    this.app.store.queued.delete(id);
-    this.app.changed();
+  /** Takes one out. Nothing comes back for one that went out already, or is being typed in right now. */
+  delete(id: string): TakenOut {
+    const item = this.app.store.queued.get(id);
+    return item ? this.remove(item.workspaceId, (m) => m.id === id) : { items: [], line: [] };
   }
 
-  clear(workspaceId: string): void {
-    this.app.store.queued.deleteWhere((m) => m.workspaceId === workspaceId);
+  clear(workspaceId: string): TakenOut {
+    return this.remove(workspaceId, () => true);
+  }
+
+  private remove(workspaceId: string, which: (m: QueuedMessage) => boolean): TakenOut {
+    const all = this.items(workspaceId);
+    const items = all.filter((m) => which(m) && !this.going.has(m.id));
+    for (const m of items) this.app.store.queued.delete(m.id);
+    this.app.changed();
+    return { items, line: all.map((m) => m.id) };
+  }
+
+  /**
+   * Puts back what was taken out: behind the nearest message that was ahead of
+   * it and still waits, or else ahead of the nearest that was behind it. If all
+   * of those are gone, what is there now was lined up later, and comes after.
+   */
+  putBack(workspaceId: string, { items, line }: TakenOut): void {
+    this.app.workspaces.config(workspaceId);
+    const now = this.items(workspaceId);
+    for (const item of [...items].sort((a, b) => line.indexOf(a.id) - line.indexOf(b.id))) {
+      if (now.some((m) => m.id === item.id)) continue;
+      const place = line.indexOf(item.id);
+      const ahead = now.findLastIndex((m) => line.slice(0, Math.max(0, place)).includes(m.id));
+      const behind = now.findIndex((m) => line.slice(place + 1).includes(m.id));
+      // What has to go in first stays first.
+      const at = ahead >= 0 ? ahead + 1 : behind >= 0 ? behind : item.first ? 0 : now.findLastIndex((m) => m.first) + 1;
+      now.splice(at, 0, { ...item, workspaceId, text: said(item.text) });
+    }
+    now.forEach((m, pos) => this.app.store.queued.put({ ...m, pos }));
     this.app.changed();
   }
 
@@ -159,7 +190,8 @@ export class Queue {
     const items = this.items(workspaceId);
     if (!items.length) return undefined;
     const paused = this.paused(workspaceId);
-    this.clear(workspaceId);
+    this.app.store.queued.deleteWhere((m) => m.workspaceId === workspaceId);
+    this.app.changed();
     return { items, ...(paused ? { paused } : {}) };
   }
 
@@ -239,6 +271,7 @@ export class Queue {
     // News that has waited longer goes first.
     if (this.app.store.messages.all().some((m) => m.to === id && m.at <= head.at)) return;
     this.speaking.add(id);
+    this.going.add(head.id);
     this.turns.set(id, { began: false, sentAt: Date.now() });
     try {
       const { taken } = await this.app.workspaces.link(id).call<{ taken: boolean }>("agent.tell", { text: head.text }, 20_000);
@@ -254,6 +287,7 @@ export class Queue {
       this.turns.delete(id);
     } finally {
       this.speaking.delete(id);
+      this.going.delete(head.id);
     }
   }
 

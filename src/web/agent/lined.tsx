@@ -1,14 +1,14 @@
 /** What is lined up for an agent: above the message box while it runs, and below why it doesn't when it doesn't. */
 
-import { ArrowDown, ArrowUp, GripVertical, ListPlus, Pause, Play, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, GripVertical, ListPlus, Pause, Play, Send, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import type { AppState, QueuedMessage, Workspace } from "../../shared/types.ts";
+import type { AppState, QueuedMessage, TakenOut, Workspace } from "../../shared/types.ts";
 import { canOnlyRead } from "../attention.ts";
 import { clearDraft, useDraft } from "../drafts.ts";
 import { useSay } from "../say.ts";
 import { blanksLeft } from "../snippets.tsx";
-import { attempt, plural, rpc, sentWords, useApp } from "../store.ts";
-import { Button, IconButton } from "../ui.tsx";
+import { attempt, message, plural, rpc, sentWords, toast, useApp } from "../store.ts";
+import { Button, IconButton, Menu } from "../ui.tsx";
 import "./lined.css";
 
 type Line = AppState["queued"][string] | undefined;
@@ -47,6 +47,20 @@ function LineUp({ w }: { w: Workspace }) {
   );
 }
 
+/** Removes at once, and offers to undo it for as long as the notice is there. */
+async function takeOut(workspaceId: string, remove: () => Promise<TakenOut>): Promise<void> {
+  const r = await attempt(remove);
+  if (!r.ok) return;
+  const { items } = r.value;
+  if (!items.length) return toast("It has gone out already");
+  toast(items.length === 1 ? "Removed" : `Removed ${plural(items.length, "message")}`, { action: { label: "Undo", run: () => void putBack(workspaceId, r.value) } });
+}
+
+/** The text is only here by now. So if it can't be put back, it can be tried again. */
+async function putBack(workspaceId: string, taken: TakenOut): Promise<void> {
+  try { await rpc("queue.putBack", { workspaceId, ...taken }); } catch (err) { toast(message(err), { bad: true, action: { label: "Try again", run: () => void putBack(workspaceId, taken) } }); }
+}
+
 /** The messages that wait for their turn. */
 export function Lined({ w }: { w: Workspace }) {
   const q = useApp().queued[w.id];
@@ -63,7 +77,7 @@ export function Lined({ w }: { w: Workspace }) {
         {why && <span className="queue-why">{why}</span>}
         <span className="grow" />
         <Button kind="ghost" icon={q?.paused ? Play : Pause} onClick={() => void attempt(() => rpc("queue.pause", { workspaceId: w.id, paused: !q?.paused }))}>{q?.paused ? "Resume" : "Pause"}</Button>
-        <Button kind="ghost" icon={Trash2} onClick={() => void attempt(() => rpc("queue.clear", { workspaceId: w.id }))}>Clear</Button>
+        <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="More for this queue" {...p} />} items={[{ label: "Clear", note: "Removes every message that waits", icon: Trash2, danger: true, run: () => void takeOut(w.id, () => rpc("queue.clear", { workspaceId: w.id })) }]} />
       </div>
       <ol className="queue-list">
         {items.map((m, n) => <Queued key={m.id} m={m} n={n} last={items.length - 1} editing={editing === m.id} onEdit={setEditing} move={move} away={w.state !== "running"} />)}
@@ -106,7 +120,7 @@ function Queued({ m, n, last, editing, onEdit, move, away }: { m: QueuedMessage;
         <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
         {!away && <IconButton icon={Send} label="Send now" onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />}
       </>}
-      <IconButton icon={editing ? X : Trash2} label={editing ? "Cancel" : "Remove"} onClick={() => (editing ? onEdit(undefined) : void attempt(() => rpc("queue.delete", { id: m.id })))} />
+      <IconButton icon={editing ? X : Trash2} label={editing ? "Cancel" : "Remove"} onClick={() => (editing ? onEdit(undefined) : void takeOut(m.workspaceId, () => rpc("queue.delete", { id: m.id })))} />
     </li>
   );
 }

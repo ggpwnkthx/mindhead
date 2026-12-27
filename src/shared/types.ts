@@ -992,6 +992,12 @@ export interface QueuedMessage {
   first?: boolean;
 }
 
+/** What was taken out of a queue, with the ids of the whole line as it was, so that it can be put back at its place. */
+export interface TakenOut {
+  items: QueuedMessage[];
+  line: string[];
+}
+
 /** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. */
 export type SentHow = "sent" | "later" | "started";
 

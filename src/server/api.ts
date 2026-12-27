@@ -1,6 +1,6 @@
 /** Every method the UI and the CLI can call: POST /api/<name> with a JSON object. */
 
-import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
+import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, TakenOut } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
@@ -67,6 +67,7 @@ export function createApi(app: Controller) {
     "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
     "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
+    "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
     "queue.send": (p: { workspaceId: string; id?: string; text?: string }) => app.queue.send(p),
 
