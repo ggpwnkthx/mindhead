@@ -1,2 +1,11 @@
 .answer-form input { min-width: 0; }
 .answer-form .btn { margin-left: auto; }
+
+.answer-question, .answer-question > span { display: block; }
+
+.answer-question-toggle { display: none; }
+
+@media (max-width: 760px) {
+  .answer-question-toggle { display: inline; }
+  .answer-question[data-expanded="false"] { max-height: 3lh; overflow: hidden; }
+}

@@ -12,8 +12,9 @@ At the left are six sections. They are there on every page.
 | [Settings](#settings) | this window, logins and keys, harnesses, skills, templates, schedules |
 
 Above them are Search and New agent. Below them, **At hand** has up to eight agents that
-are a click away: the one you have open, the ones you pinned, those that need you and those
-at work. In a window narrower than 1100 pixels only the icons of the sections are left.
+are a click away: the one you have open, those that need you, the ones you
+[pinned](WORKSPACES.md#pinning-and-archiving) and those at work. In a window narrower than
+1100 pixels only the icons of the sections are left; the pinned ones are under Agents then.
 
 An agent's page and a project's page have tabs, which are always in the same place.
 Whatever you are looking at has an address, so Back and Forward work, and you can keep or
@@ -49,8 +50,8 @@ line below the cards. A card has:
   you has a button to its entry in the Inbox. A card shows eight at most besides the
   orchestrator; "and 12 more agents" leads to all of them.
 - **What holds it up**: tasks that failed, what other tasks wait for ("3 tasks wait for
-  schema"), and what keeps a task from starting though its turn has come: room, a host, or a
-  service that turns requests away.
+  schema"), and what keeps a task from starting though its turn has come: room, a host, your
+  approval, or a service that turns requests away.
 
 **Room** has a meter for each plan that something runs on whose limit is known, with its
 fullest limit, and what is left in words for a plan whose limit isn't known. Each host has
@@ -98,9 +99,9 @@ at the agent.
 
 ## Agents
 
-![All agents in a table: name, project, what each is doing, harness, host, changes, tests, pull request, waiting messages and time, with tabs above for those that need you, are at work, finished, idle or archived](agents.png)
+![All agents in a table: name, project, what each is doing, harness, host, changes, tests, pull request, waiting messages and time, with tabs above for those that need you, are at work, finished, idle, pinned or archived](agents.png)
 
-The tabs narrow the table to the agents that need you, are at work, finished, idle or
+The tabs narrow the table to the agents that need you, are at work, finished, idle, pinned or
 [archived](WORKSPACES.md#pinning-and-archiving). "Find" looks for words, and there are
 filters for the project, the harness and the host. Press a column's name to sort by it,
 again for the other way round, and a third time for the order it had. The filters and the
@@ -108,7 +109,8 @@ order are kept. A wide window shows more columns.
 
 The "…" at the end of a row has what you can do with that agent: rename, stop or start,
 pin, archive, remove. Tick several rows to stop or archive them together, or, with two to
-four of one project, to compare them.
+four of one project, to compare them. Under Archived, ticked rows can be brought back or
+removed together.
 
 ## Projects
 
@@ -216,8 +218,10 @@ There are three ways to read it, and the window remembers which one you picked l
 **Chat** is laid out to read: what you, other agents and Mindhead said to the agent, what it
 answered, and the steps it took in between. Steps are folded into a line each, or one line
 for several. Unfold one for the command, its output or the edit. Point at a message, or
-select part of it, to copy it or quote it in your own. ⌘F (Ctrl+F) searches the
-conversation.
+select part of it, to copy it or quote it in your own.
+
+In Chat and Timeline, ⌘F (Ctrl+F) opens the [search of this conversation](#finding-what-was-said),
+even in the answer field or message box. It also works in a stopped or archived agent’s chat. When another tab has the keyboard beside the conversation, Ctrl+F stays with that tab. A terminal pane keeps its own search.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
 read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits
@@ -233,8 +237,9 @@ goes to it.
 **Timeline** is the same history by turn: for each, how long it took, the commands,
 the files edited, the test runs and the questions, and whether something failed. Open a
 turn for its events. A bar above jumps to a time, a box filters by words, "Filters" by
-kind or to errors only, and "Files touched" lists every file and shows what happened to
-it. From a checkpoint in it you can restore the code.
+kind or to errors only, and "Files touched" lists the files edited in the turns you have
+loaded. If older activity is still missing, "Load all" in the list reads it too. From a
+checkpoint you can restore the code.
 
 A file that is named together with a line, in the chat, at a failed test or in an
 error's stack, opens at that line and marks it.
@@ -255,11 +260,35 @@ other agents, until you reload the window. The same goes for an answer you have 
 
 What waits is listed above the box. There you can edit a message, drag it or use
 Alt+↑ and Alt+↓ to move it, send one now (which interrupts, if the agent is at
-work), remove it, pause the queue, or clear it. In the table of agents, a small number
+work), remove it, or pause the queue. The menu beside Pause has Clear, which removes
+all of them. What was removed can be put back at its place with Undo, for as long as the
+notice is there.
+
+While an agent waits at a prompt in its terminal ("Allow this command?"), sending something
+at once asks you first, since the text or the Enter after it could be taken as the answer.
+The question shows the prompt's line, if Mindhead knows it, and has "Open terminal" next to
+"Type it there". Until you choose that, nothing is typed: a queued message stays at its
+place, and what you wrote stays in its box. The same goes for review notes and for a pull
+request's feedback. Mindhead doesn't notice every prompt:
+[SECURITY.md](SECURITY.md#prompts-in-a-harnesss-terminal) says which it knows of.
+If a prompt comes up in the moment between a text and its Enter, the Enter isn't pressed,
+and the notice says that the text may stand in the terminal already. The message is kept.
+Sent again after the prompt, it only gets its Enter if it still stands there.
+
+A message you are editing doesn't go out: the one after it goes first, or the queue
+waits for you. That ends when you save or cancel, and a few minutes after its page was
+closed. If it is open in two windows, it waits for both. If somebody sends or removes the message from elsewhere, what you wrote stays,
+and you can queue it as a new one or discard it.
+
+In the table of agents, a small number
 shows how many messages wait for each.
 
 The queue holds, and says why, while the agent waits in its terminal or for an
 answer from you or another agent, isn't signed in, or its workspace is stopped.
+The page of an agent that is stopped or archived shows the queue as well, below its
+conversation. There you can read, edit, move and remove what waits, and line up more;
+only sending one now has to wait until the agent runs. Point at "Start" to see how
+many messages will go to it.
 Mindhead's own messages to an agent (news for an orchestrator, answers) go in
 one at a time with yours, whoever has waited longest first. What another agent
 sends it, review notes and a goal for an orchestrator go in at once, as
@@ -269,18 +298,19 @@ front of the queue: the agent hears its task first.
 
 Nothing of it is lost when Mindhead or the workspace restarts, or when the
 laptop is closed and `mindhead serve` runs elsewhere. Archiving an agent keeps
-what is lined up for it, paused: nothing is typed into it when it is started
-again, until you resume its queue.
+what is lined up for it, and nothing goes out while it is away. Brought back, its
+queue goes on by itself, unless you had paused it yourself.
 
 ```sh
-mindhead say api "run the tests again"        # typed now, whatever the agent is doing
+mindhead say api "run the tests again"        # typed now, whatever the agent is doing, but refused at a prompt
+mindhead say api "yes" --force                # typed there, too
 mindhead say api --queue "then update the docs"   # lined up; it goes in when the turn is over
 mindhead queue                                # what is lined up for every agent, and why it waits
 mindhead queue add api "and then the changelog"
 mindhead queue api                            # the same, for one agent
 mindhead queue move api 3 1                   # put the third message first
 mindhead queue edit api 1 "update the README instead"
-mindhead queue now api 2                      # send the second one at once
+mindhead queue now api 2                      # send the second one at once; takes --force as well
 mindhead queue rm api 2
 mindhead queue pause api                      # nothing more goes out until "resume"
 mindhead queue clear api
@@ -326,8 +356,16 @@ To take one change back, point at it and press Restore, at the top right of it; 
 Tab key gets there too. Those lines go back to what they were before the agent
 changed them, and the rest of the file stays as it is. Undo in the note that follows
 brings them back. Nothing is committed for you: it is one more change in the
-workspace, for the agent or for you to commit, and the agent isn't told. If the file
-changed since you looked at it, nothing is touched.
+workspace, for the agent or for you to commit, and the agent isn't told.
+
+A file the agent added is one change as a whole, so restoring it removes the file.
+The button then says "Remove this added file", and asks first. Restoring the change of
+a file the agent deleted brings the file back.
+
+Restoring is refused when those lines, or others within a few lines of them, changed
+since you looked, and then nothing is touched. Changes further away in the file don't
+matter and stay. Undo is refused too when that part changed after the restore. The last
+20 restores in a workspace can be undone, and only until the workspace is restarted.
 
 ### Committing and publishing
 
@@ -349,9 +387,10 @@ can't guess, you type it there.
 
 A run shows the counts, how long it took and who started it, and what is newly failing
 or fixed since the run before. Failed tests come first, each with its message, output and
-the line it failed at. Send one, or all that failed, to the agent. Earlier runs are one
-click away, and a test that keeps changing between passing and failing is marked as
-flaky. The last 20 runs are kept, and can be read while the workspace is stopped. Test
+the line it failed at. Send or queue one failure or all the failures shown. With a
+filter, the menu beside the button can send or queue every failure in that run.
+Earlier runs are one click away, and a test that keeps changing between passing and
+failing is marked as flaky. The last 20 runs are kept, and can be read while the workspace is stopped. Test
 runs that Claude Code starts itself are recorded as well; those of other harnesses
 aren't.
 
@@ -376,11 +415,30 @@ comes from a page the agent wrote, so read it before you send it.
 - **Pick an element** (⌘B, Ctrl+Shift+B). Click it, or move with the arrow keys and
   press Enter; Escape stops. Each pick is a card with a picture, the selector, the
   component and source file if the page tells them, and a box for what should be
-  different. Send up to ten to the agent at once; "What the agent gets" shows the message.
+  different. Enter goes to the next box, and from the last to the button that sends;
+  ⌘Enter (Ctrl+Enter) sends all from any of them. Send up to ten to the agent at once;
+  "What the agent gets" shows the message. Clear, and removing one, can be undone.
 - **Errors.** A count of the page's uncaught errors, rejected promises, console errors
-  and failed requests. Open it for the stacks, and send one or all of them. "Tell the
+  and failed requests, and of what it couldn't load or its own policy blocked. Warnings
+  (`console.warn`, and what a policy that is only tried out would block) are listed too,
+  but not counted; the count's tooltip has their number. Open it for the stacks, and send
+  one or all of them. The button for all takes errors only, unless you pick a kind that
+  has warnings, such as Console, and says what goes. What was sent says so with the time.
+  That button skips it then; the error's own button can send it again. Errors stay
+  when the page loads again or goes elsewhere, up to 300, until you press Clear or leave
+  the preview. Each load is a group with its address and time, the newest open, and the
+  count is of that one. Switch off "Keep over loads" to start over with each load. "Tell the
   agent about new errors" sends them by itself: only while the preview is in front, the
-  agent is idle and nothing is lined up, and at most once a turn.
+  agent is idle and nothing is lined up, and at most once a turn. When errors are listed
+  already as you switch it on, it asks whether to send those now.
+
+  Frames inside the page are watched as well if they come through the preview: from the
+  same port, or from another port of the agent whose preview is open, at the address that
+  preview has. Their errors say which frame they are from. A frame at any other address
+  can't be watched, which includes a port's plain `localhost` address, and the list says
+  so. Neither can one without an address, that the page writes itself (`srcdoc`), or one
+  with a `sandbox` that doesn't have `allow-same-origin`; the list doesn't mention those.
+  Elements in a frame can't be picked yet, only the frame as a whole.
 - **Screenshots** (⌘Y, Ctrl+Shift+Y; ⌘U, Ctrl+Shift+U for the picked element). If the
   page can't be captured from inside, "Share this tab" takes the picture through the
   browser.
@@ -391,8 +449,18 @@ On a screenshot you draw arrows, rectangles, ellipses, lines and labels, set num
 markers with a note each, black out what nobody should see, and crop. Then copy or
 download it, or send it to the agent. The picture is saved in the workspace, outside
 the repository, and the message says where it is and what is drawn on it. "Add to
-message" puts that into the message box, for you to go on writing. The last eight
-captures are kept until you reload the window.
+message" puts that into the message box, for you to go on writing. Up to eight
+captures are kept until you reload the window, or fewer if they are very large. After
+that a new capture replaces the oldest sent capture without a drawing, or the oldest
+capture without an unsent drawing. A notice says which was removed and offers Undo. A
+capture with an unsent drawing is never removed by itself: if all of them have one, or
+you undo a removal, the new one is kept as well. Then the tray is full. The camera button
+and the shortcuts open it instead of taking another, until you delete a capture. When you
+delete one, its notice offers Undo.
+
+The editor starts with Arrow on a fresh picture and Select when it already has a
+drawing. A numbered marker opens its note below the picture. Enter goes back to
+the picture, with the marker tool still chosen.
 
 ## Trying out what an agent built
 
@@ -443,16 +511,30 @@ project's setup command. "Saved commands" runs one of [yours](TEMPLATES.md#termi
 
 Give several agents the same task with "Several to compare" in the
 [box for a new agent](#starting-an-agent), and look at them next to each other in the
-project's Compare tab. It opens with the group that fits best. Pick two to four agents
-yourself, or take another group it suggests: those with the same prompt, or the tasks of an
-orchestrator.
+project's Compare tab. It opens with the agents that were given the same task, and stays with
+them. Pick two to four agents yourself, or take another group it suggests: those with the same
+prompt, or the tasks of an orchestrator.
 
 ![Three agents that were given the same task, side by side: status, changes, tests, buttons to open, archive or keep one, harness and model, time and commits, and the changed files below](compare.png)
 
+Above the table is the task they share. If their tasks differ, it says so and can show each.
 The table has each one's status, harness and model, host, use of CPU and memory, time,
-turns, changes, commits, test results and last message. Below are the files they
-changed; click one to see two agents' versions against each other, which needs them to
-have started from the same commit. "Keep this one" archives the others. Nothing is merged.
+turns, changes, commits, test results and last message. Changes and test results lead to the
+agent's own tabs.
+
+Below are the files they changed. Click one to see what each did to it side by side, or two
+agents' versions "A against B". That compares the files as the agents have them now, wherever
+in them the changes are:
+
+- A file that only one of the two changed is compared with how it was when they started.
+- For a file that one of them deleted, renamed or made binary, it says so in words.
+- Both have to run, and to have started from the same commit.
+- Files over 20 MB aren't read whole. They can only be compared where both changed the same
+  lines.
+
+"Keep this one" archives the others. Nothing is merged. The page then says what was archived,
+with "Undo", and leads on to the changes of the one that was kept, to publishing them, and to
+the agent.
 
 ## Settings
 
@@ -489,21 +571,28 @@ With an agent open:
 | The conversation beside the other tabs | ⌘\\ | Ctrl+Shift+\\ |
 | The Shell tab, with a new shell if there is none | ⌃` | Ctrl+` |
 | Archive it | ⌘E | Ctrl+Shift+E |
-| Search the conversation, in the chat | ⌘F | Ctrl+F |
+| Search the conversation in Chat or Timeline | ⌘F | Ctrl+F |
+| The next hit there, the one before | Enter, ⇧Enter | Enter, Shift+Enter |
 | Pick an element, in a preview | ⌘B | Ctrl+Shift+B |
 | Screenshot of the visible page, in a preview | ⌘Y | Ctrl+Shift+Y |
 | Screenshot of the picked element, in a preview | ⌘U | Ctrl+Shift+U |
+
+While the page in a preview has the keyboard, these work too, except for those that
+archive the agent, open its shell, or go to the Inbox or another agent. Click outside of
+the page first for them. None of them work while a frame inside the page has the keyboard.
 
 In particular places:
 
 | Where | Keys |
 | --- | --- |
+| Search | ⌘Enter (Ctrl+Enter) searches the conversations for what is typed |
 | Tabs, tables, the Inbox | arrows move, Home and End go to the ends, Enter opens |
 | A table with boxes to tick | Space ticks the row |
 | Agents, Issues, Settings | / goes to the box that filters |
 | An open issue | Escape closes it |
 | Message box | Enter sends or queues, Shift+Enter is a new line |
 | A waiting message | Alt+↑, Alt+↓ move it |
+| A note on a picked element | Enter goes to the next, ⌘Enter (Ctrl+Enter) sends all |
 | A note on a changed line | ⌘Enter (Ctrl+Enter) adds it |
 | A file you edit | ⌘S (Ctrl+S) saves |
 | Task graph | arrows move, + and − zoom, 0 fits |
@@ -513,16 +602,18 @@ In particular places:
 
 An agent's page has the times that matter for it right now.
 
-- **Its turn**, in the facts below its name. While it works: how long the turn has been running. Afterwards: how
-  long that turn took, until the next one begins.
+- **Its turn**, in the facts below its name. While it works: how long the turn has been running. While it waits
+  for you: "Waiting" and how long, with the turn's time so far in the tooltip. Afterwards: how long that turn took,
+  until the next one begins.
 - **Its prompt cache**, below the message box. Once it is idle or waiting for you: how long until the
   service that serves its model lets its cached context go cold. After that the
   next message sends the whole context again, pays for all of it, and is slower.
   The countdown is quiet, turns amber in its last minute, says "cold" for a
   moment, and is gone. The tooltip says how much context a cold start costs.
 
-The table of agents has both as well, the cache only when it is about to go cold or just
-has, and `mindhead ls` has them as a TIMER column. [What an agent is doing](ORCHESTRATION.md#what-an-agent-is-doing-right-now)
+The table of agents has the cache countdown in its Cache column, which is only there from 1400
+pixels of window width on, and only says something when a cache is about to go cold or just has.
+`mindhead ls` has both as a TIMER column, in the same words. [What an agent is doing](ORCHESTRATION.md#what-an-agent-is-doing-right-now)
 is on its page, too, and in `mindhead ls --now`. Settings, under General, turns each of them off.
 
 The countdown is an estimate, counted from the agent's last request. Claude Code
@@ -540,8 +631,8 @@ window is in the background, you get a notification, if notifications are on.
 ## Finding what was said
 
 At the end of the day: which agent was it that said something, and what did I tell it? Press ⌘K
-(Ctrl+Shift+K) and pick "Search conversations", or type words there and press Enter when nothing
-else matches. To search one conversation, use "Search this conversation" in the agent's "…" menu,
+(Ctrl+Shift+K) and type words: the last row of the list is "Search conversations for “…”", and
+⌘Enter (Ctrl+Enter) goes there at once. Or pick "Search conversations" and type there. To search one conversation, use "Search this conversation" in the agent's "…" menu,
 or ⌘F (Ctrl+F) in its chat. Words are found in any case, and all of them have to be there;
 "several words" in quotes are found together, in that order.
 
@@ -561,8 +652,28 @@ mindhead search cursor --workspace checkout     # one agent
 | What the agent wrote in between | in its workspace: Claude Code's and Codex's own transcripts if there are any, its terminal otherwise |
 
 Hits come newest first, grouped by agent. Each says who said it (you, the agent, Mindhead), what
-it was, when, and shows the words around the match. Enter opens the agent: a hit from a terminal
-goes to its line and marks the word there, any other is shown as it was said.
+it was, when, and shows the words around the match. Enter takes you to its place:
+
+- What was said opens the agent's Chat at that message. The message has a blue edge for a moment,
+  and the words stay marked in it. Older messages are loaded up to there first, which can take a
+  moment in a long conversation.
+- What was found on a terminal opens the terminal at that line, with the word marked.
+- What the chat can't show is shown as it was said, with the reason and "Open terminal" if the
+  agent runs. That is so for a review note that wasn't sent, for words far down in a very long
+  message, of which the chat has only the beginning, and for what an agent wrote whose record
+  Mindhead can't read.
+
+The address has the place, so a link to it can be kept, and Back returns to the search with its
+words.
+
+The search of one conversation (⌘F, Ctrl+F) works like a browser's. Enter goes to the next hit,
+Shift+Enter to the one before, and "3 of 12" says where you are. The newest hit is the first, so
+the next one is further up. The list folds away so that the chat can be seen; an arrow key or other
+words bring it back, and Esc closes the search and stays at the message. Of more than twelve hits
+the newest twelve are there, and it says "3 of the newest 12".
+When a link leads far back in the chat, it reads ten older pages at a time. Choose
+"Keep looking in older messages" to read the next ten.
+
 What you type into an agent's terminal yourself is found as well: it is in the harness's
 transcript.
 

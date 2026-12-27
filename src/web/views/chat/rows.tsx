@@ -19,6 +19,8 @@ export interface Talk {
   w: Workspace;
   isOpen(id: string): boolean;
   setOpen(ids: string[], on: boolean): void;
+  /** The event that an address leads to. All of it shows. */
+  sought?: string;
 }
 export const TalkContext = createContext<Talk>(undefined!);
 
@@ -72,7 +74,7 @@ function SaidRow({ event: e }: { event: Said }) {
   return (
     <article className="chat-said" data-by={by} aria-label={who}>
       {by !== "person" && <header><Icon /><b>{who}</b></header>}
-      <Long text={e.text}>{by === "person" ? <p>{e.text}</p> : <Markdown id={w.id} text={by === "mindhead" ? e.text.replace(/^\[Mindhead\] /gm, "") : e.text} />}</Long>
+      <Long id={e.id} text={e.text}>{by === "person" ? <p>{e.text}</p> : <Markdown id={w.id} text={by === "mindhead" ? e.text.replace(/^\[Mindhead\] /gm, "") : e.text} />}</Long>
       <Tools text={e.text} at={e.at} />
     </article>
   );
@@ -80,8 +82,10 @@ function SaidRow({ event: e }: { event: Said }) {
 
 const LONG = 1500;
 /** A long task or a pasted log would push everything else away. */
-function Long({ text, children }: { text: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+function Long({ id, text, children }: { id: string; text: string; children: ReactNode }) {
+  const [picked, setOpen] = useState<boolean>();
+  const { sought } = useContext(TalkContext);
+  const open = picked ?? sought === id;
   if (text.length < LONG && text.split("\n").length < 18) return children;
   return <><div className={open ? undefined : "chat-long"}>{children}</div><button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show all of it"}</button></>;
 }

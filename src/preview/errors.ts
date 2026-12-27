@@ -15,27 +15,30 @@ export class ErrorLog {
   private changed = new Set<PreviewError>();
   private last = 0;
 
-  constructor(private readonly tell: () => void = () => {}, private readonly max: number = PREVIEW_LIMITS.errors) {}
+  /** `tell` hears of each error, and whether it is a new one. */
+  constructor(private readonly tell: (added: boolean) => void = () => {}, private readonly max: number = PREVIEW_LIMITS.errors) {}
 
-  add(entry: Entry, now = Date.now()): void {
+  /** `times` for one that somebody else has counted already. */
+  add(entry: Entry, now = Date.now(), times = 1): void {
     const { source, request } = entry;
     const e: Entry = {
       ...entry,
       message: cut(entry.message, PREVIEW_LIMITS.message),
       page: cut(entry.page, PREVIEW_LIMITS.url),
+      ...(entry.frame ? { frame: cut(entry.frame, PREVIEW_LIMITS.url) } : {}),
       ...(entry.stack ? { stack: cut(entry.stack, PREVIEW_LIMITS.stack) } : {}),
       ...(source ? { source: { ...source, url: cut(source.url, PREVIEW_LIMITS.url) } } : {}),
       ...(request ? { request: { ...request, method: cut(request.method, 20), url: cut(request.url, PREVIEW_LIMITS.url) } } : {}),
     };
     // Not the stack: the same mistake in a loop, or in each row of a list, is one.
-    const key = JSON.stringify([e.kind, e.level, e.message, e.source?.url, e.source?.line, e.source?.column, e.request?.method, e.request?.url, e.request?.status]);
+    const key = JSON.stringify([e.kind, e.level, e.message, e.source?.url, e.source?.line, e.source?.column, e.request?.method, e.request?.url, e.request?.status, e.frame]);
     const known = this.kept.get(key);
     if (known) {
-      known.count++;
+      known.count += times;
       known.last = now;
       this.changed.add(known);
     } else {
-      const added: PreviewError = { ...e, id: ++this.last, count: 1, first: now, last: now };
+      const added: PreviewError = { ...e, id: ++this.last, count: times, first: now, last: now };
       this.kept.set(key, added);
       this.changed.add(added);
       if (this.kept.size > this.max) {
@@ -44,7 +47,7 @@ export class ErrorLog {
         this.changed.delete(gone);
       }
     }
-    this.tell();
+    this.tell(!known);
   }
 
   all(): PreviewError[] {

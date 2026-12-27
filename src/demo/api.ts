@@ -11,17 +11,22 @@
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
 import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
+import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import type { DemoBackend } from "./backend.ts";
 import { DemoConversations } from "./conversations.ts";
+import * as hunks from "../guest/hunks.ts";
 import * as repo from "./repo.ts";
-import { DEMO_GUESSES, demoTests } from "./tests.ts";
-import { testRunSummary, type TestRun } from "../shared/tests.ts";
+import { DEMO_GUESSES, DEMO_TEST_TIME, demoTestResult, demoTests } from "./tests.ts";
+import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shared/tests.ts";
+import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
+import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
+import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
-import { auditOf, sha, terminal } from "./state.ts";
+import { auditOf, sha, summaryOf, terminal } from "./state.ts";
 
 export type DemoApi = { [M in ApiMethod]: (params: ApiParams<M>) => ApiResult<M> | Promise<ApiResult<M>> };
 
@@ -45,8 +50,8 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return found;
   };
   const edit = (id: string, patch: Partial<Workspace>) => change(() => Object.assign(demo.workspace(id), patch));
-  const start = (id: string) => edit(id, { state: "running", detail: undefined, progress: undefined, archivedAt: undefined, terminals: [terminal(id, "agent")], agent: { state: "idle", since: Date.now() } });
-  const stop = (id: string) => edit(id, { state: "stopped", terminals: [], ports: [], agent: { state: "none", since: Date.now() } });
+  const start = (id: string) => { const q = demo.state().queued[id]; if (q) Object.assign(q, { held: undefined, ready: !q.paused }); return edit(id, { state: "running", detail: undefined, progress: undefined, archivedAt: undefined, terminals: [terminal(id, "agent")], agent: { state: "idle", since: Date.now() } }); };
+  const stop = (id: string) => { const q = demo.state().queued[id]; if (q) q.ready = false; return edit(id, { state: "stopped", terminals: [], ports: [], agent: { state: "none", since: Date.now() } }); };
   const answer = (id: string, text: string) => change((s) => {
     const item = s.inbox.find((i) => i.id === id);
     if (!item || item.answeredAt !== undefined) throw new Error("that request was dealt with already");
@@ -62,6 +67,9 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }
     throw new Error("that message has gone out already");
   };
+  /** The windows that have a message open, and what was put back already, by its id: as in core/queue.ts. */
+  const editors = new Map<string, Set<string>>();
+  const back = new Set<string>();
   const pickSkill = (pick: SkillPick) => {
     const id = typeof pick === "string" ? pick : pick.id;
     const s = demo.state();
@@ -77,7 +85,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   };
   const fixedSkills = (w: Workspace) => w.skillsFixed || demo.state().tasks.some((t) => t.workspaceId === w.id);
   const skillHarness = (id: string) => demo.state().harnesses.find((h) => h.id === id);
-  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[] }) => change((s) => {
+  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[]; fillIn?: FillIn }) => change((s) => {
     const config = project(p.projectId);
     const id = newId("w");
     const name = p.name || `task-${ids}`;
@@ -85,7 +93,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     if (p.skills?.length && !skillHarness(harness)?.takesSkills) throw new Error("Pick a harness that takes skills");
     const givenSkills = p.skills?.map(pickSkill);
     const w: Workspace = {
-      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt, issue: p.issue,
+      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt && p.fillIn ? fillAtStart(p.prompt, { name, branch: `mindhead/${name}` }, p.fillIn) : p.prompt, asked: p.fillIn ? p.prompt : undefined, issue: p.issue,
       branch: `mindhead/${name}`, base: sha("main"), nested: config.defaults.nested, egress: config.defaults.egress, limits: config.defaults.limits, image: "", createdAt: Date.now(),
       state: "creating", detail: "Get the images", terminals: [], ports: [], agent: { state: "none", since: Date.now() },
       skills: givenSkills?.map((g) => g.pick), givenSkills,
@@ -119,8 +127,14 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return force ? [] : gone.filter((w) => w.changes).map((w) => `refs/mindhead/${w.id}/snapshot`);
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
-  const begin = (p: { projectId: string; goal?: string; hostId?: string }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, role: "orchestrator", hostId: p.hostId });
-  const say = (id: string, text: string) => {
+  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
+  /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
+  const mayType = (id: string, force?: boolean) => {
+    const { agent } = demo.workspace(id);
+    if (force !== true && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+  };
+  const say = (id: string, text: string, force?: boolean) => {
+    mayType(id, force);
     conversations.say(id, text);
     edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } });
     return "sent" as const;
@@ -137,7 +151,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const own = project(projectId).testCommand;
       return { runs: (testRuns[p.id] ?? []).map(testRunSummary), command: own ? { command: own, guessed: false } : DEMO_GUESSES[projectId] };
     },
-    // There is nothing to run them in: a run stays at it until it is cancelled.
+    // A short wait lets somebody see the earlier results and cancel the run.
     "tests.run": (p) => {
       const w = demo.workspace(p.id);
       const command = p.command ?? project(w.projectId).testCommand ?? DEMO_GUESSES[w.projectId]?.command;
@@ -145,9 +159,16 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       if (!command) throw new Error("No test command is set, and none could be guessed");
       const runs = (testRuns[p.id] ??= []);
       if (runs[0]?.state === "running") throw new Error("Tests are already running");
-      const run: TestRun = { id: newId("tr"), at: Date.now(), command, by: "person", state: "running", totals: { passed: 0, failed: 0, skipped: 0 }, cases: [], output: "", truncated: false, diff: { newlyFailing: [], fixed: [] } };
+      const previous = runs.find((r) => r.state === "passed" || r.state === "failed");
+      const run: TestRun = { id: newId("tr"), at: Date.now(), command, by: "person", state: "running", totals: emptyTotals(), cases: [], output: "", truncated: false, diff: { newlyFailing: [], fixed: [] } };
       runs.unshift(run);
+      if (runs.length > TEST_HISTORY) runs.pop();
       edit(p.id, { tests: testRunSummary(run) });
+      setTimeout(() => {
+        if (run.state !== "running" || !demo.state().workspaces.some((w) => w.id === p.id)) return;
+        Object.assign(run, demoTestResult(run, previous));
+        edit(p.id, { tests: testRunSummary(run) });
+      }, DEMO_TEST_TIME).unref();
       return testRunSummary(run);
     },
     "tests.cancel": (p) => {
@@ -226,8 +247,26 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.stop": (p) => void stop(p.id),
     "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
     "workspace.archive": (p) => {
-      if (p.archived === false) edit(p.id, { archivedAt: undefined });
-      else { stop(p.id); edit(p.id, { archivedAt: Date.now(), pinnedAt: undefined }); }
+      const w = demo.workspace(p.id);
+      const q = queue(p.id);
+      if (p.archived === false) {
+        const { archivedAt, archivedRunning: ran } = w;
+        if (!archivedAt) return {};
+        if (q.pausedBy) Object.assign(q, { paused: undefined, pausedBy: undefined });
+        q.held = "Its workspace is stopped.";
+        edit(p.id, { archivedAt: undefined, archivedRunning: undefined });
+        if (!ran) return {};
+        start(p.id);
+        return { started: true, cut: ran.cut };
+      }
+      if (w.archivedAt) return {};
+      const why = whyNotArchived(w, demo.state().workspaces);
+      if (why) throw new Error(why);
+      const archivedRunning = w.state === "running" || w.state === "unreachable" ? { cut: inTurn(w.agent) } : undefined;
+      stop(p.id);
+      if (!q.paused) Object.assign(q, { paused: true, pausedBy: "archiving" });
+      q.held = "Its workspace is archived.";
+      edit(p.id, { archivedAt: Date.now(), archivedRunning });
       return {};
     },
     "workspace.remove": (p) => change((s) => { demo.workspace(p.id); drop(s.workspaces, p.id); drop(s.inbox.filter((i) => i.workspaceId === p.id), p.id); return {}; }),
@@ -256,13 +295,13 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       edit(p.id, { terminals: [t, ...demo.workspace(p.id).terminals.filter((x) => x.kind !== "agent")], agent: { state: p.prompt ? "working" : "idle", since: Date.now() } });
       return t;
     },
-    "agent.say": (p) => say(p.id, p.text),
+    "agent.say": (p) => say(p.id, p.text, p.force),
     "agent.read": (p) => {
       const w = demo.workspace(p.id);
       const t = w.terminals.find((x) => x.kind === "agent");
       return t ? sessionFor(w, t).screen.replace(/\x1b\[[0-9;]*m/g, "").split("\r\n").slice(-(p.lines ?? 80)).join("\n") : "";
     },
-    "search": (p) => search(demo.state(), p.query, p),
+    "search": (p) => search(demo.state(), conversations, p.query, p),
 
     "queue.add": (p) => change(() => {
       const q = queue(p.workspaceId);
@@ -271,18 +310,30 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       return item;
     }),
     "queue.update": (p) => change(() => Object.assign(queued(p.id).item, { text: p.text })),
+    "queue.hold": (p) => change((s) => {
+      const windows = editors.get(p.id) ?? new Set();
+      editors.set(p.id, windows);
+      if (p.on) windows.add(p.by ?? "");
+      else windows.delete(p.by ?? "");
+      for (const q of Object.values(s.queued)) {
+        q.editing = q.editing?.filter((id) => id !== p.id);
+        if (windows.size && q.items.some((m) => m.id === p.id)) (q.editing ??= []).push(p.id);
+      }
+    }),
     "queue.move": (p) => change(() => {
       const { q, item } = queued(p.id);
       const rest = q.items.filter((m) => m !== item);
       q.items = rest.toSpliced(p.to, 0, item).map((m, pos) => ({ ...m, pos }));
     }),
-    "queue.delete": (p) => change(() => { const { q } = queued(p.id); drop(q.items, p.id); }),
-    "queue.clear": (p) => change(() => void (queue(p.workspaceId).items = [])),
-    "queue.pause": (p) => change(() => void (queue(p.workspaceId).paused = p.paused)),
+    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); back.delete(p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
+    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) { back.delete(m.id); (q.gone ??= {})[m.id] = "removed"; } return { items, line: items.map((m) => m.id) }; }),
+    "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); const again = p.items.filter((m) => !back.has(m.id) && !q.items.some((x) => x.id === m.id)); if (!again.length) return; for (const m of again) { back.add(m.id); delete q.gone?.[m.id]; } q.items = [...q.items, ...again].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
+    "queue.pause": (p) => change(() => void Object.assign(queue(p.workspaceId), { paused: p.paused, pausedBy: undefined })),
     "queue.send": (p) => change(() => {
+      mayType(p.workspaceId, p.force);
       const text = p.text ?? queue(p.workspaceId).items.find((m) => m.id === p.id)?.text;
       if (text) conversations.say(p.workspaceId, text);
-      if (p.id) drop(queue(p.workspaceId).items, p.id);
+      if (p.id) { const q = queue(p.workspaceId); drop(q.items, p.id); (q.gone ??= {})[p.id] = "sent"; }
       demo.workspace(p.workspaceId).agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
       return "sent" as const;
     }),
@@ -298,6 +349,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "repo.refresh": (p) => demo.workspace(p.id),
     "repo.status": (p) => repo.status(demo.workspace(p.id)),
     "repo.diff": (p) => repo.diff(p.id, p.path),
+    "repo.against": (p) => repo.against(demo.workspace(p.id), demo.workspace(p.other), p.path),
     "repo.log": (p) => repo.log(p.id),
     "repo.commit": (p) => {
       const w = demo.workspace(p.id);
@@ -305,22 +357,27 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       return { head: w.changes?.head ?? sha(p.id) };
     },
     "repo.discard": none,
-    "repo.restore": none,
+    "repo.restore": async (p) => {
+      const w = demo.workspace(p.id);
+      await hunks.restore(repo.tree(w), p);
+      // The revision has to be a new one, or the window wouldn't read the diff again.
+      if (w.changes) edit(p.id, { changes: { ...w.changes, ...summaryOf(w.id, w.branch), head: w.changes.head, dirty: true, rev: sha(`${p.id} restore ${++ids}`) } });
+    },
 
     "checkpoint.list": (p) => repo.checkpoints(demo.workspace(p.id)),
-    "checkpoint.take": (p) => {
-      const w = demo.workspace(p.id);
-      const n = repo.checkpoints(w).length + 1;
-      return { n, why: "hand", at: Date.now(), id: sha(`${p.id} ${n}`), head: w.changes?.head ?? sha("main"), branch: w.branch, label: p.label };
-    },
-    "checkpoint.diff": (p) => repo.diff(p.id),
+    "checkpoint.take": (p) => change(() => repo.take(demo.workspace(p.id), p.label)),
+    "checkpoint.diff": (p) => repo.checkpointDiff(demo.workspace(p.id), p.n, p.to),
     "checkpoint.plan": (p) => {
       const w = demo.workspace(p.id);
       const checkpoint = repo.checkpoints(w).find((c) => c.n === p.n);
       if (!checkpoint) throw new Error(`there is no checkpoint ${p.n}`);
       return { checkpoint, commits: repo.log(p.id).slice(0, 1), move: { ok: true } };
     },
-    "checkpoint.restore": (p) => ({ n: p.n, undo: repo.checkpoints(demo.workspace(p.id)).length + 1, moved: !!p.branch, told: p.tell !== false }),
+    "checkpoint.restore": (p) => change(() => {
+      const w = demo.workspace(p.id);
+      if (!repo.checkpoints(w).some((c) => c.n === p.n)) throw new Error(`there is no checkpoint ${p.n}`);
+      return { n: p.n, undo: repo.take(w, `before restoring to ${p.n}`).n, moved: !!p.branch, told: p.tell !== false };
+    }),
 
     "file.list": (p) => repo.list(demo.workspace(p.id), p.path),
     "file.read": (p) => {
@@ -355,6 +412,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "note.add": (p) => change((s) => put(s.notes, { ...p, id: newId("n"), at: Date.now() })),
     "note.delete": (p) => change((s) => drop(s.notes, p.id)),
     "note.send": (p) => change((s) => {
+      mayType(p.id, p.force);
       const unsent = s.notes.filter((n) => n.workspaceId === p.id && !n.sentAt);
       for (const n of unsent) n.sentAt = Date.now();
       return "sent" as const;
@@ -496,7 +554,34 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "login.models": () => true,
     "login.renew": () => true,
     "login.out": (p) => change((s) => { const login = s.logins.find((l) => l.id === p.id); if (login) Object.assign(login, { signedIn: false, problem: undefined, account: undefined }); }),
-    "usage.refresh": () => demo.state().usage,
+    "usage.refresh": ({ provider }) => {
+      const s = demo.state();
+      if (provider && !s.logins.some((l) => l.id === provider)) throw new Error(`there is no provider "${provider}"`);
+      const now = Date.now();
+      const checks = s.usageChecks ?? {};
+      const asked: string[] = [];
+      const skipped: UsageRefresh["skipped"] = [];
+      for (const [id, until] of Object.entries(checks)) {
+        if ((provider && id !== provider) || !s.logins.some((l) => l.id === id && (l.key || (l.signedIn && !l.gitOnly)))) continue;
+        if (until > now) skipped.push({ provider: id, until });
+        else asked.push(id);
+      }
+      if (asked.length) change(() => {
+        for (const id of asked) checks[id] = now + USAGE_ASK_GAP;
+        s.usage = s.usage.map((u) => asked.includes(u.provider) ? {
+          ...u,
+          at: now,
+          source: "service",
+          windows: u.windows.map((w) => ({
+            ...w,
+            ...(w.usedPercent !== undefined && w.usedPercent < 100 ? { usedPercent: Math.min(100, w.usedPercent + 1) } : {}),
+            ...(w.used !== undefined && w.limit !== undefined ? { used: Math.min(w.limit, w.used + 1) } : {}),
+            ...(w.left !== undefined ? { left: Math.max(0, Math.round((w.left - 0.25) * 100) / 100) } : {}),
+          })),
+        } : u);
+      });
+      return { usage: s.usage, asked, skipped };
+    },
 
     "harness.update": none,
 

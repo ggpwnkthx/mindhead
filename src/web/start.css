@@ -7,6 +7,8 @@ dialog .start-box { border: 0; }
 .start-box > textarea:focus { outline: 0; }
 .start-box.shut > textarea { padding: 9px 16px; overflow: hidden; cursor: pointer; }
 .start-box > .notice { margin: 10px; }
+.start-later { padding: 2px 16px 0; color: var(--dim); font-size: var(--size-s); }
+.start-later mark { padding: 1px 4px; background: var(--select); color: inherit; border-radius: var(--radius-s); }
 .start-foot { display: flex; align-items: flex-end; gap: 10px; padding: 8px 10px 10px; }
 .chips { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .issue-pill { display: inline-flex; align-items: center; gap: 7px; margin: 12px 0 0 14px; padding: 4px 6px 4px 10px; border-radius: var(--radius-s); background: var(--select); max-width: calc(100% - 28px); }

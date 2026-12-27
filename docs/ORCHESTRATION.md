@@ -169,7 +169,9 @@ Tasks tab and on the board.
 
 `mindhead send` says how a message was delivered: typed into the running agent, kept until the agent has
 started and heard its task, or that the agent wasn't running and was started with it. `mindhead send` and
-`mindhead say` on your machine say the same.
+`mindhead say` on your machine say the same. To an agent that waits at a prompt in its terminal nothing is
+typed, since that could answer the prompt: the command says what the prompt says, and `--force` types it
+there all the same.
 
 ### What doesn't add up
 
@@ -303,24 +305,42 @@ publish waits. Agents it left behind stay, as ones of your own.
 
 ## The board and the graph
 
-Both are tabs of a project's page: open Projects and pick the project. The board is there with or
-without an orchestrator; the graph shows an orchestrator's tasks.
+Both are tabs of a project's page. Open Projects and pick the project. The graph shows the
+project's tasks even without an orchestrator. It has a button to start one or bring back the
+archived one.
 
 ![The board of a project: a card for every agent and planned task, in the columns Planned, Working, Needs you, To check and Done](board.png)
 
 The **board** has one card for every agent and every task that has no agent yet, in
 columns: Planned (when there are tasks), Working, Needs you, To check, Idle (when somebody
-is) and Done. A card that needs you has a link to its entry in the
-[Inbox](INTERFACE.md#inbox), where you answer or publish. Drag a card to another column to
-start, stop, archive or bring back an agent, or to drop a task; the card's menu does the
-same. Filters narrow it to tasks or other agents, a harness or a host, or widen it to
-all projects.
+is) and Done. A planned task is "Next" when it only waits for room, "Blocked" when its host is
+offline or lacks required nesting support, its orchestrator is archived or its service turns requests away, and otherwise "Waiting". The card says for what, and
+the graph and `mindhead tasks` say the same. A card that needs you has a link to its entry in the
+[Inbox](INTERFACE.md#inbox), where you answer or publish. So has a planned task that waits
+for your approval, and so have its details in the graph; it stays in Planned, with an amber edge. Filters narrow it to
+tasks or other agents, a harness or a host, or widen it to all projects.
+
+Drag a card to another column to start, stop, archive or bring back an agent; the card's
+menu does the same. A task that is neither done nor dropped is finished only in one of two
+ways:
+
+- **Accept** it, when its card is in To check and the project has an orchestrator: pick
+  "Accept" in the card's menu, or drag the card to Done. The orchestrator is told
+  `The person accepts <task>: merge it.`, now if it is idle and after its turn otherwise,
+  like a message from its message box. It merges with `mindhead accept` and handles any
+  conflict; Mindhead merges nothing by itself here. The card stays in To check until then.
+  It shows "Acceptance pending" and this browser won’t offer Accept again for that review.
+- **Drop** it: pick "Drop the task" in its menu, or drag its card to the "Drop the task"
+  area, which shows below the columns while the card is dragged.
+
+Done takes no other open task, so a drag there never drops one.
 
 ![The task graph: tasks in columns by what they wait for, with lines between them and the longest chain of unfinished ones marked](graph.png)
 
 The **graph** puts each task to the right of what it waits for. A solid line still blocks,
 a dashed one no longer does, and the longest chain of unfinished tasks is marked: it
-decides how long the goal takes. Point at a task to see what leads to it and what it
+decides how long the goal takes. A diamond on a card means that the task waits for something
+that isn't a task, like a host or your approval. Point at a task to see what leads to it and what it
 holds up, click it for its description, report and host, and to open its agent or drop
 it. Finished tasks and those that wait for nothing can be folded away, and "Show outline"
 is the same as a list.

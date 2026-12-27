@@ -1,10 +1,13 @@
 /** Every method the UI and the CLI can call: POST /api/<name> with a JSON object. */
 
-import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
+import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, TakenOut } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
+import { against } from "../core/against.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
+import type { Back } from "../shared/organizing.ts";
 import type { SkillPick } from "../shared/skills.ts";
+import type { FillIn } from "../shared/snippets.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
 import * as untrusted from "../core/untrusted.ts";
@@ -44,8 +47,8 @@ export function createApi(app: Controller) {
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),
     "workspace.pin": (p: { id: string; pinned?: boolean }) => ws.pin(p.id, p.pinned),
-    "workspace.archive": async (p: { id: string; archived?: boolean }): Promise<{ saved?: string }> => {
-      if (p.archived === false) return (await ws.unarchive(p.id), {});
+    "workspace.archive": async (p: { id: string; archived?: boolean }): Promise<{ saved?: string } & Back> => {
+      if (p.archived === false) return ws.unarchive(p.id);
       return ws.archive(p.id);
     },
     "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force, by: "person", why: "by hand" }),
@@ -57,18 +60,21 @@ export function createApi(app: Controller) {
     "workspace.pr": (p: { id: string }) => app.refreshPr(p.id),
 
     "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
-    "agent.say": (p: { id: string; text: string }) => app.queue.say(p.id, p.text),
+    "agent.say": (p: { id: string; text: string; force?: boolean }) => app.queue.say(p.id, p.text, "person", p.force === true),
     "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
     "activity.list": (p: ActivityQuery) => activity.list(p),
     "search": (p: { query: string; projectId?: string; workspaceId?: string }) => app.search.find(p),
 
     "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
     "queue.update": (p: { id: string; text: string }) => app.queue.update(p.id, p.text),
+    /** Said while a window has the edit of a message open, every now and then, and once it is closed. */
+    "queue.hold": (p: { id: string; on: boolean; /** Which window, by a name it made up: another may have the same message open. */ by?: string }) => app.queue.hold(p.id, p.on, p.by),
     "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
     "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
+    "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
-    "queue.send": (p: { workspaceId: string; id?: string; text?: string }) => app.queue.send(p),
+    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: boolean }) => app.queue.send({ ...p, force: p.force === true }),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
@@ -77,6 +83,8 @@ export function createApi(app: Controller) {
     "repo.refresh": (p: { id: string }) => app.origins.look(p.id),
     "repo.status": (p: { id: string }) => ws.link(p.id).call<RepoStatus>("repo.status"),
     "repo.diff": async (p: { id: string; path?: string }) => untrusted.diff(await ws.link(p.id).call("repo.diff", { path: p.path })),
+    /** A file as one agent has it against the same file as another has it. */
+    "repo.against": (p: { id: string; other: string; path: string }) => against((id) => ws.link(id).call("fs.read", { path: p.path }), p.id, p.other),
     "repo.log": async (p: { id: string }) => untrusted.commits(await ws.link(p.id).call("repo.log")),
     "repo.commit": (p: { id: string; message: string }) => ws.link(p.id).call<{ head: string }>("repo.commit", { message: p.message }, 10 * 60_000),
     "repo.discard": (p: { id: string; path: string }) => ws.link(p.id).call("repo.discard", { path: p.path }),
@@ -108,11 +116,11 @@ export function createApi(app: Controller) {
 
     "note.add": (p: Omit<ReviewNote, "id" | "at" | "sentAt">) => app.addNote(p),
     "note.delete": (p: { id: string }) => app.deleteNote(p.id),
-    "note.send": (p: { id: string; extra?: string }) => app.sendNotes(p.id, p.extra),
+    "note.send": (p: { id: string; extra?: string; force?: boolean }) => app.sendNotes(p.id, p.extra, p.force === true),
 
-    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string }) => {
+    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: FillIn }) => {
       if (p.crew) app.orchestrators.update(p.projectId, p.crew);
-      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId });
+      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn });
     },
     "orchestrator.update": (p: { projectId: string; crew: Partial<Crew> }) => app.orchestrators.update(p.projectId, p.crew),
     "orchestrator.pause": (p: { projectId: string; paused: boolean }) => app.orchestrators.pause(p.projectId, p.paused ? "person" : undefined),

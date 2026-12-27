@@ -26,11 +26,23 @@ export const PREVIEW_LIMITS = {
   url: 2000,
   text: 1000,
   html: 8000,
+  /** Other places that parts of a page come from. */
+  hosts: 20,
   /** Of a picture, in pixels. */
   side: 8192,
   pixels: 32_000_000,
   png: 64 * 1024 * 1024,
 } as const;
+
+/**
+ * Mindhead's shortcuts that work while the page has the keyboard, by `code`, each with
+ * the keys of `isMod()`. The page doesn't get them, and can claim that one was pressed.
+ * So only what shows something is here. What does something at once (archiving, a new
+ * shell) isn't, nor what leads to a question of an agent, where the next Enter answers.
+ * The arrows are the page's, to select text and to scroll.
+ */
+export const PREVIEW_KEYS = ["KeyB", "KeyY", "KeyU", "KeyK", "KeyJ", "KeyG", "Backslash", "Semicolon"] as const;
+export type PreviewKey = (typeof PREVIEW_KEYS)[number];
 
 export interface PreviewLocation {
   url: string;
@@ -55,6 +67,8 @@ export interface PreviewError {
   request?: { method: string; url: string; status?: number };
   /** The page's address at the time. */
   page: string;
+  /** The address of the frame inside of the page that it is from, if it is from one. */
+  frame?: string;
   /** How often the same came up. */
   count: number;
   first: number;
@@ -125,16 +139,34 @@ export type ToPage =
 
 export type FromPage =
   /** `page` is another one after each load. */
-  | { type: "hello"; page: string; location: PreviewLocation; errors: PreviewError[] }
-  /** The page is about to go. */
-  | { type: "bye"; page: string }
+  | { type: "hello"; page: string; location: PreviewLocation; errors: PreviewError[]; elsewhere?: string[] }
+  /** The page is about to go. `errors` are the last ones, that it hasn't told of yet. */
+  | { type: "bye"; page: string; errors?: PreviewError[] }
   | { type: "location"; location: PreviewLocation }
+  /** One of Mindhead's shortcuts was pressed in the page. */
+  | { type: "key"; code: PreviewKey }
   /** New ones, and ones that came up again: the same `id`, with a higher count. `all` when it is the whole list. */
   | { type: "errors"; list: PreviewError[]; all?: boolean }
+  /** All the hosts that frames in the page are from where nothing can be watched. */
+  | { type: "elsewhere"; hosts: string[] }
   /** Without an element when the person changed their mind. */
   | { type: "picked"; id: number; element?: PickedElement }
   | { type: "captured"; id: number; shot: PreviewShot; png: ArrayBuffer }
   | { type: "failed"; id: number; error: string };
+
+/**
+ * What the script in a frame inside of the page says to the script of the page. It has a
+ * name of its own, so that the window can't take it for something the page says.
+ */
+export interface FromFrame {
+  /** A random number of the frame's own, by which the page knows it again when the browser doesn't say any more who speaks. */
+  from: string;
+  /** New since the last time, with how often each came up since then. `page` is the frame's address. */
+  errors: PreviewError[];
+  /** As "elsewhere", for frames in the frame. */
+  hosts: string[];
+}
+export const frameEnvelope = (message: FromFrame) => ({ ...message, mindhead: "preview-frame" as const, v: PREVIEW_VERSION });
 
 /** What goes over the wire. */
 export const envelope = <T extends ToPage | FromPage>(message: T) => ({ ...message, mindhead: "preview" as const, v: PREVIEW_VERSION });
@@ -157,6 +189,9 @@ function open(raw: unknown): Raw | undefined {
   return m?.mindhead === "preview" && m.v === PREVIEW_VERSION ? m : undefined;
 }
 
+/** Only what a host can look like: the window says these in a sentence of its own. */
+const readHosts = (raw: unknown): string[] => list(raw, PREVIEW_LIMITS.hosts).filter((h): h is string => typeof h === "string" && /^[\w.\-:[\]]{1,255}$/.test(h));
+
 function readLocation(raw: unknown): PreviewLocation {
   const l = object(raw) ?? {};
   const maybe = (v: unknown) => (typeof v === "boolean" ? v : undefined);
@@ -176,7 +211,7 @@ function readError(raw: unknown): PreviewError[] {
     stack: some(e.stack, PREVIEW_LIMITS.stack),
     source: at ? tidy({ url: at, line: count(source.line) || undefined, column: count(source.column) || undefined }) : undefined,
     request: request ? tidy({ method: text(request.method, 20), url: text(request.url, PREVIEW_LIMITS.url), status: count(request.status, 999) || undefined }) : undefined,
-    page: text(e.page, PREVIEW_LIMITS.url),
+    page: text(e.page, PREVIEW_LIMITS.url), frame: some(e.frame, PREVIEW_LIMITS.url),
     count: Math.max(1, count(e.count)), first: count(e.first, 8.64e15), last: count(e.last, 8.64e15),
   })];
 }
@@ -214,17 +249,35 @@ function isPng(raw: unknown): raw is ArrayBuffer {
   return width > 0 && height > 0 && width <= PREVIEW_LIMITS.side && height <= PREVIEW_LIMITS.side && width * height <= PREVIEW_LIMITS.pixels * 1.01;
 }
 
+const readErrors = (raw: unknown): PreviewError[] => list(raw, PREVIEW_LIMITS.errors).flatMap(readError);
+
+/** For the script of the page. Who said it is for the caller to check. */
+export function readFromFrame(raw: unknown): FromFrame | undefined {
+  const m = object(raw);
+  return m?.mindhead === "preview-frame" && m.v === PREVIEW_VERSION ? { from: text(m.from, 60), errors: readErrors(m.errors), hosts: readHosts(m.hosts) } : undefined;
+}
+
 /** For the window. Nothing when it isn't ours, has another version, or makes no sense. */
 export function readFromPage(raw: unknown): FromPage | undefined {
   const m = open(raw);
   if (!m) return undefined;
   const id = count(m.id);
-  const errors = (v: unknown) => list(v, PREVIEW_LIMITS.errors).flatMap(readError);
   switch (m.type) {
-    case "hello": return { type: "hello", page: text(m.page, 60), location: readLocation(m.location), errors: errors(m.errors) };
-    case "bye": return { type: "bye", page: text(m.page, 60) };
+    case "hello": {
+      const elsewhere = readHosts(m.elsewhere);
+      return tidy({ type: "hello" as const, page: text(m.page, 60), location: readLocation(m.location), errors: readErrors(m.errors), elsewhere: elsewhere.length ? elsewhere : undefined });
+    }
+    case "bye": {
+      const last = readErrors(m.errors);
+      return tidy({ type: "bye" as const, page: text(m.page, 60), errors: last.length ? last : undefined });
+    }
     case "location": return { type: "location", location: readLocation(m.location) };
-    case "errors": return tidy({ type: "errors" as const, list: errors(m.list), all: m.all === true || undefined });
+    case "key": {
+      const code = one(m.code, PREVIEW_KEYS);
+      return code && { type: "key", code };
+    }
+    case "errors": return tidy({ type: "errors" as const, list: readErrors(m.list), all: m.all === true || undefined });
+    case "elsewhere": return { type: "elsewhere", hosts: readHosts(m.hosts) };
     case "picked": {
       const raw = object(m.element);
       const element = raw && readElement(raw);

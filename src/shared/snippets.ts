@@ -1,10 +1,15 @@
 /** Prompt templates and saved commands: the small things a person keeps and uses again. No React here, so it can be tested. */
 
+import { isBlank } from "./plain.ts";
+
 /** Who something is for: every project, including ones still to come, or a list of project ids. */
 export type Scope = "all" | string[];
 
 /** What Mindhead can fill in by itself. */
 export const KNOWN = ["project", "branch", "workspace", "base"];
+
+/** Of those, what an agent only has once it exists. In a task for a new one they stay as they are, until the controller has settled both. */
+export const LATER: readonly string[] = ["branch", "workspace"];
 
 const BLANK = /\{\{\s*([\w-]+)\s*\}\}/g;
 const MAX_TEXT = 20_000;
@@ -22,19 +27,30 @@ export function blanks(text: string): Blank[] {
  * they come up.
  */
 export function fill(body: string, values: Record<string, string | undefined>): { text: string; left: string[] } {
-  const left: string[] = [];
-  const text = body.replace(BLANK, (all, name: string) => {
-    const value = values[name];
-    if (value !== undefined) return value;
-    if (!left.includes(name)) left.push(name);
-    return all;
-  });
+  const { text, left } = fillKeeping(body, values);
   return { text, left };
 }
 
-/** The blank to go to from a place in the text: the next one, or the one before when going back. Around the end it starts over. */
-export function nextBlank(text: string, from: number, back = false): Blank | undefined {
-  const all = blanks(text);
+/** As `fill`, and `at` is where in the new text the blanks are that it left. A value can have braces of its own, and those are none. */
+export function fillKeeping(body: string, values: Record<string, string | undefined>): { text: string; left: string[]; at: number[] } {
+  const left: string[] = [], at: number[] = [];
+  let text = "", from = 0;
+  for (const { name, start, end } of blanks(body)) {
+    text += body.slice(from, start);
+    from = end;
+    const value = values[name];
+    if (value === undefined) {
+      if (!left.includes(name)) left.push(name);
+      at.push(text.length);
+    }
+    text += value ?? body.slice(start, end);
+  }
+  return { text: text + body.slice(from), left, at };
+}
+
+/** The blank to go to from a place in the text: the next one, or the one before when going back. Around the end it starts over. Nobody has to go to those in `later`. */
+export function nextBlank(text: string, from: number, back = false, later: readonly string[] = []): Blank | undefined {
+  const all = blanks(text).filter((b) => !later.includes(b.name));
   if (!all.length) return undefined;
   if (back) return all.filter((b) => b.end <= from).at(-1) ?? all.at(-1);
   return all.find((b) => b.start >= from) ?? all[0];
@@ -44,6 +60,25 @@ export function nextBlank(text: string, from: number, back = false): Blank | und
 export function knownFor(w: { name: string; branch: string; base: string }, project: string): Record<string, string> {
   return { project, branch: w.branch, workspace: w.name, base: w.base };
 }
+
+/** Which blanks of a task are filled in at its start: all that can be, or those that begin at these places. The others are somebody's own words, which happen to have braces. */
+export type FillIn = boolean | number[];
+
+/** A task for a new agent, with what is only known now that it has its name and its branch. */
+export function fillAtStart(task: string, w: { name: string; branch: string }, which: FillIn = true): string {
+  const values: Record<string, string> = { branch: w.branch, workspace: w.name };
+  if (!Array.isArray(which)) return which ? fill(task, values).text : task;
+  let text = "", from = 0;
+  for (const { name, start, end } of blanks(task)) {
+    if (!which.includes(start)) continue;
+    text += task.slice(from, start) + (values[name] ?? task.slice(start, end));
+    from = end;
+  }
+  return text + task.slice(from);
+}
+
+/** What an agent was asked, as it was written: the same for several at one task, though each has its own branch in its prompt. */
+export const askedOf = (w: { asked?: string; prompt?: string }): string | undefined => (w.asked ?? w.prompt)?.trim();
 
 export function appliesTo(projects: Scope, projectId: string): boolean {
   return projects === "all" || projects.includes(projectId);
@@ -55,7 +90,7 @@ export function forProject<T extends { projects: Scope }>(items: T[], projectId:
 }
 
 function text(what: string, value: unknown, max: number): string {
-  if (typeof value !== "string" || !value.trim()) throw new Error(`a ${what} needs some text`);
+  if (typeof value !== "string" || isBlank(value)) throw new Error(`a ${what} needs some text`);
   if (value.length > max) throw new Error(`keep the ${what} to ${max} characters or fewer`);
   return value.trim();
 }

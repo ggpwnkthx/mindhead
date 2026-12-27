@@ -3,6 +3,8 @@
 .agents-find > input { width: min(20em, 100%); }
 .agents-find > button { max-width: 100%; }
 .agents-bulk:not(:empty) { position: sticky; top: 0; z-index: 2; background: var(--frame); }
+.agent-name { display: flex; align-items: center; gap: var(--space-1); }
+.agent-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .agent-pr { display: inline-flex; align-items: center; gap: var(--space-1); }
 .agent-pr svg { width: var(--size-l); height: var(--size-l); }
 .agent-detail { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--size-s); }

@@ -1,6 +1,6 @@
 /** The signs for a state. What gets which is in ../status.ts; here they are only drawn. */
 
-import { GitMerge, GitPullRequest, GitPullRequestClosed } from "lucide-react";
+import { GitMerge, GitPullRequest, GitPullRequestClosed, Pin } from "lucide-react";
 import type { ReactNode } from "react";
 import { pullLook, type Look, type Tone } from "../status.ts";
 import "./status.css";
@@ -37,6 +37,9 @@ export function StatusIcon({ look, size = 20 }: { look: Look; size?: number }) {
 export function StatusBadge({ look, children }: { look: Look; children?: ReactNode }) {
   return <span className="badge" data-tone={look.tone}><StatusSign tone={look.tone} size={12} />{children ?? look.label}</span>;
 }
+
+/** By the name of an agent that is pinned. */
+export const PinMark = () => <Pin className="pinned" role="img" aria-label="Pinned" />;
 
 /** A pull request has a sign that everybody knows. Its shape says the state, and the colour is that of its tone. */
 export function PullIcon({ pr }: { pr: { number: number; state: string } }) {

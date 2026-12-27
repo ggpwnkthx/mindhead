@@ -47,7 +47,7 @@ test("tasks whose turn has come say what they wait for", () => {
   const lines = held(app);
   expect(lines[0]).toBe("2 tasks wait for room");
   expect(lines[1]).toBe("1 task waits for build-server");
-  expect(lines[2]).toMatch(/^1 task waits for OpenAI until .*17:10$/);
+  expect(lines[2]).toMatch(/^1 task waits for OpenAI's limit until .*17:10$/);
   app.projects = app.projects.map((p) => ({ ...p, orchestrator: { paused: "person" as const } }));
   expect(held(app)).toEqual(["Paused, so nothing new starts"]);
 });

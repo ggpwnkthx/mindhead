@@ -1,4 +1,4 @@
-import { ArrowUpRight, Circle, Crop, Hash, Minus, MousePointer2, Pencil, Plus, Redo2, ScanLine, Square, Trash2, Type, Undo2 } from "lucide-react";
+import { ArrowUpRight, Circle, Crop, Hash, Minus, MousePointer2, Pencil, Plus, Redo2, RectangleHorizontal, Square, Trash2, Type, Undo2 } from "lucide-react";
 import { IconButton, Toolbar } from "../../ui.tsx";
 import { INKS, type Shape, type Tool } from "./shot-model.ts";
 import "./shot-toolbar.css";
@@ -11,7 +11,7 @@ export const TOOLS = {
   freehand: { label: "Freehand", key: "P", icon: Pencil },
   text: { label: "Text label", key: "T", icon: Type },
   marker: { label: "Numbered marker", key: "M", icon: Hash },
-  redact: { label: "Redact", key: "B", icon: ScanLine },
+  redact: { label: "Black out", key: "B", icon: RectangleHorizontal },
   crop: { label: "Crop", key: "C", icon: Crop },
 } satisfies Record<Tool, { label: string; key: string; icon: typeof Square }>;
 
@@ -24,7 +24,7 @@ export function ShotToolbar({ tool, ink, zoom, canUndo, canRedo, canDelete, pick
     <Toolbar>
       <div role="group" aria-label="Drawing tools" className="shot-tools">
         {Object.entries(TOOLS).map(([kind, t]) => <IconButton key={kind} icon={t.icon} label={t.label} keys={t.key}
-          aria-keyshortcuts={t.key} active={kind === tool} onClick={() => pick(kind as Tool)} />)}
+          className={kind === "redact" ? "shot-black-out" : undefined} aria-keyshortcuts={t.key} active={kind === tool} onClick={() => pick(kind as Tool)} />)}
       </div>
       <div role="group" aria-label="Edit drawing" className="shot-tools">
         <IconButton icon={Undo2} label="Undo" disabled={!canUndo} onClick={undo} />

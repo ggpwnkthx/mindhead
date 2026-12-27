@@ -17,8 +17,11 @@ import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempt
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
+import { fitsTask } from "../shared/waiting.ts";
+import { unsent } from "../shared/prompt.ts";
 import { quoted } from "../shared/quote.ts";
 import { skillFolders, skillIds } from "../shared/skills.ts";
+import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { causesOf, signalSentence, signalsOf, tripped } from "../shared/signals.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
@@ -101,11 +104,6 @@ export class Orchestrators {
     return w.role === "orchestrator" && !!crewOf(this.app.project(w.projectId)).paused;
   }
 
-  /** Who is at work under this workspace, and would be left without it. */
-  runningUnder(w: WorkspaceConfig): string[] {
-    return this.app.workspaces.all().filter((x) => x.parentId === w.id && !x.archivedAt && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
-  }
-
   /** Is the workspace of a task put away? */
   private archived(task: Task): boolean {
     return !!this.app.store.workspaces.get(task.workspaceId ?? "")?.archivedAt;
@@ -144,7 +142,7 @@ export class Orchestrators {
   }
 
   /** Gives the project's orchestrator a goal, and makes it first if there is none. */
-  begin(projectId: string, goal?: string, opts: { hostId?: string } = {}): Promise<Workspace> {
+  begin(projectId: string, goal?: string, opts: { hostId?: string; /** As for a new workspace: see `CreateParams`. */ fillIn?: FillIn } = {}): Promise<Workspace> {
     // The one that is there is on its way out; a goal is for the next one.
     const resetting = this.resetting.get(projectId);
     if (resetting) return goal?.trim() ? resetting.catch(() => {}).then(() => this.begin(projectId, goal, opts)) : resetting;
@@ -156,7 +154,7 @@ export class Orchestrators {
     return job;
   }
 
-  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string }): Promise<Workspace> {
+  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string; fillIn?: FillIn }): Promise<Workspace> {
     const project = this.app.project(projectId);
     const crew = crewOf(project);
     const { workspaces, store } = this.app;
@@ -164,16 +162,17 @@ export class Orchestrators {
     const existing = this.of(projectId);
     if (!existing) {
       const taken = (name: string) => store.workspaces.all().some((w) => w.name === name);
-      return workspaces.create({ projectId, hostId: opts.hostId, harness: crew.harness, model: crew.model, name: unique(slug(`${project.name}-orchestrator`), taken), prompt: goal, role: "orchestrator" });
+      return workspaces.create({ projectId, hostId: opts.hostId, harness: crew.harness, model: crew.model, name: unique(slug(`${project.name}-orchestrator`), taken), prompt: goal, fillIn: opts.fillIn, role: "orchestrator" });
     }
+    if (goal && opts.fillIn) goal = fillAtStart(goal, existing, opts.fillIn);
     const { id } = existing;
     const now = workspaces.get(id);
     if (now.state === "running") {
       if (goal) await this.app.queue.say(id, goal);
     } else if (now.state === "stopped" || now.state === "error") {
       // One that never got as far as its first prompt gets this one.
-      if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal });
-      void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch(() => {});
+      if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal, asked: undefined });
+      void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch((err) => { if (goal && unsent(err)) this.app.queue.keep(id, goal, "person"); });
     } else if (goal) throw new Error(now.state === "creating" ? "it is just starting; tell it in a moment" : "it can't be reached right now");
     return workspaces.get(id);
   }
@@ -329,8 +328,8 @@ export class Orchestrators {
     }[task.state]);
   }
 
-  async send(task: Task, text: string): Promise<SentHow> {
-    const how = await this.with(task, (w) => this.app.queue.say(w.id, text, "agent"));
+  async send(task: Task, text: string, force = false): Promise<SentHow> {
+    const how = await this.with(task, (w) => this.app.queue.say(w.id, text, "agent", force));
     // It was said, whatever became of the task while it was typed. But only one that is still at it goes on.
     this.put(task.id, this.ceased(task) ? {} : { state: "running", told: undefined }, { what: "sent", by: "orchestrator", detail: { text: beginning(text), how } });
     return how;
@@ -692,7 +691,7 @@ export class Orchestrators {
     }
     const stopped = (how: "no-report" | "stuck" | "exited"): NewTaskEvent => ({ what: "stopped", by: "agent", detail: { how, text: w.agent.message ? beginning(w.agent.message) : undefined } });
     const said = w.agent.message ? ` Its last words:\n${quote(w.agent.message, 1500)}\n` : " ";
-    if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name}".`, stopped("stuck"));
+    if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name} --force": what you send can be taken as the answer to what it asks there.`, stopped("stuck"));
     // A harness without a spinner is idle in the middle of a command, too. Then it hasn't stopped, and there may be more to say than that it has.
     if (w.agent.state === "idle" && w.vitals?.command && task.told === `idle:${w.agent.since}`) return this.signal(lead, task.id, w);
     if (w.agent.state === "idle") return once(`idle:${w.agent.since}`, `${who} stopped without a report.${said}Look with "mindhead read ${name}", then accept its work or tell it to go on.`, stopped("no-report"));
@@ -963,8 +962,7 @@ export class Orchestrators {
 
   /** The host with the least to do for its size, among those that will do. */
   private place(lead: WorkspaceConfig, task: Task, crew: Crew): string | undefined {
-    const fits = (h: Host) => h.state === "online" && (!lead.nested || h.facts!.nesting.ok);
-    const hosts = this.app.hosts.all().filter((h) => (task.hostId ? h.id === task.hostId : crew.hosts.includes(h.id)) && fits(h));
+    const hosts = this.app.hosts.all().filter((h) => (task.hostId ? h.id === task.hostId : crew.hosts.includes(h.id)) && fitsTask(h, lead.nested));
     const running = this.app.workspaces.all().filter((w) => w.state === "running" || w.state === "creating");
     const load = (h: Host) => (running.filter((w) => w.hostId === h.id).length + 1) / h.facts!.cpus;
     return hosts.toSorted((a, b) => load(a) - load(b) || crew.hosts.indexOf(a.id) - crew.hosts.indexOf(b.id))[0]?.id;

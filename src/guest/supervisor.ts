@@ -17,7 +17,9 @@ import { Share, Tunnel } from "../shared/tunnel.ts";
 import type { TerminalInfo } from "../shared/types.ts";
 import { engineUp } from "./engine.ts";
 import { AgentStatus, QUIET_MS } from "./status.ts";
-import { Terminal, type OpenOptions } from "./terminals.ts";
+import { isBlank } from "../shared/plain.ts";
+import { atPrompt } from "../shared/prompt.ts";
+import { answers, Terminal, type MayType, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
 import * as hunks from "./hunks.ts";
 import { Changes } from "./changes.ts";
@@ -107,6 +109,9 @@ export class Supervisor {
     // A harness that says itself when it is done says so here. One that is only watched ends by going quiet; see endTurnIfQuiet.
     else if (s.state === "idle" || s.state === "exited") void this.endTurn();
   }, undefined, (text) => this.broadcast("turn", { text }));
+
+  /** The agent's terminal while its task still has to be typed there. Nothing of Mindhead's own goes ahead of that. */
+  private untold?: Terminal;
 
   private readonly limits = new Limits((told) => this.broadcast("limits", told));
 
@@ -292,10 +297,19 @@ export class Supervisor {
       case "term.read": return this.terminal(p.id).text(Math.min(Number(p.lines) || 60, 2000));
       case "term.type": {
         const terminal = this.terminal(p.id);
-        // A prompt to the agent starts a turn: what the code is now is worth keeping.
-        if (terminal.kind === "agent" && p.submit !== false) await this.startTurn(String(p.text));
+        if (isBlank(String(p.text))) return;
         if (p.whenReady) await terminal.settled();
-        return terminal.type(String(p.text), p.submit !== false);
+        // Its harness waits at a prompt, and Enter could answer that. The controller says when that is fine.
+        const may: MayType | undefined = p.notAtPrompt === true && terminal.kind === "agent" ? () => !atPrompt(this.status) : undefined;
+        const refusal = () => ({ atPrompt: { line: this.status.message } });
+        if (may && !may("text")) return refusal();
+        // A prompt to the agent starts a turn: what the code is now is worth keeping. That takes a moment, too, so the terminal asks again.
+        if (terminal.kind === "agent" && p.submit !== false) await this.startTurn(String(p.text));
+        const typed = await terminal.type(String(p.text), p.submit !== false, may);
+        if (typed === "ended") throw new Error("the program in that terminal has ended");
+        if (typed === "refused") return refusal();
+        if (typed === "half") return { ...refusal(), half: true };
+        return;
       }
       case "term.state": { const t = this.terminal(p.id); return { running: t.running, exitCode: t.info().exitCode }; }
       case "skill.plan": return this.skills.plan(String(p.by), p.skills);
@@ -355,6 +369,7 @@ export class Supervisor {
         // Somebody typed something and pressed Enter. Claude Code tells what it was; for the others it can't wait for that.
         if (t.kind === "agent" && this.harness !== "claude" && t.submits(frame.payload)) void this.startTurn();
         t.input(frame.payload);
+        if (t === this.untold && answers(frame.payload)) this.status.answered();
       }
     } else from.tunnels.get(frame.channel)?.frame(frame);
   }
@@ -362,10 +377,30 @@ export class Supervisor {
   /** Says something to the agent, if this is a moment to: between two turns, and with nobody typing. */
   private async tell(text: string): Promise<boolean> {
     const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
-    if (!agent || agent.composing || this.status.state !== "idle" || this.status.signedOut) return false;
+    if (!agent) return false;
+    const free = () => this.untold !== agent && !agent.composing && this.status.state === "idle" && !this.status.signedOut;
+    if (!free()) return false;
+    // This takes a moment, and so does what is being typed already. The terminal asks again right before it writes.
     await this.startTurn(text);
-    await agent.type(text, true);
-    return true;
+    return (await agent.type(text, true, (what) => (what === "text" ? free() : !atPrompt(this.status)))) === "typed";
+  }
+
+  /** Types the task of a harness that doesn't take it with its command: once it is ready, no prompt is in the way and nobody is typing. */
+  private async typeTask(terminal: Terminal, text: string): Promise<void> {
+    this.untold = terminal;
+    const may: MayType = (what) => !atPrompt(this.status) && (what === "enter" || !terminal.composing);
+    try {
+      for (;; await Bun.sleep(300)) {
+        await terminal.settled();
+        if (!terminal.running) return;
+        if (!may("text")) continue;
+        await this.startTurn(text);
+        const typed = await terminal.type(text, true, may);
+        if (typed === "typed" || typed === "ended") return;
+      }
+    } finally {
+      if (this.untold === terminal) this.untold = undefined;
+    }
   }
 
   /** What would be lost if this container were started over now, besides the harness's own process, which goes on where it was. */
@@ -423,6 +458,7 @@ export class Supervisor {
         this.status.activity(t, solicited);
       },
       attention: (t, message) => this.status.attention(t, message),
+      status: (t, status) => this.status.program(t, status),
     });
     this.terminals.set(p.id, terminal);
     if (p.kind === "agent") {
@@ -430,7 +466,7 @@ export class Supervisor {
       this.harness = p.status ?? "generic";
       this.vitals.launched(terminal.program, () => terminal.visible());
       // This is the one place that keeps what the code was before a prompt, whatever way the prompt comes.
-      if (p.typeWhenReady) void terminal.settled().then(async () => { await this.startTurn(p.typeWhenReady); return terminal.type(p.typeWhenReady!, true); });
+      if (p.typeWhenReady) void this.typeTask(terminal, p.typeWhenReady);
     }
     this.broadcast("terminals", this.list());
     return terminal.info();

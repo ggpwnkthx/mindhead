@@ -124,3 +124,12 @@
   .chat :is(.chat-code, .chat-tools) .icon-btn { width: 32px; height: 30px; }
   .chat-code > header { height: 32px; }
 }
+
+/* ── What a search led to ─────────────────────────────────────────── */
+
+.chat { position: relative; }
+.chat-seeking { position: absolute; z-index: 2; top: var(--space-3); left: 50%; transform: translateX(-50%); padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--raise); box-shadow: var(--shadow); color: var(--dim); }
+.chat-row.found > :first-child { border-radius: var(--radius-m); outline: 2px solid var(--blue); outline-offset: 4px; animation: chat-found 3s ease-in; }
+@keyframes chat-found { 60% { outline-color: var(--blue); } to { outline-color: transparent; } }
+::highlight(chat-found) { background-color: color-mix(in srgb, var(--blue) 38%, transparent); }
+@media (prefers-reduced-motion: reduce) { .chat-row.found > :first-child { animation: none; } }

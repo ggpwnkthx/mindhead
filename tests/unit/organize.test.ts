@@ -1,8 +1,9 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
+import { isBack, pinned } from "../../src/shared/organizing.ts";
 import { LABEL } from "../../src/engine/engine.ts";
-import { archived, inProject, pinnedFirst } from "../../src/web/organize.ts";
+import { archived } from "../../src/web/organize.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 const { Store } = await import("../../src/core/store.ts");
@@ -22,7 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const c of [app.store.tasks, app.store.messages, app.store.inbox, app.store.forwards, app.store.workspaces, app.store.projects]) for (const x of c.all()) c.delete(x.id);
   // What a test stood in for goes with it.
-  const stood: [object, string][] = [[app.workspaces, "collect"], [app.workspaces, "connect"], [app.hosts, "engine"], [app.logins, "tidy"]];
+  const stood: [object, string][] = [[app.workspaces, "collect"], [app.workspaces, "connect"], [app.workspaces, "start"], [app.hosts, "engine"], [app.logins, "tidy"]];
   for (const [of, what] of stood) delete (of as Record<string, unknown>)[what];
 });
 afterAll(() => app.store.close());
@@ -47,11 +48,9 @@ test("pinned ones come first, in the order they were pinned, and stay there", ()
   // Pinning again doesn't move it, and two pinned in the same moment keep their order.
   ws.pin("w22222");
   expect(ws.get("w22222").pinnedAt!).toBeLessThan(ws.get("w11111").pinnedAt!);
-  expect(pinnedFirst(app.state().workspaces).map((w) => w.name)).toEqual(["ui", "api"]);
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator"]);
+  expect(pinned(app.state().workspaces).map((w) => w.name)).toEqual(["ui", "api"]);
   expect(ws.pin("w11111", false).pinnedAt).toBeUndefined();
-  expect(pinnedFirst(app.state().workspaces).map((w) => w.name)).toEqual(["ui"]);
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator", "api"]);
+  expect(pinned(app.state().workspaces).map((w) => w.name)).toEqual(["ui"]);
   // The same in every window: it is in what the controller sends.
   expect(app.state().workspaces.find((w) => w.id === "w22222")!.pinnedAt).toBe(ws.get("w22222").pinnedAt!);
 });
@@ -66,7 +65,6 @@ test("archived: out of the lists, nothing is sent to it, and it can't be started
   expect(messages()).toEqual([]);
   messenger.tell("w11111", "Something from after");
   expect(messages()).toEqual([]);
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator"]);
   expect(archived(app.state().workspaces, app.state().projects).map((w) => w.name)).toEqual(["api"]);
   expect(() => ws.link("w11111")).toThrow("api is archived");
   expect(() => ws.start("w11111")).toThrow("bring it back first");
@@ -78,7 +76,6 @@ test("archived: out of the lists, nothing is sent to it, and it can't be started
 
   ws.unarchive("w11111");
   expect(ws.get("w11111").archivedAt).toBeUndefined();
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator", "api"]);
   expect(() => ws.link("w11111")).toThrow("isn't running");
   // It can be started as any stopped one; here there is no host to start it on.
   await expect(ws.start("w11111")).rejects.toThrow("offline");
@@ -91,7 +88,7 @@ test("one that is busy can't be archived, and a pinned one is put away with its 
   await expect(app.workspaces.archive("w11111")).rejects.toThrow("api is busy");
   putIn("w11111", "unreachable");
   await app.workspaces.archive("w11111");
-  expect(pinnedFirst(app.state().workspaces)).toEqual([]);
+  expect(pinned(app.state().workspaces)).toEqual([]);
   expect(app.workspaces.get("w11111").pinnedAt).toBeNumber();
 });
 
@@ -164,6 +161,57 @@ test("one archived while its host was away is stopped when that host is back", a
   await app.workspaces.reconcile("local", engine as any);
   expect(stopped).toEqual(["mindhead-w11111-engine", "mindhead-w11111", "mindhead-w11111-gate"]);
   expect(live("w11111").state).toBe("stopped");
+  // Only now it is known that it ran, so that is when it is noted.
+  const starts = startsOf();
+  expect(app.workspaces.unarchive("w11111")).toEqual({ started: true, cut: false });
+  expect(starts).toEqual(["w11111"]);
+});
+
+/** Which ones are started from now on. Nothing comes up. */
+function startsOf(): string[] {
+  const starts: string[] = [];
+  app.workspaces.start = async (id) => void starts.push(id);
+  return starts;
+}
+
+test("brought back it is as it was: started if it ran, with a word about a turn that was cut short", async () => {
+  const starts = startsOf();
+  const said: string[] = [];
+  for (const [id, state, agent] of [["w11111", "running", "working"], ["w22222", "running", "waiting"], ["w33333", "running", "idle"], ["w44444", "stopped", "none"]] as const) {
+    put(id, id);
+    host();
+    app.workspaces.collect = async () => { throw new Error("no work"); };
+    (app.workspaces as any).connect = () => ({ waitUp: async () => {} });
+    Object.assign(live(id), { state, agent: { state: agent, since: 1 }, link: { hello: { ready: true }, close() {} } });
+    await app.workspaces.archive(id);
+    expect(live(id).state).toBe("stopped");
+    const back = app.workspaces.unarchive(id);
+    said.push(isBack(id, back));
+    expect(app.workspaces.get(id)).not.toHaveProperty("archivedRunning");
+    // It is back already, so there is nothing more to bring back.
+    expect(app.workspaces.unarchive(id)).toEqual({});
+  }
+  expect(starts).toEqual(["w11111", "w22222", "w33333"]);
+  expect(said).toEqual(["w11111 is back. The turn it was in was cut short.", "w22222 is back. The turn it was in was cut short.", "w33333 is back", "w44444 is back"]);
+});
+
+test("a turn that ends while its work is fetched isn't cut short", async () => {
+  startsOf();
+  put("w11111", "api");
+  host();
+  Object.assign(live("w11111"), { state: "running", agent: { state: "working", since: 1 }, link: { hello: { ready: true }, close() {} } });
+  app.workspaces.collect = async () => { Object.assign(live("w11111"), { agent: { state: "idle", since: 2 } }); return { ref: "r", dirty: false, head: "a".repeat(40) }; };
+  await app.workspaces.archive("w11111");
+  expect(app.workspaces.unarchive("w11111")).toEqual({ started: true, cut: false });
+});
+
+test("one that is back can fail to start, and says so itself", async () => {
+  put("w11111", "api");
+  app.store.workspaces.put({ ...app.store.workspaces.get("w11111")!, archivedAt: 5, archivedRunning: { cut: false } });
+  expect(app.workspaces.unarchive("w11111")).toMatchObject({ started: true });
+  for (let i = 0; i < 1000 && live("w11111").state !== "error"; i++) await Bun.sleep(1);
+  expect(app.workspaces.get("w11111")).toMatchObject({ state: "error", archivedAt: undefined });
+  expect(app.workspaces.get("w11111").detail).toContain("offline");
 });
 
 test("a project or host with archived workspaces on it says so before it goes", async () => {
@@ -235,7 +283,6 @@ test("the archived list: newest first, and a search looks at name, project and b
   expect(archived(list, projects, "fix").map((w) => w.id)).toEqual(["w11111"]);
   expect(archived(list, projects, "mindhead/").map((w) => w.id)).toEqual(["w22222", "w11111", "w44444"]);
   expect(archived(list, projects, "nothing")).toEqual([]);
-  expect(pinnedFirst(list).map((w) => w.id)).toEqual(["w33333"]);
-  expect(inProject(list, "p11111").map((w) => w.id)).toEqual([]);
+  expect(pinned(list).map((w) => w.id)).toEqual(["w33333"]);
 });
 

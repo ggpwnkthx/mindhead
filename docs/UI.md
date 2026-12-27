@@ -63,11 +63,12 @@ All that is shown is in the address, so Back returns to it. No layout is stored.
 | --- | --- |
 | `#/` | Overview |
 | `#/inbox/<key>` | the Inbox, at an entry |
-| `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `archived`; without one, all |
+| `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `pinned`, `archived`; without one, all |
 | `#/projects` | the table of projects |
 | `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `issues/<number>`, `compare/<id>/<id>`, `settings/<spot>` |
 | `#/w/<id>/<tab>` | an agent: conversation (without a tab), `tasks`, `changes/<path>`, `tests`, `preview/<port>`, `files/<path>:<line>`, `shell/<terminal>`, `environment` |
 | `#/w/<id>/chat`, `terminal`, `timeline` | the conversation, read in that way |
+| `#/w/<id>/chat/<time>/<words>` | the chat at what was said then, with these words marked |
 | `#/hosts`, `#/usage` | Hosts and usage |
 | `#/settings/<page>/<spot>` | Settings, at a setting |
 
@@ -80,10 +81,11 @@ the tab knows what it means. [nav.ts](../src/web/nav.ts) goes places, from anywh
 openProject(projectId, "board");
 openWorkspace(workspaceId);
 openTab(workspaceId, { tab: "chat" });                       // also "timeline", "tests"; "agent" is its terminal
+openTab(workspaceId, { tab: "chat", said: { at, words } });     // at a message, found by its time
 openTab(workspaceId, { tab: "changes", path: "src/a.ts" });
 openTab(workspaceId, { tab: "file", path: "src/a.ts", line: 12 });
 openTab(workspaceId, { tab: "port", port: 5173 });           // and { tab: "terminal", terminal } for a shell
-newAgent(projectId);                                         // the box for a new agent
+newAgent(projectId);                                         // the box for a new agent; with `true` after it, for several to compare
 ```
 
 A link is better than a click where there can be one: ``href={`#${shownPath(id, shown)}`}``.
@@ -92,6 +94,12 @@ What isn't a place but something to do on an agent's page is an order
 ([orders.ts](../src/web/orders.ts)): `order(id, { do: "rename" })` opens the page if it isn't,
 and the part that said `useOrders(id, act)` does it. It waits ten seconds for one, and is
 forgotten then.
+
+A hit of the conversation search is both: `placeOf()` ([search.tsx](../src/web/search.tsx)) has
+its address, and the order has the hit, for when the place turns out not to have it. The chat
+finds the message with `eventOf()` ([chat/found.ts](../src/web/views/chat/found.ts)) and says
+`unshown` if it can't. The search isn't a place. Whoever leaves it for a hit leaves a note with
+that entry of the browser's history, and `useLeft()` opens it again there.
 
 ## What needs somebody
 
@@ -107,6 +115,9 @@ smaller.
   `AnswerForm`, `PublishActs` and `GotIt` ([answers.tsx](../src/web/answers.tsx)).
 - Everywhere else says *that* something waits and never *how to answer*. The board's "Answer"
   is a link to the entry, and the chat shows a question as what was said.
+- `entryOf()` finds the entry of an agent, or of a planned task that waits for an approval, and
+  `entryLabel()` has the words of the link. The request is the orchestrator's, so the task's card
+  stays in Planned, with the amber edge, and Needs you counts it once.
 - Once an entry is settled the next one comes up, with the keyboard in it. `data-next` marks
   what gets it.
 - An answer that was begun is a draft, so it can be gone on with in the other place.
@@ -125,8 +136,9 @@ with their tests in `tests/unit/overview-model.test.ts`.
   changed here, but for the box for a new task.
 - An agent's sentence is `summaryIn()`, as in the table. An orchestrator's would be the
   numbers that the bar has, so its goal stands there.
-- Why a task waits is `waitOf()` of [board-model.ts](../src/web/views/board-model.ts), as on
-  the board. `holdupsOf()` follows it to the task that is really in the way.
+- Why a task waits is `waitOf()` of [shared/waiting.ts](../src/shared/waiting.ts), and
+  `waitsFor()` has the words: the same on the board, in the graph, in the Tasks tab and in
+  `mindhead tasks`. `holdupsOf()` follows it to the task that is really in the way.
 - Each part of the bar has the tone of `taskLook()`, its sign and a pattern of its own. The bar
   is an image to a screen reader, with `PlanBar.words` as its text.
 - A card has room for `MOST_AGENTS`; a larger number makes 15 projects a long way to scroll.
@@ -157,6 +169,8 @@ All keys go to the terminal, but for Mindhead's own. Those are with ⌘, or Ctrl
 `isMod(e)` says so, and `shortcut(e, run)` does it, unless a dialog or a menu lies over the
 page (`covered()`). Both are in [ui/keys.ts](../src/web/ui/keys.ts). A new one also gets a line
 under Shortcuts in `settings.tsx` and in [INTERFACE.md](INTERFACE.md#shortcuts).
+While a previewed page has the keyboard, only those in `PREVIEW_KEYS`
+([shared/preview.ts](../src/shared/preview.ts)) work; what may be one of them is said there.
 
 ⌘; goes from one part of the page to the next, since Tab belongs to the terminal. A part says
 so with `data-part="content"` ([parts.ts](../src/web/parts.ts)). A page that opens gives the
@@ -232,9 +246,24 @@ A `ListRow` is a link or a button as a whole, so with `href` or `onClick` nothin
 ```tsx
 <StatusDot look={look} />  <StatusIcon look={look} />  <StatusBadge look={look} />  <StatusSign tone="done" />
 <PullIcon pr={w.pr} />
+<PinMark />                // by the name of a pinned agent
 <Badge>opus</Badge>        // a word that isn't a state
 <Count n={2} label="2 queued" />
 <Kbd>{keyName("K")}</Kbd>
+```
+
+A box to type in with a list below it that the arrows go through is a combobox
+(`ui/combobox.tsx`): the keyboard stays in the box, and a screen reader is told which row is
+chosen. `useCombobox` gives the box, the list and each row their attributes and has the keys,
+`OptionGroup` names the rows under a heading, and `Said` says how much was found. The list
+holds nothing but groups and rows; what else there is to read goes beside it. The search and
+the conversation search are made of these, and `Menu` with a box to search in is one too.
+
+```tsx
+const box = useCombobox("fruit-list", found.map((f) => f.id));
+<input {...box.field} onKeyDown={(e) => box.onKeyDown(e, (i) => pick(found[i]))} />
+<Said>{query && plural(found.length, "hit")}</Said>
+<div {...box.list} aria-label="Fruit">{found.map((f, i) => <button key={f.id} {...box.option(i)} onClick={() => pick(f)}>{f.name}</button>)}</div>
 ```
 
 And `Button`, `Act` (a button that shows it is at it), `IconButton`, `Menu`,
@@ -306,7 +335,7 @@ One function for each kind of thing, in [status.ts](../src/web/status.ts). Each 
 | Thing | Function | |
 | --- | --- | --- |
 | Workspace | `workspaceLook(status)` | building, working → `working`; waiting → `needs`; held → `held`; done, ready, stopped, failed as they are; lost → `unknown` |
-| Task | `taskLook(task, status?)` | waiting → `next`; running → what its agent is; review → `held`; done, failed; dropped → `stopped` |
+| Task | `taskLook(task, status?, wait?)` | waiting → by what it waits for: only room → `next`, "Next"; you → `needs`, "Waiting"; a host or a service → `held`, "Blocked"; anything else → `held`, "Waiting"; running → what its agent is; review → `held`; done, failed; dropped → `stopped` |
 | Test, test run | `testLook(result)` | passed → `done`; failed; running → `working`; skipped → `stopped`; pending → `next`; anything else → `unknown` |
 | Host | `hostLook(host)` | online → `ready`; connecting → `working`; offline → `failed`; `failedStarts(host)` has the words for starts that failed there |
 | Login | `loginLook(login)` | needs a new sign-in → `needs`; signed in or a key → `ready`; else `stopped` |
@@ -375,7 +404,9 @@ const say = useSay(w);                       // the message box's way to talk to
 if (await say.send(text)) setText("");       // sent now or lined up: say.label says which it will be
 ```
 
-`say.send` goes through the queue, so nothing is typed over an agent that is at work.
+`say.send` goes through the queue, so nothing is typed over an agent that is at work. What
+is typed at once all the same goes through `typeInto()` ([at-prompt.tsx](../src/web/at-prompt.tsx)):
+while the agent waits at a prompt in its terminal the server refuses, and it asks first.
 
 What is typed and not sent is in [drafts.ts](../src/web/drafts.ts), not in the box: a map by
 key (`message <workspaceId>`, `answer <id>`), read with `useDraft(key)`. So it is still
@@ -400,9 +431,9 @@ Every method the window calls needs an answer in `src/demo/api.ts`, and a test c
 [DEVELOPING.md](DEVELOPING.md) says how. Put longer data in a file of its own, as
 `src/demo/activity.ts` does, and make it awkward: a long name, an empty list, a failure,
 something that is still running. The projects are `p_shop` (an orchestrator, tasks in every
-state, three agents at the same search), `p_atlas` and `p_fw` (an
+state, three agents at the same search, two of which edited the same file), `p_atlas` and `p_fw` (an
 orchestrator that is idle and can be reset, no issues); `w_checkout` has a queue and a
-shell, `w_email` failed, `w_flaky` is stopped, `w_ota` can't be reached.
+shell, `w_email` failed, `w_flaky` is stopped and has a queue, `w_ota` can't be reached.
 
 ## Checking a view
 
@@ -419,6 +450,13 @@ bun run scripts/shot.ts '#/p/p_shop/board' board-phone.png --width 390 --height 
 4. In greys: can the states still be told apart?
 5. Empty, loading, failed, and very long names.
 6. `bun run typecheck` and `bun test --parallel tests/unit`.
+
+The list of the conversation search has no address, and its rows have rules of two
+stylesheets, so look at them after a change to either: ⌘K, "Search conversations", a word
+with hits, at 1440 and at 390 px in both themes. The time of a hit is whole, and its passage
+ends after at most three whole lines. Then take a hit, and in the agent press Ctrl+F and Enter:
+the demo's `w_checkout` has "Euro", `w_metrics` has a long chat, and `w_search_claude` has a note
+with "accents" that no chat shows.
 
 ## What is left
 

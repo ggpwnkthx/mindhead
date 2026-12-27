@@ -1,5 +1,8 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createDemo } from "../../src/demo/index.ts";
+import { serve } from "../../src/server/server.ts";
+import { browserTest, startBrowser } from "./browser.ts";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { type AgentTab, parseRoute, type Reading, type Route } from "../../src/web/route.ts";
@@ -147,3 +150,167 @@ test("the menu has no views, and what goes out goes out from Changes", () => {
   expect(labels).toEqual(expect.arrayContaining(["Rename", "Stop", "Archive", "Remove", "Open on GitLab"]));
   for (const no of ["Publish", "Push new commits", "Chat", "Timeline", "Tests", "Changes"]) expect(labels).not.toContain(no);
 });
+
+test("the agent page shows a pending question once above the chat", () => {
+  const question = app.inbox.find((item) => item.id === "i_dark")!.body;
+  const html = page("w_dark", { at: "chat", wide: 390 });
+  const aboveChat = html.split('<div class="chat"')[0]!;
+  expect(times(aboveChat, question)).toBe(1);
+  expect(aboveChat).toContain("<li>Waiting for an answer</li>");
+  expect(aboveChat.indexOf(question)).toBeLessThan(aboveChat.indexOf('aria-label="Your answer"'));
+});
+
+browserTest("Ctrl+F opens conversation search from the answer, composer, Timeline and page body", async () => {
+  const browser = await startBrowser();
+  try {
+    const server = await serve({ port: 0, demo: createDemo() });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_dark/chat`);
+      const answer = `document.querySelector('[aria-label="Your answer"]')`;
+      const composer = `document.querySelector('[aria-label="Message the agent"]')`;
+      const search = `document.querySelector('dialog[open] [aria-label="Search conversations"]')`;
+      const press = async (key: string, code: string, windowsVirtualKeyCode: number, modifiers = 0) => {
+        for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers });
+      };
+      const find = () => press("f", "KeyF", 70, 2);
+      const escape = () => press("Escape", "Escape", 27);
+      const findAndType = async () => {
+        await find();
+        await page.until(`${search} && document.activeElement === ${search}`);
+        await page.send("Input.insertText", { text: "choice" });
+        expect(await page.run(`${search}.value`)).toBe("choice");
+        await escape();
+        await page.until(`!${search}`);
+      };
+      await page.until(`${answer} && document.activeElement === ${answer}`);
+      await findAndType();
+      expect(await page.run(`${answer}.value`)).toBe("");
+
+      await page.run('[...document.querySelectorAll(".say button")].find(el => el.textContent === "Say something else").click()');
+      await page.until(`${composer} && document.activeElement === ${composer}`);
+      await page.send("Input.insertText", { text: "a draft" });
+      await findAndType();
+      expect(await page.run(`${composer}.value`)).toBe("a draft");
+
+      await page.run('location.hash = "#/w/w_dark/timeline"');
+      await page.until('!!document.querySelector(".timeline")');
+      await page.run(`${answer}.focus()`);
+      await findAndType();
+      expect(await page.run(`${answer}.value`)).toBe("");
+
+      await page.run("document.activeElement.blur()");
+      expect(await page.run("document.activeElement === document.body")).toBe(true);
+      await findAndType();
+
+      const files = '[...document.querySelectorAll(".timeline button")].find(el => el.textContent === "Files touched")';
+      await page.until(`!!${files}`);
+      await page.run(`${files}.click()`);
+      await page.until(`!!document.querySelector('dialog[open][aria-label="Files touched"]')`);
+      await find();
+      expect(await page.run("document.querySelectorAll('dialog[open]').length")).toBe(1);
+
+      await escape();
+      await page.run('location.hash = "#/w/w_dark/terminal"');
+      await page.until('!!document.querySelector(".xterm")');
+      await find();
+      expect(await page.run(`!!${search}`)).toBe(false);
+      await page.close();
+    } finally {
+      server.stop();
+    }
+  } finally {
+    browser.stop();
+  }
+}, 30_000);
+
+describe("what is lined up for one that doesn't run", () => {
+  const queue = (html: string) => html.slice(html.indexOf('class="queue"'));
+
+  test("is on its page, with the reason, and can be changed but not sent", () => {
+    for (const [id, text, why] of [["w_flaky", "Run it a hundred times before you call it fixed.", "Waits until the agent is started."], ["w_banner", "Take the banner down again on 2 January.", "Waits until it is brought back."]] as const) {
+      const html = queue(page(id));
+      expect(html).toContain(text);
+      expect(html).toContain(why);
+      for (const label of ["Move up", "Move down", "Remove"]) expect(html).toContain(`aria-label="${label}"`);
+      expect(html).not.toContain("Send now");
+      // As `mindhead queue add` does, the box lines up what is written.
+      expect(html).toContain('aria-label="Message the agent"');
+      expect(buttons(html)).toContain("Queue");
+    }
+    expect(buttons(queue(page("w_flaky")))).toContain("Pause");
+    // Archiving paused it, so there is nothing to resume, unless the person had paused it too.
+    expect(buttons(queue(page("w_banner")))).toContain("Pause");
+    const theirs: AppState = { ...app, queued: { w_banner: { ...app.queued.w_banner!, pausedBy: undefined } } };
+    expect(queue(page("w_banner", { of: theirs }))).toContain("Waits until it is brought back and you resume the queue.");
+    expect(buttons(queue(page("w_banner", { of: theirs })))).toContain("Resume");
+  });
+
+  test("is shown for one that couldn't be started, which has no box", () => {
+    const of: AppState = { ...app, queued: { ...app.queued, w_email: { ready: false, items: [{ id: "q", workspaceId: "w_email", pos: 0, at: 1, text: "And in German." }] } } };
+    expect(queue(page("w_email", { of }))).toContain("And in German.");
+    expect(page("w_email", { of })).toContain("Waits until the agent is started.");
+    expect(page("w_email", { of })).not.toContain('aria-label="Message the agent"');
+    expect(page("w_email")).not.toContain('class="queue"');
+  });
+
+  test("Start says how many messages go to it", () => {
+    const start = (html: string) => html.match(/<button[^>]*>Start</)![0];
+    expect(start(page("w_flaky"))).toContain('data-tip="2 queued messages will go to the agent once it runs"');
+    const paused: AppState = { ...app, queued: { w_flaky: { ...app.queued.w_flaky!, paused: true } } };
+    expect(start(page("w_flaky", { of: paused }))).toContain("Its queue is paused, so 2 messages will wait until you resume it");
+    expect(start(page("w_flaky", { of: { ...app, queued: {} } }))).not.toContain("data-tip");
+  });
+});
+
+browserTest("a long question can be read in full on a phone", async () => {
+  const browser = await startBrowser();
+  try {
+    const demo = createDemo();
+    demo.app.state().inbox.find(i => i.id === "i_dark")!.body = "Should we keep this option? ".repeat(40);
+    const server = await serve({ port: 0, demo });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_dark/chat`);
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      const question = 'document.querySelector(".answer-question")';
+      const toggle = 'document.querySelector(".answer-question-toggle")';
+      await page.until(`${question} && ${question}.scrollHeight > ${question}.clientHeight`);
+      await page.until(`${toggle}?.textContent === "Show all"`);
+      await page.run(`${toggle}.click()`);
+      await page.until(`${question}.scrollHeight <= ${question}.clientHeight`);
+      expect(await page.run(`${toggle}.textContent`)).toBe("Show less");
+      await page.close();
+    } finally { server.stop(); }
+  } finally { browser.stop(); }
+}, 30_000);
+
+browserTest("Ctrl+F belongs to the visible chat, including read-only chats, and leaves adjacent tabs alone", async () => {
+  const browser = await startBrowser();
+  try {
+    const server = await serve({ port: 0, demo: createDemo() });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_checkout/tests`);
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 800, deviceScaleFactor: 1, mobile: false });
+      const find = async (selector: string) => {
+        const target = `document.querySelector('${selector}')`;
+        await page.until(`!!${target} && !!document.querySelector(".chat")`);
+        return page.run(`(() => {
+          const field = ${target};
+          field.tabIndex = 0;
+          field.focus();
+          return !field.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true }));
+        })()`);
+      };
+      const taken = [await find('[aria-label="Filter tests"]')];
+      for (const id of ["w_flaky", "w_banner"]) {
+        await page.run(`location.hash = "#/w/${id}/chat"`);
+        taken.push(await find(`.chat[data-workspace="${id}"]`));
+        if (taken.at(-1)) {
+          await page.until('!!document.querySelector(\'dialog[open] [aria-label="Search conversations"]\')');
+          await page.key("Escape");
+        }
+      }
+      expect(taken).toEqual([false, true, true]);
+      await page.close();
+    } finally { server.stop(); }
+  } finally { browser.stop(); }
+}, 30_000);

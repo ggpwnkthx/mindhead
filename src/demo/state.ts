@@ -4,7 +4,7 @@
  */
 
 import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, ReviewNote, Task, TerminalInfo, Workspace } from "../shared/types.ts";
-import { WORK } from "./code.ts";
+import { freshWork, WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
@@ -63,6 +63,8 @@ export interface DemoOptions {
 
 export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions = {}): AppState {
   const ago = (ms: number) => now - ms;
+  // What an earlier demo in this process restored is back.
+  freshWork();
 
   const hosts: Host[] = [
     { id: "local", name: "this machine", state: "online", facts: { engine: "podman", engineVersion: "5.6.1", rootless: true, userns: true, cgroup: "v2", arch: "x64", os: "Fedora Linux 45", cpus: 16, memoryBytes: 64 * 2 ** 30, seccomp: true, apparmor: false, selinux: true, nesting: { ok: true } }, starting: 1, startsFailed: 3 },
@@ -121,7 +123,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       agent: { state: "waiting", asks: "agent", since: ago(11 * MIN), message: "Should refunds be part of this task, or a later one?", turn: { at: ago(25 * MIN) } },
       vitals: { at: now, got: now, output: ago(11 * MIN), tokens: 22_000, stalled: { tokens: 1600, since: ago(15 * MIN) } },
     }),
-    ws({ id: "w_inventory", name: "inventory-sync", projectId: "p_shop", parentId: "w_lead", prompt: "Report which products are out of stock.", agent: idle(18, "Done. syncStock() reports the products that are out of stock; tests pass.") }),
+    // Its cache goes cold in under a minute.
+    ws({ id: "w_inventory", name: "inventory-sync", projectId: "p_shop", parentId: "w_lead", prompt: "Report which products are out of stock.", agent: idle(59, "Done. syncStock() reports the products that are out of stock; tests pass.", { cache: { at: ago(HOUR - 50_000), ttlMs: HOUR, tokens: 96_000, model: "claude-sonnet" } }) }),
     ws({ id: "w_email", name: "email-receipts", projectId: "p_shop", parentId: "w_lead", harness: "opencode", prompt: "Send a receipt after a paid order.", state: "error", detail: ["the workspace didn't answer: its container exited with code 1", "Step: Create the containers. Waited: 8.1 s.", "Error: the connection ended", "Container mindhead-w_email exited with code 1.", "At that moment on this machine: 4 workspaces starting, with this one, load 21.4 on 16 CPUs, 3.2 GB of memory free, 0.0 GB free for volumes.", "Its last output:\nmkdir: cannot create directory '/home/agent/.config': no space left on device"].join("\n"), agent: { state: "none", since: ago(40 * MIN) }, changes: undefined, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 1200 }, { id: "repository", label: "Send the repository", state: "done", ms: 3400 }, { id: "containers", label: "Create the containers", state: "failed", ms: 8100 }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Creating mindhead-w_email\nError: writing blob: no space left on device\n" } }),
     ws({
       id: "w_invoices", name: "invoices", projectId: "p_shop", parentId: "w_lead", prompt: "Make a PDF invoice for a paid order.", createdAt: ago(3 * HOUR), agent: working(5),
@@ -143,7 +146,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     // One that has nothing left to do, so it can be reset. The other project's is busy.
     ws({ id: "w_fw_lead", name: "sensor-firmware-lead", projectId: "p_fw", role: "orchestrator", prompt: "Send the readings in batches, to save the battery.", createdAt: ago(2 * DAY), agent: idle(26 * 60, "The readings go out in batches of ten now. Everything is merged and tested on the board.", { cache: undefined }) }),
     ws({ id: "w_ota", name: "ota-updates", projectId: "p_fw", hostId: "h_build", prompt: "Update the firmware over the air, and check the image's signature.", state: "unreachable", detail: "build-server can't be reached: No route to host", agent: { state: "working", since: ago(50 * MIN) } }),
-    ws({ id: "w_sensor", name: "report-interval", projectId: "p_fw", prompt: "Make the report interval a setting, then flash the board and watch it.", terminals: [terminal("w_sensor", "agent"), terminal("w_sensor", "shell", 2)], agent: idle(70, "Flashed it. The board reports every 5 s now.") }),
+    // Its cache has just gone cold, which is only said for a moment: look right after the demo starts.
+    ws({ id: "w_sensor", name: "report-interval", projectId: "p_fw", prompt: "Make the report interval a setting, then flash the board and watch it.", terminals: [terminal("w_sensor", "agent"), terminal("w_sensor", "shell", 2)], agent: idle(60, "Flashed it. The board reports every 5 s now.", { cache: { at: ago(HOUR + 1000), ttlMs: HOUR, tokens: 131_000, model: "claude-sonnet" } }) }),
   ];
 
   const task = (t: Pick<Task, "name" | "brief" | "state"> & Partial<Task>): Task => ({ id: `t_${t.name}`, projectId: "p_shop", after: [], harness: "claude", at: ago(8 * HOUR), ...t });
@@ -240,6 +244,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       w_search_claude: { ready: true, items: [] },
       w_checkout: { ready: false, items: [{ id: "q_1", workspaceId: "w_checkout", pos: 0, at: ago(5 * MIN), text: "Validate the email before you enable Pay." }, { id: "q_2", workspaceId: "w_checkout", pos: 1, at: ago(3 * MIN), text: "Then add a test for an empty cart." }] },
       w_search_codex: { ready: false, paused: true, items: [{ id: "q_3", workspaceId: "w_search_codex", pos: 0, at: ago(2 * MIN), text: "Also match SKUs." }] },
+      w_flaky: { ready: false, held: "Its workspace is stopped.", items: [{ id: "q_4", workspaceId: "w_flaky", pos: 0, at: ago(25 * HOUR), text: "Run it a hundred times before you call it fixed." }, { id: "q_5", workspaceId: "w_flaky", pos: 1, at: ago(25 * HOUR), text: "Then write down what it was." }] },
+      w_banner: { ready: false, paused: true, pausedBy: "archiving", held: "Its workspace is archived.", items: [{ id: "q_6", workspaceId: "w_banner", pos: 0, at: ago(3 * DAY), text: "Take the banner down again on 2 January." }] },
     },
     notes,
     schedules: [
@@ -247,6 +253,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { id: "s_audit", name: "security-look", projectId: "p_atlas", harness: "codex", prompt: "Look for new security advisories that concern us.", cron: "0 6 * * 1-5", enabled: false },
     ],
     logins,
+    usageChecks: { anthropic: 0, openai: 0, openrouter: 0, github: 0 },
     usage: [
       { provider: "anthropic", source: "agent", at: ago(2 * MIN), inUse: true, windows: [{ label: "5-hour limit", usedPercent: 62, resetsAt: now + 2 * HOUR }, { label: "Weekly limit", usedPercent: 34, resetsAt: now + 4 * DAY }] },
       { provider: "openai", source: "service", at: ago(8 * MIN), inUse: true, limited: true, limitedUntil: now + 2 * HOUR, limitedBy: "service", windows: [{ label: "5-hour limit", usedPercent: 100, resetsAt: now + 2 * HOUR }] },

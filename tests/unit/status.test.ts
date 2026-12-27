@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { AppState, Host, LoginInfo, ProviderUsage, Task, Workspace } from "../../src/shared/types.ts";
 import { activityLook, auditLook, checkLook, deviceLook, hostLook, loginLook, openTasks, previewLook, pullLook, stepLook, taskLook, terminalLook, testLook, TONES, usageLook, type Status, workspaceLook, workspaceStatus } from "../../src/web/status.ts";
+import { waitOf, whyWaiting } from "../../src/shared/waiting.ts";
+import { CAUSES, kept } from "./waits.ts";
 
 const app = { projects: [{ id: "p", name: "p", defaults: { harness: "claude", host: "local" } }], tasks: [], workspaces: [] } as unknown as AppState;
 const ws = (over: object = {}, agent: object = {}) => ({ id: "w", projectId: "p", state: "running", agent: { state: "idle", since: 100, ...agent }, ...over }) as unknown as Workspace;
@@ -42,6 +44,27 @@ test("a task looks like its agent while that is at it, and only then", () => {
   expect(taskLook({ state: "running" }, "waiting")).toEqual(workspaceLook("waiting"));
   expect(taskLook({ state: "review" }, "ready")).toEqual({ tone: "held", label: "To check" });
   expect(["waiting", "failed", "done", "dropped"].map((state) => taskLook({ state } as Parameters<typeof taskLook>[0]).tone)).toEqual(["next", "failed", "done", "stopped"]);
+});
+
+test("a planned task is next only when nothing but room keeps it from starting", () => {
+  for (const cause of CAUSES) {
+    const { app, task } = kept(cause);
+    const wait = waitOf(task, app);
+    expect(wait.on).toBe(cause.on);
+    expect(taskLook(task, undefined, wait)).toEqual({ tone: cause.tone, label: cause.label } as ReturnType<typeof taskLook>);
+    expect(whyWaiting(task, app)).toMatch(cause.why);
+    // Once it was started, what it waited for doesn't matter.
+    expect(taskLook({ state: "done" }, undefined, wait)).toEqual(taskLook({ state: "done" }));
+  }
+});
+
+test("an agent's words in a reason are bounded, and only so many are listed", () => {
+  const { app, task } = kept(CAUSES.at(-1)!);
+  task.after = [`\x1b[2J${"x".repeat(500)}`, ...Array.from({ length: 20 }, (_, i) => `t${i}`)];
+  const why = whyWaiting(task, app);
+  expect(why).not.toContain("\x1b");
+  expect(why).not.toContain("x".repeat(161));
+  expect(why).toEndWith(", t6 (missing), and 13 more");
 });
 
 test("every state of a task, a workspace and a host has a tone and words for it", () => {

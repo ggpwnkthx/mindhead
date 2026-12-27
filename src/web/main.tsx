@@ -9,12 +9,13 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ProjectConfig, Workspace } from "../shared/types.ts";
 import { AgentPage } from "./agent/page.tsx";
+import { TypeThere } from "./at-prompt.tsx";
 import { after, inboxOf } from "./inbox.ts";
 import { useNewAgent } from "./nav.ts";
 import { SignIns } from "./needs.tsx";
 import { order } from "./orders.ts";
 import { atHand } from "./organize.ts";
-import { archive } from "./organize.tsx";
+import { ArchiveQuestion, putAway } from "./organize.tsx";
 import { AgentsPage } from "./pages/agents.tsx";
 import { HostsAndUsage } from "./pages/hosts.tsx";
 import { InboxPage, nextEntry } from "./pages/inbox.tsx";
@@ -24,6 +25,7 @@ import { ProjectsPage } from "./pages/projects.tsx";
 import { Palette } from "./palette.tsx";
 import { enterPage, nextPart } from "./parts.ts";
 import { pathOf, type Route, workspacePath } from "./route.ts";
+import { type Left, useLeft } from "./search.tsx";
 import { SettingsView } from "./settings.tsx";
 import { FindContext, Nav } from "./shell/nav.tsx";
 import { StartDialog } from "./start.tsx";
@@ -57,13 +59,14 @@ function Shell({ lost }: { lost: boolean }) {
   const seen = useSeen();
   const route = useRoute();
   const narrow = useNarrow();
-  const [creating, setCreating] = useState<{ project?: string }>();
-  const [finding, setFinding] = useState(false);
+  const [creating, setCreating] = useState<{ project?: string; several?: boolean }>();
+  const [finding, setFinding] = useState<boolean | Left>(false);
+  useLeft(undefined, setFinding);
   const find = useCallback(() => setFinding(true), []);
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
   const project = app.projects.find((p) => p.id === (route.page === "project" ? route.id : here?.projectId));
   // Without a project there is nothing to start one for, and Overview says how to get one.
-  const onNew = (id = project?.id) => { if (app.projects.length) setCreating({ project: id }); else go("/"); };
+  const onNew = (id = project?.id, several?: boolean) => { if (app.projects.length) setCreating({ project: id, several }); else go("/"); };
   useNewAgent(onNew);
   const { needs } = inboxOf(app, seen);
 
@@ -87,7 +90,7 @@ function Shell({ lost }: { lost: boolean }) {
         KeyJ: () => onNew(),
         Period: onward,
         Semicolon: nextPart,
-        KeyE: () => { if (here && !here.archivedAt) void archive(here); },
+        KeyE: () => { if (here && !here.archivedAt) void putAway([here]); },
         ArrowDown: () => jump(list[(at + 1) % list.length]),
         ArrowUp: () => jump(list.at(at < 0 ? -1 : at - 1)),
       }[e.code];
@@ -95,7 +98,7 @@ function Shell({ lost }: { lost: boolean }) {
       const field = (e.target as Element).closest?.<HTMLInputElement>("input, textarea:not(.xterm-helper-textarea), .cm-content");
       if (!run || (e.code.startsWith("Arrow") && field && field.value !== "")) return;
       // Of all of these only the one that closes the search is the search's own.
-      shortcut(e, run, { over: finding && e.code === "KeyK" });
+      shortcut(e, run, { over: !!finding && e.code === "KeyK" });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -121,7 +124,9 @@ function Shell({ lost }: { lost: boolean }) {
         </FindContext>
       </SignIns>
       {creating && <StartDialog {...creating} onClose={() => setCreating(undefined)} />}
-      {finding && <Palette here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
+      {finding && <Palette left={finding === true ? undefined : finding} here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
+      <ArchiveQuestion />
+      <TypeThere />
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
       <Toasts />
       <CacheAlerts />

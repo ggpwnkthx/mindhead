@@ -38,11 +38,17 @@ export interface Here {
   port: number;
   /** Of the frame, and of the forward behind it. */
   origins: string[];
+  /** Other ports of the workspace that are shown, which a frame in the page can be from. */
+  beside?: { port: number; origin: string }[];
 }
 
 /** The workspace's own address in place of the one the window sees, wherever it comes up. */
-export function asInside(text: string, { port, origins }: Here): string {
-  return origins.filter(Boolean).reduce((t, origin) => t.replaceAll(new RegExp(`${origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`, "g"), `http://localhost:${port}`), text);
+export function asInside(text: string, { port, origins, beside = [] }: Here): string {
+  const inside = new Map([...beside.map((b) => [b.origin, b.port] as const), ...origins.map((origin) => [origin, port] as const)].filter(([origin]) => origin));
+  if (!inside.size) return text;
+  // All at once: what one becomes may be what another is.
+  const any = [...inside.keys()].map((origin) => origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return text.replaceAll(new RegExp(`(?:${any})(?!\\d)`, "g"), (origin) => `http://localhost:${inside.get(origin)}`);
 }
 
 const DATA = dataFrom("the page");
@@ -105,7 +111,8 @@ export const KINDS: Record<PreviewError["kind"], string> = {
 };
 export const kindOf = (e: PreviewError) => (e.kind === "console" ? `Console ${e.level}` : KINDS[e.kind]);
 
-const sameKey = (e: PreviewError) => JSON.stringify([e.kind, e.level, e.message, e.source, e.request]);
+/** The message lists two errors as one when this is the same. */
+export const sameKey = (e: PreviewError) => JSON.stringify([e.kind, e.level, e.message, e.source, e.request, e.frame]);
 
 /** The same mistake is one, however often the page lists it. */
 export function merged(errors: readonly PreviewError[]): PreviewError[] {
@@ -119,9 +126,22 @@ export function merged(errors: readonly PreviewError[]): PreviewError[] {
 }
 
 /** "3 errors and 1 warning" */
-export function countText(errors: readonly PreviewError[], and = " and "): string {
+export function countText(errors: readonly PreviewError[], and = " and ", kind = ""): string {
   const warnings = errors.filter((e) => e.level === "warning").length;
-  return [errors.length - warnings && plural(errors.length - warnings, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(and);
+  return [errors.length - warnings && plural(errors.length - warnings, `${kind}error`), warnings && plural(warnings, `${kind}warning`)].filter(Boolean).join(and);
+}
+
+/** Goes on after what is said of the page now: ", and 3 from earlier loads". Warnings only count when there is nothing else. */
+export function earlierText(earlier: readonly PreviewError[]): string {
+  const errors = earlier.filter((e) => e.level === "error").length;
+  return earlier.length ? `, and ${errors || plural(earlier.length, "warning")} from earlier loads` : "";
+}
+
+/** What to say of a page with parts that the script can't get into. */
+export function elsewhereText(hosts: readonly string[]): string {
+  const [last, ...rest] = hosts.length > 3 ? [`${hosts.length - 2} other places`, hosts[1]!, hosts[0]!] : [...hosts].reverse();
+  if (!last) return "";
+  return `${rest.length ? "Parts of this page come from" : "Part of this page comes from"} ${rest.length ? `${rest.reverse().join(", ")} and ${last}` : last} and can't be watched.`;
 }
 
 /** A stack without the message that some browsers repeat at its top. */
@@ -140,6 +160,14 @@ export const errorsMessage = (errors: readonly PreviewError[], here: Here, optio
  */
 export function errorsTold(errors: readonly PreviewError[], here: Here, { files = new Map(), itself }: ErrorsOptions = {}): { text: string; listed: PreviewError[] } {
   const all = merged(errors);
+  const pages = [...new Set(errors.map((e) => e.page))];
+  /** Said with each when they are of several: the same one can be from more than one. */
+  const from = (e: PreviewError) => {
+    if (pages.length < 2) return "";
+    const key = sameKey(e);
+    const on = [...new Set(errors.filter((o) => sameKey(o) === key).map((o) => o.page))].filter(Boolean);
+    return on.length ? `, at ${on.slice(0, 3).map((page) => quoted(asInside(page, here), 500)).join(" and ")}${on.length > 3 ? ` and ${on.length - 3} more` : ""}` : "";
+  };
   const parts: string[] = [];
   let size = 0;
   for (const e of all.slice(0, MESSAGE_LIMITS.errors)) {
@@ -147,7 +175,7 @@ export function errorsTold(errors: readonly PreviewError[], here: Here, { files 
     const at = e.source && placeText(e.source.url, e.source.line, e.source.column);
     const stack = stackOf(e);
     const part = [
-      `${parts.length + 1}. ${kindOf(e)}${e.count > 1 ? `, ${e.count} times` : ""}${file ? `, in the file ${quoted(file, 500)}` : ""}:`,
+      `${parts.length + 1}. ${kindOf(e)}${e.count > 1 ? `, ${e.count} times` : ""}${file ? `, in the file ${quoted(file, 500)}` : ""}${e.frame ? `, in the frame ${quoted(asInside(e.frame, here), 500)}` : ""}${from(e)}:`,
       "",
       block(asInside([cut(e.message, MESSAGE_LIMITS.message), stack ? cut(stack, MESSAGE_LIMITS.stack) : at ? `at ${at}` : ""].filter(Boolean).join("\n"), here), MESSAGE_LIMITS.message + MESSAGE_LIMITS.stack + 500, "text"),
     ].join("\n");
@@ -155,7 +183,6 @@ export function errorsTold(errors: readonly PreviewError[], here: Here, { files 
     size += part.length;
     parts.push(part);
   }
-  const pages = [...new Set(all.map((e) => e.page))];
   const left = all.length - parts.length;
   const where = pages.length === 1 && pages[0] ? `the page at ${quoted(asInside(pages[0], here), 500)}` : `the page on port ${here.port}`;
   const inIt = new Set(all.slice(0, parts.length).map(sameKey));

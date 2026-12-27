@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { PromptTemplate, SearchHit, Workspace } from "../../shared/types.ts";
 import { NET_ICON, networkName } from "../agent-settings.tsx";
-import { canOnlyRead, type Next, nextStep, type Step } from "../attention.ts";
+import { canOnlyRead, needsOf, type Next, nextStep, type Step } from "../attention.ts";
 import { openTab, useVisit } from "../nav.ts";
 import { type Order, useOrders } from "../orders.ts";
-import { archive, unarchive } from "../organize.tsx";
+import { putAway, unarchive } from "../organize.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
 import { AGENT_TABS, type AgentTab, projectPath, type Route, workspacePath } from "../route.ts";
-import { ConversationSearch, PassageTab } from "../search.tsx";
+import { ConversationSearch, type Left, PassageTab, placeOf, useLeft, whyNot } from "../search.tsx";
 import { PhoneBar } from "../shell/nav.tsx";
 import { SendTemplate } from "../snippets.tsx";
 import { auditLook, pullLook, workspaceLook } from "../status.ts";
@@ -27,6 +27,7 @@ import { HarnessModel } from "./composer.tsx";
 import { Conversation } from "./conversation.tsx";
 import { useBlocked } from "./environment.tsx";
 import { type TabProps, useRepo } from "./kit.ts";
+import { startTip } from "./lined.tsx";
 import { useAgentMenu } from "./menu.tsx";
 import { startShell } from "./shell.tsx";
 import "./page.css";
@@ -79,23 +80,34 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
     return () => clearTimeout(timer);
   }, [w.id, tab, both, running]);
 
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState<true | Left>();
+  useLeft(w.id, setFinding);
   const [sending, setSending] = useState<PromptTemplate>();
-  const [passage, setPassage] = useState<SearchHit>();
+  /** What can't be shown in its place, and why. */
+  const [passage, setPassage] = useState<{ hit: SearchHit; why: string }>();
   const led = useRef<SearchHit>(undefined);
-  /** On the terminal it was said on, if that is still there: its pane takes the order as soon as it can. On its own otherwise. */
-  const show = (hit: SearchHit): boolean => {
-    const t = running && w.terminals.find((x) => x.id === hit.find?.terminal);
-    if (!t) { setPassage(hit); return true; }
-    if (led.current !== hit) { led.current = hit; openTab(w.id, t === w.terminals.findLast((x) => x.kind === "agent") ? { tab: "agent" } : { tab: "terminal", terminal: t.id }); }
-    return false;
+  /** The address leads to its place. On a terminal its pane takes the order as soon as it can, and the chat says if it doesn't have it. */
+  const show = (hit: SearchHit, words: string): boolean => {
+    const there = placeOf(w, hit, words);
+    setPassage(there ? undefined : { hit, why: whyNot(w, hit) });
+    led.current = hit;
+    return !(there && hit.find);
   };
+  const unshown = (at: number, why: string) => {
+    // A link that was kept has no hit to show instead.
+    if (led.current?.at === at) setPassage({ hit: led.current, why });
+    else toast(why, { bad: true });
+  };
+  const endFind = () => { setFinding(undefined); setPassage(undefined); };
+  const screen = running && w.terminals.some((t) => t.kind === "agent") ? () => { endFind(); openTab(w.id, { tab: "agent" }); } : undefined;
+  const shownPassage = passage && <PassageTab {...passage} onTerminal={screen} />;
   useOrders(w.id, (o: Order) => {
     switch (o.do) {
       case "rename": case "update": case "stop": case "remove": menu.ask(o.do, w); return true;
       case "find": setFinding(true); return true;
       case "template": setSending(app.templates.find((t) => t.id === o.template)); return true;
-      case "show": return show(o.hit);
+      case "show": return show(o.hit, o.words);
+      case "unshown": unshown(o.at, o.why); return true;
       // The bar takes "answer", and the shells take "command".
       default: return false;
     }
@@ -131,7 +143,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
         <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label="Everything else" {...p} />} items={menu.items(w)} />
       </Header>
       {!narrow && <Facts w={w} blocked={blocked.list.length} />}
-      <RightNow w={w} />
+      <RightNow w={w} waitingForAnswer={needsOf(app, w).some((need) => need.kind === "question")} />
       {running && <TaskSignals w={w} />}
       <AskBar w={w} talking={tab === "conversation"} />
       {!narrow && (
@@ -151,8 +163,8 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
       {narrow && <PhoneBar label="Of this agent" here={tab} items={items} />}
       {menu.dialog}
       {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
-      {passage && <Dialog title="What was said" onClose={() => setPassage(undefined)}><PassageTab hit={passage} /></Dialog>}
-      {finding && <Dialog size="top" onClose={() => setFinding(false)}><div className="palette"><ConversationSearch workspaceId={w.id} onClose={() => setFinding(false)} /></div></Dialog>}
+      {passage && !finding && <Dialog title="What was said" onClose={() => setPassage(undefined)}>{shownPassage}</Dialog>}
+      {finding && <Dialog size="top" onClose={endFind}><div className="palette"><ConversationSearch workspaceId={w.id} left={finding === true ? undefined : finding} onClose={endFind}>{shownPassage}</ConversationSearch></div></Dialog>}
     </main>
   );
 }
@@ -169,11 +181,13 @@ function TaskSignals({ w }: { w: Workspace }) {
 const LIFE: Partial<Record<Step, LucideIcon>> = { bringBack: ArchiveRestore, start: CirclePlay, retry: RefreshCw, resume: Play, host: Server, pull: GitBranch, archive: Archive };
 
 function NextButton({ w, next: { step, label, quiet }, icon }: { w: Workspace; next: Next; icon: LucideIcon }) {
-  const forge = useApp().forges[w.projectId];
+  const { forges, queued } = useApp();
+  const forge = forges[w.projectId];
   if (step === "pull" && w.pr) return <Button onClick={() => window.open(w.pr!.url, "_blank", "noreferrer")} data-tip={`Open the ${forge?.pr ?? "pull request"} on ${forge?.name ?? "its page"}. It is ${pullLook(w.pr).label.toLowerCase()}`}><PullIcon pr={w.pr} />{label}</Button>;
   if (step === "host") return <a className="btn" href="#/hosts"><Server />{label}</a>;
-  const run = () => step === "bringBack" ? unarchive(w) : step === "archive" ? archive(w) : step === "resume" ? attempt(() => rpc("agent.launch", { id: w.id, resume: true })) : attempt(() => rpc("workspace.start", { id: w.id }));
-  return <Act kind={quiet ? "plain" : "primary"} icon={icon} run={run}>{label}</Act>;
+  const run = () => step === "bringBack" ? unarchive(w) : step === "archive" ? putAway([w]) : step === "resume" ? attempt(() => rpc("agent.launch", { id: w.id, resume: true })) : attempt(() => rpc("workspace.start", { id: w.id }));
+  const tip = step === "start" || step === "retry" ? startTip(queued[w.id]) : undefined;
+  return <Act kind={quiet ? "plain" : "primary"} icon={icon} run={run} {...(tip ? { "data-tip": tip, "aria-description": tip } : {})}>{label}</Act>;
 }
 
 /** Where it runs and with what, in one line. Each leads to where it can be changed. */
@@ -192,7 +206,7 @@ function Facts({ w, blocked }: { w: Workspace; blocked: number }) {
       <button type="button" disabled={!ref} onClick={() => { if (ref) { void copy(ref); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch /><span>{branchStatus(w).branch}</span></button>
       <a href={env}><NetIcon />{networkName(w.egress.mode)}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</a>
       {w.audit && <a href={env} className={w.audit.ok ? "" : "bad"}><StatusSign tone={auditLook(w.audit).tone} size={12} />{auditLook(w.audit).label}</a>}
-      {/* Otherwise that is beside the box to write in, which one that doesn't run hasn't got. */}
+      {/* While it runs that is beside its message box. The box of one that doesn't only lines up messages. */}
       {w.state !== "running" && <HarnessModel w={w} />}
       <TurnFact w={w} />
     </div>

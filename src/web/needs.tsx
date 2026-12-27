@@ -4,7 +4,7 @@ import { ChevronRight, Play, RefreshCw } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
 import { plain } from "../core/untrusted.ts";
 import type { Host, InboxItem, LoginInfo, Workspace } from "../shared/types.ts";
-import { AnswerForm, GotIt, PublishActs, useOther } from "./answers.tsx";
+import { AnswerForm, GotIt, PublishActs, QuestionText, useOther } from "./answers.tsx";
 import { finishedLead, type Need, needText, publishWords, wishOf } from "./attention.ts";
 import { Counts, useDiff } from "./changes.tsx";
 import { ResetLeadButton } from "./dialogs.tsx";
@@ -49,7 +49,7 @@ export function EntryView({ entry, whose, onDone, settled }: { entry: Entry; who
 function NeedItem({ w, need, inInbox, onDone, settled }: { w: Workspace; need: Need; inInbox: boolean; onDone?(): void; settled?: boolean }) {
   const finish = async (job: () => Promise<{ ok: boolean }>) => { if ((await job()).ok) onDone?.(); };
   switch (need.kind) {
-    case "question": return <Waits tone={settled ? undefined : "needs"} look={settled ? workspaceLook("done") : NEEDS} title={settled ? "This question is dealt with" : "It asks you"} form={<AnswerForm item={need.item} onDone={onDone} settled={settled} />}>{needText(need, w)}</Waits>;
+    case "question": return <Waits tone={settled ? undefined : "needs"} look={settled ? workspaceLook("done") : NEEDS} title={settled ? "This question is dealt with" : "It asks you"} form={<AnswerForm item={need.item} onDone={onDone} settled={settled} />}>{inInbox ? needText(need, w) : <QuestionText text={needText(need, w)} />}</Waits>;
     case "publish": return <Wants item={need.item} inInbox={inInbox} onDone={onDone} />;
     case "skill": return <SkillWish key={need.item.id} item={need.item} inInbox={inInbox} onDone={onDone} />;
     case "signIn": return <SignIn w={w} onDone={onDone} />;

@@ -1,9 +1,9 @@
 /** What was said to the agent and what it did, which is one thing with three ways to read it. The box to go on with it is below. */
 
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Workspace } from "../../shared/types.ts";
-import { hasEnded, needsOf } from "../attention.ts";
+import { canOnlyRead, hasEnded, needsOf } from "../attention.ts";
 import { order } from "../orders.ts";
 import { type Reading, READINGS, workspacePath } from "../route.ts";
 import { go, setPrefs, useApp, useNarrow, usePrefs, useRoute } from "../store.ts";
@@ -14,6 +14,7 @@ import { Timeline } from "../views/timeline.tsx";
 import { NotRunning } from "./away.tsx";
 import { Composer } from "./composer.tsx";
 import type { TabProps } from "./kit.ts";
+import { LinedAway } from "./lined.tsx";
 import "./conversation.css";
 
 /** Harnesses whose record Mindhead can read. Their chat has all of it, so it comes first; for the others that is the terminal. */
@@ -26,6 +27,10 @@ export function readingOf(w: Pick<Workspace, "harness">, { asked, onScreen, pick
   return asked ?? (onScreen ? "terminal" : (picked ?? (CHAT_FIRST.includes(w.harness) ? "chat" : "terminal")));
 }
 
+export function chatFind(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "defaultPrevented">) {
+  return !e.defaultPrevented && e.code === "KeyF" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+}
+
 export function Conversation({ w }: Pick<TabProps, "w">) {
   const app = useApp();
   const narrow = useNarrow();
@@ -33,10 +38,25 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
   const { reading: picked } = usePrefs();
   // Beside another tab the address is that tab's. What is picked there holds until the agent gets to something else.
   const [here, setHere] = useState<{ since: number; reading: Reading }>();
-  if (w.state !== "running") return <NotRunning w={w} />;
+  const running = w.state === "running";
   const mine = route.page === "workspace" && route.id === w.id && route.tab === "conversation";
   const asked = mine ? route.reading : here?.since === w.agent.since ? here.reading : undefined;
   const reading = readingOf(w, { asked, onScreen: needsOf(app, w).some((n) => n.kind === "terminal"), picked });
+  const openSearch = useCallback(() => order(w.id, { do: "find" }), [w.id]);
+  useEffect(() => {
+    if (running ? reading === "terminal" : !canOnlyRead(w)) return;
+    // The browser's search only sees the rows that are drawn.
+    const keys = (e: KeyboardEvent) => {
+      if (!chatFind(e) || document.querySelector("dialog[open]")) return;
+      if (e.target instanceof Element && e.target !== document.body && !e.target.closest(".conversation, .needs-strip")) return;
+      e.preventDefault();
+      openSearch();
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [openSearch, running, reading, w.state, w.archivedAt]);
+  if (w.state === "removing") return <NotRunning w={w} />;
+  if (!running) return <div className="conversation"><div className="conversation-body"><NotRunning w={w} /></div><LinedAway w={w} /></div>;
   const agent = w.terminals.findLast((t) => t.kind === "agent");
   const show = (next: Reading) => {
     if (!mine) return setHere({ since: w.agent.since, reading: next });
@@ -50,7 +70,7 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
       <div className="conversation-bar" data-part="reading">
         <Segmented label="How to read it" value={reading} onChange={pick} options={READINGS.map((value) => ({ value, label: LABEL[value] }))} />
         <span className="grow" />
-        <IconButton icon={Search} label="Search this conversation" onClick={() => order(w.id, { do: "find" })} />
+        <IconButton icon={Search} label="Search this conversation" onClick={openSearch} />
       </div>
       <div className="conversation-body" data-part="conversation">
         {reading === "chat" ? <Chat w={w} onTerminal={() => show("terminal")} /> : reading === "timeline" ? <Timeline w={w} />

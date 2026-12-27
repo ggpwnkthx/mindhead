@@ -374,3 +374,21 @@ test("with real forwards: opening a preview opens the port, and closing the port
   await until(() => !app.previews.all().length);
   expect(store.previews.all()).toEqual([]);
 });
+
+test("the script knows the other previews of its workspace, and none of another", async () => {
+  const store = new Store(join(tempDir("mindhead-test-"), "mindhead.db"));
+  for (const id of ["api", "web"]) store.workspaces.put({ id, projectId: "p" } as any);
+  const server = web(() => html(PAGE));
+  const forwards: { workspaceId: string; port: number; localPort: number }[] = [];
+  const app = { store, changed: () => {}, on: () => () => {}, forwards: { all: () => forwards, to: async (workspaceId: string, port: number) => { forwards.push({ workspaceId, port, localPort: server.port }); store.forwards.put({ id: `${workspaceId}:${port}`, workspaceId, port, localPort: server.port }); } } };
+  const previews = new Previews(app as any);
+  previews.shownIn(MINE);
+  closing.push(() => { previews.stop(); store.close(); });
+  const tag = async (url: string) => /data-parents="[^"]*"(.*?)>/.exec(await (await fetch(url, { keepalive: false })).text())![1];
+  const shop = await previews.to("api", 3000);
+  await previews.to("web", 3000);
+  expect(await tag(shop.url)).toBe("");
+  const pay = await previews.to("api", 4000);
+  expect(await tag(shop.url)).toBe(` data-beside="${pay.origin}"`);
+  expect(await tag(pay.url)).toBe(` data-beside="${shop.origin}"`);
+});

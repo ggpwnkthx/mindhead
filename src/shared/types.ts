@@ -618,6 +618,8 @@ export interface WorkspaceConfig {
   branch: string;
   base: string;
   prompt?: string;
+  /** Its task as it was written, if its name or its branch was filled in for {{workspace}} or {{branch}}. */
+  asked?: string;
   /** The workspace whose agent made this one. */
   parentId?: string;
   /** The one agent that leads its project's others. */
@@ -628,10 +630,12 @@ export interface WorkspaceConfig {
   limits: Limits;
   image: string;
   createdAt: number;
-  /** Set while it is pinned to the top of the list; the time says where among the pinned ones. */
+  /** Set while it is pinned; the time says where among the pinned ones. */
   pinnedAt?: number;
   /** Set while it is put away: stopped, out of the lists, and nothing is sent to it. */
   archivedAt?: number;
+  /** Set with it if it ran then, so that it is started again when it is brought back. `cut`: it was in a turn. */
+  archivedRunning?: { cut: boolean };
   /** When its agent got the prompt. Until then a start is still the first one. */
   launchedAt?: number;
   /** When the supervisor that agent runs under came up; a later one means the container was restarted. */
@@ -738,7 +742,12 @@ export interface Checkpoint {
   prompt?: string;
   /** What somebody called it. */
   label?: string;
+  /** It doesn't know what was staged, so restoring it stages everything in it. */
+  stagesAll?: boolean;
 }
+
+/** Said before one with `stagesAll` is restored. */
+export const STAGES_ALL = "This checkpoint is from before Mindhead kept what was staged: everything in it will be staged.";
 
 // ── Audit ────────────────────────────────────────────────────────────────
 
@@ -992,6 +1001,12 @@ export interface QueuedMessage {
   first?: boolean;
 }
 
+/** What was taken out of a queue, with the ids of the whole line as it was, so that it can be put back at its place. */
+export interface TakenOut {
+  items: QueuedMessage[];
+  line: string[];
+}
+
 /** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. */
 export type SentHow = "sent" | "later" | "started";
 
@@ -1105,12 +1120,22 @@ export interface AppState {
   /** How many messages wait for an agent, by workspace. */
   untold: Record<string, number>;
   /** What a person has lined up for an agent, by workspace: what waits, whether a message would go in right now, and why not. */
-  queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }>;
+  queued: Record<string, {
+    items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string;
+    /** Archiving paused it and not a person, so it goes on once the agent is brought back. */
+    pausedBy?: "archiving";
+    /** The messages that are held because somebody edits them. */
+    editing?: string[];
+    /** What became of messages that went while somebody was editing them, by id. */
+    gone?: Record<string, "sent" | "removed">;
+  }>;
   notes: ReviewNote[];
   schedules: Schedule[];
   logins: LoginInfo[];
   /** How much of each plan or key is used up; by provider. */
   usage: ProviderUsage[];
+  /** Services that can be asked for usage, with the time each can be asked again. */
+  usageChecks?: Record<string, number>;
   skills: SkillInfo[];
   skillRepos: SkillRepo[];
   /** What was decided about public skills, in every project. */

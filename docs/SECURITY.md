@@ -277,6 +277,58 @@ what comes out of a workspace is shown to you but never trusted. It is checked
 for shape and size, and the commits you publish are read from the mirror, not
 from what the workspace says.
 
+## Prompts in a harness's terminal
+
+A harness can ask something on its own screen: whether a command may run, whether a folder
+is trusted. Mindhead starts harnesses so that they don't ask for permission, but an
+extension, a plugin or a setting can bring such a prompt back. Whatever is typed then may
+be the answer, and Enter alone takes what the list suggests, often "yes". So while Mindhead
+knows that an agent waits at a prompt, it types nothing there: the queue holds, and what is
+sent at once is refused until somebody says that it is meant (`--force`, or "Type it there"
+in the window). A text with nothing in it that can be seen is never typed, since only its
+Enter would be left. An agent can use `--force` too, but only on the agents it started.
+
+The supervisor in the workspace looks right before it writes, and once more before the Enter,
+which follows the text after a moment (60 or 150 ms). That holds for everything Mindhead types
+into an agent's terminal: what is sent at once, the queue, Mindhead's own news, and the task
+of a harness that takes it typed (Crush, a shell, one of your own), which waits until the prompt
+is over. A question the agent asked with `mindhead ask` is no prompt, and doesn't hide one.
+What wasn't typed is kept. These gaps are left:
+
+- A prompt that comes up between a text and its Enter gets no Enter, but the text is there by
+  then: in the harness's box, or, if the prompt took it, as keys in the prompt. When it is sent
+  again after the prompt, only the Enter is pressed if the end of the text is still on the
+  screen. Otherwise it is typed as a whole again, which can double it. Something else that is
+  sent first is added to what stands there.
+- What the harness writes in the same instant as Mindhead can't be seen in time.
+- A bell says that a prompt is there, not that it is over. The task that waits for its start goes
+  in once somebody pressed a key there that isn't an arrow, and the terminal is quiet: a
+  second prompt right after the first that rings no bell is missed.
+- A workspace that was started by an older Mindhead has the older supervisor, which looks less
+  often, until it is started anew.
+
+**This is only as good as what Mindhead knows, and it doesn't know of every prompt:**
+
+| Harness | How Mindhead learns of a prompt | What it misses |
+| --- | --- | --- |
+| Claude Code | its hooks | A question or a plan is known at once. A permission prompt is reported about 6 seconds after it is on the screen (measured with 2.1.358); until then the agent counts as at work. What it asks before a conversation begins, like whether to trust a folder, isn't reported. |
+| Pi | it reports its dialogs (OSC 7501, tried with 1.12.0) | A Pi from before it had these reports, and an extension that draws a question of its own without saying that it blocks. |
+| Codex | a bell or a desktop notification from its terminal, if it sends one | Its hook only says that a turn is over. Its prompts were not tried. |
+| All others | a bell or a desktop notification from the terminal, if they send one | Every prompt that comes without one. |
+
+A prompt that is missed looks like an agent at work, and once the screen has been still for
+a few seconds, like an idle one (for Claude Code that takes longer than its report). Then
+the guard doesn't help, and the queue sends its next message there as well. After a bell, a
+screen that goes on moving counts as work again, too. If you let a harness ask for
+permission, look at its terminal before you send it something.
+
+It also errs the other way. Claude Code still counts as waiting while a command runs that
+you allowed, after you turned one down, and after a turn that failed. Sending something then
+asks you once more than it has to.
+
+What a harness says of itself comes out of the workspace. An agent can fake a prompt or
+hide one; neither gets it more than it has in there anyway.
+
 ## The server on your machine
 
 It listens on loopback. Every request needs a token, which is sent in a header
@@ -290,6 +342,32 @@ The preview puts a script of Mindhead's into the pages it shows, to pick element
 pictures and collect errors. It holds no secret and answers only to Mindhead's windows,
 but the page can say anything in its name. Look at what comes from there before you
 send it to an agent.
+
+That script also passes on Mindhead's shortcuts, since keys go to the page while it has the
+focus. The window takes only those on one list (`PREVIEW_KEYS` in
+[preview.ts](../src/shared/preview.ts)), only from the frame it made, and only while the
+keyboard is in that frame. The page can still claim that you pressed one, and can take the
+focus to do so. Then it gets what the key does and no more: the search or the box for a new
+agent opens, picking or a screenshot begins, another part of the window is shown. So what
+does something at once isn't on the list, like archiving the agent, and neither is what
+leads to an agent's question, where your next Enter would be the answer. The keyboard goes
+where the shortcut takes it, so look at what has opened before you type on.
+
+As a page leaves, its script sends the last errors with its goodbye. By then the browser may
+no longer say which frame that comes from. So the window takes nothing else without a sender,
+and this only from the preview's address and with the random number of the load that is shown.
+
+The script is also in frames inside the page, if they come from this preview or from another
+open one of the same workspace. There it only collects errors and hands them to the script of
+the page. The window listens to the page itself and to no frame in it, and what frames send has
+a name of its own. So one at another address can't press a shortcut, say where the page is,
+or answer for it. The page's script takes only errors and the names of hosts from a frame,
+only from those origins and only from frames that are inside the page. Another preview beside
+it can reach it, but isn't part of it. The script notes the origin that the browser gives,
+whatever the frame says. The last words of a frame that goes elsewhere can come without a
+sender, too, so they count only with the random number that a frame inside gave before. All
+of it is still a claim: a frame can make up errors, and one at the page's own address can do
+whatever the page can.
 
 **Ports of a workspace open on your loopback only when you say so:** one by one, or by
 number for a project. An agent can't open one, and neither can a host whose workspaces

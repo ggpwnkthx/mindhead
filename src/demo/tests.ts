@@ -32,12 +32,40 @@ function checkout(failing: { empty?: boolean; pay?: boolean; email?: boolean; me
   ];
 }
 
+export const DEMO_TEST_TIME = 3200;
+
+function demoOutput(cases: TestCase[], totals: TestRun["totals"]): string {
+  return [...cases.map((c) => `${c.state === "failed" ? "✗" : c.state === "skipped" ? "»" : "✓"} ${c.suite ? `${c.suite} > ` : ""}${c.name}`), "", `${totals.passed} pass`, `${totals.failed} fail`].join("\n");
+}
+
+/** Make one failed test pass and one passing test fail, where the earlier run has those cases. */
+export function demoTestResult(run: TestRun, previous?: TestRun): TestRun {
+  const before = previous?.cases ?? [];
+  const fixed = before.find((c) => c.state === "failed");
+  const broken = before.find((c) => c.state === "passed");
+  const cases = before.length ? before.map((c): TestCase => {
+    if (c === fixed) return { ...c, state: "passed", location: undefined, message: undefined, output: undefined };
+    if (c === broken) return { ...c, state: "failed", message: "Expected one result, received two." };
+    return c;
+  }) : [{ name: "starts", state: "passed" } satisfies TestCase];
+  if (!broken) cases.push({ name: "returns one result", state: "failed", message: "Expected one result, received two." });
+  const totals = emptyTotals();
+  for (const c of cases) totals[c.state]++;
+  const result: TestRun = {
+    ...run, cases, totals, countsKnown: true, framework: previous?.framework,
+    state: totals.failed ? "failed" : "passed", exitCode: totals.failed ? 1 : 0,
+    durationMs: Date.now() - run.at, output: demoOutput(cases, totals),
+  };
+  result.diff = testDiff(result, previous);
+  return result;
+}
+
 export function demoTests(now = Date.now()): Record<string, TestRun[]> {
   const run = (id: string, ago: number, r: Partial<TestRun> & Pick<TestRun, "state" | "command">): TestRun => {
     const cases = r.cases ?? [];
     const totals = emptyTotals();
     for (const c of cases) totals[c.state]++;
-    return { id, at: now - ago, by: "person", durationMs: 3200, totals, countsKnown: true, framework: "bun", output: "", truncated: false, diff: { newlyFailing: [], fixed: [] }, ...r, cases };
+    return { id, at: now - ago, by: "person", durationMs: DEMO_TEST_TIME, totals, countsKnown: true, framework: "bun", output: "", truncated: false, diff: { newlyFailing: [], fixed: [] }, ...r, cases };
   };
   const bun = (id: string, ago: number, failing: Parameters<typeof checkout>[0], by: TestRun["by"] = "agent") => {
     const cases = checkout(failing);

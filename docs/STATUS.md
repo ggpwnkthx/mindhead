@@ -250,12 +250,13 @@ Checkpoints were tried with real git repositories in the unit tests: untracked, 
 ignored files, a file that became a folder and a folder that became a file, taking one
 without touching the branch, the index or the files, nothing new when nothing changed,
 thinning to the newest 40 automatic ones, restoring and undoing a restore, and moving the
-branch back or being refused. The end-to-end test ran in a real workspace with a scripted
+branch back or being refused. So were what was staged (an edit after staging, a deletion,
+a rename, a conflict, and after `git gc`), a repository without a commit, and a checkpoint
+from before staging was kept. The end-to-end test ran in a real workspace with a scripted
 agent: checkpoints before and after turns, one by hand, restoring refused while the agent
 was at work, restoring, the agent being told, undoing, and moving the branch back. The
 three `mindhead` commands for checkpoints were run against a real workspace as well. The
-window's Checkpoints section and its restore dialog were not tried in a browser; only
-that the dev server builds them.
+restore dialog was looked at in Chromium against the demo, in both themes and at phone size.
 
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
 
@@ -268,6 +269,15 @@ rendered to markup in a unit test and the window's files were built; it was not
 looked at in a browser, dragging and Alt+↑/↓ included. No real agent has
 received a queued message, and whether a turn is seen as finished in time for
 every harness is as untested as the rest of what is read from the terminal.
+
+That nothing is typed at a prompt was tried with the real Pi 1.12.0 and an extension that asks
+something: Mindhead took it for idle before it answered Pi's question about OSC 7501, and
+knows of the dialog since. The real Claude Code 2.1.358, with a scripted model, reported its
+permission prompt 6 seconds after showing it. The end-to-end test passed on a real container
+with a scripted harness that asks as Pi does, with a local shim for this environment's Podman
+(see the search above). Not tried: a prompt of Codex or of any other harness. That a prompt
+which comes up at the last moment holds back the text or its Enter, and the task of a harness
+that takes it typed, was only tried in unit tests, with a script in a real terminal.
 
 Pinning and archiving were tried on the controller alone: unit tests with stand-ins
 for hosts and links cover the order of the pinned ones, what is and isn't sent to an

@@ -1,7 +1,7 @@
 import { unquoted } from "./unquoted.ts";
 import { blanks } from "../../src/shared/snippets.ts";
 import { standIn } from "./fake-store.ts";
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TestCase, TestRun } from "../../src/shared/tests.ts";
 import type { Workspace } from "../../src/shared/types.ts";
@@ -9,7 +9,7 @@ import type { Workspace } from "../../src/shared/types.ts";
 // The panel reads the state and calls the server through the UI's store; here those are a stand-in.
 standIn({ useApp: () => ({ projects: [], workspaces: [], tasks: [], inbox: [], queued: {} }), ago: () => "5m" });
 
-const { agentMessage, caseKey, duration, flakyTests, MESSAGE_LIMIT, sortResults, tailMessage, TestsView } = await import("../../src/web/views/tests.tsx");
+const { agentMessage, caseKey, duration, failureActions, flakyTests, MESSAGE_LIMIT, sortResults, tailMessage, TestsView } = await import("../../src/web/views/tests.tsx");
 
 const t = (name: string, state: TestCase["state"] = "failed", over: Partial<TestCase> = {}): TestCase => ({ name, state, file: "src/a.test.ts", ...over });
 const run = (id: string, at: number, cases: TestCase[], over: Partial<TestRun> = {}): TestRun => ({
@@ -174,4 +174,48 @@ test("a stopped workspace keeps its results, and leaves starting to the header",
   expect(html).not.toContain(">Start</button>");
   expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Run again/);
   expect(show([], { w: workspace("unreachable") })).toContain("can&#x27;t be reached");
+});
+
+describe("sending failures from the list", () => {
+  const result = run("r1", 1, [t("adds a line"), t("removes a line"), t("moves a line"), t("counts lines", "passed")]);
+
+  test("without a filter the button counts and queues all failures", async () => {
+    const queued: string[] = [];
+    const say = { now: false, send: async (text: string) => { queued.push(text); return true; } };
+    expect(show([result], { say })).toContain("Queue all 3 failing");
+    const action = failureActions(result, sortResults(result.cases).failed, false, say)!;
+    expect(action.other).toBeUndefined();
+    await action.run();
+    expect(queued).toEqual([agentMessage(result.command, result.cases.slice(0, 3))]);
+  });
+
+  test("the filter limits what is queued or sent, and the menu can take all failures", async () => {
+    for (const now of [false, true]) {
+      const messages: string[] = [];
+      const say = { now, send: async (text: string) => { messages.push(text); return true; } };
+      const shown = sortResults(result.cases, "adds").failed;
+      const action = failureActions(result, shown, true, say)!;
+      const verb = now ? "Send" : "Queue";
+      expect(action.label).toBe(`${verb} the 1 shown`);
+      expect(action.other?.label).toBe(`${verb} all 3 failing`);
+      expect(action.disabled).toBe(false);
+      await action.run();
+      action.other!.run();
+      expect(messages).toEqual([
+        agentMessage(result.command, [result.cases[0]!]),
+        agentMessage(result.command, result.cases.slice(0, 3)),
+      ]);
+    }
+  });
+
+  test("a filter with no failures disables the main action", async () => {
+    const messages: string[] = [];
+    const say = { now: false, send: async (text: string) => { messages.push(text); return true; } };
+    for (const filter of ["nothing", "counts"]) {
+      const action = failureActions(result, sortResults(result.cases, filter).failed, true, say)!;
+      expect(action.disabled).toBe(true);
+      await action.run();
+      expect(messages).toEqual([]);
+    }
+  });
 });

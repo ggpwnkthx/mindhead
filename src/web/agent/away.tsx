@@ -19,7 +19,7 @@ export function NotRunning({ w }: { w: Workspace }) {
 
 /** What another tab says instead, when there is nothing in it without the workspace. */
 export function whenBack(w: Pick<Workspace, "state" | "archivedAt">): string {
-  if (w.archivedAt) return "Bring it back and start it to see this.";
+  if (w.archivedAt) return "Bring it back to see this.";
   switch (w.state) {
     case "creating": return "This shows up once it runs.";
     case "removing": return "It is being removed.";
@@ -30,7 +30,7 @@ export function whenBack(w: Pick<Workspace, "state" | "archivedAt">): string {
 }
 
 function WhyNot({ w }: { w: Workspace }) {
-  if (w.archivedAt) return <Banner look={{ tone: "stopped", label: "Archived" }}><p><b>Archived</b><span>Its files and its branch are safe. Bring it back, and it can be started again.</span></p></Banner>;
+  if (w.archivedAt) return <Banner look={{ tone: "stopped", label: "Archived" }}><p><b>Archived</b><span>Its files and its branch are safe. Bring it back to go on with it.</span></p></Banner>;
   if (w.state === "unreachable") return <Banner look={workspaceLook("lost")}><p><b>{w.detail || "Its host can't be reached"}</b><span>Mindhead keeps trying. The agent goes on working in the meantime, and there is nothing to do here unless its host stays away.</span></p></Banner>;
   return <Banner look={workspaceLook("stopped")}><p><b>Stopped</b><span>Its files and its branch are safe. Start it, and the agent picks up its last conversation.</span></p></Banner>;
 }

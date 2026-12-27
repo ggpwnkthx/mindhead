@@ -135,6 +135,11 @@ const searchTest = file(
   "});",
 );
 
+// Two of the searches edit the same file, one line apart, and one of them a file that the others leave alone.
+const productsClaude = products.replace('tags: ["kitchen"]', 'tags: ["kitchen", "cup"]');
+const productsCodex = products.replace('tags: ["wear", "winter"]', 'tags: ["wear", "winter", "hat"]').replace("];\n", '];\n\nexport const bySku = new Map(products.map((p) => [p.sku, p]));\n');
+const headerSearch = header.replace("  return el;", '  const box = document.createElement("input");\n  box.type = "search";\n  box.placeholder = "Search products";\n  el.append(box);\n  return el;');
+
 const darkCss = css.replace("}\nbody {", '}\n:root[data-theme="dark"] {\n  --bg: #12171b;\n  --text: #dde4e8;\n}\nbody {');
 const darkHeader = header.replace("  return el;", '  const toggle = document.createElement("button");\n  toggle.textContent = "Dark";\n  toggle.onclick = () => document.documentElement.toggleAttribute("data-theme");\n  el.append(toggle);\n  return el;');
 
@@ -208,8 +213,8 @@ export const WORK: Record<string, Work> = {
   w_checkout: { changes: [add("src/checkout/form.ts", checkoutForm), edit("p_shop", "src/app.ts", app.replace('import { header } from "./ui/header.ts";', 'import { checkoutForm } from "./checkout/form.ts";\nimport { header } from "./ui/header.ts";').replace("  root.replaceChildren(header(cart.count));", "  root.replaceChildren(header(cart.count), checkoutForm(cart));"))], commits: ["Add the checkout form"], dirty: true },
   w_payments: { changes: [add("src/payments/stripe.ts", payments)], commits: [], dirty: true },
   w_inventory: { changes: [add("src/inventory/sync.ts", file("export async function syncStock(fetchStock: () => Promise<Map<string, number>>) {", "  const stock = await fetchStock();", "  return [...stock].filter(([, n]) => n === 0).map(([sku]) => sku);", "}"))], commits: ["Report what is out of stock"] },
-  w_search_claude: { changes: [add("src/search/search.ts", searchClaude), add("src/search/search.test.ts", searchTest)], commits: ["Search products by every word of the query", "Test the search"] },
-  w_search_codex: { changes: [add("src/search/search.ts", searchCodex), add("src/search/search.test.ts", searchTest.replace('"finds by a word of the name"', '"ranks a name that starts with the query first"'))], commits: ["Rank search results"], dirty: true },
+  w_search_claude: { changes: [add("src/search/search.ts", searchClaude), add("src/search/search.test.ts", searchTest), edit("p_shop", "src/search/products.ts", productsClaude), edit("p_shop", "src/ui/header.ts", headerSearch)], commits: ["Search products by every word of the query", "Test the search"] },
+  w_search_codex: { changes: [add("src/search/search.ts", searchCodex), add("src/search/search.test.ts", searchTest.replace('"finds by a word of the name"', '"ranks a name that starts with the query first"')), edit("p_shop", "src/search/products.ts", productsCodex)], commits: ["Rank search results"], dirty: true },
   w_search_opencode: { changes: [add("src/search/search.ts", searchOpencode)], commits: ["Add product search"] },
   w_dark: { changes: [edit("p_shop", "src/ui/styles.css", darkCss), edit("p_shop", "src/ui/header.ts", darkHeader)], commits: ["Add a dark theme"], dirty: true },
   w_banner: { changes: [edit("p_shop", "src/ui/header.ts", header.replace("Storefront", "Winter sale at Storefront"))], commits: ["Announce the winter sale"] },
@@ -219,3 +224,11 @@ export const WORK: Record<string, Work> = {
   w_sensor: { changes: [edit("p_fw", "main/main.c", main.replace("pdMS_TO_TICKS(1000)", "pdMS_TO_TICKS(CONFIG_REPORT_MS)"))], commits: ["Make the report interval configurable"] },
   w_ota: { changes: [add("main/ota.c", file('#include "esp_https_ota.h"', "", "void ota_check(void) {", "    // TODO: verify the image before booting it", "}"))], commits: [], dirty: true },
 };
+
+const FIXTURE = { ...WORK };
+
+/** As a demo starts. What one changes, it puts in place of an entry and never into it. */
+export const freshWork = () => void Object.assign(WORK, FIXTURE);
+
+/** Where a file stands among what a workspace changed at the start, so that one that comes back is where it was. */
+export const placeOf = (id: string, path: string) => FIXTURE[id]?.changes.findIndex((c) => c.path === path) ?? 0;

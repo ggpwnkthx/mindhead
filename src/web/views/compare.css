@@ -22,7 +22,14 @@
 .compare .compare-sheet h2 { position: sticky; left: 0; margin: var(--space-4) 0 var(--space-2); }
 .compare .compare-sheet .btn.ghost { padding: 0; color: var(--blue); font-family: var(--mono); }
 .compare .compare-sheet .btn.ghost:hover { text-decoration: underline; }
+.compare .compare-task { margin-bottom: var(--space-3); }
+.compare .compare-task h2, .compare .compare-task h3 { margin: 0 0 var(--space-1); }
+.compare .compare-task h3 { margin-top: var(--space-3); font-size: var(--size-m); }
+.compare .compare-kept { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.compare .empty .compare-options { justify-content: center; }
 .compare .compare-words { white-space: pre-wrap; max-height: 12em; overflow: auto; }
+.compare .compare-task .compare-words { max-height: none; }
+.compare .compare-words.compare-short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .compare dialog.wide { width: calc(100vw - var(--space-6)); }
 .compare .compare-sides { display: flex; overflow: auto; max-height: 70dvh; }
 .compare .compare-sides section { flex: 1 0 22em; border-right: 1px solid var(--line-strong); }

@@ -29,6 +29,9 @@
  * - Other websites can put this address in a frame, too, as they can with the
  *   forward. The script answers only to a parent whose origin is a window of
  *   Mindhead: one that has shown the token. These origins are in the tag.
+ * - The script is also in frames inside of the page that come through here, from this
+ *   port or from another one of the same workspace that is shown (`beside`). There it
+ *   only hands errors to the page's script. The window listens to the page alone.
  * - The page's Content-Security-Policy stays, with exceptions for our script, for
  *   "data:" images (pictures are drawn from one), and for being framed by Mindhead.
  *   That doesn't open it to anybody else.
@@ -150,7 +153,8 @@ export class Previews {
         socket.on("close", () => sockets.delete(socket));
         const forward = this.behind(workspaceId, port);
         if (!forward) return void socket.destroy();
-        void relay(socket, { port: forward, also: [port], windows: [...this.windows] });
+        const beside = this.all().filter((p) => p.workspaceId === workspaceId && p.port !== port).map((p) => p.origin);
+        void relay(socket, { port: forward, also: [port], windows: [...this.windows], beside });
       });
     }
     this.open.set(id, { id, workspaceId, port, localPort, servers, sockets });
@@ -183,6 +187,8 @@ export interface Behind {
   also?: number[];
   /** Origins that may frame the page and talk to it. */
   windows: string[];
+  /** Origins of other previews that may be in a frame in the page, or the other way round. */
+  beside?: string[];
 }
 
 /**
@@ -267,7 +273,7 @@ export async function relay(client: Socket, to: Behind): Promise<void> {
       const decoder = decoderFor(get(answer, "content-encoding"));
       if (framing.kind !== "none" && status !== 206 && decoder && to.windows.length && isDocument(ask, answer)) {
         const chunked = answer.first.startsWith("HTTP/1.1") && ask.first.endsWith("1.1");
-        const { head, tag, loosen } = dressHead(answer, get(ask, "host"), to.windows, chunked);
+        const { head, tag, loosen } = dressHead(answer, get(ask, "host"), to, chunked);
         await write(client, head);
         for await (const part of dressed(decoder(body(there.back, framing, true)), tag, loosen)) await write(client, chunked ? Buffer.concat([Buffer.from(`${part.length.toString(16)}\r\n`), part, Buffer.from("\r\n")]) : part);
         if (chunked) await write(client, "0\r\n\r\n");
@@ -508,7 +514,7 @@ function redirected(answer: Head, host: string | undefined, own: number[]): Buff
 type Loosen = (policy: string) => string;
 
 /** The head of an answer whose page gets the script, and the script's tag. */
-function dressHead(answer: Head, host: string | undefined, windows: string[], chunked: boolean): { head: Buffer; tag: string; loosen: Loosen } {
+function dressHead(answer: Head, host: string | undefined, { windows, beside }: Behind, chunked: boolean): { head: Buffer; tag: string; loosen: Loosen } {
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
   const script = `http://${host && /^[\w.\-[\]:]+$/.test(host) ? host : "localhost"}${PREVIEW_SCRIPT}`;
   const loosen: Loosen = (policy) => loosened(policy, { script, nonce, windows });
@@ -522,7 +528,7 @@ function dressHead(answer: Head, host: string | undefined, windows: string[], ch
     lines.push({ name: "Content-Security-Policy", value: `frame-ancestors ${/sameorigin/i.test(frames) ? "'self' " : ""}${windows.join(" ")}` });
   }
   lines.push({ name: "Cache-Control", value: "no-store" }, chunked ? { name: "Transfer-Encoding", value: "chunked" } : { name: "Connection", value: "close" });
-  return { head: writeHead({ first: answer.first, lines }), loosen, tag: `<script src="${PREVIEW_SCRIPT}" nonce="${nonce}" data-parents="${windows.join(" ")}"></script>` };
+  return { head: writeHead({ first: answer.first, lines }), loosen, tag: `<script src="${PREVIEW_SCRIPT}" nonce="${nonce}" data-parents="${windows.join(" ")}"${beside?.length ? ` data-beside="${beside.join(" ")}"` : ""}></script>` };
 }
 
 /**

@@ -1,6 +1,7 @@
 /** The UI's copy of the state, and what this browser remembers for itself. */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { thrown } from "../shared/prompt.ts";
 import type { AppState, SentHow, Workspace } from "../shared/types.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { progressOf, statusIn, summaryIn } from "./attention.ts";
@@ -114,9 +115,9 @@ export async function rpc<M extends ApiMethod>(method: M, params?: ApiParams<M>)
     throw new Error("Mindhead's server doesn't answer");
   }
   if (res.status === 401) set({ connection: "denied" });
-  const { result, error } = await res.json();
-  if (error) throw new Error(error);
-  return result;
+  const answer = await res.json();
+  if (answer.error) throw thrown(answer);
+  return answer.result;
 }
 
 export function socketUrl(path: string): string {
@@ -211,6 +212,9 @@ export const go = (to: string) => {
   location.hash = `#${to}`;
   if (location.hash === before) arrive();
 };
+
+/** The same in the place of where one is, so that Back doesn't return to an address that only leads here. */
+export const replace = (to: string) => location.replace(`#${to}`);
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore((l) => { const m = matchMedia(query); m.addEventListener("change", l); return () => m.removeEventListener("change", l); }, () => matchMedia(query).matches);

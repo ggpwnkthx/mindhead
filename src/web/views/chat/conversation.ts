@@ -12,6 +12,7 @@ const PAGE = 100;
 const AWAY_MS = 60_000;
 /** More pages than this at once is no catching up any more either. */
 const CATCH_UP = 10;
+const SEEK_PAGES = 10;
 /** An event can be written down a moment after the time it has. So it always looks back a little, and finds what came late. */
 const OVERLAP_MS = 5000;
 /** With this many, the oldest go, as long as nobody is reading up there. They are still on the server. */
@@ -44,6 +45,12 @@ export class Conversation {
   private polling?: Promise<Snapshot>;
   /** Whether the transcript was ever read. Then what is here is as complete as it gets, also when it can't be read for a while. */
   private whole = false;
+
+  /** Somebody waits for an older part, so what was loaded stays. */
+  private reaching = 0;
+
+  /** Keep progress across a pause for the reader to decide whether to go further. */
+  awaitingContinuation = false;
 
   /** Kept while its tab isn't in front: where it was read, and what was unfolded. */
   anchor?: Anchor;
@@ -85,7 +92,7 @@ export class Conversation {
       }
     }
     this.lookedAt = this.now();
-    if (this.events.size > MANY && !this.anchor) this.forget();
+    if (this.events.size > MANY && !this.anchor && !this.reaching && !this.awaitingContinuation) this.forget();
     return this.snapshot;
   }
 
@@ -116,6 +123,21 @@ export class Conversation {
       this.put(page.events);
       this.more = page.more && got;
     }).finally(() => { this.loading = undefined; }));
+  }
+
+  /** An address may ask for an arbitrarily old message. Read at most one batch per request. */
+  async reach(at: number, wanted: () => boolean): Promise<"more" | "done"> {
+    this.reaching++;
+    try {
+      if (!this.asked) await this.poll();
+      for (let n = 0; wanted() && this.more; n++) {
+        const first = this.snapshot.events[0];
+        if (!first || first.at < at) break;
+        if (n === SEEK_PAGES) return "more";
+        await this.older();
+      }
+      return "done";
+    } finally { this.reaching--; }
   }
 
   /** An event that didn't change stays the same object, so that its row isn't drawn again. */

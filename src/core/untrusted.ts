@@ -23,7 +23,7 @@ export function agentStatus(raw: any): Workspace["agent"] {
   const cache = at ? { at, ...(said.ttlMs === undefined ? {} : { ttlMs: count(said.ttlMs, 8.64e7) }), ...(said.tokens === undefined ? {} : { tokens: count(said.tokens) }), ...(typeof said.model === "string" && /^[\w.\[\]-]{1,120}$/.test(said.model) ? { model: said.model } : {}) } : undefined;
   return {
     state: AGENT_STATES.includes(raw?.state) ? raw.state : "none",
-    message: text(raw?.message, 500) || undefined,
+    message: plain(raw?.message, 500) || undefined,
     // Its clock may be off, or lie.
     since: Math.min(count(raw?.since, 8.64e15) || Date.now(), Date.now()),
     signedOut: raw?.signedOut === true || undefined,

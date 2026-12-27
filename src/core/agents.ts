@@ -19,6 +19,8 @@ import { expectLine, expectShort } from "../shared/expect.ts";
 import { fromWorkspace, historyLines } from "../shared/history.ts";
 import { nowOf, nowParts } from "../shared/now.ts";
 import { problemsOf } from "../shared/problems.ts";
+import { withoutControls } from "../shared/plain.ts";
+import { AtPrompt } from "../shared/prompt.ts";
 import { noteBeside, removalLine } from "../shared/removals.ts";
 import { skillOrigin } from "../shared/skills.ts";
 import { signalsOf, tripped } from "../shared/signals.ts";
@@ -54,6 +56,11 @@ function text(value: unknown, what: string, max = 100_000): string {
 
 const NO_SKILLS = "only the project's orchestrator gives skills to the agents it starts, and you aren't it. Say what the agent needs to know in its task";
 
+/** An agent can't go to another's terminal, but it can read it, and type there on purpose. */
+const orForce = <T>(name: string, sending: Promise<T>): Promise<T> => sending.catch((err) => {
+  throw err instanceof AtPrompt ? new Error(`${name} waits at a prompt in its terminal${err.line ? `, which says:\n${quote(err.line)}\n` : ". "}Enter could answer that, so nothing was typed. Look with "mindhead read ${name}". To type your text there all the same, add --force`) : err;
+});
+
 const optional = (value: unknown, what: string, max = 200) => (value === undefined || value === null || value === "" ? undefined : text(value, what, max));
 
 export class AgentApi {
@@ -84,9 +91,11 @@ export class AgentApi {
       case "wait": return this.wait(caller, p.name);
       case "send": {
         const child = this.child(caller, p.name);
+        const from = Date.now();
+        const how = await orForce(child.name, this.app.queue.say(child.id, text(p.text, "the text"), "agent", p.force === true));
         // What it said before is about the previous task.
-        this.settle((i) => i.kind === "report" && i.workspaceId === child.id, "superseded");
-        return { how: await this.app.queue.say(child.id, text(p.text, "the text"), "agent") };
+        this.settle((i) => i.kind === "report" && i.workspaceId === child.id && i.at <= from, "superseded");
+        return { how };
       }
       case "rm": {
         const child = this.child(caller, p.name);
@@ -193,7 +202,7 @@ export class AgentApi {
       case "read": return orchestrators.with(task(), async (w) => ({ text: await workspaces.readAgent(w.id, Math.min(Number(p.lines) || 80, 1000)) }));
       case "diff": return orchestrators.with(task(), (w) => workspaces.link(w.id).call("repo.diff", {}));
       case "take": return orchestrators.with(task(), (w) => workspaces.handOver(w, caller.id));
-      case "send": return orchestrators.send(task(), text(p.text, "the text")).then((how) => ({ how }));
+      case "send": return orForce(task().name, orchestrators.send(task(), text(p.text, "the text"), p.force === true)).then((how) => ({ how }));
       // With what is left to do, so that it notices when that is nothing.
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
       case "retry": {
@@ -424,6 +433,8 @@ export class AgentApi {
   }
 
   private post(from: WorkspaceConfig, kind: InboxItem["kind"], body: string, to: string, by?: string): InboxItem {
+    // It is read in terminals, too, where it is printed as it is.
+    body = withoutControls(body);
     // Only the latest of a kind counts.
     if (kind !== "ask") this.settle((i) => i.workspaceId === from.id && i.kind === kind, "superseded");
     // A parent that is gone, or put away, can't answer, so a person has to.

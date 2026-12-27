@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
 import { demoApi } from "../../src/demo/api.ts";
+import { hunkRef } from "../../src/guest/hunks.ts";
 import { DemoBackend } from "../../src/demo/backend.ts";
 import { unified } from "../../src/demo/diff.ts";
 import { files, workOf } from "../../src/demo/repo.ts";
+import { cacheState, entryOf } from "../../src/shared/timers.ts";
 import { demoState } from "../../src/demo/state.ts";
 import { signalsOf, tripped } from "../../src/shared/signals.ts";
 import type { AppState, Task } from "../../src/shared/types.ts";
@@ -75,6 +77,35 @@ test("three agents got the same prompt, each on a harness of its own", () => {
   expect(compared).toHaveLength(3);
 });
 
+test("the demo's queue puts a message back once, keeps what was changed since, and nothing that went out comes back", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const workspaceId = "w_checkout";
+  const texts = () => demo.state().queued[workspaceId]!.items.map((m) => m.text);
+  const before = texts();
+  const taken = await api["queue.delete"]({ id: "q_1" });
+  const back = () => api["queue.putBack"]({ workspaceId, ...taken });
+  await back();
+  expect(texts()).toEqual(before);
+  await api["queue.update"]({ id: "q_1", text: "better" });
+  await back();
+  expect(texts()).toEqual(["better", ...before.slice(1)]);
+  await api["queue.send"]({ workspaceId, id: "q_1", force: true });
+  await back();
+  expect(texts()).toEqual(before.slice(1));
+});
+
+test("the demo holds a message for as long as one window edits it", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const editing = () => demo.state().queued.w_checkout!.editing ?? [];
+  for (const by of ["a", "b"]) await api["queue.hold"]({ id: "q_1", on: true, by });
+  await api["queue.hold"]({ id: "q_1", on: false, by: "b" });
+  expect(editing()).toEqual(["q_1"]);
+  await api["queue.hold"]({ id: "q_1", on: false, by: "a" });
+  expect(editing()).toEqual([]);
+});
+
 test("the inbox, the queue and the notes have each kind of thing", () => {
   expect(new Set(state.inbox.map((i) => i.kind))).toEqual(new Set(["ask", "publish", "report", "skill"]));
   expect(Object.values(state.queued).some((q) => q.items.length > 1)).toBe(true);
@@ -131,8 +162,8 @@ const PARAMS: Record<string, unknown> = {
   "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.reset": { projectId: "p_fw" }, "orchestrator.issues": { projectId: "p_shop", numbers: [52, 49] }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
   "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
-  "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
-  "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_dark", path: "a" },
+  "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.putBack": { workspaceId: "w_checkout", items: [], line: [] }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
+  "repo.against": { id: "w_search_claude", other: "w_search_codex", path: "src/search/products.ts" }, "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_checkout", path: "src/app.ts", hunk: hunkRef(parseDiff(unified(workOf("w_checkout").changes)).find((f) => f.path === "src/app.ts")!.hunks[0]!) },
   "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
@@ -215,7 +246,7 @@ test("a project goes with all that is in it, unless one of its hosts is away", a
   expect(s.projects.some((p) => p.id === "p_shop")).toBe(false);
   const there = new Set(s.workspaces.map((w) => w.id));
   for (const x of [...s.inbox, ...s.notes, ...s.forwards]) expect(there.has(x.workspaceId)).toBe(true);
-  expect(Object.keys(s.queued)).toEqual([]);
+  for (const id of Object.keys(s.queued)) expect(there.has(id)).toBe(true);
   expect([...s.tasks, ...s.schedules].some((x) => x.projectId === "p_shop")).toBe(false);
   // ota-updates is on a host that can't be reached.
   await expect(remove({ id: "p_fw", agents: true })).rejects.toThrow(/sensor-firmware stays.*ota-updates/);
@@ -321,4 +352,273 @@ test("every demo task has a history that goes forward and has nothing ahead of n
     expect(at.at(-1)!).toBeLessThanOrEqual(now);
     if (!t.adopted) expect(t.history![0]!.what).toBe("planned");
   }
+});
+
+describe("the demo's repositories change with what is done to them", () => {
+  const open = () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    let heard = 0;
+    demo.on("state", () => heard++);
+    const w = () => demo.workspace("w_checkout");
+    const diff = async () => parseDiff((await api["repo.diff"]({ id: "w_checkout" })).text);
+    const hunk = async (path: string) => hunkRef((await diff()).find((f) => f.path === path)!.hunks[0]!);
+    return { demo, api, w, diff, hunk, heard: () => heard };
+  };
+
+  test("restoring a hunk takes it out of the diff and the counts, and Undo puts it back", async () => {
+    const { api, w, diff, hunk, heard } = open();
+    const before = { diff: await diff(), changes: w().changes! };
+    const ref = await hunk("src/app.ts");
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref });
+    expect((await diff()).map((f) => f.path)).toEqual(["src/checkout/form.ts"]);
+    expect(w().changes).toMatchObject({ files: 1, additions: 11, deletions: 0, dirty: true });
+    expect(w().changes!.rev).not.toBe(before.changes.rev);
+    expect(heard()).toBe(1);
+    await expect(api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref }) as Promise<void>).rejects.toThrow("changed since you looked");
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref, undo: true });
+    expect(await diff()).toEqual(before.diff);
+    expect(w().changes).toMatchObject({ files: 2, additions: before.changes.additions, deletions: before.changes.deletions });
+  });
+
+  test("restoring the only hunk of an added file removes it, and Undo brings it back", async () => {
+    const { api, w, diff, hunk } = open();
+    const before = await diff();
+    const ref = await hunk("src/checkout/form.ts");
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/checkout/form.ts", hunk: ref });
+    expect((await diff()).map((f) => f.path)).toEqual(["src/app.ts"]);
+    expect(files(w()).has("src/checkout/form.ts")).toBe(false);
+    expect(w().changes!.files).toBe(1);
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/checkout/form.ts", hunk: ref, undo: true });
+    expect(await diff()).toEqual(before);
+  });
+
+  test("another demo starts with everything there again", async () => {
+    const first = open();
+    await first.api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: await first.hunk("src/app.ts") });
+    expect(open().w().changes!.files).toBe(2);
+  });
+
+  test("a checkpoint that is taken, and the one before a restore, are in the list", async () => {
+    const { api, heard } = open();
+    const list = async () => await api["checkpoint.list"]({ id: "w_checkout" });
+    const had = await list();
+    // What was there keeps its time, however much later it is listed.
+    await Bun.sleep(2);
+    expect(await list()).toEqual(had);
+
+    const taken = await api["checkpoint.take"]({ id: "w_checkout", label: "before the form" });
+    expect(await list()).toEqual([taken, ...had]);
+    expect(taken).toMatchObject({ why: "hand", label: "before the form", n: had[0]!.n + 1 });
+    expect(taken.at).toBeGreaterThan(had[0]!.at);
+
+    const restored = await api["checkpoint.restore"]({ id: "w_checkout", n: 1 });
+    const now = await list();
+    expect(now).toHaveLength(had.length + 2);
+    expect(now[0]).toMatchObject({ n: restored.undo!, why: "hand", label: "before restoring to 1" });
+    expect(heard()).toBe(2);
+  });
+
+  test("each comparison of checkpoints has a diff of its own, not the branch's", async () => {
+    const { api } = open();
+    const branch = (await api["repo.diff"]({ id: "w_checkout" })).text;
+    const compare = async (n: number, to?: number) => (await api["checkpoint.diff"]({ id: "w_checkout", n, to })).text;
+    const { n } = await api["checkpoint.take"]({ id: "w_checkout" });
+    const all = [await compare(1), await compare(2), await compare(n), await compare(1, 2), await compare(1, n), await compare(2, 1)];
+    expect(new Set(all).size).toBe(all.length);
+    for (const text of all) {
+      expect(text).not.toBe(branch);
+      expect(parseDiff(text)[0]!.hunks.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("demo usage refresh", () => {
+  test("fresh usage is published once and subsequent asks respect the cooldown", async () => {
+    const now = Date.now();
+    setSystemTime(now);
+    try {
+      const demo = new DemoBackend(demoState({ now }));
+      const api = demoApi(demo, 1);
+      const changes: number[] = [];
+      demo.on("state", () => changes.push(demo.state().usage.find((u) => u.provider === "openrouter")!.at));
+
+      const first = await api["usage.refresh"]({});
+      expect(first.asked).toEqual(["anthropic", "openai", "openrouter", "github"]);
+      expect(first.skipped).toEqual([]);
+      expect(first.usage.find((u) => u.provider === "openrouter")).toMatchObject({
+        at: now, windows: [{ left: 12.25 }],
+      });
+
+      setSystemTime(now + 10_000);
+      const second = await api["usage.refresh"]({ provider: "openrouter" });
+      expect(second).toEqual({
+        usage: first.usage, asked: [], skipped: [{ provider: "openrouter", until: now + 30_000 }],
+      });
+      expect(changes).toEqual([now]);
+
+      setSystemTime(now + 30_000);
+      expect((await api["usage.refresh"]({ provider: "openrouter" })).asked).toEqual(["openrouter"]);
+      expect(changes).toEqual([now, now + 30_000]);
+    } finally {
+      setSystemTime();
+    }
+  });
+});
+
+describe("demo test runs", () => {
+  test("a started run publishes results with one failure fixed and one new", async () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    const id = "w_checkout";
+    const previous = await api["tests.get"]({ id, run: "tr_c5" });
+    const states: string[] = [];
+    demo.on("state", () => states.push(demo.workspace(id).tests!.state));
+    const run = await api["tests.run"]({ id });
+    expect(run.state).toBe("running");
+    expect((await api["tests.list"]({ id })).runs[0]).toEqual(run);
+
+    await Bun.sleep(3500);
+    const result = await api["tests.get"]({ id, run: run.id });
+    expect(result.state).toBe("failed");
+    expect(result.totals).toEqual(previous.totals);
+    expect(result.diff.fixed.map((c) => c.name)).toEqual(["an empty cart costs nothing"]);
+    expect(result.diff.newlyFailing.map((c) => c.name)).toEqual(["adding the same product twice makes one line"]);
+    expect(demo.workspace(id).tests).toMatchObject({ id: run.id, state: "failed" });
+    expect(states).toEqual(["running", "failed"]);
+    expect(() => api["tests.cancel"]({ id, run: run.id })).toThrow("That test run is no longer running");
+  });
+
+  test("a cancelled run stays cancelled after its results would have appeared", async () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    const id = "w_checkout";
+    const run = await api["tests.run"]({ id });
+    const cancelled = await api["tests.cancel"]({ id, run: run.id });
+    expect(cancelled.state).toBe("cancelled");
+    await Bun.sleep(3500);
+    expect((await api["tests.list"]({ id })).runs[0]).toEqual(cancelled);
+    expect(demo.workspace(id).tests).toEqual(cancelled);
+  });
+});
+
+describe("the demo's conversation search", () => {
+  const start = () => demoApi(new DemoBackend(demoState()), 1);
+  const marked = (parts: { text: string; hit?: boolean }[]) => parts.filter((p) => p.hit).map((p) => p.text);
+
+  test("finds what stands in a chat, with who said it and when, as the chat has it", async () => {
+    const api = start();
+    const { hits } = await api.search({ query: "euro" });
+    expect(hits.map((h) => [h.workspaceId, h.by, h.kind, marked(h.snippet)])).toEqual([["w_checkout", "agent", "answer", ["Euro"]]]);
+    const [stored] = (await api.search({ query: "localStorage", workspaceId: "w_checkout" })).hits;
+    expect(stored).toMatchObject({ workspaceId: "w_checkout", by: "agent", kind: "message" });
+    expect(marked(stored!.passage)).toEqual(["localStorage"]);
+    // So that a hit leads to its message.
+    const { events } = await api["activity.list"]({ id: "w_checkout", limit: 100 });
+    for (const h of [hits[0]!, stored!]) expect(events.some((e) => e.at === h.at && "text" in e && e.text.includes(marked(h.passage)[0]!))).toBe(true);
+  });
+
+  test("has all of the words, and the words of a phrase together", async () => {
+    const api = start();
+    const ids = async (query: string) => [...new Set((await api.search({ query })).hits.map((h) => h.workspaceId))].sort();
+    expect(await ids("address card")).toEqual(["w_checkout"]);
+    expect(await ids('"address card"')).toEqual([]);
+    expect(await ids('"card number"')).toEqual(["w_checkout"]);
+    await expect(start().search({ query: " " })).rejects.toThrow("what should be searched for?");
+  });
+
+  test("gives the newest of an agent, and how many more there are", async () => {
+    const { hits, more } = await start().search({ query: "metric handler", workspaceId: "w_metrics" });
+    expect(hits).toHaveLength(12);
+    expect(hits[0]!.snippet.map((p) => p.text).join("")).toBe("Add the metric for handler 380.");
+    expect(more).toBe(368);
+  });
+
+  test("finds what a terminal shows where the chat isn't whole, and says who can't be searched", async () => {
+    const { hits, skipped } = await start().search({ query: "bun test" });
+    const [screen] = hits.filter((h) => h.kind === "terminal");
+    expect(screen).toMatchObject({ workspaceId: "w_search_opencode", find: { terminal: "agent-w_search_opencode", term: "test" } });
+    expect(screen!.at).toBeUndefined();
+    expect(skipped).toContainEqual({ workspaceId: "w_inventory", why: "timeout" });
+    expect(skipped).toContainEqual({ workspaceId: "w_flaky", why: "stopped" });
+    expect(skipped).toContainEqual({ workspaceId: "w_ota", why: "offline" });
+  });
+});
+
+describe("the comparison", () => {
+  const changed = (id: string) => workOf(id).changes.filter((c) => c.before !== undefined);
+
+  test("two agents edited an existing file at different lines, and one a file that only it edited", async () => {
+    const [claude, codex] = ["w_search_claude", "w_search_codex"].map(changed) as [ReturnType<typeof changed>, ReturnType<typeof changed>];
+    const path = "src/search/products.ts";
+    const lines = [claude, codex].map((all) => {
+      const { before, after } = all.find((c) => c.path === path)!;
+      return parseDiff(unified([{ path, before, after }]))[0]!.hunks.flatMap((h) => h.lines).filter((l) => l.kind === "del").map((l) => l.old!);
+    });
+    expect(lines).toEqual([[4], [6]]);
+    expect(claude.map((c) => c.path).filter((p) => !["w_search_codex", "w_search_opencode"].flatMap(changed).some((c) => c.path === p))).toEqual(["src/ui/header.ts"]);
+    const { text } = await demoApi(new DemoBackend(demoState()), 1)["repo.against"]({ id: "w_search_claude", other: "w_search_codex", path });
+    const file = parseDiff(text)[0]!;
+    expect([file.additions, file.deletions]).toEqual([4, 2]);
+  });
+});
+
+describe("the demo's cache timers", () => {
+  test("one idle agent's cache goes cold in under a minute, and another's is cold", () => {
+    const now = Date.now();
+    const state = demoState({ now });
+    const of = (id: string) => {
+      const { agent } = state.workspaces.find((w) => w.id === id)!;
+      return { state: agent.state, cache: cacheState(entryOf(agent)!, now)! };
+    };
+    const soon = of("w_inventory");
+    expect([soon.state, soon.cache.phase]).toEqual(["idle", "soon"]);
+    expect(soon.cache.leftMs).toBeLessThan(60_000);
+    expect(of("w_sensor")).toEqual({ state: "idle", cache: { phase: "cold", leftMs: 0 } });
+  });
+});
+
+describe("archiving is as in the controller", () => {
+  const begin = () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    return { demo, archive: async (id: string, archived = true) => api["workspace.archive"]({ id, archived }), pause: (workspaceId: string, paused: boolean) => api["queue.pause"]({ workspaceId, paused }) };
+  };
+
+  test("the pin stays, the queue is paused until it is back, and it stops", async () => {
+    const { demo, archive } = begin();
+    const { pinnedAt } = demo.workspace("w_metrics");
+    demo.state().queued.w_metrics = { ready: false, items: [{ id: "q_m", workspaceId: "w_metrics", pos: 0, at: 1, text: "Then write it down." }] };
+    await archive("w_metrics");
+    expect(demo.workspace("w_metrics")).toMatchObject({ state: "stopped", pinnedAt: pinnedAt!, agent: { state: "none" } });
+    expect(demo.state().queued.w_metrics).toMatchObject({ ready: false, paused: true, pausedBy: "archiving", held: "Its workspace is archived." });
+    // It was at work.
+    expect(await archive("w_metrics", false)).toEqual({ started: true, cut: true });
+    expect(demo.workspace("w_metrics")).toMatchObject({ state: "running", archivedAt: undefined, pinnedAt: pinnedAt! });
+    expect(demo.state().queued.w_metrics).toMatchObject({ ready: true, paused: undefined, pausedBy: undefined, held: undefined });
+  });
+
+  test("one that was stopped comes back stopped, and a queue the person paused stays paused", async () => {
+    const { demo, archive, pause } = begin();
+    await pause("w_flaky", true);
+    await archive("w_flaky");
+    expect(await archive("w_flaky", false)).toEqual({});
+    expect(demo.workspace("w_flaky").state).toBe("stopped");
+    expect(demo.state().queued.w_flaky).toMatchObject({ paused: true, held: "Its workspace is stopped." });
+  });
+
+  test("an orchestrator can't be archived while its agents run, in the controller's words", async () => {
+    const { demo, archive } = begin();
+    await expect(archive("w_lead")).rejects.toThrow(/^its agents are still running: checkout-ui, payments, .*\. Stop or remove them first$/);
+    expect(demo.workspace("w_lead")).toMatchObject({ state: "running" });
+    expect(demo.workspace("w_lead").archivedAt).toBeUndefined();
+    await expect(archive("w_ratelimit")).rejects.toThrow("is busy; try again in a moment");
+    for (const w of demo.state().workspaces) if (w.parentId === "w_lead") w.state = "stopped";
+    await archive("w_lead");
+    expect(demo.workspace("w_lead").archivedAt).toBeGreaterThan(0);
+  });
 });

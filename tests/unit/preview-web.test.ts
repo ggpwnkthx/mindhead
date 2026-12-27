@@ -122,6 +122,8 @@ test("the agent hears of an error once, also after a reload or with another numb
   expect(untold([error({ message: "Order 99 failed at 9:00:01", source: { url: "http://localhost:5555/src/a.ts?t=22", line: 8 } })], told)).toEqual([]);
   expect(untold([error({ message: "Another" }), error({ level: "warning", message: "Careful" })], told).map((e) => e.message)).toEqual(["Another"]);
   expect(signOf(error({ kind: "console" }))).not.toBe(signOf(error()));
+  // The same words as a warning are another matter: the agent may know one and not the other.
+  expect(signOf(error({ kind: "console", level: "warning" }))).not.toBe(signOf(error({ kind: "console" })));
   expect(remember([], Array.from({ length: 500 }, (_, i) => error({ message: String.fromCharCode(200 + i) })))).toHaveLength(300);
 });
 

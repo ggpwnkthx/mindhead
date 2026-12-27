@@ -8,13 +8,27 @@ bun run test:e2e               # real containers on this machine
 MINDHEAD_E2E_HOSTS=local,you@build-server:22 bun run test:e2e
 ```
 
-The preview is tested in a real browser when there is one: a Chrome or Chromium that is
-installed, or one that runs already. Without one those tests are skipped.
+The preview and window browser tests use Chrome or Chromium on `PATH`, or a browser set with
+`MINDHEAD_E2E_BROWSER`. When there is no browser, the suite prints one line
+and skips those tests. Set `MINDHEAD_E2E_REQUIRE_BROWSER=1` to fail the
+suite if there is no browser. When the test runner starts Chromium as root or
+Chromium can't use its sandbox, it starts Chromium with `--no-sandbox`.
 
 ```sh
 docker run -d --network host docker.io/chromedp/headless-shell
-MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
 ```
+
+A test of the window that only looks at what a component draws first needs no page:
+`renderToStaticMarkup`, with [fake-store.ts](../tests/unit/fake-store.ts) in the store's
+place. For what happens after that there are two pages, and there shouldn't be a third.
+[fake-page.ts](../tests/unit/fake-page.ts) is a stand-in of our own, the first choice: to
+type, press keys and click, and to let time go by. It is no browser: it has the elements
+React makes, their events and simple selectors, but no layout and no styles.
+[view-dom.ts](../tests/unit/view-dom.ts) (`withView`) is happy-dom's DOM, for what needs
+more of a browser than that, such as dragging, pointer events or a canvas to put a
+stand-in on. Run the tests with `--parallel`, as `bun run test` does: files with different
+pages in one process can get in each other's way.
 
 ## Demo mode
 
@@ -36,6 +50,7 @@ The code is in [src/demo](../src/demo):
 | [code.ts](../src/demo/code.ts) | each project's files, and what each workspace changed. Diffs, logs and the file view come from this |
 | [api.ts](../src/demo/api.ts) | the answer to every API method |
 | [terminals.ts](../src/demo/terminals.ts) | what a terminal shows |
+| [conversations.ts](../src/demo/conversations.ts), [search.ts](../src/demo/search.ts) | what was said and done in each workspace, and the search of it |
 | [preview.ts](../src/demo/preview.ts) | the app that the Preview tab shows |
 | [backend.ts](../src/demo/backend.ts) | what stands in for the controller |
 

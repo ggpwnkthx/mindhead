@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createDemo } from "../../src/demo/index.ts";
+import { serve } from "../../src/server/server.ts";
+import { browserTest, startBrowser } from "./browser.ts";
 import { timelineFixture } from "../../src/demo/timeline.ts";
-import { eventId, page, type ActivityEvent } from "../../src/shared/activity.ts";
-import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry } from "../../src/web/views/timeline/model.ts";
+import { eventId, page, type ActivityEvent, type ActivityQuery } from "../../src/shared/activity.ts";
+import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry, turnTitle } from "../../src/web/views/timeline/model.ts";
 import { standIn } from "./fake-store.ts";
 
 standIn();
@@ -23,6 +26,38 @@ test("groups events in order with prompts before or after the start marker", () 
   expect(current?.ended).toBeUndefined();
   expect(current?.entries.map(e => e.event.kind)).toEqual(["person", "note", "tool", "tool", "checkpoint", "tool"]);
   expect(turns.flatMap(t => t.entries.map(e => e.event.id))).toEqual(events.filter(e => !["turn-start", "turn-end"].includes(e.kind)).map(e => e.id));
+});
+
+test("a prompt stays with work that begins two minutes later, past startup and a checkpoint", () => {
+  const work = groupTurns([
+    { id: "prompt", at: 0, kind: "person", text: "Fix checkout" },
+    { id: "start", at: 1000, kind: "start" },
+    { id: "checkpoint", at: 2000, kind: "checkpoint", n: 1, text: "Before editing" },
+    { id: "begin", at: 120_000, kind: "turn-start" },
+    { id: "edit", at: 121_000, kind: "tool", tool: "edit", name: "Edit", title: "src/checkout.ts", input: '{"path":"src/checkout.ts"}', ok: true },
+    { id: "test", at: 122_000, kind: "tool", tool: "command", name: "Bash", title: "bun test", input: "", ok: false },
+    { id: "end", at: 123_000, kind: "turn-end" },
+  ]);
+  expect(work).toHaveLength(1);
+  expect(turnTitle(work[0]!)).toBe("Fix checkout");
+  expect(summarise(work[0]!.entries)).toMatchObject({ commands: 0, edited: 1, tests: 1, failed: 1 });
+  expect(filterEntries(work[0]!.entries, { kinds: [], text: "", errors: true })).toHaveLength(1);
+});
+
+test("unprompted turns use the Mindhead news or answer that started them", () => {
+  const work = groupTurns([
+    { id: "prompt", at: 0, kind: "person", text: "Run checkout tests" },
+    { id: "first-response", at: 500, kind: "agent", text: "Checkout tests passed." },
+    { id: "end", at: 1000, kind: "turn-end" },
+    { id: "news", at: 2000, kind: "message", by: "mindhead", text: "Checkout is ready to review.\nOne task is next." },
+    { id: "begin", at: 3000, kind: "turn-start" },
+    { id: "response", at: 4000, kind: "agent", text: "I'll review the changes." },
+    { id: "next", at: 5000, kind: "person", text: "Check pickup too" },
+    { id: "end-check", at: 6000, kind: "turn-end" },
+    { id: "answer", at: 7000, kind: "answer", by: "person", inboxId: "pickup", text: "Yes, for all orders." },
+    { id: "continue", at: 8000, kind: "turn-start" },
+  ]);
+  expect(work.map(turnTitle)).toEqual(["Run checkout tests", "Checkout is ready to review.", "Check pickup too", "Yes, for all orders."]);
 });
 
 test("summarises commands, distinct changed files, recorded line counts, tests and questions", () => {
@@ -119,4 +154,56 @@ test("renders every activity and tool kind with text and a time", () => {
   const html = renderToStaticMarkup(<EventRow entry={toEntry({ id: "x", at: 1, kind: "person", text: "<script>bad()</script>" })} {...actions} />);
   expect(html).toContain("&lt;script&gt;");
   expect(html).not.toContain("<script>");
+});
+
+browserTest("Files touched says when a page is missing and Load all adds its file", async () => {
+  const edit = (at: number, path: string): ActivityEvent => ({
+    id: eventId(at, path), at, kind: "tool", tool: "edit", name: "Edit", title: path, input: JSON.stringify({ path }), ok: true,
+  });
+  const now = Date.now();
+  const history = [
+    edit(now - 86_400_000, "src/old.ts"),
+    ...Array.from({ length: 199 }, (_, i): ActivityEvent => ({
+      at: now - 200 + i, id: eventId(now - 200 + i, "note"), kind: "agent", text: "Working on checkout.",
+    })),
+    edit(now, "src/new.ts"),
+  ];
+
+  const browser = await startBrowser();
+  try {
+    const demo = createDemo();
+    demo.api = { ...demo.api, "activity.list": (query: ActivityQuery) => page(history, query, "full") };
+    const server = await serve({ port: 0, demo });
+    try {
+      const tab = await browser.open(`${server.info.url}/#/w/w_dark/timeline`);
+      const button = (label: string) => `[...document.querySelectorAll("button")].find(el => el.textContent === ${JSON.stringify(label)})`;
+      await tab.until(`!!${button("Files touched")}`);
+      await tab.run(`${button("Files touched")}.click()`);
+      const dialog = `document.querySelector('dialog[open][aria-label="Files touched"]')`;
+      const words = () => tab.run<string>(`${dialog}.textContent`);
+      expect(await words()).toContain("From the last 1 turn. Older activity isn't loaded.");
+      expect(await words()).toContain("src/new.ts");
+      expect(await words()).not.toContain("src/old.ts");
+
+      await tab.run(`${button("Load all")}.click()`);
+      await tab.until(`${dialog}.textContent.includes("src/old.ts")`);
+      expect(await words()).toContain("src/new.ts");
+      expect(await words()).not.toContain("Older activity isn't loaded.");
+      await tab.close();
+    } finally {
+      server.stop();
+    }
+  } finally {
+    browser.stop();
+  }
+}, 30_000);
+
+test("a prompt within a turn splits the elapsed time at the prompt", () => {
+  const turns = groupTurns([
+    { id: "start", at: 0, kind: "turn-start" },
+    { id: "first", at: 0, kind: "person", text: "first" },
+    { id: "second", at: 20000, kind: "person", text: "also this" },
+    { id: "end", at: 60000, kind: "turn-end", ms: 60000 },
+  ]);
+  expect(turns.map(t => [t.ended, t.ms])).toEqual([[true, 20000], [true, 40000]]);
 });

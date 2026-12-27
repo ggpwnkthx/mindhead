@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState, Workspace } from "../../src/shared/types.ts";
-import { AT_HAND, atHand } from "../../src/web/organize.ts";
+import { AT_HAND, atHand, morePinned } from "../../src/web/organize.ts";
 
 const ids = (list: Workspace[]) => list.map((w) => w.id);
 const at = (app: AppState, here?: string) => ids(atHand(app, {}, here));
@@ -46,4 +46,24 @@ test("who needs somebody has a place before who is only at work", () => {
   const needy = at({ ...app, workspaces: app.workspaces.filter((w) => w.id === "w_dark" || w.id === "w_email") });
   expect(needy).toEqual(inServerOrder(app, ["w_dark", "w_email"]));
   for (const id of needy) expect(at(app)).toContain(id);
+});
+
+test("nine pins don't push out who needs somebody, and those without a place are counted", () => {
+  const app = demoState();
+  const email = app.workspaces.find((w) => w.id === "w_email")!;
+  // Nine that need nobody, pinned one after the other from the end of the list.
+  const quiet = app.workspaces.filter((w) => !w.archivedAt && w !== email).slice(-9).toReversed();
+  quiet.forEach((w, i) => Object.assign(w, { pinnedAt: i + 1, state: "running", agent: { state: "working", since: 1 } }));
+  const only = { ...app, inbox: [], workspaces: app.workspaces.filter((w) => w === email || quiet.includes(w)) };
+  const shown = atHand(only, {});
+  expect(shown).toHaveLength(AT_HAND);
+  expect(ids(shown)).toContain("w_email");
+  // The others are those that were pinned first.
+  expect(ids(shown)).toEqual(inServerOrder(only, ["w_email", ...ids(quiet.slice(0, 7))]));
+  expect(morePinned(only, shown)).toBe(2);
+  // Whoever is open has a place all the same.
+  expect(at(only, quiet[8]!.id)).toEqual(inServerOrder(only, ["w_email", quiet[8]!.id, ...ids(quiet.slice(0, 6))]));
+  // One that is put away is no longer among them.
+  quiet[8]!.archivedAt = 5;
+  expect(morePinned(only, atHand(only, {}))).toBe(1);
 });

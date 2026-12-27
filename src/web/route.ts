@@ -4,7 +4,7 @@ export const AGENT_TABS = ["conversation", "tasks", "changes", "tests", "preview
 /** The same conversation, read in three ways. */
 export const READINGS = ["chat", "terminal", "timeline"] as const;
 export const PROJECT_TABS = ["overview", "board", "graph", "issues", "compare", "settings"] as const;
-export const AGENT_FILTERS = ["all", "needs", "working", "finished", "idle", "archived"] as const;
+export const AGENT_FILTERS = ["all", "needs", "working", "finished", "idle", "pinned", "archived"] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 export type Reading = (typeof READINGS)[number];
 export type ProjectTab = (typeof PROJECT_TABS)[number];
@@ -79,6 +79,15 @@ export function placeIn(rest: string[]): { path: string; line?: number } | undef
   const [, path, line] = /^(.*?)(?::(\d*))?$/s.exec(rest.join("/"))!;
   if (!path) return undefined;
   return Number(line) ? { path, line: Number(line) } : { path };
+}
+
+/** Something that was said, as an address has it: when, and the words that were searched for, which are marked in it. */
+export interface Said { at: number; words: string }
+export const saidParts = ({ at, words }: Said): string[] => [String(at), words].filter(Boolean);
+
+/** What the address of a chat leads to, if it is more than the chat. */
+export function saidIn([at = "", ...words]: string[]): Said | undefined {
+  return /^[1-9]\d{0,15}$/.test(at) ? { at: Number(at), words: words.join("/") } : undefined;
 }
 
 export const projectPath = (id: string, tab: ProjectTab = "overview") => pathOf({ page: "project", id, tab, rest: [] });

@@ -5,9 +5,9 @@ import { useState } from "react";
 import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { assessedBy, verdictWords } from "../shared/assessments.ts";
 import { expectLine } from "../shared/expect.ts";
-import { awaited, skillIds, skillOrigin, unassessed } from "../shared/skills.ts";
+import { awaited, skillIds, skillOrigin } from "../shared/skills.ts";
 import { signalLines, signalsOf } from "../shared/signals.ts";
-import { clockAt } from "../shared/usage.ts";
+import { waitOf, whyOf } from "../shared/waiting.ts";
 import { Counts } from "./changes.tsx";
 import { ResetLeadButton } from "./dialogs.tsx";
 import { wordsOn } from "./removal.ts";
@@ -70,15 +70,15 @@ export function TasksPanel({ w }: { w: Workspace; commits?: Commit[]; reloadRepo
         </Toolbar>
       </div>
       {!tasks.length && <Hint>No tasks yet. Tell it what you want to get done, in the box below its conversation. It splits that into tasks, and they show up here.</Hint>}
-      {now.length > 0 && <Section title="At work" side={<span className="muted">{now.length}</span>}><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
-      {next.length > 0 && <Section title="Next" side={<span className="muted">{next.length}</span>}><ul className="tasks">{next.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
-      {past.length > 0 && <Section title="Finished" side={<span className="muted">{past.length}</span>} folded={past.length > 8}><ul className="tasks past">{past.map((t) => <TaskRow key={t.id} task={t} all={tasks} paused={paused} />)}</ul></Section>}
+      {now.length > 0 && <Section title="At work" side={<span className="muted">{now.length}</span>}><ul className="tasks">{now.map((t) => <TaskRow key={t.id} task={t} all={tasks} />)}</ul></Section>}
+      {next.length > 0 && <Section title="Next" side={<span className="muted">{next.length}</span>}><ul className="tasks">{next.map((t) => <TaskRow key={t.id} task={t} all={tasks} />)}</ul></Section>}
+      {past.length > 0 && <Section title="Finished" side={<span className="muted">{past.length}</span>} folded={past.length > 8}><ul className="tasks past">{past.map((t) => <TaskRow key={t.id} task={t} all={tasks} />)}</ul></Section>}
       {untold > 0 && !paused && <Hint small>{plural(untold, "message")} for it. It gets them when it has finished its turn and nobody is typing in its terminal.</Hint>}
     </>
   );
 }
 
-function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: boolean }) {
+function TaskRow({ task: t, all }: { task: Task; all: Task[] }) {
   const app = useApp();
   const seen = useSeen();
   const [open, setOpen] = useState(false);
@@ -86,12 +86,10 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
   const signals = signalLines(signalsOf(t, w, all));
   const status = w && statusOf(w, seen[w.id]);
   const { note, removal, adopted, starts } = wordsOn(t, app);
-  const before = t.after.filter((name) => all.find((x) => x.name === name)?.state !== "done");
+  const wait = t.state === "waiting" ? waitOf(t, app) : undefined;
   const asked = awaited(t, app.inbox);
-  const project = app.projects.find((p) => p.id === t.projectId);
-  const looked = unassessed(t, project && crewOf(project), app.assessments);
   const assessed = (t.publicSkills ?? []).flatMap((s) => app.assessments.filter((a) => a.id === s.rev).map((a) => ({ s, a })));
-  const line = t.state === "waiting" ? (before.length ? `After ${before.join(" and ")}` : asked.length ? `Waits for you to approve ${asked.join(" and ")}` : paused ? "Paused" : looked.length ? `Waits for the assessment of ${looked.join(" and ")}` : t.hostId && app.hosts.find((h) => h.id === t.hostId)?.state !== "online" ? `Waits for ${app.hosts.find((h) => h.id === t.hostId)?.name ?? "its host"}` : t.held ? `Waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "Waits for room")
+  const line = wait ? whyOf(wait)
     : t.state === "running" ? (!w || !status ? "Starting" : status === "working" ? `Working on ${app.hosts.find((h) => h.id === w.hostId)?.name ?? "its host"}` : summary(w, status))
     : t.state === "review" ? `To be checked: ${firstLine(t.report)}`
     : t.state === "done" ? firstLine(t.report) || "Done"
@@ -102,7 +100,7 @@ function TaskRow({ task: t, all, paused }: { task: Task; all: Task[]; paused: bo
     <li className={`task ${t.state} ${status ?? ""}`}>
       <div className="task-row">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <StatusDot look={taskLook(t, status)} />
+          <StatusDot look={taskLook(t, status, wait)} />
           <b>{t.name.slice(0, 200)}</b>
           <span className="task-meta"><SignalBadge lines={signals} />{adopted && <Badge tip={adopted}>Adopted</Badge>}{!!changes?.files && <Counts add={changes.additions} del={changes.deletions} />}<time>{t.state === "waiting" ? "" : ago(t.endedAt ?? t.startedAt ?? t.at)}</time></span>
           <span className="task-line">{line.slice(0, 500)}</span>

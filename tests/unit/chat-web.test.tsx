@@ -1,23 +1,34 @@
+import { FakeElement, openPage } from "./fake-page.ts";
 import { standIn } from "./fake-store.ts";
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ActivityEvent, ActivityReason } from "../../src/shared/activity.ts";
+import { page as part } from "../../src/shared/activity.ts";
 import type { InboxItem, Workspace } from "../../src/shared/types.ts";
+import type { Order } from "../../src/web/orders.ts";
+import { parseRoute } from "../../src/web/route.ts";
 
 // As in queue-web.test.tsx: the page's store is a stand-in.
 let inbox: Partial<InboxItem>[] = [];
+let hash = "#/";
+let answer: (q: object) => unknown = () => ({});
 const w = { id: "w1", name: "api", state: "running", agent: { state: "working", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
 const lead = { ...w, id: "w0", name: "lead", role: "orchestrator" } as Workspace;
 standIn({
   useApp: () => ({ inbox, harnesses: [{ id: "opencode", name: "OpenCode" }], workspaces: [lead, w], templates: [], commands: [], projects: [], tasks: [], queued: {}, forwards: [] }),
+  useRoute: () => parseRoute(hash), rpc: async (_: string, q: object) => answer(q),
   statusOf: (x: Workspace) => (x.state === "stopped" ? "stopped" : "working"), ago: () => "5m", since: () => "Working for 5m",
 });
 
+const page = openPage();
 const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx");
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
 const { quoted } = await import("../../src/web/views/chat/composer.ts");
 const { Conversation, conversationOf } = await import("../../src/web/views/chat/conversation.ts");
-const { Chat, chatFind } = await import("../../src/web/views/chat.tsx");
+const { Chat } = await import("../../src/web/views/chat.tsx");
+const { chatFind } = await import("../../src/web/agent/conversation.tsx");
+const { eventOf } = await import("../../src/web/views/chat/found.ts");
+const { useOrders } = await import("../../src/web/orders.ts");
 const { groupTurns, rowsOf } = await import("../../src/web/views/chat/turns.ts");
 
 let n = 0;
@@ -207,4 +218,97 @@ test("conversation Find takes Ctrl or Command F and leaves other shortcuts alone
   for (const change of [{ ctrlKey: false }, { shiftKey: true }, { altKey: true }, { defaultPrevented: true }, { code: "KeyG" }]) {
     expect(chatFind({ ...key, ...change })).toBe(false);
   }
+});
+
+describe("an address that leads to a message", () => {
+  const MINUTE = 60_000;
+  const T = 1_000 * MINUTE;
+  const said = (i: number, text = `Answer ${i} is **quite** plain.`) => ({ id: String(T + i * MINUTE).padStart(16, "0") + ":a", at: T + i * MINUTE, session: "s", kind: "agent", text }) as ActivityEvent;
+  let told: Order[] = [];
+  let reads = 0;
+  let marks = new Map<string, { ranges: { text: string }[] }>();
+  class FakeRange {
+    private from?: [{ data: string }, number];
+    text = "";
+    startContainer?: unknown;
+    setStart(node: { data: string }, at: number) { this.from = [node, at]; this.startContainer = node; }
+    setEnd(node: { data: string }, at: number) { const [first, from] = this.from!; this.text = first === node ? node.data.slice(from, at) : `${first.data.slice(from)}|${node.data.slice(0, at)}`; }
+    getBoundingClientRect() { return { top: 0 }; }
+  }
+  beforeEach(() => {
+    told = []; reads = 0; marks = new Map();
+    // Nothing is laid out here, and what is no pixel high would all be drawn.
+    FakeElement.prototype.getBoundingClientRect = function (this: FakeElement) { return { ...flat.call(this), height: this.hasAttribute("data-row") ? 45 : 0 }; };
+    page.give("Range", FakeRange);
+    page.give("Highlight", class { ranges; constructor(...ranges: { text: string }[]) { this.ranges = ranges; } });
+    page.give("CSS", { highlights: marks });
+  });
+  const flat = FakeElement.prototype.getBoundingClientRect;
+  afterEach(() => { FakeElement.prototype.getBoundingClientRect = flat; });
+  const Page = ({ id, state = "running", harness = "claude" }: { id: string; state?: string; harness?: string }) => {
+    useOrders(id, (o) => { told.push(o); return true; });
+    return <Chat w={{ ...w, id, state, harness, agent: { state: "idle", since: 1 } } as Workspace} />;
+  };
+  const open = async (id: string, at: number, words: string, events: ActivityEvent[], over: object = {}, props: object = {}) => {
+    hash = `#/w/${id}/chat/${at}/${encodeURIComponent(words)}`;
+    answer = (q) => { reads++; return { ...part(events, q, "full"), ...over }; };
+    location.hash = hash;
+    await page.show(() => <Page id={id} {...props} />);
+    for (let i = 0; i < 20; i++) await page.pass(0);
+  };
+  const many = Array.from({ length: 1000 }, (_, i) => said(i));
+
+  test("a distant link waits for the reader before fetching another batch", async () => {
+    await open("distant", T, "Answer 0", Array.from({ length: 1300 }, (_, i) => said(i)));
+    expect(reads).toBeLessThanOrEqual(11);
+    expect(told).toEqual([]);
+    await page.click(page.button("Keep looking in older messages"));
+    for (let i = 0; i < 10; i++) await page.pass(0);
+    expect(page.get(".chat-row.found").textContent).toContain("Answer 0 is quite plain.");
+  });
+
+  test("loads up to its page, draws it and marks it for a moment, and its words for as long as it is the address", async () => {
+    await open("far", T + 150 * MINUTE, '"is quite" 150', many);
+    expect(reads).toBeGreaterThan(8);
+    expect(page.get(".chat-row.found").textContent).toContain("Answer 150 is quite plain.");
+    expect(marks.get("chat-found")!.ranges.map((r) => r.text)).toEqual(["150", "is |quite"]);
+    // The rest is still only room.
+    expect(page.all("[data-row]").length).toBeLessThan(80);
+    expect(page.text()).not.toContain("Answer 999 ");
+    await page.pass(3000);
+    expect(page.all(".chat-row.found")).toEqual([]);
+    expect(page.text()).toContain("Answer 150 is quite plain.");
+    expect(marks.has("chat-found")).toBe(true);
+    await page.close();
+    expect(marks.has("chat-found")).toBe(false);
+    expect(told).toEqual([]);
+  });
+
+  test("a long message that is folded is opened for it", async () => {
+    const long = { ...said(5), kind: "person", text: `${"word ".repeat(400)}needle` } as ActivityEvent;
+    await open("long", long.at, "needle", [said(1), long]);
+    expect(page.all(".chat-long")).toEqual([]);
+    expect(page.button("Show less")).toBeDefined();
+  });
+
+  test("what the chat doesn't have is told to the page, with the reason", async () => {
+    const why = async (...args: Parameters<typeof open>) => { told = []; await open(...args); return told.map((o) => (o.do === "unshown" ? o.why : o.do)).join(); };
+    expect(await why("cut", said(5).at, "needle", [said(5, "x".repeat(12_000))])).toContain("only the beginning");
+    expect(await why("none", said(500).at, "needle", [said(5)])).toBe("The chat doesn't have this.");
+    expect(await why("oc", said(500).at, "needle", [said(5)], { coverage: "messages", why: "harness" }, { harness: "opencode" })).toContain("Mindhead can't read what OpenCode writes down");
+    expect(await why("off", said(500).at, "needle", [said(5)], { coverage: "messages", why: "not-running" }, { state: "stopped" })).toContain("isn't running");
+  });
+
+  test("which message that is: the one of that time, or its twin close by", () => {
+    const two: ActivityEvent[] = [said(1, "red"), { ...said(1, "green"), id: "b" }, said(2, "green red"), said(7, "red"), { ...said(7, "green red"), id: "c" }];
+    const which = (at: number, words: string) => { const e = eventOf(two, { at, words }); return typeof e === "object" ? two.indexOf(e) : e; };
+    expect(which(said(1).at, "green")).toBe(1);
+    // Its words are in two blocks of the same message, and not in the next one.
+    expect(which(said(1).at, "green red")).toBe(0);
+    expect(which(said(2).at + 5000, "red green")).toBe(2);
+    // The block with all of the words goes before one with some of them.
+    expect(which(said(7).at, "green red")).toBe(4);
+    expect(which(said(9).at, "red")).toBeUndefined();
+    expect(which(said(1).at, "")).toBe(0);
+  });
 });

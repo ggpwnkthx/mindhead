@@ -1,10 +1,10 @@
 /** Passing new errors on without being asked, for a person who wants that. */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace } from "../../../shared/types.ts";
 import type { PreviewError } from "../../preview-bridge.ts";
 import { loadStored, saveStored, useApp } from "../../store.ts";
-import { mayTell, remember, untold } from "./errors.ts";
+import { mayTell, remember, type Sent, sentSign, untold, withSent } from "./errors.ts";
 
 /** One mistake often shows as several errors, a moment apart. */
 const SETTLE_MS = 3000;
@@ -80,4 +80,11 @@ export function useTelling(w: Workspace, key: string, on: boolean, errors: reado
   useEffect(() => teller.look({ on, may, errors, turn }), [teller, on, may, errors, turn]);
   useEffect(() => () => teller.stop(), [teller]);
   return teller.mark;
+}
+
+/** When an error was sent to the agent, whoever sent it, and what notes that. It goes by what the error says, so it holds after a reload. */
+export function useSent(key: string): [at: (e: PreviewError) => number | undefined, note: (errors: readonly PreviewError[]) => void] {
+  const [sent, setSent] = useState(() => loadStored<Sent>(key, []));
+  const at = useMemo(() => { const all = new Map(sent); return (e: PreviewError) => all.get(sentSign(e)); }, [sent]);
+  return [at, (errors) => setSent((now) => { const next = withSent(now, errors); saveStored(key, next); return next; })];
 }

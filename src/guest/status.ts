@@ -2,7 +2,7 @@
 
 import type { AgentState } from "../shared/types.ts";
 import { Transcripts, type Entry } from "./cache.ts";
-import type { Terminal } from "./terminals.ts";
+import type { ProgramStatus, Terminal } from "./terminals.ts";
 
 /** Claude Code's names for why a turn failed, for people. */
 const FAILURES: Record<string, string> = {
@@ -43,6 +43,8 @@ export class AgentStatus {
   private thread?: string;
   private ticks: number[] = [];
   private lastBusy = 0;
+  /** The program said itself that it waits for somebody, and hasn't said yet that it goes on. */
+  private blocked = false;
 
   constructor(
     private readonly changed: (status: AgentStatus) => void,
@@ -59,7 +61,7 @@ export class AgentStatus {
     this.source = source;
     this.ticks = [];
     this.lastBusy = Date.now();
-    this.signedOut = this.refused = this.shown = false;
+    this.signedOut = this.refused = this.shown = this.blocked = false;
     this.later = 0;
     // A harness that starts over has no cache to go back to.
     this.turn = this.cache = this.record = this.thread = undefined;
@@ -79,15 +81,41 @@ export class AgentStatus {
     this.lastBusy = Date.now();
     // Claude reports its own turns; its spinner says nothing new.
     if (this.source === "claude") return;
+    // What moves behind a dialog doesn't answer it.
+    if (this.blocked) return;
     if (this.state !== "working" && this.state !== "exited") this.set("working");
   }
 
   attention(terminal: Terminal, message: string | undefined): void {
-    if (terminal.kind !== "agent" || this.source === "claude") return;
+    if (terminal.kind !== "agent" || this.source === "claude" || this.blocked) return;
     if (this.state !== "exited") {
       this.rest();
       this.set("waiting", message);
     }
+  }
+
+  /** Somebody pressed keys at a prompt that only a bell told of, so nothing will tell that it is over. It is taken for a harness that comes up, until it says or shows otherwise. */
+  answered(): void {
+    if (this.state !== "waiting" || this.blocked) return;
+    this.ticks = [];
+    this.lastBusy = Date.now();
+    this.set("starting");
+  }
+
+  /** A program that says itself how it stands. Only whether it waits for somebody is taken from that; the rest shows from outside, as with any other. */
+  program(terminal: Terminal, { state, message }: ProgramStatus): void {
+    if (terminal.kind !== "agent" || this.source === "claude" || this.state === "exited") return;
+    if (state === "blocked") {
+      this.rest();
+      this.blocked = true;
+      return this.set("waiting", text(message));
+    }
+    if (!this.blocked) return;
+    this.blocked = false;
+    this.ticks = [];
+    this.lastBusy = Date.now();
+    // Cleared is what a dialog before the start leaves behind: the program itself only comes up now.
+    this.set(state === "working" ? "working" : state === "clear" ? "starting" : "idle");
   }
 
   /** A harness's own hook called in. */

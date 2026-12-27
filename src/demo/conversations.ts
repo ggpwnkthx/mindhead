@@ -124,6 +124,8 @@ function past(w: Workspace, now: number): ActivityEvent[] {
     s.at = ended - 10 * MIN;
     s.add({ kind: "person", text: w.id === "w_dark" ? "Good. Now make it remember the choice.\nAnd keep the switch small on a phone, please." : "Yes, go on." }, 0);
     s.tool("web", "WebSearch", "localStorage private window", { query: "localStorage private window" }, { output: "1. MDN: Window.localStorage" });
+    // Steps aren't searched, so the word is in what it says as well.
+    if (w.id === "w_checkout") s.say("The address somebody began to type stays in `localStorage` until the order is sent. The card number is never kept.");
     s.tool("read", "Read", "/home/agent/.config/very/long/path/that/goes/on/and/on/and/does/not/fit/in/any/row/of/a/phone/settings.json", { file_path: "/home/agent/.config/very/long/path/that/goes/on/and/on/and/does/not/fit/in/any/row/of/a/phone/settings.json" }, { ok: undefined, output: undefined, ms: undefined });
     if (w.agent.state === "idle") s.say(w.agent.message ?? "Done.", 60 * SECOND).add({ kind: "turn-end", ms: 6 * MIN }, SECOND);
   }
@@ -188,16 +190,30 @@ export class DemoConversations {
       const at = w.createdAt;
       return { ...page([{ id: eventId(at, id + ":000000"), at, kind: "person", text: w.prompt ?? "" }], query, "messages"), why: "nothing-yet" };
     }
+    const why = partly(w);
+    return { ...page(this.all(w), query, why ? "messages" : "full"), why };
+  }
+
+  /** Everything that a search can find: what the chat of this agent has. */
+  whole(id: string): { events: ActivityEvent[]; why?: ActivityReason } {
+    // Whoever goes from a hit to the chat has to find it there.
+    if (id === "w_search_codex") this.firstLook ??= 0;
+    const w = this.demo.workspace(id);
+    return { events: this.all(w), why: partly(w) };
+  }
+
+  private all(w: Workspace): ActivityEvent[] {
+    const { id } = w;
     let events = this.pasts.get(id);
     if (!events) this.pasts.set(id, (events = past(w, this.began)));
     const live = w.agent.state === "working" && !partly(w) ? present(w, this.since.get(id) ?? this.began - 20 * SECOND, Date.now()) : [];
     const all = [...events, ...live, ...(this.said.get(id) ?? []), ...this.inbox(w)];
     if (w.state === "running") for (const c of checkpoints(w)) {
-      const at = Math.min(this.began, w.agent.since) - (60 - c.n) * SECOND;
+      // One that was taken while the demo runs has a time of its own.
+      const at = c.at > this.began ? c.at : Math.min(this.began, w.agent.since) - (60 - c.n) * SECOND;
       all.push({ at, id: eventId(at, `checkpoint:${c.n}`), kind: "checkpoint", n: c.n, text: c.prompt ?? "" });
     }
-    const why = partly(w);
-    return { ...page(all, query, why ? "messages" : "full"), why };
+    return all;
   }
 
   /** Questions, reports and wishes to publish, as the controller tells of them. */

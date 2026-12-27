@@ -1,7 +1,6 @@
 /* Small text here is --dim, never --faint: on a card and on a column that has less contrast than 4.5 to 1 (WCAG AA). For the same reason nothing is made to look out of reach with opacity. */
 .board { height: 100%; display: flex; flex-direction: column; background: var(--work); }
 .board .toolbar { flex-wrap: wrap; height: auto; min-height: 38px; padding-block: 5px; }
-.board .board-graph { flex: none; }
 
 .board-columns { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(184px, 1fr); gap: var(--space-2); padding: var(--space-2); overflow-x: auto; }
 .board-one { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--space-2); }
@@ -16,6 +15,9 @@
 .board-column.refuses { border-color: transparent; background: none; }
 .board-column.refuses .board-card { background: none; }
 .board-takes { margin: 0 var(--space-2) var(--space-2); font-size: var(--size-s); color: var(--blue); text-align: center; }
+/* Below the columns, so that nothing above it moves when it shows. */
+.board-drop { flex: none; display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: 0 var(--space-2) var(--space-2); padding: var(--space-4); border: 1px dashed var(--tone); border-radius: var(--radius-m); color: var(--tone); font-size: var(--size-s); font-weight: 500; }
+.board-drop.over { border-style: solid; background: var(--select); }
 .board-cards { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-2) var(--space-2); }
 .board-one .board-cards { padding-top: var(--space-2); }
 .board-cards ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
@@ -54,9 +56,6 @@
 .board-more h4 { margin-top: var(--space-1); color: var(--dim); }
 .board-more pre { font: inherit; white-space: pre-wrap; max-height: 240px; overflow: auto; }
 
-@media (max-width: 760px) {
-  .board .board-graph span { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   .board *, .board *::before, .board *::after { animation: none; transition: none; scroll-behavior: auto; }
 }

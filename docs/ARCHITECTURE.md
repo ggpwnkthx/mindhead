@@ -64,7 +64,8 @@ can't know from there. Both are done next to the board.
 **Terminals belong to the supervisor.** It keeps a headless copy of every screen
 and sends that to whoever attaches, followed by what comes after. The copy also
 answers the questions programs ask their terminal, so an agent starts fine with
-nobody watching.
+nobody watching. One of them is whether anybody wants to know how the program stands
+(OSC 7501). Pi asks it, and then says when one of its dialogs waits for somebody.
 
 **Containers are disposable, volumes aren't.** Starting a stopped workspace makes
 its containers again, with current images. Code, home and nested images are
@@ -228,7 +229,7 @@ without the workspace.
 | What a container may be | [engine/spec.ts](../src/engine/spec.ts), checked by [engine/audit.ts](../src/engine/audit.ts) |
 | How a workspace is made, started, archived, removed | [core/workspaces.ts](../src/core/workspaces.ts) |
 | What is said about a start that failed, and how many did | [core/starts.ts](../src/core/starts.ts) |
-| Pinning and archiving in the window | [web/organize.tsx](../src/web/organize.tsx); what is at hand is in [web/organize.ts](../src/web/organize.ts) |
+| Pinning and archiving | what all have in common [shared/organizing.ts](../src/shared/organizing.ts); in the window [web/organize.tsx](../src/web/organize.tsx); what is at hand is in [web/organize.ts](../src/web/organize.ts) |
 | Images | [images/](../images), built by [engine/images.ts](../src/engine/images.ts) |
 | Harnesses, and the logins each takes | [core/harnesses.ts](../src/core/harnesses.ts) |
 | What harnesses and models are good for | [core/harnesses.ts](../src/core/harnesses.ts), [core/about.ts](../src/core/about.ts) |
@@ -245,7 +246,8 @@ without the workspace.
 | Prompt templates and saved commands | [shared/snippets.ts](../src/shared/snippets.ts) (filling blanks, what is for a project), kept in [core/snippets.ts](../src/core/snippets.ts), their page [web/snippets.tsx](../src/web/snippets.tsx) |
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md); what keeps it from being reset [shared/lead.ts](../src/shared/lead.ts) |
-| What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), its box [web/agent/composer.tsx](../src/web/agent/composer.tsx) |
+| What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), in the window [web/agent/lined.tsx](../src/web/agent/lined.tsx) |
+| When nothing may be typed into an agent, since it waits at a prompt | [shared/prompt.ts](../src/shared/prompt.ts), the question in the window [web/at-prompt.tsx](../src/web/at-prompt.tsx) |
 | Which models an orchestrator's agents may use | [core/allowed.ts](../src/core/allowed.ts), picked in [web/allowed.tsx](../src/web/allowed.tsx) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
 | Noticing what changed in a repository | [guest/changes.ts](../src/guest/changes.ts), [guest/repo.ts](../src/guest/repo.ts) |
@@ -266,7 +268,7 @@ without the workspace.
 | What a running agent is doing right now | [guest/status-line.ts](../src/guest/status-line.ts), [shared/now.ts](../src/shared/now.ts), [web/ui/right-now.tsx](../src/web/ui/right-now.tsx) |
 | What happened to a task, and what doesn't add up | [shared/history.ts](../src/shared/history.ts), [shared/problems.ts](../src/shared/problems.ts), [web/ui/task-history.tsx](../src/web/ui/task-history.tsx) |
 | Test runs | [shared/tests.ts](../src/shared/tests.ts), [guest/tests.ts](../src/guest/tests.ts), reading results [guest/test-results.ts](../src/guest/test-results.ts), [web/views/tests.tsx](../src/web/views/tests.tsx) |
-| Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx) |
+| Board, task graph, comparison | [web/views/board.tsx](../src/web/views/board.tsx), [web/views/graph.tsx](../src/web/views/graph.tsx), [web/views/compare.tsx](../src/web/views/compare.tsx), which has two versions of a file compared by [core/against.ts](../src/core/against.ts) |
 | The preview's view: picking, errors, screenshots | [web/views/preview.tsx](../src/web/views/preview.tsx), [web/views/preview](../src/web/views/preview) |
 | The preview: the proxy, the script in the page, what it and the window say to each other | [core/preview.ts](../src/core/preview.ts), [preview/inject.ts](../src/preview/inject.ts), [shared/preview.ts](../src/shared/preview.ts), [web/preview-bridge.ts](../src/web/preview-bridge.ts) |
 | API methods | [server/api.ts](../src/server/api.ts) |

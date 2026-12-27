@@ -1,7 +1,7 @@
 /** The app an agent works on, next to the agent: to look at, to point at, and to see what goes wrong in it. */
 
 import { ArrowLeft, ArrowRight, ExternalLink, MonitorSmartphone, MousePointerClick, RotateCw, Unplug } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ComponentType, type KeyboardEvent as Key, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as Key, type RefObject } from "react";
 import type { Workspace } from "../../shared/types.ts";
 import { AWAY, isHere, PortPick } from "../ports.tsx";
 import { type PickedElement, type PreviewControls, type PreviewError, usePreviewBridge } from "../preview-bridge.ts";
@@ -10,15 +10,15 @@ import { previewLook } from "../status.ts";
 import { loadStored, message, plural, rpc, saveStored, toast, useApp, useStored } from "../store.ts";
 import { Banner, Button, Choice, Count, Empty, IconButton, isMod, keyName, Loading, shortcut, StatusDot, Toolbar } from "../ui.tsx";
 import { addressIn, pathIn } from "./preview/address.ts";
-import { worstOf } from "./preview/errors.ts";
+import { current, isEarlier, type Load, withLoad, worstOf } from "./preview/errors.ts";
 import { ErrorsPanel } from "./preview/errors-panel.tsx";
-import { countText, errorsTold, type Here, MESSAGE_LIMITS, picksMessage } from "./preview/message.ts";
+import { countText, earlierText, errorsTold, type Here, MESSAGE_LIMITS, picksMessage } from "./preview/message.ts";
 import { PickTray, usePicks } from "./preview/picks.tsx";
 import { filesFor } from "./preview/place.tsx";
 import { usePlaces } from "./preview/places.ts";
 import { Screenshots } from "./preview/shot.tsx";
 import { type Size, SIZES, Stage } from "./preview/stage.tsx";
-import { useTelling } from "./preview/telling.ts";
+import { useSent, useTelling } from "./preview/telling.ts";
 import "./preview.css";
 
 /** What a tool of the preview gets to work with. */
@@ -118,8 +118,20 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     return () => clearTimeout(timer);
   }, [loaded, page.connected, plain]);
   const off = plain || silent;
+
+  // ── What went wrong, in this load and in earlier ones ──────────────────
+
+  const [keep, setKeep] = useStored(`${key}.keep`, true);
+  const [known, setKnown] = useState<readonly Load[]>([]);
   // What is left from the page before isn't about this one.
-  const errors = off ? NONE : page.errors;
+  const loads = withLoad(known, off ? { errors: NONE } : page, keep);
+  if (loads !== known) setKnown(loads);
+  const errors = loads.find((l) => !isEarlier(l))?.errors ?? NONE;
+  const clearErrors = () => { setKnown([]); page.clearErrors(); };
+  const idle = w.agent.state === "idle";
+  const [rest, setRest] = useState({ idle, from: 0 });
+  if (rest.idle !== idle) setRest({ idle, from: Date.now() });
+  const news = useMemo(() => current(loads, rest.from), [loads, rest.from]);
 
   // ── Where it is ────────────────────────────────────────────────────────
 
@@ -139,7 +151,8 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
 
   // ── What the agent is told ─────────────────────────────────────────────
 
-  const here: Here = { port, origins: [origin ?? "", straight ?? ""] };
+  const { previews } = useApp();
+  const here: Here = { port, origins: [origin ?? "", straight ?? ""], beside: previews.filter((p) => p.workspaceId === w.id && p.port !== port) };
   const places = usePlaces(w, origin ?? "http://localhost");
   const passOn = async (text: string, words = "Sent to the agent") => {
     const now = say.now;
@@ -149,17 +162,20 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
     return ok;
   };
   const sendPicks = async () => {
-    const files = await filesFor(places, picks.all.flatMap((p) => p.element.source?.file ?? []));
-    if (await passOn(picksMessage(picks.all, here, files))) { picks.clear(); setTray(undefined); }
+    // Others can be picked, written or brought back while it is on its way.
+    const those = picks.all;
+    const files = await filesFor(places, those.flatMap((p) => p.element.source?.file ?? []));
+    if (await passOn(picksMessage(those, here, files)) && !picks.sent(those)) setTray((now) => (now === "picks" ? undefined : now));
   };
   const writeErrors = async (some: PreviewError[], itself = false) => errorsTold(some, here, { files: await filesFor(places, some.slice(0, MESSAGE_LIMITS.errors).flatMap((e) => e.source?.url ?? [])), itself });
+  const [sentAt, noteSent] = useSent(`${key}.sent`);
   const sendErrors = async (some: PreviewError[]) => {
     const { text, listed } = await writeErrors(some);
-    if (await passOn(text)) mark(listed);
+    if (await passOn(text)) { mark(listed); noteSent(listed); }
   };
-  const mark = useTelling(w, `${key}.told`, telling, errors, async (news, begin) => {
+  const mark = useTelling(w, `${key}.told`, telling, news, async (news, begin) => {
     const { text, listed } = await writeErrors(news, true);
-    if (begin(listed)) await passOn(text, `Told the agent about ${plural(listed.length, "new error")}`);
+    if (begin(listed) && await passOn(text, `Told the agent about ${plural(listed.length, "new error")}`)) noteSent(listed);
   });
 
   // ── Picking ────────────────────────────────────────────────────────────
@@ -182,8 +198,10 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
   latestPick.current = pick;
   useEffect(() => {
     const onKey = (e: KeyboardEvent & { mindhead?: boolean }) => {
-      // Two previews side by side: the first one takes it.
+      // Two previews side by side: the one it was pressed in takes it, or else the first.
       if (!isMod(e) || e.code !== "KeyB" || e.mindhead) return;
+      const pressedIn = (e.target as Element | null)?.closest?.(".preview");
+      if (pressedIn && pressedIn !== pickButton.current?.closest(".preview")) return;
       // Under a dialog, a menu or the search nobody sees what it would pick.
       shortcut(e, () => void latestPick.current());
     };
@@ -199,7 +217,8 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
   if (error) return <div className="preview"><Toolbar><PortPick w={w} port={port} /></Toolbar><Empty title="The port can't be opened" action={<Button onClick={again}>Try again</Button>}>{error}</Empty></div>;
   const url = straight ? straight + at : origin && origin + at;
   const look = previewLook(off || !page.connected ? undefined : worstOf(errors));
-  const errorWords = off || !page.connected ? look.label : countText(errors, ", ") || look.label;
+  const failures = errors.filter((e) => e.level === "error").length;
+  const errorWords = (off || !page.connected ? look.label : countText(errors, ", ") || look.label) + earlierText(loads.filter(isEarlier).flatMap((l) => l.errors));
   return (
     <div className="preview">
       <Toolbar onSubmit={(e) => { e.preventDefault(); goTo(String(new FormData(e.currentTarget).get("path"))); (document.activeElement as HTMLElement | null)?.blur(); }}>
@@ -215,7 +234,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
             <IconButton icon={MousePointerClick} label={off ? "Elements can't be picked on this page" : page.picking ? "Stop picking" : "Pick an element"} keys={keyName("B")} active={page.picking} disabled={!page.connected} onClick={() => void pick()} />
           </span>
           {picks.all.length > 0 && <button type="button" className="btn ghost" aria-expanded={tray === "picks"} aria-label={`${plural(picks.all.length, "element")} picked`} data-tip="What you picked" onClick={() => toggle("picks")}><Count n={picks.all.length} label={plural(picks.all.length, "element")} />Picked</button>}
-          <button type="button" className="btn ghost" aria-expanded={tray === "errors"} aria-label={`Errors of the page: ${errorWords}`} data-tip={errorWords} onClick={() => toggle("errors")}><StatusDot look={look} quiet />{errors.length || "Errors"}</button>
+          <button type="button" className="btn ghost" aria-expanded={tray === "errors"} aria-label={`Errors of the page: ${errorWords}`} data-tip={errorWords} onClick={() => toggle("errors")}><StatusDot look={look} quiet />{failures || "Errors"}</button>
           {url && TOOLS.map((Tool, i) => <Tool key={i} {...{ w, port, url, frame, page, reload }} picked={picks.all.find((p) => p.id === fresh)?.element} />)}
         </div>
       </Toolbar>
@@ -231,7 +250,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
       {tray && (
         <div className="preview-below" onKeyDown={closeOnEscape}>
           {tray === "picks" ? <PickTray {...{ w, picks, fresh, here, places, say }} canPick={page.connected && !page.picking} onPick={() => void pick()} onSend={sendPicks} onClose={() => setTray(undefined)} />
-            : <ErrorsPanel {...{ w, errors, off, here, places, say, telling }} onTelling={(on) => { if (on) mark(errors); setTelling(on); }} onSend={(some) => sendErrors(some)} onClear={page.clearErrors} onClose={() => setTray(undefined)} />}
+            : <ErrorsPanel {...{ w, loads, off }} elsewhere={off ? undefined : page.elsewhere} {...{ here, places, say, telling, keep, sentAt }} onKeep={setKeep} onTelling={(on) => { if (on) mark(loads.flatMap((l) => l.errors)); setTelling(on); }} onSend={sendErrors} onClear={clearErrors} onClose={() => setTray(undefined)} />}
         </div>
       )}
     </div>

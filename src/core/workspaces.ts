@@ -12,10 +12,14 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
+import { type Back, inTurn, whyNotArchived } from "../shared/organizing.ts";
 import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
+import { isBlank } from "../shared/plain.ts";
+import { atPrompt, AtPrompt, HalfTyped, promptLine } from "../shared/prompt.ts";
+import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, isMissing, LABEL } from "../engine/engine.ts";
@@ -50,6 +54,8 @@ export interface CreateParams {
   /** A branch, tag or commit; the project's default branch if left out. */
   base?: string;
   prompt?: string;
+  /** {{branch}} and {{workspace}} in the prompt are blanks of a template, and become its own. In any other text they are what somebody wrote, and so they are in this one where only some places are named. */
+  fillIn?: FillIn;
   nested?: boolean;
   egress?: WorkspaceConfig["egress"];
   limits?: Partial<WorkspaceConfig["limits"]>;
@@ -231,7 +237,7 @@ export class Workspaces {
     const model = this.app.logins.wanted({ harness: h.id, projectId: project.id, hostId, model: asked.model ?? (h.id === project.defaults.harness ? project.defaults.model : undefined) });
     const skillCopies = picks === undefined ? [] : await this.app.skills.atStart(picks, h.id);
     const taken = (name: string) => this.app.store.workspaces.all().some((w) => w.name === name);
-    const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? p.prompt, taken);
+    const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? (p.prompt && p.fillIn ? fillAtStart(p.prompt, { name: "", branch: "" }, p.fillIn) : p.prompt), taken);
 
     const mirror = this.app.mirror(project);
     const { stale } = await this.app.origins.update(project);
@@ -244,6 +250,10 @@ export class Workspaces {
     const barred = this.app.publicSkills.barred({ projectId: project.id, publicSkills: p.publicSkills });
     if (barred) throw new Barred(barred);
 
+    const branch = checkBranch(`mindhead/${name}`);
+    const written = p.prompt?.trim() || undefined;
+    // Filled in before it is trimmed, or the places of its blanks would be off.
+    const prompt = written && p.fillIn ? fillAtStart(p.prompt!, { name, branch }, p.fillIn).trim() : written;
     const config: WorkspaceConfig = {
       id: newId(),
       name,
@@ -251,9 +261,10 @@ export class Workspaces {
       hostId,
       harness: h.id,
       model,
-      branch: checkBranch(`mindhead/${name}`),
+      branch,
       base,
-      prompt: p.prompt?.trim() || undefined,
+      prompt,
+      asked: prompt === written ? undefined : written,
       parentId: p.parentId,
       role: p.role,
       issue: p.issue,
@@ -513,7 +524,7 @@ export class Workspaces {
 
   private mainSpec(config: WorkspaceConfig, project: ProjectConfig, h: Harness, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, ip: string): ContainerSpec {
     const n = names(config.id);
-    const { prompt: _prompt, skillCopies, ...rest } = config;
+    const { prompt: _prompt, asked: _asked, skillCopies, ...rest } = config;
     // A label can recover library choices for a task. A person's copy needs the files kept with it.
     if (skillCopies?.length) rest.skills = rest.skills?.filter((id) => !skillCopies.some((s) => s.pick === id));
     return {
@@ -717,7 +728,10 @@ export class Workspaces {
       }
       if (running) {
         // One that was archived while its host was away.
-        if (config.archivedAt) await this.stop(config.id).catch(() => {});
+        if (config.archivedAt) {
+          this.app.store.workspaces.put({ ...this.config(config.id), archivedRunning: { cut: inTurn(live.agent) } });
+          await this.stop(config.id).catch(() => {});
+        }
         else {
           const link = this.connect(config, engine);
           // Not without the kernel's word on it, which comes over the link.
@@ -795,7 +809,7 @@ export class Workspaces {
 
   // ── Pinning and archiving ──────────────────────────────────────────────
 
-  /** To the top of the list, or back to where it was. */
+  /** Kept at hand in the window and first in `mindhead ls`, or no longer. */
   pin(id: string, pinned = true): Workspace {
     const config = this.config(id);
     if (pinned && config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
@@ -816,12 +830,14 @@ export class Workspaces {
     const config = this.config(id);
     const live = this.live.get(id)!;
     if (config.archivedAt) return {};
-    if (live.state === "creating" || live.state === "removing") throw new Error(`${config.name} is busy; try again in a moment`);
-    const under = this.app.orchestrators.runningUnder(config);
-    if (under.length) throw new Error(`${config.role ? "its agents are" : "what it started is"} still running: ${under.join(", ")}. Stop or remove them first`);
+    const why = whyNotArchived(this.get(id), this.all());
+    if (why) throw new Error(why);
     return this.exclusive(id, async () => {
       let saved: string | undefined;
       let engine: Engine | undefined;
+      // On a host that answers, one that can't be reached was running all the same.
+      const ran = live.state === "running" || live.state === "unreachable";
+      let archivedRunning: WorkspaceConfig["archivedRunning"];
       try { engine = this.app.hosts.engine(config.hostId); } catch { /* its host is away */ }
       if (engine) {
         this.update(id, { detail: "Archiving" });
@@ -837,9 +853,11 @@ export class Workspaces {
         } finally {
           live.saving = false;
         }
+        // Only now, since its turn may have ended while its work was fetched.
+        if (ran) archivedRunning = { cut: inTurn(live.agent) };
         await this.halt(config);
       }
-      this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now() });
+      this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now(), archivedRunning });
       this.givenUp(id);
       // What waited for it belongs to a moment that has passed.
       this.app.store.messages.deleteWhere((m) => m.to === id);
@@ -856,11 +874,20 @@ export class Workspaces {
     });
   }
 
-  unarchive(id: string): Workspace {
-    const config = this.config(id);
-    if (config.archivedAt) this.app.store.workspaces.put({ ...config, archivedAt: undefined });
+  /**
+   * Back as it was: started again if it ran, with a queue that goes on unless
+   * the person had paused it. That start goes on by itself, and if it fails the
+   * workspace says so. A turn that was cut short is lost.
+   */
+  unarchive(id: string): Back {
+    const { archivedRunning, ...config } = this.config(id);
+    if (!config.archivedAt) return {};
+    this.app.store.workspaces.put({ ...config, archivedAt: undefined });
+    this.app.queue.broughtBack(id);
     this.app.changed();
-    return this.get(id);
+    if (!archivedRunning) return {};
+    void this.start(id).catch(() => {});
+    return { started: true, cut: archivedRunning.cut };
   }
 
   /** What its containers use right now. */
@@ -1065,8 +1092,9 @@ export class Workspaces {
     if (!signal.aborted) say(`The setup command is still running after ${took(this.setupMs)}; the agent starts beside it.`);
   }
 
-  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. */
-  async say(id: string, text: string, by: Said["by"] = "person"): Promise<SentHow> {
+  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. One that waits at a prompt of its harness gets it only with `force`: Enter could answer that. */
+  async say(id: string, text: string, by: Said["by"] = "person", force = false): Promise<SentHow> {
+    if (isBlank(text)) throw new Error("there is nothing to say");
     const later = (): SentHow => { this.app.queue.keep(id, text, by); return "later"; };
     if (this.comingUp(id)) return later();
     const agent = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
@@ -1081,15 +1109,24 @@ export class Workspaces {
       if (agentStart?.fresh && harnessOf(harness).resume.length) return later();
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
-      await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
+      await this.typeTo(id, started.id, text, true, force);
       this.app.search.keep(id, { by }, text);
       return "started";
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
-    await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
+    await this.typeTo(id, agent.id, text, justNow, force);
     this.app.search.keep(id, { by }, text);
     return "sent";
+  }
+
+  /** The supervisor looks once more right before it types: it knows of a prompt first, and one that was just started may come up with one. */
+  private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean): Promise<void> {
+    // What the harness itself says: a question in the inbox is no prompt, and doesn't hide one either.
+    const agent = this.live.get(id)?.agent;
+    if (!force && agent && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+    const got = await this.link(id).call<{ atPrompt?: { line?: unknown }; half?: unknown } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force }, 60_000);
+    if (got?.atPrompt) throw new (got.half === true ? HalfTyped : AtPrompt)(promptLine({ message: plain(got.atPrompt.line, 500) }));
   }
 
   async readAgent(id: string, lines: number): Promise<string> {

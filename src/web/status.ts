@@ -8,6 +8,7 @@
 
 import { crewOf, type AppState, type AuditReport, type DeviceInfo, type Host, type LoginInfo, type ProviderUsage, type RoomInfo, type Step, type Task, type TerminalInfo, type Workspace } from "../shared/types.ts";
 import { levelOf } from "../shared/usage.ts";
+import { type Wait, WAIT_LABEL } from "../shared/waiting.ts";
 import { plural } from "./format.ts";
 
 export type Tone =
@@ -97,8 +98,16 @@ const TASK: Record<Task["state"], Look> = {
   dropped: look("stopped", "Dropped"),
 };
 
-/** While its agent is at it, a task looks like its agent. `status` is that agent's, where it is there already. */
-export const taskLook = (t: Pick<Task, "state">, status?: Status): Look => (t.state === "running" && status ? workspaceLook(status) : TASK[t.state]);
+const WAIT_TONE: Record<Wait["on"], Tone> = { archived: "held", tasks: "held", paused: "held", assessment: "held", approval: "needs", removal: "held", host: "held", service: "held", room: "next" };
+
+/**
+ * While its agent is at it, a task looks like its agent. `status` is that agent's, where it is there already.
+ * A planned one looks like what it waits for. Without `wait`, for where only its state is known, it is just next.
+ */
+export function taskLook(t: Pick<Task, "state">, status?: Status, wait?: Wait): Look {
+  if (t.state === "running" && status) return workspaceLook(status);
+  return t.state === "waiting" && wait ? look(WAIT_TONE[wait.on], WAIT_LABEL[wait.on]) : TASK[t.state];
+}
 
 // ── Tests ────────────────────────────────────────────────────────────────
 
@@ -182,6 +191,7 @@ const USAGE: Record<ReturnType<typeof levelOf>, Look> = {
   limited: look("failed", "Limited"),
   near: look("needs", "Nearly used up"),
   ok: look("ready", "Fine"),
+  balance: look("ready", "Balance only"),
   unknown: look("unknown", "Nothing known"),
 };
 export const usageLook = (u: ProviderUsage): Look => USAGE[levelOf(u)];
