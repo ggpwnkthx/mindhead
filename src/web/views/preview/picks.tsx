@@ -28,6 +28,8 @@ export interface Picks {
   /** Both answer with what brings back what they took. */
   remove(id: string): () => void;
   clear(): () => void;
+  /** Takes those that went out, unless something else is written there by now. Says whether any are left. */
+  sent(those: readonly Pick[]): boolean;
 }
 
 /** Outside of the component, since an Undo may be pressed when another one shows the picks, or none. */
@@ -81,6 +83,10 @@ export function usePicks(key: string): Picks {
     write: (id, note) => put(key, read(key).map((p) => (p.id === id ? { ...p, note } : p))),
     remove: (id) => take((p) => p.id === id),
     clear: () => take(() => true),
+    sent(those) {
+      take((p) => those.some((s) => s.id === p.id && s.note === p.note));
+      return read(key).length > 0;
+    },
   };
 }
 
