@@ -34,12 +34,18 @@ stays and you are told which. The repository itself isn't touched.
   "baseImage": "docker.io/library/ubuntu:26.04",
   "build": { "network": "host", "caFile": "/etc/ssl/corp-ca.pem", "registry": "https://npm.corp.example" },
   "allow": ["registry.npmjs.org", "pypi.org"],
-  "modelCatalog": "https://models.dev/api.json"
+  "modelCatalog": "https://models.dev/api.json",
+  "defaultSkillRepos": true
 }
 ```
 
 Harnesses are installed from `registry`, if there is one, and asked for there. With an
 empty `modelCatalog`, Mindhead reads none, and the notes stay as they came with it.
+
+With `defaultSkillRepos` set to `false`, Mindhead neither adds nor fetches the
+[three public skill repositories that come with it](SKILLS.md#the-three-that-come-with-mindhead).
+Those it has added already stay until you remove them. Which ones an installation was given is kept
+in its database, not here.
 
 ## `~/.config/mindhead/harnesses.json`
 

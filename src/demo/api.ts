@@ -23,7 +23,7 @@ import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { atPrompt, AtPrompt, type Force, promptLine } from "../shared/prompt.ts";
 import { demoIssues } from "./issues.ts";
-import { demoPublicSkill } from "./public-skills.ts";
+import { demoFetched, demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
 import { auditOf, sha, summaryOf, terminal } from "./state.ts";
@@ -495,7 +495,11 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const skill = { id: id + "/example", name: "example", description: "A demo skill.", repository: id, path: "example", commit, files: [{ path: "SKILL.md", size: 60 }], exec: [], rev: "demo" };
       return put(s.skillRepos, { id, url: "https://github.com/" + id, projects: projects ?? [], commit, skills: [skill] });
     }),
-    "skill.repo.update": ({ id }) => ({ commit: sha(id), added: [], changed: [], gone: [] }),
+    "skill.repo.update": ({ id }) => change((s) => {
+      const repo = s.skillRepos.find((r) => r.id === id);
+      if (repo?.waiting) return { commit: repo.commit, added: put(s.skillRepos, demoFetched(repo)).skills.map((k) => k.id), changed: [], gone: [] };
+      return { commit: sha(id), added: [], changed: [], gone: [] };
+    }),
     "skill.repo.delete": ({ id }) => change((s) => drop(s.skillRepos, id)),
     "skill.repo.share": ({ id, projects }) => change((s) => { const repo = s.skillRepos.find((r) => r.id === id); if (repo) repo.projects = projects; }),
     "skill.repo.get": () => "---\nname: example\ndescription: A demo skill.\n---\n",

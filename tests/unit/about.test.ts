@@ -8,7 +8,7 @@ import { services } from "../../src/core/providers.ts";
 
 const service = (id: string) => services().get(id)!;
 const model = (released: string, more: object = {}) => ({ tool_call: true, release_date: released, cost: { input: 1, output: 2 }, limit: { context: 200_000 }, ...more });
-const config = (value: object) => writeFileSync(paths.configFile(), JSON.stringify(value));
+const config = (value: object) => writeFileSync(paths.configFile(), JSON.stringify({ defaultSkillRepos: false, ...value }));
 afterEach(() => { writeFileSync(paths.configFile(), OFFLINE); rmSync(paths.catalogFile(), { force: true }); });
 
 test("each agent harness has a description and any native service exists", () => {

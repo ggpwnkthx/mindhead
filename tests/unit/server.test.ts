@@ -1,10 +1,15 @@
 import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir } from "../home.ts";
+import { OFFLINE, tempDir } from "../home.ts";
+
+const home = tempDir("mindhead-test-");
+mkdirSync(join(home, "config"));
+writeFileSync(join(home, "config/config.json"), OFFLINE);
 
 // Without a PATH it finds no container engine, so it leaves the machine's alone.
 const server = Bun.spawn([process.execPath, join(import.meta.dir, "../../src/cli/main.ts"), "serve", "--port", "0"], {
-  env: { MINDHEAD_HOME: tempDir("mindhead-test-"), PATH: "/nowhere", HOME: "/nowhere" },
+  env: { MINDHEAD_HOME: home, PATH: "/nowhere", HOME: "/nowhere" },
   stdout: "pipe",
   stderr: "inherit",
 });

@@ -114,7 +114,9 @@ left on the host outside the workspace.
 
 [skill-repos.ts](../src/core/skill-repos.ts) keeps each public skill source in
 its own bare repository. It uses the mirrors' git commands to fetch HEAD on
-add or update. The controller stores the commit, projects and skill listing
+add or update. The three that come with Mindhead are fetched after a start, at the commit
+named there. A setting in the store keeps which of them the installation was given, so that
+one that was removed stays away. The controller stores the commit, projects and skill listing
 in SQLite. It reads blobs at that commit for a preview or copy. The library
 and the listing use the same checks and content revision. A copy keeps its
 own files and a record of where they came from.
