@@ -505,8 +505,10 @@ test("a harness answers without tools, and gets the model's login and nothing el
   expect(claude.slice(-2)).toEqual(["--model", "haiku"]);
   expect(answerArgv(harness("codex"), undefined).join(" ")).toContain("exec --skip-git-repo-check --ephemeral --ignore-rules --color never --sandbox read-only");
   expect(() => answerArgv(harness("shell"), undefined)).toThrow("can't answer a single question");
-  const { h } = fitted({ harness: "codex", model: "openrouter/x/y" });
-  if (h.via) expect(answerArgv(h, "x/y").join(" ")).toContain("model_provider=");
+  // At another service, the command that answers is told where that is, too.
+  const { h, model } = fitted({ harness: "codex", model: "minimax" });
+  expect(h.via?.provider).toBe("minimax");
+  expect(answerArgv(h, model)).toContain('model_provider="mindhead-minimax"');
   app.secrets.set("all", "ANTHROPIC_API_KEY", "a");
   app.secrets.set(project.id, "DEPLOY_KEY", "secret");
   app.logins.store.put({ id: "git.example.org", name: "x", git: { kind: "gitea", host: "git.example.org", url: "https://git.example.org" } as any, token: "t", projects: "all", at: 1, use: "login" });

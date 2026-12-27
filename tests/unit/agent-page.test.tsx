@@ -132,7 +132,11 @@ test("its pull request is in the header, whatever comes next for the work", () =
 test("what an agent wrote is text", () => {
   const evil = "<img src=x onerror=alert(1)>";
   const of: AppState = { ...app, workspaces: app.workspaces.map((w) => (w.id === "w_email" ? { ...w, prompt: evil, detail: evil, progress: { ...w.progress!, log: evil } } : w)) };
-  expect(page("w_email", { of })).not.toContain("<img");
+  const html = page("w_email", { of });
+  expect(html).not.toContain("<img");
+  // Shown, each in its place: the task, why it failed, and the log. The header's tooltip alone wouldn't do.
+  const text = "&lt;img src=x onerror=alert(1)&gt;";
+  for (const shown of [`<blockquote>${text}</blockquote>`, `<p>${text}</p>`, `<pre>${text}</pre>`]) expect(html).toContain(shown);
 });
 
 test("the menu has no views, and what goes out goes out from Changes", () => {
