@@ -107,6 +107,9 @@ export class ProtocolError extends Error {}
 /** An error the other side reported on purpose; its message is meant to be read. */
 export class RemoteError extends Error {}
 
+/** It was asked, and no answer came: what was to be done there may be done all the same, now or later. */
+export class Unanswered extends Error {}
+
 type Message =
   | { t: "req"; id: number; m: string; p: unknown }
   | { t: "res"; id: number; ok: true; r: unknown }
@@ -147,7 +150,7 @@ export class Peer {
     if (timeoutMs > 0) {
       entry.timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`${method} timed out after ${Math.round(timeoutMs / 1000)}s`));
+        reject(new Unanswered(`${method} timed out after ${Math.round(timeoutMs / 1000)}s`));
       }, timeoutMs);
     }
     this.pending.set(id, entry);
@@ -173,7 +176,7 @@ export class Peer {
     this.closed = true;
     for (const { reject, timer } of this.pending.values()) {
       clearTimeout(timer);
-      reject(new Error(reason));
+      reject(new Unanswered(reason));
     }
     this.pending.clear();
   }

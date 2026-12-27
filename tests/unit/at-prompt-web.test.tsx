@@ -1,9 +1,10 @@
 /** "Send now" at an agent that waits at a prompt in its terminal: the window asks before anything is typed there (#77). */
 
 import { beforeEach, expect, test } from "bun:test";
+import { demoIssues } from "../../src/demo/issues.ts";
 import { demoState } from "../../src/demo/state.ts";
 import { AtPrompt } from "../../src/shared/prompt.ts";
-import { openPage } from "./fake-page.ts";
+import { type FakeElement, openPage } from "./fake-page.ts";
 import { standIn } from "./fake-store.ts";
 
 /** An idle one of the demo's, brought to a prompt, with a message that waits. */
@@ -20,9 +21,9 @@ let notices: string[] = [];
 /** What the server does with something that isn't forced. */
 let refuses: Error | undefined;
 standIn({
-  useApp: () => state,
+  useApp: () => state, usePrefs: () => ({ picks: {} }),
   sentWords: (words: string) => () => words,
-  rpc: async (method: string, p: Record<string, unknown>) => { calls.push([method, p]); if (refuses && !p.force) throw refuses; return "sent"; },
+  rpc: async (method: string, p: Record<string, unknown>) => { if (method === "project.issues") return demoIssues("p_shop"); calls.push([method, p]); if (refuses && !p.force) throw refuses; return "sent"; },
   attempt: async (job: () => Promise<unknown>, done?: string | ((r: unknown) => string)) => {
     try { const value = await job(); if (done) notices.push(typeof done === "string" ? done : done(value)); return { ok: true, value }; } catch (err) { notices.push(`failed: ${(err as Error).message}`); return { ok: false }; }
   },
@@ -30,6 +31,9 @@ standIn({
 const page = openPage();
 const { TypeThere } = await import("../../src/web/at-prompt.tsx");
 const { Lined } = await import("../../src/web/agent/lined.tsx");
+const { StartBox } = await import("../../src/web/start.tsx");
+const { ProjectIssues } = await import("../../src/web/pages/project-issues.tsx");
+const { readIssues } = await import("../../src/web/issues.ts");
 const { sayTo } = await import("../../src/web/say.ts");
 
 const w = () => state.workspaces.find((x) => x.id === "w_docs")!;
@@ -98,4 +102,32 @@ test("without a prompt it is sent at once, and any other error is only told", as
   await page.click(page.get('[aria-label="Send now"]'));
   expect([box(), notices.at(-1)]).toEqual([undefined, "failed: its workspace isn't running"]);
   expect(calls).toHaveLength(2);
+});
+
+test("a goal for an orchestrator asks the same, keeps what was written on a no, and goes with force on a yes", async () => {
+  await page.show(() => <><StartBox project="p_shop" /><TypeThere /></>);
+  await page.click(page.button("Orchestrator"));
+  const goal = () => page.get('textarea[aria-label="The task"]') as FakeElement & { value: string };
+  await page.type(goal(), "Build the cart");
+  const p = { projectId: "p_shop", goal: "Build the cart", fillIn: true };
+  await page.press("Enter");
+  expect(calls).toEqual([["orchestrator.begin", { ...p, force: undefined }]]);
+  // The way to the terminal is the orchestrator's own.
+  expect(page.get("dialog footer a").getAttribute("href")).toBe("#/w/w_lead/terminal");
+  await page.click(page.button("Cancel"));
+  expect([goal().value, calls.length, notices]).toEqual(["Build the cart", 1, []]);
+  await page.click(page.button("SendEnter"));
+  await page.click(page.button("Type it there"));
+  expect(calls.slice(1)).toEqual([["orchestrator.begin", { ...p, force: undefined }], ["orchestrator.begin", { ...p, force: true }]]);
+  expect(goal().value).toBe("");
+});
+
+test("so do issues that are given to it", async () => {
+  await readIssues("p_shop");
+  await page.show(() => <><ProjectIssues projectId="p_shop" /><TypeThere /></>);
+  await page.click(page.all('[aria-label^="Give to the orchestrator: #"]')[0]!);
+  expect(calls).toHaveLength(1);
+  expect(box()!.textContent).toContain("It waits at a prompt in its terminal");
+  await page.click(page.button("Type it there"));
+  expect(calls[1]).toEqual(["orchestrator.issues", { ...calls[0]![1], force: true }]);
 });

@@ -280,6 +280,13 @@ test("the demo's issues are awkward, one is worked on, and the orchestrator take
   const give = async (projectId: string, numbers: number[]) => api["orchestrator.issues"]({ projectId, numbers });
   expect(await give("p_shop", [52, 49])).toMatchObject({ id: "w_lead", agent: { state: "working" } });
   expect(await give("p_atlas", [42])).toMatchObject({ role: "orchestrator", state: "creating" });
+  // At a prompt it is refused as by the real one, and goes in with force.
+  demo.workspace("w_lead").agent = { state: "waiting", since: 1, message: "Allow this?" };
+  for (const p of [{ goal: "Build the cart" }, { numbers: [52] }]) {
+    const send = async (force?: boolean) => ("goal" in p ? api["orchestrator.begin"]({ projectId: "p_shop", ...p, force }) : api["orchestrator.issues"]({ projectId: "p_shop", ...p, force }));
+    await expect(send()).rejects.toThrow("Allow this?");
+  }
+  expect(await api["orchestrator.begin"]({ projectId: "p_shop", goal: "Build the cart", force: true })).toMatchObject({ id: "w_lead", agent: { state: "working" } });
   await expect(give("p_shop", [52, 999])).rejects.toThrow("no open issue #999");
 });
 

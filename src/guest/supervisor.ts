@@ -25,6 +25,7 @@ import * as hunks from "./hunks.ts";
 import { Changes } from "./changes.ts";
 import { TestRuns } from "./tests.ts";
 import { Checkpoints } from "./checkpoints.ts";
+import { Deliveries } from "./deliveries.ts";
 import { Limits } from "./limits.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
@@ -94,6 +95,7 @@ export class Supervisor {
   private readonly vitals = new AgentVitals(HOME, (vitals) => this.broadcast("vitals", vitals));
   private readonly tests = new TestRuns(repo.WORKSPACE, join(HOME, ".mindhead", "test-runs.json"), (run) => this.broadcast("tests", run));
   private readonly checkpoints = new Checkpoints();
+  private readonly deliveries = new Deliveries();
   private readonly activity = new ActivityReader(HOME);
   /** Which harness the agent terminal runs. */
   private harness: "claude" | "codex" | "generic" = "generic";
@@ -168,6 +170,7 @@ export class Supervisor {
     mkdirSync(dirname(SOCKET), { recursive: true, mode: 0o700 });
     rmSync(SOCKET, { force: true });
     this.prepareHome();
+    this.deliveries.open(join(HOME, ".mindhead", "typed.json"));
     const { login } = this.config;
     if (login) setInterval(() => this.status.setOwnLogin(this.logins.own(login.file, new RegExp(login.ready))), 3000);
 
@@ -259,6 +262,7 @@ export class Supervisor {
           confirms: true,
           devices: true,
           limits: this.limits.now(),
+          toldTask: this.deliveries.task,
         };
       case "ping": return "pong";
       // Labels can't be changed. This is where another controller finds the name.
@@ -295,7 +299,7 @@ export class Supervisor {
       case "term.resize": return this.terminal(p.id).resize(p.cols, p.rows);
       case "term.close": return this.closeTerminal(p.id);
       case "term.read": return this.terminal(p.id).text(Math.min(Number(p.lines) || 60, 2000));
-      case "term.type": {
+      case "term.type": return this.deliveries.once(p.delivery, async (sending) => {
         const terminal = this.terminal(p.id);
         if (isBlank(String(p.text))) return;
         if (p.whenReady) await terminal.settled();
@@ -305,12 +309,12 @@ export class Supervisor {
         if (may && !may("text")) return refusal();
         // A prompt to the agent starts a turn: what the code is now is worth keeping. That takes a moment, too, so the terminal asks again.
         if (terminal.kind === "agent" && p.submit !== false) await this.startTurn(String(p.text));
-        const typed = await terminal.type(String(p.text), p.submit !== false, may);
+        const typed = await terminal.type(String(p.text), p.submit !== false, may, sending);
         if (typed === "ended") throw new Error("the program in that terminal has ended");
         if (typed === "refused") return refusal();
         if (typed === "half") return { ...refusal(), half: true };
         return;
-      }
+      });
       case "term.state": { const t = this.terminal(p.id); return { running: t.running, exitCode: t.info().exitCode }; }
       case "skill.plan": return this.skills.plan(String(p.by), p.skills);
       case "skill.put": return this.skills.put(String(p.by), p.skill);
@@ -321,7 +325,7 @@ export class Supervisor {
       case "activity.checkpoints": return this.checkpoints.list().then(all => all.slice(0, 100));
       case "activity.list": return this.activity.list(p);
       case "search": return this.search(p);
-      case "agent.tell": return { taken: await this.tell(String(p.text)) };
+      case "agent.tell": return this.deliveries.once(p.delivery, async (sending) => ({ taken: await this.tell(String(p.text), sending) })).then((r) => ({ taken: true, ...r }));
       case "fs.list": return listFolder(String(p.path));
       case "fs.read": return readBlob(String(p.path));
       case "fs.write": return writeBlob(String(p.path), String(p.data));
@@ -375,17 +379,17 @@ export class Supervisor {
   }
 
   /** Says something to the agent, if this is a moment to: between two turns, and with nobody typing. */
-  private async tell(text: string): Promise<boolean> {
+  private async tell(text: string, sending?: () => void): Promise<boolean> {
     const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
     if (!agent) return false;
     const free = () => this.untold !== agent && !agent.composing && this.status.state === "idle" && !this.status.signedOut;
     if (!free()) return false;
     // This takes a moment, and so does what is being typed already. The terminal asks again right before it writes.
     await this.startTurn(text);
-    return (await agent.type(text, true, (what) => (what === "text" ? free() : !atPrompt(this.status)))) === "typed";
+    return (await agent.type(text, true, (what) => (what === "text" ? free() : !atPrompt(this.status)), sending)) === "typed";
   }
 
-  /** Types the task of a harness that doesn't take it with its command: once it is ready, no prompt is in the way and nobody is typing. */
+  /** Types the task of a harness that doesn't take it with its command: once it is ready, no prompt is in the way and nobody is typing. If this ends before that, the controller hands the task over again at the next start, so it has to know. */
   private async typeTask(terminal: Terminal, text: string): Promise<void> {
     this.untold = terminal;
     const may: MayType = (what) => !atPrompt(this.status) && (what === "enter" || !terminal.composing);
@@ -395,7 +399,10 @@ export class Supervisor {
         if (!terminal.running) return;
         if (!may("text")) continue;
         await this.startTurn(text);
-        const typed = await terminal.type(text, true, may);
+        const typed = await terminal.type(text, true, may, () => {
+          this.deliveries.told(terminal.id);
+          this.broadcast("told", { task: terminal.id });
+        });
         if (typed === "typed" || typed === "ended") return;
       }
     } finally {

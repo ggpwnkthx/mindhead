@@ -142,7 +142,7 @@ export class Orchestrators {
   }
 
   /** Gives the project's orchestrator a goal, and makes it first if there is none. */
-  begin(projectId: string, goal?: string, opts: { hostId?: string; /** As for a new workspace: see `CreateParams`. */ fillIn?: FillIn } = {}): Promise<Workspace> {
+  begin(projectId: string, goal?: string, opts: { hostId?: string; /** As for a new workspace: see `CreateParams`. */ fillIn?: FillIn; /** Also while it waits at a prompt in its terminal, which the goal could answer. */ force?: boolean } = {}): Promise<Workspace> {
     // The one that is there is on its way out; a goal is for the next one.
     const resetting = this.resetting.get(projectId);
     if (resetting) return goal?.trim() ? resetting.catch(() => {}).then(() => this.begin(projectId, goal, opts)) : resetting;
@@ -154,12 +154,19 @@ export class Orchestrators {
     return job;
   }
 
-  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string; fillIn?: FillIn }): Promise<Workspace> {
+  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string; fillIn?: FillIn; force?: boolean }): Promise<Workspace> {
     const project = this.app.project(projectId);
     const crew = crewOf(project);
     const { workspaces, store } = this.app;
-    if (crew.paused) this.pause(projectId, undefined);
     const existing = this.of(projectId);
+    // A goal that is refused leaves a paused one as it was.
+    if (goal && existing && workspaces.get(existing.id).state === "running") {
+      if (opts.fillIn) goal = fillAtStart(goal, existing, opts.fillIn);
+      await this.app.queue.say(existing.id, goal, "person", opts.force);
+      if (crew.paused) this.pause(projectId, undefined);
+      return workspaces.get(existing.id);
+    }
+    if (crew.paused) this.pause(projectId, undefined);
     if (!existing) {
       const taken = (name: string) => store.workspaces.all().some((w) => w.name === name);
       return workspaces.create({ projectId, hostId: opts.hostId, harness: crew.harness, model: crew.model, name: unique(slug(`${project.name}-orchestrator`), taken), prompt: goal, fillIn: opts.fillIn, role: "orchestrator" });
@@ -167,11 +174,11 @@ export class Orchestrators {
     if (goal && opts.fillIn) goal = fillAtStart(goal, existing, opts.fillIn);
     const { id } = existing;
     const now = workspaces.get(id);
-    if (now.state === "running") {
-      if (goal) await this.app.queue.say(id, goal);
-    } else if (now.state === "stopped" || now.state === "error") {
+    if (now.state === "running") return now;
+    if (now.state === "stopped" || now.state === "error") {
       // One that never got as far as its first prompt gets this one.
       if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal, asked: undefined });
+      // What it is asked as it comes up nobody has seen yet, so that isn't forced.
       void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch((err) => { if (goal && unsent(err)) this.app.queue.keep(id, goal, "person"); });
     } else if (goal) throw new Error(now.state === "creating" ? "it is just starting; tell it in a moment" : "it can't be reached right now");
     return workspaces.get(id);
@@ -204,7 +211,7 @@ export class Orchestrators {
   }
 
   /** Gives it open issues of the project as its goal. */
-  async issues(projectId: string, numbers: number[]): Promise<Workspace> {
+  async issues(projectId: string, numbers: number[], force = false): Promise<Workspace> {
     const wanted = Array.isArray(numbers) ? [...new Set(numbers)] : [];
     if (!wanted.length) throw new Error("say which issues, by their numbers");
     if (wanted.length > ISSUES_AT_ONCE) throw new Error(`at most ${ISSUES_AT_ONCE} issues at once`);
@@ -214,7 +221,7 @@ export class Orchestrators {
     if (unknown.length) throw new Error(`there is no open issue ${unknown.map((n) => `#${n}`).join(", ")}${open.length >= ISSUES ? ` among the ${ISSUES} newest` : ""}`);
     // Whoever begins while another one does gets that one, and these would be lost.
     await this.starting.get(projectId)?.catch(() => {});
-    return this.begin(projectId, issuesGoal(wanted.map((n) => open.find((i) => i.number === n)!), this.app.forgeName(projectId)));
+    return this.begin(projectId, issuesGoal(wanted.map((n) => open.find((i) => i.number === n)!), this.app.forgeName(projectId)), { force });
   }
 
   /** Takes it away, and its agents with it if that is wanted. Their work is saved first, as the refs that this gives back. */

@@ -19,6 +19,7 @@ import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, 
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { isBlank } from "../shared/plain.ts";
 import { atPrompt, AtPrompt, HalfTyped, promptLine } from "../shared/prompt.ts";
+import { Unanswered } from "../shared/protocol.ts";
 import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
@@ -38,7 +39,7 @@ import { opening } from "./orchestrators.ts";
 import { LABELS, Progress } from "./progress.ts";
 import { providers } from "./providers.ts";
 import { Barred } from "./public-skills.ts";
-import { newId, shortHash, slug, suggestName, unique } from "./names.ts";
+import { delivery, newId, shortHash, slug, suggestName, unique } from "./names.ts";
 import { checkBranch, identity, isSource } from "./repos.ts";
 import { skillList } from "./skills.ts";
 import { explain, FailedStarts, took, type Wait, WaitError } from "./starts.ts";
@@ -121,6 +122,13 @@ export class Workspaces {
   idleMs = 60_000;
   /** For this long, a harness that was told to go on may still end because it has nothing to go on with. */
   resumeMs = 8000;
+  /**
+   * How long an answer is waited for when something is typed. What goes in by
+   * itself can wait: until then its message can't be edited or removed, which is
+   * right as long as it may still go in. A link that is dead is noticed sooner.
+   */
+  typeMs = 60_000;
+  tellMs = 10 * 60_000;
   /** The agent waits this long for the setup command, and then starts beside it. */
   setupMs = 15 * 60_000;
   /** For this long the host is asked about a start that failed. */
@@ -470,7 +478,8 @@ export class Workspaces {
       signal.throwIfAborted();
       void this.app.snippets.onStart(id).catch(() => {});
       begin("agent");
-      if (first || (began && !h.resume.length)) await unless(signal, this.launch(id, { prompt: this.config(id).prompt, signal }));
+      // A task that was typed is known to have got there, so only one that went in with the command is given again.
+      if (first || (began && !h.resume.length && !this.config(id).agentStart?.task)) await unless(signal, this.launch(id, { prompt: this.config(id).prompt, signal }));
       else await unless(signal, this.resume(id, h, signal));
       if (!config.launchedAt) this.app.store.workspaces.put({ ...this.config(id), launchedAt: Date.now(), bringingUp: undefined });
       signal.throwIfAborted();
@@ -606,6 +615,7 @@ export class Workspaces {
           const { name } = hello;
           if (name && slug(name) === name && !this.app.store.workspaces.all().some((w) => w.name === name)) this.app.store.workspaces.put({ ...this.config(id), name });
         }
+        if (hello.toldTask) this.taskTyped(id, hello.toldTask);
         let now = this.config(id);
         // Mindhead ended just when its agent was started. Did it get that far?
         const unclear = !now.launchedAt && !!now.agentStart && now.bringingUp !== false && !live?.rising && !live?.saving;
@@ -655,6 +665,7 @@ export class Workspaces {
       },
       limits: (told) => this.app.usage.reported(id, told),
       turn: (text) => this.app.search.keep(id, { by: "agent", own: true }, text, 4000),
+      told: (task) => this.taskTyped(id, task),
       request: (command, params) => this.app.agents.handle(id, command, params),
       device: (port) => this.app.devices.open(id, port),
     });
@@ -957,11 +968,22 @@ export class Workspaces {
 
   /** Even without a session to resume, the home folder needs changes made while stopped. */
   private async resume(id: string, h: Harness, signal?: AbortSignal): Promise<void> {
-    if (h.resume.length) await this.launch(id, { resume: true, signal });
+    if (h.resume.length || this.owesTask(id)) await this.launch(id, { resume: true, signal });
     else {
       this.app.store.workspaces.put({ ...this.config(id), bootedAt: this.link(id).hello?.started });
       await this.app.skills.give(id).catch(() => {});
     }
+  }
+
+  /** Its harness takes its task typed, and ended or was cut off before that was done: there is nothing to go on with yet. */
+  private owesTask(id: string): boolean {
+    return this.config(id).agentStart?.task?.typed === false;
+  }
+
+  private taskTyped(id: string, terminal: string): void {
+    const config = this.config(id);
+    const { agentStart } = config;
+    if (agentStart?.task?.terminal === terminal && !agentStart.task.typed) this.app.store.workspaces.put({ ...config, agentStart: { ...agentStart, task: { terminal, typed: true } } });
   }
 
   private env(config: WorkspaceConfig, h: Harness): Record<string, string> {
@@ -970,6 +992,7 @@ export class Workspaces {
 
   async launch(id: string, opts: { prompt?: string; resume?: boolean; /** Of the start that this belongs to. */ signal?: AbortSignal } = {}): Promise<TerminalInfo> {
     const config = this.config(id);
+    if (opts.resume && this.owesTask(id)) opts = { prompt: config.prompt, signal: opts.signal };
     const wanted = () => {
       opts.signal?.throwIfAborted();
       if (this.live.get(id)?.going) throw new Error(`${this.config(id).name} is being removed`);
@@ -996,7 +1019,7 @@ export class Workspaces {
     if (barred) throw new Barred(barred);
     const terminalId = `agent-${newId()}`;
     const fresh = !opts.resume || !!this.config(id).agentStart?.fresh;
-    this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh, resumed: opts.resume }, switched: this.config(id).model !== config.model || undefined });
+    this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh, resumed: opts.resume, ...this.taskOf(id, terminalId, type, opts) }, switched: this.config(id).model !== config.model || undefined });
     // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
     const live = this.live.get(id)!;
     const clear = () => { if (live.unsure !== terminalId) return; live.unsure = undefined; this.app.changed(); };
@@ -1004,6 +1027,13 @@ export class Workspaces {
     const terminal = await link.call<TerminalInfo>("term.open", { id: terminalId, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt }).catch((err) => { clear(); throw err; });
     if (opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id).finally(clear);
     return terminal;
+  }
+
+  /** What to remember of the task at a start of the agent. Only of its own one, which is the one that can be given again, and only if the supervisor says when it was typed. */
+  private taskOf(id: string, terminal: string, type: string | undefined, { prompt, resume }: { prompt?: string; resume?: boolean }): Pick<NonNullable<WorkspaceConfig["agentStart"]>, "task"> {
+    const { prompt: own, agentStart } = this.config(id);
+    if (type && prompt === own) return this.link(id).hello?.toldTask === undefined ? {} : { task: { terminal, typed: false } };
+    return resume && agentStart?.task ? { task: agentStart.task } : {};
   }
 
   /** Starts its agent over, with the login it has now. What it was doing broke off when the old one was refused. */
@@ -1026,8 +1056,10 @@ export class Workspaces {
     const { prompt } = this.config(id);
     for (const t of this.live.get(id)?.terminals ?? []) if (t.kind === "agent") await this.link(id).call("term.close", { id: t.id }).catch(() => {});
     await this.app.nextChange(1000);
+    // One that is only about to hear its task has nothing to go on with.
+    const owed = this.owesTask(id);
     await this.launch(id, begun ? { resume: true } : { prompt });
-    if (begun && (always || at === "working" || at === "waiting")) this.app.messenger.tell(id, goOn);
+    if (begun && !owed && (always || at === "working" || at === "waiting")) this.app.messenger.tell(id, goOn);
   }
 
   /** Not if it asked for a sign-in right after its start with its task: then it never got to that. */
@@ -1093,9 +1125,21 @@ export class Workspaces {
   }
 
   /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. One that waits at a prompt of its harness gets it only with `force`: Enter could answer that. */
-  async say(id: string, text: string, by: Said["by"] = "person", force = false): Promise<SentHow> {
+  async say(id: string, text: string, by: Said["by"] = "person", force = false, /** What it is known by, if it is tried again. */ message: string = newId()): Promise<SentHow> {
     if (isBlank(text)) throw new Error("there is nothing to say");
-    const later = (): SentHow => { this.app.queue.keep(id, text, by); return "later"; };
+    const later = (): SentHow => { this.app.queue.keep(id, text, by, message); return "later"; };
+    const type = async (terminal: string, whenReady: boolean, done: SentHow): Promise<SentHow> => {
+      try {
+        await this.typeTo(id, terminal, text, whenReady, force, delivery(message, text));
+      } catch (err) {
+        if (!(err instanceof Unanswered)) throw err;
+        // It may be typed yet, or was. The queue asks again under the same name until it knows.
+        this.app.queue.keep(id, text, by, message);
+        return "unsure";
+      }
+      this.app.search.keep(id, { by }, text);
+      return done;
+    };
     if (this.comingUp(id)) return later();
     const agent = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
     if (!agent) {
@@ -1105,27 +1149,35 @@ export class Workspaces {
       }
       // One that ended before its first turn may have nothing to go on with, and then it hears its task first.
       const { harness, agentStart } = this.config(id);
+      const owed = this.owesTask(id);
       await this.launch(id, { resume: true });
+      if (owed) return later();
       if (agentStart?.fresh && harnessOf(harness).resume.length) return later();
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
-      await this.typeTo(id, started.id, text, true, force);
-      this.app.search.keep(id, { by }, text);
-      return "started";
+      return type(started.id, true, "started");
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
-    await this.typeTo(id, agent.id, text, justNow, force);
-    this.app.search.keep(id, { by }, text);
-    return "sent";
+    return type(agent.id, justNow, "sent");
+  }
+
+  /**
+   * Says something in the agent's terminal if this is a moment to, and says
+   * whether it went in, and when. If no answer comes that isn't known, but asked
+   * again as the same delivery it isn't typed twice: see guest/deliveries.ts.
+   */
+  async tell(id: string, text: string, as: string): Promise<{ taken: boolean; at: number }> {
+    const { taken, ago } = await this.link(id).call<{ taken?: unknown; ago?: unknown }>("agent.tell", { text, delivery: as }, this.tellMs);
+    return { taken: taken === true, at: Date.now() - (typeof ago === "number" && ago > 0 ? ago : 0) };
   }
 
   /** The supervisor looks once more right before it types: it knows of a prompt first, and one that was just started may come up with one. */
-  private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean): Promise<void> {
+  private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean, as: string): Promise<void> {
     // What the harness itself says: a question in the inbox is no prompt, and doesn't hide one either.
     const agent = this.live.get(id)?.agent;
     if (!force && agent && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
-    const got = await this.link(id).call<{ atPrompt?: { line?: unknown }; half?: unknown } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force }, 60_000);
+    const got = await this.link(id).call<{ atPrompt?: { line?: unknown }; half?: unknown } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force, delivery: as }, this.typeMs);
     if (got?.atPrompt) throw new (got.half === true ? HalfTyped : AtPrompt)(promptLine({ message: plain(got.atPrompt.line, 500) }));
   }
 

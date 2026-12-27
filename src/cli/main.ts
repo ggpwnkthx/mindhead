@@ -47,6 +47,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead orchestrate ["<goal>"] [--project p]   one agent that plans the work, has others do it in
                        parallel, checks and merges it; starts it, or tells the one that is there
+                       [--force]            also while that waits at a prompt in its terminal, which the goal can answer
                        [--harness h] [--model m] what it runs on itself, when it is started
                        [--agents h,h] [--hosts h,h] [--at-once n]   what its agents may use; --agents claude:minimax,codex
                        has them start on MiniMax's model in Claude Code
@@ -56,7 +57,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        [--assess-skills on|off|claude/haiku]   has a model look each of them over first: one that the
                        orchestrator picks, or else the cheapest it may use; or always the one you name
   mindhead orchestrate --pause | --resume
-  mindhead orchestrate --issue 12,15 [--project p]   have it address open issues, up to 10 at once
+  mindhead orchestrate --issue 12,15 [--project p] [--force]   have it address open issues, up to 10 at once
   mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
                        is saved, its tasks and conversation go
   mindhead tasks [--project p] [--now]      what it has planned, and where that stands; --now as below
@@ -748,10 +749,10 @@ async function orchestrate(goal: string): Promise<void> {
     if (flags.host) throw new Error(`${flag} doesn't go with --host`);
     const numbers = list(flags.issue ?? "").map((n) => { if (!/^#?\d+$/.test(n)) throw new Error(`"${n}" isn't the number of an issue`); return Number(n.replace("#", "")); });
     if (Object.keys(crew).length) await call("orchestrator.update", { projectId: p.id, crew });
-    const w = flags.reset ? await call("orchestrator.reset", { projectId: p.id }) : await call("orchestrator.issues", { projectId: p.id, numbers });
+    const w = flags.reset ? await call("orchestrator.reset", { projectId: p.id }) : await orForce(call("orchestrator.issues", { projectId: p.id, numbers, force: flags.force }));
     return there && !flags.reset ? console.log(`Told ${w.name}.`) : settled(w.id);
   }
-  const w = await call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined });
+  const w = await orForce(call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined, force: flags.force }));
   if (there) {
     if (goal) return console.log(`Told ${w.name}.`);
     const now = crewOf((await state()).projects.find((x) => x.id === p.id)!);

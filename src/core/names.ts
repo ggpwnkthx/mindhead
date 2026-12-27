@@ -28,6 +28,11 @@ export function unique(base: string, taken: (name: string) => boolean): string {
   for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
 }
 
+/** What the workspace knows a message by, so that one that is tried again isn't typed twice. With another text it is another message. */
+export function delivery(id: string, text: string): string {
+  return `${id}-${shortHash(text.replaceAll("\r\n", "\n").trim())}`;
+}
+
 export function shortHash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 10);
 }

@@ -118,16 +118,16 @@ export function createApi(app: Controller) {
     "note.delete": (p: { id: string }) => app.deleteNote(p.id),
     "note.send": (p: { id: string; extra?: string; force?: boolean }) => app.sendNotes(p.id, p.extra, p.force === true),
 
-    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: FillIn }) => {
+    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: FillIn; force?: boolean }) => {
       if (p.crew) app.orchestrators.update(p.projectId, p.crew);
-      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn });
+      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn, force: p.force === true });
     },
     "orchestrator.update": (p: { projectId: string; crew: Partial<Crew> }) => app.orchestrators.update(p.projectId, p.crew),
     "orchestrator.pause": (p: { projectId: string; paused: boolean }) => app.orchestrators.pause(p.projectId, p.paused ? "person" : undefined),
     "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, { agents: p.agents, force: p.force })),
     /** A fresh one in place of one that works on nothing. Refuses by `leadBusy` in shared/lead.ts. */
     "orchestrator.reset": (p: { projectId: string }) => app.orchestrators.reset(p.projectId),
-    "orchestrator.issues": (p: { projectId: string; numbers: number[] }) => app.orchestrators.issues(p.projectId, p.numbers),
+    "orchestrator.issues": (p: { projectId: string; numbers: number[]; force?: boolean }) => app.orchestrators.issues(p.projectId, p.numbers, p.force === true),
     "task.drop": (p: { id: string }) => app.orchestrators.dropAsPerson(p.id),
 
     "inbox.answer": (p: { id: string; answer: string }) => app.answerAsPerson(p.id, p.answer),

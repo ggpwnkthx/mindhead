@@ -268,12 +268,16 @@ While an agent waits at a prompt in its terminal ("Allow this command?"), sendin
 at once asks you first, since the text or the Enter after it could be taken as the answer.
 The question shows the prompt's line, if Mindhead knows it, and has "Open terminal" next to
 "Type it there". Until you choose that, nothing is typed: a queued message stays at its
-place, and what you wrote stays in its box. The same goes for review notes and for a pull
-request's feedback. Mindhead doesn't notice every prompt:
+place, and what you wrote stays in its box. The same goes for review notes, for a pull
+request's feedback, and for a goal or issues you give to an orchestrator. Mindhead doesn't notice every prompt:
 [SECURITY.md](SECURITY.md#prompts-in-a-harnesss-terminal) says which it knows of.
 If a prompt comes up in the moment between a text and its Enter, the Enter isn't pressed,
 and the notice says that the text may stand in the terminal already. The message is kept.
 Sent again after the prompt, it only gets its Enter if it still stands there.
+
+If a workspace doesn't answer in time when you send something at once, or its connection
+breaks just then, the message waits first in the queue, and the notice says so. Mindhead then
+finds out whether it was typed, and types it only if it wasn't.
 
 A message you are editing doesn't go out: the one after it goes first, or the queue
 waits for you. That ends when you save or cancel, and a few minutes after its page was
@@ -304,6 +308,7 @@ queue goes on by itself, unless you had paused it yourself.
 ```sh
 mindhead say api "run the tests again"        # typed now, whatever the agent is doing, but refused at a prompt
 mindhead say api "yes" --force                # typed there, too
+mindhead orchestrate "add invoices" --force   # the same for an orchestrator's goal, and with --issue
 mindhead say api --queue "then update the docs"   # lined up; it goes in when the turn is over
 mindhead queue                                # what is lined up for every agent, and why it waits
 mindhead queue add api "and then the changelog"

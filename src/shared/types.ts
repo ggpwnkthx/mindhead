@@ -650,7 +650,7 @@ export interface WorkspaceConfig {
   /** Public ones it gets, of its task. */
   publicSkills?: PublicSkill[];
   /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
-  agentStart?: { at: number; fresh: boolean; resumed?: boolean };
+  agentStart?: { at: number; fresh: boolean; resumed?: boolean; /** For a harness that has its task typed: in which terminal, and whether it was. */ task?: { terminal: string; typed: boolean } };
 }
 
 export interface TerminalInfo {
@@ -985,6 +985,8 @@ export interface AgentMessage {
   to: string;
   text: string;
   at: number;
+  /** It was sent off with others in one text, under this name, and no answer has come yet. */
+  sending?: string;
 }
 
 /** Something a person lined up for an agent: it goes in when the agent has finished the turn the one before started. */
@@ -1007,8 +1009,8 @@ export interface TakenOut {
   line: string[];
 }
 
-/** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. */
-export type SentHow = "sent" | "later" | "started";
+/** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. "unsure": its workspace didn't answer in time, so it is in the queue, which finds out and types it if it wasn't. */
+export type SentHow = "sent" | "later" | "started" | "unsure";
 
 /** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
 export interface Said {
