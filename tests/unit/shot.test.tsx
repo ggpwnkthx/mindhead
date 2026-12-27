@@ -13,7 +13,14 @@ import type { ToolProps } from "../../src/web/views/preview.tsx";
 import { standIn } from "./fake-store.ts";
 import { button, withView } from "./view-dom.ts";
 
-standIn({ useApp: () => ({ queued: {} }) });
+let saveError: Error | undefined;
+standIn({
+  useApp: () => ({ queued: {} }),
+  rpc: async (method: string) => {
+    if (method === "file.write" && saveError) throw saveError;
+    return {};
+  },
+});
 const { Screenshots } = await import("../../src/web/views/preview/shot.tsx");
 const { ShotToolbar, TOOLS } = await import("../../src/web/views/preview/shot-toolbar.tsx");
 
@@ -160,8 +167,10 @@ async function withCaptures(check: (root: Document, win: TestWindow, capture: ()
     const bitmap = Object.getOwnPropertyDescriptor(globalThis, "createImageBitmap");
     Object.defineProperty(globalThis, "createImageBitmap", { configurable: true, value: async () => ({ width: 100, height: 100, close() {} }) });
     // The browser PNG is covered by the preview browser test. These tests use the editor's real handoff.
-    win.HTMLCanvasElement.prototype.getContext = (() => ({ drawImage() {}, setTransform() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
-    win.HTMLCanvasElement.prototype.toBlob = (done) => done(new Blob(["PNG"]));
+    const canvas = win.HTMLCanvasElement.prototype;
+    const { getContext, toBlob } = canvas;
+    canvas.getContext = (() => ({ drawImage() {}, setTransform() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    canvas.toBlob = (done) => done(new Blob(["PNG"]));
     const capture = async () => {
       const dialog = root.querySelector("dialog");
       await press(dialog ?? root, "Take a screenshot");
@@ -169,6 +178,7 @@ async function withCaptures(check: (root: Document, win: TestWindow, capture: ()
     };
     try { await check(root, win, capture); }
     finally {
+      Object.assign(canvas, { getContext, toBlob });
       if (bitmap) Object.defineProperty(globalThis, "createImageBitmap", bitmap);
       else Reflect.deleteProperty(globalThis, "createImageBitmap");
     }
@@ -198,7 +208,7 @@ describe("the full capture tray", () => {
       expect(root.querySelector(".shot-editor .notice")?.textContent).toContain("Capture 3 was removed to make room.");
       await press(root, "View captures");
       expect(trayWidths(root)).toEqual([109, 108, 107, 106, 105, 104, 102, 101]);
-      await press(root, "Undo");
+      await press(root, "Undo capture removal");
       expect(trayWidths(root)).toEqual([109, 108, 107, 106, 105, 104, 103, 102, 101]);
       expect(root.body.textContent).toContain("Full: this one isn't kept unless you delete another");
     });
@@ -233,6 +243,76 @@ describe("the full capture tray", () => {
       await press(root, "Delete capture 1");
       expect(trayWidths(root)).toEqual([109, 108, 107, 106, 105, 104, 103, 102]);
       expect(root.body.textContent).not.toContain("Full: this one isn't kept unless you delete another");
+    });
+  });
+});
+
+describe("the screenshot editor", () => {
+  test("starts with Arrow on a new capture", async () => {
+    await withCaptures(async (root, _win, capture) => {
+      await capture();
+      expect(button(root, "Arrow").getAttribute("aria-pressed")).toBe("true");
+    });
+  });
+
+  test("starts with Select when a capture has a drawing", async () => {
+    await withCaptures(async (root, win, capture) => {
+      await capture();
+      await draw(root, win);
+      await press(picture(root).closest("dialog")!, "View captures");
+      await press(root, "Open capture 1");
+      expect(button(root, "Select").getAttribute("aria-pressed")).toBe("true");
+    });
+  });
+
+  test("focuses a new marker's note above the overall note and returns to the marker tool on Enter", async () => {
+    await withCaptures(async (root, win, capture) => {
+      await capture();
+      await press(root, "Numbered marker");
+      const board = picture(root);
+      await key(win, board, "Enter");
+      const note = root.querySelector('textarea[aria-label="Note for marker 1"]')!;
+      const overall = root.querySelector('textarea[aria-label="Overall note"]')!;
+      expect(root.activeElement).toBe(note);
+      expect(note.compareDocumentPosition(overall) & win.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await key(win, note, "Enter");
+      expect(root.activeElement).toBe(board);
+      expect(button(root, "Numbered marker").getAttribute("aria-pressed")).toBe("true");
+    });
+  });
+
+  test("includes the server's reason when the PNG can't be saved", async () => {
+    await withCaptures(async (root, _win, capture) => {
+      await capture();
+      saveError = new Error("disk full");
+      try { await press(root, "Add to message"); }
+      finally { saveError = undefined; }
+      expect(root.querySelector('[role="alert"]')?.textContent).toBe("The PNG couldn't be saved (disk full). Try again, or download it.");
+      expect(picture(root)).toBeTruthy();
+    });
+  });
+
+  test("undoes deleting a capture and brings its drawing back", async () => {
+    await withCaptures(async (root, win, capture) => {
+      await capture();
+      await draw(root, win);
+      await press(picture(root).closest("dialog")!, "View captures");
+      await press(root, "Delete capture 1");
+      expect(trayWidths(root)).toEqual([]);
+      expect(root.querySelector(".notice")?.textContent).toContain("Capture 1 was deleted.");
+      await press(root, "Undo capture removal");
+      expect(trayWidths(root)).toEqual([101]);
+      await press(root, "Open capture 1");
+      expect(picture(root).querySelector("polyline")).toBeTruthy();
+    });
+  });
+
+  test("names the Black out tool in its tooltip and accessible name", async () => {
+    await withCaptures(async (root, _win, capture) => {
+      await capture();
+      const tool = root.querySelector('button[aria-keyshortcuts="B"]')!;
+      expect(tool.getAttribute("aria-label")).toBe("Black out");
+      expect(tool.getAttribute("data-tip")).toStartWith("Black out");
     });
   });
 });

@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Act, Button, IconButton } from "./controls.tsx";
 import "./dialog.css";
 
-export function Dialog({ title, onClose, children, footer, size = "" }: { title?: string; onClose(): void; children: ReactNode; footer?: ReactNode; size?: "" | "wide" | "top" }) {
+export function Dialog({ title, onClose, children, footer, size = "" }: { title?: string; onClose(): void; children: ReactNode; footer?: ReactNode; size?: "" | "wide" | "top" | "full" }) {
   const ref = useRef<HTMLDialogElement>(null);
   // Before anything inside measures itself or asks for focus, which a closed dialog can't give.
   useLayoutEffect(() => {

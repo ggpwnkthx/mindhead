@@ -115,7 +115,9 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   };
 
   const remove = (shot: Shot) => {
-    store(w.id, { shots: trayOf(w.id).shots.filter((s) => s.id !== shot.id) });
+    const { shots: before } = trayOf(w.id);
+    const text = `Capture ${captureNumber(before, shot)} was deleted.`;
+    store(w.id, { shots: before.filter((s) => s.id !== shot.id), undo: { before, text } });
   };
 
   const restore = () => {
@@ -126,8 +128,9 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
     store(w.id, { shots: [...added, ...undo.before.map((s) => current.get(s.id) ?? s)] });
   };
   const trayNotice = <>
-    {undo && <Notice><span role="status">{undo.text}</span> <Button kind="ghost" onClick={restore}>Undo</Button></Notice>}
-    {pending && <Notice>Full: this one isn't kept unless you delete another</Notice>}
+    {undo && <Notice><span role="status">{undo.text}</span> <Button kind="ghost" aria-label="Undo capture removal" onClick={restore}>Undo</Button></Notice>}
+    {pending && (open !== "editor" || pending.id === active) &&
+      <Notice><span role="status">Full: this one isn't kept unless you delete another</span></Notice>}
   </>;
 
   /** `element` is the one that was picked just now, for this. */

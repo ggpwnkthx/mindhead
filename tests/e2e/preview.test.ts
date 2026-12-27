@@ -70,6 +70,7 @@ const WINDOW = `
   import { flushSync } from "react-dom";
   import { createRoot } from "react-dom/client";
   import { usePreviewBridge } from ${JSON.stringify(join(import.meta.dir, "../../src/web/preview-bridge.ts"))};
+  import ${JSON.stringify(join(import.meta.dir, "../../src/web/theme.css"))};
   import { ShotEditor } from ${JSON.stringify(join(import.meta.dir, "../../src/web/views/preview/shot-editor.tsx"))};
   import { emptyHistory } from ${JSON.stringify(join(import.meta.dir, "../../src/web/views/preview/shot-model.ts"))};
   const url = new URLSearchParams(location.search).get("url");
@@ -272,10 +273,16 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     await page.run("page.navigate('/secret')");
     await page.until(`page.connected && page.location.url.endsWith("/secret")`);
     await page.run("editCapture()");
-    await page.until('document.querySelector(".shot-picture")?.getBoundingClientRect().height < 500');
+    await page.until(`(() => {
+      const picture = document.querySelector(".shot-picture");
+      if (!picture) return false;
+      const surface = picture.parentElement;
+      const fit = Math.min(1, surface.clientWidth / 1200, surface.clientHeight / 1000);
+      return Math.abs(picture.getBoundingClientRect().height - 1000 * fit) < 1;
+    })()`);
 
     const download = () => page.run<{
-      width: number; height: number; secret: number; unmasked: number; corner: string; outside: string;
+      width: number; height: number; secret: number; unmasked: number; corner: string; outside: string; bytes: string;
     }>(`(async () => {
       const button = [...document.querySelectorAll("dialog footer button")].find(b => b.textContent === "Download");
       const blob = await new Promise((resolve, reject) => {
@@ -312,7 +319,8 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
         if (masked && x >= masked.left && x < masked.right && y >= masked.top && y < masked.bottom
           && (r > 17 || r !== g || g !== b || a !== 255)) unmasked++;
       }
-      return { width, height, secret, unmasked, corner: at(0, 0), outside: at(12, 60) };
+      return { width, height, secret, unmasked, corner: at(0, 0), outside: at(12, 60),
+        bytes: new Uint8Array(await blob.arrayBuffer()).join() };
     })()`);
 
     const cropped = { width: 160, height: 120, corner: "7,188,91,255", outside: "240,240,255,255" };
@@ -340,12 +348,12 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
         go(path);
         if (level() !== ${zoom}) throw new Error("Unexpected editor zoom " + level());
         clickNow(document.querySelector('[aria-keyshortcuts="B"]'));
-        // Let the editor remeasure fit after scrollbars appear or disappear.
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const picture = document.querySelector(".shot-picture");
         const surface = picture.parentElement;
         surface.scrollLeft = (surface.scrollWidth - surface.clientWidth) / 2;
         surface.scrollTop = (surface.scrollHeight - surface.clientHeight) / 2;
+        // Give the browser a frame to apply the scroll before dispatching a mouse event.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const rect = picture.getBoundingClientRect();
         window.maskPoints = [];
         for (const type of ["pointerdown", "pointerup"]) {
@@ -364,7 +372,10 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
       await mouse("mouseMoved", end, 1);
       await mouse("mouseReleased", end, 0);
       expect(await page.run("maskPoints.length"), `at ${zoom}% of fit`).toBe(2);
-      expect(await download(), `at ${zoom}% of fit`).toEqual({ ...cropped, secret: 0, unmasked: 0 });
+      const { bytes, ...pixels } = await download();
+      expect(pixels, `at ${zoom}% of fit`).toEqual({ ...cropped, secret: 0, unmasked: 0 });
+      await page.run('clickNow(document.querySelector(".shot-zoom"))');
+      expect((await download()).bytes === bytes, `same drawing at ${zoom}% and fit`).toBe(true);
     }
     expect(Math.min(...paths.keys())).toBe(50);
     expect(Math.max(...paths.keys())).toBe(400);
