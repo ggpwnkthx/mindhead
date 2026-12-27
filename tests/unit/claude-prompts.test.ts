@@ -60,6 +60,8 @@ test("Claude Code calls in for a prompt as it shows, for every tool that is done
   expect(matchers).toEqual({ UserPromptSubmit: undefined, PreToolUse: "AskUserQuestion|ExitPlanMode", PermissionRequest: undefined, PostToolUse: undefined, PostToolUseFailure: undefined, Notification: undefined, Stop: undefined, StopFailure: undefined, SessionEnd: undefined });
 });
 
+/** What it was asked, as long ago as a prompt takes to show. */
+const aged = (s: AgentStatus) => { for (const a of (s as any).asked) a.at -= 3000; };
 /** No time passes in here: what only the clock ends is made old. */
 const quiet = (s: AgentStatus) => { (s as any).lastBusy = Date.now() - 60_000; (s as any).idleCheck(); return s.state; };
 
@@ -98,6 +100,52 @@ test("a box below the last line of a dialog is not taken for a box", () => {
   expect(claudeScreen(`${ASK} tab to amend · esc to cancel\n${RULE}\n❯ please wait\n${RULE}\n  ⏸ manual mode on`)).toEqual({ box: false, asks: false });
   // What was said further up doesn't count.
   expect(claudeScreen(`● Press esc to cancel it\n● Done\n✻ Brewed for 6s\n${RULE}\n❯ \n${RULE}\n  ? for shortcuts`)).toEqual({ box: true, asks: false });
+});
+
+test("a warning that shows above a box is a prompt, however its rows fall and whatever stands between it and the box", () => {
+  const EFFORT = "                  ◐ medium · /effort";
+  const BELOW = `${RULE}\n❯ please wait\n${RULE}\n  ⏸ manual mode on`;
+  const tails = [
+    // Whole in its first row, the rest on the next, and the line that says how hard it thinks.
+    ["Send or clear your message to answer ·", "ctrl+s to stash", EFFORT],
+    ["Send or clear your message to answer", "· ctrl+s to stash", EFFORT],
+    ["Send or clear your", "message to answer · ctrl+s to stash", EFFORT],
+    ["Send or clear your", "message to answer", "· ctrl+s to stash", EFFORT],
+    ["Send or clear your message …", EFFORT],
+  ];
+  for (const tail of tails) for (const indent of ["", "  "]) expect([tail, claudeScreen(`● Running it\n${ASK}${tail.map((l) => `${indent}${l}\n`).join("")}${BELOW}`)]).toEqual([tail, { box: false, asks: true, dialog: "Bash command" }]);
+  // Five looks at it end no prompt that is known.
+  const { hook, looks } = working();
+  hook("PermissionRequest", TOUCH);
+  looks(PROMPT, 1);
+  expect(looks(`${ASK}Send or clear your message to answer ·\nctrl+s to stash\n◐ medium · /effort\n${BELOW}`, 20)).toBe("waiting");
+  // A dialog whose top is off the screen has no line across above it.
+  expect(claudeScreen(`   2. No\n  Send or clear your message to answer ·\n  ctrl+s to stash\n${EFFORT}\n${BELOW}`)).toEqual({ box: false, asks: true });
+});
+
+test("a text in the box that has the warning's words and a line across in it is a text", () => {
+  const quoted = (...lines: string[]) => `● Done\n${RULE}\n❯ quote\n${lines.map((l) => `  ${l}\n`).join("")}${RULE}\n  ⏸ manual mode on`;
+  const INNER = "─".repeat(40);
+  for (const screen of [
+    quoted("Send or clear your message to answer", INNER, "> quote"),
+    quoted("Send or clear your message to answer · ctrl+s to stash", INNER, "❯ 1. Yes"),
+    quoted("Send or clear your", "message to answer", INNER, "> quote"),
+    quoted("Send or clear you…", INNER),
+    quoted("tab to amend · esc to cancel", INNER, "> quote"),
+    // As its last line, right above the box's own.
+    quoted("Send or clear your message to answer"),
+    quoted(INNER, "> quote", "Send or clear your message to answer"),
+    `● Done\n${MORE}\n  line 32\n  Send or clear your message to answer\n  ${INNER}\n  > quote\n${RULE}\n  ⏸ manual mode on`,
+  ]) expect([screen, claudeScreen(screen)]).toEqual([screen, { box: true, asks: false }]);
+  // And the state doesn't hang on it: a prompt that was answered is over.
+  const { hook, looks } = working();
+  hook("PermissionRequest", TOUCH);
+  looks(PROMPT, 1);
+  expect(looks(quoted("Send or clear your message to answer", INNER, "> quote"))).toBe("working");
+  // With a prompt above it, it is one all the same.
+  expect(claudeScreen(`${ASK}  Send or clear your message to answer · ctrl+s to stash\n${RULE}\n❯ quote\n  Send or clear your message to answer\n  ${INNER}\n  > quote\n${RULE}\n  ⏸ manual mode on`)).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  // Where nothing tells the two apart, it is a prompt: what begins at the left edge is no line of a text.
+  expect(claudeScreen(`${RULE}\n❯ 1. Yes\n2. No\nSend or clear your message to answer\n${RULE}\n❯ quote\n${RULE}`)).toMatchObject({ box: false, asks: true });
 });
 
 test("a dialog is one also where the line with its keys takes two rows", () => {
@@ -188,7 +236,9 @@ describe("a permission prompt", () => {
       expect(s.message).toBe("Wants to run: touch made.txt");
       expect(hook("PostToolUse", TOUCH)).toBe("waiting");
       expect(atPrompt(s)).toBe(true);
+      expect(s.message).toBe(other.message);
       expect(hook("Stop")).toBe("waiting");
+      looks(PROMPT, 1);
       expect(looks(box(), 4)).toBe("waiting");
       expect(looks(box(), 1)).toBe("idle");
     }
@@ -198,6 +248,67 @@ describe("a permission prompt", () => {
     hook("Notification", NETWORK);
     expect(hook("PostToolUse", TOUCH)).toBe("waiting");
     expect(atPrompt(s)).toBe(true);
+  });
+
+  test("that a notification tells of while an older one is known has its own looks and its own time to show", () => {
+    const { s, hook, looks } = working();
+    hook("PermissionRequest", TOUCH);
+    looks(PROMPT, 1);
+    hook("Stop");
+    // The older one's box is nearly back for long enough.
+    expect(looks(box(), 4)).toBe("waiting");
+    hook("Notification", NETWORK);
+    expect(looks(box(), 1)).toBe("waiting");
+    // The older one is over by then, the new one hasn't shown yet.
+    expect(looks(box(), 20)).toBe("waiting");
+    expect(s.message).toBe(NETWORK.message);
+    expect(atPrompt(s)).toBe(true);
+    // Once it shows, it takes its own five looks at the box.
+    looks(PROMPT, 1);
+    expect(looks(box(), 4)).toBe("waiting");
+    expect(looks(box(), 1)).toBe("idle");
+    // One that never shows is over when it would have.
+    const blind = working();
+    blind.hook("PermissionRequest", TOUCH);
+    blind.looks(PROMPT, 1);
+    blind.looks(box(), 4);
+    blind.hook("Notification", NETWORK);
+    aged(blind.s);
+    expect(blind.looks(box(), 4)).toBe("waiting");
+    expect(blind.looks(box(), 1)).toBe("working");
+  });
+
+  test("says what one that still waits is about, not what the last one asked was", () => {
+    const run = (command: string) => ({ tool_name: "Bash", tool_input: { command } });
+    const { s, hook, looks } = working();
+    hook("PermissionRequest", run("delete files"));
+    hook("PermissionRequest", run("list files"));
+    expect(s.message).toBe("Wants to run: delete files");
+    expect(hook("PostToolUse", run("list files"))).toBe("waiting");
+    expect(s.message).toBe("Wants to run: delete files");
+    looks(`${RULE}\n Bash command\n delete files\n esc to cancel`, 1);
+    expect(s.message).toBe("Wants to run: delete files");
+    // The other way round: the first is done, the second waits.
+    const other = working();
+    other.hook("PermissionRequest", run("delete files"));
+    other.hook("PermissionRequest", run("list files"));
+    other.hook("PostToolUse", run("delete files"));
+    expect(other.s).toMatchObject({ state: "waiting", message: "Wants to run: list files" });
+    // One that was taken for over and shows again is what its own hook said.
+    other.looks(PROMPT, 1);
+    other.looks(box());
+    other.hook("PermissionRequest", run("delete files"));
+    other.hook("PostToolUse", run("delete files"));
+    expect(other.s.state).toBe("working");
+    expect(other.looks(PROMPT, 1)).toBe("waiting");
+    expect(other.s.message).toBe("Wants to run: list files");
+    // A question keeps its words while a permission that was asked after it is done.
+    const asked = working();
+    asked.hook("PreToolUse", { ...PICK, tool_use_id: "toolu_1" });
+    asked.hook("PermissionRequest", { ...TOUCH, agent_id: "a1" });
+    expect(asked.s.message).toBe("Which one?");
+    asked.hook("PostToolUse", { ...TOUCH, agent_id: "a1" });
+    expect(asked.s).toMatchObject({ state: "waiting", message: "Which one?" });
   });
 
   test("on the screen holds, though nothing is known of it: its hook was taken for another's, or there was none", () => {
@@ -264,7 +375,7 @@ describe("a permission prompt", () => {
   test("that never shows doesn't hold for ever", () => {
     const { s, hook, looks } = working();
     hook("PermissionRequest", TOUCH);
-    (s as any).askedAt -= 3000;
+    aged(s);
     expect(looks(box())).toBe("working");
   });
 
@@ -311,7 +422,7 @@ describe("a permission prompt", () => {
       blind.hook("PermissionRequest", TOUCH);
       expect(blind.hook(over, data)).toBe("waiting");
       expect(atPrompt(blind.s)).toBe(true);
-      (blind.s as any).askedAt -= 3000;
+      aged(blind.s);
       blind.looks(box());
       expect(blind.s).toMatchObject(then);
     }
@@ -424,6 +535,57 @@ test("what another harness's hook says is not about this one", () => {
   other.hook("claude", { hook_event_name: "PermissionRequest", ...TOUCH });
   other.hook("claude", { hook_event_name: "Stop" });
   expect(other.state).toBe("starting");
+});
+
+test("a harness that has ended stays ended, whatever its hooks say late", () => {
+  for (const [event, data] of [["Stop", { last_assistant_message: "Done" }], ["StopFailure", { error: "rate_limit" }], ["PermissionRequest", TOUCH], ["PreToolUse", PICK], ["Notification", NETWORK], ["UserPromptSubmit", {}], ["PostToolUse", TOUCH]] as const) {
+    const { s, hook, looks } = working();
+    s.exited(0);
+    expect(hook(event, data)).toBe("exited");
+    expect(s).toMatchObject({ message: undefined, failed: false });
+    expect(atPrompt(s)).toBe(false);
+    expect(looks(PROMPT)).toBe("exited");
+    // The next launch begins with nothing of it.
+    s.launched("claude");
+    expect(looks(box(), 20)).toBe("starting");
+    expect(hook("UserPromptSubmit")).toBe("working");
+  }
+  // Codex's as well.
+  const codex = new AgentStatus(() => {}, "codex");
+  codex.launched("codex");
+  codex.exited(1);
+  codex.hook("codex", { type: "agent-turn-complete", "last-assistant-message": "Finished." });
+  expect(codex).toMatchObject({ state: "exited", message: "The harness ended with exit code 1" });
+});
+
+test("a turn after one that failed has its own time, and the failed one's ends where it failed", async () => {
+  const { s, hook, looks } = working();
+  const first = s.turn!.at;
+  await Bun.sleep(15);
+  hook("StopFailure", { error: "rate_limit" });
+  const failed = s.turn!;
+  expect([failed.at, failed.ms! >= 10]).toEqual([first, true]);
+  // The wait for somebody is no part of either.
+  await Bun.sleep(15);
+  expect(s.turn).toEqual(failed);
+  hook("UserPromptSubmit");
+  expect(s.turn!.ms).toBeUndefined();
+  expect(s.turn!.at).toBeGreaterThanOrEqual(first + 25);
+  // The same where a prompt hides how the turn ended.
+  const second = s.turn!.at;
+  hook("PermissionRequest", TOUCH);
+  looks(PROMPT, 1);
+  await Bun.sleep(15);
+  expect(hook("StopFailure", { error: "rate_limit" })).toBe("waiting");
+  expect(s.turn!.ms).toBeGreaterThanOrEqual(10);
+  await Bun.sleep(15);
+  expect(hook("UserPromptSubmit")).toBe("waiting");
+  expect([s.turn!.at >= second + 25, s.turn!.ms]).toEqual([true, undefined]);
+  const third = s.turn!.at;
+  expect(looks(box())).toBe("working");
+  expect(s.turn).toEqual({ at: third });
+  hook("Stop");
+  expect(s.turn!.at).toBe(third);
 });
 
 describe("before the conversation", () => {
