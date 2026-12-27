@@ -1,6 +1,6 @@
 # Walks the search with a real screen reader and writes down what it said.
 # Started by hand: Actions > Screen reader > Run workflow, or
-#   gh workflow run screen-reader.yml --ref <branch> -f readers=all -f debug=true
+#   gh workflow run screen-reader.yml --ref <branch> -f readers=all -f times=2 -f debug=true
 # What was said is on the run's summary page and in its artifacts. docs/DEVELOPING.md says more.
 
 name: Screen reader
@@ -13,6 +13,11 @@ on:
         type: choice
         default: all
         options: [all, nvda, voiceover, orca]
+      times:
+        description: How often to walk it, to tell what always happens from what happened once
+        type: choice
+        default: "1"
+        options: ["1", "2", "3"]
       debug:
         description: Log every step of the screen reader's driver and of Playwright
         type: boolean
@@ -29,7 +34,7 @@ jobs:
   listen:
     name: ${{ matrix.reader }}
     runs-on: ${{ fromJSON('{"nvda":"windows-latest","voiceover":"macos-latest","orca":"ubuntu-26.04"}')[matrix.reader] }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +76,7 @@ jobs:
         env:
           # Also on when the run was started again with "Enable debug logging".
           DEBUG: ${{ (inputs.debug || runner.debug == '1') && 'guidepup*,pw:api,pw:webserver' || '' }}
-        run: $ON_A_DESKTOP npx playwright test $(printf -- '--project=%s ' $BROWSERS)
+        run: $ON_A_DESKTOP npx playwright test --repeat-each=${{ inputs.times || 1 }} $(printf -- '--project=%s ' $BROWSERS)
 
       - name: What was said
         if: ${{ !cancelled() }}

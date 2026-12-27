@@ -13,7 +13,7 @@ const url = process.env.MINDHEAD_URL ?? "http://127.0.0.1:4780";
 export default withGuidepup({
   testDir: ".",
   outputDir: "test-results",
-  timeout: 10 * 60 * 1000,
+  timeout: 15 * 60 * 1000,
   reportSlowTests: null,
   retries: 0,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
