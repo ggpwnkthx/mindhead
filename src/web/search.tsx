@@ -179,7 +179,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
       <Said>{folded ? told : said.current}</Said>
       {folded && children}
       <div hidden={folded} className={`menu-items talk ${stale && searching ? "stale" : ""}`}>
-        <div {...box.list} aria-label="Hits" onPointerMove={() => setReached(true)}>
+        <div {...box.list} aria-label="Hits">
           {groups.map((g) => {
             const skip = shown?.skipped.find((s) => s.workspaceId === g.id);
             return (
@@ -188,7 +188,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
                   const i = flat.indexOf(h);
                   const Icon = WHO[h.by].icon;
                   return (
-                    <button key={i} {...box.option(i)} onClick={() => (workspaceId ? stepTo(i) : pick(i))}>
+                    <button key={i} {...box.option(i)} onPointerMove={() => { box.option(i).onPointerMove(); setReached(true); }} onClick={() => (workspaceId ? stepTo(i) : pick(i))}>
                       <Icon />
                       <span><span className="talk-who"><b>{WHO[h.by].label} · {KIND[h.kind]}</b><small>{h.at ? ago(h.at) : "time unknown"}</small></span><p><Words parts={h.snippet} /></p></span>
                     </button>

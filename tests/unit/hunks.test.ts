@@ -372,3 +372,12 @@ test("the diff is made plain before the window or the CLI gets it, and a hunk is
   await restore(r.tree, { path: "colour.txt", hunk: hunk! });
   expect(r.read("colour.txt").toString()).toBe(lines(10));
 });
+
+test("characters outside the first plane are told apart: 😀 is not 😡", () => {
+  const diff = (face: string) => `diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+one ${face}\n`;
+  const [seen] = parseDiff(diff("😀")).flatMap((f) => f.hunks.map(hunkRef));
+  const [now] = parseDiff(diff("😡")).flatMap((f) => f.hunks.map(hunkRef));
+  expect(now!.hash).not.toBe(seen!.hash);
+  expect(hunkPatch(new TextEncoder().encode(diff("😀")), "a.txt", seen!)).toBeDefined();
+  expect(hunkPatch(new TextEncoder().encode(diff("😡")), "a.txt", seen!)).toBeUndefined();
+});
