@@ -17,6 +17,13 @@ mindhead pin checkout
 mindhead unpin checkout
 ```
 
+A pinned agent has a pin by its name: under "At hand", in the table of agents and on the
+board. "At hand" has eight places. The agent you have open and those that need you come
+first, then the pinned ones in the order you pinned them. If there are more, a line below
+says "and 3 more pinned" and leads to them. All of them are under Agents, in the Pinned
+tab, also in a window that is too narrow for "At hand". `mindhead ls` lists them first
+and marks them.
+
 **Archive** is for one you are done with for now but don't want to lose. It is
 stopped as `mindhead stop` stops it: the containers go, the volumes with its code
 and home stay, and its work is fetched into the project's mirror first, uncommitted
@@ -26,7 +33,7 @@ files included. Then it leaves the table of agents, Overview, the Inbox and
 ```sh
 mindhead archive checkout
 mindhead ls --archived
-mindhead unarchive checkout      # back in the list, stopped; start it like any other
+mindhead unarchive checkout      # back in the list, and started again if it ran
 ```
 
 In the window, an agent's menu has Pin and Archive, the search has both for the
@@ -34,10 +41,20 @@ workspace you have open, and ⌘E (Ctrl+Shift+E elsewhere) archives it. Removing
 works from the Archived tab as from anywhere else. An archived agent can still be
 opened: its chat and its test results stay readable.
 
+If an agent is in the middle of a turn, the window asks before it archives it, since that
+turn is cut short. For several ticked agents it asks once, and names those that are at
+work. One that is idle, waits for you or is stopped is archived without a question, with
+"Undo" in the notice. `mindhead archive` never asks.
+
 Nothing is sent to an archived workspace, its forwarded ports are closed, and it
 takes no room in an orchestrator's limits. Messages you lined up for it stay,
-since you wrote them, but its queue is paused: nothing is typed into it when it
-is started again, until you resume the queue.
+since you wrote them, but its queue is paused while it is away.
+
+"Undo", "Bring back" and `mindhead unarchive` bring it back as it was. If it was
+running, it is started again and picks up its last conversation. If it was stopped,
+it stays stopped. Its queue goes on, unless you had paused it yourself. Only a turn
+that was cut short can't be brought back: "metrics is back. The turn it was in was
+cut short." Tell the agent to go on, then.
 
 An orchestrator is told once when the workspace of one of its tasks is archived,
 as when one is stopped. A question that agent had asked it is closed as archived,

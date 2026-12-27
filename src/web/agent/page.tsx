@@ -8,7 +8,7 @@ import { NET_ICON, networkName } from "../agent-settings.tsx";
 import { canOnlyRead, needsOf, type Next, nextStep, type Step } from "../attention.ts";
 import { openTab, useVisit } from "../nav.ts";
 import { type Order, useOrders } from "../orders.ts";
-import { archive, unarchive } from "../organize.tsx";
+import { putAway, unarchive } from "../organize.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
 import { AGENT_TABS, type AgentTab, projectPath, type Route, workspacePath } from "../route.ts";
 import { ConversationSearch, PassageTab } from "../search.tsx";
@@ -174,7 +174,7 @@ function NextButton({ w, next: { step, label, quiet }, icon }: { w: Workspace; n
   const forge = forges[w.projectId];
   if (step === "pull" && w.pr) return <Button onClick={() => window.open(w.pr!.url, "_blank", "noreferrer")} data-tip={`Open the ${forge?.pr ?? "pull request"} on ${forge?.name ?? "its page"}. It is ${pullLook(w.pr).label.toLowerCase()}`}><PullIcon pr={w.pr} />{label}</Button>;
   if (step === "host") return <a className="btn" href="#/hosts"><Server />{label}</a>;
-  const run = () => step === "bringBack" ? unarchive(w) : step === "archive" ? archive(w) : step === "resume" ? attempt(() => rpc("agent.launch", { id: w.id, resume: true })) : attempt(() => rpc("workspace.start", { id: w.id }));
+  const run = () => step === "bringBack" ? unarchive(w) : step === "archive" ? putAway([w]) : step === "resume" ? attempt(() => rpc("agent.launch", { id: w.id, resume: true })) : attempt(() => rpc("workspace.start", { id: w.id }));
   const tip = step === "start" || step === "retry" ? startTip(queued[w.id]) : undefined;
   return <Act kind={quiet ? "plain" : "primary"} icon={icon} run={run} {...(tip ? { "data-tip": tip, "aria-description": tip } : {})}>{label}</Act>;
 }
@@ -195,7 +195,7 @@ function Facts({ w, blocked }: { w: Workspace; blocked: number }) {
       <button type="button" disabled={!ref} onClick={() => { if (ref) { void copy(ref); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch /><span>{branchStatus(w).branch}</span></button>
       <a href={env}><NetIcon />{networkName(w.egress.mode)}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</a>
       {w.audit && <a href={env} className={w.audit.ok ? "" : "bad"}><StatusSign tone={auditLook(w.audit).tone} size={12} />{auditLook(w.audit).label}</a>}
-      {/* Otherwise that is beside the box to write in, which one that doesn't run hasn't got. */}
+      {/* While it runs that is beside its message box. The box of one that doesn't only lines up messages. */}
       {w.state !== "running" && <HarnessModel w={w} />}
       <TurnFact w={w} />
     </div>

@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
+import { isBack, pinned } from "../shared/organizing.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, usageRefreshText, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
@@ -101,9 +102,9 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead device share <device> <workspace> | --project p   lets an agent, or all of a project, use one, on
                        whatever host it is: flash, reset, monitor. <device> can also be a path. --off ends it
   mindhead start|stop <workspace>
-  mindhead pin|unpin <workspace>            keep one at the top of the list, or put it back
+  mindhead pin|unpin <workspace>            keep one at hand in the window and first in "mindhead ls"
   mindhead archive <workspace>              stop it and put it out of the way; its files and branch stay
-  mindhead unarchive <workspace>            bring it back, stopped
+  mindhead unarchive <workspace>            bring it back as it was: if it ran, it is started again
   mindhead rm <workspace> [--force]
 
   mindhead usage [--now]                   how much of each plan or key is used up, and whether a service
@@ -515,8 +516,11 @@ async function main(): Promise<void> {
     }
     case "unarchive": {
       const w = await workspace(args[0]);
-      await call("workspace.archive", { id: w.id, archived: false });
-      return console.log(`${w.name} is back in the list. Start it with: mindhead start ${w.name}`);
+      if (!w.archivedAt) return console.log(`${w.name} isn't archived.`);
+      const back = await call("workspace.archive", { id: w.id, archived: false });
+      console.log(isBack(w.name, back));
+      if (!back.started && w.state === "stopped") console.log(`It is stopped. Start it with: mindhead start ${w.name}`);
+      return;
     }
     case "rm": {
       const { saved } = await call("workspace.remove", { id: (await workspace(args[0])).id, force: flags.force });
@@ -604,10 +608,14 @@ function list(s: AppState, archived = false): void {
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? "?";
   const changes = (w: Workspace) => (w.changes?.files ? `${w.changes.files} files +${w.changes.additions} -${w.changes.deletions}` : "");
   if (archived) return table([["WORKSPACE", "ARCHIVED", "PROJECT", "BRANCH", "CHANGES"], ...all.toSorted((a, b) => b.archivedAt! - a.archivedAt!).map((w) => [w.name, new Date(w.archivedAt!).toLocaleString(), name(s.projects, w.projectId), w.branch, changes(w)])]);
-  table([["WORKSPACE", "STATE", "AGENT", "HOST", "PROJECT", "TIMER", "CHANGES"], ...all.map((w) => [
-    w.name, w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId), timer(w),
+  const first = pinned(all);
+  const rows = [...first, ...all.filter((w) => !first.includes(w))];
+  // Only there when there is one to mark.
+  const mark = (text: string) => (first.length ? [text] : []);
+  table([["WORKSPACE", ...mark("PINNED"), "STATE", "AGENT", "HOST", "PROJECT", "TIMER", "CHANGES"], ...rows.map((w) => [
+    w.name, ...mark(w.pinnedAt ? "pinned" : ""), w.state, `${w.harness}${w.model ? ` (${w.model})` : ""}${w.state === "running" ? `: ${w.agent.state}` : ""}`, name(s.hosts, w.hostId), name(s.projects, w.projectId), timer(w),
     w.detail?.split("\n")[0] ?? changes(w),
-  ])], rightNow(all));
+  ])], rightNow(rows));
 }
 
 /** With --now, what each is doing, for the lines under its row. The first row has the titles. */
@@ -762,7 +770,7 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
     for (const w of some) {
       const q = s.queued[w.id];
       if (!q?.items.length) continue;
-      console.log(`${w.name}: ${q.paused ? "Paused. " : ""}${q.held ? `Holding: ${q.held}` : q.ready ? "The next one goes in now." : "Waiting for it to finish this turn."}`);
+      console.log(`${w.name}: ${q.paused && !q.pausedBy ? "Paused. " : ""}${q.held ? `Holding: ${q.held}` : q.ready ? "The next one goes in now." : "Waiting for it to finish this turn."}`);
     }
     return;
   }

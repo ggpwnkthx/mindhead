@@ -630,10 +630,12 @@ export interface WorkspaceConfig {
   limits: Limits;
   image: string;
   createdAt: number;
-  /** Set while it is pinned to the top of the list; the time says where among the pinned ones. */
+  /** Set while it is pinned; the time says where among the pinned ones. */
   pinnedAt?: number;
   /** Set while it is put away: stopped, out of the lists, and nothing is sent to it. */
   archivedAt?: number;
+  /** Set with it if it ran then, so that it is started again when it is brought back. `cut`: it was in a turn. */
+  archivedRunning?: { cut: boolean };
   /** When its agent got the prompt. Until then a start is still the first one. */
   launchedAt?: number;
   /** When the supervisor that agent runs under came up; a later one means the container was restarted. */
@@ -1120,6 +1122,8 @@ export interface AppState {
   /** What a person has lined up for an agent, by workspace: what waits, whether a message would go in right now, and why not. */
   queued: Record<string, {
     items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string;
+    /** Archiving paused it and not a person, so it goes on once the agent is brought back. */
+    pausedBy?: "archiving";
     /** The messages that are held because somebody edits them. */
     editing?: string[];
     /** What became of messages that went while somebody was editing them, by id. */

@@ -12,6 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
+import { type Back, inTurn, whyNotArchived } from "../shared/organizing.ts";
 import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
@@ -724,7 +725,10 @@ export class Workspaces {
       }
       if (running) {
         // One that was archived while its host was away.
-        if (config.archivedAt) await this.stop(config.id).catch(() => {});
+        if (config.archivedAt) {
+          this.app.store.workspaces.put({ ...this.config(config.id), archivedRunning: { cut: inTurn(live.agent) } });
+          await this.stop(config.id).catch(() => {});
+        }
         else {
           const link = this.connect(config, engine);
           // Not without the kernel's word on it, which comes over the link.
@@ -802,7 +806,7 @@ export class Workspaces {
 
   // ── Pinning and archiving ──────────────────────────────────────────────
 
-  /** To the top of the list, or back to where it was. */
+  /** Kept at hand in the window and first in `mindhead ls`, or no longer. */
   pin(id: string, pinned = true): Workspace {
     const config = this.config(id);
     if (pinned && config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
@@ -823,12 +827,14 @@ export class Workspaces {
     const config = this.config(id);
     const live = this.live.get(id)!;
     if (config.archivedAt) return {};
-    if (live.state === "creating" || live.state === "removing") throw new Error(`${config.name} is busy; try again in a moment`);
-    const under = this.app.orchestrators.runningUnder(config);
-    if (under.length) throw new Error(`${config.role ? "its agents are" : "what it started is"} still running: ${under.join(", ")}. Stop or remove them first`);
+    const why = whyNotArchived(this.get(id), this.all());
+    if (why) throw new Error(why);
     return this.exclusive(id, async () => {
       let saved: string | undefined;
       let engine: Engine | undefined;
+      // On a host that answers, one that can't be reached was running all the same.
+      const ran = live.state === "running" || live.state === "unreachable";
+      let archivedRunning: WorkspaceConfig["archivedRunning"];
       try { engine = this.app.hosts.engine(config.hostId); } catch { /* its host is away */ }
       if (engine) {
         this.update(id, { detail: "Archiving" });
@@ -844,9 +850,11 @@ export class Workspaces {
         } finally {
           live.saving = false;
         }
+        // Only now, since its turn may have ended while its work was fetched.
+        if (ran) archivedRunning = { cut: inTurn(live.agent) };
         await this.halt(config);
       }
-      this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now() });
+      this.app.store.workspaces.put({ ...this.config(id), archivedAt: Date.now(), archivedRunning });
       this.givenUp(id);
       // What waited for it belongs to a moment that has passed.
       this.app.store.messages.deleteWhere((m) => m.to === id);
@@ -863,11 +871,20 @@ export class Workspaces {
     });
   }
 
-  unarchive(id: string): Workspace {
-    const config = this.config(id);
-    if (config.archivedAt) this.app.store.workspaces.put({ ...config, archivedAt: undefined });
+  /**
+   * Back as it was: started again if it ran, with a queue that goes on unless
+   * the person had paused it. That start goes on by itself, and if it fails the
+   * workspace says so. A turn that was cut short is lost.
+   */
+  unarchive(id: string): Back {
+    const { archivedRunning, ...config } = this.config(id);
+    if (!config.archivedAt) return {};
+    this.app.store.workspaces.put({ ...config, archivedAt: undefined });
+    this.app.queue.broughtBack(id);
     this.app.changed();
-    return this.get(id);
+    if (!archivedRunning) return {};
+    void this.start(id).catch(() => {});
+    return { started: true, cut: archivedRunning.cut };
   }
 
   /** What its containers use right now. */

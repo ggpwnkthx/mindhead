@@ -62,8 +62,8 @@ export function after(entries: readonly Entry[], key: string | undefined): Entry
   return entries[(entries.findIndex((e) => e.key === key) + 1) % entries.length];
 }
 
-const GROUP: Record<Status, Exclude<AgentFilter, "all" | "archived">> = {
+const GROUP: Record<Status, Exclude<AgentFilter, "all" | "pinned" | "archived">> = {
   waiting: "needs", failed: "needs", working: "working", building: "working", held: "working", lost: "working", done: "finished", ready: "idle", stopped: "idle",
 };
 /** Which filter of the agents' table one is under. */
-export const filterOf = (w: Workspace, status: Status): Exclude<AgentFilter, "all"> => (w.archivedAt ? "archived" : GROUP[status]);
+export const filterOf = (w: Workspace, status: Status): Exclude<AgentFilter, "all" | "pinned"> => (w.archivedAt ? "archived" : GROUP[status]);

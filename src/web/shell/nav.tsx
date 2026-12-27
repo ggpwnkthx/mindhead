@@ -4,11 +4,11 @@ import { Bot, ChartColumn, Ellipsis, FolderGit2, Inbox, LayoutDashboard, Plus, S
 import { createContext, use } from "react";
 import { inboxOf } from "../inbox.ts";
 import { newAgent } from "../nav.ts";
-import { atHand } from "../organize.ts";
-import { type Route, workspacePath } from "../route.ts";
+import { atHand, morePinned } from "../organize.ts";
+import { pathOf, type Route, workspacePath } from "../route.ts";
 import { workspaceLook } from "../status.ts";
 import { go, plural, statusOf, summary, titleOf, useApp, useNarrow, useRoute, useSeen } from "../store.ts";
-import { type Item, keyName, Menu, StatusDot, type TabItem } from "../ui.tsx";
+import { type Item, keyName, Menu, PinMark, StatusDot, type TabItem } from "../ui.tsx";
 import "./nav.css";
 
 type Section = "overview" | "inbox" | "agents" | "projects" | "hosts" | "settings";
@@ -42,6 +42,8 @@ export function Nav() {
   }
   const open = route.page === "workspace" ? route.id : undefined;
   const agents = app.workspaces.filter((w) => !w.archivedAt).length;
+  const near = atHand(app, seen, open);
+  const more = morePinned(app, near);
   return (
     <nav className="nav" aria-label="Mindhead" data-part="nav">
       <div className="nav-top">
@@ -57,11 +59,12 @@ export function Nav() {
       {agents > 0 && (
         <section className="at-hand" aria-label="At hand">
           <h2>At hand</h2>
-          <ul>{atHand(app, seen, open).map((w) => {
+          <ul>{near.map((w) => {
             const status = statusOf(w, seen[w.id]);
             const look = w.archivedAt ? { tone: "stopped" as const, label: "Archived" } : workspaceLook(status);
-            return <li key={w.id}><a className="nav-row" href={`#${workspacePath(w.id)}`} aria-current={w.id === open ? "page" : undefined} title={`${app.projects.find((p) => p.id === w.projectId)?.name ?? ""}\n${look.label}: ${summary(w, status)}`}><StatusDot look={look} /><span>{titleOf(w)}</span></a></li>;
+            return <li key={w.id}><a className="nav-row" href={`#${workspacePath(w.id)}`} aria-current={w.id === open ? "page" : undefined} title={`${app.projects.find((p) => p.id === w.projectId)?.name ?? ""}\n${look.label}: ${summary(w, status)}`}><StatusDot look={look} /><span>{titleOf(w)}</span>{w.pinnedAt && !w.archivedAt && <PinMark />}</a></li>;
           })}</ul>
+          {more > 0 && <a className="nav-row nav-all" href={`#${pathOf({ page: "agents", filter: "pinned" })}`}>and {more} more pinned</a>}
           <a className="nav-row nav-all" href="#/agents">{agents === 1 ? "The one agent" : `All ${plural(agents, "agent")}`}</a>
         </section>
       )}

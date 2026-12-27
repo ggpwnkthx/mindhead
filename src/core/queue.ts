@@ -176,16 +176,27 @@ export class Queue {
   }
 
   paused(workspaceId: string): boolean {
-    return this.app.store.settings.get(`queue:${workspaceId}`)?.value === "paused";
+    return this.app.store.settings.get(`queue:${workspaceId}`)?.value === "paused" || this.pausedByArchiving(workspaceId);
+  }
+
+  private pausedByArchiving(workspaceId: string): boolean {
+    return this.app.store.settings.get(`queue:${workspaceId}`)?.value === "archived";
   }
 
   /**
    * Its workspace was put away. What the person lined up stays, since they
-   * wrote it, but nothing goes out, now or when it is back, until they say so.
+   * wrote it, but nothing goes out until it is back. A queue they had paused
+   * themselves stays paused then, too.
    */
   putAway(workspaceId: string): void {
     this.turns.delete(workspaceId);
-    this.pause(workspaceId, true);
+    if (!this.paused(workspaceId)) this.app.store.settings.put({ id: `queue:${workspaceId}`, value: "archived" });
+    this.app.changed();
+  }
+
+  /** The other half: what archiving paused goes on. */
+  broughtBack(workspaceId: string): void {
+    if (this.pausedByArchiving(workspaceId)) this.pause(workspaceId, false);
   }
 
   /** Sends one message at once, ahead of the queue and whatever the agent is doing. */
@@ -262,7 +273,7 @@ export class Queue {
     const w = this.app.workspaces.get(workspaceId);
     const paused = this.paused(workspaceId);
     const held = this.held(w);
-    return { items, ready: !paused && !held && !this.turns.has(workspaceId) && this.app.workspaces.listens(workspaceId), ...(paused ? { paused } : {}), ...(held ? { held } : {}), ...(editing.length ? { editing } : {}), ...(Object.keys(gone).length ? { gone } : {}) };
+    return { items, ready: !paused && !held && !this.turns.has(workspaceId) && this.app.workspaces.listens(workspaceId), ...(paused ? { paused } : {}), ...(this.pausedByArchiving(workspaceId) ? { pausedBy: "archiving" as const } : {}), ...(held ? { held } : {}), ...(editing.length ? { editing } : {}), ...(Object.keys(gone).length ? { gone } : {}) };
   }
 
   all(): Record<string, ReturnType<Queue["view"]>> {

@@ -12,8 +12,9 @@ At the left are six sections. They are there on every page.
 | [Settings](#settings) | this window, logins and keys, harnesses, skills, templates, schedules |
 
 Above them are Search and New agent. Below them, **At hand** has up to eight agents that
-are a click away: the one you have open, the ones you pinned, those that need you and those
-at work. In a window narrower than 1100 pixels only the icons of the sections are left.
+are a click away: the one you have open, those that need you, the ones you
+[pinned](WORKSPACES.md#pinning-and-archiving) and those at work. In a window narrower than
+1100 pixels only the icons of the sections are left; the pinned ones are under Agents then.
 
 An agent's page and a project's page have tabs, which are always in the same place.
 Whatever you are looking at has an address, so Back and Forward work, and you can keep or
@@ -98,9 +99,9 @@ at the agent.
 
 ## Agents
 
-![All agents in a table: name, project, what each is doing, harness, host, changes, tests, pull request, waiting messages and time, with tabs above for those that need you, are at work, finished, idle or archived](agents.png)
+![All agents in a table: name, project, what each is doing, harness, host, changes, tests, pull request, waiting messages and time, with tabs above for those that need you, are at work, finished, idle, pinned or archived](agents.png)
 
-The tabs narrow the table to the agents that need you, are at work, finished, idle or
+The tabs narrow the table to the agents that need you, are at work, finished, idle, pinned or
 [archived](WORKSPACES.md#pinning-and-archiving). "Find" looks for words, and there are
 filters for the project, the harness and the host. Press a column's name to sort by it,
 again for the other way round, and a third time for the order it had. The filters and the
@@ -108,7 +109,8 @@ order are kept. A wide window shows more columns.
 
 The "…" at the end of a row has what you can do with that agent: rename, stop or start,
 pin, archive, remove. Tick several rows to stop or archive them together, or, with two to
-four of one project, to compare them.
+four of one project, to compare them. Under Archived, ticked rows can be brought back or
+removed together.
 
 ## Projects
 

@@ -14,7 +14,7 @@ import { useNewAgent } from "./nav.ts";
 import { SignIns } from "./needs.tsx";
 import { order } from "./orders.ts";
 import { atHand } from "./organize.ts";
-import { archive } from "./organize.tsx";
+import { ArchiveQuestion, putAway } from "./organize.tsx";
 import { AgentsPage } from "./pages/agents.tsx";
 import { HostsAndUsage } from "./pages/hosts.tsx";
 import { InboxPage, nextEntry } from "./pages/inbox.tsx";
@@ -87,7 +87,7 @@ function Shell({ lost }: { lost: boolean }) {
         KeyJ: () => onNew(),
         Period: onward,
         Semicolon: nextPart,
-        KeyE: () => { if (here && !here.archivedAt) void archive(here); },
+        KeyE: () => { if (here && !here.archivedAt) void putAway([here]); },
         ArrowDown: () => jump(list[(at + 1) % list.length]),
         ArrowUp: () => jump(list.at(at < 0 ? -1 : at - 1)),
       }[e.code];
@@ -122,6 +122,7 @@ function Shell({ lost }: { lost: boolean }) {
       </SignIns>
       {creating && <StartDialog {...creating} onClose={() => setCreating(undefined)} />}
       {finding && <Palette here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
+      <ArchiveQuestion />
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
       <Toasts />
       <CacheAlerts />

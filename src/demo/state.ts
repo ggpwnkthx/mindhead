@@ -245,7 +245,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       w_checkout: { ready: false, items: [{ id: "q_1", workspaceId: "w_checkout", pos: 0, at: ago(5 * MIN), text: "Validate the email before you enable Pay." }, { id: "q_2", workspaceId: "w_checkout", pos: 1, at: ago(3 * MIN), text: "Then add a test for an empty cart." }] },
       w_search_codex: { ready: false, paused: true, items: [{ id: "q_3", workspaceId: "w_search_codex", pos: 0, at: ago(2 * MIN), text: "Also match SKUs." }] },
       w_flaky: { ready: false, held: "Its workspace is stopped.", items: [{ id: "q_4", workspaceId: "w_flaky", pos: 0, at: ago(25 * HOUR), text: "Run it a hundred times before you call it fixed." }, { id: "q_5", workspaceId: "w_flaky", pos: 1, at: ago(25 * HOUR), text: "Then write down what it was." }] },
-      w_banner: { ready: false, paused: true, held: "Its workspace is archived.", items: [{ id: "q_6", workspaceId: "w_banner", pos: 0, at: ago(3 * DAY), text: "Take the banner down again on 2 January." }] },
+      w_banner: { ready: false, paused: true, pausedBy: "archiving", held: "Its workspace is archived.", items: [{ id: "q_6", workspaceId: "w_banner", pos: 0, at: ago(3 * DAY), text: "Take the banner down again on 2 January." }] },
     },
     notes,
     schedules: [

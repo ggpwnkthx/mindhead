@@ -19,6 +19,7 @@ import * as repo from "./repo.ts";
 import { DEMO_GUESSES, DEMO_TEST_TIME, demoTestResult, demoTests } from "./tests.ts";
 import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shared/tests.ts";
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
+import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
@@ -236,8 +237,26 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.stop": (p) => void stop(p.id),
     "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
     "workspace.archive": (p) => {
-      if (p.archived === false) edit(p.id, { archivedAt: undefined });
-      else { stop(p.id); const q = demo.state().queued[p.id]; if (q) q.paused = true; edit(p.id, { archivedAt: Date.now(), pinnedAt: undefined }); }
+      const w = demo.workspace(p.id);
+      const q = queue(p.id);
+      if (p.archived === false) {
+        const { archivedAt, archivedRunning: ran } = w;
+        if (!archivedAt) return {};
+        if (q.pausedBy) Object.assign(q, { paused: undefined, pausedBy: undefined });
+        q.held = "Its workspace is stopped.";
+        edit(p.id, { archivedAt: undefined, archivedRunning: undefined });
+        if (!ran) return {};
+        start(p.id);
+        return { started: true, cut: ran.cut };
+      }
+      if (w.archivedAt) return {};
+      const why = whyNotArchived(w, demo.state().workspaces);
+      if (why) throw new Error(why);
+      const archivedRunning = w.state === "running" || w.state === "unreachable" ? { cut: inTurn(w.agent) } : undefined;
+      stop(p.id);
+      if (!q.paused) Object.assign(q, { paused: true, pausedBy: "archiving" });
+      q.held = "Its workspace is archived.";
+      edit(p.id, { archivedAt: Date.now(), archivedRunning });
       return {};
     },
     "workspace.remove": (p) => change((s) => { demo.workspace(p.id); drop(s.workspaces, p.id); drop(s.inbox.filter((i) => i.workspaceId === p.id), p.id); return {}; }),
@@ -295,7 +314,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
     "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) (q.gone ??= {})[m.id] = "removed"; return { items, line: items.map((m) => m.id) }; }),
     "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); q.items = [...q.items, ...p.items].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
-    "queue.pause": (p) => change(() => void (queue(p.workspaceId).paused = p.paused)),
+    "queue.pause": (p) => change(() => void Object.assign(queue(p.workspaceId), { paused: p.paused, pausedBy: undefined })),
     "queue.send": (p) => change(() => {
       const text = p.text ?? queue(p.workspaceId).items.find((m) => m.id === p.id)?.text;
       if (text) conversations.say(p.workspaceId, text);

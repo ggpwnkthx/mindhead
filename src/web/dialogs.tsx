@@ -4,13 +4,17 @@ import { Ellipsis, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { plain } from "../core/untrusted.ts";
+import { midTurn } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { newest, type Commit, type ProjectConfig, type Workspace } from "../shared/types.ts";
 import { openWorkspace } from "./nav.ts";
 import { branchOf, branchStatus } from "./repo.ts";
-import { attempt, current, go, message, plural, rpc, toast, useApp } from "./store.ts";
+import { attempt, current, go, message, plural, rpc, titleOf, toast, useApp } from "./store.ts";
 import { Act, Button, Confirm, Dialog, Field, IconButton, Menu, Notice } from "./ui.tsx";
 import "./dialogs.css";
+
+/** "a, b and c" */
+export const inWords = (list: Workspace[]): string => list.map(titleOf).join(", ").replace(/, ([^,]*)$/, " and $1");
 
 export function ProjectMenu({ project, onRemove }: { project: ProjectConfig; onRemove(): void }) {
   return <Menu align="end" trigger={(p) => <IconButton icon={Ellipsis} label={`More for ${project.name}`} {...p} />}
@@ -165,8 +169,8 @@ export function UpdateDialog({ w, onClose }: { w: Workspace; onClose(): void }) 
   );
 }
 
-/** At work, about to be, or waiting for a word in the middle of it. */
-const midTurn = (w: Workspace) => w.state === "running" && ["starting", "working", "waiting"].includes(w.agent.state);
+/** In the middle of a turn, but for one that waits for a word: that can be put away without a question. */
+const atWork = (w: Workspace) => midTurn(w) && w.agent.state !== "waiting";
 
 const stopNow = (w: Workspace) => attempt(() => rpc("workspace.stop", { id: w.id }));
 
@@ -184,8 +188,25 @@ export function StopDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
   );
 }
 
+/** Whether a person is asked before these are archived. */
+export const cutsShort = (list: Workspace[]): boolean => list.some(atWork);
+
+/** One question for all of them, which names those that are at work. `run` archives them, and says whether that worked. */
+export function ArchiveDialog({ list, onClose, run }: { list: Workspace[]; onClose(): void; run(): Promise<boolean> }) {
+  const busy = list.filter(atWork);
+  const [w] = list;
+  return (
+    <Confirm title={list.length > 1 ? `Archive ${plural(list.length, "agent")}?` : w!.role ? "Archive the orchestrator?" : `Archive ${w!.name}?`} action="Archive" danger onClose={onClose} run={run}>
+      {list.length > 1 ? <>
+        {busy.length > 0 && <p>{inWords(busy)} {busy.length === 1 ? "is in the middle of a turn, which is cut short" : "are in the middle of a turn, and those are cut short"}.</p>}
+        <p>Their files and branches are safe. Messages lined up for them wait until they are brought back.</p>
+      </> : <p>{busy.length ? "It is in the middle of a turn, which is cut short. " : ""}Its files and branch are safe. Messages lined up for it wait until it is brought back.</p>}
+    </Confirm>
+  );
+}
+
 export function RemoveDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
-  return w.role ? <RemoveOrchestrator w={w} onClose={onClose} /> : <RemoveAgent w={w} onClose={onClose} />;
+  return w.role ? <RemoveOrchestrator w={w} onClose={onClose} /> : <RemoveAgents list={[w]} onClose={onClose} />;
 }
 
 function RemoveOrchestrator({ w, onClose }: { w: Workspace; onClose(): void }) {
@@ -205,16 +226,28 @@ function RemoveOrchestrator({ w, onClose }: { w: Workspace; onClose(): void }) {
   );
 }
 
-function RemoveAgent({ w, onClose }: { w: Workspace; onClose(): void }) {
+/** Changes that are nowhere but here, as far as is known. */
+const unpublished = (w: Workspace): boolean => !!w.changes?.files && (!!w.changes.dirty || branchStatus(w).unpublished !== 0);
+
+/** One question for all of them. If some can't be removed it stays, for those. An orchestrator goes without its agents. */
+export function RemoveAgents({ list, onClose }: { list: Workspace[]; onClose(): void }) {
+  const [left, setLeft] = useState(list);
   const [force, setForce] = useState(false);
-  const work = w.changes?.files ? plural(w.changes.files, "changed file") : undefined;
+  const one = left.length === 1 ? left[0]! : undefined;
+  const work = one?.changes?.files ? plural(one.changes.files, "changed file") : undefined;
+  const only = one ? [] : left.filter(unpublished);
   return (
-    <Confirm title={`Remove ${w.name}?`} action={force ? "Remove and lose the work" : "Remove"} danger={force} onClose={onClose} run={async () => {
-      const r = await attempt(() => rpc("workspace.remove", { id: w.id, force }), force ? "Removed" : `Removed ${w.name}. Its work is saved in the project's mirror.`);
-      if (r.ok && location.hash.includes(w.id)) go("/");
-      return r.ok;
+    <Confirm title={one ? `Remove ${one.name}?` : `Remove ${plural(left.length, "agent")}?`} action={force ? "Remove and lose the work" : "Remove"} danger={force} onClose={onClose} run={async () => {
+      const done = await Promise.all(left.map(async (w) => (await attempt<unknown>(() => (w.role ? rpc("orchestrator.remove", { projectId: w.projectId, agents: false, force }) : rpc("workspace.remove", { id: w.id, force })))).ok));
+      const gone = left.filter((_, i) => done[i]);
+      if (gone.length) toast(force ? "Removed" : `Removed ${gone.length === 1 ? `${gone[0]!.name}. Its` : `${plural(gone.length, "agent")}. Their`} work is saved in the project's mirror.`);
+      if (gone.some((w) => location.hash.includes(w.id))) go("/");
+      if (gone.length < left.length) setLeft(left.filter((w) => !gone.includes(w)));
+      return gone.length === left.length;
     }}>
-      <p>Its containers and volumes go. {force ? "So does everything it did." : `Its commits${work ? ` and ${work}` : ""} are saved on this machine first.`}</p>
+      {one ? <p>Its containers and volumes go. {force ? "So does everything it did." : `Its commits${work ? ` and ${work}` : ""} are saved on this machine first.`}</p>
+        : <p>Their containers and volumes go. {force ? "So does everything they did." : "Their commits and changed files are saved on this machine first."}</p>}
+      {only.length > 0 && <p>With changes that aren't published: {inWords(only)}.</p>}
       <label className="check"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />Don't save anything</label>
     </Confirm>
   );

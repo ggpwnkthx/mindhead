@@ -102,11 +102,6 @@ export class Orchestrators {
     return w.role === "orchestrator" && !!crewOf(this.app.project(w.projectId)).paused;
   }
 
-  /** Who is at work under this workspace, and would be left without it. */
-  runningUnder(w: WorkspaceConfig): string[] {
-    return this.app.workspaces.all().filter((x) => x.parentId === w.id && !x.archivedAt && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
-  }
-
   /** Is the workspace of a task put away? */
   private archived(task: Task): boolean {
     return !!this.app.store.workspaces.get(task.workspaceId ?? "")?.archivedAt;

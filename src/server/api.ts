@@ -5,6 +5,7 @@ import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import { against } from "../core/against.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
+import type { Back } from "../shared/organizing.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
@@ -45,8 +46,8 @@ export function createApi(app: Controller) {
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),
     "workspace.pin": (p: { id: string; pinned?: boolean }) => ws.pin(p.id, p.pinned),
-    "workspace.archive": async (p: { id: string; archived?: boolean }): Promise<{ saved?: string }> => {
-      if (p.archived === false) return (await ws.unarchive(p.id), {});
+    "workspace.archive": async (p: { id: string; archived?: boolean }): Promise<{ saved?: string } & Back> => {
+      if (p.archived === false) return ws.unarchive(p.id);
       return ws.archive(p.id);
     },
     "workspace.remove": (p: { id: string; force?: boolean }) => ws.remove(p.id, { force: p.force, by: "person", why: "by hand" }),

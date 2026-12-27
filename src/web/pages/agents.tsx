@@ -1,20 +1,22 @@
 /** Every agent, as a table: to find one, to see how they stand side by side, and to do something with several at once. */
 
-import { Archive, CircleStop, Ellipsis, GitCompare, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, CircleStop, Ellipsis, GitCompare, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { canArchive, pinned } from "../../shared/organizing.ts";
 import type { Workspace } from "../../shared/types.ts";
 import { useAgentMenu } from "../agent/menu.tsx";
 import { Counts } from "../changes.tsx";
+import { RemoveAgents } from "../dialogs.tsx";
 import { filterOf } from "../inbox.ts";
 import { newAgent } from "../nav.ts";
 import { archived } from "../organize.ts";
-import { archive } from "../organize.tsx";
+import { putAway, unarchiveAll } from "../organize.tsx";
 import { AGENT_FILTERS, type AgentFilter, pathOf, workspacePath } from "../route.ts";
 import { testLook } from "../status.ts";
 import { ago, attempt, fullTitle, go, plural, rpc, statusOf, summary, titleOf, useApp, useAtLeast, useClock, useNarrow, useSeen, useStored } from "../store.ts";
 import { CacheTimer } from "../timers.tsx";
 import { type Column, Table } from "../ui/table.tsx";
-import { Button, Choice, Confirm, Count, Empty, Header, IconButton, Level, Menu, PullIcon, StatusDot, Tabs } from "../ui.tsx";
+import { Button, Choice, Confirm, Count, Empty, Header, IconButton, Level, Menu, PinMark, PullIcon, StatusDot, Tabs } from "../ui.tsx";
 import { useStatus } from "../views/kit.ts";
 import "./agents.css";
 
@@ -37,7 +39,7 @@ export function AgentsTable({ agents, hide = [], stored, picked, onPick, empty }
   const queue = (w: Workspace) => app.queued[w.id]?.items.length ?? 0;
   const changes = (w: Workspace) => !!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />;
   const columns: Column<Workspace>[] = [
-    { id: "name", label: "Name", cell: titleOf, sort: by(titleOf), width: room ? "15%" : "20%", phone: "title" },
+    { id: "name", label: "Name", cell: (w) => <span className="agent-name"><span>{titleOf(w)}</span>{w.pinnedAt && !w.archivedAt && <PinMark />}</span>, sort: by(titleOf), width: room ? "15%" : "20%", phone: "title" },
     ...(hide.includes("project") ? [] : [{ id: "project", label: "Project", cell: project, sort: by(project), width: room ? "10%" : "12%" }]),
     { id: "doing", label: "Doing", sort: by(doing), cell: (w) => <span title={doing(w)}>{doing(w)}</span>, phone: "note" },
     ...(extra && !hide.includes("harness") ? [{ id: "harness", label: "Harness", cell: harness, sort: by(harness), width: "100px" }] : []),
@@ -59,7 +61,7 @@ export function AgentsTable({ agents, hide = [], stored, picked, onPick, empty }
   </>;
 }
 
-const LABEL: Record<AgentFilter, string> = { all: "All", needs: "Needs you", working: "At work", finished: "Finished", idle: "Idle", archived: "Archived" };
+const LABEL: Record<AgentFilter, string> = { all: "All", needs: "Needs you", working: "At work", finished: "Finished", idle: "Idle", pinned: "Pinned", archived: "Archived" };
 /** As many as Compare can show next to each other. */
 const SIDE_BY_SIDE = 4;
 
@@ -88,8 +90,9 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
   }, []);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [stopping, setStopping] = useState<Workspace[]>();
+  const [removing, setRemoving] = useState<Workspace[]>();
   const under = useMemo(() => {
-    const lists: Record<AgentFilter, Workspace[]> = { all: [], needs: [], working: [], finished: [], idle: [], archived: archived(app.workspaces, app.projects) };
+    const lists: Record<AgentFilter, Workspace[]> = { all: [], needs: [], working: [], finished: [], idle: [], pinned: pinned(app.workspaces), archived: archived(app.workspaces, app.projects) };
     for (const w of app.workspaces) if (!w.archivedAt) { lists.all.push(w); lists[filterOf(w, statusOf(w, seen[w.id]))].push(w); }
     return lists;
   }, [app, seen]);
@@ -109,7 +112,8 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
   const picked = agents.filter((w) => ticked.has(w.id));
   const running = picked.filter((w) => w.state === "running");
   const compare = picked.length >= 2 && picked.length <= SIDE_BY_SIDE && picked.every((w) => w.projectId === picked[0]!.projectId && !w.archivedAt);
-  const toPut = picked.filter((w) => !w.archivedAt && w.state !== "creating" && w.state !== "removing");
+  const away = picked.filter((w) => w.archivedAt);
+  const toPut = picked.filter(canArchive);
   return (
     <Level header={<Header title="Agents"><Button icon={Plus} aria-label="New agent" onClick={() => newAgent()}>{!narrow && "New agent"}</Button></Header>}>
       {narrow ? <div className="agents-switch">
@@ -128,11 +132,16 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
           {picked.length > 0 && <><span className="muted">{picked.length} ticked</span>
             {compare && <Button icon={GitCompare} onClick={() => go(pathOf({ page: "project", id: picked[0]!.projectId, tab: "compare", rest: picked.map((w) => w.id) }))}>Compare</Button>}
             {running.length > 0 && <Button icon={CircleStop} onClick={() => setStopping(running)}>Stop</Button>}
-            {toPut.length > 0 && <Button icon={Archive} onClick={() => { for (const w of toPut) void archive(w); setTicked(new Set()); }}>Archive</Button>}
+            {toPut.length > 0 && <Button icon={Archive} onClick={() => void putAway(toPut, () => setTicked(new Set()))}>Archive</Button>}
+            {away.length > 0 && <>
+              <Button icon={ArchiveRestore} onClick={() => { void unarchiveAll(away); setTicked(new Set()); }}>Bring back</Button>
+              <Button icon={Trash2} onClick={() => setRemoving(away)}>Remove</Button>
+            </>}
           </>}
         </div>
-        <AgentsTable agents={agents} stored="agents" picked={selecting ? ticked : undefined} onPick={setTicked} empty={<Empty title={filtered && under[filter].length ? "Nothing found" : "No agents here"} action={!filtered && filter === "all" && <Button kind="primary" icon={Plus} onClick={() => newAgent()}>New agent</Button>}>{filtered && under[filter].length ? `Filters hide ${plural(under[filter].length, "agent")}. Choose Clear to see them.` : filter === "all" ? "Give one a task. It works on a copy of the project, on a branch of its own." : "The other tabs have the rest."}</Empty>} />
+        <AgentsTable agents={agents} stored="agents" picked={selecting ? ticked : undefined} onPick={setTicked} empty={<Empty title={filtered && under[filter].length ? "Nothing found" : "No agents here"} action={!filtered && filter === "all" && <Button kind="primary" icon={Plus} onClick={() => newAgent()}>New agent</Button>}>{filtered && under[filter].length ? `Filters hide ${plural(under[filter].length, "agent")}. Choose Clear to see them.` : filter === "all" ? "Give one a task. It works on a copy of the project, on a branch of its own." : filter === "pinned" ? "Pin one from its “…” menu, and it is here and at hand." : "The other tabs have the rest."}</Empty>} />
       </div>
+      {removing && <RemoveAgents list={removing} onClose={() => setRemoving(undefined)} />}
       {stopping && <Confirm title={`Stop ${plural(stopping.length, "agent")}?`} action="Stop" danger onClose={() => setStopping(undefined)} run={async () => {
         const results = await Promise.all(stopping.map((w) => attempt(() => rpc("workspace.stop", { id: w.id }))));
         const failed = stopping.filter((_, i) => !results[i]!.ok);

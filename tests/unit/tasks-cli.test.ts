@@ -5,19 +5,21 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { demoState } from "../../src/demo/state.ts";
+import type { Back } from "../../src/shared/organizing.ts";
 import type { AppState, SentHow } from "../../src/shared/types.ts";
 
 const home = mkdtempSync(join(tmpdir(), "mindhead-cli-"));
 let state: AppState;
 let how: SentHow = "sent";
 let made: unknown[] = [];
+let back: Back = {};
 const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   async fetch(req) {
     const { pathname } = new URL(req.url);
     if (pathname === "/api/workspace.create") { made.push(await req.json()); return Response.json({ result: state.workspaces.find((w) => w.state === "running") }); }
     if (pathname === "/health") return new Response("mindhead");
-    return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : undefined });
+    return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : pathname === "/api/workspace.archive" ? back : undefined });
   },
 });
 mkdirSync(join(home, "state"), { recursive: true });
@@ -74,4 +76,26 @@ test("tasks --problems lists what doesn't add up, or says that nothing does", as
   expect(await run("tasks", "--project", "storefront", "--problems")).toBe("Nothing stands out.");
   state.tasks = state.tasks.filter((t) => t.name !== "payments");
   expect(await run("tasks", "--project", "storefront", "--problems")).toBe("No task points at workspace payments (w_payments), which is the orchestrator's (running).");
+});
+
+test("unarchive says what the window says, and how to start one that was stopped", async () => {
+  expect(await run("unarchive", "sale-banner")).toBe("sale-banner is back\nIt is stopped. Start it with: mindhead start sale-banner");
+  back = { started: true, cut: true };
+  expect(await run("unarchive", "sale-banner")).toBe("sale-banner is back. The turn it was in was cut short.");
+  expect(await run("unarchive", "metrics")).toBe("metrics isn't archived.");
+});
+
+test("ls has the pinned ones first, marked, in the order they were pinned", async () => {
+  const names = (out: string) => out.split("\n").slice(1).map((l) => l.split(/\s+/)[0]);
+  const out = await run("ls");
+  expect(out.split("\n")[0]).toMatch(/^WORKSPACE\s+PINNED\s+STATE\s/);
+  // Pinned three hours ago, and one.
+  expect(names(out).slice(0, 3)).toEqual(["dark-mode", "metrics", "storefront-lead"]);
+  const marked = out.split("\n").filter((l) => /^\S+\s+pinned\s/.test(l));
+  expect(names(["", ...marked].join("\n"))).toEqual(["dark-mode", "metrics"]);
+  // What each is doing stays below its own row.
+  const now = (await run("ls", "--now")).split("\n");
+  expect(now.slice(now.findIndex((l) => l.startsWith("metrics"))).slice(1, 4).join("\n")).toContain("Wiring up the handler");
+  for (const w of state.workspaces) w.pinnedAt = undefined;
+  expect((await run("ls")).split("\n")[0]).toMatch(/^WORKSPACE\s+STATE\s/);
 });

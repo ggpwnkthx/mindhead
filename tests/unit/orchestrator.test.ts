@@ -3,6 +3,7 @@ import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/
 import { crewOf } from "../../src/shared/types.ts";
 import { clockAt, inWords } from "../../src/shared/usage.ts";
 import { quote } from "../../src/core/messenger.ts";
+import { whyNotArchived } from "../../src/shared/organizing.ts";
 import { withAttempt } from "../../src/shared/attempts.ts";
 import type { Known } from "../../src/core/usage.ts";
 import { turnedAway } from "../../src/core/usage.ts";
@@ -237,7 +238,7 @@ test("an agent that was archived while its host was away doesn't keep its orches
   (app.hosts as any).engine = () => { throw new Error("its host is away"); };
   await app.workspaces.archive(api.id);
   expect(app.workspaces.get(api.id)).toMatchObject({ state: "unreachable", archivedAt: expect.any(Number) });
-  expect(app.orchestrators.runningUnder(lead)).toEqual([]);
+  expect(whyNotArchived(app.workspaces.get(lead.id), app.workspaces.all())).toBeUndefined();
   await app.workspaces.archive(lead.id);
   expect(app.store.workspaces.get(lead.id)!.archivedAt).toEqual(expect.any(Number));
 });
