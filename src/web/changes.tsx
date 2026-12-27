@@ -54,7 +54,7 @@ export function useViewed(id: string): { has(f: FileDiff): boolean; set(f: FileD
 // ── The tab ──────────────────────────────────────────────────────────────
 
 type Hunk = FileDiff["hunks"][number];
-interface Ctx { w: Workspace; readOnly: boolean; writing?: string; setWriting(key: string | undefined): void; restore(path: string, hunk: Hunk): Promise<void> }
+interface Ctx { w: Workspace; readOnly: boolean; writing?: string; setWriting(key: string | undefined): void; restore(file: FileDiff, hunk: Hunk): Promise<void> }
 const NoteContext = createContext<Ctx>(undefined!);
 
 interface ChangesProps {
@@ -79,6 +79,7 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [writing, setWriting] = useState<string>();
   const [undoing, setUndoing] = useState<FileDiff>();
+  const [removing, setRemoving] = useState<{ path: string; hunk: Hunk }>();
   const list = useRef<HTMLDivElement>(null);
   const files = diff?.files ?? [];
   const isFolded = (f: FileDiff) => Object.hasOwn(folded, f.path) ? folded[f.path] : viewed.has(f) || f.additions + f.deletions > LONG;
@@ -109,13 +110,18 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
       toast(message(err), { bad: true });
     }
   };
+  // Taking a whole file away is asked about first, as undoing all of its changes is.
+  const ask = async (file: FileDiff, hunk: Hunk) => {
+    if (removes(file)) setRemoving({ path: file.path, hunk });
+    else await restore(file.path, hunk);
+  };
   const controls = !!files.length && <>
     <IconButton icon={allFolded ? ChevronsUpDown : ChevronsDownUp} label={allFolded ? "Unfold all" : "Fold all"} onClick={() => setFolded(Object.fromEntries(files.map((f) => [f.path, !allFolded])))} />
     <IconButton icon={WrapText} label="Wrap long lines" active={wrap} onClick={() => setPrefs({ wrap: !wrap })} />
     {!compact && <Segmented label="Diff layout" value={mode ?? "unified"} onChange={(diff) => setPrefs({ diff })} options={[{ value: "unified", label: "One column", icon: Rows3 }, { value: "split", label: "Side by side", icon: Columns2 }]} />}
   </>;
   return (
-    <NoteContext value={{ w, readOnly, writing, setWriting, restore }}>
+    <NoteContext value={{ w, readOnly, writing, setWriting, restore: ask }}>
       <div className={`changes ${compact ? "compact" : ""}`}>
         {(!compact || !index) && (!!files.length || branchLabel) && <Toolbar>
           {!!files.length && <span className="changes-progress">{viewedCount} of {files.length} viewed</span>}
@@ -162,6 +168,7 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
         {!readOnly && (files.length > 0 || pending.length > 0) && <Outbox w={w} notes={pending} />}
       </div>
       {undoing && <Confirm title="Undo its changes?" action="Undo changes" danger onClose={() => setUndoing(undefined)} run={async () => { const r = await attempt(() => rpc("repo.discard", { id: w.id, path: undoing.path })); if (r.ok) reload(); return r.ok; }}><p><code>{undoing.path}</code> goes back to how it was when the branch started.</p></Confirm>}
+      {removing && <Confirm title="Remove this added file?" action="Remove file" danger onClose={() => setRemoving(undefined)} run={async () => { await restore(removing.path, removing.hunk); return true; }}><p><code>{removing.path}</code> wasn't there when the branch started.</p></Confirm>}
     </NoteContext>
   );
 }
@@ -239,6 +246,9 @@ const FileBody = memo(function FileBody({ file, mode, notes }: { file: FileDiff;
   );
 });
 
+/** An added file that is all in one hunk is gone once that is restored. */
+const removes = (file: FileDiff) => file.status === "added" && file.hunks.length === 1;
+
 /** Above a hunk: what it is in, and a quiet way to restore it. */
 function HunkHead({ file, n, first, span }: { file: FileDiff; n: number; first: number; span: number }) {
   const { restore, readOnly } = useContext(NoteContext);
@@ -246,11 +256,13 @@ function HunkHead({ file, n, first, span }: { file: FileDiff; n: number; first: 
   const hunk = file.hunks[n]!;
   const text = hunk.header || (n || first > 1 ? "⋯" : "");
   if (readOnly && !text) return null;
+  const whole = removes(file);
+  const tip = whole ? "Remove this added file" : file.status === "deleted" ? "Bring this file back" : "Put these lines back as they were";
   return (
     <tr className={`gap ${text ? "" : "quiet"}`}>
       <td colSpan={span}>
         {text}
-        {!readOnly && <button type="button" className="restore" disabled={busy} aria-label={`Restore the change at line ${first}`} data-tip="Put these lines back as they were" onClick={async () => { setBusy(true); await restore(file.path, hunk); setBusy(false); }}>Restore</button>}
+        {!readOnly && <button type="button" className="restore" disabled={busy} aria-label={whole ? tip : `Restore the change at line ${first}`} data-tip={tip} onClick={async () => { setBusy(true); await restore(file, hunk); setBusy(false); }}>{whole ? tip : "Restore"}</button>}
       </td>
     </tr>
   );

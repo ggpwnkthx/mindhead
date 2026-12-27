@@ -326,8 +326,16 @@ To take one change back, point at it and press Restore, at the top right of it; 
 Tab key gets there too. Those lines go back to what they were before the agent
 changed them, and the rest of the file stays as it is. Undo in the note that follows
 brings them back. Nothing is committed for you: it is one more change in the
-workspace, for the agent or for you to commit, and the agent isn't told. If the file
-changed since you looked at it, nothing is touched.
+workspace, for the agent or for you to commit, and the agent isn't told.
+
+A file the agent added is one change as a whole, so restoring it removes the file.
+The button then says "Remove this added file", and asks first. Restoring the change of
+a file the agent deleted brings the file back.
+
+Restoring is refused when those lines, or others within a few lines of them, changed
+since you looked, and then nothing is touched. Changes further away in the file don't
+matter and stay. Undo is refused too when that part changed after the restore. The last
+20 restores in a workspace can be undone, and only until the workspace is restarted.
 
 ### Committing and publishing
 

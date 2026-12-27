@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
 import { demoApi } from "../../src/demo/api.ts";
+import { hunkRef } from "../../src/guest/hunks.ts";
 import { DemoBackend } from "../../src/demo/backend.ts";
 import { unified } from "../../src/demo/diff.ts";
 import { files, workOf } from "../../src/demo/repo.ts";
@@ -132,7 +133,7 @@ const PARAMS: Record<string, unknown> = {
   "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
   "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
-  "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_dark", path: "a" },
+  "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_checkout", path: "src/app.ts", hunk: hunkRef(parseDiff(unified(workOf("w_checkout").changes)).find((f) => f.path === "src/app.ts")!.hunks[0]!) },
   "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
@@ -321,4 +322,84 @@ test("every demo task has a history that goes forward and has nothing ahead of n
     expect(at.at(-1)!).toBeLessThanOrEqual(now);
     if (!t.adopted) expect(t.history![0]!.what).toBe("planned");
   }
+});
+
+describe("the demo's repositories change with what is done to them", () => {
+  const open = () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    let heard = 0;
+    demo.on("state", () => heard++);
+    const w = () => demo.workspace("w_checkout");
+    const diff = async () => parseDiff((await api["repo.diff"]({ id: "w_checkout" })).text);
+    const hunk = async (path: string) => hunkRef((await diff()).find((f) => f.path === path)!.hunks[0]!);
+    return { demo, api, w, diff, hunk, heard: () => heard };
+  };
+
+  test("restoring a hunk takes it out of the diff and the counts, and Undo puts it back", async () => {
+    const { api, w, diff, hunk, heard } = open();
+    const before = { diff: await diff(), changes: w().changes! };
+    const ref = await hunk("src/app.ts");
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref });
+    expect((await diff()).map((f) => f.path)).toEqual(["src/checkout/form.ts"]);
+    expect(w().changes).toMatchObject({ files: 1, additions: 11, deletions: 0, dirty: true });
+    expect(w().changes!.rev).not.toBe(before.changes.rev);
+    expect(heard()).toBe(1);
+    await expect(api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref }) as Promise<void>).rejects.toThrow("changed since you looked");
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref, undo: true });
+    expect(await diff()).toEqual(before.diff);
+    expect(w().changes).toMatchObject({ files: 2, additions: before.changes.additions, deletions: before.changes.deletions });
+  });
+
+  test("restoring the only hunk of an added file removes it, and Undo brings it back", async () => {
+    const { api, w, diff, hunk } = open();
+    const before = await diff();
+    const ref = await hunk("src/checkout/form.ts");
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/checkout/form.ts", hunk: ref });
+    expect((await diff()).map((f) => f.path)).toEqual(["src/app.ts"]);
+    expect(files(w()).has("src/checkout/form.ts")).toBe(false);
+    expect(w().changes!.files).toBe(1);
+
+    await api["repo.restore"]({ id: "w_checkout", path: "src/checkout/form.ts", hunk: ref, undo: true });
+    expect(await diff()).toEqual(before);
+  });
+
+  test("another demo starts with everything there again", async () => {
+    const first = open();
+    await first.api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: await first.hunk("src/app.ts") });
+    expect(open().w().changes!.files).toBe(2);
+  });
+
+  test("a checkpoint that is taken, and the one before a restore, are in the list", async () => {
+    const { api, heard } = open();
+    const list = async () => await api["checkpoint.list"]({ id: "w_checkout" });
+    const had = await list();
+
+    const taken = await api["checkpoint.take"]({ id: "w_checkout", label: "before the form" });
+    expect(await list()).toEqual([taken, ...had]);
+    expect(taken).toMatchObject({ why: "hand", label: "before the form", n: had[0]!.n + 1 });
+    expect(taken.at).toBeGreaterThan(had[0]!.at);
+
+    const restored = await api["checkpoint.restore"]({ id: "w_checkout", n: 1 });
+    const now = await list();
+    expect(now).toHaveLength(had.length + 2);
+    expect(now[0]).toMatchObject({ n: restored.undo!, why: "hand", label: "before restoring to 1" });
+    expect(heard()).toBe(2);
+  });
+
+  test("each comparison of checkpoints has a diff of its own, not the branch's", async () => {
+    const { api } = open();
+    const branch = (await api["repo.diff"]({ id: "w_checkout" })).text;
+    const compare = async (n: number, to?: number) => (await api["checkpoint.diff"]({ id: "w_checkout", n, to })).text;
+    const { n } = await api["checkpoint.take"]({ id: "w_checkout" });
+    const all = [await compare(1), await compare(2), await compare(n), await compare(1, 2), await compare(1, n), await compare(2, 1)];
+    expect(new Set(all).size).toBe(all.length);
+    for (const text of all) {
+      expect(text).not.toBe(branch);
+      expect(parseDiff(text)[0]!.hunks.length).toBeGreaterThan(0);
+    }
+  });
 });

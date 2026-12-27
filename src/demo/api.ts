@@ -13,6 +13,7 @@ import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "
 import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
 import type { DemoBackend } from "./backend.ts";
 import { DemoConversations } from "./conversations.ts";
+import * as hunks from "../guest/hunks.ts";
 import * as repo from "./repo.ts";
 import { DEMO_GUESSES, demoTests } from "./tests.ts";
 import { testRunSummary, type TestRun } from "../shared/tests.ts";
@@ -21,7 +22,7 @@ import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
-import { auditOf, sha, terminal } from "./state.ts";
+import { auditOf, sha, summaryOf, terminal } from "./state.ts";
 
 export type DemoApi = { [M in ApiMethod]: (params: ApiParams<M>) => ApiResult<M> | Promise<ApiResult<M>> };
 
@@ -305,22 +306,27 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       return { head: w.changes?.head ?? sha(p.id) };
     },
     "repo.discard": none,
-    "repo.restore": none,
+    "repo.restore": async (p) => {
+      const w = demo.workspace(p.id);
+      await hunks.restore(repo.tree(w), p);
+      // The revision has to be a new one, or the window wouldn't read the diff again.
+      if (w.changes) edit(p.id, { changes: { ...w.changes, ...summaryOf(w.id, w.branch), head: w.changes.head, dirty: true, rev: sha(`${p.id} restore ${++ids}`) } });
+    },
 
     "checkpoint.list": (p) => repo.checkpoints(demo.workspace(p.id)),
-    "checkpoint.take": (p) => {
-      const w = demo.workspace(p.id);
-      const n = repo.checkpoints(w).length + 1;
-      return { n, why: "hand", at: Date.now(), id: sha(`${p.id} ${n}`), head: w.changes?.head ?? sha("main"), branch: w.branch, label: p.label };
-    },
-    "checkpoint.diff": (p) => repo.diff(p.id),
+    "checkpoint.take": (p) => change(() => repo.take(demo.workspace(p.id), p.label)),
+    "checkpoint.diff": (p) => repo.checkpointDiff(demo.workspace(p.id), p.n, p.to),
     "checkpoint.plan": (p) => {
       const w = demo.workspace(p.id);
       const checkpoint = repo.checkpoints(w).find((c) => c.n === p.n);
       if (!checkpoint) throw new Error(`there is no checkpoint ${p.n}`);
       return { checkpoint, commits: repo.log(p.id).slice(0, 1), move: { ok: true } };
     },
-    "checkpoint.restore": (p) => ({ n: p.n, undo: repo.checkpoints(demo.workspace(p.id)).length + 1, moved: !!p.branch, told: p.tell !== false }),
+    "checkpoint.restore": (p) => change(() => {
+      const w = demo.workspace(p.id);
+      if (!repo.checkpoints(w).some((c) => c.n === p.n)) throw new Error(`there is no checkpoint ${p.n}`);
+      return { n: p.n, undo: repo.take(w, `before restoring to ${p.n}`).n, moved: !!p.branch, told: p.tell !== false };
+    }),
 
     "file.list": (p) => repo.list(demo.workspace(p.id), p.path),
     "file.read": (p) => {
