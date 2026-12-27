@@ -1,0 +1,91 @@
+# Walks the search with a real screen reader and writes down what it said.
+# Started by hand: Actions > Screen reader > Run workflow, or
+#   gh workflow run screen-reader.yml --ref <branch> -f readers=all -f debug=true
+# What was said is on the run's summary page and in its artifacts. docs/DEVELOPING.md says more.
+
+name: Screen reader
+
+on:
+  workflow_dispatch:
+    inputs:
+      readers:
+        description: Which screen readers to listen with
+        type: choice
+        default: all
+        options: [all, nvda, voiceover, orca]
+      debug:
+        description: Log every step of the screen reader's driver and of Playwright
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-reader-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  listen:
+    name: ${{ matrix.reader }}
+    runs-on: ${{ fromJSON('{"nvda":"windows-latest","voiceover":"macos-latest","orca":"ubuntu-26.04"}')[matrix.reader] }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        reader: ${{ fromJSON((inputs.readers == 'all' || inputs.readers == '') && '["nvda","voiceover","orca"]' || format('["{0}"]', inputs.readers)) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: tests/screenreader
+    env:
+      # VoiceOver is listened to in WebKit, Safari's engine. Orca only in Firefox: the driver
+      # can't find a Chromium window with it.
+      BROWSERS: ${{ fromJSON('{"nvda":"chromium firefox","voiceover":"webkit","orca":"firefox"}')[matrix.reader] }}
+      # On Linux the browser needs a display and the session bus before the screen reader starts.
+      ON_A_DESKTOP: ${{ matrix.reader == 'orca' && 'xvfb-run -a dbus-run-session --' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Mindhead
+        working-directory: .
+        run: bun install --frozen-lockfile
+
+      - name: Install the test
+        run: npm ci
+
+      - name: Set the machine up for ${{ matrix.reader }}
+        run: npx guidepup setup --ci ${{ runner.os == 'macOS' && '--macos-record' || '' }}
+
+      - name: Install ${{ matrix.reader }}
+        run: npx guidepup install
+
+      - name: Install the browsers
+        run: npx playwright install --with-deps $BROWSERS
+
+      - name: Listen
+        env:
+          # Also on when the run was started again with "Enable debug logging".
+          DEBUG: ${{ (inputs.debug || runner.debug == '1') && 'guidepup*,pw:api,pw:webserver' || '' }}
+        run: $ON_A_DESKTOP npx playwright test $(printf -- '--project=%s ' $BROWSERS)
+
+      - name: What was said
+        if: ${{ !cancelled() }}
+        run: |
+          if ls results/*.md >/dev/null 2>&1; then cat results/*.md >> "$GITHUB_STEP_SUMMARY"
+          else echo "${{ matrix.reader }}: nothing was written down; see the log." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screen-reader-${{ matrix.reader }}
+          if-no-files-found: ignore
+          path: |
+            tests/screenreader/results
+            tests/screenreader/playwright-report
+            tests/screenreader/test-results
+            tests/screenreader/recordings
