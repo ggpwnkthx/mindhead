@@ -499,6 +499,35 @@ describe("a message that somebody edits", () => {
     expect(app.queue.view(config.id).gone).toBeUndefined();
   });
 
+  test("in two windows is held until both are done", async () => {
+    const one = app.queue.add(config.id, "one");
+    for (const by of ["a", "b", "b"]) app.queue.hold(one.id, true, by);
+    app.queue.hold(one.id, false, "b");
+    expect(app.queue.view(config.id).editing).toEqual([one.id]);
+    await flush();
+    expect(typed).toEqual([]);
+    app.queue.hold(one.id, false, "a");
+    expect(app.queue.view(config.id).editing).toBeUndefined();
+    await flush();
+    expect(typed).toEqual(["one"]);
+  });
+
+  test("is still held when it was removed and put back", async () => {
+    const one = app.queue.add(config.id, "one");
+    app.queue.hold(one.id, true, "a");
+    app.queue.putBack(config.id, app.queue.delete(one.id));
+    expect(app.queue.view(config.id)).toMatchObject({ editing: [one.id] });
+    expect(app.queue.view(config.id).gone).toBeUndefined();
+    await flush();
+    expect(typed).toEqual([]);
+    // Not if the edit was closed in between.
+    const taken = app.queue.delete(one.id);
+    app.queue.hold(one.id, false, "a");
+    app.queue.putBack(config.id, taken);
+    await flush();
+    expect(typed).toEqual(["one"]);
+  });
+
   test("says how it went when it was sent or removed all the same", async () => {
     const [one, two, three] = ["one", "two", "three"].map((text) => app.queue.add(config.id, text));
     for (const m of [one, two]) app.queue.hold(m!.id, true);

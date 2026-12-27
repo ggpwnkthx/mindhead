@@ -67,7 +67,7 @@ export function createApi(app: Controller) {
     "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
     "queue.update": (p: { id: string; text: string }) => app.queue.update(p.id, p.text),
     /** Said while a window has the edit of a message open, every now and then, and once it is closed. */
-    "queue.hold": (p: { id: string; on: boolean }) => app.queue.hold(p.id, p.on),
+    "queue.hold": (p: { id: string; on: boolean; /** Which window, by a name it made up: another may have the same message open. */ by?: string }) => app.queue.hold(p.id, p.on, p.by),
     "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
     "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),

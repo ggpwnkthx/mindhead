@@ -13,8 +13,8 @@
  * agent hears its task before anything else.
  *
  * A message that somebody is editing is held, and the next one goes ahead of
- * it. The window says so again and again while the edit is open; once it has
- * been silent for a few minutes, the hold is over.
+ * it. Each window says so again and again while it has the edit open; once all
+ * of them are done, or have been silent for a few minutes, the hold is over.
  *
  * With Mindhead's own news (messenger.ts) it shares one counter:
  *
@@ -41,8 +41,8 @@ interface Turn {
 
 interface Edit {
   workspaceId: string;
-  /** When the hold is over, unless the window says again that it is edited. */
-  until: number;
+  /** The windows that have it open, and when the hold of each is over, unless it says again that it is edited there. */
+  windows: Map<string, number>;
   held: boolean;
   /** It went all the same, and the window has to know how. */
   gone?: "sent" | "removed";
@@ -93,24 +93,34 @@ export class Queue {
     return item;
   }
 
-  /** Somebody edits it, or still does, or has finished. */
-  hold(id: string, on: boolean): void {
+  /** Somebody edits it in the window `by`, or still does, or has finished there. */
+  hold(id: string, on: boolean, by = ""): void {
+    const before = this.edits.get(id);
     if (!on) {
-      if (this.edits.delete(id)) this.app.changed();
-      return;
+      if (!before?.windows.delete(by)) return;
+      if (!before.windows.size) this.edits.delete(id);
+      else if (before.held) before.held = open(before);
+      return this.app.changed();
     }
     const item = this.app.store.queued.get(id);
     if (!item) return;
-    const before = this.edits.get(id);
-    this.edits.set(id, { workspaceId: item.workspaceId, until: Date.now() + this.editMs, held: true });
+    const windows = before?.windows ?? new Map<string, number>();
+    windows.set(by, Date.now() + this.editMs);
+    this.edits.set(id, { workspaceId: item.workspaceId, windows, held: true });
     if (!before?.held) this.app.changed();
     // An edit that nobody came back to in a day is given up.
-    for (const [other, edit] of this.edits) if (edit.until < Date.now() - 24 * 3600_000) this.edits.delete(other);
+    for (const [other, edit] of this.edits) if (!open(edit, Date.now() - 24 * 3600_000)) this.edits.delete(other);
   }
 
   private went(item: QueuedMessage, gone: Edit["gone"]): void {
     const edit = this.edits.get(item.id);
     if (edit) this.edits.set(item.id, { ...edit, workspaceId: item.workspaceId, held: false, gone });
+  }
+
+  /** It is in the line again, and held by whoever still has it open. */
+  private isBack(item: QueuedMessage): void {
+    const edit = this.edits.get(item.id);
+    if (edit) this.edits.set(item.id, { workspaceId: item.workspaceId, windows: edit.windows, held: open(edit) });
   }
 
   /** The next one to go in: the first that nobody edits. Of a queue that is paused, only what was meant to go in at once. */
@@ -166,8 +176,7 @@ export class Queue {
       // What has to go in first stays first.
       const at = ahead >= 0 ? ahead + 1 : behind >= 0 ? behind : item.first ? 0 : now.findLastIndex((m) => m.first) + 1;
       now.splice(at, 0, { ...item, workspaceId, text: said(item.text) });
-      // It waits again. A window that still has it open says so by itself.
-      this.edits.delete(item.id);
+      this.isBack({ ...item, workspaceId });
     }
     now.forEach((m, pos) => this.app.store.queued.put({ ...m, pos }));
     this.app.changed();
@@ -313,7 +322,7 @@ export class Queue {
 
   private flush(): void {
     for (const edit of this.edits.values()) {
-      if (!edit.held || edit.until > Date.now()) continue;
+      if (!edit.held || open(edit)) continue;
       edit.held = false;
       this.app.changed();
     }
@@ -399,6 +408,9 @@ export class Queue {
     return found;
   }
 }
+
+/** Does any window still have it open, at this time? */
+const open = (edit: Edit, at = Date.now()): boolean => [...edit.windows.values()].some((until) => until > at);
 
 function said(text: string): string {
   const clean = text.replaceAll("\r\n", "\n").trim();

@@ -277,7 +277,7 @@ Sent again after the prompt, it only gets its Enter if it still stands there.
 
 A message you are editing doesn't go out: the one after it goes first, or the queue
 waits for you. That ends when you save or cancel, and a few minutes after its page was
-closed. If somebody sends or removes the message from elsewhere, what you wrote stays,
+closed. If it is open in two windows, it waits for both. If somebody sends or removes the message from elsewhere, what you wrote stays,
 and you can queue it as a new one or discard it.
 
 In the table of agents, a small number
