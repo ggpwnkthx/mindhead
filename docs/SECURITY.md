@@ -288,6 +288,25 @@ sent at once is refused until somebody says that it is meant (`--force`, or "Typ
 in the window). A text with nothing in it that can be seen is never typed, since only its
 Enter would be left. An agent can use `--force` too, but only on the agents it started.
 
+The supervisor in the workspace looks right before it writes, and once more before the Enter,
+which follows the text after a moment (60 or 150 ms). That holds for everything Mindhead types
+into an agent's terminal: what is sent at once, the queue, Mindhead's own news, and the task
+of a harness that takes it typed (Crush, a shell, one of your own), which waits until the prompt
+is over. A question the agent asked with `mindhead ask` is no prompt, and doesn't hide one.
+What wasn't typed is kept. These gaps are left:
+
+- A prompt that comes up between a text and its Enter gets no Enter, but the text is there by
+  then: in the harness's box, or, if the prompt took it, as keys in the prompt. When it is sent
+  again after the prompt, only the Enter is pressed if the end of the text is still on the
+  screen. Otherwise it is typed as a whole again, which can double it. Something else that is
+  sent first is added to what stands there.
+- What the harness writes in the same instant as Mindhead can't be seen in time.
+- A bell says that a prompt is there, not that it is over. The task that waits for its start goes
+  in once somebody pressed a key there that isn't an arrow, and the terminal is quiet: a
+  second prompt right after the first that rings no bell is missed.
+- A workspace that was started by an older Mindhead has the older supervisor, which looks less
+  often, until it is started anew.
+
 **This is only as good as what Mindhead knows, and it doesn't know of every prompt:**
 
 | Harness | How Mindhead learns of a prompt | What it misses |

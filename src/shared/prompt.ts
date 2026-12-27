@@ -23,6 +23,16 @@ export class AtPrompt extends Error {
   }
 }
 
+/** A prompt came up between a text and its Enter, so that wasn't pressed. The text isn't sent, but it is no longer true that nothing was typed. */
+export class HalfTyped extends Error {
+  constructor(line?: string) {
+    super(`a prompt came up in its terminal${line ? ` ("${line}")` : ""} while this was typed, so Enter wasn't pressed. The text may stand there. Answer the prompt first, then send it again`);
+  }
+}
+
+/** Was it refused because of a prompt? Then it still has to be sent. */
+export const unsent = (err: unknown): boolean => err instanceof AtPrompt || err instanceof HalfTyped;
+
 /** What the server answers when something went wrong, and back into what was thrown there. */
 export interface Failure { error: string; atPrompt?: { line?: string } }
 export const failure = (err: unknown): Failure => ({ error: err instanceof Error ? err.message : String(err), ...(err instanceof AtPrompt ? { atPrompt: { line: err.line } } : {}) });

@@ -51,6 +51,16 @@ export interface ProgramStatus {
 
 type Listener = (data: Uint8Array) => void;
 
+/**
+ * What became of a text that was to be typed. "refused": nothing was written.
+ * "half": the text was, but not its Enter, since that was refused by then.
+ * "ended": the program isn't there any more.
+ */
+export type Typed = "typed" | "refused" | "half" | "ended";
+
+/** May this be written right now: the text, or the Enter after it? */
+export type MayType = (what: "text" | "enter") => boolean;
+
 export class Terminal {
   readonly id: string;
   readonly kind: TerminalInfo["kind"];
@@ -213,8 +223,7 @@ export class Terminal {
 
   /** Everything on the screen and in the scrollback as plain text, oldest first; a wrapped line is one line, which starts at its first row. */
   async lines(): Promise<{ at: number; text: string }[]> {
-    this.flush();
-    await new Promise<void>((done) => this.screen.write("", done));
+    await this.parsed();
     const buffer = this.screen.buffer.active;
     const out: { at: number; text: string }[] = [];
     for (let i = 0; i < buffer.length; i++) {
@@ -229,32 +238,61 @@ export class Terminal {
 
   /** What is on the screen right now, without what scrolled away. */
   async visible(): Promise<string> {
-    this.flush();
-    await new Promise<void>((done) => this.screen.write("", done));
+    await this.parsed();
     const buffer = this.screen.buffer.active;
     return Array.from({ length: this.screen.rows }, (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "").join("\n");
   }
 
-  private typing?: Promise<void>;
+  private typing?: Promise<Typed>;
+  /** The text whose Enter was refused, for when it is typed again. */
+  private half?: string;
 
-  /** Give a program text as if somebody pasted it, and press Enter. One at a time, or two texts become one. A text with nothing in it isn't typed, or it would be the Enter alone. */
-  async type(text: string, submit: boolean): Promise<void> {
-    if (isBlank(text)) return;
+  /**
+   * Give a program text as if somebody pasted it, and press Enter. One at a
+   * time, or two texts become one. A text with nothing in it isn't typed, or it
+   * would be the Enter alone. `may` is asked right before each of the two is
+   * written: there is a wait before both, and a prompt can come up in it.
+   */
+  async type(text: string, submit: boolean, may?: MayType): Promise<Typed> {
+    if (isBlank(text)) return "typed";
     while (this.typing) await this.typing;
-    this.typing = this.typeNow(text, submit).finally(() => { this.typing = undefined; });
+    this.typing = this.typeNow(text, submit, may).finally(() => { this.typing = undefined; });
     return this.typing;
   }
 
-  private async typeNow(text: string, submit: boolean): Promise<void> {
-    const paste = this.screen.modes.bracketedPasteMode;
+  private async typeNow(text: string, submit: boolean, may?: MayType): Promise<Typed> {
     const clean = typable(text);
+    // It was typed before, up to its Enter. If it still stands there, only that is missing. Where somebody cleared it, or a prompt swallowed it, it goes in again.
+    const stands = !!may && submit && this.half === clean.trim() && shows(await this.visible(), clean);
+    await this.parsed();
+    // From each check to what is written after it nothing is waited for.
+    if (!this.running) return "ended";
+    if (may && !may("text")) return "refused";
+    const paste = this.screen.modes.bracketedPasteMode;
     this.draft = 0;
-    this.write(paste ? `\x1b[200~${clean}\x1b[201~` : clean.replaceAll("\n", " "));
-    if (!submit) return;
-    // Programs that tell pasting from typing by timing need a moment.
-    await Bun.sleep(paste ? 150 : 60);
+    if (!stands) {
+      this.half = undefined;
+      this.write(paste ? `\x1b[200~${clean}\x1b[201~` : clean.replaceAll("\n", " "));
+      if (!submit) return "typed";
+      // Programs that tell pasting from typing by timing need a moment.
+      await Bun.sleep(paste ? 150 : 60);
+      await this.parsed();
+      if (!this.running) return "ended";
+    }
+    if (may && !may("enter")) {
+      this.half = clean.trim();
+      return "half";
+    }
+    this.half = undefined;
     this.write("\r");
     await Bun.sleep(paste ? 80 : 20);
+    return "typed";
+  }
+
+  /** Until the screen has read what came so far. A bell, or a program that says it is blocked, is only known then. */
+  private async parsed(): Promise<void> {
+    this.flush();
+    await new Promise<void>((done) => this.screen.write("", done));
   }
 
   /**
@@ -311,10 +349,22 @@ export function programStatus(data: string): ProgramStatus | undefined {
   return state && { state, ...(message ? { message } : {}) };
 }
 
+/** Is the end of this text on the screen? Only letters and digits count, since a box breaks lines and has a frame. Too short a text could be there by chance. */
+export function shows(screen: string, text: string): boolean {
+  const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
+  const end = letters(text).slice(-40);
+  return end.length >= 4 && letters(screen).includes(end);
+}
+
+/** The keys without what isn't text: arrows, mouse, focus and the terminal's own answers. What is pasted is text. */
+const withoutSequences = (keys: string): string => keys.replace(/\x1b\[20[01]~/g, "").replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|[\]PX^_][\s\S]*?(?:\x07|\x1b\\)|[\s\S])/g, "");
+
+/** Could these keys answer a prompt? Moving around in it doesn't. */
+export const answers = (keys: Uint8Array): boolean => withoutSequences(Buffer.from(keys).toString("utf8")) !== "";
+
 /** How long what somebody is typing would be after these keys. Roughly: it only has to tell something from nothing. */
 export function draftAfter(before: number, keys: string): number {
-  // Arrows, mouse, focus and the terminal's own answers aren't text; what is pasted is.
-  const typed = keys.replace(/\x1b\[20[01]~/g, "").replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|[\]PX^_][\s\S]*?(?:\x07|\x1b\\)|[\s\S])/g, "");
+  const typed = withoutSequences(keys);
   if (keys.startsWith("\x1b[200~")) return before + typed.length;
   let length = before;
   for (const c of typed) {

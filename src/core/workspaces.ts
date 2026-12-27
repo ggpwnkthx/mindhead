@@ -18,7 +18,7 @@ import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { isBlank } from "../shared/plain.ts";
-import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
+import { atPrompt, AtPrompt, HalfTyped, promptLine } from "../shared/prompt.ts";
 import { fillAtStart } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
@@ -1121,10 +1121,11 @@ export class Workspaces {
 
   /** The supervisor looks once more right before it types: it knows of a prompt first, and one that was just started may come up with one. */
   private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean): Promise<void> {
-    const { agent } = this.get(id);
-    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
-    const got = await this.link(id).call<{ atPrompt?: { line?: unknown } } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force && !agent.asks }, 60_000);
-    if (got?.atPrompt) throw new AtPrompt(promptLine({ message: plain(got.atPrompt.line, 500) }));
+    // What the harness itself says: a question in the inbox is no prompt, and doesn't hide one either.
+    const agent = this.live.get(id)?.agent;
+    if (!force && agent && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+    const got = await this.link(id).call<{ atPrompt?: { line?: unknown }; half?: unknown } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force }, 60_000);
+    if (got?.atPrompt) throw new (got.half === true ? HalfTyped : AtPrompt)(promptLine({ message: plain(got.atPrompt.line, 500) }));
   }
 
   async readAgent(id: string, lines: number): Promise<string> {

@@ -11,11 +11,13 @@ import { AgentStatus } from "../../src/guest/status.ts";
 import { Supervisor } from "../../src/guest/supervisor.ts";
 import { programStatus, Terminal } from "../../src/guest/terminals.ts";
 import { serve } from "../../src/server/server.ts";
-import { Peer } from "../../src/shared/protocol.ts";
+import { Kind, Peer } from "../../src/shared/protocol.ts";
 import { isBlank } from "../../src/shared/plain.ts";
-import { AtPrompt, failure, thrown } from "../../src/shared/prompt.ts";
+import { AtPrompt, failure, HalfTyped, thrown } from "../../src/shared/prompt.ts";
+import { agentStatus } from "../../src/core/untrusted.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
+const { createApi } = await import("../../src/server/api.ts");
 
 /** Nothing anybody could see: control characters, spaces, and marks without a shape. */
 const BLANK = ["", " \n\t", "\x1b", "\x01\x02\x7f", "\r\n\x03\r\n", "\u200b\ufeff", "\x9b"];
@@ -95,6 +97,57 @@ describe("what the controller types", () => {
     expect(app.workspaces.get(config.id).agent).toMatchObject({ state: "waiting", asks: "person" });
     expect(await app.queue.say(config.id, "cents")).toBe("sent");
     expect(typed()).toEqual(["idle", "working", "cents"]);
+  });
+
+  test("a question in the inbox doesn't hide a prompt that its harness shows at the same time", async () => {
+    app.store.inbox.put({ id: "q1", workspaceId: config.id, kind: "ask", body: "Cents?", at: 1, to: "user" });
+    agent("waiting", { message: "Allow this?" });
+    expect(app.workspaces.get(config.id).agent).toMatchObject({ asks: "person", message: "Cents?" });
+    expect(await thrownBy(app.queue.say(config.id, "cents"))).toMatchObject({ line: "Allow this?" });
+    expect(typed()).toEqual([]);
+    // And one that only the supervisor knows of yet is still its to refuse.
+    agent("working");
+    await app.queue.say(config.id, "cents");
+    expect(calls.at(-1)!.p.notAtPrompt).toBe(true);
+    answer = { atPrompt: { line: "And this?" } };
+    expect(await thrownBy(app.queue.say(config.id, "cents"))).toMatchObject({ line: "And this?" });
+  });
+
+  test("only a real yes forces, not a word that comes over the wire", async () => {
+    const api = createApi(app);
+    const item = app.queue.add(config.id, "one");
+    agent("waiting");
+    for (const force of ["false", "true", 1, {}] as any[]) {
+      for (const send of [() => api["queue.send"]({ workspaceId: config.id, text: "x", force }), () => api["queue.send"]({ workspaceId: config.id, id: item.id, force }), () => api["agent.say"]({ id: config.id, text: "x", force })]) expect(await thrownBy(send())).toBeInstanceOf(AtPrompt);
+    }
+    expect([typed(), items()]).toEqual([[], ["one"]]);
+    expect(await api["queue.send"]({ workspaceId: config.id, id: item.id, force: true })).toBe("sent");
+  });
+
+  test("a text whose Enter wasn't pressed isn't sent, and the refusal doesn't say that nothing was typed", async () => {
+    const one = app.queue.add(config.id, "one");
+    answer = { atPrompt: { line: "Allow this?" }, half: true };
+    const err = await thrownBy(app.queue.send({ workspaceId: config.id, id: one.id }));
+    expect(err).toBeInstanceOf(HalfTyped);
+    expect(err).not.toBeInstanceOf(AtPrompt);
+    expect(err!.message).toContain('("Allow this?")');
+    expect(err!.message).not.toContain("Nothing was typed");
+    expect(items()).toEqual(["one"]);
+    expect(app.store.said.get(config.id)).toBeUndefined();
+    expect((app.queue as any).turns.size).toBe(0);
+  });
+
+  test("what a workspace says of its agent, asks and reports can't act on the terminal that reads it", async () => {
+    const nasty = "real\x1b[2Jfake\u202e\x9b1m";
+    const s = new AgentStatus(() => {}, "generic");
+    s.program({ kind: "agent" } as Terminal, programStatus(`state=blocked:msg=${Buffer.from(nasty).toString("base64")}`)!);
+    live().agent = agentStatus({ state: s.state, message: s.message, since: 1 });
+    const wait = () => app.agents.handle(lead.id, "wait", { name: "api" }) as Promise<any>;
+    expect(await wait()).toMatchObject({ state: "waiting", message: "real[2Jfake1m" });
+    await app.agents.handle(config.id, "ask", { question: nasty });
+    expect((await wait()).question.body).toBe("real[2Jfake1m");
+    await app.agents.handle(config.id, "report", { body: `${nasty}\n\tdone` });
+    expect((await wait()).report).toBe("real[2Jfake1m\n\tdone");
   });
 
   test("review notes that were refused are still there to send, and go with force", async () => {
@@ -268,5 +321,124 @@ describe("in the workspace", () => {
       expect(await terminal.text(20)).not.toContain("one");
       expect(await terminal.text(20)).not.toContain("four");
     } finally { await call("term.close", { id: "agent-1" }); }
+  });
+
+  /** A supervisor with an agent in a real terminal. What is written into that is kept, each with how the agent stood right then. */
+  const supervised = async (more: object = {}, script = "stty raw -echo; echo ready; cat") => {
+    const s = new Supervisor({ id: "w1", name: "api", seed: {} }) as any;
+    s.checkpoint = async () => {};
+    const call = (method: string, p: object): Promise<any> => s.request({} as never, method, p);
+    await call("term.open", { id: "agent-1", kind: "agent", title: "x", cwd: "/", argv: ["bash", "-c", script], status: "generic", ...more });
+    const t: Terminal = s.terminals.get("agent-1");
+    const writes: string[] = [];
+    const write = t.write.bind(t);
+    t.write = (data) => { writes.push(`${s.status.state === "waiting" ? "AT PROMPT " : ""}${JSON.stringify(String(data))}`); write(data); };
+    await shows(t, "ready");
+    return { s, t, call, writes, idle: () => { s.status.blocked = false; s.status.set("idle"); }, close: () => call("term.close", { id: "agent-1" }) };
+  };
+  const bell = (s: any, t: Terminal) => s.status.attention(t, "Allow?");
+  const blocks = (s: any, t: Terminal) => s.status.program(t, { state: "blocked", message: "Allow?" });
+
+  test("what is told by itself isn't, when the agent stops being idle while the code is kept", async () => {
+    const { s, t, call, writes, idle, close } = await supervised();
+    try {
+      for (const asks of [bell, blocks, (s: any) => s.status.set("working"), (_: any, t: Terminal) => { t.input(Buffer.from("half a sen")); writes.length = 0; }]) {
+        // Being idle again ends a turn, and keeps the code as well.
+        s.checkpoint = async () => {};
+        idle();
+        s.checkpoint = async () => asks(s, t);
+        expect(await call("agent.tell", { text: "queued" })).toEqual({ taken: false });
+        expect(writes).toEqual([]);
+      }
+      t.input(Buffer.from("\x15"));
+      writes.length = 0;
+      s.checkpoint = async () => {};
+      idle();
+      expect(await call("agent.tell", { text: "queued" })).toEqual({ taken: true });
+      expect(writes).toEqual(['"queued"', '"\\r"']);
+    } finally { await close(); }
+  });
+
+  test("a prompt that comes up between a text and its Enter keeps the Enter back, and what waited behind it too", async () => {
+    for (const asks of [bell, blocks]) {
+      const { s, t, call, writes, idle, close } = await supervised();
+      try {
+        idle();
+        const both = ["first text", "second text"].map((text) => call("term.type", { id: "agent-1", text, notAtPrompt: true }));
+        await until("the first", () => writes.length > 0);
+        asks(s, t);
+        expect(await Promise.all(both)).toEqual([{ atPrompt: { line: "Allow?" }, half: true }, { atPrompt: { line: "Allow?" } }]);
+        expect(writes).toEqual(['"first text"']);
+        // Sent again after the prompt, it stands there still, and only its Enter was missing.
+        idle();
+        expect(await call("agent.tell", { text: "first text" })).toEqual({ taken: true });
+        expect(writes).toEqual(['"first text"', '"\\r"']);
+        expect(await call("agent.tell", { text: "first text" })).toEqual({ taken: true });
+        expect(writes).toHaveLength(4);
+      } finally { await close(); }
+    }
+  });
+
+  test("a text that is gone from the screen after a prompt is typed as a whole again", async () => {
+    const { s, t, call, writes, idle, close } = await supervised({}, "stty raw -echo; echo ready; head -c 10 >/dev/null; cat");
+    try {
+      idle();
+      const sent = call("term.type", { id: "agent-1", text: "first text", notAtPrompt: true });
+      await until("the text", () => writes.length > 0);
+      blocks(s, t);
+      expect(await sent).toMatchObject({ half: true });
+      idle();
+      expect(await call("agent.tell", { text: "first text" })).toEqual({ taken: true });
+      expect(writes).toEqual(['"first text"', '"first text"', '"\\r"']);
+    } finally { await close(); }
+  });
+
+  test("a prompt that the terminal has said, but that wasn't read yet, counts", async () => {
+    const { t, call, writes, idle, close } = await supervised();
+    try {
+      idle();
+      // It arrives, and is only looked at a few milliseconds later.
+      (t as any).receive(Buffer.from("\x1b]7501;state=blocked\x1b\\"));
+      expect(await call("term.type", { id: "agent-1", text: "x", notAtPrompt: true })).toMatchObject({ atPrompt: {} });
+      expect(writes).toEqual([]);
+    } finally { await close(); }
+  });
+
+  test("a text for a program that has ended isn't taken for typed", async () => {
+    const { t, call, idle, close } = await supervised({}, "echo ready; sleep 0.1");
+    try {
+      await until("its end", () => !t.running);
+      idle();
+      expect(await call("agent.tell", { text: "x" })).toEqual({ taken: false });
+      for (const submit of [true, false]) await expect(call("term.type", { id: "agent-1", text: "x", submit, notAtPrompt: true })).rejects.toThrow("has ended");
+    } finally { await close(); }
+  });
+
+  test("the task that is typed at the start waits until a prompt is over, and nothing goes ahead of it", async () => {
+    // A program says itself when its dialog is over. After a bell only somebody's keys tell.
+    const over: [typeof bell, (s: any, t: Terminal) => void][] = [
+      [blocks, (s, t) => s.status.program(t, { state: "idle" })],
+      [bell, (s, t) => s.binary({}, { kind: Kind.TermIn, channel: t.n, payload: Buffer.from("\r") })],
+    ];
+    await Promise.all(over.map(async ([asks, answer]) => {
+      const { s, t, call, writes, close } = await supervised({ typeWhenReady: "initial" });
+      try {
+        asks(s, t);
+        await Bun.sleep(1300);
+        expect(writes).toEqual([]);
+        // Looking around in the dialog isn't an answer.
+        s.binary({}, { kind: Kind.TermIn, channel: t.n, payload: Buffer.from("\x1b[B") });
+        expect(s.status.state).toBe("waiting");
+        writes.length = 0;
+        answer(s, t);
+        writes.length = 0;
+        expect(s.status.state).not.toBe("waiting");
+        s.status.set("idle");
+        expect(await call("agent.tell", { text: "news" })).toEqual({ taken: false });
+        await until("the task", () => writes.length === 2);
+        expect(writes).toEqual(['"initial"', '"\\r"']);
+        await until("the news", async () => (await call("agent.tell", { text: "news" })).taken);
+      } finally { await close(); }
+    }));
   });
 });

@@ -94,6 +94,14 @@ export class AgentStatus {
     }
   }
 
+  /** Somebody pressed keys at a prompt that only a bell told of, so nothing will tell that it is over. It is taken for a harness that comes up, until it says or shows otherwise. */
+  answered(): void {
+    if (this.state !== "waiting" || this.blocked) return;
+    this.ticks = [];
+    this.lastBusy = Date.now();
+    this.set("starting");
+  }
+
   /** A program that says itself how it stands. Only whether it waits for somebody is taken from that; the rest shows from outside, as with any other. */
   program(terminal: Terminal, { state, message }: ProgramStatus): void {
     if (terminal.kind !== "agent" || this.source === "claude" || this.state === "exited") return;
