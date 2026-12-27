@@ -166,6 +166,60 @@ test("what was found stays, greyed, until there is an answer for the new words",
   expect(list().classList.contains("stale")).toBe(false);
 });
 
+test("an emptied field has no hits, names none, and Enter does nothing", async () => {
+  find = async () => results({ hits: [hit("w_dark", "one"), hit("w_dark", "two")] });
+  await open();
+  await search("one");
+  await page.type(input(), "");
+  const nothing = () => {
+    expect(rows()).toEqual([]);
+    expect(input().getAttribute("aria-expanded")).toBe("false");
+    expect(input().getAttribute("aria-activedescendant")).toBeNull();
+    expect(page.get("[role=status]").textContent).toBe("");
+    expect(list().textContent).toStartWith("Type words");
+  };
+  nothing();
+  await page.press("Enter");
+  await page.pass(1000);
+  nothing();
+  expect(did).toEqual([]);
+  // Nor do they come back with the next words.
+  await page.type(input(), "two");
+  expect(rows()).toEqual([]);
+});
+
+test("an emptied field also forgets why the last search didn't work", async () => {
+  find = async () => { throw new Error("no answer"); };
+  await open();
+  await search("one");
+  await page.type(input(), "");
+  expect(list().textContent).not.toContain("no answer");
+});
+
+test("while newer words are searched, Enter takes no hit of the old ones unless somebody went to it", async () => {
+  const hits = [hit("w_dark", "one"), hit("w_dark", "two"), hit("w_dark", "three")];
+  find = async () => results({ hits });
+  await open();
+  await search("o");
+  await page.type(input(), "other");
+  expect(rows()).toHaveLength(3);
+  expect(input().getAttribute("aria-activedescendant")).toBeNull();
+  expect(active()).toEqual([]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did).toEqual([]);
+  // The arrows start at the ends.
+  await page.press("ArrowUp");
+  expect(active()).toEqual(["three"]);
+  expect(input().getAttribute("aria-activedescendant")).toBe(rows()[2]!.id);
+  await page.type(input(), "others");
+  await page.press("ArrowDown");
+  expect(active()).toEqual(["one"]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did).toEqual(["closed", `/w/w_dark/chat/${hits[0]!.at}/o`, { do: "show", hit: hits[0], words: "o" }]);
+});
+
 test("a late answer for words that have changed since is no answer", async () => {
   let late: (r: SearchResults) => void = () => {};
   find = ({ query }) => (query === "one" ? new Promise((done) => { late = done; }) : Promise.resolve(results({ hits: [hit("w_dark", "for two")] })));
@@ -262,7 +316,7 @@ describe("the search of one conversation", () => {
     expect(list().hasAttribute("hidden")).toBe(true);
     expect(input().getAttribute("aria-expanded")).toBe("false");
     expect(input().getAttribute("aria-activedescendant")).toBeNull();
-    expect(page.get("[role=status]").textContent).toBe("1 of 3");
+    expect(page.get("[role=status]").textContent).toBe("1 of 3. Agent, message: one");
     await page.press("ArrowDown");
     expect(list().hasAttribute("hidden")).toBe(false);
     expect(input().getAttribute("aria-activedescendant")).toBe(rows()[1]!.id);
@@ -280,6 +334,20 @@ describe("the search of one conversation", () => {
     expect(did).toEqual([]);
     await page.pass(250);
     expect(went()).toEqual([place(0)]);
+  });
+
+  test("an emptied field leaves Enter and the arrows with nothing to go to", async () => {
+    await open({ workspaceId: "w_dark" });
+    await search("o");
+    await page.type(input(), "");
+    await page.press("Enter");
+    await page.press("Enter", { shiftKey: true });
+    await page.press("ArrowDown");
+    await page.pass(1000);
+    expect(did).toEqual([]);
+    expect(rows()).toEqual([]);
+    expect(count()).toBe("");
+    expect(input().getAttribute("aria-expanded")).toBe("false");
   });
 
   test("when there are more than are listed, the count says so", async () => {
