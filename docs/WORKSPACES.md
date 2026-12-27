@@ -105,9 +105,10 @@ prints a line for each. Both are only counted while Mindhead runs.
 ## Going back
 
 Mindhead keeps checkpoints of a workspace's code: the exact state of the files at a
-moment, uncommitted and untracked ones included, ignored ones not. One is taken
-automatically before each turn, when a prompt is given to the agent, and when a turn
-ends, as long as something changed since the last one. You can take one yourself with
+moment, uncommitted and untracked ones included, ignored ones not, and what git had
+staged. One is taken automatically before each turn, when a prompt is given to the
+agent, and when a turn ends, as long as something changed since the last one, in the
+files or in what is staged. You can take one yourself with
 "Checkpoint now" in the Changes tab, or with `mindhead checkpoint <workspace> [label]`.
 
 A checkpoint is a git commit under `refs/mindhead/checkpoints/<n>` in the workspace's
@@ -121,13 +122,21 @@ what changed since then, or compare it with another. The agent's
 [timeline](INTERFACE.md#the-conversation) shows them between its other events, and restores from
 there too.
 
-Restoring puts the files and what git has staged back to that checkpoint. A checkpoint
-of now is taken first, so restoring can itself be undone. The branch keeps the commits
+Restoring puts the files and what git has staged back to that checkpoint: what was left
+out of the next commit then is left out again, and an untracked file is untracked again.
+A checkpoint of now is taken first, so restoring can itself be undone, staging included. The branch keeps the commits
 it has made since then, and what they changed shows as changes to commit. "Also move
 the branch back" takes them off the branch; that is refused when Mindhead can tell
 that they are already published or merged somewhere else. While the agent is in the
 middle of a turn, restoring asks first. By default the agent is told in one line that
 files were put back, so that it doesn't go on from a stale picture.
+
+- A checkpoint from before Mindhead kept what was staged stages everything in it when it
+  is restored. The dialog and `mindhead restore` say so. In a workspace that has been
+  running since then, that goes for new ones too, until it is restarted.
+- A file that a merge left in conflict comes back as it was, with the marks in it, but as
+  an edit that isn't staged: git no longer lists it as a conflict.
+- A file that was only announced with `git add -N` comes back untracked.
 
 ```sh
 mindhead checkpoints checkout              # the timeline

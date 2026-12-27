@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
+import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
@@ -421,6 +421,7 @@ async function main(): Promise<void> {
       const w = await workspace(args[0]);
       const n = Number(args[1]);
       const plan = await call("checkpoint.plan", { id: w.id, n });
+      if (plan.checkpoint.stagesAll) console.log(STAGES_ALL);
       const { undo, moved, told } = await call("checkpoint.restore", { id: w.id, n, branch: flags["move-branch"] === true, tell: !flags.quiet, anyway: flags.force });
       const since = plan.commits.length;
       const lines = [`Restored ${w.name} to checkpoint ${n}.`];

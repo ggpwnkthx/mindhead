@@ -738,7 +738,12 @@ export interface Checkpoint {
   prompt?: string;
   /** What somebody called it. */
   label?: string;
+  /** It doesn't know what was staged, so restoring it stages everything in it. */
+  stagesAll?: boolean;
 }
+
+/** Said before one with `stagesAll` is restored. */
+export const STAGES_ALL = "This checkpoint is from before Mindhead kept what was staged: everything in it will be staged.";
 
 // ── Audit ────────────────────────────────────────────────────────────────
 

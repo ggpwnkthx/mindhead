@@ -250,12 +250,13 @@ Checkpoints were tried with real git repositories in the unit tests: untracked, 
 ignored files, a file that became a folder and a folder that became a file, taking one
 without touching the branch, the index or the files, nothing new when nothing changed,
 thinning to the newest 40 automatic ones, restoring and undoing a restore, and moving the
-branch back or being refused. The end-to-end test ran in a real workspace with a scripted
+branch back or being refused. So were what was staged (an edit after staging, a deletion,
+a rename, a conflict, and after `git gc`) and a checkpoint
+from before staging was kept. The end-to-end test ran in a real workspace with a scripted
 agent: checkpoints before and after turns, one by hand, restoring refused while the agent
 was at work, restoring, the agent being told, undoing, and moving the branch back. The
 three `mindhead` commands for checkpoints were run against a real workspace as well. The
-window's Checkpoints section and its restore dialog were not tried in a browser; only
-that the dev server builds them.
+restore dialog was looked at in Chromium against the demo, in both themes and at phone size.
 
 The window was tried in Chrome only, at desktop and phone sizes, not on a phone.
 

@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFil
 import { join } from "node:path";
 import { Checkpoints as Central, said } from "../../src/core/checkpoints.ts";
 import type { Controller } from "../../src/core/controller.ts";
+import { demoState } from "../../src/demo/state.ts";
 import { Checkpoints } from "../../src/guest/checkpoints.ts";
 import { Supervisor } from "../../src/guest/supervisor.ts";
 import { tempDir } from "../home.ts";
@@ -84,22 +85,26 @@ test("nothing changed since the last one means no new checkpoint, unless a perso
   const again = await checkpoints.take({ why: "after" });
   expect(again).toEqual({ taken: false, checkpoint: first.checkpoint });
 
-  // A commit that changes no file isn't a change either.
-  await sh("git add -A && git commit -qm Second");
+  // Staging alone is a change, and so is taking it back.
+  await sh("git add -A");
+  const staged = await checkpoints.take({ why: "after" });
+  expect(staged).toMatchObject({ taken: true, checkpoint: { n: 2 } });
+  // A commit of what was staged isn't: neither the files nor the index are different.
+  await sh("git commit -qm Second");
   expect((await checkpoints.take({ why: "before" })).taken).toBe(false);
-  expect((await checkpoints.list()).map((c) => c.n)).toEqual([1]);
+  expect((await checkpoints.list()).map((c) => c.n)).toEqual([2, 1]);
 
   writeFileSync(join(dir, "file.txt"), "one\ntwo\nthree\n");
   const third = await checkpoints.take({ why: "after" });
   expect(third.taken).toBe(true);
-  expect(third.checkpoint).toMatchObject({ n: 2, why: "after", prompt: undefined });
+  expect(third.checkpoint).toMatchObject({ n: 3, why: "after", prompt: undefined });
 
   const hand = await checkpoints.take({ why: "hand", label: "before the big change", always: true });
   expect(hand.taken).toBe(true);
-  expect(hand.checkpoint).toMatchObject({ n: 3, why: "hand", label: "before the big change" });
-  expect(await sh("git rev-parse refs/mindhead/checkpoints/3^{tree}")).toBe(await sh("git rev-parse refs/mindhead/checkpoints/2^{tree}"));
+  expect(hand.checkpoint).toMatchObject({ n: 4, why: "hand", label: "before the big change" });
+  expect(await sh("git rev-parse refs/mindhead/checkpoints/4^{tree}")).toBe(await sh("git rev-parse refs/mindhead/checkpoints/3^{tree}"));
 
-  expect(await checkpoints.list()).toEqual([hand.checkpoint, third.checkpoint, first.checkpoint]);
+  expect(await checkpoints.list()).toEqual([hand.checkpoint, third.checkpoint, staged.checkpoint, first.checkpoint]);
   expect((await checkpoints.take({ why: "hand", label: "a\nlabel\nwith  lines ", always: true })).checkpoint.label).toBe("a label with lines");
   await expect(new Checkpoints(join(dir, "nowhere")).take({ why: "before" })).rejects.toThrow("no repository");
 });
@@ -131,11 +136,13 @@ test("what changed since a checkpoint, and between two of them", async () => {
 test("restoring puts the files and the index back, keeps the branch, and can itself be undone", async () => {
   messy();
   await sh("git add src/a.txt");
+  const stagedThen = await index();
   const { checkpoint: one } = await checkpoints.take({ why: "before", prompt: "Fix the login bug" });
 
   // A whole turn's worth of work, with a commit in it that doesn't have the rest.
   await sh("git commit -qm Second && echo three >> file.txt && rm untracked.txt && echo later > later.txt && rm src/a.txt && mkdir src/a.txt && echo in > src/a.txt/inner.txt && git add -A && echo ignored.log >> .gitignore");
   const head = await sh("git rev-parse HEAD");
+  const before = { index: await index(), work: await work() };
 
   const done = await checkpoints.restore({ n: one.n });
   expect(done).toMatchObject({ moved: false, left: [] });
@@ -152,14 +159,14 @@ test("restoring puts the files and the index back, keeps the branch, and can its
   expect(read("src/a.txt/inner.txt")).toBeNull();
   expect(has("src/a.txt")).toBe(true);
   expect(read("ignored.log")).toBe("not mine\n");
-  // What git has staged is what the checkpoint has.
-  expect(await sh(`git diff --cached ${one.id}`)).toBe("");
-  expect(await sh(`git diff ${one.id}`)).toBe("");
+  // What git has staged is what it had then, not all that the checkpoint has.
+  expect(await index()).toBe(stagedThen);
   // The branch is where it was, so what it has that the checkpoint hasn't shows as changes to commit.
   expect(await sh("git rev-parse HEAD")).toBe(head);
   expect(await sh("git log --format=%s -1")).toBe("Second");
-  expect(await sh("git diff --cached --name-only")).toBe("file.txt\ngone.txt\nuntracked.txt");
-  expect(await work()).toBe("M  file.txt\nD  gone.txt\nA  untracked.txt");
+  expect(await sh("git diff --cached --name-only")).toBe("");
+  expect(await sh("git diff --name-only")).toBe("file.txt\ngone.txt");
+  expect(await sh("git ls-files --others --exclude-standard")).toBe("untracked.txt");
 
   // Undo it: everything is as it was before the restore.
   const undone = await checkpoints.restore({ n: done.undo.n });
@@ -171,7 +178,7 @@ test("restoring puts the files and the index back, keeps the branch, and can its
   expect(read("gone.txt")).toBeNull();
   expect(read("src/a.txt")).toBeNull();
   expect(await sh("git rev-parse HEAD")).toBe(head);
-  expect(await work()).toBe("M  .gitignore\nM  file.txt\nD  gone.txt\nA  later.txt\nD  src/a.txt\nA  src/a.txt/inner.txt");
+  expect({ index: await index(), work: await work() }).toEqual(before);
   expect(undone.undo).toMatchObject({ n: 3, why: "hand", label: "before restoring to 2" });
 });
 
@@ -266,6 +273,125 @@ test("a folder that became a file comes back", async () => {
   expect(await work()).toBe("");
 });
 
+// ── What was staged ──────────────────────────────────────────────────────
+
+describe("what was staged", () => {
+  /** Exactly what git says, with the spaces that `sh` would trim, and each staged file with its bytes. */
+  const state = async () => ({
+    status: (await Bun.$`git status --porcelain`.cwd(dir).quiet()).stdout.toString(),
+    staged: Object.fromEntries(await Promise.all((await sh("git ls-files")).split("\n").filter(Boolean).map(async (path) => [path, (await Bun.$`git show ${`:${path}`}`.cwd(dir).quiet()).stdout.toString()]))),
+  });
+  /** A turn that leaves nothing as it was. */
+  const wreck = () => sh("echo other > file.txt; echo other > src/a.txt; rm -f untracked.txt kept.txt moved.txt; echo later > later.txt; git add -A; echo unstaged >> later.txt; echo more > more.txt");
+
+  /** Take one, change everything, go back, and undo that. */
+  async function there(expected: string) {
+    const then = await state();
+    expect(then.status).toBe(expected);
+    const { checkpoint } = await checkpoints.take({ why: "before" });
+    expect(await state()).toEqual(then);
+    await wreck();
+    const wrecked = await state();
+    const { undo } = await checkpoints.restore({ n: checkpoint.n });
+    expect(await state()).toEqual(then);
+    await checkpoints.restore({ n: undo.n });
+    expect(await state()).toEqual(wrecked);
+    await checkpoints.restore({ n: checkpoint.n });
+    expect(await state()).toEqual(then);
+    return then;
+  }
+
+  test("a staged file that was edited after, and an untracked one", async () => {
+    await sh("echo first > kept.txt && git add kept.txt && echo second > kept.txt && echo x > untracked.txt");
+    const then = await there("AM kept.txt\n?? untracked.txt\n");
+    expect(then.staged["kept.txt"]).toBe("first\n");
+    expect(read("kept.txt")).toBe("second\n");
+    expect(read("untracked.txt")).toBe("x\n");
+    // A commit takes what was staged, and nothing else.
+    await sh("git commit -qm Kept");
+    expect(await sh("git show HEAD:kept.txt")).toBe("first");
+    expect(await sh("git show --name-only --format= HEAD")).toBe("kept.txt");
+  });
+
+  test("a staged deletion, with the file gone and with it still there", async () => {
+    await sh("git rm -q gone.txt && git rm -q --cached src/a.txt");
+    const then = await there("D  gone.txt\nD  src/a.txt\n?? src/\n");
+    expect(Object.keys(then.staged)).toEqual([".gitignore", "file.txt"]);
+    expect(read("gone.txt")).toBeNull();
+    expect(read("src/a.txt")).toBe("a\n");
+  });
+
+  test("a staged rename, edited after", async () => {
+    await sh("git mv gone.txt moved.txt && echo more >> moved.txt");
+    const then = await there("RM gone.txt -> moved.txt\n");
+    expect(then.staged["moved.txt"]).toBe("still here\n");
+    expect(read("moved.txt")).toBe("still here\nmore\n");
+    expect(read("gone.txt")).toBeNull();
+  });
+
+  test("a staged file that is gone again", async () => {
+    await sh("echo first > kept.txt && git add kept.txt && rm kept.txt");
+    const then = await there("AD kept.txt\n");
+    expect(then.staged["kept.txt"]).toBe("first\n");
+    expect(read("kept.txt")).toBeNull();
+  });
+
+  test("git's own cleaning up doesn't take it", async () => {
+    await sh("echo first > kept.txt && git add kept.txt && echo second > kept.txt");
+    const then = await state();
+    const { checkpoint } = await checkpoints.take({ why: "before" });
+    await sh("git rm -q -f --cached kept.txt && git reflog expire --expire=now --all && git gc -q --prune=now");
+    await checkpoints.restore({ n: checkpoint.n });
+    expect(await state()).toEqual(then);
+  });
+
+  test("a file in conflict comes back as an edit that isn't staged", async () => {
+    await sh("git checkout -q -b other && echo theirs > file.txt && git commit -qam Theirs && git checkout -q main && echo ours > file.txt && git commit -qam Ours && (git merge -q other || true)");
+    const conflict = read("file.txt")!;
+    expect(conflict).toContain("<<<<<<<");
+    expect(await work()).toBe("UU file.txt");
+    const { checkpoint } = await checkpoints.take({ why: "hand", always: true });
+    // Taking it leaves the conflict as it is.
+    expect(await work()).toBe("UU file.txt");
+    await sh("echo solved > file.txt && git add file.txt");
+    await checkpoints.restore({ n: checkpoint.n });
+    expect(await state()).toMatchObject({ status: " M file.txt\n", staged: { "file.txt": "ours\n" } });
+    expect(read("file.txt")).toBe(conflict);
+  });
+
+  test("a restore that finds the index in use changes nothing", async () => {
+    const { checkpoint } = await checkpoints.take({ why: "before" });
+    await wreck();
+    const wrecked = await state();
+    writeFileSync(join(dir, ".git/index.lock"), "");
+    await expect(checkpoints.restore({ n: checkpoint.n })).rejects.toThrow("index.lock");
+    rmSync(join(dir, ".git/index.lock"));
+    expect(await state()).toEqual(wrecked);
+  });
+
+  test("an old checkpoint, which doesn't have it, stages everything, and says so", async () => {
+    await sh("echo first > kept.txt && git add kept.txt && echo second > kept.txt && echo x > untracked.txt");
+    const then = await state();
+    // As they were made: one tree with everything in it, on the branch's last commit.
+    await sh(`export GIT_INDEX_FILE=.git/old-index && cp .git/index "$GIT_INDEX_FILE" && git add -A && tree=$(git write-tree) && head=$(git rev-parse HEAD) && rm "$GIT_INDEX_FILE" && git update-ref refs/mindhead/checkpoints/1 $(printf 'Checkpoint 1: before turn\n\nMindhead-Why: before\nMindhead-Head: %s\nMindhead-Branch: main\n' $head | git commit-tree $tree -p $head -F -)`);
+    expect(await checkpoints.list()).toMatchObject([{ n: 1, why: "before", branch: "main", stagesAll: true }]);
+    expect((await checkpoints.plan(1)).checkpoint.stagesAll).toBe(true);
+    // The files are the same, but not everything about them is kept yet.
+    expect(await checkpoints.take({ why: "before" })).toMatchObject({ taken: true, checkpoint: { n: 2, stagesAll: false } });
+
+    await wreck();
+    const wrecked = await state();
+    const { undo } = await checkpoints.restore({ n: 1 });
+    expect(await state()).toMatchObject({ status: "A  kept.txt\nA  untracked.txt\n", staged: { "kept.txt": "second\n", "untracked.txt": "x\n" } });
+    // The one of before that restore is a new one.
+    expect(undo.stagesAll).toBe(false);
+    await checkpoints.restore({ n: undo.n });
+    expect(await state()).toEqual(wrecked);
+    await checkpoints.restore({ n: 2 });
+    expect(await state()).toEqual(then);
+  });
+});
+
 // ── What the controller does with them ───────────────────────────────────
 
 /** A controller whose workspace runs the real thing in this repository, and whose mirror knows what it is told. */
@@ -347,7 +473,14 @@ describe("the controller", () => {
     const { central } = controller();
     const app = (central as any).app;
     app.workspaces.link = () => ({ call: async () => [{ n: 3, why: "whenever", at: "now", id: 7, head: {}, branch: ["x"], prompt: "p".repeat(900), label: 5 }, { n: "four" }, null, "x"] });
-    expect(await central.list("w")).toEqual([{ n: 3, why: "hand", at: 0, id: "", head: "", branch: "", prompt: "p".repeat(300), label: undefined }]);
+    expect(await central.list("w")).toEqual([{ n: 3, why: "hand", at: 0, id: "", head: "", branch: "", prompt: "p".repeat(300), label: undefined, stagesAll: true }]);
+  });
+
+  test("a checkpoint stages everything unless the workspace says that it kept what was staged", async () => {
+    const { central } = controller();
+    const app = (central as any).app;
+    app.workspaces.link = () => ({ call: async () => [{ n: 3, stagesAll: false }, { n: 2, stagesAll: true }, { n: 1 }] });
+    expect((await central.list("w")).map((c) => c.stagesAll)).toEqual([false, true, true]);
   });
 
   test("the before of a prompt is left to the supervisor, which is where the prompt is typed", async () => {
@@ -376,7 +509,7 @@ describe("the controller", () => {
       { n: 2, why: "after", at: began + 60_000, id: "c", head: "d", branch: "main" },
     ] });
     const [one, two] = await central.list("w");
-    expect(one).toEqual({ n: 1, why: "before", at: expect.any(Number), id: "a".repeat(64), head: "b", branch: "main]0;x", prompt: "fix [31mthis[0m", label: "label" });
+    expect(one).toEqual({ n: 1, why: "before", at: expect.any(Number), id: "a".repeat(64), head: "b", branch: "main]0;x", prompt: "fix [31mthis[0m", label: "label", stagesAll: true });
     // A clock that runs ahead, or a number no calendar has, can't crash the panel or show a time that isn't there.
     expect([one!.at >= began, one!.at <= Date.now(), two!.at <= Date.now()]).toEqual([true, true, true]);
     expect(new Date(one!.at).toISOString()).toMatch(/^\d{4}-/);
@@ -448,4 +581,37 @@ describe("the supervisor", () => {
     expect(kept.at(-1)).toEqual({ why: "after", prompt: undefined });
     expect(kept).toHaveLength(3);
   });
+});
+
+// ── The command line ─────────────────────────────────────────────────────
+
+test("mindhead restore says so when everything will be staged, and only then", async () => {
+  const home = tempDir("mindhead-checkpoints-cli-");
+  const asked: string[] = [];
+  const state = demoState();
+  const w = state.workspaces.find((w) => w.id === "w_dark")!;
+  const server = Bun.serve({
+    port: 0, hostname: "127.0.0.1",
+    async fetch(req) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/health") return new Response("mindhead");
+      asked.push(pathname);
+      const p: any = await req.json().catch(() => ({}));
+      return Response.json({ result: pathname === "/api/state" ? state
+        : pathname === "/api/checkpoint.plan" ? { checkpoint: { n: p.n, why: "hand", at: 1, id: "a", head: "b", branch: "main", stagesAll: p.n === 1 }, commits: [], move: { ok: true } }
+        : { n: p.n, undo: 3, moved: false, told: false } });
+    },
+  });
+  mkdirSync(join(home, "state"), { recursive: true });
+  writeFileSync(join(home, "state/server.json"), JSON.stringify({ url: `http://127.0.0.1:${server.port}`, token: "t" }));
+  const restore = (n: string) => Bun.$`${process.execPath} ${join(import.meta.dir, "../../src/cli/main.ts")} restore ${w.name} ${n}`.env({ ...process.env, MINDHEAD_HOME: home }).quiet().then((r) => r.stdout.toString());
+  try {
+    const done = (n: number) => `Restored ${w.name} to checkpoint ${n}. Checkpoint 3 holds how it was just before: mindhead restore ${w.name} 3 undoes this.\n`;
+    expect(await restore("1")).toBe(`This checkpoint is from before Mindhead kept what was staged: everything in it will be staged.\n${done(1)}`);
+    expect(await restore("2")).toBe(done(2));
+    expect(asked).toContain("/api/checkpoint.restore");
+  } finally {
+    server.stop(true);
+    rmSync(home, { recursive: true, force: true });
+  }
 });
