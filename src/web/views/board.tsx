@@ -3,7 +3,7 @@
  * every planned task is a card, in the column that says what happens next.
  */
 
-import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, ShieldQuestionMark, Trash2 } from "lucide-react";
+import { ArrowRight, Check, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, ShieldQuestionMark, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
@@ -18,13 +18,13 @@ import { pathOf, workspacePath } from "../route.ts";
 import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
 import { needText } from "../attention.ts";
-import { ago, attempt, firstLine, go, plural, rpc, summary, titleOf, useApp, useClock, useNarrow, useSeen, useStored } from "../store.ts";
+import { ago, attempt, firstLine, go, plural, rpc, summary, titleOf, toast, useApp, useClock, useNarrow, useSeen, useStored } from "../store.ts";
 import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, MenuList, PullIcon, Section, StatusBadge, StatusDot, Tabs, Toolbar } from "../ui.tsx";
 import { RightNow } from "../ui/right-now.tsx";
 import { TaskHistory } from "../ui/task-history.tsx";
 import { SignalBadge } from "../ui/task-signals.tsx";
-import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, workOf } from "./board-model.ts";
-import { newAgent, openTab, openWorkspace, useStatus, useTaskLook } from "./kit.ts";
+import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, isOpen, type Move, movesOf, type Target, workOf } from "./board-model.ts";
+import { newAgent, openTab, openWorkspace, useSay, useStatus, useTaskLook } from "./kit.ts";
 import "./board.css";
 
 /** What an empty column would hold. */
@@ -43,7 +43,7 @@ interface Filters { everywhere?: boolean; kind?: string; harness?: string; host?
 /** Text of a workspace is shown cut off, and never more of it than this gets into the page. */
 const cut = (text: string, length = 300) => (text.length > length ? `${text.slice(0, length)}…` : text);
 
-type Dialogs = { kind: AskKind; id: string } | { kind: "drop" | "archive"; card: Card };
+type Dialogs = { kind: AskKind; id: string } | { kind: "drop" | "accept" | "archive"; card: Card };
 
 export function Board({ projectId }: { projectId: string }) {
   const app = useApp();
@@ -56,7 +56,7 @@ export function Board({ projectId }: { projectId: string }) {
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; key: string }>();
   const [dialog, setDialog] = useState<Dialogs>();
   const [drag, setDrag] = useState<string>();
-  const [over, setOver] = useState<Column>();
+  const [over, setOver] = useState<Target>();
   useClock();
   // A card that changes column while it is dragged is made anew, and the old one never says that the drag is over. The pointer moving again does.
   useEffect(() => {
@@ -72,6 +72,8 @@ export function Board({ projectId }: { projectId: string }) {
   const all = project ? cardsOf(app, ids, (w) => status(w).status) : [];
   const moved = useMoved(all);
   const target = dialog && "id" in dialog ? app.workspaces.find((w) => w.id === dialog.id) : undefined;
+  // The card as it is now: the orchestrator may have accepted the task, or gone, while the question was open.
+  const accepting = dialog?.kind === "accept" ? all.find((c) => c.key === dialog.card.key && movesOf(c).done === "accept") : undefined;
   if (!project) return <div className="board"><Empty title="That project is gone">It was removed from Mindhead.</Empty></div>;
 
   const harnessOf = (c: Card) => c.w?.harness ?? c.task!.harness;
@@ -98,17 +100,22 @@ export function Board({ projectId }: { projectId: string }) {
   const dragged = drag ? cards.find((c) => c.key === drag) : undefined;
   const moves = dragged ? movesOf(dragged) : {};
   const act = (card: Card, move: Move) => {
-    if (move === "drop" || move === "archive") setDialog({ kind: move, card });
+    if (move === "drop" || move === "accept" || move === "archive") setDialog({ kind: move, card });
     else if (move === "bringBack") void unarchive(card.w!);
     else if (move === "stop") stop(card.w!, () => setDialog({ kind: "stop", id: card.w!.id }));
     else void attempt(() => rpc("workspace.start", { id: card.w!.id }));
   };
-  const drop = (column: Column) => {
-    const move = moves[column];
+  const drop = (target: Target) => {
+    const move = moves[target];
     setDrag(undefined);
     setOver(undefined);
     if (dragged && move) act(dragged, move);
   };
+  const takes = (target: Target) => ({
+    onDragOver: (e: DragEvent) => { if (moves[target]) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOver(target); } },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(undefined); },
+    onDrop: (e: DragEvent) => { e.preventDefault(); drop(target); },
+  });
 
   const card = (c: Card) => (
     <CardView entry={entryFor(needs, c)} key={c.key} card={c} moved={moved.has(c.key)} showProject={everywhere} dragged={drag === c.key}
@@ -120,12 +127,9 @@ export function Board({ projectId }: { projectId: string }) {
     const shown = here.filter((c) => !c.folded);
     const folded = here.filter((c) => c.folded);
     return (
-      <section key={name} className={`board-column ${dragged ? (moves[name] ? "takes" : "refuses") : ""} ${over === name ? "over" : ""}`} aria-label={`${COLUMN_NAMES[name]}, ${plural(here.length, "card")}`} data-column={name}
-        onDragOver={(e: DragEvent) => { if (moves[name]) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOver(name); } }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(undefined); }}
-        onDrop={(e) => { e.preventDefault(); drop(name); }}>
+      <section key={name} className={`board-column ${dragged ? (moves[name] ? "takes" : "refuses") : ""} ${over === name ? "over" : ""}`} aria-label={`${COLUMN_NAMES[name]}, ${plural(here.length, "card")}`} data-column={name} {...takes(name)}>
         {!narrow && <h2>{COLUMN_NAMES[name]}<span>{here.length}</span></h2>}
-        {dragged && moves[name] && <p className="board-takes">{MOVE_WORDS[moves[name]]}</p>}
+        {dragged && moves[name] && <p className="board-takes">{MOVE_WORDS[moves[name] as keyof typeof MOVE_WORDS]}</p>}
         <div className="board-cards">
           {shown.length > 0 && <ul>{shown.map(card)}</ul>}
           {!here.length && <p className="board-none">{EMPTY[name]}</p>}
@@ -149,6 +153,7 @@ export function Board({ projectId }: { projectId: string }) {
           <Tabs<Column> label="Columns" value={front} onChange={setTab} items={columns.map((c) => ({ value: c, label: COLUMN_NAMES[c], count: inColumn(c).length, tone: c === "needs" ? "needs" : undefined }))} />
           <div className="board-one">{column(front)}</div>
         </> : <div className="board-columns">{columns.map(column)}</div>}
+      {moves.drop && <div className={`board-drop ${over === "drop" ? "over" : ""}`} data-tone="failed" data-drop {...takes("drop")}><Trash2 size={14} aria-hidden />Drop the task</div>}
       {menu && open && <MenuList at={menu.at} onClose={restore => { setMenu(undefined); if (restore) trigger.current?.focus(); }} items={menuOf(app, open, setDialog, act)} />}
       {dialog?.kind === "rename" && target && <RenameDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "update" && target && <UpdateDialog w={target} onClose={() => setDialog(undefined)} />}
@@ -159,12 +164,32 @@ export function Board({ projectId }: { projectId: string }) {
           <p>It stops and is put out of the way. You can bring it back.</p>
         </Confirm>
       )}
+      {accepting && <AcceptTask card={accepting} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "drop" && <DropTask card={dialog.card} onClose={() => setDialog(undefined)} />}
     </div>
   );
 }
 
-const MOVE_WORDS: Record<Move, string> = { start: "Drop here to start it", stop: "Drop here to stop it", drop: "Drop here to drop the task", archive: "Drop here to archive it", bringBack: "Drop here to bring it back" };
+/** What a column says while a card that it takes is dragged. Dropping a task has a place of its own. */
+const MOVE_WORDS: Record<Exclude<Move, "drop">, string> = { start: "Drop here to start it", stop: "Drop here to stop it", accept: "Drop here to accept it: the orchestrator merges it", archive: "Drop here to archive it", bringBack: "Drop here to bring it back" };
+
+/** Only the orchestrator merges, so this is a message to it, sent the way every message box sends one. */
+function AcceptTask({ card: c, onClose }: { card: Card; onClose(): void }) {
+  const say = useSay(c.lead!);
+  const name = c.task!.name;
+  const run = async () => {
+    const sent = await say.send(`The person accepts ${name}: merge it.`);
+    // A message that had to be lined up says so by itself.
+    if (sent && say.now) toast(`Told the orchestrator to merge ${name}`);
+    return sent;
+  };
+  return (
+    <Confirm title={`Accept ${name}?`} action="Accept" onClose={onClose} run={run}>
+      <p>The orchestrator is told to merge it, and handles any conflict. The card stays in To check until it has.</p>
+      {!say.now && <p>It gets the message when it can take one.{say.why ? ` ${say.why}` : ""}</p>}
+    </Confirm>
+  );
+}
 
 function DropTask({ card: c, onClose }: { card: Card; onClose(): void }) {
   const t = c.task!;
@@ -188,9 +213,10 @@ export function menuOf(app: ReturnType<typeof useApp>, c: Card, show: (dialog: D
     if (w.agent.signedOut && w.state === "running") items.push({ label: "Sign in", icon: IdCard, run: () => openWorkspace(w.id) });
     if (w.changes?.files) items.push({ label: w.state === "running" ? "Review and publish" : "Review changes", icon: FileDiff, run: () => openTab(w.id, { tab: "changes" }) });
   }
+  if (movesOf(c).done === "accept") items.push({ label: "Accept", icon: Check, run: () => act(c, "accept") });
   const approval = c.wait?.on === "approval" && entryFor(inboxOf(app, {}).needs, c);
   if (approval) items.push({ label: entryLabel(approval), icon: ShieldQuestionMark, run: () => go(pathOf({ page: "inbox", item: approval.key })) });
-  if (task && task.state !== "done" && task.state !== "dropped") items.push({ label: "Drop the task", icon: Trash2, danger: true, run: () => act(c, "drop") });
+  if (task && isOpen(task)) items.push({ label: "Drop the task", icon: Trash2, danger: true, run: () => act(c, "drop") });
   if (w) {
     if (items.length) items.push("line");
     items.push(...workspaceMenu(app, w, (kind) => show({ kind, id: w.id })));
@@ -239,12 +265,12 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       draggable={onDrag ? true : undefined}
       onDragStart={onDrag && ((e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", name); onDrag(true); })}
       onDragEnd={onDrag && (() => onDrag(false))}
-      onContextMenu={w || (task && task.state !== "done" && task.state !== "dropped") ? (e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); } : undefined}>
+      onContextMenu={w || (task && isOpen(task)) ? (e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); } : undefined}>
       <div className="board-title">
         <StatusDot look={look} quiet />
         {/* The title covers the card, so that a click anywhere on it opens the agent. */}
         {w ? <a href={`#${workspacePath(w.id)}`} draggable={false}>{name}</a> : <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{name}</button>}
-        {(w || (task && task.state !== "done" && task.state !== "dropped")) && <IconButton icon={Ellipsis} label={`More for ${name}`} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />}
+        {(w || (task && isOpen(task))) && <IconButton icon={Ellipsis} label={`More for ${name}`} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onMenu(b.left, b.bottom + 2); }} />}
       </div>
       {showProject && <p className="board-project">{app.projects.find((p) => p.id === c.projectId)?.name}</p>}
       {line && <p className="board-line">{line}</p>}
