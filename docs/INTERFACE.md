@@ -295,8 +295,8 @@ front of the queue: the agent hears its task first.
 
 Nothing of it is lost when Mindhead or the workspace restarts, or when the
 laptop is closed and `mindhead serve` runs elsewhere. Archiving an agent keeps
-what is lined up for it, paused: nothing is typed into it when it is started
-again, until you resume its queue.
+what is lined up for it, and nothing goes out while it is away. Brought back, its
+queue goes on by itself, unless you had paused it yourself.
 
 ```sh
 mindhead say api "run the tests again"        # typed now, whatever the agent is doing, but refused at a prompt
