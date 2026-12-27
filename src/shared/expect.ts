@@ -55,11 +55,13 @@ export function expectLine(t: Timed, now = Date.now()): string | undefined {
 export const expectShort = (t: Timed, now = Date.now()): string | undefined => (t.expect && t.ran && t.state === "running" ? `${roughly(ranFor(t.ran, now))} of ${duration(t.expect)}` : undefined);
 
 /** What an agent is at, and since when, in a sentence: "It has been working for 5 minutes." */
-export function atWork({ state, since, asks }: Workspace["agent"], now = Date.now()): string {
+export function atWork({ state, since, asks, failed }: Workspace["agent"], now = Date.now()): string {
   const long = ` for ${inFull(Math.max(0, now - since))}`;
   switch (state) {
     case "working": return `It has been working${long}.`;
-    case "waiting": return `It has been waiting${asks ? " for an answer" : " in its terminal"}${long}.`;
+    case "waiting":
+      if (failed && !asks) return `Its last turn failed, and it has been waiting${long}.`;
+      return `It has been waiting${asks ? " for an answer" : " in its terminal"}${long}.`;
     case "idle": return `It has been idle${long}.`;
     case "exited": return "Its harness has ended.";
     default: return "Its harness is still starting.";

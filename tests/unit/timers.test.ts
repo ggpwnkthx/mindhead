@@ -267,7 +267,7 @@ test("the supervisor times a turn from its first work to the end, a question in 
   const began = status.turn!.at;
   status.hook("claude", { hook_event_name: "PreToolUse", tool_name: "AskUserQuestion" });
   expect([status.state, status.turn?.at]).toEqual(["waiting", began]);
-  status.hook("claude", { hook_event_name: "PostToolUse" });
+  status.hook("claude", { hook_event_name: "PostToolUse", tool_name: "AskUserQuestion" });
   expect([status.state, status.turn?.at]).toEqual(["working", began]);
   status.hook("claude", { hook_event_name: "Stop", last_assistant_message: "Done" });
   expect([status.state, status.turn?.at, status.turn!.ms! >= 0]).toEqual(["idle", began, true]);

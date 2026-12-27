@@ -127,7 +127,7 @@ export class Supervisor {
   }
 
   private agentNow(s: AgentStatus) {
-    return { state: s.state, message: s.message, since: s.since, signedOut: s.signedOut, ownLogin: s.ownLogin, turn: s.turn, cache: s.cache };
+    return { state: s.state, message: s.message, failed: s.failed || undefined, since: s.since, signedOut: s.signedOut, ownLogin: s.ownLogin, turn: s.turn, cache: s.cache };
   }
 
   /** Checkpoints must never get in the agent's way: a repository that is in the middle of something is left alone. */
@@ -465,6 +465,7 @@ export class Supervisor {
       this.status.launched(p.status ?? "generic");
       this.harness = p.status ?? "generic";
       this.vitals.launched(terminal.program, () => terminal.visible());
+      if (p.status === "claude") void this.watchScreen(terminal);
       // This is the one place that keeps what the code was before a prompt, whatever way the prompt comes.
       if (p.typeWhenReady) void this.typeTask(terminal, p.typeWhenReady);
     }
@@ -570,6 +571,16 @@ export class Supervisor {
     if (now === this.ports) return;
     this.ports = now;
     this.broadcast("ports", ports);
+  }
+
+  /** Claude Code's hooks don't tell of every prompt, nor that one was allowed. Its screen does. */
+  private async watchScreen(terminal: Terminal): Promise<void> {
+    for (; terminal.running; await Bun.sleep(300)) {
+      const shown = await terminal.visible();
+      // Another one may have been started in the meantime, and the status is that one's.
+      if ([...this.terminals.values()].findLast((t) => t.kind === "agent") !== terminal) return;
+      if (terminal.running) this.status.screen(shown);
+    }
   }
 
   private async checkSignIn(pattern: RegExp): Promise<void> {

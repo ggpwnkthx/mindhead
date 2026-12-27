@@ -17,13 +17,21 @@ import { services } from "./providers.ts";
 const HOOK = "/opt/mindhead/bin/mindhead hook claude";
 const hook = (matcher?: string) => [{ ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: HOOK, timeout: 10 }] }];
 
-/** Claude Code tells the supervisor itself when it starts, stops and needs somebody, and with its status line how much of its plan is used. */
+/**
+ * Claude Code tells the supervisor itself when it starts, stops and needs
+ * somebody, and with its status line how much of its plan is used. A hook that
+ * a version doesn't know makes it stop at a warning before it starts, so there
+ * is none here for a "no" or Esc: Interrupt came with 2.1.335.
+ */
 export const CLAUDE_SETTINGS = {
   hooks: {
     UserPromptSubmit: hook(),
+    // It comes before a permission prompt, not after the answer, so for other tools it would cost a process per call and tell nothing.
     PreToolUse: hook("AskUserQuestion|ExitPlanMode"),
-    PostToolUse: hook("AskUserQuestion|ExitPlanMode|Bash"),
-    PostToolUseFailure: hook("Bash"),
+    // As the prompt shows. Its notification comes about six seconds later.
+    PermissionRequest: hook(),
+    PostToolUse: hook(),
+    PostToolUseFailure: hook(),
     Notification: hook(),
     Stop: hook(),
     StopFailure: hook(),
