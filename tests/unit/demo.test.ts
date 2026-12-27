@@ -378,6 +378,9 @@ describe("the demo's repositories change with what is done to them", () => {
     const { api, heard } = open();
     const list = async () => await api["checkpoint.list"]({ id: "w_checkout" });
     const had = await list();
+    // What was there keeps its time, however much later it is listed.
+    await Bun.sleep(2);
+    expect(await list()).toEqual(had);
 
     const taken = await api["checkpoint.take"]({ id: "w_checkout", label: "before the form" });
     expect(await list()).toEqual([taken, ...had]);
