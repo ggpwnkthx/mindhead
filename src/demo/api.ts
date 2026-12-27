@@ -14,8 +14,8 @@ import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
 import type { DemoBackend } from "./backend.ts";
 import { DemoConversations } from "./conversations.ts";
 import * as repo from "./repo.ts";
-import { DEMO_GUESSES, demoTests } from "./tests.ts";
-import { testRunSummary, type TestRun } from "../shared/tests.ts";
+import { DEMO_GUESSES, DEMO_TEST_TIME, demoTestResult, demoTests } from "./tests.ts";
+import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shared/tests.ts";
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { demoIssues } from "./issues.ts";
@@ -138,7 +138,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const own = project(projectId).testCommand;
       return { runs: (testRuns[p.id] ?? []).map(testRunSummary), command: own ? { command: own, guessed: false } : DEMO_GUESSES[projectId] };
     },
-    // There is nothing to run them in: a run stays at it until it is cancelled.
+    // A short wait lets somebody see the earlier results and cancel the run.
     "tests.run": (p) => {
       const w = demo.workspace(p.id);
       const command = p.command ?? project(w.projectId).testCommand ?? DEMO_GUESSES[w.projectId]?.command;
@@ -146,9 +146,16 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       if (!command) throw new Error("No test command is set, and none could be guessed");
       const runs = (testRuns[p.id] ??= []);
       if (runs[0]?.state === "running") throw new Error("Tests are already running");
-      const run: TestRun = { id: newId("tr"), at: Date.now(), command, by: "person", state: "running", totals: { passed: 0, failed: 0, skipped: 0 }, cases: [], output: "", truncated: false, diff: { newlyFailing: [], fixed: [] } };
+      const previous = runs.find((r) => r.state === "passed" || r.state === "failed");
+      const run: TestRun = { id: newId("tr"), at: Date.now(), command, by: "person", state: "running", totals: emptyTotals(), cases: [], output: "", truncated: false, diff: { newlyFailing: [], fixed: [] } };
       runs.unshift(run);
+      if (runs.length > TEST_HISTORY) runs.pop();
       edit(p.id, { tests: testRunSummary(run) });
+      setTimeout(() => {
+        if (run.state !== "running" || !demo.state().workspaces.some((w) => w.id === p.id)) return;
+        Object.assign(run, demoTestResult(run, previous));
+        edit(p.id, { tests: testRunSummary(run) });
+      }, DEMO_TEST_TIME).unref();
       return testRunSummary(run);
     },
     "tests.cancel": (p) => {

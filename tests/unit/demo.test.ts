@@ -355,3 +355,39 @@ describe("demo usage refresh", () => {
     }
   });
 });
+
+describe("demo test runs", () => {
+  test("a started run publishes results with one failure fixed and one new", async () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    const id = "w_checkout";
+    const previous = await api["tests.get"]({ id, run: "tr_c5" });
+    const states: string[] = [];
+    demo.on("state", () => states.push(demo.workspace(id).tests!.state));
+    const run = await api["tests.run"]({ id });
+    expect(run.state).toBe("running");
+    expect((await api["tests.list"]({ id })).runs[0]).toEqual(run);
+
+    await Bun.sleep(3500);
+    const result = await api["tests.get"]({ id, run: run.id });
+    expect(result.state).toBe("failed");
+    expect(result.totals).toEqual(previous.totals);
+    expect(result.diff.fixed.map((c) => c.name)).toEqual(["an empty cart costs nothing"]);
+    expect(result.diff.newlyFailing.map((c) => c.name)).toEqual(["adding the same product twice makes one line"]);
+    expect(demo.workspace(id).tests).toMatchObject({ id: run.id, state: "failed" });
+    expect(states).toEqual(["running", "failed"]);
+    expect(() => api["tests.cancel"]({ id, run: run.id })).toThrow("That test run is no longer running");
+  });
+
+  test("a cancelled run stays cancelled after its results would have appeared", async () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    const id = "w_checkout";
+    const run = await api["tests.run"]({ id });
+    const cancelled = await api["tests.cancel"]({ id, run: run.id });
+    expect(cancelled.state).toBe("cancelled");
+    await Bun.sleep(3500);
+    expect((await api["tests.list"]({ id })).runs[0]).toEqual(cancelled);
+    expect(demo.workspace(id).tests).toEqual(cancelled);
+  });
+});
