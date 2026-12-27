@@ -75,6 +75,15 @@ export class Checkpoints {
     return this.alone(() => this.make(opts));
   }
 
+  /**
+   * The branch's last commit, or nothing if there is none yet. A workspace
+   * starts with one, but `git checkout --orphan` or a new `git init` in it
+   * leaves it without. A plain `rev-parse HEAD` then prints "HEAD".
+   */
+  private async head(): Promise<string> {
+    return (await this.run(["rev-parse", "--verify", "--quiet", "HEAD"], { allowFailure: true })).trim();
+  }
+
   /** The tree of what is staged and the one of the files as they are, both worked out in a copy of the index. */
   private trees(): Promise<{ index: string; tree: string }> {
     return withIndex(async (env) => {
@@ -112,7 +121,7 @@ export class Checkpoints {
     // An automatic one of a moment that is already kept is no news. Staging alone is.
     if (last && !opts.always && last.tree === tree && last.index === index) return { taken: false, checkpoint: plain(last) };
     const [head, branch] = await Promise.all([
-      this.run(["rev-parse", "HEAD"], { allowFailure: true }).then((out) => out.trim()),
+      this.head(),
       this.run(["symbolic-ref", "--short", "-q", "HEAD"], { allowFailure: true }).then((out) => out.trim()),
     ]);
     const n = (last?.n ?? 0) + 1;
@@ -199,13 +208,16 @@ export class Checkpoints {
       return { id: id!, subject: subject ?? "", at: Number(at) * 1000 };
     });
     let move: Plan["move"] = { ok: true };
-    if (commits.length) {
+    const elsewhere = { ok: false, why: "The branch isn't where it was then any more: it was reset, rebased or switched. The files can still be put back." };
+    if (!checkpoint.head) move = { ok: false, why: "The branch can't go back: there was no commit then. The files can still be put back." };
+    else if (!(await this.head())) move = elsewhere;
+    else if (commits.length) {
       const branch = (await this.run(["symbolic-ref", "--short", "-q", "HEAD"], { allowFailure: true })).trim();
       // It only can go back if the checkpoint's head is still on the branch.
       const behind = (await this.run(["merge-base", checkpoint.head, "HEAD"], { allowFailure: true })).trim() === checkpoint.head;
       const on = (await this.run(["for-each-ref", "--format=%(refname:short)", ...commits.map((c) => `--contains=${c.id}`), "refs/heads", "refs/remotes"]))
         .split("\n").filter((ref) => ref && ref !== branch);
-      if (!behind) move = { ok: false, why: "The branch isn't where it was then any more: it was reset, rebased or switched. The files can still be put back." };
+      if (!behind) move = elsewhere;
       else if (on.length) move = { ok: false, why: `The branch can't go back: ${on.length === 1 ? "a commit made since is" : "commits made since are"} already on ${on.join(", ")}.` };
     }
     return { checkpoint, commits, move };
@@ -223,7 +235,7 @@ export class Checkpoints {
       if (p.branch && !plan.move.ok) throw new Error(plan.move.why!);
       const { checkpoint } = plan;
       const { checkpoint: undo } = await this.make({ why: "hand", label: `before restoring to ${checkpoint.n}`, always: true });
-      const now = (await this.run(["rev-parse", "HEAD"], { allowFailure: true })).trim();
+      const now = await this.head();
       // First, because this fails while somebody else's git holds the index, and nothing was touched yet.
       await this.run(["read-tree", checkpoint.index ?? checkpoint.tree]);
       if (p.branch && now && checkpoint.head) await this.run(["update-ref", "-m", `Mindhead: back to checkpoint ${checkpoint.n}`, "HEAD", checkpoint.head, now]);

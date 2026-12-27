@@ -273,6 +273,55 @@ test("a folder that became a file comes back", async () => {
   expect(await work()).toBe("");
 });
 
+// ── Without a first commit ───────────────────────────────────────────────
+
+describe("a repository without a commit", () => {
+  beforeEach(async () => {
+    rmSync(join(dir, ".git"), { recursive: true });
+    await sh("git init -q -b main --template= . && git config user.name Tester && git config user.email t@example.com");
+  });
+
+  test("one is taken, listed and restored", async () => {
+    // Without an index, too: nothing was ever staged.
+    const { checkpoint: bare } = await checkpoints.take({ why: "before" });
+    expect(bare).toMatchObject({ n: 1, head: "", branch: "main" });
+    await sh("echo two > file.txt && git add file.txt && echo three > file.txt");
+    const then = { index: await index(), work: await work() };
+    const { checkpoint } = await checkpoints.take({ why: "hand", label: "early", always: true });
+    expect(checkpoint).toMatchObject({ n: 2, head: "", branch: "main", label: "early" });
+    expect(await checkpoints.list()).toEqual([checkpoint, bare]);
+    expect((await checkpoints.diff({ n: 1, to: 2 })).text).toContain("+three\n");
+
+    await sh("git add -A && echo four > file.txt && echo later > later.txt");
+    expect(await checkpoints.restore({ n: 2 })).toMatchObject({ moved: false, commits: [], undo: { n: 3, head: "" } });
+    expect({ index: await index(), work: await work() }).toEqual(then);
+    expect([read("file.txt"), read("later.txt")]).toEqual(["three\n", null]);
+    await checkpoints.restore({ n: 1 });
+    expect(await index()).toBe("");
+    expect(read("file.txt")).toBe("one\n");
+  });
+
+  test("the branch can't go back to before its first commit", async () => {
+    const { checkpoint } = await checkpoints.take({ why: "before" });
+    const none = "there was no commit then";
+    expect((await checkpoints.plan(1)).move.why).toContain(none);
+    await sh("git add -A && git commit -qm First");
+    const head = await sh("git rev-parse HEAD");
+    const plan = await checkpoints.plan(checkpoint.n);
+    expect(plan.commits.map((c) => c.subject)).toEqual(["First"]);
+    expect(plan.move).toEqual({ ok: false, why: expect.stringContaining(none) });
+    await expect(checkpoints.restore({ n: 1, branch: true })).rejects.toThrow(none);
+    expect((await checkpoints.restore({ n: 1 })).moved).toBe(false);
+    expect(await sh("git rev-parse HEAD")).toBe(head);
+    expect(await index()).toBe("");
+
+    // Nor from a branch that has none yet to one that had.
+    const { checkpoint: later } = await checkpoints.take({ why: "hand", always: true });
+    await sh("git checkout -q --orphan other");
+    expect((await checkpoints.plan(later.n)).move).toEqual({ ok: false, why: expect.stringContaining("isn't where it was") });
+  });
+});
+
 // ── What was staged ──────────────────────────────────────────────────────
 
 describe("what was staged", () => {
@@ -481,6 +530,14 @@ describe("the controller", () => {
     const app = (central as any).app;
     app.workspaces.link = () => ({ call: async () => [{ n: 3, stagesAll: false }, { n: 2, stagesAll: true }, { n: 1 }] });
     expect((await central.list("w")).map((c) => c.stagesAll)).toEqual([false, true, true]);
+  });
+
+  test("takes one by hand where there is no commit yet", async () => {
+    rmSync(join(dir, ".git"), { recursive: true });
+    await sh("git init -q -b main --template= .");
+    const { central } = controller();
+    expect(await central.take("w")).toMatchObject({ n: 1, why: "hand", head: "", branch: "main" });
+    expect((await central.restore("w", { n: 1, tell: false })).moved).toBe(false);
   });
 
   test("the before of a prompt is left to the supervisor, which is where the prompt is typed", async () => {

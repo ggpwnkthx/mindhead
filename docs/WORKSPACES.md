@@ -137,6 +137,7 @@ files were put back, so that it doesn't go on from a stale picture.
 - A file that a merge left in conflict comes back as it was, with the marks in it, but as
   an edit that isn't staged: git no longer lists it as a conflict.
 - A file that was only announced with `git add -N` comes back untracked.
+- The branch can't move back to a checkpoint from before the first commit.
 
 ```sh
 mindhead checkpoints checkout              # the timeline

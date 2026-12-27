@@ -251,7 +251,7 @@ ignored files, a file that became a folder and a folder that became a file, taki
 without touching the branch, the index or the files, nothing new when nothing changed,
 thinning to the newest 40 automatic ones, restoring and undoing a restore, and moving the
 branch back or being refused. So were what was staged (an edit after staging, a deletion,
-a rename, a conflict, and after `git gc`) and a checkpoint
+a rename, a conflict, and after `git gc`), a repository without a commit, and a checkpoint
 from before staging was kept. The end-to-end test ran in a real workspace with a scripted
 agent: checkpoints before and after turns, one by hand, restoring refused while the agent
 was at work, restoring, the agent being told, undoing, and moving the branch back. The
