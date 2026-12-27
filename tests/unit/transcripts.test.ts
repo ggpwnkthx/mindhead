@@ -66,9 +66,22 @@ test.each([
   ["a block between the person's words", 'Look at this:\n<pasted_content id="Ab_12">\nlogin failed\n</pasted_content id="Ab_12">\nCan you fix it?', "Look at this:\n\nlogin failed\n\nCan you fix it?"],
   ["an unclosed block", 'See below:\n<pasted_content id="abc">\nlogin failed\nagain', "See below:\n\nlogin failed\nagain"],
   ["two blocks", '<pasted_content id="before">\nOld output\n</pasted_content id="before">\nCompare with:\n<pasted_content id="after">\nNew output\n</pasted_content id="after">', "Old output\n\nCompare with:\n\nNew output"],
+  ["a message that mentions the tag", 'Why does the chat show <pasted_content id="7e72"> here?', 'Why does the chat show <pasted_content id="7e72"> here?'],
+  ["a wrapped message that mentions the tag", '<pasted_content id="1234">\nWhy does the chat show <pasted_content id="7e72"> here?\n</pasted_content id="1234">', 'Why does the chat show <pasted_content id="7e72"> here?'],
+  ["a paste with tags of its own", '<pasted_content id="1234">\n<pasted_content id="7e72">\nold\n</pasted_content id="7e72">\n</pasted_content id="1234">', '<pasted_content id="7e72">\nold\n</pasted_content id="7e72">'],
+  ["a closing tag nothing opened", 'What is this?\n</pasted_content id="7e72">', 'What is this?\n</pasted_content id="7e72">'],
+  ["a paste that begins like a command", '<pasted_content id="7e72">\n<command-line>x</command-line> fails, why?\n</pasted_content id="7e72">', "<command-line>x</command-line> fails, why?"],
 ])("Claude Code keeps the text of %s when it wraps a paste", (_name, content, text) => {
   const line = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: content }] }, timestamp: at(10) });
   expect(claudeLine(line)).toEqual({ by: "person", text, at: Date.parse(at(10)) });
+});
+
+test.each([
+  "<command-name>/clear</command-name>",
+  "<local-command-stdout>done</local-command-stdout>",
+  "<system-reminder>Stay.</system-reminder>\n<command-name>/clear</command-name>",
+])("a row the harness wrote itself is nobody's: %s", (content) => {
+  expect(claudeLine(JSON.stringify({ type: "user", message: { role: "user", content } }))).toBeUndefined();
 });
 
 test("what Codex wrote down: the same, and each thing once", () => {

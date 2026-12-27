@@ -50,11 +50,18 @@ export function claudeLine(line: string): Line | undefined {
   // What the harness adds to a person's turn, or writes in its place.
   const text = blocks(row.message?.content, /^text$/)
     .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "")
-    .replace(/<\/?pasted_content id="\w+">/g, "")
     .trim();
+  // Asked before a paste is unwrapped: what was pasted may begin like one of these.
   if (/^<(local-command-|command-)/.test(text)) return;
-  return said("person", text, at);
+  return said("person", text.replace(PASTED, "$2"), at);
 }
+
+/**
+ * The two lines Claude Code puts around a paste. Each stands alone, the closing
+ * one repeats the id and may be missing at the very end. What is between them is
+ * the person's and isn't looked through again, so a tag they pasted stays.
+ */
+const PASTED = /^<pasted_content id="(\w+)">$([\s\S]*?)(?:^<\/pasted_content id="\1">$|(?![\s\S]))/gm;
 
 /** What a line of Codex's rollout says, if it is something somebody said. */
 export function codexLine(line: string): Line | undefined {

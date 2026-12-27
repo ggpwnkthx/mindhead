@@ -107,6 +107,9 @@ test.each([
   ["a direct message", { kind: "person", text: "Check the login.\nAdd a test." }, 'Check the login.\n<pasted_content id="7e72">\nAdd a test.\n</pasted_content id="7e72">'],
   ["a queued message", { kind: "person", text: "Check the logs.\nFix the error." }, '<pasted_content id="1234">\nCheck the logs.\nFix the error.\n</pasted_content id="1234">'],
   ["a Mindhead notification", { kind: "message", by: "mindhead", text: "[Mindhead] Review complete.\n\n[Mindhead] Tests passed." }, '<pasted_content id="Ab_12">\n[Mindhead] Review complete.\n\n[Mindhead] Tests passed.\n</pasted_content id="Ab_12">'],
+  ["a message that mentions the tag", { kind: "person", text: 'Why does the chat show <pasted_content id="7e72"> here?' }, 'Why does the chat show <pasted_content id="7e72"> here?'],
+  ["a wrapped message that mentions the tag", { kind: "person", text: 'Why does the chat show <pasted_content id="7e72"> here?' }, '<pasted_content id="1234">\nWhy does the chat show <pasted_content id="7e72"> here?\n</pasted_content id="1234">'],
+  ["a paste that begins like a command", { kind: "person", text: "<command-line>x</command-line> fails, why?" }, '<pasted_content id="7e72">\n<command-line>x</command-line> fails, why?\n</pasted_content id="7e72">'],
 ] as const)("the controller and Claude transcript copies of %s give one chat row", (_name, saved, wrapped) => {
   const held: ActivityEvent = { ...saved, id: eventId(t + 10, "said"), at: t + 10 };
   const session = new Session("abc", "claude");
@@ -115,7 +118,8 @@ test.each([
   expect(written).toHaveLength(1);
   const copy = written[0];
   if (copy?.kind !== "person") throw new Error("Missing Claude transcript message");
-  expect(copy.text).not.toContain("pasted_content");
+  // Only the wrapper is gone: a tag the person wrote is still there.
+  expect(copy.text.replace(/\s+/g, " ")).toBe(saved.text.replace(/\s+/g, " "));
 
   expect(merge([held], written)).toEqual([{ ...held, text: copy.text }]);
 
