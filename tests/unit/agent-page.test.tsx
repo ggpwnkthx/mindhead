@@ -151,6 +151,15 @@ test("the menu has no views, and what goes out goes out from Changes", () => {
   for (const no of ["Publish", "Push new commits", "Chat", "Timeline", "Tests", "Changes"]) expect(labels).not.toContain(no);
 });
 
+test("the agent page shows a pending question once above the chat", () => {
+  const question = app.inbox.find((item) => item.id === "i_dark")!.body;
+  const html = page("w_dark", { at: "chat", wide: 390 });
+  const aboveChat = html.split('<div class="chat"')[0]!;
+  expect(times(aboveChat, question)).toBe(1);
+  expect(aboveChat).toContain("<li>Waiting for an answer</li>");
+  expect(aboveChat.indexOf(question)).toBeLessThan(aboveChat.indexOf('aria-label="Your answer"'));
+});
+
 test.skipIf(!hasBrowser)("Ctrl+F opens conversation search from the answer, composer, Timeline and page body", async () => {
   const browser = await startBrowser();
   try {
