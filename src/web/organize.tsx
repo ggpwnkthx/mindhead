@@ -19,14 +19,24 @@ export async function archive(w: Workspace): Promise<boolean> {
   return r.ok;
 }
 
-/** Several, with one notice for all of them. An orchestrator comes last: it can't go while its agents run. */
-async function archiveAll(list: Workspace[]): Promise<boolean> {
-  if (list.length === 1) return archive(list[0]!);
+/** Archives these without a notice of success, and says which went. An orchestrator comes last: it can't go while its agents run. */
+export async function archiveQuietly(list: Workspace[]): Promise<Workspace[]> {
   const gone: Workspace[] = [];
   const one = async (w: Workspace) => { if ((await attempt(() => rpc("workspace.archive", { id: w.id }))).ok) gone.push(w); };
   await Promise.all(list.filter((w) => !w.role).map(one));
   await Promise.all(list.filter((w) => w.role).map(one));
+  return gone;
+}
+
+export function archivedNotice(gone: Workspace[]): void {
   if (gone.length) toast(gone.length === 1 ? `${gone[0]!.name} is archived` : `${plural(gone.length, "agent")} are archived`, { action: { label: "Undo", run: () => void unarchiveAll(gone) } });
+}
+
+/** Several, with one notice for all of them. */
+async function archiveAll(list: Workspace[]): Promise<boolean> {
+  if (list.length === 1) return archive(list[0]!);
+  const gone = await archiveQuietly(list);
+  archivedNotice(gone);
   return gone.length === list.length;
 }
 

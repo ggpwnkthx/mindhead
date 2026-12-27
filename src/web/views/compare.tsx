@@ -7,8 +7,9 @@ import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
 import { parseDiff } from "../diff.ts";
 import { shownPath } from "../nav.ts";
+import { turnsCut } from "../dialogs.tsx";
 import { order } from "../orders.ts";
-import { archive, unarchive } from "../organize.tsx";
+import { archive, archivedNotice, archiveQuietly, unarchiveAll } from "../organize.tsx";
 import { revOf } from "../repo.ts";
 import { useRepoRead } from "../repo-view.tsx";
 import { pathOf, type Route, workspacePath } from "../route.ts";
@@ -85,6 +86,7 @@ function Actions({ column: { w, running }, others, keep }: { column: Column; oth
   const [dialog, set] = useState<"keep" | "archive">();
   const close = () => set(undefined);
   const targets = dialog === "keep" ? others : [w];
+  const cut = turnsCut(targets, dialog === "keep");
   return <div className="compare-options">
     <Button onClick={() => openWorkspace(w.id)}>Open</Button>
     {running && <Button onClick={() => openTab(w.id, { tab: "changes" })}>Changes</Button>}
@@ -95,6 +97,7 @@ function Actions({ column: { w, running }, others, keep }: { column: Column; oth
         await (dialog === "keep" ? keep(w, others) : archive(w));
         return true;
       }}>
+      {cut && <p>{cut}</p>}
       <p>This stops and archives {targets.map(t => t.name).join(", ")}. You can bring them back later. No changes are merged.</p>
     </Confirm>}
   </div>;
@@ -293,7 +296,7 @@ const named = (agents: Workspace[]) => agents.map(w => w.name).join(", ").replac
 /** Once one agent of the group is left: what was done, how to take it back, and what comes next. */
 function Kept({ w, archived }: { w: Workspace; archived: Workspace[] }) {
   return <div className="compare-kept">
-    <Banner look={{ tone: "done", label: "Kept" }} actions={<Act run={() => Promise.all(archived.map(unarchive))}>Undo</Act>}>
+    <Banner look={{ tone: "done", label: "Kept" }} actions={<Act run={() => unarchiveAll(archived)}>Undo</Act>}>
       <p>{`Kept ${w.name}. Archived ${named(archived)}.`}</p>
       <p className="muted">Nothing was merged. The work of archived agents is kept, and you can bring them back.</p>
     </Banner>
@@ -350,7 +353,11 @@ export function Compare({ projectId }: { projectId: string }) {
     // What was compared, and no more: an agent that was left out for want of room is no part of this.
     replace(address(selected.map(s => s.id)));
     setKeeping(true);
-    try { await Promise.all(others.map(archive)); } finally { setKeeping(false); }
+    try {
+      const gone = await archiveQuietly(others);
+      // With all of them gone, the page says so and has the Undo. Otherwise those that went still need theirs.
+      if (gone.length < others.length) archivedNotice(gone);
+    } finally { setKeeping(false); }
   }
   function choose(next: string[]) {
     setGroup(next.length > 4 ? next : undefined);
