@@ -403,6 +403,15 @@ describe("what is counted, and what is sent", () => {
     expect(messages).toHaveLength(3);
   }));
 
+  test("what there was no room for isn't marked, however alike it is, and goes next", () => opened(Array.from({ length: 21 }, (_, i) => error({ id: i + 1, last: i, message: `failure ${i}` })), async (host) => {
+    await press(host, "Send 21 errors");
+    expect(host.querySelectorAll(".preview-error-sent")).toHaveLength(20);
+    expect(row(host, "failure 0").querySelector(".preview-error-sent")).toBeNull();
+    await press(host, "Send 1 new error");
+    expect(messages[1]).toContain("failure 0");
+    expect(primary(host)).toBeUndefined();
+  }));
+
   test("the mark holds after the window is loaded again, and isn't there if it wasn't sent", async () => {
     rpcs = async () => { throw new Error("no"); };
     const send = async (host: HTMLElement) => { await press(host, "Send 3 errors"); };

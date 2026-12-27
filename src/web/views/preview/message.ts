@@ -111,7 +111,8 @@ export const KINDS: Record<PreviewError["kind"], string> = {
 };
 export const kindOf = (e: PreviewError) => (e.kind === "console" ? `Console ${e.level}` : KINDS[e.kind]);
 
-const sameKey = (e: PreviewError) => JSON.stringify([e.kind, e.level, e.message, e.source, e.request, e.frame]);
+/** The message lists two errors as one when this is the same. */
+export const sameKey = (e: PreviewError) => JSON.stringify([e.kind, e.level, e.message, e.source, e.request, e.frame]);
 
 /** The same mistake is one, however often the page lists it. */
 export function merged(errors: readonly PreviewError[]): PreviewError[] {
