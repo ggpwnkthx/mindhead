@@ -14,7 +14,7 @@ import { chosen, differing, type Own, startOf } from "./levels.ts";
 import { loginNote, loginsOf } from "./login-words.ts";
 import { pathOf, projectSettingsPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
-import { blanksLeft, SaveTemplate, TemplatePick, useTemplates } from "./snippets.tsx";
+import { FillFirst, SaveTemplate, TemplatePick, useTemplates } from "./snippets.tsx";
 import { loginTrouble } from "./status.ts";
 import { attempt, go, plural, rpc, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
 import { Button, Choice, Dialog, isMod, keyName, Menu, Notice, Pick, Row, Segmented } from "./ui.tsx";
@@ -124,7 +124,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const byIssue = !!issue && !leading;
   const later = byIssue ? [] : fill(text, {}).left.filter((name) => LATER.includes(name));
   const run = async () => {
-    if (starting.current || lack || !hostId || (!byIssue && blanksLeft(text, LATER))) return;
+    if (starting.current || lack || !hostId || (!byIssue && !templates.ready())) return;
     starting.current = true;
     setBusy(true);
     try { await begin(hostId); } finally { starting.current = false; setBusy(false); }
@@ -184,6 +184,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       </div>}
       {issue && !leading && <div className="issue-pill"><CircleDot /><span>#{issue.number} {issue.title}</span><button type="button" aria-label="Remove the issue" onClick={() => setIssue(undefined)}><X /></button></div>}
       <textarea ref={area} autoFocus={autoFocus} rows={shut || (issue && !leading) ? 1 : 3} value={text} disabled={!!issue && !leading} onChange={(e) => setText(e.target.value)} placeholder={leading ? "What do you want to get done?" : issue ? "The issue is the task" : "What should the agent do?"} aria-label="The task" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !text.includes("\n")) { e.preventDefault(); void run(); } }} />
+      {!shut && !byIssue && <FillFirst text={text} missing={templates.missing} />}
       {!shut && later.length > 0 && <p className="start-later">{later.map((name, i) => <span key={name}>{i > 0 && " and "}<mark>{`{{${name}}}`}</mark></span>)} {later.length > 1 ? "are" : "is"} filled in when {leading && lead ? "it is sent" : "it starts"}</p>}
       {!shut && <><div className="start-foot">
         <div className="chips">

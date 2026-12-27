@@ -33,7 +33,7 @@ standIn({
   sentWords: (words: string) => () => words,
 });
 const page = openPage();
-const { SendTemplate, TemplatePick, useBlanks } = await import("../../src/web/snippets.tsx");
+const { SendTemplate, Snippets, TemplatePick, useBlanks } = await import("../../src/web/snippets.tsx");
 const { Composer } = await import("../../src/web/agent/composer.tsx");
 const { StartBox } = await import("../../src/web/start.tsx");
 const { Palette } = await import("../../src/web/palette.tsx");
@@ -58,7 +58,7 @@ beforeEach(() => {
   for (const { id } of state.workspaces) clearDraft(`message ${id}`, draftOf(`message ${id}`));
 });
 
-type Area = FakeElement & { value: string; selectionStart: number; selectionEnd: number };
+type Area = FakeElement & { value: string; selectionStart: number; selectionEnd: number; setSelectionRange(start: number, end: number): void };
 const area = (label: string) => page.get(`textarea[aria-label="${label}"]`) as Area;
 const menu = () => page.all(".menu .menu-items > *").map((e) => (e.localName === "hr" ? "—" : (e.querySelector("b") ?? e).textContent));
 const blanks = async (box: Area, n: number, shiftKey = false) => { const seen = []; for (let i = 0; i < n; i++) { await page.press("Tab", { shiftKey }); seen.push([page.selected(box), box.selectionStart]); } return seen; };
@@ -157,7 +157,7 @@ const pick = async (name: string) => { await page.click(page.button("Templates")
 test("in an agent's box, what is known of it is filled in and the first blank is selected", async () => {
   await page.show(() => <Composer w={agent()} />);
   await page.click(page.button("Templates"));
-  expect(menu()).toEqual(["Start from one", "port", "review"]);
+  expect(menu()).toEqual(["Start from one", "port", "review", "—", "Save what I wrote as a template"]);
   await page.click(page.button("port"));
   const box = area("Message the agent");
   expect(box.value).toBe(`On mindhead/search-claude of storefront, from ${agent().base}: move {{what}} to {{where}}.`);
@@ -169,13 +169,9 @@ test("in an agent's box, what is known of it is filled in and the first blank is
 test("a message with a blank in it doesn't go out, and one without does", async () => {
   await page.show(() => <Composer w={agent()} />);
   await pick("port");
-  expect(page.button("Send").disabled).toBe(true);
-  // Enter would send it all the same, so that says what is missing.
   await page.press("Enter");
   expect(calls).toEqual([]);
-  expect(toasts).toEqual(["Put in port", "Fill in {{what}}, {{where}} first"]);
   await page.type(area("Message the agent"), "Move a to b.");
-  expect(page.button("Send").disabled).toBe(false);
   await page.click(page.button("Send"));
   expect(calls).toEqual([{ method: "queue.send", p: { workspaceId: "w_search_claude", text: "Move a to b." } }]);
   expect(area("Message the agent").value).toBe("");
@@ -205,9 +201,7 @@ test("no agent starts with a blank in its task", async () => {
   await page.show(() => <StartBox project="p_shop" />);
   await pick("port");
   await page.press("Enter");
-  await page.click(page.all("button").find((b) => b.classList.contains("primary"))!);
   expect(calls).toEqual([]);
-  expect(toasts).toEqual(["Put in port", ...Array(2).fill("Fill in {{what}}, {{where}} first")]);
   await page.type(area("The task"), "Move a to b.");
   await page.press("Enter");
   expect(calls).toMatchObject([{ method: "workspace.create", p: { projectId: "p_shop", prompt: "Move a to b." } }]);
@@ -229,9 +223,9 @@ test("\"fix-issue\" starts without a branch being typed, which is the controller
   expect(calls.at(-1)).toEqual({ method: "orchestrator.begin", p: { projectId: "p_shop", goal: "Merge {{branch}}", fillIn: true } });
 });
 
-test("what was written can be kept as a template, under a name", async () => {
-  await page.show(() => <StartBox project="p_shop" />);
-  await page.type(area("The task"), "Look at {{what}}");
+for (const [where, label, box] of [["the box for a new agent", "The task", () => <StartBox project="p_shop" />], ["the message box", "Message the agent", () => <Composer w={agent()} />]] as const) test(`what was written in ${where} can be kept as a template, under a name`, async () => {
+  await page.show(box);
+  await page.type(area(label), "Look at {{what}}");
   await page.click(page.button("Templates"));
   await page.click(page.button("Save what I wrote as a template"));
   expect(page.get("dialog").getAttribute("aria-label")).toBe("Save as template");
@@ -240,6 +234,7 @@ test("what was written can be kept as a template, under a name", async () => {
   await page.click(page.button("Save"));
   expect(calls).toEqual([{ method: "template.put", p: { name: "look", body: "Look at {{what}}", projects: "all" } }]);
   expect(page.all("dialog")).toEqual([]);
+  expect(area(label).value).toBe("Look at {{what}}");
 });
 
 // ── Added to what is there ───────────────────────────────────────────────
@@ -311,7 +306,7 @@ test("the dialog doesn't send a blank, and closes once the text went out", async
   const { box, closed } = await send("w_search_claude", "Move {{what}}");
   await page.click(page.button("SendCtrl+Shift+Enter"));
   expect(calls).toEqual([]);
-  expect(toasts).toEqual(["Fill in {{what}} first"]);
+  expect(page.get("dialog [role=alert]").textContent).toBe("Fill in {{what}} first");
   expect(closed()).toBe(0);
   await page.type(box, "Move it");
   works = false;
@@ -386,5 +381,68 @@ describe("an agent at work gets a template after its turn, behind what waits", (
     expect(calls.map((c) => c.method)).toEqual(["queue.add"]);
     expect(line()).toEqual([...before, "Move it"]);
     expect(closed()).toBe(1);
+  });
+});
+
+describe("with a blank left, both boxes say which, and select it", () => {
+  for (const [where, label, go, box] of [["the message box", "Message the agent", "Send", () => <Composer w={agent()} />], ["the box for a new agent", "The task", "StartEnter", () => <StartBox project="p_shop" />]] as const) test(where, async () => {
+    await page.show(box);
+    await pick("port");
+    const el = area(label);
+    await page.type(el, "Move {{what}} to {{where}}.");
+    el.setSelectionRange(0, 0);
+    const said = () => page.all("[role=alert]").map((e) => e.textContent);
+    expect([page.button(go).disabled, said()]).toEqual([false, []]);
+    await page.click(page.button(go));
+    expect(calls).toEqual([]);
+    expect(said()).toEqual(["Fill in {{what}} first"]);
+    expect([page.document.activeElement, page.selected(el)]).toEqual([el, "{{what}}"]);
+    // It is about that blank, and gone with it.
+    await page.type(el, "Move a to {{where}}.");
+    expect(said()).toEqual([]);
+    await page.press("Enter");
+    expect([said(), page.selected(el), calls]).toEqual([["Fill in {{where}} first"], "{{where}}", []]);
+    expect(toasts).toEqual(["Put in port"]);
+  });
+});
+
+describe("a template that is being written in the settings", () => {
+  const name = () => page.get('input[placeholder="Review my changes"]');
+  const texts = () => page.all("textarea").map((e) => (e as Area).value);
+  const elsewhere = async () => { await page.show(() => null); await page.show(() => <Snippets />); };
+
+  test("is still there after another page, until it is saved", async () => {
+    await page.show(() => <Snippets />);
+    await page.click(page.button("Add a template"));
+    await page.type(name(), "Look");
+    await page.type(page.get("textarea"), "Look at {{what}}");
+    await elsewhere();
+    expect([(name() as Area).value, texts()]).toEqual(["Look", ["Look at {{what}}"]]);
+    works = false;
+    await page.click(page.button("Save template"));
+    await elsewhere();
+    expect(texts()).toEqual(["Look at {{what}}"]);
+    works = true;
+    await page.click(page.button("Save template"));
+    expect(calls.at(-1)).toEqual({ method: "template.put", p: { id: undefined, name: "Look", body: "Look at {{what}}", projects: "all" } });
+    await elsewhere();
+    expect(texts()).toEqual([]);
+  });
+
+  test("so is a change to one, until it is cancelled, and each has its own", async () => {
+    await page.show(() => <Snippets />);
+    await page.click(page.button("Edit review"));
+    await page.type(page.get("textarea"), "Review it twice");
+    await page.click(page.button("Add a template"));
+    await elsewhere();
+    expect(texts()).toEqual(["", "Review it twice"]);
+    await page.click(page.buttons("Cancel")[1]!);
+    await page.click(page.button("Cancel"));
+    await elsewhere();
+    expect(texts()).toEqual([]);
+    await page.click(page.button("Edit review"));
+    expect(texts()).toEqual(["Review {{branch}}.\nWorst first."]);
+    await page.click(page.button("Cancel"));
+    expect(calls).toEqual([]);
   });
 });

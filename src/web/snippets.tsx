@@ -1,14 +1,14 @@
 /** Prompt templates and saved commands: what a person keeps, and where it is offered. */
 
 import { ChevronDown, Copy, NotebookPen, Plus, SquarePen, SquareTerminal, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ProjectsPick } from "./agent-settings.tsx";
-import { blanks, fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
+import { type Blank, blanks, fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
 import type { AppState, PromptTemplate, SavedCommand, Workspace } from "../shared/types.ts";
-import { withInserted } from "./drafts.ts";
+import { useDraft, withInserted } from "./drafts.ts";
 import { sayTo } from "./say.ts";
 import { attempt, firstLine, rpc, titleOf, toast, useApp } from "./store.ts";
-import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, type Item, keyName, Menu, PageHead, Row, Switch } from "./ui.tsx";
+import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, type Item, keyName, Menu, Notice, PageHead, Row, Switch } from "./ui.tsx";
 
 // ── The settings page ────────────────────────────────────────────────────
 
@@ -24,14 +24,22 @@ export function Snippets() {
   );
 }
 
+interface TemplateDraft { name: string; body: string; projects: Scope }
+
+/** What is written in the form of a template, kept as a message is that wasn't sent. The form is open for as long as there is one. */
+function useTemplateDraft(key: string): [TemplateDraft | undefined, (draft?: TemplateDraft) => void] {
+  const [kept, keep] = useDraft(key);
+  return [useMemo(() => (kept ? JSON.parse(kept) as TemplateDraft : undefined), [kept]), (draft) => keep(draft ? JSON.stringify(draft) : "")];
+}
+
 function Templates() {
   const { templates } = useApp();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useTemplateDraft("template");
   return (
     <>
-      <header className="page-head"><h2>Prompt templates</h2>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a template</Button>}</header>
+      <header className="page-head"><h2>Prompt templates</h2>{!adding && <Button icon={Plus} onClick={() => setAdding({ name: "", body: "", projects: "all" })}>Add a template</Button>}</header>
       <p className="muted">Pick one in the box for a new agent, in the message box under an agent, or with the search. Its text goes in for you to edit. <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> are filled in for you. A new agent gets its name and its branch from its task, so <code>{"{{branch}}"}</code> and <code>{"{{workspace}}"}</code> are filled in when it starts. Tab goes from one of the other blanks to the next.</p>
-      {adding && <TemplateForm onClose={() => setAdding(false)} />}
+      {adding && <TemplateForm draft={adding} set={setAdding} />}
       {!adding && !templates.length && <p className="muted">None yet.</p>}
       {templates.map((t) => <TemplateCard key={t.id} t={t} />)}
     </>
@@ -40,13 +48,13 @@ function Templates() {
 
 function TemplateCard({ t }: { t: PromptTemplate }) {
   const { templates } = useApp();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useTemplateDraft(`template ${t.id}`);
   const [removing, setRemoving] = useState(false);
-  if (editing) return <TemplateForm t={t} onClose={() => setEditing(false)} />;
+  if (editing) return <TemplateForm t={t} draft={editing} set={setEditing} />;
   return (
     <section className="card">
       <header><h2 className="grow">{t.name}</h2>
-        <IconButton icon={SquarePen} label={`Edit ${t.name}`} onClick={() => setEditing(true)} />
+        <IconButton icon={SquarePen} label={`Edit ${t.name}`} onClick={() => setEditing({ name: t.name, body: t.body, projects: t.projects })} />
         <IconButton icon={Copy} label={`Duplicate ${t.name}`} onClick={() => void attempt(() => rpc("template.put", { name: freeName(templates, t.name), body: t.body, projects: t.projects }), "Copied")} />
         <IconButton icon={Trash2} label={`Delete ${t.name}`} onClick={() => setRemoving(true)} />
       </header>
@@ -57,18 +65,16 @@ function TemplateCard({ t }: { t: PromptTemplate }) {
   );
 }
 
-function TemplateForm({ t, onClose }: { t?: PromptTemplate; onClose(): void }) {
-  const [name, setName] = useState(t?.name ?? "");
-  const [body, setBody] = useState(t?.body ?? "");
-  const [projects, setProjects] = useState<Scope>(t?.projects ?? "all");
-  const save = async () => { if ((await attempt(() => rpc("template.put", { id: t?.id, name, body, projects }), t ? "Saved" : "Template added")).ok) onClose(); };
+function TemplateForm({ t, draft, set }: { t?: PromptTemplate; draft: TemplateDraft; /** Without one the form closes. */ set(draft?: TemplateDraft): void }) {
+  const { name, body, projects } = draft;
+  const save = async () => { if ((await attempt(() => rpc("template.put", { id: t?.id, name, body, projects }), t ? "Saved" : "Template added")).ok) set(); };
   return (
     <section className="card">
       <h2>{t ? `Edit ${t.name}` : "Add a template"}</h2>
-      <Field label="Name" hint="What you look for it by."><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Review my changes" /></Field>
-      <Field label="Prompt" hint={<>Leave a blank where you want to write something each time, like <code>{"{{what}}"}</code>. Mindhead fills in <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> itself.</>}><textarea className="mono" rows={8} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
-      <Row label="For"><ProjectsPick label={`Projects for ${name || "the template"}`} value={projects} onChange={setProjects} none={NOWHERE} /></Row>
-      <div className="row"><Act kind="primary" disabled={!name.trim() || !body.trim()} run={save}>Save template</Act><Button kind="ghost" onClick={onClose}>Cancel</Button></div>
+      <Field label="Name" hint="What you look for it by."><input autoFocus value={name} onChange={(e) => set({ ...draft, name: e.target.value })} placeholder="Review my changes" /></Field>
+      <Field label="Prompt" hint={<>Leave a blank where you want to write something each time, like <code>{"{{what}}"}</code>. Mindhead fills in <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> itself.</>}><textarea className="mono" rows={8} value={body} onChange={(e) => set({ ...draft, body: e.target.value })} /></Field>
+      <Row label="For"><ProjectsPick label={`Projects for ${name || "the template"}`} value={projects} onChange={(projects) => set({ ...draft, projects })} none={NOWHERE} /></Row>
+      <div className="row"><Act kind="primary" disabled={!name.trim() || !body.trim()} run={save}>Save template</Act><Button kind="ghost" onClick={() => set()}>Cancel</Button></div>
     </section>
   );
 }
@@ -176,15 +182,22 @@ export function knownIn(app: AppState, w: Workspace): Record<string, string> {
  * goes in, and Tab goes to the next. So a person writes over each blank
  * instead of hunting for it. `from` is where the template begins, below what
  * was there already, and `later` are the blanks that nobody has to fill in.
+ * `ready()` is asked before the text goes out: with a blank left it selects the
+ * first and says no, and `missing` is what `FillFirst` then shows.
  */
-export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number, from = 0, later?: readonly string[]): void {
-  useEffect(() => {
+export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number, from = 0, later?: readonly string[]): { missing?: string; ready(): boolean } {
+  const [missing, setMissing] = useState<string>();
+  const select = (first: Blank | undefined) => {
     const el = area.current;
-    const first = el && picked ? blanks(el.value).find((b) => b.start >= from && !later?.includes(b.name)) : undefined;
     if (!el || !first) return;
     // In this order the box scrolls to what is selected.
     el.setSelectionRange(first.start, first.end);
     el.focus();
+  };
+  useEffect(() => {
+    if (!picked) return;
+    setMissing(undefined);
+    select(blanks(area.current?.value ?? "").find((b) => b.start >= from && !later?.includes(b.name)));
   }, [picked]);
   useEffect(() => {
     const el = area.current;
@@ -200,6 +213,21 @@ export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: n
     el.addEventListener("keydown", onKey);
     return () => el.removeEventListener("keydown", onKey);
   }, [area, later]);
+  return {
+    missing,
+    ready() {
+      const first = nextBlank(area.current?.value ?? "", 0, false, later);
+      setMissing(first?.name);
+      select(first);
+      return !first;
+    },
+  };
+}
+
+/** Next to a box whose text didn't go out: what is missing, until it is filled in. */
+export function FillFirst({ text, missing }: { text: string; missing?: string }) {
+  if (!missing || !fill(text, {}).left.includes(missing)) return null;
+  return <Notice><span role="alert">Fill in <code>{`{{${missing}}}`}</code> first</span></Notice>;
 }
 
 /**
@@ -212,8 +240,9 @@ export function useTemplates(area: RefObject<HTMLTextAreaElement | null>, box: {
   const [put, setPut] = useState({ n: 0, from: 0 });
   // How often something went out from here: what is written after that isn't what an Undo is about.
   const went = useRef(0);
-  useBlanks(area, put.n, put.from, box.later);
+  const { missing, ready } = useBlanks(area, put.n, put.from, box.later);
   return {
+    missing, ready,
     pick(t: PromptTemplate): void {
       const before = box.read();
       const { text } = fill(t.body, box.known);
@@ -233,8 +262,8 @@ export function useTemplates(area: RefObject<HTMLTextAreaElement | null>, box: {
 }
 
 /** Says so, and refuses, when a text with blanks in it would go out as it is. */
-export function blanksLeft(text: string, later: readonly string[] = []): boolean {
-  const left = fill(text, {}).left.filter((name) => !later.includes(name));
+export function blanksLeft(text: string): boolean {
+  const { left } = fill(text, {});
   if (!left.length) return false;
   toast(`Fill in ${left.map((name) => `{{${name}}}`).join(", ")} first`, { bad: true });
   return true;
@@ -245,12 +274,13 @@ export function SendTemplate({ w, template, onClose }: { w: Workspace; template:
   const app = useApp();
   const area = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(() => fill(template.body, knownIn(app, w)).text);
-  useBlanks(area, 1);
+  const { missing, ready } = useBlanks(area, 1);
   const say = sayTo(app, w);
-  const send = async () => { if (await say.send(text, titleOf(w))) onClose(); };
+  const send = async () => { if (ready() && (await say.send(text, titleOf(w)))) onClose(); };
   return (
     <Dialog title={`${say.now ? "Send to" : "Queue for"} ${titleOf(w)}`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!text.trim()} run={send} keys={keyName("Enter")}>{say.label}</Act></>}>
       <Field label={template.name} hint="Tab goes from one blank to the next. What you change here is only for this time."><textarea ref={area} rows={8} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && isMod(e)) { e.preventDefault(); void send(); } }} /></Field>
+      <FillFirst text={text} missing={missing} />
     </Dialog>
   );
 }

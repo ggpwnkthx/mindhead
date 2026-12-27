@@ -28,11 +28,14 @@ its name and its branch from its task. So `{{branch}}` and `{{workspace}}` stay 
 the text while you write it, the box says that they are filled in when it starts,
 and the agent gets its task with the real ones in it. Any other blank, like `{{what}}`, is selected in the text: type over it,
 and Tab goes to the next one. A text that still has a blank in it isn't sent,
-so that an agent never gets `{{what}}`.
+so that an agent never gets `{{what}}`: the box selects the first one and says
+"Fill in {{what}} first".
 
-"Save what I wrote as a template" in the box for a new agent keeps what you
-typed there. In Settings > Templates a template can be added, edited,
-duplicated and deleted. Mindhead starts with four examples, and one command,
+"Save what I wrote as a template", in the menu of templates of the box for a new
+agent and of the message box under an agent, keeps what you typed there. In
+Settings > Templates a template can be added, edited, duplicated and deleted. One
+that you haven't finished is still there when you come back to that page, until
+you save it, cancel it or reload the window. Mindhead starts with four examples, and one command,
 which you can delete like any other.
 
 ```sh

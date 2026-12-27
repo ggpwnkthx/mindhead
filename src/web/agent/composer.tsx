@@ -2,12 +2,11 @@
 
 import { ListPlus, MessageSquarePlus, Send } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { fill } from "../../shared/snippets.ts";
 import type { Workspace } from "../../shared/types.ts";
 import { needsOf } from "../attention.ts";
 import { clearDraft, draftOf, setDraft, useDraft, withInserted } from "../drafts.ts";
 import { AgentModel, modelName } from "../models.tsx";
-import { knownIn, TemplatePick, useTemplates } from "../snippets.tsx";
+import { FillFirst, knownIn, SaveTemplate, TemplatePick, useTemplates } from "../snippets.tsx";
 import { useSay } from "../say.ts";
 import { useApp, useNarrow } from "../store.ts";
 import { CacheLeft } from "../timers.tsx";
@@ -121,15 +120,18 @@ function Box({ w, area }: { w: Workspace; area: RefObject<HTMLTextAreaElement | 
   const say = useSay(w);
   useGrowing(area, text);
   const templates = useTemplates(area, { read: () => draftOf(draftKey(w.id)), write: setText, known: knownIn(app, w) });
-  const submit = async () => { if (await say.send(text)) { clearDraft(draftKey(w.id), text); templates.sent(); } };
-  // A blank left in a template would reach the agent as it is. The button is out of reach then; saying so is for when it is sent all the same.
-  const unfilled = fill(text, {}).left.length > 0;
-  return (
+  const [saving, setSaving] = useState(false);
+  // A blank left in a template would reach the agent as it is.
+  const submit = async () => { if (text.trim() && templates.ready() && (await say.send(text))) { clearDraft(draftKey(w.id), text); templates.sent(); } };
+  // The dialog has a field and a button of its own, which would send the message from inside of the form.
+  return <>
     <form className="say" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <textarea ref={area} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} placeholder={say.placeholder} aria-label="Message the agent" />
-      <SayRow w={w} send={<Button kind="primary" type="submit" icon={say.now ? Send : ListPlus} disabled={!text.trim() || unfilled}>{say.label}</Button>}>
-        <TemplatePick projectId={w.projectId} compact onPick={templates.pick} />
+      <FillFirst text={text} missing={templates.missing} />
+      <SayRow w={w} send={<Button kind="primary" type="submit" icon={say.now ? Send : ListPlus} disabled={!text.trim()}>{say.label}</Button>}>
+        <TemplatePick projectId={w.projectId} compact onPick={templates.pick} canSave={!!text.trim()} onSave={() => setSaving(true)} />
       </SayRow>
     </form>
-  );
+    {saving && <SaveTemplate body={text} onClose={() => setSaving(false)} />}
+  </>;
 }
