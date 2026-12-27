@@ -17,7 +17,8 @@ const { RowView, TalkContext } = await import("../../src/web/views/chat/rows.tsx
 const { Markdown, nameFor } = await import("../../src/web/views/chat/text.tsx");
 const { quoted } = await import("../../src/web/views/chat/composer.ts");
 const { Conversation, conversationOf } = await import("../../src/web/views/chat/conversation.ts");
-const { Chat, chatFind } = await import("../../src/web/views/chat.tsx");
+const { Chat } = await import("../../src/web/views/chat.tsx");
+const { chatFind } = await import("../../src/web/agent/conversation.tsx");
 const { groupTurns, rowsOf } = await import("../../src/web/views/chat/turns.ts");
 
 let n = 0;

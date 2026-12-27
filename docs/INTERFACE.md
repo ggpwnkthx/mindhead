@@ -216,8 +216,10 @@ There are three ways to read it, and the window remembers which one you picked l
 **Chat** is laid out to read: what you, other agents and Mindhead said to the agent, what it
 answered, and the steps it took in between. Steps are folded into a line each, or one line
 for several. Unfold one for the command, its output or the edit. Point at a message, or
-select part of it, to copy it or quote it in your own. ⌘F (Ctrl+F) searches the
-conversation.
+select part of it, to copy it or quote it in your own.
+
+In Chat and Timeline, ⌘F (Ctrl+F) opens the conversation search, even in the answer
+field or message box. A terminal pane keeps its own search.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
 read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits
@@ -489,7 +491,7 @@ With an agent open:
 | The conversation beside the other tabs | ⌘\\ | Ctrl+Shift+\\ |
 | The Shell tab, with a new shell if there is none | ⌃` | Ctrl+` |
 | Archive it | ⌘E | Ctrl+Shift+E |
-| Search the conversation, in the chat | ⌘F | Ctrl+F |
+| Search the conversation in Chat or Timeline | ⌘F | Ctrl+F |
 | Pick an element, in a preview | ⌘B | Ctrl+Shift+B |
 | Screenshot of the visible page, in a preview | ⌘Y | Ctrl+Shift+Y |
 | Screenshot of the picked element, in a preview | ⌘U | Ctrl+Shift+U |

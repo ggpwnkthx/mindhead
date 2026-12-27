@@ -3,7 +3,6 @@
 import { ArrowDown, MessageCircleQuestionMark } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Workspace } from "../../shared/types.ts";
-import { order } from "../orders.ts";
 import { message, rpc, since, useApp, usePrefs } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Banner, Button, Empty, Loading, Notice, Spinner, StatusDot } from "../ui.tsx";
@@ -22,10 +21,6 @@ export { insertIntoComposer } from "./chat/composer.ts";
 const AT_WORK = 1500;
 const AT_REST = 6000;
 
-export function chatFind(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "defaultPrevented">) {
-  return !e.defaultPrevented && e.code === "KeyF" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
-}
-
 /** `onTerminal` brings up its terminal where the chat is. Without it, that is another page. */
 export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: { w: Workspace; onTerminal?(): void }) {
   const app = useApp();
@@ -39,23 +34,9 @@ export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: 
   const first = useRef(true);
   useEffect(() => { if (first.current) first.current = false; else reload(); }, [news]);
 
-  // The browser's own search only sees the rows that are drawn.
-  const chat = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const conversation = chat.current?.closest<HTMLElement>(".conversation") ?? chat.current;
-    if (!conversation) return;
-    const keys = (e: KeyboardEvent) => {
-      if (!chatFind(e)) return;
-      if (document.querySelector("dialog[open]") || (e.target as Element).closest(".term-pane, .xterm")) return;
-      e.preventDefault();
-      order(w.id, { do: "find" });
-    };
-    conversation.addEventListener("keydown", keys);
-    return () => conversation.removeEventListener("keydown", keys);
-  }, [w.id]);
   const rows = useMemo(() => rowsOf(groupTurns(withoutTwins(data.events)), working), [data.events, working]);
   return (
-    <div className="chat" data-workspace={w.id} ref={chat}>
+    <div className="chat" data-workspace={w.id}>
       {!error && data.why && <ActivityNote w={w} why={data.why} retry={reload} chat />}
       {rows.length ? <Rows w={w} talk={talk} rows={rows} more={data.more} end={<Now w={w} onTerminal={onTerminal} asks={asked.some((i) => i.to === "user" && i.kind !== "report" && i.answeredAt === undefined)} error={error} retry={reload} />} />
         : error ? <Empty title="The conversation can't be read" action={<Button onClick={reload}>Try again</Button>}>{error}</Empty>
