@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { tempDir } from "../home.ts";
 import type { ProjectConfig } from "../../src/shared/types.ts";
+import { fillKeeping } from "../../src/shared/snippets.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
@@ -57,6 +58,14 @@ test("agents at the same task each get their own, also with a name that was take
   const both = [await make(), await make()];
   expect(both.map((w) => w.prompt)).toEqual(["Look at mindhead/login", "Look at mindhead/login-2"]);
   expect(await launched(2)).toEqual(both.map((w) => w.prompt));
+});
+
+test("only the blanks that are named are filled in, and what somebody wrote with braces in it stays", async () => {
+  const { text, at } = fillKeeping("{{what}}: test {{what}} on {{branch}}", { what: "  literal {{branch}}" });
+  const w = await api["workspace.create"]({ projectId: project.id, name: "a", prompt: `${text}\n\nQuote {{workspace}}`, fillIn: at });
+  expect(w.prompt).toBe("literal {{branch}}: test   literal {{branch}} on mindhead/a\n\nQuote {{workspace}}");
+  // None of them is none, and not all.
+  expect(await api["workspace.create"]({ projectId: project.id, name: "b", prompt: "See {{branch}}", fillIn: [] })).toMatchObject({ prompt: "See {{branch}}" });
 });
 
 test("a text that isn't from a template stays as somebody wrote it", async () => {

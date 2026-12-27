@@ -48,7 +48,9 @@ From a command line, what Mindhead knows is filled in, for `mindhead new` its
 branch and its name when it starts, then `--set name=text`
 (several times, for several blanks), then each blank that is left is asked for
 if there is a terminal, and refused if there is none. What you type after
-`mindhead new` or `mindhead send` is added to the template's text.
+`mindhead new` or `mindhead send` is added to the template's text. Only the template's own
+blanks are filled in: `{{branch}}` in what you give with `--set` or type after it stays as you
+wrote it.
 
 `mindhead send --template` types it in at once, whatever the agent is doing, as
 `mindhead send` does without a template. That interrupts an agent at work. While the

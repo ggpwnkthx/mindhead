@@ -7,6 +7,7 @@ import { against } from "../core/against.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
 import type { Back } from "../shared/organizing.ts";
 import type { SkillPick } from "../shared/skills.ts";
+import type { FillIn } from "../shared/snippets.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
 import * as untrusted from "../core/untrusted.ts";
@@ -117,7 +118,7 @@ export function createApi(app: Controller) {
     "note.delete": (p: { id: string }) => app.deleteNote(p.id),
     "note.send": (p: { id: string; extra?: string; force?: boolean }) => app.sendNotes(p.id, p.extra, p.force === true),
 
-    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: boolean }) => {
+    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: FillIn }) => {
       if (p.crew) app.orchestrators.update(p.projectId, p.crew);
       return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn });
     },

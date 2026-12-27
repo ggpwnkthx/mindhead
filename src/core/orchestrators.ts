@@ -20,7 +20,7 @@ import { leadBusy } from "../shared/lead.ts";
 import { unsent } from "../shared/prompt.ts";
 import { quoted } from "../shared/quote.ts";
 import { skillFolders, skillIds } from "../shared/skills.ts";
-import { fillAtStart } from "../shared/snippets.ts";
+import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { causesOf, signalSentence, signalsOf, tripped } from "../shared/signals.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
@@ -141,7 +141,7 @@ export class Orchestrators {
   }
 
   /** Gives the project's orchestrator a goal, and makes it first if there is none. */
-  begin(projectId: string, goal?: string, opts: { hostId?: string; /** As for a new workspace: see `CreateParams`. */ fillIn?: boolean } = {}): Promise<Workspace> {
+  begin(projectId: string, goal?: string, opts: { hostId?: string; /** As for a new workspace: see `CreateParams`. */ fillIn?: FillIn } = {}): Promise<Workspace> {
     // The one that is there is on its way out; a goal is for the next one.
     const resetting = this.resetting.get(projectId);
     if (resetting) return goal?.trim() ? resetting.catch(() => {}).then(() => this.begin(projectId, goal, opts)) : resetting;
@@ -153,7 +153,7 @@ export class Orchestrators {
     return job;
   }
 
-  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string; fillIn?: boolean }): Promise<Workspace> {
+  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string; fillIn?: FillIn }): Promise<Workspace> {
     const project = this.app.project(projectId);
     const crew = crewOf(project);
     const { workspaces, store } = this.app;
@@ -163,7 +163,7 @@ export class Orchestrators {
       const taken = (name: string) => store.workspaces.all().some((w) => w.name === name);
       return workspaces.create({ projectId, hostId: opts.hostId, harness: crew.harness, model: crew.model, name: unique(slug(`${project.name}-orchestrator`), taken), prompt: goal, fillIn: opts.fillIn, role: "orchestrator" });
     }
-    if (goal && opts.fillIn) goal = fillAtStart(goal, existing);
+    if (goal && opts.fillIn) goal = fillAtStart(goal, existing, opts.fillIn);
     const { id } = existing;
     const now = workspaces.get(id);
     if (now.state === "running") {
