@@ -30,7 +30,7 @@ function Templates() {
   return (
     <>
       <header className="page-head"><h2>Prompt templates</h2>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a template</Button>}</header>
-      <p className="muted">Pick one in the box for a new agent, in the message box under an agent, or with the search. Its text goes in for you to edit. <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> are filled in for you; Tab goes from one of the other blanks to the next.</p>
+      <p className="muted">Pick one in the box for a new agent, in the message box under an agent, or with the search. Its text goes in for you to edit. <code>{"{{project}}"}</code>, <code>{"{{branch}}"}</code>, <code>{"{{workspace}}"}</code> and <code>{"{{base}}"}</code> are filled in for you. A new agent gets its name and its branch from its task, so <code>{"{{branch}}"}</code> and <code>{"{{workspace}}"}</code> are filled in when it starts. Tab goes from one of the other blanks to the next.</p>
       {adding && <TemplateForm onClose={() => setAdding(false)} />}
       {!adding && !templates.length && <p className="muted">None yet.</p>}
       {templates.map((t) => <TemplateCard key={t.id} t={t} />)}
@@ -175,12 +175,12 @@ export function knownIn(app: AppState, w: Workspace): Record<string, string> {
  * In a box that may hold a template: the first blank is selected when one
  * goes in, and Tab goes to the next. So a person writes over each blank
  * instead of hunting for it. `from` is where the template begins, below what
- * was there already.
+ * was there already, and `later` are the blanks that nobody has to fill in.
  */
-export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number, from = 0): void {
+export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number, from = 0, later?: readonly string[]): void {
   useEffect(() => {
     const el = area.current;
-    const first = el && picked ? blanks(el.value).find((b) => b.start >= from) : undefined;
+    const first = el && picked ? blanks(el.value).find((b) => b.start >= from && !later?.includes(b.name)) : undefined;
     if (!el || !first) return;
     // In this order the box scrolls to what is selected.
     el.setSelectionRange(first.start, first.end);
@@ -191,7 +191,7 @@ export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: n
     if (!el) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const blank = nextBlank(el.value, e.shiftKey ? el.selectionStart : el.selectionEnd, e.shiftKey);
+      const blank = nextBlank(el.value, e.shiftKey ? el.selectionStart : el.selectionEnd, e.shiftKey, later);
       if (!blank) return;
       e.preventDefault();
       e.stopPropagation();
@@ -199,19 +199,20 @@ export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: n
     };
     el.addEventListener("keydown", onKey);
     return () => el.removeEventListener("keydown", onKey);
-  }, [area]);
+  }, [area, later]);
 }
 
 /**
  * Templates in a box that somebody writes in: the one that is picked goes below
  * what is there, and the notice about it can undo that. `read` and `write` are
- * the text of the box, wherever that is kept, and `known` is what is filled in.
+ * the text of the box, wherever that is kept, `known` is what
+ * is filled in, and `later` what will be when an agent starts with it.
  */
-export function useTemplates(area: RefObject<HTMLTextAreaElement | null>, box: { read(): string; write(text: string): void; known: Record<string, string | undefined> }) {
+export function useTemplates(area: RefObject<HTMLTextAreaElement | null>, box: { read(): string; write(text: string): void; known: Record<string, string | undefined>; later?: readonly string[] }) {
   const [put, setPut] = useState({ n: 0, from: 0 });
   // How often something went out from here: what is written after that isn't what an Undo is about.
   const went = useRef(0);
-  useBlanks(area, put.n, put.from);
+  useBlanks(area, put.n, put.from, box.later);
   return {
     pick(t: PromptTemplate): void {
       const before = box.read();
@@ -232,8 +233,8 @@ export function useTemplates(area: RefObject<HTMLTextAreaElement | null>, box: {
 }
 
 /** Says so, and refuses, when a text with blanks in it would go out as it is. */
-export function blanksLeft(text: string): boolean {
-  const { left } = fill(text, {});
+export function blanksLeft(text: string, later: readonly string[] = []): boolean {
+  const left = fill(text, {}).left.filter((name) => !later.includes(name));
   if (!left.length) return false;
   toast(`Fill in ${left.map((name) => `{{${name}}}`).join(", ")} first`, { bad: true });
   return true;

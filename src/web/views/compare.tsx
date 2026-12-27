@@ -1,5 +1,6 @@
 /** Compare up to four attempts without changing any of their branches. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { askedOf } from "../../shared/snippets.ts";
 import { span, turnState } from "../../shared/timers.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
@@ -234,7 +235,7 @@ function TaskText({ text }: { text: string }) {
 
 function Tasks({ agents }: { agents: Workspace[] }) {
   const [open, setOpen] = useState(false);
-  const asked = [...Map.groupBy(agents, w => w.prompt?.trim() ?? "")];
+  const asked = [...Map.groupBy(agents, w => askedOf(w) ?? "")];
   return <section className="compare-task" aria-label="Task">
     {asked.length === 1 ? <><h2>Task</h2>{asked[0]![0] ? <TaskText text={asked[0]![0]} /> : <Hint>These agents were started without a task.</Hint>}</>
       : <><h2>Tasks</h2>
@@ -310,7 +311,7 @@ function Kept({ w, archived }: { w: Workspace; archived: Workspace[] }) {
 /** `best`: the first agents at the same task. Those of an orchestrator each have their own, so they are compared only when somebody asks for it. */
 export function groupsOf(agents: Workspace[], tasks: Task[]) {
   const groups = suggestions(agents, tasks);
-  const prompts = new Map(agents.map(w => [w.id, w.prompt?.trim()]));
+  const prompts = new Map(agents.map(w => [w.id, askedOf(w)]));
   return { groups, best: groups.find(g => g.ids.every(id => prompts.get(id) && prompts.get(id) === prompts.get(g.ids[0]!))) };
 }
 

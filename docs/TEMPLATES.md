@@ -23,7 +23,10 @@ the box back to how it was. You can pick one:
   "Send now" at the message in the queue.
 
 `{{project}}`, `{{branch}}`, `{{workspace}}` and `{{base}}` are filled in for
-you. Any other blank, like `{{what}}`, is selected in the text: type over it,
+you, for an agent that exists as soon as you pick the template. A new agent gets
+its name and its branch from its task. So `{{branch}}` and `{{workspace}}` stay in
+the text while you write it, the box says that they are filled in when it starts,
+and the agent gets its task with the real ones in it. Any other blank, like `{{what}}`, is selected in the text: type over it,
 and Tab goes to the next one. A text that still has a blank in it isn't sent,
 so that an agent never gets `{{what}}`.
 
@@ -38,7 +41,8 @@ mindhead new --template "Write tests for" --set what="the add function"
 mindhead send checkout --template "Summarise what you did"
 ```
 
-From a command line, what Mindhead knows is filled in, then `--set name=text`
+From a command line, what Mindhead knows is filled in, for `mindhead new` its
+branch and its name when it starts, then `--set name=text`
 (several times, for several blanks), then each blank that is left is asked for
 if there is a terminal, and refused if there is none. What you type after
 `mindhead new` or `mindhead send` is added to the template's text.

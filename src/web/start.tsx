@@ -6,6 +6,7 @@
 
 import { Bot, ChevronDown, ChevronRight, CircleDot, FolderGit2, GitBranch, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { fill, LATER } from "../shared/snippets.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AppState } from "../shared/types.ts";
 import { AgentRows, CrewRows, crewWords, startWords } from "./agent-settings.tsx";
@@ -85,7 +86,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   // An Undo comes later than the text it is asked in.
   const written = useRef(text);
   written.current = text;
-  const templates = useTemplates(area, { read: () => written.current, write: setText, known: { project: project.name, base: base || project.defaultBranch } });
+  const templates = useTemplates(area, { read: () => written.current, write: setText, known: { project: project.name, base: base || project.defaultBranch }, later: LATER });
 
   // One agent for this task, or the one that has others work on it.
   const [mode, setMode] = useState<"agent" | "orchestrator">(several ? "agent" : picked?.mode ?? "agent");
@@ -119,15 +120,18 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   const forge = app.forges[project.id];
   const hasIssues = forge?.api && ["github", "gitlab", "gitea"].includes(forge.kind);
   const pickProject = (id: string) => { setProjectId(id); compared.current = undefined; const was = before(id); setLast(was); setOwn(was); setBase(undefined); setName(""); setIssue(undefined); setIssues(undefined); setMode(prefs.picks[id]?.mode ?? "agent"); };
+  // The issue is the task then, and what was written before it waits.
+  const byIssue = !!issue && !leading;
+  const later = byIssue ? [] : fill(text, {}).left.filter((name) => LATER.includes(name));
   const run = async () => {
-    if (starting.current || lack || !hostId || blanksLeft(text)) return;
+    if (starting.current || lack || !hostId || (!byIssue && blanksLeft(text, LATER))) return;
     starting.current = true;
     setBusy(true);
     try { await begin(hostId); } finally { starting.current = false; setBusy(false); }
   };
   const begin = async (hostId: string) => {
     if (leading) {
-      const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined }));
+      const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true }));
       if (!r.ok) return;
       setPrefs({ lastProject: project.id });
       setText("");
@@ -141,7 +145,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       // Several at the same task are told apart by who is at it.
       const called = harnesses.length > 1 && name ? `${name}-${harness}` : name || undefined;
       const model = own.models?.[harness];
-      const r = await attempt(() => (issue ? rpc("workspace.fromIssue", { ...common, harness, model, name: called, number: issue.number }) : rpc("workspace.create", { ...common, harness, model, name: called, prompt: text.trim() || undefined })));
+      const r = await attempt(() => (issue ? rpc("workspace.fromIssue", { ...common, harness, model, name: called, number: issue.number }) : rpc("workspace.create", { ...common, harness, model, name: called, prompt: text.trim() || undefined, fillIn: true })));
       if (r.ok) made.push(r.value.id);
     }
     if (!made.length) return;
@@ -180,6 +184,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       </div>}
       {issue && !leading && <div className="issue-pill"><CircleDot /><span>#{issue.number} {issue.title}</span><button type="button" aria-label="Remove the issue" onClick={() => setIssue(undefined)}><X /></button></div>}
       <textarea ref={area} autoFocus={autoFocus} rows={shut || (issue && !leading) ? 1 : 3} value={text} disabled={!!issue && !leading} onChange={(e) => setText(e.target.value)} placeholder={leading ? "What do you want to get done?" : issue ? "The issue is the task" : "What should the agent do?"} aria-label="The task" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !text.includes("\n")) { e.preventDefault(); void run(); } }} />
+      {!shut && later.length > 0 && <p className="start-later">{later.map((name, i) => <span key={name}>{i > 0 && " and "}<mark>{`{{${name}}}`}</mark></span>)} {later.length > 1 ? "are" : "is"} filled in when {leading && lead ? "it is sent" : "it starts"}</p>}
       {!shut && <><div className="start-foot">
         <div className="chips">
           <Choice label="Project" icon={FolderGit2} value={project.id} onChange={pickProject} options={app.projects.map((p) => ({ value: p.id, label: p.name, note: p.source }))} search={app.projects.length > 6 ? "Find a project" : undefined} />

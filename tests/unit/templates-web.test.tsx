@@ -183,7 +183,7 @@ test("a message with a blank in it doesn't go out, and one without does", async 
 
 // ── In the box for a new agent ───────────────────────────────────────────
 
-test("in the box for a new agent, the project and its main branch are known, and the rest is a blank", async () => {
+test("in the box for a new agent, the project and its main branch are known, and its own branch and name will be when it starts", async () => {
   await page.show(() => <StartBox project="p_shop" />);
   await page.click(page.button("Templates"));
   expect(menu()).toEqual(["Start from one", "port", "review", "—", "Save what I wrote as a template"]);
@@ -191,8 +191,14 @@ test("in the box for a new agent, the project and its main branch are known, and
   await page.click(page.button("port"));
   const box = area("The task");
   expect(box.value).toBe("On {{branch}} of storefront, from main: move {{what}} to {{where}}.");
-  expect(page.selected(box)).toBe("{{branch}}");
-  expect((await blanks(box, 1))[0]![0]).toBe("{{what}}");
+  // Tab only goes to what somebody has to fill in.
+  expect(page.selected(box)).toBe("{{what}}");
+  expect((await blanks(box, 2)).map(([text]) => text)).toEqual(["{{where}}", "{{what}}"]);
+  expect(page.get(".start-later").textContent).toBe("{{branch}} is filled in when it starts");
+  await page.type(box, "{{workspace}} on {{branch}}");
+  expect(page.get(".start-later").textContent).toBe("{{workspace}} and {{branch}} are filled in when it starts");
+  await page.type(box, "Nothing");
+  expect(page.all(".start-later")).toEqual([]);
 });
 
 test("no agent starts with a blank in its task", async () => {
@@ -201,10 +207,26 @@ test("no agent starts with a blank in its task", async () => {
   await page.press("Enter");
   await page.click(page.all("button").find((b) => b.classList.contains("primary"))!);
   expect(calls).toEqual([]);
-  expect(toasts).toEqual(["Put in port", ...Array(2).fill("Fill in {{branch}}, {{what}}, {{where}} first")]);
+  expect(toasts).toEqual(["Put in port", ...Array(2).fill("Fill in {{what}}, {{where}} first")]);
   await page.type(area("The task"), "Move a to b.");
   await page.press("Enter");
   expect(calls).toMatchObject([{ method: "workspace.create", p: { projectId: "p_shop", prompt: "Move a to b." } }]);
+});
+
+test("\"fix-issue\" starts without a branch being typed, which is the controller's to fill in", async () => {
+  state.templates = demoState().templates;
+  await page.show(() => <StartBox project="p_shop" />);
+  await pick("fix-issue");
+  await page.type(area("The task"), area("The task").value.replace("{{what}}", "the cart"));
+  await page.press("Enter");
+  expect(calls).toMatchObject([{ method: "workspace.create", p: { prompt: "Fix the cart on {{branch}}. Write a test that fails first.", fillIn: true } }]);
+  // An orchestrator that is there gets it as a message.
+  await page.show(() => <StartBox project="p_shop" />);
+  await page.click(page.button("Orchestrator"));
+  await page.type(area("The task"), "Merge {{branch}}");
+  expect(page.get(".start-later").textContent).toBe("{{branch}} is filled in when it is sent");
+  await page.press("Enter");
+  expect(calls.at(-1)).toEqual({ method: "orchestrator.begin", p: { projectId: "p_shop", goal: "Merge {{branch}}", fillIn: true } });
 });
 
 test("what was written can be kept as a template, under a name", async () => {

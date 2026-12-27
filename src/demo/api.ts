@@ -11,6 +11,7 @@
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
 import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
+import { fillAtStart } from "../shared/snippets.ts";
 import type { DemoBackend } from "./backend.ts";
 import { DemoConversations } from "./conversations.ts";
 import * as hunks from "../guest/hunks.ts";
@@ -79,7 +80,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   };
   const fixedSkills = (w: Workspace) => w.skillsFixed || demo.state().tasks.some((t) => t.workspaceId === w.id);
   const skillHarness = (id: string) => demo.state().harnesses.find((h) => h.id === id);
-  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[] }) => change((s) => {
+  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[]; fillIn?: boolean }) => change((s) => {
     const config = project(p.projectId);
     const id = newId("w");
     const name = p.name || `task-${ids}`;
@@ -87,7 +88,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     if (p.skills?.length && !skillHarness(harness)?.takesSkills) throw new Error("Pick a harness that takes skills");
     const givenSkills = p.skills?.map(pickSkill);
     const w: Workspace = {
-      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt, issue: p.issue,
+      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt && p.fillIn ? fillAtStart(p.prompt, { name, branch: `mindhead/${name}` }) : p.prompt, asked: p.fillIn ? p.prompt : undefined, issue: p.issue,
       branch: `mindhead/${name}`, base: sha("main"), nested: config.defaults.nested, egress: config.defaults.egress, limits: config.defaults.limits, image: "", createdAt: Date.now(),
       state: "creating", detail: "Get the images", terminals: [], ports: [], agent: { state: "none", since: Date.now() },
       skills: givenSkills?.map((g) => g.pick), givenSkills,
@@ -121,7 +122,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return force ? [] : gone.filter((w) => w.changes).map((w) => `refs/mindhead/${w.id}/snapshot`);
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
-  const begin = (p: { projectId: string; goal?: string; hostId?: string }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, role: "orchestrator", hostId: p.hostId });
+  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: boolean }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
   const say = (id: string, text: string) => {
     conversations.say(id, text);
     edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } });

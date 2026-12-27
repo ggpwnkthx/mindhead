@@ -6,6 +6,9 @@ export type Scope = "all" | string[];
 /** What Mindhead can fill in by itself. */
 export const KNOWN = ["project", "branch", "workspace", "base"];
 
+/** Of those, what an agent only has once it exists. In a task for a new one they stay as they are, until the controller has settled both. */
+export const LATER: readonly string[] = ["branch", "workspace"];
+
 const BLANK = /\{\{\s*([\w-]+)\s*\}\}/g;
 const MAX_TEXT = 20_000;
 
@@ -32,9 +35,9 @@ export function fill(body: string, values: Record<string, string | undefined>): 
   return { text, left };
 }
 
-/** The blank to go to from a place in the text: the next one, or the one before when going back. Around the end it starts over. */
-export function nextBlank(text: string, from: number, back = false): Blank | undefined {
-  const all = blanks(text);
+/** The blank to go to from a place in the text: the next one, or the one before when going back. Around the end it starts over. Nobody has to go to those in `later`. */
+export function nextBlank(text: string, from: number, back = false, later: readonly string[] = []): Blank | undefined {
+  const all = blanks(text).filter((b) => !later.includes(b.name));
   if (!all.length) return undefined;
   if (back) return all.filter((b) => b.end <= from).at(-1) ?? all.at(-1);
   return all.find((b) => b.start >= from) ?? all[0];
@@ -44,6 +47,14 @@ export function nextBlank(text: string, from: number, back = false): Blank | und
 export function knownFor(w: { name: string; branch: string; base: string }, project: string): Record<string, string> {
   return { project, branch: w.branch, workspace: w.name, base: w.base };
 }
+
+/** A task for a new agent, with what is only known now that it has its name and its branch. */
+export function fillAtStart(task: string, w: { name: string; branch: string }): string {
+  return fill(task, { branch: w.branch, workspace: w.name }).text;
+}
+
+/** What an agent was asked, as it was written: the same for several at one task, though each has its own branch in its prompt. */
+export const askedOf = (w: { asked?: string; prompt?: string }): string | undefined => (w.asked ?? w.prompt)?.trim();
 
 export function appliesTo(projects: Scope, projectId: string): boolean {
   return projects === "all" || projects.includes(projectId);

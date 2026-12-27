@@ -116,9 +116,9 @@ export function createApi(app: Controller) {
     "note.delete": (p: { id: string }) => app.deleteNote(p.id),
     "note.send": (p: { id: string; extra?: string }) => app.sendNotes(p.id, p.extra),
 
-    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string }) => {
+    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: boolean }) => {
       if (p.crew) app.orchestrators.update(p.projectId, p.crew);
-      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId });
+      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn });
     },
     "orchestrator.update": (p: { projectId: string; crew: Partial<Crew> }) => app.orchestrators.update(p.projectId, p.crew),
     "orchestrator.pause": (p: { projectId: string; paused: boolean }) => app.orchestrators.pause(p.projectId, p.paused ? "person" : undefined),

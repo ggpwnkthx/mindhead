@@ -1,3 +1,4 @@
+import { askedOf } from "../../../shared/snippets.ts";
 import type { Task, Workspace } from "../../../shared/types.ts";
 import { parseDiff, type FileDiff } from "../../diff.ts";
 
@@ -9,7 +10,7 @@ export function suggestions(agents: Workspace[], tasks: Task[]) {
     groups.get(key)!.ids.push(id);
   }
   for (const w of agents) {
-    const prompt = w.prompt?.trim();
+    const prompt = askedOf(w);
     if (prompt) add("prompt:" + prompt, "Same prompt · " + (prompt.length > 42 ? prompt.slice(0, 42).replace(/\s+\S*$/, "") + "…" : prompt), w.id);
     if (assigned.has(w.id)) {
       const lead = w.parentId ?? agents.find(a => a.role)?.id;

@@ -618,6 +618,8 @@ export interface WorkspaceConfig {
   branch: string;
   base: string;
   prompt?: string;
+  /** Its task as it was written, if its name or its branch was filled in for {{workspace}} or {{branch}}. */
+  asked?: string;
   /** The workspace whose agent made this one. */
   parentId?: string;
   /** The one agent that leads its project's others. */
