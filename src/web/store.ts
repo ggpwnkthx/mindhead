@@ -212,6 +212,9 @@ export const go = (to: string) => {
   if (location.hash === before) arrive();
 };
 
+/** The same in the place of where one is, so that Back doesn't return to an address that only leads here. */
+export const replace = (to: string) => location.replace(`#${to}`);
+
 function useMedia(query: string): boolean {
   return useSyncExternalStore((l) => { const m = matchMedia(query); m.addEventListener("change", l); return () => m.removeEventListener("change", l); }, () => matchMedia(query).matches);
 }

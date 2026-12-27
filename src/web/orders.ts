@@ -36,12 +36,13 @@ function deliver(id: string): void {
   }
 }
 
-/** Ask this of an agent. Its page opens if it isn't. On the page, the tab only changes for a command, which goes to the shells. */
+/** Ask this of an agent. Its page opens if it isn't. On the page, the tab only changes for a command, which goes to the shells, and to publish, which is in Changes. */
 export function order(workspaceId: string, what: Order): void {
   pending = { id: workspaceId, what, at: Date.now() };
   const at = parseRoute(location.hash);
   const here = at.page === "workspace" && at.id === workspaceId;
   if (what.do === "command" && !(here && at.tab === "shell")) go(workspacePath(workspaceId, "shell", ...(what.terminal ? [what.terminal] : [])));
+  else if (what.do === "publish" && !(here && at.tab === "changes")) go(workspacePath(workspaceId, "changes"));
   else if (!here) go(workspacePath(workspaceId));
   deliver(workspaceId);
 }

@@ -38,16 +38,16 @@ export const openTab = (id: string, shown: Shown): void => go(shownPath(id, show
 /** Goes up each time somebody is sent somewhere, also to where they are already: then the line or the file comes into view again. */
 export const useVisit = (): number => useVisits();
 
-let opener: ((project?: string) => void) | undefined;
-/** The box for a new agent, for this project if one is given. The window itself has the dialog. */
-export const newAgent = (project?: string): void => opener?.(project);
+let opener: ((project?: string, several?: boolean) => void) | undefined;
+/** The box for a new agent, for this project if one is given, and with "Several to compare" picked if asked for. The window itself has the dialog. */
+export const newAgent = (project?: string, several?: boolean): void => opener?.(project, several);
 
 /** For the window itself: what opens the box. */
-export function useNewAgent(open: (project?: string) => void): void {
+export function useNewAgent(open: (project?: string, several?: boolean) => void): void {
   const latest = useRef(open);
   latest.current = open;
   useEffect(() => {
-    const mine = (project?: string) => latest.current(project);
+    const mine = (project?: string, several?: boolean) => latest.current(project, several);
     opener = mine;
     return () => { if (opener === mine) opener = undefined; };
   }, []);

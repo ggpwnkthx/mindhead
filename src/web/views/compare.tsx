@@ -1,18 +1,21 @@
 /** Compare up to four attempts without changing any of their branches. */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { span, turnState } from "../../shared/timers.ts";
-import type { Workspace } from "../../shared/types.ts";
+import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
-import { archive } from "../organize.tsx";
+import { parseDiff } from "../diff.ts";
+import { shownPath } from "../nav.ts";
+import { order } from "../orders.ts";
+import { archive, unarchive } from "../organize.tsx";
 import { revOf } from "../repo.ts";
 import { useRepoRead } from "../repo-view.tsx";
-import { pathOf } from "../route.ts";
+import { pathOf, type Route, workspacePath } from "../route.ts";
 import { testLook } from "../status.ts";
-import { bytes, go, plural, rpc, useApp, useClock, useNarrow, useRoute } from "../store.ts";
-import { Button, Choice, Confirm, Dialog, Empty, Hint, Loading, Notice, PullIcon, StatusBadge, Tabs } from "../ui.tsx";
+import { bytes, go, plural, replace, rpc, useApp, useClock, useNarrow, useRoute } from "../store.ts";
+import { Act, Banner, Button, Choice, Confirm, Dialog, Empty, Hint, Loading, Notice, PullIcon, StatusBadge, Tabs } from "../ui.tsx";
 import { newAgent, openTab, openWorkspace, usePolled, useProject, useStatus } from "./kit.ts";
 import { ActivityNote } from "./chat/coverage.tsx";
-import { against, patches, suggestions, union, type Edit, type Patch } from "./compare/data.ts";
+import { against, lines, match, patches, renamed, suggestions, union, type Edit, type Patch } from "./compare/data.ts";
 import "./compare.css";
 
 const readLog = (id: string) => rpc("repo.log", { id });
@@ -77,7 +80,10 @@ function canArchive(w: Workspace) {
   return w.state !== "creating" && w.state !== "removing";
 }
 
-function Actions({ column: { w, running }, others }: { column: Column; others: Workspace[] }) {
+/** Keeps the first of these and archives the others. */
+type Keep = (kept: Workspace, others: Workspace[]) => Promise<void>;
+
+function Actions({ column: { w, running }, others, keep }: { column: Column; others: Workspace[]; keep: Keep }) {
   const [dialog, set] = useState<"keep" | "archive">();
   const close = () => set(undefined);
   const targets = dialog === "keep" ? others : [w];
@@ -88,7 +94,7 @@ function Actions({ column: { w, running }, others }: { column: Column; others: W
     <Button disabled={!others.every(canArchive)} onClick={() => set("keep")}>Keep this one</Button>
     {(dialog === "keep" || dialog === "archive") && <Confirm title={dialog === "keep" ? "Keep " + w.name + "?" : "Archive " + w.name + "?"}
       action={"Archive " + plural(targets.length, "agent")} onClose={close} run={async () => {
-        await Promise.all(targets.map(archive));
+        await (dialog === "keep" ? keep(w, others) : archive(w));
         return true;
       }}>
       <p>This stops and archives {targets.map(t => t.name).join(", ")}. You can bring them back later. No changes are merged.</p>
@@ -96,7 +102,7 @@ function Actions({ column: { w, running }, others }: { column: Column; others: W
   </div>;
 }
 
-function Summary({ columns, agents }: { agents: Workspace[]; columns: Column[] }) {
+function Summary({ columns, agents, keep }: { agents: Workspace[]; columns: Column[]; keep: Keep }) {
   const app = useApp();
   const status = useStatus();
   useClock();
@@ -108,15 +114,15 @@ function Summary({ columns, agents }: { agents: Workspace[]; columns: Column[] }
     <tbody>
       {row("Status", w => <><StatusBadge look={status(w).look} /> {w.pr && <PullIcon pr={w.pr} />}</>)}
       {row("Changes", (w, c) => <>
-        {w.changes && <>{plural(w.changes.files, "file")} <Counts add={w.changes.additions} del={w.changes.deletions} /></>}
+        {w.changes && <a href={`#${shownPath(w.id, { tab: "changes" })}`}>{plural(w.changes.files, "file")} <Counts add={w.changes.additions} del={w.changes.deletions} /></a>}
         {!c.running ? <Hint>Open the agent to check its workspace. Live changes are unavailable.</Hint>
           : c.diff.error ? <Notice tone="failed">{c.diff.error.slice(0, 200)} <Button onClick={c.diff.reload}>Try again</Button></Notice>
           : !c.data ? <Loading>Reading changes</Loading> : c.data.truncated && <Notice>Only part of the changes arrived. Review this agent separately.</Notice>}
       </>)}
-      {columns.some(c => c.w.tests) && row("Tests", ({ tests: t }) => !t ? "None" : <>
+      {columns.some(c => c.w.tests) && row("Tests", ({ id, tests: t }) => <a href={`#${shownPath(id, { tab: "tests" })}`}>{!t ? "None" : <>
         <StatusBadge look={testLook(t.state)} /> {t.countsKnown !== false && <div>{t.totals.passed} passed · {t.totals.failed} failed · {t.totals.skipped} skipped</div>}
-      </>)}
-      {row("Actions", (w, c) => <Actions column={c} others={agents.filter(x => x.id !== w.id)} />)}
+      </>}</a>)}
+      {row("Actions", (w, c) => <Actions column={c} others={agents.filter(x => x.id !== w.id)} keep={keep} />)}
       {row("Harness", w => <>{app.harnesses.find(h => h.id === w.harness)?.name ?? w.harness}<div className="muted">{(w.model || w.agent.cache?.model || "Default model").slice(0, 160)}</div></>)}
       {row("Host", w => app.hosts.find(h => h.id === w.hostId)?.name ?? w.hostId)}
       {row("Usage", (w, c) => c.running ? <Resources w={w} /> : "—")}
@@ -137,17 +143,42 @@ function Summary({ columns, agents }: { agents: Workspace[]; columns: Column[] }
   </table>;
 }
 
-function lines(file: Patch): Edit[] {
-  return file.hunks.flatMap(h => [
-    { sign: "@" as const, text: "@@ -" + (h.lines.find(l => l.old)?.old ?? 0) + " +" + (h.lines.find(l => l.new)?.new ?? 0) + " @@ " + h.header },
-    ...h.lines.map((l): Edit => ({ sign: l.kind === "add" ? "+" : l.kind === "del" ? "-" : " ", text: l.text })),
-  ]);
-}
-
 function Code({ edits }: { edits: Edit[] }) {
   return <pre>{edits.slice(0, 1500).map(({ sign, text }, i) =>
     <span key={i} data-sign={sign}>{sign === "@" ? "" : sign}{text.slice(0, 2000)}{text.length > 2000 && "…"}{"\n"}</span>)}
-    {edits.length > 1500 && "More lines in Review"}</pre>;
+    {edits.length > 1500 && "Only the first 1500 lines are shown."}</pre>;
+}
+
+/** Both versions as they are now, read whole. They are read again when one of the two changes something. */
+function Versions({ a, b, path }: { a: Column; b: Column; path: string }) {
+  const { data, error, reload } = usePolled([a.w.id, b.w.id, path, revOf(a.w), revOf(b.w)].join("\n"), () => rpc("repo.against", { id: a.w.id, other: b.w.id, path }), 10 * 60_000);
+  const file = useMemo(() => data?.text ? parseDiff(data.text)[0] : undefined, [data]);
+  if (error) return <Notice tone="failed">Couldn't read the two versions: {error.slice(0, 200)} <Button onClick={reload}>Try again</Button></Notice>;
+  if (!data) return <Loading>Reading both versions</Loading>;
+  if (data.tooLarge) {
+    const find = (c: Column) => c.data?.files.find(f => f.path === path);
+    const edits = against(find(a), find(b));
+    return <><Notice>This file is too large to be read whole, so it can only be compared where both changed the same lines.</Notice>
+      {typeof edits === "string" ? <Notice>{edits}</Notice> : <Lines edits={edits} />}</>;
+  }
+  if (file?.binary) return <Notice>One of the two versions is a binary file, which has no lines to compare.</Notice>;
+  return <>{data.truncated && <Notice>Only part of the comparison arrived.</Notice>}<Lines edits={file ? lines(file) : []} /></>;
+}
+
+const Lines = ({ edits }: { edits: Edit[] }) => edits.length ? <Code edits={edits} /> : <Hint>Both versions have the same text.</Hint>;
+
+function Direct({ a, b, path }: { a: Column; b: Column; path: string }) {
+  const found = useMemo(() => {
+    if (!a.data || !b.data) return;
+    const sameBase = !!a.w.base && a.w.base === b.w.base && !!a.w.changes?.base && a.w.changes.base === b.w.changes?.base;
+    return match(path, { name: a.w.name, ...a.data }, { name: b.w.name, ...b.data }, sameBase);
+  }, [a, b, path]);
+  const away = [a, b].find(c => !c.running);
+  if (away) return <Notice>{away.w.name} isn't running, so its files can't be read. Start it to compare them.</Notice>;
+  const failed = [a, b].find(c => c.diff.error);
+  if (failed) return <Notice tone="failed">Couldn't read the changes of {failed.w.name}. <Button onClick={failed.diff.reload}>Try again</Button></Notice>;
+  if (!found) return <Loading>Reading changes</Loading>;
+  return <>{found.words && <Hint>{found.words}</Hint>}{found.read ? <Versions a={a} b={b} path={path} /> : found.edits && <Lines edits={found.edits} />}</>;
 }
 
 function FileView({ columns, files, path, close, initial }: { initial: number; columns: Column[]; files: (Patch | undefined)[]; path: string; close(): void }) {
@@ -156,10 +187,6 @@ function FileView({ columns, files, path, close, initial }: { initial: number; c
   const [mode, setMode] = useState("side");
   const [a, setA] = useState(initial);
   const [b, setB] = useState(initial === 0 ? 1 : 0);
-  const first = columns[a]!.w, second = columns[b]!.w;
-  const direct = useMemo(() => mode === "direct" && against(files[a], files[b],
-    !!first.base && first.base === second.base && !!first.changes?.base && first.changes.base === second.changes?.base),
-    [mode, files, a, b, first, second]);
   function pick(label: string, value: number, other: number, set: (i: number) => void) {
     return <span className="compare-pick">{label} <Choice label={label} value={String(value)} onChange={v => set(Number(v))}
       options={columns.map(({ w }, i) => ({ value: String(i), label: w.name, disabled: i === other }))} /></span>;
@@ -170,20 +197,54 @@ function FileView({ columns, files, path, close, initial }: { initial: number; c
       {mode === "side" && narrow && pick("Agent", visible, -1, setVisible)}
       {mode === "direct" && <>{pick("A −", a, b, setA)}{pick("B +", b, a, setB)}</>}
     </div>
-    {direct === false ? <div className="compare-sides" tabIndex={0} aria-label="Changes side by side">
+    {mode === "side" ? <div className="compare-sides" tabIndex={0} aria-label="Changes side by side">
       {columns.map(({ w, data }, i) => {
         if (narrow && i !== visible) return null;
         const f = files[i];
+        const to = data && renamed(data.files, path);
         return <section key={w.id}><h3>{w.name}</h3>
-          {!f ? <Hint>{!data || data.truncated ? "Changes unavailable" : "Unchanged"}</Hint>
+          {to ? <Hint>Renamed to {to.slice(0, 300)}</Hint> : !f ? <Hint>{!data || data.truncated ? "Changes unavailable" : "Unchanged"}</Hint>
             : f.binary ? <Hint>Binary file</Hint> : !f.hunks.length ? <Hint>{f.oldPath ? "Renamed from " + f.oldPath.slice(0, 300) : "No text changes"}</Hint>
             : <Code edits={lines(f)} />}</section>;
       })}
-    </div> : typeof direct === "string" ? <Notice>{direct}</Notice> : direct.length ? <Code edits={direct} /> : <Hint>Both results have the same text.</Hint>}
+    </div> : <Direct a={columns[a]!} b={columns[b]!} path={path} />}
   </Dialog>;
 }
 
-function Comparison({ agents, options, replace }: { agents: Workspace[]; options: Workspace[]; replace(index: number, id: string): void }) {
+/** What an agent was asked, three lines of it. */
+function TaskText({ text }: { text: string }) {
+  const words = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(true);
+  // How many lines it takes depends on the width.
+  useLayoutEffect(() => {
+    const el = words.current;
+    if (!el || open) return;
+    const measure = () => setMore(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text, open]);
+  return <>
+    <div ref={words} className={open ? "compare-words" : "compare-words compare-short"}>{text.slice(0, 50_000)}{text.length > 50_000 && "…"}</div>
+    {(more || open) && <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show all"}</button>}
+  </>;
+}
+
+function Tasks({ agents }: { agents: Workspace[] }) {
+  const [open, setOpen] = useState(false);
+  const asked = [...Map.groupBy(agents, w => w.prompt?.trim() ?? "")];
+  return <section className="compare-task" aria-label="Task">
+    {asked.length === 1 ? <><h2>Task</h2>{asked[0]![0] ? <TaskText text={asked[0]![0]} /> : <Hint>These agents were started without a task.</Hint>}</>
+      : <><h2>Tasks</h2>
+        <p>These agents were given different tasks. <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the tasks" : "Show the tasks"}</button></p>
+        {open && asked.map(([text, given]) => <div key={given[0]!.id}><h3>{named(given)}</h3>{text ? <TaskText text={text} /> : <Hint>Started without a task.</Hint>}</div>)}
+      </>}
+  </section>;
+}
+
+function Comparison({ agents, options, replace, keep }: { agents: Workspace[]; options: Workspace[]; replace(index: number, id: string): void; keep: Keep }) {
   // Fixed slots keep reads independent as the selection changes.
   const columns = [useColumn(agents[0]), useColumn(agents[1]), useColumn(agents[2]), useColumn(agents[3])].filter((c): c is Column => !!c);
   const narrow = useNarrow();
@@ -194,6 +255,7 @@ function Comparison({ agents, options, replace }: { agents: Workspace[]; options
   const file = rows.find(r => r.path === path);
   const different = new Set(agents.map(w => w.base)).size > 1 || new Set(agents.map(w => w.changes?.base).filter(Boolean)).size > 1;
   return <>
+    <Tasks agents={agents} />
     {different && <Notice>These agents have different bases. Their changes can't be compared line by line.</Notice>}
     {narrow && <div className="compare-which">
       {shown.map(({ w }, i) => <Choice key={w.id} label={`Agent ${i + 1}`} value={w.id}
@@ -203,13 +265,13 @@ function Comparison({ agents, options, replace }: { agents: Workspace[]; options
         options={agents.slice(1).map((_, i) => ({ value: String(i), label: `${i + 1}–${i + 2} of ${agents.length}` }))} />}
     </div>}
     <div className="compare-sheet" role="region" aria-label="Comparison" tabIndex={0}>
-      <Summary agents={agents} columns={shown} />
+      <Summary agents={agents} columns={shown} keep={keep} />
       <h2>Files</h2>
       {rows.length ? <table className="compare-files" aria-label="Changed files"><thead><tr><th>Path</th>{shown.map(({ w }) => <th key={w.id}>{w.name}</th>)}</tr></thead>
         <tbody>{rows.slice(0, 500).map(r => <tr key={r.path}>
           <th scope="row"><Button kind="ghost" onClick={() => setPath(r.path)}>{r.path.slice(0, 500)}</Button></th>
           {r.files.map((f, i) => narrow && (i < visible || i > visible + 1) ? null : <td key={agents[i]!.id}>{f ? f.binary ? "Binary" : f.additions || f.deletions ? <Counts add={f.additions} del={f.deletions} /> : "Touched"
-            : !columns[i]!.data || columns[i]!.data?.truncated ? "Unknown" : "Unchanged"}</td>)}
+            : renamed(columns[i]!.data?.files ?? [], r.path) ? "Renamed" : !columns[i]!.data || columns[i]!.data?.truncated ? "Unknown" : "Unchanged"}</td>)}
         </tr>)}</tbody></table>
         : columns.some(c => c.running && !c.data && !c.diff.error) ? <Loading>Reading files</Loading>
         : <Hint>{columns.every(c => c.data) ? "Files show up here when an agent makes changes." : "No files to show. Check the agents above."}</Hint>}
@@ -227,6 +289,41 @@ export function replaceAgent(ids: string[], index: number, id: string) {
   return next;
 }
 
+/** "a, b and c" */
+const named = (agents: Workspace[]) => agents.map(w => w.name).join(", ").replace(/, ([^,]*)$/, " and $1");
+
+/** Once one agent of the group is left: what was done, how to take it back, and what comes next. */
+function Kept({ w, archived }: { w: Workspace; archived: Workspace[] }) {
+  return <div className="compare-kept">
+    <Banner look={{ tone: "done", label: "Kept" }} actions={<Act run={() => Promise.all(archived.map(unarchive))}>Undo</Act>}>
+      <p>{`Kept ${w.name}. Archived ${named(archived)}.`}</p>
+      <p className="muted">Nothing was merged. The work of archived agents is kept, and you can bring them back.</p>
+    </Banner>
+    <div className="compare-options">
+      <a className="btn primary" href={`#${shownPath(w.id, { tab: "changes" })}`}>Open its changes</a>
+      <Button onClick={() => order(w.id, { do: "publish" })}>Publish</Button>
+      <a className="btn" href={`#${workspacePath(w.id)}`}>Open agent</a>
+    </div>
+  </div>;
+}
+
+/** `best`: the first agents at the same task. Those of an orchestrator each have their own, so they are compared only when somebody asks for it. */
+export function groupsOf(agents: Workspace[], tasks: Task[]) {
+  const groups = suggestions(agents, tasks);
+  const prompts = new Map(agents.map(w => [w.id, w.prompt?.trim()]));
+  return { groups, best: groups.find(g => g.ids.every(id => prompts.get(id) && prompts.get(id) === prompts.get(g.ids[0]!))) };
+}
+
+/**
+ * Where the tab goes when it is opened without agents. The group is settled
+ * once and for all: when agents are archived or started later, the page must
+ * not go over to others.
+ */
+export function openingAt(route: Route, projectId: string, best?: string[]): string | undefined {
+  if (route.page !== "project" || route.id !== projectId || route.tab !== "compare" || route.rest.length) return;
+  return best && pathOf({ ...route, rest: best });
+}
+
 export function Compare({ projectId }: { projectId: string }) {
   const { agents = [], tasks = [] } = useProject(projectId) ?? {};
   const route = useRoute();
@@ -235,43 +332,54 @@ export function Compare({ projectId }: { projectId: string }) {
   const [group, setGroup] = useState<string[]>();
   const narrow = useNarrow();
   const { workspaces } = useApp();
-  const linked = route.page === "project" ? route.rest : [];
-  const groups = linked.length ? [] : suggestions(agents, tasks);
+  const here = route.page === "project" && route.id === projectId && route.tab === "compare";
+  const linked = here ? route.rest : [];
+  const { groups, best } = groupsOf(agents, tasks);
   const requested = [...new Set(linked)];
-  const valid = requested.filter(id => agents.some(w => w.id === id));
+  // While the others are being archived, one after the other, the comparison stays as it is.
+  const [keeping, setKeeping] = useState(false);
+  const valid = requested.filter(id => (keeping ? workspaces.filter(w => w.projectId === projectId) : agents).some(w => w.id === id));
   const missing = requested.filter(id => !valid.includes(id));
-  const prompts = new Map(agents.map(w => [w.id, w.prompt?.trim()]));
-  const best = groups.find(g => g.ids.every(id => prompts.get(id) && prompts.get(id) === prompts.get(g.ids[0]!))) ?? groups[0];
-  const all = linked.length ? valid : best?.ids ?? agents.slice(0, 2).map(w => w.id);
+  const all = linked.length ? valid : best?.ids ?? [];
   const ids = all.slice(0, 4);
-  function replace(index: number, id: string) {
-    show(replaceAgent(all, index, id));
+  const address = (rest: string[]) => pathOf({ page: "project", id: projectId, tab: "compare", rest });
+  const opening = openingAt(route, projectId, best?.ids);
+  useEffect(() => { if (opening) replace(opening); }, [opening]);
+  const archived = missing.flatMap(id => workspaces.find(w => w.projectId === projectId && w.id === id && w.archivedAt) ?? []);
+  const kept = valid.length === 1 && archived.length ? agents.find(w => w.id === valid[0]) : undefined;
+  const selected = ids.map(id => workspaces.find(w => w.id === id)!);
+  async function keep(w: Workspace, others: Workspace[]) {
+    // What was compared, and no more: an agent that was left out for want of room is no part of this.
+    replace(address(selected.map(s => s.id)));
+    setKeeping(true);
+    try { await Promise.all(others.map(archive)); } finally { setKeeping(false); }
   }
-  const selected = ids.map(id => agents.find(w => w.id === id)!);
   function choose(next: string[]) {
     setGroup(next.length > 4 ? next : undefined);
     setDraft(next.length > 4 ? [] : next);
     setChoosing(true);
   }
   function show(next: string[]) {
-    go(pathOf({ page: "project", id: projectId, tab: "compare", rest: next }));
+    go(address(next));
     setChoosing(false);
   }
   return <div className="compare">
     {missing.map(id => {
-      const archived = workspaces.find(w => w.projectId === projectId && w.id === id && w.archivedAt);
-      return <Notice key={id}>{archived ? archived.name + " (" + id.slice(0, 100) + ") is archived." : id.slice(0, 100) + " is no longer in this project."}</Notice>;
+      const w = archived.find(w => w.id === id);
+      if (w && kept) return null;
+      return <Notice key={id}>{w ? w.name + " (" + id.slice(0, 100) + ") is archived." : id.slice(0, 100) + " is no longer in this project."}</Notice>;
     })}
+    {kept && <Kept w={kept} archived={archived} />}
     {all.length > 4 && <Notice>{plural(all.length - 4, "agent")} left out. Use an agent picker to swap in another agent.</Notice>}
-    {linked.length > 0 && selected.length < 2 && <Hint>{selected.length ? selected[0]!.name + " remains. Choose another agent." : "Choose two agents to compare."}</Hint>}
-    {agents.length < 2 ? <Empty title="Two agents needed" action={<Button onClick={() => newAgent(projectId)}>New agent</Button>}>Start another agent to compare their work.</Empty> : <>
-      <div className="compare-options">{!narrow && selected.map((agent, i) =>
+    {linked.length > 0 && !kept && selected.length < 2 && <Hint>{selected.length ? selected[0]!.name + " remains. Choose another agent." : "Choose two agents to compare."}</Hint>}
+    {agents.length >= 2 && <>
+      <div className="compare-options">{!narrow && !kept && selected.map((agent, i) =>
           <Choice key={agent.id} label={`Agent ${i + 1}`} value={agent.id}
             options={agents.map(w => ({ value: w.id, label: w.name, disabled: agent !== w && ids.includes(w.id) }))}
-            onChange={id => replace(i, id)} />)}
-        <Button onClick={() => choose(ids)}>Choose agents</Button>
-        {!!groups.length && <Choice label="Suggestions" value={groups.findIndex(g => g.ids.join() === ids.join()).toString()}
-          options={groups.map((g, i) => ({ value: String(i), label: g.label.slice(0, 100) + ` (${g.ids.length})` })).concat({ value: "-1", label: "Other agents" })}
+            onChange={id => show(replaceAgent(all, i, id))} />)}
+        {(linked.length > 0 || best) && <Button onClick={() => choose(kept ? [] : ids)}>{kept ? "Compare others" : "Choose agents"}</Button>}
+        {!!groups.length && (!linked.length || selected.length >= 2) && <Choice label="Suggestions" value={groups.findIndex(g => g.ids.join() === all.join()).toString()}
+          options={groups.map((g, i) => ({ value: String(i), label: g.label.slice(0, 100) + ` (${g.ids.length})` })).concat({ value: "-1", label: linked.length || best ? "Other agents" : "Pick a group" })}
           onChange={value => {
             const group = groups[Number(value)];
             if (!group) choose(ids);
@@ -279,7 +387,7 @@ export function Compare({ projectId }: { projectId: string }) {
             else show(group.ids);
           }} />}
       </div>
-      {selected.length >= 2 && <Comparison key={ids.join()} agents={selected} options={agents} replace={replace} />}
+      {selected.length >= 2 && <Comparison key={ids.join()} agents={selected} options={agents} replace={(i, id) => show(replaceAgent(all, i, id))} keep={keep} />}
       {choosing && <Dialog title="Choose two to four agents" onClose={() => setChoosing(false)}
         footer={<Button kind="primary" disabled={draft.length < 2 || !draft.every(id => agents.some(w => w.id === id))} onClick={() => show(draft)}>Compare</Button>}>
         {agents.filter(w => !group || group.includes(w.id)).map(w => <label key={w.id} className="compare-options"><input type="checkbox" checked={draft.includes(w.id)}
@@ -287,5 +395,9 @@ export function Compare({ projectId }: { projectId: string }) {
           {w.name} · {w.harness}</label>)}
       </Dialog>}
     </>}
+    {!kept && (agents.length < 2 || !linked.length && !best) && <Empty title="Nothing to compare yet" action={<div className="compare-options">
+      {agents.length >= 2 && <Button onClick={() => choose([])}>Choose agents</Button>}
+      <Button kind="primary" onClick={() => newAgent(projectId, true)}>Several to compare</Button>
+    </div>}>{agents.length < 2 ? "Start several agents at the same task to compare what they do." : "No two agents here have the same task. Give one to several, or choose any two to four agents."}</Empty>}
   </div>;
 }

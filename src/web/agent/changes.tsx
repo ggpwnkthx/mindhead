@@ -9,6 +9,7 @@ import { clearDraft, useDraft } from "../drafts.ts";
 import { inboxOf } from "../inbox.ts";
 import { openTab } from "../nav.ts";
 import { EntryView } from "../needs.tsx";
+import { useOrders } from "../orders.ts";
 import { branchStatus } from "../repo.ts";
 import { BranchLine } from "../repo-view.tsx";
 import { placeIn } from "../route.ts";
@@ -48,6 +49,13 @@ export function AgentChanges({ w, rest, visit, repo }: TabProps) {
   // An already-pushed branch can still be used to open a pull request.
   const canOpen = !open && !w.origin?.published?.merged && app.forges[w.projectId]?.api;
   const canPublish = w.state === "running" && !!w.changes?.ahead && (line.unpublished !== 0 || canOpen);
+
+  // Only once the commits are read is it known whether there is something to publish. A request that waits is on the page already.
+  useOrders(w.id, (o) => {
+    if (o.do !== "publish" || !(canPublish || requests.length)) return false;
+    if (!requests.length) setPublishing(true);
+    return true;
+  });
 
   return (
     <div className="agent-changes" ref={root}>

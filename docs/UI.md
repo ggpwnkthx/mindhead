@@ -83,7 +83,7 @@ openTab(workspaceId, { tab: "chat" });                       // also "timeline",
 openTab(workspaceId, { tab: "changes", path: "src/a.ts" });
 openTab(workspaceId, { tab: "file", path: "src/a.ts", line: 12 });
 openTab(workspaceId, { tab: "port", port: 5173 });           // and { tab: "terminal", terminal } for a shell
-newAgent(projectId);                                         // the box for a new agent
+newAgent(projectId);                                         // the box for a new agent; with `true` after it, for several to compare
 ```
 
 A link is better than a click where there can be one: ``href={`#${shownPath(id, shown)}`}``.
@@ -400,7 +400,7 @@ Every method the window calls needs an answer in `src/demo/api.ts`, and a test c
 [DEVELOPING.md](DEVELOPING.md) says how. Put longer data in a file of its own, as
 `src/demo/activity.ts` does, and make it awkward: a long name, an empty list, a failure,
 something that is still running. The projects are `p_shop` (an orchestrator, tasks in every
-state, three agents at the same search), `p_atlas` and `p_fw` (an
+state, three agents at the same search, two of which edited the same file), `p_atlas` and `p_fw` (an
 orchestrator that is idle and can be reset, no issues); `w_checkout` has a queue and a
 shell, `w_email` failed, `w_flaky` is stopped, `w_ota` can't be reached.
 
