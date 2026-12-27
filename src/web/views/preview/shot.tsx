@@ -4,7 +4,7 @@ import { createPortal, flushSync } from "react-dom";
 import { withoutControls } from "../../../shared/plain.ts";
 import type { CaptureOf, PickedElement, Screenshot } from "../../preview-bridge.ts";
 import { useSay } from "../../say.ts";
-import { ago, plural } from "../../store.ts";
+import { ago, plural, toast } from "../../store.ts";
 import { Button, Dialog, Empty, Hint, IconButton, isMod, keyName, List, Loading, Notice } from "../../ui.tsx";
 import type { ToolProps } from "../preview.tsx";
 import { asInside } from "./message.ts";
@@ -17,11 +17,18 @@ import "./shot.css";
 
 type Target = Extract<CaptureOf, string>;
 type Open = "tray" | "editor" | "capture";
+/**
+ * So many are kept. A new one takes the place of one without an unsent drawing. When there is none it
+ * is kept past the limit, and no other is taken until one is deleted.
+ */
 const TRAY_LIMIT = 8;
 const TRAY_BYTES = 96 * 1024 * 1024;
+const FULL = "The tray is full. Delete a capture before you take another.";
+interface Undo { removed: Shot[]; text: string }
 interface Tray {
+  /** The newest first. */
   shots: Shot[];
-  undo?: { before: Shot[]; text: string };
+  undo?: Undo;
 }
 const EMPTY: Tray = { shots: [] };
 const trays = new Map<string, Tray>();
@@ -31,15 +38,24 @@ const hasRoom = (workspace: string) => !full(trayOf(workspace).shots);
 const listeners = new Set<() => void>();
 const subscribe = (tell: () => void) => { listeners.add(tell); return () => void listeners.delete(tell); };
 
+/** The addresses of pictures that are good as long as the tray is like this. */
+const addresses = ({ shots, undo }: Tray) => new Set([...shots, ...(undo?.removed ?? [])].map((shot) => shot.src));
+
 function store(workspace: string, next: Tray) {
-  const previous = trayOf(workspace);
-  const retained = new Set([...next.shots, ...(next.undo?.before ?? [])].map((shot) => shot.src));
-  for (const src of new Set([...previous.shots, ...(previous.undo?.before ?? [])].map((shot) => shot.src))) {
-    if (!retained.has(src)) URL.revokeObjectURL(src);
-  }
+  const retained = addresses(next);
+  for (const src of addresses(trayOf(workspace))) if (!retained.has(src)) URL.revokeObjectURL(src);
   if (next.shots.length || next.undo) trays.set(workspace, next);
   else trays.delete(workspace);
   for (const tell of listeners) tell();
+}
+
+/** Each goes back to its place, and what was drawn or taken since stays. A notice can ask for this after the tray has forgotten the pictures. */
+function restore(workspace: string, undo: Undo) {
+  const tray = trayOf(workspace);
+  const good = addresses(tray);
+  const back = undo.removed.filter((s) => !tray.shots.some((t) => t.id === s.id))
+    .map((s) => (good.has(s.src) ? s : { ...s, src: URL.createObjectURL(s.picture.png) }));
+  store(workspace, { shots: [...tray.shots, ...back].sort((a, b) => b.at - a.at), undo: tray.undo === undo ? undefined : tray.undo });
 }
 
 const drawn = (shot: Shot) => !!(shot.history.now.shapes.length || shot.history.now.crop);
@@ -60,7 +76,7 @@ function pickedIn(picture: Screenshot, pick: PickedElement | undefined, url?: st
 export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   const say = useSay(w);
   const { shots: tray, undo } = useSyncExternalStore(subscribe, () => trayOf(w.id), () => EMPTY);
-  const pending = full(tray) ? tray[0] : undefined;
+  const isFull = full(tray);
   const [open, setOpen] = useState<Open>();
   const [active, setActive] = useState<string>();
   const [busy, setBusy] = useState<"page" | "screen">();
@@ -84,7 +100,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
     const { shots: before } = trayOf(w.id);
     const shot: Shot = {
       id: crypto.randomUUID(), picture, src: URL.createObjectURL(picture.png), url: where,
-      method, at: Date.now(), history: emptyHistory(), note: "", picked: element,
+      method, at: Math.max(Date.now(), (before[0]?.at ?? 0) + 1), history: emptyHistory(), note: "", picked: element,
     };
     let kept = before;
     // Try the whole change before removing anything, in case even that won't make room.
@@ -100,11 +116,13 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
     const removed = before.filter((s) => !kept.includes(s));
     const text = removed.length === 1 ? `Capture ${captureNumber(before, removed[0]!)} was removed to make room.`
       : `Captures ${removed.map((s) => captureNumber(before, s)).join(", ")} were removed to make room.`;
-    store(w.id, { shots: [shot, ...kept], undo: removed.length ? { before, text } : undefined });
+    const undo = removed.length ? { removed, text } : undefined;
+    store(w.id, { shots: [shot, ...kept], undo });
     if (!dismissed.current) {
       setActive(shot.id);
       setOpen("editor");
-    }
+      // The tray's own notice is only in its dialogs, and the next capture takes its place.
+    } else if (undo) toast(text, { action: { label: "Undo", run: () => restore(w.id, undo) } });
   };
 
   const update = (shot: Shot) => {
@@ -117,25 +135,20 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   const remove = (shot: Shot) => {
     const { shots: before } = trayOf(w.id);
     const text = `Capture ${captureNumber(before, shot)} was deleted.`;
-    store(w.id, { shots: before.filter((s) => s.id !== shot.id), undo: { before, text } });
+    store(w.id, { shots: before.filter((s) => s.id !== shot.id), undo: { removed: [shot], text } });
   };
 
-  const restore = () => {
-    const { shots, undo } = trayOf(w.id);
-    if (!undo) return;
-    const current = new Map(shots.map((shot) => [shot.id, shot]));
-    const added = shots.filter((shot) => !undo.before.some((s) => s.id === shot.id));
-    store(w.id, { shots: [...added, ...undo.before.map((s) => current.get(s.id) ?? s)] });
-  };
   const trayNotice = <>
-    {undo && <Notice><span role="status">{undo.text}</span> <Button kind="ghost" aria-label="Undo capture removal" onClick={restore}>Undo</Button></Notice>}
-    {pending && (open !== "editor" || pending.id === active) &&
-      <Notice><span role="status">Full: this one isn't kept unless you delete another</span></Notice>}
+    {undo && <Notice><span role="status">{undo.text}</span> <Button kind="ghost" aria-label="Undo capture removal" onClick={() => restore(w.id, undo)}>Undo</Button></Notice>}
+    {isFull && <Notice><span role="status">{FULL}</span></Notice>}
   </>;
+  const showTray = () => { setProblem(undefined); setOpen("tray"); };
+  /** Whether another can be taken. If not, the tray opens and says why. */
+  const makeRoom = () => { const room = hasRoom(w.id); if (!room) showTray(); return room; };
 
   /** `element` is the one that was picked just now, for this. */
   const capture = async (of: Target, element = picked) => {
-    if (running.current || !hasRoom(w.id)) return;
+    if (running.current || !makeRoom()) return;
     const at = pageUrl();
     running.current = true;
     dismissed.current = false;
@@ -160,7 +173,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
 
   /** The page takes the keyboard and the pointer for this, so nothing may stand in front of it. */
   const pickOne = async () => {
-    if (running.current || !hasRoom(w.id) || page.picking) return;
+    if (running.current || page.picking || !makeRoom()) return;
     if (!page.connected) { setProblem({ text: "Elements can't be picked on this page.", fallback: "picked" }); return setOpen("capture"); }
     flushSync(() => { setProblem(undefined); setOpen(undefined); });
     let element: PickedElement | undefined;
@@ -176,7 +189,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
 
   const share = async (from?: Shot) => {
     const el = frame.current;
-    if (!el || running.current || !hasRoom(w.id) || !screen) return;
+    if (!el || running.current || !screen || !makeRoom()) return;
     const at = pageUrl();
     running.current = true;
     dismissed.current = false;
@@ -217,17 +230,17 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
   }, []);
 
   const close = () => { dismissed.current = true; setOpen(undefined); };
-  const captureOptions = () => { setProblem(undefined); setOpen("capture"); };
+  const captureOptions = () => { if (!makeRoom()) return; setProblem(undefined); setOpen("capture"); };
   return <>
     <span className="shot-trigger" ref={button}>
-      <IconButton icon={Camera} label={busy === "screen" ? "Capturing shared tab" : "Take a screenshot"} keys={keyName("Y")} aria-busy={!!busy} disabled={!!busy || !!pending}
+      <IconButton icon={Camera} label={busy === "screen" ? "Capturing shared tab" : isFull ? FULL : "Take a screenshot"} keys={keyName("Y")} aria-busy={!!busy} disabled={!!busy}
         aria-haspopup="dialog" onClick={captureOptions} />
       <IconButton icon={Images} label={tray.length ? `View ${plural(tray.length, "capture")}` : "View captures"} aria-haspopup="dialog"
-        disabled={!!busy} onClick={() => { setProblem(undefined); setOpen("tray"); }} />
+        disabled={!!busy} onClick={showTray} />
     </span>
     {open && createPortal(open === "editor" && current
       ? <ShotEditor key={current.id} shot={current} say={say} workspace={w.id} update={update} onClose={close}
-        onTray={() => setOpen("tray")} trayNotice={trayNotice} canRetry={screen && !pending} onRetry={() => void share(current)} />
+        onTray={() => setOpen("tray")} trayNotice={trayNotice} canRetry={screen && !isFull} onRetry={() => void share(current)} />
       : open === "capture"
         ? <Dialog title="Take a screenshot" onClose={close}>
           <div className="shot-captures">
@@ -259,7 +272,7 @@ export function Screenshots({ w, port, url, frame, page, picked }: ToolProps) {
                   </button>
                   <IconButton icon={Trash2} label={`Delete capture ${tray.length - i}`} onClick={() => remove(shot)} />
                 </li>)}</List>
-                <Button icon={Camera} onClick={captureOptions} disabled={!!pending}>Take a screenshot</Button>
+                <Button icon={Camera} onClick={captureOptions} disabled={isFull}>Take a screenshot</Button>
               </>}
           </div>
         </Dialog>, document.body)}
