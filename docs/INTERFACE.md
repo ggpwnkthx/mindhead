@@ -220,8 +220,8 @@ answered, and the steps it took in between. Steps are folded into a line each, o
 for several. Unfold one for the command, its output or the edit. Point at a message, or
 select part of it, to copy it or quote it in your own.
 
-In Chat and Timeline, ⌘F (Ctrl+F) opens the conversation search, even in the answer
-field or message box. A terminal pane keeps its own search.
+In Chat and Timeline, ⌘F (Ctrl+F) opens the [search of this conversation](#finding-what-was-said),
+even in the answer field or message box. A terminal pane keeps its own search.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
 read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits
@@ -558,6 +558,7 @@ With an agent open:
 | The Shell tab, with a new shell if there is none | ⌃` | Ctrl+` |
 | Archive it | ⌘E | Ctrl+Shift+E |
 | Search the conversation in Chat or Timeline | ⌘F | Ctrl+F |
+| The next hit there, the one before | Enter, ⇧Enter | Enter, Shift+Enter |
 | Pick an element, in a preview | ⌘B | Ctrl+Shift+B |
 | Screenshot of the visible page, in a preview | ⌘Y | Ctrl+Shift+Y |
 | Screenshot of the picked element, in a preview | ⌘U | Ctrl+Shift+U |
@@ -637,8 +638,26 @@ mindhead search cursor --workspace checkout     # one agent
 | What the agent wrote in between | in its workspace: Claude Code's and Codex's own transcripts if there are any, its terminal otherwise |
 
 Hits come newest first, grouped by agent. Each says who said it (you, the agent, Mindhead), what
-it was, when, and shows the words around the match. Enter opens the agent: a hit from a terminal
-goes to its line and marks the word there, any other is shown as it was said.
+it was, when, and shows the words around the match. Enter takes you to its place:
+
+- What was said opens the agent's Chat at that message. The message has a blue edge for a moment,
+  and the words stay marked in it. Older messages are loaded up to there first, which can take a
+  moment in a long conversation.
+- What was found on a terminal opens the terminal at that line, with the word marked.
+- What the chat can't show is shown as it was said, with the reason and "Open terminal" if the
+  agent runs. That is so for a review note that wasn't sent, for words far down in a very long
+  message, of which the chat has only the beginning, and for what an agent wrote whose record
+  Mindhead can't read.
+
+The address has the place, so a link to it can be kept, and Back returns to the search with its
+words.
+
+The search of one conversation (⌘F, Ctrl+F) works like a browser's. Enter goes to the next hit,
+Shift+Enter to the one before, and "3 of 12" says where you are. The newest hit is the first, so
+the next one is further up. The list folds away so that the chat can be seen; an arrow key or other
+words bring it back, and Esc closes the search and stays at the message. Of more than twelve hits
+the newest twelve are there, and it says "3 of the newest 12".
+
 What you type into an agent's terminal yourself is found as well: it is in the harness's
 transcript.
 

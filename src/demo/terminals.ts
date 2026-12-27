@@ -42,6 +42,18 @@ function agent(w: Workspace): Session {
   return { screen: join([...lines, ...(w.agent.message ? [`${green("●")} ${w.agent.message}`, ""] : []), `${bold(">")} `]), tail: [] };
 }
 
+/** What a terminal shows once all of it is there, as plain text: each line with the row it starts on. */
+export function linesOf(w: Workspace, t: TerminalInfo): { at: number; text: string }[] {
+  const { screen, tail } = sessionFor(w, t);
+  let at = 0;
+  return [...screen.split("\r\n").slice(0, -1), ...tail].map((line) => {
+    const text = line.replace(/\x1b\[[0-9;]*m/g, "");
+    const row = { at, text };
+    at += Math.max(1, Math.ceil(text.length / t.cols));
+    return row;
+  });
+}
+
 export function sessionFor(w: Workspace, t: TerminalInfo): Session {
   if (t.kind === "agent") return agent(w);
   const shell = `${green("agent@mindhead")}:${cyan("/workspace")}$ `;

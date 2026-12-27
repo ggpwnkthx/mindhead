@@ -68,6 +68,7 @@ All that is shown is in the address, so Back returns to it. No layout is stored.
 | `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `issues/<number>`, `compare/<id>/<id>`, `settings/<spot>` |
 | `#/w/<id>/<tab>` | an agent: conversation (without a tab), `tasks`, `changes/<path>`, `tests`, `preview/<port>`, `files/<path>:<line>`, `shell/<terminal>`, `environment` |
 | `#/w/<id>/chat`, `terminal`, `timeline` | the conversation, read in that way |
+| `#/w/<id>/chat/<time>/<words>` | the chat at what was said then, with these words marked |
 | `#/hosts`, `#/usage` | Hosts and usage |
 | `#/settings/<page>/<spot>` | Settings, at a setting |
 
@@ -80,6 +81,7 @@ the tab knows what it means. [nav.ts](../src/web/nav.ts) goes places, from anywh
 openProject(projectId, "board");
 openWorkspace(workspaceId);
 openTab(workspaceId, { tab: "chat" });                       // also "timeline", "tests"; "agent" is its terminal
+openTab(workspaceId, { tab: "chat", said: { at, words } });     // at a message, found by its time
 openTab(workspaceId, { tab: "changes", path: "src/a.ts" });
 openTab(workspaceId, { tab: "file", path: "src/a.ts", line: 12 });
 openTab(workspaceId, { tab: "port", port: 5173 });           // and { tab: "terminal", terminal } for a shell
@@ -92,6 +94,12 @@ What isn't a place but something to do on an agent's page is an order
 ([orders.ts](../src/web/orders.ts)): `order(id, { do: "rename" })` opens the page if it isn't,
 and the part that said `useOrders(id, act)` does it. It waits ten seconds for one, and is
 forgotten then.
+
+A hit of the conversation search is both: `placeOf()` ([search.tsx](../src/web/search.tsx)) has
+its address, and the order has the hit, for when the place turns out not to have it. The chat
+finds the message with `eventOf()` ([chat/found.ts](../src/web/views/chat/found.ts)) and says
+`unshown` if it can't. The search isn't a place. Whoever leaves it for a hit leaves a note with
+that entry of the browser's history, and `useLeft()` opens it again there.
 
 ## What needs somebody
 
@@ -441,10 +449,12 @@ bun run scripts/shot.ts '#/p/p_shop/board' board-phone.png --width 390 --height 
 5. Empty, loading, failed, and very long names.
 6. `bun run typecheck` and `bun test --parallel tests/unit`.
 
-The hits of the conversation search have no address, and their rows have rules of two
+The list of the conversation search has no address, and its rows have rules of two
 stylesheets, so look at them after a change to either: ⌘K, "Search conversations", a word
 with hits, at 1440 and at 390 px in both themes. The time of a hit is whole, and its passage
-ends after at most three whole lines.
+ends after at most three whole lines. Then take a hit, and in the agent press Ctrl+F and Enter:
+the demo's `w_checkout` has "Euro", `w_metrics` has a long chat, and `w_search_claude` has a note
+with "accents" that no chat shows.
 
 ## What is left
 

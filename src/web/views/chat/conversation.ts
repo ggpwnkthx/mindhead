@@ -45,6 +45,9 @@ export class Conversation {
   /** Whether the transcript was ever read. Then what is here is as complete as it gets, also when it can't be read for a while. */
   private whole = false;
 
+  /** Somebody waits for an older part, so what was loaded stays. */
+  private reaching = 0;
+
   /** Kept while its tab isn't in front: where it was read, and what was unfolded. */
   anchor?: Anchor;
   readonly open = new Set<string>();
@@ -85,7 +88,7 @@ export class Conversation {
       }
     }
     this.lookedAt = this.now();
-    if (this.events.size > MANY && !this.anchor) this.forget();
+    if (this.events.size > MANY && !this.anchor && !this.reaching) this.forget();
     return this.snapshot;
   }
 
@@ -116,6 +119,19 @@ export class Conversation {
       this.put(page.events);
       this.more = page.more && got;
     }).finally(() => { this.loading = undefined; }));
+  }
+
+  /** Loads older parts until everything since then is here, or `wanted` says that it isn't needed any more. */
+  async reach(at: number, wanted: () => boolean): Promise<void> {
+    this.reaching++;
+    try {
+      if (!this.asked) await this.poll();
+      while (wanted() && this.more) {
+        const first = this.snapshot.events[0];
+        if (!first || first.at < at) return;
+        await this.older();
+      }
+    } finally { this.reaching--; }
   }
 
   /** An event that didn't change stays the same object, so that its row isn't drawn again. */

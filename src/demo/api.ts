@@ -291,7 +291,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const t = w.terminals.find((x) => x.kind === "agent");
       return t ? sessionFor(w, t).screen.replace(/\x1b\[[0-9;]*m/g, "").split("\r\n").slice(-(p.lines ?? 80)).join("\n") : "";
     },
-    "search": (p) => search(demo.state(), p.query, p),
+    "search": (p) => search(demo.state(), conversations, p.query, p),
 
     "queue.add": (p) => change(() => {
       const q = queue(p.workspaceId);

@@ -24,6 +24,7 @@ import { ProjectsPage } from "./pages/projects.tsx";
 import { Palette } from "./palette.tsx";
 import { enterPage, nextPart } from "./parts.ts";
 import { pathOf, type Route, workspacePath } from "./route.ts";
+import { type Left, useLeft } from "./search.tsx";
 import { SettingsView } from "./settings.tsx";
 import { FindContext, Nav } from "./shell/nav.tsx";
 import { StartDialog } from "./start.tsx";
@@ -58,7 +59,8 @@ function Shell({ lost }: { lost: boolean }) {
   const route = useRoute();
   const narrow = useNarrow();
   const [creating, setCreating] = useState<{ project?: string; several?: boolean }>();
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState<boolean | Left>(false);
+  useLeft(undefined, setFinding);
   const find = useCallback(() => setFinding(true), []);
   const here = route.page === "workspace" ? app.workspaces.find((w) => w.id === route.id) : undefined;
   const project = app.projects.find((p) => p.id === (route.page === "project" ? route.id : here?.projectId));
@@ -95,7 +97,7 @@ function Shell({ lost }: { lost: boolean }) {
       const field = (e.target as Element).closest?.<HTMLInputElement>("input, textarea:not(.xterm-helper-textarea), .cm-content");
       if (!run || (e.code.startsWith("Arrow") && field && field.value !== "")) return;
       // Of all of these only the one that closes the search is the search's own.
-      shortcut(e, run, { over: finding && e.code === "KeyK" });
+      shortcut(e, run, { over: !!finding && e.code === "KeyK" });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -121,7 +123,7 @@ function Shell({ lost }: { lost: boolean }) {
         </FindContext>
       </SignIns>
       {creating && <StartDialog {...creating} onClose={() => setCreating(undefined)} />}
-      {finding && <Palette here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
+      {finding && <Palette left={finding === true ? undefined : finding} here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
       <ArchiveQuestion />
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
       <Toasts />

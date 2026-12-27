@@ -2,12 +2,16 @@
 
 import { ArrowDown, MessageCircleQuestionMark } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
-import type { Workspace } from "../../shared/types.ts";
-import { message, rpc, since, useApp, usePrefs } from "../store.ts";
+import type { AppState, Workspace } from "../../shared/types.ts";
+import { useVisit } from "../nav.ts";
+import { order } from "../orders.ts";
+import { type Said, saidIn } from "../route.ts";
+import { message, rpc, since, useApp, usePrefs, useRoute } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Banner, Button, Empty, Loading, Notice, Spinner, StatusDot } from "../ui.tsx";
 import { ActivityNote } from "./chat/coverage.tsx";
-import { Conversation, conversationOf } from "./chat/conversation.ts";
+import { Conversation, conversationOf, type Snapshot } from "./chat/conversation.ts";
+import { eventOf, highlight, NEAR, rangesIn } from "./chat/found.ts";
 import { type Talk, RowView, TalkContext } from "./chat/rows.tsx";
 import { anchorAt, isAtEnd, offsets, topFor, visible, wantsOlder } from "./chat/scroll.ts";
 import { groupTurns, type Row, rowsOf, withoutTwins } from "./chat/turns.ts";
@@ -21,13 +25,60 @@ export { insertIntoComposer } from "./chat/composer.ts";
 const AT_WORK = 1500;
 const AT_REST = 6000;
 
+/** How long a message is marked that an address led to. Its words stay marked. */
+const MARKED = 3000;
+
+/** The event an address leads to. `n` goes up each time somebody is led there. */
+interface Sought { id: string; words: string; n: number }
+
+/** Why what was said isn't in the chat, though all of the chat that is needed was read. */
+function whyMissing(app: AppState, w: Workspace, { coverage, why }: Snapshot): string {
+  if (coverage === "full") return "The chat doesn't have this.";
+  if (w.state !== "running" || why === "not-running") return "The agent isn't running, so its chat has only what Mindhead itself knows.";
+  if (why === "harness") return `Mindhead can't read what ${app.harnesses.find((h) => h.id === w.harness)?.name ?? w.harness} writes down, so the chat doesn't have this.`;
+  return "What the agent wrote down can't be read right now, so the chat doesn't have this.";
+}
+
+/** Goes to what the address says, if it is one of this chat: loads up to there, and says what to show. */
+function useSought(w: Workspace, talk: Conversation): { sought?: Sought; seeking: boolean } {
+  const app = useApp();
+  const route = useRoute();
+  const visit = useVisit();
+  const said: Said | undefined = route.page === "workspace" && route.id === w.id && route.reading === "chat" ? saidIn(route.rest) : undefined;
+  const [sought, setSought] = useState<Sought>();
+  const [seeking, setSeeking] = useState(false);
+  const latest = useRef({ app, w });
+  latest.current = { app, w };
+  useEffect(() => {
+    setSought(undefined);
+    if (!said) return;
+    let wanted = true;
+    setSeeking(true);
+    const missing = (why: string) => order(w.id, { do: "unshown", at: said.at, why });
+    void talk.reach(said.at - NEAR, () => wanted).then(() => {
+      if (!wanted) return;
+      const found = eventOf(withoutTwins(talk.snapshot.events), said);
+      if (found === "cut") return missing("The chat has only the beginning of this message, and the words come later in it.");
+      if (!found) return missing(whyMissing(latest.current.app, latest.current.w, talk.snapshot));
+      talk.anchor = { id: found.id, by: 0 };
+      setSought({ id: found.id, words: said.words, n: visit });
+    }).catch((err) => { if (wanted) missing(`The chat can't be read up to there. ${message(err)}`); }).finally(() => { if (wanted) setSeeking(false); });
+    return () => { wanted = false; setSeeking(false); };
+  }, [talk, said?.at, said?.words, said && visit]);
+  return { sought, seeking };
+}
+
 /** `onTerminal` brings up its terminal where the chat is. Without it, that is another page. */
 export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: { w: Workspace; onTerminal?(): void }) {
   const app = useApp();
   const running = w.state === "running";
   const working = running && (w.agent.state === "working" || w.agent.state === "starting");
   const talk = useMemo(() => conversationOf(w.id, () => new Conversation((q) => rpc("activity.list", { id: w.id, ...q }))), [w.id]);
-  const { data = talk.snapshot, error, reload } = usePolled(w.id, () => talk.poll(), working ? AT_WORK : AT_REST);
+  const { sought, seeking } = useSought(w, talk);
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  const { error, reload } = usePolled(w.id, () => talk.poll(), working ? AT_WORK : AT_REST);
+  // Older parts come in between two looks, so this is newer than what the last one gave.
+  const data = talk.snapshot;
   // The state arrives by itself, and tells that there is something new to read.
   const asked = app.inbox.filter((i) => i.workspaceId === w.id || i.by === w.id || i.to === w.id);
   const news = `${w.state} ${w.agent.state} ${w.agent.since} ${asked.map((i) => i.id + (i.answeredAt ?? "")).join()} ${app.queued[w.id]?.items.length}`;
@@ -38,10 +89,11 @@ export function Chat({ w, onTerminal = () => openTab(w.id, { tab: "agent" }) }: 
   return (
     <div className="chat" data-workspace={w.id}>
       {!error && data.why && <ActivityNote w={w} why={data.why} retry={reload} chat />}
-      {rows.length ? <Rows w={w} talk={talk} rows={rows} more={data.more} end={<Now w={w} onTerminal={onTerminal} asks={asked.some((i) => i.to === "user" && i.kind !== "report" && i.answeredAt === undefined)} error={error} retry={reload} />} />
+      {rows.length ? <Rows w={w} talk={talk} rows={rows} more={data.more} sought={sought} onOlder={draw} end={<Now w={w} onTerminal={onTerminal} asks={asked.some((i) => i.to === "user" && i.kind !== "report" && i.answeredAt === undefined)} error={error} retry={reload} />} />
         : error ? <Empty title="The conversation can't be read" action={<Button onClick={reload}>Try again</Button>}>{error}</Empty>
         : talk.asked ? <Empty title="Nothing was said yet">{running ? "What you tell the agent and what it answers shows up here." : "What was said to the agent shows up here."}</Empty>
         : <Loading>Reading the conversation</Loading>}
+      {seeking && rows.length > 0 && <p className="chat-seeking" role="status"><Spinner>Looking for the message</Spinner></p>}
     </div>
   );
 }
@@ -59,7 +111,7 @@ function Now({ w, onTerminal, asks, error, retry }: { w: Workspace; onTerminal()
 }
 
 /** The rows that are near what can be seen, and room for the others. Stays at the end, or where somebody scrolled to. */
-function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; rows: Row[]; more: boolean; end: ReactNode }) {
+function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; talk: Conversation; rows: Row[]; more: boolean; sought?: Sought; /** Older ones are there. */ onOlder(): void; end: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const heights = useRef(new Map<string, number>()).current;
@@ -75,8 +127,8 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
 
   const load = useCallback(async () => {
     setOlder({ busy: true });
-    try { await talk.older(); setOlder({}); } catch (err) { setOlder({ error: message(err) }); }
-  }, [talk]);
+    try { await talk.older(); setOlder({}); onOlder(); } catch (err) { setOlder({ error: message(err) }); }
+  }, [talk, onOlder]);
   const maybeOlder = () => { if (box.current && wantsOlder(box.current.scrollTop, more, !!older.busy || !!older.error)) void load(); };
 
   /** True if a row has another height than was thought. */
@@ -101,7 +153,40 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
     else if (Math.abs(y + list.current!.offsetTop - el.scrollTop) > 1) el.scrollTop = y + list.current!.offsetTop;
     placed.current = { rows, tops, top: el.scrollTop };
   };
-  useLayoutEffect(() => { if (measure()) again(); else { place(); maybeOlder(); } });
+  /** What somebody was led to and hasn't been put in view yet. */
+  const aim = useRef<Sought>(undefined);
+  const [marked, setMarked] = useState(false);
+  useLayoutEffect(() => {
+    aim.current = sought;
+    setMarked(!!sought);
+    if (!sought) return;
+    const timer = setTimeout(() => setMarked(false), MARKED);
+    return () => clearTimeout(timer);
+  }, [sought]);
+  const isSought = (row: Row) => !!sought && row.ids.includes(sought.id);
+  /** Marks the words, and once brings the first of them into view. A message that fits is shown whole. */
+  const seek = () => {
+    const row = sought && now.current.rows.find(isSought);
+    const el = row && [...list.current!.children].find((e) => (e as HTMLElement).dataset.row === row.key);
+    const words = el ? rangesIn(el, sought!.words) : [];
+    highlight(words);
+    if (!aim.current || !row) return;
+    if (!el) { talk.anchor = { id: aim.current.id, by: 0 }; placed.current.top = box.current!.scrollTop; again(); return; }
+    const { id } = aim.current;
+    aim.current = undefined;
+    const view = box.current!.clientHeight;
+    // Long code scrolls in a box of its own.
+    for (let up = words[0]?.startContainer.parentElement; up && up !== el; up = up.parentElement) {
+      if (up.scrollHeight > up.clientHeight + 1 && getComputedStyle(up).overflowY === "auto") up.scrollTop += words[0]!.getBoundingClientRect().top - up.getBoundingClientRect().top - up.clientHeight / 2;
+    }
+    const { top, height: high } = el.getBoundingClientRect();
+    const down = high < view * 0.6 || !words[0] ? 0 : words[0].getBoundingClientRect().top - top;
+    // A third of what is left goes above it.
+    talk.anchor = { id, by: down ? view / 3 - down : Math.max(0, view - high) / 3 };
+    placed.current.top = box.current!.scrollTop;
+  };
+  useEffect(() => () => highlight([]), []);
+  useLayoutEffect(() => { if (measure()) again(); else { seek(); place(); maybeOlder(); } });
 
   // Something was unfolded, or the tab got another size.
   useEffect(() => {
@@ -131,9 +216,10 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
   const [opened, bump] = useReducer((n: number) => n + 1, 0);
   const context = useMemo((): Talk => ({
     w,
+    sought: sought?.id,
     isOpen: (id) => talk.open.has(id),
     setOpen: (ids, on) => { for (const id of ids) if (on) talk.open.add(id); else talk.open.delete(id); bump(); },
-  }), [w, talk, opened]);
+  }), [w, talk, opened, sought?.id]);
 
   return (
     <TalkContext value={context}>
@@ -143,7 +229,7 @@ function Rows({ w, talk, rows, more, end }: { w: Workspace; talk: Conversation; 
             {older.error ? <Notice tone="failed">Older messages can't be read. {older.error} <Button onClick={() => void load()}>Try again</Button></Notice> : more && <Spinner>Reading older messages</Spinner>}
           </div>
           <div className="chat-rows" ref={list} style={{ paddingTop: tops[from], paddingBottom: tops.at(-1)! - tops[to]! }}>
-            {rows.slice(from, to).map((row) => <div key={row.key} data-row={row.key} className={row.type === "said" && row.first ? "chat-row first" : "chat-row"}><RowView row={row} /></div>)}
+            {rows.slice(from, to).map((row) => <div key={row.key} data-row={row.key} className={`chat-row${row.type === "said" && row.first ? " first" : ""}${marked && isSought(row) ? " found" : ""}`}><RowView row={row} /></div>)}
           </div>
           <div className="chat-end">{end}</div>
         </div>

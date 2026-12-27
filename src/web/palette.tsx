@@ -20,7 +20,7 @@ import { type Look, workspaceLook } from "./status.ts";
 import { AGENT_TAB, PROJECT_TAB } from "./views.ts";
 import { knownIn, shellInFront } from "./snippets.tsx";
 import { portName, openPort, isHere } from "./ports.tsx";
-import { ConversationSearch } from "./search.tsx";
+import { ConversationSearch, type Left } from "./search.tsx";
 import { plural } from "./format.ts";
 import { ctrlName, Dialog, keyName, mac, OptionGroup, Said, StatusDot, useCombobox } from "./ui.tsx";
 import "./palette.css";
@@ -45,13 +45,13 @@ const SETTINGS_PAGES: Partial<Record<string, { icon: LucideIcon; note?: string }
   harnesses: { icon: Bot }, schedules: { icon: CalendarClock },
 };
 
-export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace; /** The project one is in, on its page or with one of its agents. */ projectId?: string; onClose(): void; onNew(project?: string): void }) {
+export function Palette({ left, here, projectId, onClose, onNew }: { /** A conversation search to go on with. */ left?: Left; here?: Workspace; /** The project one is in, on its page or with one of its agents. */ projectId?: string; onClose(): void; onNew(project?: string): void }) {
   const app = useApp();
   const seen = useSeen();
   const prefs = usePrefs();
   const [query, setQuery] = useState("");
   // What was typed so far is what to search for, once the search is picked.
-  const [talk, setTalk] = useState<string>();
+  const [talk, setTalk] = useState(left?.words);
   const entries = useMemo<Entry[]>(() => {
     const ranks: Status[] = ["waiting", "failed", "done", "working", "held", "building", "ready", "lost", "stopped"];
     const spaces = app.workspaces.filter((w) => !w.archivedAt).map((w) => ({ w, status: statusOf(w, seen[w.id]) })).toSorted((a, b) => ranks.indexOf(a.status) - ranks.indexOf(b.status));
@@ -127,7 +127,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
   return (
     <Dialog size="top" onClose={onClose}>
       <div className="palette">
-        {talk !== undefined ? <ConversationSearch here={here} initial={talk} onClose={onClose} /> : <>
+        {talk !== undefined ? <ConversationSearch here={here} initial={talk} left={left} onClose={onClose} /> : <>
         <input
           autoFocus value={query} onChange={(e) => { setQuery(e.target.value); box.setAt(0); }} placeholder="Search agents and commands" aria-label="Search agents and commands" {...box.field}
           onKeyDown={(e) => {

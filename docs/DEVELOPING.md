@@ -39,6 +39,7 @@ The code is in [src/demo](../src/demo):
 | [code.ts](../src/demo/code.ts) | each project's files, and what each workspace changed. Diffs, logs and the file view come from this |
 | [api.ts](../src/demo/api.ts) | the answer to every API method |
 | [terminals.ts](../src/demo/terminals.ts) | what a terminal shows |
+| [conversations.ts](../src/demo/conversations.ts), [search.ts](../src/demo/search.ts) | what was said and done in each workspace, and the search of it |
 | [preview.ts](../src/demo/preview.ts) | the app that the Preview tab shows |
 | [backend.ts](../src/demo/backend.ts) | what stands in for the controller |
 

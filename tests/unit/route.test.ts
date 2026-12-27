@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT_FILTERS, AGENT_TABS, parseRoute, pathOf, placeIn, placePart, projectPath, projectSettingsPath, READINGS, type Route, workspacePath } from "../../src/web/route.ts";
+import { AGENT_FILTERS, AGENT_TABS, parseRoute, pathOf, placeIn, placePart, projectPath, projectSettingsPath, READINGS, type Route, saidIn, saidParts, workspacePath } from "../../src/web/route.ts";
 
 const agent = (rest: object = {}): Route => ({ page: "workspace", id: "w_1", tab: "conversation", rest: [], ...rest }) as Route;
 const project = (rest: object = {}): Route => ({ page: "project", id: "p_1", tab: "overview", rest: [], ...rest }) as Route;
@@ -29,6 +29,7 @@ const NOW: [string, Route][] = [
   ["/w/w_1/files/src%2Fa.ts:12", agent({ tab: "files", rest: ["src/a.ts:12"] })],
   ["/w/w_1/preview/5173", agent({ tab: "preview", rest: ["5173"] })],
   ["/w/w_1/shell/t_2", agent({ tab: "shell", rest: ["t_2"] })],
+  ["/w/w_1/chat/1767614400000/login%20redirect", agent({ reading: "chat", rest: ["1767614400000", "login redirect"] })],
   ["/hosts", { page: "hosts" }],
   ["/usage", { page: "usage" }],
   ["/settings/general", { page: "settings", section: "general" }],
@@ -79,6 +80,18 @@ test("a file and a line in it", () => {
   expect(placeIn(["src", "a.ts:12"])).toEqual({ path: "src/a.ts", line: 12 });
   expect(placeIn(["a.ts:0"])).toEqual({ path: "a.ts" });
   for (const [path, line] of [["a.ts"], ["a.ts", 3], ["odd:12"], ["odd:12", 4], ["odd:"]] as [string, number?][]) expect(placeIn([placePart(path, line)])).toEqual(line ? { path, line } : { path });
+});
+
+test("something that was said in a chat, with the words that were searched for", () => {
+  for (const said of [{ at: 1767614400000, words: "login redirect" }, { at: 12, words: '"a/b" 100% #?ä' }, { at: 12, words: "" }]) {
+    const route = agent({ reading: "chat", rest: saidParts(said) });
+    const back = parseRoute(`#${pathOf(route)}`) as Extract<Route, { page: "workspace" }>;
+    expect(back).toEqual(route as typeof back);
+    expect(saidIn(back.rest)).toEqual(said);
+  }
+  // Written by hand, with the slashes as they are.
+  expect(saidIn(["12", "a", "b"])).toEqual({ at: 12, words: "a/b" });
+  for (const odd of [[], [""], ["x"], ["0"], ["-1"], ["1.5"], ["1e3"], ["9".repeat(20)]]) expect(saidIn(odd)).toBeUndefined();
 });
 
 test("the short ways to an address", () => {

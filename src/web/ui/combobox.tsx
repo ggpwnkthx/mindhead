@@ -13,10 +13,10 @@ export const comboboxField = (list: string, chosen: string | undefined, open: bo
 /**
  * A box with its rows of hits. `list` is the list's id. A row is told apart by
  * `rows`: by a name, or by the thing itself. So another row in the same place
- * gets another id, and is read out.
+ * gets another id, and is read out. `first` is the row that is chosen at first.
  */
-export function useCombobox(list: string, rows: (string | object)[]) {
-  const [at, setAt] = useState(0);
+export function useCombobox(list: string, rows: (string | object)[], first = 0) {
+  const [at, setAt] = useState(first);
   const numbers = useRef({ of: new WeakMap<object, number>(), last: 0 });
   const ids = rows.map((row) => {
     if (typeof row === "string") return `${list}-${row.replace(/\s+/g, "_")}`;
@@ -27,7 +27,7 @@ export function useCombobox(list: string, rows: (string | object)[]) {
   // A new answer may have fewer rows than the last.
   const chosen = Math.max(0, Math.min(at, rows.length - 1));
   return {
-    setAt,
+    chosen, setAt,
     field: comboboxField(list, ids[chosen], rows.length > 0),
     list: { id: list, role: "listbox" },
     option: (i: number) => ({
