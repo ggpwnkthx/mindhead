@@ -164,7 +164,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
       {menu.dialog}
       {sending && <SendTemplate w={w} template={sending} onClose={() => setSending(undefined)} />}
       {passage && !finding && <Dialog title="What was said" onClose={() => setPassage(undefined)}>{shownPassage}</Dialog>}
-      {finding && <Dialog size="top" onClose={endFind}><div className="palette"><ConversationSearch workspaceId={w.id} left={finding === true ? undefined : finding} onClose={endFind}>{shownPassage}</ConversationSearch></div></Dialog>}
+      {finding && <Dialog size="top" label="Search conversations" onClose={endFind}><div className="palette"><ConversationSearch workspaceId={w.id} left={finding === true ? undefined : finding} onClose={endFind}>{shownPassage}</ConversationSearch></div></Dialog>}
     </main>
   );
 }

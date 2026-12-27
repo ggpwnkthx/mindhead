@@ -140,7 +140,7 @@ export function Palette({ left, here, projectId, onClose, onNew }: { /** A conve
   // Headings are only for the whole list: what was typed for comes best first, whatever it is.
   const groups = words.length ? [] : [...new Set(shown.map((e) => e.group))];
   return (
-    <Dialog size="top" onClose={onClose}>
+    <Dialog size="top" label={talk !== undefined ? "Search conversations" : "Search"} onClose={onClose}>
       <div className="palette">
         {talk !== undefined ? <ConversationSearch here={here} initial={talk} left={left} onClose={onClose} /> : <>
         <input

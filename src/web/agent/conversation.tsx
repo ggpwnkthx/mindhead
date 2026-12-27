@@ -41,7 +41,7 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
   const running = w.state === "running";
   const mine = route.page === "workspace" && route.id === w.id && route.tab === "conversation";
   const asked = mine ? route.reading : here?.since === w.agent.since ? here.reading : undefined;
-  const reading = readingOf(w, { asked, onScreen: needsOf(app, w).some((n) => n.kind === "terminal"), picked });
+  const reading = readingOf(w, { asked, onScreen: !w.agent.failed && needsOf(app, w).some((n) => n.kind === "terminal"), picked });
   const openSearch = useCallback(() => order(w.id, { do: "find" }), [w.id]);
   useEffect(() => {
     if (running ? reading === "terminal" : !canOnlyRead(w)) return;

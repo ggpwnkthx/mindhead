@@ -34,6 +34,13 @@ test("what is on its screen is only a need when it isn't the question it asked",
   expect(kinds(ws({}, { state: "waiting", asks: "agent" }), [item({ to: "lead" })])).toEqual([]);
 });
 
+test("after a turn that failed nothing is there to answer", () => {
+  const failed = ws({}, { state: "waiting", failed: true });
+  expect(nextStep(app([failed]), failed, "waiting", { reviewed: false })).toEqual({ step: "terminal", label: "Open terminal" });
+  const asks = ws({}, { state: "waiting" });
+  expect(nextStep(app([asks]), asks, "waiting", { reviewed: false })).toEqual({ step: "terminal", label: "Answer" });
+});
+
 test("a request to publish is one need, though it shows the agent as waiting", () => {
   const waiting = ws({}, { state: "waiting", asks: "person" });
   const request = item({ kind: "publish", body: "{}" });

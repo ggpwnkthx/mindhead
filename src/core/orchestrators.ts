@@ -696,8 +696,10 @@ export class Orchestrators {
       const crew = crewOf(this.app.project(lead.projectId));
       return once(`limited:${w.agent.since}`, `${who} was turned away by ${service}${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ""}:\n${quote(u.why)}\n${this.withRoom(crew, task, (flags) => `Move it with "mindhead retry ${name} ${flags}".`)}`, toldOf("limited", u.why));
     }
-    const stopped = (how: "no-report" | "stuck" | "exited"): NewTaskEvent => ({ what: "stopped", by: "agent", detail: { how, text: w.agent.message ? beginning(w.agent.message) : undefined } });
+    const stopped = (how: "no-report" | "stuck" | "failed" | "exited"): NewTaskEvent => ({ what: "stopped", by: "agent", detail: { how, text: w.agent.message ? beginning(w.agent.message) : undefined } });
     const said = w.agent.message ? ` Its last words:\n${quote(w.agent.message, 1500)}\n` : " ";
+    // A turn that failed leaves no prompt behind: what is sent is typed into a free box.
+    if (w.agent.state === "waiting" && w.agent.failed && !w.agent.asks) return once(`failed:${w.agent.since}`, `${who}'s last turn failed.${said}"mindhead send ${name} \"...\"" tells it to go on. Or "mindhead retry ${name}" with another --harness or --model starts it over, without its work.`, stopped("failed"));
     if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name} --force": what you send can be taken as the answer to what it asks there.`, stopped("stuck"));
     // A harness without a spinner is idle in the middle of a command, too. Then it hasn't stopped, and there may be more to say than that it has.
     if (w.agent.state === "idle" && w.vitals?.command && task.told === `idle:${w.agent.since}`) return this.signal(lead, task.id, w);

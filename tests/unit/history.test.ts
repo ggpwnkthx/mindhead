@@ -315,8 +315,8 @@ test("a workspace without a task is adopted, and one that a person removes says 
 test("one that stops, gets stuck or ends, and what else the orchestrator was told, each once", async () => {
   const id = await started();
   app.store.tasks.put({ ...task(), expect: MINUTE });
-  const at = (state: string, message?: string) => { live(id).agent = { state, since: Date.now(), message }; wait(10 * SECOND); };
-  for (const [state, message] of [["idle", "I am\ndone"], ["waiting", "Allow this?"], ["exited", undefined]] as const) { at(state, message); await tick(); await tick(); }
+  const at = (state: string, message?: string, failed?: boolean) => { live(id).agent = { state, since: Date.now(), message, failed }; wait(10 * SECOND); };
+  for (const [state, message, failed] of [["idle", "I am\ndone"], ["waiting", "Allow this?"], ["waiting", "Rate limited", true], ["exited", undefined]] as const) { at(state, message, failed); await tick(); await tick(); }
   live(id).agent = { state: "working", since: Date.now() };
   live(id).vitals = { at: Date.now(), got: Date.now(), command: { text: "sleep 590", since: Date.now() - 20 * MINUTE } };
   wait(2 * MINUTE);
@@ -326,13 +326,14 @@ test("one that stops, gets stuck or ends, and what else the orchestrator was tol
   expect(task().history!.slice(3).map(({ what, by, detail }) => ({ what, by, detail }))).toEqual([
     { what: "stopped", by: "agent", detail: { how: "no-report", text: "I am done" } },
     { what: "stopped", by: "agent", detail: { how: "stuck", text: "Allow this?" } },
+    { what: "stopped", by: "agent", detail: { how: "failed", text: "Rate limited" } },
     { what: "stopped", by: "agent", detail: { how: "exited", text: undefined } },
     { what: "told", by: "mindhead", detail: { about: "overdue", reason: undefined } },
     { what: "told", by: "mindhead", detail: { about: "signal", signals: ["long-command"] } },
     { what: "told", by: "mindhead", detail: { about: "workspace-stopped", reason: undefined } },
   ]);
   expect(lines().slice(3).map((l) => l.split("  ")[1])).toEqual([
-    'stopped without a report: "I am done"', 'stuck in its terminal: "Allow this?"', "its harness has ended",
+    'stopped without a report: "I am done"', 'stuck in its terminal: "Allow this?"', 'its last turn failed: "Rate limited"', "its harness has ended",
     "told the orchestrator: it takes longer than expected", "told the orchestrator: it may be stuck (long-command)", "told the orchestrator: a person stopped its workspace",
   ]);
 });

@@ -175,7 +175,8 @@ export function nextStep(app: App, w: Workspace, status: Status, { reviewed, unp
   if (w.state === "stopped") return { step: "start", label: "Start" };
   if (w.state === "unreachable") return { step: "host", label: "See the host", quiet: true };
   const need = needsOf(app, w, true)[0];
-  if (need) return ASKED[need.kind];
+  // Nothing is asked after a turn that failed: there is only the terminal to look at.
+  if (need) return need.kind === "terminal" && w.agent.failed ? { step: "terminal", label: "Open terminal" } : ASKED[need.kind];
   if (hasEnded(w)) return { step: "resume", label: "Continue" };
   const changed = !!w.changes?.files;
   // At work, or waiting for another one: one can look on, and nobody has to.
