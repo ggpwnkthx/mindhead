@@ -1,5 +1,7 @@
 /** Prompt templates and saved commands: the small things a person keeps and uses again. No React here, so it can be tested. */
 
+import { isBlank } from "./plain.ts";
+
 /** Who something is for: every project, including ones still to come, or a list of project ids. */
 export type Scope = "all" | string[];
 
@@ -88,7 +90,7 @@ export function forProject<T extends { projects: Scope }>(items: T[], projectId:
 }
 
 function text(what: string, value: unknown, max: number): string {
-  if (typeof value !== "string" || !value.trim()) throw new Error(`a ${what} needs some text`);
+  if (typeof value !== "string" || isBlank(value)) throw new Error(`a ${what} needs some text`);
   if (value.length > max) throw new Error(`keep the ${what} to ${max} characters or fewer`);
   return value.trim();
 }
