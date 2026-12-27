@@ -38,12 +38,14 @@ export class Deliveries {
   /**
    * Has `type` type it, unless it was typed already: then it says how long ago,
    * in milliseconds. `type` calls what it is given right before it presses Enter,
-   * and doesn't press it if the answer is no. `asks` are the ones that may still
-   * be asked about. With `careful` nothing is sent that can't be written down.
+   * and doesn't press it if the answer is no. If the Enter couldn't be written
+   * after that, it calls the second: an id stands for an Enter that was. `asks`
+   * are the ones that may still be asked about. With `careful` nothing is sent
+   * that can't be written down.
    */
-  async once<T>(id: unknown, type: (sending: () => boolean) => Promise<T>, { asks, careful }: { asks?: unknown; careful?: unknown } = {}): Promise<T | { ago: number } | { unnoted: true }> {
+  async once<T>(id: unknown, type: (sending: () => boolean, failed: () => void) => Promise<T>, { asks, careful }: { asks?: unknown; careful?: unknown } = {}): Promise<T | { ago: number } | { unnoted: true }> {
     // A controller from before gives none.
-    if (typeof id !== "string" || !id) return type(() => true);
+    if (typeof id !== "string" || !id) return type(() => true, () => {});
     for (let other; (other = this.underWay.get(id)); ) await other.catch(() => {});
     const at = this.typed.get(id);
     if (at !== undefined) return { ago: Math.max(0, Date.now() - at) };
@@ -55,6 +57,9 @@ export class Deliveries {
       unnoted = !this.save() && careful === true;
       if (unnoted) this.typed.delete(id);
       return !unnoted;
+    }, () => {
+      this.typed.delete(id);
+      this.save();
     }).finally(() => this.underWay.delete(id));
     this.underWay.set(id, job);
     const done = await job;
@@ -67,7 +72,7 @@ export class Deliveries {
     for (const id of this.typed.keys()) if (over > 0 && !asks.has(id)) { this.typed.delete(id); over--; }
   }
 
-  /** The task of the agent in this terminal is being typed. */
+  /** The task of the agent in this terminal is being typed, or there is nothing in it to type. */
   told(terminal: string): void {
     this.task = terminal;
     this.save();
