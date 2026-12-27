@@ -1,6 +1,6 @@
 import { yamlLanguage } from "@codemirror/lang-yaml";
-import { checkSkillPath } from "../shared/skills.ts";
-import type { SkillInfo } from "../shared/types.ts";
+import { checkSkillPath, reservedSkill } from "../shared/skills.ts";
+import type { AppState, PublicSkill, SkillInfo, Workspace } from "../shared/types.ts";
 import { fromBase64, toBase64 } from "./base64.ts";
 
 export const SKILL_MD = "SKILL.md";
@@ -173,6 +173,21 @@ export function fileText(data: string): string | undefined {
 /** A text area gives back LF where the file had CRLF; a file that used CRLF throughout gets them back. */
 export function keepLineEnds(text: string, before: string): string {
   return before.includes("\r\n") && !/(?<!\r)\n/.test(before) ? text.replace(/\n/g, "\r\n") : text;
+}
+
+/** The skills shared with the project and those given to this workspace, the public ones among them. `why` is there when it hasn't got one. */
+export function skillsIn(app: Pick<AppState, "skills" | "tasks">, w: Pick<Workspace, "id" | "projectId" | "skills" | "givenSkills" | "skillsMissing" | "publicSkills">): { id: string; own: boolean; why?: string; given?: NonNullable<Workspace["givenSkills"]>[number]; public?: PublicSkill }[] {
+  const lacking = app.tasks.find((t) => t.workspaceId === w.id)?.lacking;
+  const given = w.givenSkills ?? [];
+  const here = app.skills.filter((s) => !reservedSkill(s.id) && !given.some((g) => g.id === s.id) && (s.projects === "all" || s.projects.includes(w.projectId) || w.skills?.includes(s.id)));
+  const gone = (w.skills ?? []).filter((id) => !here.some((s) => s.id === id) && !given.some((s) => s.pick === id));
+  return [
+    ...given.map((g) => ({ id: g.pick, own: true, why: w.skillsMissing?.[g.pick], given: g })),
+    ...here.map((s) => ({ id: s.id, own: !!w.skills?.includes(s.id), why: s.missing?.find((m) => m.workspaceId === w.id)?.why })),
+    // The library has the folder name first, see skillsFor in core/skills.ts.
+    ...(w.publicSkills ?? []).map((p) => ({ id: p.id, own: true, why: here.some((s) => s.id === p.name) ? `its agent gets the library's skill ${p.name}, which has the same folder name` : w.skillsMissing?.[p.name], public: p })),
+    ...gone.map((id) => ({ id, own: true, why: lacking?.[id] ?? "it isn't in the library any more" })),
+  ].sort((a, b) => Number(b.own) - Number(a.own) || a.id.localeCompare(b.id));
 }
 
 /** A project's own setting cannot take away a skill shared with every project. */

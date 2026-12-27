@@ -1,6 +1,7 @@
+import { SkillRepositories } from "./skill-repos.tsx";
 import { CircleAlert, FilePlus2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { checkSkillName, missingLine } from "../shared/skills.ts";
+import { reservedSkill, checkSkillName, missingLine } from "../shared/skills.ts";
 import type { SkillInfo } from "../shared/types.ts";
 import { ProjectsPick, Rare } from "./agent-settings.tsx";
 import { fromBase64, toBase64 } from "./base64.ts";
@@ -13,7 +14,7 @@ type Scope = SkillInfo["projects"];
 type LoadedSkill = Awaited<ReturnType<typeof rpc<"skill.get">>>;
 type Edit = { draft: ReturnType<typeof parseSkill>; skill: LoadedSkill; files: SkillFile[] };
 
-const NOBODY = { note: "Keep it without giving it to any agent" };
+const NOBODY = { note: "No agent gets it by itself; an orchestrator can give it to a task" };
 
 export function Skills() {
   const { skills } = useApp();
@@ -24,6 +25,7 @@ export function Skills() {
       {adding && <SkillForm onClose={() => setAdding(false)} />}
       {!adding && !skills.length && <p className="muted">No skills yet. Write one here or bring a folder with a SKILL.md file.</p>}
       {skills.map((s) => <SkillCard key={s.id} skill={s} />)}
+      <SkillRepositories />
     </>
   );
 }
@@ -59,9 +61,10 @@ function SkillCard({ skill: s }: { skill: SkillInfo }) {
     <section className="card skill-card">
       <header><h2 className="grow" title={s.id}>{s.id}</h2><Act kind="ghost" icon={SquarePen} run={edit}>Edit</Act><IconButton icon={Trash2} label={`Remove ${s.id}`} onClick={() => setRemoving(true)} /></header>
       <p>{s.description}</p>
+      {s.source && <small>Copied from {s.source.repository} at <code>{s.source.commit}</code> in {s.source.path}</small>}
       {s.missing?.map((m) => <small key={m.workspaceId} className="warn"><CircleAlert />{missingLine(workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why)}</small>)}
       <Rare title={plural(s.files.length, "file")} onToggle={show}><ul className="rows">{s.files.map((f) => <li key={f.path} className="row"><code className="grow">{f.path}</code>{runnable?.includes(f.path) && <small className="muted">can be run</small>}<small className="muted">{sizeText(f.size)}</small></li>)}</ul></Rare>
-      <Row label="For" note={scope !== "all" && !scope.length ? "No agents get this skill." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>
+      {reservedSkill(s.id) ? <small className="warn"><CircleAlert />{reservedSkill(s.id)}</small> : <Row label="For" note={scope !== "all" && !scope.length ? "No agent gets this skill by itself. An orchestrator can give it to a task." : undefined}><ProjectsPick label={`Projects for ${s.id}`} value={scope} onChange={share} busy={saving} none={NOBODY} /></Row>}
       {removing && <Confirm title={`Remove ${s.id}?`} action="Remove" danger onClose={() => setRemoving(false)} run={async () => (await attempt(() => rpc("skill.delete", { id: s.id }), "Skill removed")).ok}><p>Mindhead deletes the skill and its files. Agents that are already running lose it too.</p></Confirm>}
     </section>
   );
@@ -105,7 +108,7 @@ function SkillForm({ edit, onClose }: { edit?: Edit; onClose(): void }) {
       const id = checkSkillName(name.trim());
       if (!edit && skills.some((s) => s.id === id)) throw new Error("choose another name or edit the skill that already has it");
       const text = composeSkill({ name: id, description, body }, edit?.draft);
-      return rpc("skill.put", { name: id, ...skillPut(files, text), projects: edit ? undefined : projects });
+      return rpc("skill.put", { edit: !!edit, name: id, ...skillPut(files, text), projects: edit ? undefined : projects });
     }, (s) => `${edit ? "Saved" : "Added"} ${s.id}`);
     if (r.ok) onClose();
   };
@@ -186,4 +189,4 @@ function SkillFileRow({ at, file, problem, open, onOpen, onChange, onRemove }: {
 }
 
 /** The names of the skills that a project's agents get. Who gets what is chosen with the skill. */
-export const skillsOf = (skills: SkillInfo[], projectId: string): string[] => skills.filter((s) => s.projects === "all" || s.projects.includes(projectId)).map((s) => s.id);
+export const skillsOf = (skills: SkillInfo[], projectId: string): string[] => skills.filter((s) => !reservedSkill(s.id) && (s.projects === "all" || s.projects.includes(projectId))).map((s) => s.id);

@@ -10,7 +10,7 @@ import { withoutControls } from "./plain.ts";
 
 /** Not in the middle of a character. */
 export const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "")}…` : text);
-const longestRun = (text: string) => Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+const longestRun = (text: string) => (text.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length), 0);
 
 /** On one line, as code. */
 export function quoted(text: string, max = 300): string {

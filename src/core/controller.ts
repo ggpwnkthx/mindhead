@@ -8,6 +8,7 @@ import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
 import { AgentApi } from "./agents.ts";
+import { Assessments } from "./assessments.ts";
 import { Checkpoints } from "./checkpoints.ts";
 import { Devices } from "./devices.ts";
 import { Forwards } from "./forwards.ts";
@@ -18,6 +19,8 @@ import { Hosts, LOCAL } from "./hosts.ts";
 import { newId, slug, unique } from "./names.ts";
 import { checkSource, isLocal, Mirror } from "./repos.ts";
 import { Logins } from "./logins.ts";
+import { PublicSkills } from "./public-skills.ts";
+import { SkillRepos } from "./skill-repos.ts";
 import { Skills } from "./skills.ts";
 import { Snippets } from "./snippets.ts";
 import type { Link } from "./link.ts";
@@ -48,7 +51,10 @@ export class Controller {
   readonly versions = new Versions(this);
   readonly logins = new Logins(this);
   readonly usage = new Usage(this);
+  readonly skillRepos = new SkillRepos(this);
   readonly skills = new Skills(this);
+  readonly publicSkills = new PublicSkills(this);
+  readonly assessments = new Assessments(this);
   readonly snippets = new Snippets(this);
   readonly workspaces = new Workspaces(this);
   readonly checkpoints = new Checkpoints(this);
@@ -93,6 +99,7 @@ export class Controller {
 
   /** Leaves every workspace running; only the links are closed. */
   stop(): void {
+    this.assessments.stop();
     this.versions.stop();
     this.logins.stop();
     this.usage.stop();
@@ -124,7 +131,7 @@ export class Controller {
       hosts: this.hosts.all(),
       projects: this.store.projects.all(),
       workspaces: this.workspaces.all(),
-      harnesses: all.map(({ id, name, about, secrets, signIn, modelFlag, switches, usualModel }) => ({ id, name, about, version: this.versions.of(id), ...this.versions.news(id), signIn, picks: !!modelFlag, switches: switches ? (usualModel || oneAtATime(id) ? "any" as const : "named" as const) : undefined, secrets: [...new Set([...secrets, ...[...services().values()].flatMap((p) => (reaches(id, p) ? p.keys! : []))])] })),
+      harnesses: all.map(({ id, name, about, answer, secrets, signIn, modelFlag, switches, usualModel, skills, skillRefresh }) => ({ id, name, about, takesSkills: !!skills, skillRefresh, version: this.versions.of(id), ...this.versions.news(id), signIn, picks: !!modelFlag, assesses: !!answer || undefined, switches: switches ? (usualModel || oneAtATime(id) ? "any" as const : "named" as const) : undefined, secrets: [...new Set([...secrets, ...[...services().values()].flatMap((p) => (reaches(id, p) ? p.keys! : []))])] })),
       models: Object.fromEntries(this.store.projects.all().map((p) => [p.id, Object.fromEntries(all.filter((h) => h.modelFlag).map((h) => [h.id, models(p.id, h)]))])),
       about: { models: about, at: this.about.at, problem: this.about.problem },
       versions: { at: this.versions.at, problem: this.versions.problem },
@@ -137,6 +144,10 @@ export class Controller {
       schedules: this.schedules.all(),
       logins: this.logins.all(),
       usage: this.usage.all(),
+      skillRepos: this.store.skillRepos.all(),
+      skillDecisions: this.store.skillDecisions.all(),
+      assessments: this.store.assessments.all(),
+      assessing: this.store.assessing.all(),
       skills: this.skills.all(),
       templates: this.snippets.templates(),
       commands: this.snippets.commands(),
@@ -164,7 +175,7 @@ export class Controller {
     const uses = (...models: (string | undefined)[]) => models.some((m) => m && is(m));
     const w = this.store.workspaces.all().find((x) => uses(x.model));
     if (w) return w.name;
-    const p = this.store.projects.all().find((x) => uses(x.defaults.model, x.orchestrator?.model, ...Object.values(x.orchestrator?.models ?? {})));
+    const p = this.store.projects.all().find((x) => uses(x.defaults.model, x.orchestrator?.model, x.orchestrator?.assessor?.model, ...Object.values(x.orchestrator?.models ?? {})));
     if (p) return `the project ${p.name}`;
     const s = this.store.schedules.all().find((x) => uses(x.model));
     if (s) return `the schedule ${s.name}`;
@@ -302,7 +313,10 @@ export class Controller {
     this.store.schedules.deleteWhere((s) => s.projectId === id);
     this.store.tasks.deleteWhere((t) => t.projectId === id);
     this.logins.forgetProject(id);
+    this.skillRepos.forgetProject(id);
     this.skills.forgetProject(id);
+    this.assessments.forgetProject(id);
+    this.publicSkills.forgetProject(id);
     this.snippets.forgetProject(id);
     this.devices.forget(id);
     this.changed();
@@ -364,6 +378,7 @@ export class Controller {
   answer(id: string, answer: string, by: "orchestrator" | "person" = "orchestrator"): void {
     const item = this.store.inbox.get(id);
     if (!item || item.answeredAt !== undefined) return;
+    if (item.kind === "skill") throw new Error("approve or refuse that skill; an answer does neither");
     this.store.inbox.put({ ...item, answer, answeredAt: Date.now() });
     if (item.kind === "ask") this.orchestrators.answered(item.workspaceId, answer, by);
     this.changed();

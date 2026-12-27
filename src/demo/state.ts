@@ -9,6 +9,7 @@ import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
 import { issueOf } from "./issues.ts";
+import { demoAssessment, demoDecisions, demoGiven, demoRepo, demoWish } from "./public-skills.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
 
@@ -72,7 +73,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     project({
       id: "p_shop", name: "storefront", source: "https://github.com/acme/storefront.git", setup: "bun install", ports: [5173],
       defaults: { nested: true, egress: { mode: "allowlist", allow: ["api.stripe.com", "registry.npmjs.org"] }, limits: { pids: 4096, memoryMb: 8192, cpus: 4 } },
-      orchestrator: { harness: "claude", model: "opus", harnesses: ["claude", "codex", "opencode"], models: { claude: "sonnet" }, hosts: ["local", "h_build"], atOnce: 4 },
+      orchestrator: { harness: "claude", model: "opus", harnesses: ["claude", "codex", "opencode"], models: { claude: "sonnet" }, hosts: ["local", "h_build"], atOnce: 4, assessSkills: true },
     }),
     project({ id: "p_atlas", name: "atlas-api", testCommand: "go test ./...", source: "https://gitlab.example.com/platform/atlas-api.git", publish: "ask" }),
     project({ id: "p_fw", name: "sensor-firmware", source: "/home/you/code/sensor-firmware", publish: "deny", defaults: { egress: { mode: "open", allow: [] } } }),
@@ -105,7 +106,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
   const workspaces: Workspace[] = [
     ws({ id: "w_lead", name: "storefront-lead", projectId: "p_shop", role: "orchestrator", model: "opus", prompt: "Build checkout end to end: cart, payments, receipts and tests.", createdAt: ago(9 * HOUR), agent: idle(4, "cart-service is merged. checkout-ui and payments are under way; inventory-sync is ready for me to check.", { cache: { at: ago(4 * MIN), ttlMs: HOUR, tokens: 142_000, model: "claude-opus" } }), ports: [{ port: 5173, loopback: true, by: "vite" }] }),
     ws({
-      id: "w_checkout", name: "checkout-ui", projectId: "p_shop", parentId: "w_lead", model: "sonnet", prompt: "Build the checkout form on top of the cart API.", agent: working(39),
+      id: "w_checkout", name: "checkout-ui", projectId: "p_shop", parentId: "w_lead", model: "sonnet", skills: ["webapp-testing"], publicSkills: [demoGiven], prompt: "Build the checkout form on top of the cart API.", agent: working(39),
       terminals: [terminal("w_checkout", "agent"), terminal("w_checkout", "shell", 2)], ports: [{ port: 5173, loopback: true, by: "vite" }, { port: 5432, loopback: false, by: "postgres" }],
       vitals: {
         at: now, got: now, output: ago(9 * MIN),
@@ -151,7 +152,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     done("api-contract", "Wrote the cart API's types and the endpoints it needs.", 7 * HOUR, { brief: "Define the cart and order API the other tasks build on.", ran: { ms: 18 * MIN } }),
     done("db-schema", "Added the orders and order_lines tables with a migration.", 6 * HOUR, { brief: "Add the tables for orders.", harness: "codex", ran: { ms: 23 * MIN } }),
     done("cart-service", "The cart merges equal lines and keeps a total. Tests pass.", 2 * HOUR, { brief: "Implement the cart service against the API contract.", after: ["api-contract", "db-schema"], ran: { ms: 19 * MIN } }),
-    task({ name: "checkout-ui", brief: "Build the checkout form on top of the cart API.", state: "running", after: ["api-contract", "cart-service"], workspaceId: "w_checkout", model: "sonnet", startedAt: ago(40 * MIN), expect: 30 * MIN, ran: { ms: 0, since: ago(39 * MIN), told: true } }),
+    task({ name: "checkout-ui", brief: "Build the checkout form on top of the cart API.", state: "running", after: ["api-contract", "cart-service"], workspaceId: "w_checkout", model: "sonnet", skills: ["webapp-testing"], publicSkills: [demoGiven], startedAt: ago(40 * MIN), expect: 30 * MIN, ran: { ms: 0, since: ago(39 * MIN), told: true } }),
     task({ name: "payments", brief: "Take payments with Stripe for the cart's total.", state: "running", after: ["cart-service"], harness: "codex", workspaceId: "w_payments", startedAt: ago(30 * MIN) }),
     task({ name: "inventory-sync", brief: "Report which products are out of stock.", state: "review", after: ["db-schema"], workspaceId: "w_inventory", startedAt: ago(90 * MIN), report: "Done. syncStock() reports the products that are out of stock; tests pass.", changes: { files: 1, additions: 4, deletions: 0 } }),
     task({ name: "email-receipts", brief: "Send a receipt after a paid order.", state: "failed", after: ["cart-service"], harness: "opencode", workspaceId: "w_email", startedAt: ago(45 * MIN), failures: 2, note: "Its workspace couldn't be made: no space left on device", attempts: [
@@ -160,9 +161,11 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ] }),
     // Another Mindhead planned it, and this one found its workspace.
     task({ name: "invoices", brief: "Make a PDF invoice for a paid order.", state: "running", workspaceId: "w_invoices", at: ago(3 * HOUR), startedAt: ago(3 * HOUR), ran: { ms: 155 * MIN, since: ago(5 * MIN) }, adopted: { at: ago(50 * MIN), from: "w_invoices", because: "no task pointed at it" } }),
-    task({ name: "e2e-tests", brief: "Test a whole purchase in a browser.", state: "waiting", after: ["checkout-ui", "payments"] }),
+    task({ name: "e2e-tests", brief: "Test a whole purchase in a browser.", state: "waiting", after: ["checkout-ui", "payments"], skills: ["webapp-testing"] }),
     task({ name: "load-test", brief: "Find out how many checkouts a second it takes.", state: "waiting", after: ["e2e-tests"], hostId: "h_build" }),
     task({ name: "translations", brief: "Translate the checkout to German and French.", state: "waiting", after: ["api-contract"], harness: "codex", held: { provider: "OpenAI", until: now + 2 * HOUR } }),
+    // A stranger's skill, which a person has to approve first.
+    task({ name: "a11y-check", brief: "Check the checkout for screen readers and the keyboard.", state: "waiting", publicSkills: [demoWish] }),
     task({ name: "admin-orders", brief: "A page that lists orders for staff.", state: "waiting", after: ["db-schema"], hostId: "h_build" }),
     task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", workspaceId: "w_legacy", startedAt: ago(6 * HOUR), note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
     ...graphTasks(now),
@@ -175,9 +178,11 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ask({ id: "i_report", workspaceId: "w_search_claude", kind: "report", body: "Product search is done and tested. Compare it with the other two before merging one." }, 9),
     ask({ id: "i_refunds", workspaceId: "w_payments", kind: "ask", body: "Should refunds be part of this task, or a later one?", to: "w_lead" }, 11),
     ask({ id: "i_old", workspaceId: "w_checkout", kind: "ask", body: "Which currency?", to: "w_lead", answer: "Euro for now.", answeredAt: ago(35 * MIN), answeredBy: "agent", toldAt: ago(34 * MIN) }, 38),
+    ask({ id: "i_skill", workspaceId: "w_lead", kind: "skill", body: `Asks to use the public skill ${demoWish.id}`, skill: { ...demoWish, projectId: "p_shop" } }, 7),
   ];
 
   for (const t of tasks) t.history = demoHistory(t, workspaces, inbox, now);
+  for (const w of workspaces) if (tasks.some((t) => t.workspaceId === w.id) || workspaces.some((parent) => parent.id === w.parentId && parent.role)) w.skillsFixed = true;
 
   const note = (n: Pick<ReviewNote, "id" | "workspaceId" | "path" | "line" | "code" | "body"> & Partial<ReviewNote>): ReviewNote => ({ side: "new", at: ago(5 * MIN), ...n });
   const notes: ReviewNote[] = [
@@ -185,13 +190,13 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     note({ id: "n_2", workspaceId: "w_dark", path: "src/ui/header.ts", line: 6, code: '  toggle.onclick = () => document.documentElement.toggleAttribute("data-theme");', body: "Remember the choice across reloads.", sentAt: ago(4 * MIN) }),
   ];
 
-  const harness = (id: string, name: string, version: string, extra: Partial<AppState["harnesses"][number]> = {}): AppState["harnesses"][number] => ({ id, name, secrets: [], picks: id !== "shell", version, ...extra });
+  const harness = (id: string, name: string, version: string, extra: Partial<AppState["harnesses"][number]> = {}): AppState["harnesses"][number] => ({ id, name, secrets: [], picks: id !== "shell", takesSkills: id !== "shell", version, ...extra });
   const signIn: Harness["signIn"] = { screen: "sign in", how: "Run gemini there and follow what it says." };
   const harnesses: AppState["harnesses"] = [
-    harness("claude", "Claude Code", "2.1.0", { switches: "any", secrets: ["ANTHROPIC_API_KEY"], about: "Anthropic's agent. Good at large changes across many files." }),
-    harness("codex", "Codex", "0.98.0", { switches: "named", secrets: ["OPENAI_API_KEY"], about: "OpenAI's agent. Careful with tests and reviews.", stuck: [{ hostId: "h_build", version: "0.97.0", why: "the registry didn't answer" }] }),
+    harness("claude", "Claude Code", "2.1.0", { assesses: true, skillRefresh: "live", switches: "any", secrets: ["ANTHROPIC_API_KEY"], about: "Anthropic's agent. Good at large changes across many files." }),
+    harness("codex", "Codex", "0.98.0", { assesses: true, skillRefresh: "live", switches: "named", secrets: ["OPENAI_API_KEY"], about: "OpenAI's agent. Careful with tests and reviews.", stuck: [{ hostId: "h_build", version: "0.97.0", why: "the registry didn't answer" }] }),
     harness("opencode", "OpenCode", "1.4.2", { secrets: ["OPENROUTER_API_KEY"], about: "Works with models of almost any service." }),
-    harness("gemini", "Gemini CLI", "0.21.0", { secrets: ["GEMINI_API_KEY"], about: "Google's agent.", signIn }),
+    harness("gemini", "Gemini CLI", "0.21.0", { skillRefresh: { command: "/skills reload" }, secrets: ["GEMINI_API_KEY"], about: "Google's agent.", signIn }),
     harness("shell", "Shell only", "", { picks: false, version: undefined }),
   ];
 
@@ -248,9 +253,15 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { provider: "openrouter", source: "service", at: ago(20 * MIN), inUse: true, windows: [{ label: "Credit", left: 12.5, unit: "USD" }] },
       { provider: "github", source: "service", at: ago(HOUR), windows: [{ label: "Premium requests", used: 250, limit: 300, unit: "requests", resetsAt: now + 5 * DAY }] },
     ],
+    skillRepos: [demoRepo("p_shop")],
+    skillDecisions: demoDecisions("p_shop", ago(3 * DAY)),
+    assessments: [demoAssessment(ago(7 * MIN))],
+    assessing: [],
     skills: [
       { id: "release-notes", description: "How we write release notes: short, for users, newest first.", projects: "all", at: ago(30 * DAY), files: [{ path: "SKILL.md", size: 412 }] },
       { id: "stripe-testing", description: "Test cards and webhooks for payments work.", projects: ["p_shop"], at: ago(6 * DAY), files: [{ path: "SKILL.md", size: 640 }, { path: "scripts/webhook.sh", size: 188 }], missing: [{ workspaceId: "w_payments", why: "a skill of the repository has the same name" }] },
+      // Shared with nobody: the orchestrator gives it to the tasks that need it.
+      { id: "webapp-testing", description: "Test a web page in a real browser, with screenshots.", projects: [], at: ago(4 * DAY), files: [{ path: "SKILL.md", size: 980 }, { path: "scripts/shoot.sh", size: 310 }] },
     ],
     templates: [
       { id: "tp_fix", name: "fix-issue", body: "Fix {{what}} on {{branch}}. Write a test that fails first.", projects: "all", at: ago(30 * DAY) },

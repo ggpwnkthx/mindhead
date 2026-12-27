@@ -19,6 +19,8 @@ export type Need =
   /** It asked with `mindhead ask`. */
   | { kind: "question"; item: InboxItem }
   | { kind: "publish"; item: InboxItem }
+  /** Its tasks wait for a public skill to be approved. */
+  | { kind: "skill"; item: InboxItem }
   | { kind: "signIn" }
   /** Mindhead stopped an orchestrator that started very many agents. */
   | { kind: "paused" }
@@ -50,8 +52,9 @@ export function needsOf(app: App, w: Workspace, about = false): Need[] {
   if (w.state === "running" && project && crewOf(project).paused === "limit") needs.push({ kind: "paused" });
   for (const item of items) if (item.kind === "ask") needs.push({ kind: "question", item });
   // A question or a request to publish of its own is what it waits with. Without one, it is something on its screen.
-  if (w.state === "running" && !w.agent.signedOut && w.agent.state === "waiting" && w.agent.asks !== "agent" && !items.some((i) => i.kind !== "report" && (i.by ?? i.workspaceId) === w.id)) needs.push({ kind: "terminal" });
+  if (w.state === "running" && !w.agent.signedOut && w.agent.state === "waiting" && w.agent.asks !== "agent" && !items.some((i) => i.kind !== "report" && i.kind !== "skill" && (i.by ?? i.workspaceId) === w.id)) needs.push({ kind: "terminal" });
   for (const item of items) if (item.kind === "publish") needs.push({ kind: "publish", item });
+  for (const item of items) if (item.kind === "skill" && item.skill) needs.push({ kind: "skill", item });
   const setup = w.state === "running" && w.terminals.find((t) => t.kind === "setup" && t.exitCode);
   if (setup) needs.push({ kind: "setup", terminal: setup });
   return needs;
@@ -87,6 +90,7 @@ export function needText(need: Need, w: Workspace): string {
   switch (need.kind) {
     case "question": return plain(need.item.body, 4000);
     case "publish": return publishWords(wishOf(need.item));
+    case "skill": return plain(need.item.body, 500);
     case "signIn": return "Not signed in";
     case "paused": return "Paused after many new agents";
     case "terminal": return plain(w.agent.message, 4000) || "Waits for an answer in its terminal";
@@ -152,6 +156,7 @@ const ASKED: Record<Need["kind"], Next> = {
   question: { step: "answer", label: "Answer", quiet: true },
   // To publish or to decline is below. What one wants first is to see what it is about.
   publish: { step: "review", label: "Review", quiet: true },
+  skill: { step: "answer", label: "Look", quiet: true },
   signIn: { step: "signIn", label: "Sign in", quiet: true },
   paused: { step: "goOn", label: "Go on", quiet: true },
   terminal: { step: "terminal", label: "Answer" },

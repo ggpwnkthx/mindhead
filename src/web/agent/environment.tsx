@@ -10,6 +10,7 @@ import { branchOf, branchStatus } from "../repo.ts";
 import { auditLook, checkLook, failedStarts } from "../status.ts";
 import { ago, attempt, bytes, plural, rpc, useApp, useClock, useNarrow } from "../store.ts";
 import { Act, copy, Hint, IconButton, List, ListRow, Pick, Section, StatusBadge, StatusDot } from "../ui.tsx";
+import { WorkspaceSkills } from "../workspace-skills.tsx";
 import type { TabProps } from "./kit.ts";
 import "./environment.css";
 
@@ -81,6 +82,8 @@ export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabPro
           return <ListRow key={r} icon={ROLE[r].icon} title={ROLE[r].name} note={ROLE[r].note} side={!!u?.memoryBytes && <span className="muted num">{u.cpu.toFixed(0)}% CPU, {bytes(u.memoryBytes)}</span>} />;
         })}</List>
       </Section>
+
+      <WorkspaceSkills w={w} />
 
       {app.devices.length > 0 && <Section title="Hardware" side={<span className="muted">{mine ? `${mine} given to it` : "None given to it"}</span>} folded={!mine}>
         <Hint small>Boards that are plugged into your machine. The agent can use the ones you switch on.</Hint>

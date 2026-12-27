@@ -12,7 +12,7 @@
     "mindhead": "bun run src/cli/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test --parallel tests/unit",
-    "test:e2e": "bun test tests/e2e --timeout 900000",
+    "test:e2e": "bun test --isolate tests/e2e --timeout 900000",
     "build": "bun run scripts/build.ts"
   },
   "dependencies": {

@@ -135,6 +135,7 @@ test("a failed run: totals, what changed, failures with their place, the rest fo
 test("a place outside of the workspace is not a link", () => {
   const html = show([run("r1", 1, [t("x", "failed", { location: { file: "../../etc/passwd", line: 1 } })])]);
   expect(html).not.toContain('class="link mono"');
+  expect(show([run("r1", 1, [t("x", "failed", { location: { file: "/etc/passwd", line: 1 } })])])).not.toContain('class="link mono"');
 });
 
 test("a flaky test is marked, and several runs make a history", () => {

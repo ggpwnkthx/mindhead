@@ -125,9 +125,16 @@ writeFileSync(file, JSON.stringify(config, null, 2));
       }),
     },
     skills: ".claude/skills",
+    skillRefresh: "live",
     memory: ".claude/CLAUDE.md",
     // Its dialogs would wait for a person in a terminal nobody looks at; `mindhead ask` reaches one.
     unattended: ["--disallowedTools=AskUserQuestion,EnterPlanMode,ExitPlanMode"],
+    // Checked with 2.1.358. Without tools it can only read what it is given and write its answer, and nothing in its folder is read for instructions.
+    answer: {
+      args: ["-p", "--output-format", "text", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "You look over text that others wrote and answer in the form you are asked for."],
+      hosts: ["api.anthropic.com"],
+      env: { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+    },
     signIn: { screen: "Not logged in · run /login", how: "Type /login in its terminal and follow the link." },
   },
   {
@@ -163,7 +170,13 @@ ${CODEX_GOES_ON}`,
       ].join("\n"),
     },
     skills: ".agents/skills",
+    skillRefresh: "live",
     memory: ".codex/AGENTS.md",
+    // Checked with 0.180.0. Its last message is all it prints on its standard output. What it can't be told to leave out, its own sandbox keeps to reading.
+    answer: {
+      args: ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-rules", "--color", "never", "--sandbox", "read-only", "--web-search", "disabled", "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "view_image", "--disable", "apps", "--disable", "plugins", "--disable", "hooks", "--disable", "multi_agent", "--disable", "image_generation", "-c", "features.daemon_auto_start=false"],
+      hosts: ["api.openai.com", "chatgpt.com"],
+    },
     signIn: { screen: "Sign in with ChatGPT|Sign in with Device Code", how: "Pick \"Sign in with Device Code\" in its terminal; the other way needs a browser in the workspace." },
   },
   {
@@ -186,6 +199,7 @@ ${CODEX_GOES_ON}`,
     domains: ["*.opencode.ai", "models.dev", ...ANY_MODEL],
     env: { OPENCODE_DISABLE_AUTOUPDATE: "1" },
     skills: ".agents/skills",
+    skillRefresh: "restart",
     memory: ".config/opencode/AGENTS.md",
   },
   {
@@ -205,6 +219,7 @@ ${CODEX_GOES_ON}`,
     domains: ["*.googleapis.com", "accounts.google.com"],
     seed: { ".gemini/settings.json": json({ security: { folderTrust: { enabled: false } }, general: { disableAutoUpdate: true } }) },
     skills: ".agents/skills",
+    skillRefresh: { command: "/skills reload" },
     memory: ".gemini/GEMINI.md",
     signIn: { screen: "How would you like to authenticate|Get started", how: "Choose a way to sign in, in its terminal." },
   },
@@ -229,6 +244,7 @@ ${CODEX_GOES_ON}`,
     secrets: [],
     domains: ANY_MODEL,
     skills: ".pi/agent/skills",
+    skillRefresh: { command: "/reload" },
     memory: ".pi/agent/AGENTS.md",
   },
   {
@@ -252,6 +268,7 @@ ${CODEX_GOES_ON}`,
       ".copilot/settings.json": json({ includeCoAuthoredBy: false }),
     },
     skills: ".agents/skills",
+    skillRefresh: { command: "/skills reload" },
     memory: ".copilot/copilot-instructions.md",
     signIn: { screen: "Please use /login to sign in", how: "Type /login in its terminal and follow the link." },
   },
@@ -271,6 +288,7 @@ ${CODEX_GOES_ON}`,
     domains: ["*.aliyuncs.com", "*.qwen.ai", "*.openai.com"],
     seed: { ".qwen/settings.json": json({ general: { gitCoAuthor: { commit: false, pr: false } } }) },
     skills: ".agents/skills",
+    skillRefresh: "live",
     memory: ".qwen/QWEN.md",
     signIn: { screen: "Connect a Provider", how: "Pick a provider in its terminal." },
   },
@@ -294,6 +312,7 @@ ${CODEX_GOES_ON}`,
     // Not the file its login is written to, which is under .local/share.
     seed: { ".config/crush/crush.json": json({ options: { attribution: { trailer_style: "none", generated_with: false } } }) },
     skills: ".agents/skills",
+    skillRefresh: "restart",
     signIn: { screen: "Authenticate with|Choose a model provider", how: "Pick a provider in its terminal." },
   },
   {
@@ -349,6 +368,15 @@ export function harness(id: string): Harness {
   const found = harnesses().get(id);
   if (!found) throw new Error(`there is no harness "${id}"; known: ${[...harnesses().keys()].join(", ")}`);
   return found;
+}
+
+/** Whether it can answer one question and end, which is what looking a skill over takes. */
+export const canAnswer = (id: string): boolean => !!harnesses().get(id)?.answer;
+
+/** The command line that answers what is on its standard input. */
+export function answerArgv(h: Harness, model: string | undefined): string[] {
+  if (!h.answer) throw new Error(`${h.name} can't answer a single question`);
+  return [h.bin, ...h.answer.args, ...(model && h.modelFlag ? [h.modelFlag, model] : [])];
 }
 
 /** The command line for a harness, first start or resumed. */

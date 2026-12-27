@@ -12,7 +12,7 @@ export function search(s: AppState, query: string, scope: { projectId?: string; 
     if ((scope.workspaceId && w.id !== scope.workspaceId) || (scope.projectId && w.projectId !== scope.projectId)) continue;
     if (w.prompt) add(w.id, "person", "task", w.createdAt, w.prompt);
     if (w.agent.message) add(w.id, "agent", "message", w.agent.since, w.agent.message);
-    for (const i of s.inbox.filter((i) => i.workspaceId === w.id)) add(w.id, "agent", i.kind === "ask" ? "question" : "report", i.at, i.kind === "publish" ? String((JSON.parse(i.body) as { title?: string }).title) : i.body);
+    for (const i of s.inbox.filter((i) => i.workspaceId === w.id)) add(w.id, "agent", i.kind === "ask" || i.kind === "skill" ? "question" : "report", i.at, i.kind === "publish" ? String((JSON.parse(i.body) as { title?: string }).title) : i.body);
   }
   const hits = said.flatMap((h, i): SearchHit[] => {
     const parts = matches(texts[i]!, words);

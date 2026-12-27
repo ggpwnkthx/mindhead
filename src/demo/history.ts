@@ -12,7 +12,7 @@ export function demoHistory(t: Task, workspaces: Workspace[], inbox: InboxItem[]
   const runs = { harness: t.harness, model: t.model };
   const w = workspaces.find((x) => x.id === t.workspaceId);
   if (t.adopted) out.push({ at: t.adopted.at, what: "adopted", by: "mindhead", detail: { workspaceId: t.adopted.from, workspaceName: w?.name ?? t.name, hostId: w?.hostId ?? "local", ...runs, because: t.adopted.because } });
-  else out.push({ at: t.at, what: "planned", by: "orchestrator", detail: { ...runs, hostId: t.hostId, after: t.after.length ? t.after : undefined } });
+  else out.push({ at: t.at, what: "planned", by: "orchestrator", detail: { ...runs, hostId: t.hostId, after: t.after.length ? t.after : undefined, skills: t.skills } });
   if (t.held) out.push({ at: now - 50 * 60 * SECOND, what: "told", by: "mindhead", detail: { about: "held", reason: t.held.provider } });
 
   const starts: NonNullable<Task["attempts"]> = t.attempts ?? (t.startedAt && !t.adopted ? [{ at: t.startedAt, workspaceId: t.workspaceId, hostId: w?.hostId, harness: t.harness }] : []);

@@ -203,7 +203,7 @@ export class DemoConversations {
   /** Questions, reports and wishes to publish, as the controller tells of them. */
   private inbox(w: Workspace): ActivityEvent[] {
     return this.demo.state().inbox.filter((i) => i.workspaceId === w.id || i.by === w.id || i.to === w.id).flatMap((i): ActivityEvent[] => [
-      { at: i.at, id: eventId(i.at, `inbox:${i.id}`), kind: i.kind === "ask" ? "question" : i.kind === "publish" ? "publish-request" : "report", inboxId: i.id, by: "agent", text: i.kind === "publish" ? (JSON.parse(i.body) as { title: string }).title : i.body },
+      { at: i.at, id: eventId(i.at, `inbox:${i.id}`), kind: i.kind === "ask" || i.kind === "skill" ? "question" : i.kind === "publish" ? "publish-request" : "report", inboxId: i.id, by: "agent", text: i.kind === "publish" ? (JSON.parse(i.body) as { title: string }).title : i.body },
       ...(i.answeredAt && i.answer ? [{ at: i.answeredAt, id: eventId(i.answeredAt, `answer:${i.id}`), kind: "answer" as const, inboxId: i.id, by: i.answeredBy ?? (i.to === "user" ? "person" as const : "agent" as const), text: i.answer }] : []),
     ]);
   }

@@ -6,3 +6,6 @@
 .skill-files > li + li { border-top: 1px solid var(--line); }
 .skill-files > li > input { flex: 1 1 180px; min-width: 0; }
 .skill-files .warn, .skill-files textarea { flex-basis: 100%; }
+
+.repo-offers { flex-wrap: wrap; }
+.repo-changes { white-space: pre-wrap; }

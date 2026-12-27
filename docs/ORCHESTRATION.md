@@ -110,6 +110,32 @@ the agents, or while its work is being reviewed. A task that is started over kee
 expected, and its time starts at zero. `mindhead show` and `mindhead ls` say both, and so do the task's details
 in the Tasks tab.
 
+### Skills for a task
+
+Mindhead gives only the orchestrator the `find-skills` skill. When planning,
+it can search with `mindhead skill find "browser testing"` and read a match
+with `mindhead skill show webapp-testing`. The search stays on the controller.
+It covers your library and the public skills you let the project use, without
+those you refused. With [assessment](SKILLS.md#assessment) on, it can read a public
+one only after a model looked at it. The
+orchestrator is asked to prefer your library, check what the agent can run
+and say in the plan why it chose a skill. Most tasks need none.
+
+The orchestrator can give skills from your [library](SKILLS.md#a-skill-for-one-task) to a single
+task: `mindhead spawn --skill webapp-testing`. `mindhead skill ls` shows it what there is. The task's
+agent has them before its first turn, and the project's other agents don't get them. They are fixed
+once the agent starts. `mindhead retry` starts a new one, which keeps them unless `--skill` names
+others or `--no-skills` drops them. If one can't be delivered, or you delete it, the orchestrator is told.
+
+It can also give a skill from a public repository that you picked for the project:
+`mindhead spawn --skill anthropics/skills/webapp-testing`. Whether it may is a setting of the project,
+off, ask or allow, and `mindhead status` tells it which. Under ask, which it is unless you choose
+otherwise, the task waits until you approved that content in the Inbox, while the others go on. The
+orchestrator hears what you decide, with your reason if you refuse. Then it starts the task over with
+another skill or with none. If you take the permission away while a workspace is being made, that start is
+taken back, and the task waits again or can't start, as if you had done it before. You can also have a model [assess](SKILLS.md#assessment) each one first: then the task
+waits for that, and the orchestrator can pick who does it with `mindhead skill assess`. More on that in [SKILLS.md](SKILLS.md#a-public-skill-for-one-task).
+
 ### What an agent is doing right now
 
 Nobody has to ask the orchestrator for that, and no model is called for it. For a running task

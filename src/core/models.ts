@@ -85,6 +85,7 @@ function asClaude(h: Harness, p: Provider, name: string | undefined): { h: Harne
     model,
     h: {
       ...h, accounts: {}, secrets: p.keys!, domains: p.hosts ?? [],
+      answer: h.answer && { ...h.answer, hosts: p.hosts ?? [] },
       args: settings ? h.args.map((a) => (a === JSON.stringify(CLAUDE_SETTINGS) ? JSON.stringify(settings) : a)) : h.args,
       env: {
         ...h.env, ANTHROPIC_BASE_URL: url, API_TIMEOUT_MS: "3000000", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...env,
@@ -102,7 +103,7 @@ function asCodex(h: Harness, p: Provider, name: string | undefined): { h: Harnes
   const own = ["-c", `model_provider=${JSON.stringify(id)}`, "-c", `model_providers.${id}={name=${JSON.stringify(p.name)},base_url=${JSON.stringify(url)},env_key=${JSON.stringify(p.keys![0])},wire_api="responses"}`];
   return {
     model: name ?? model,
-    h: { ...h, accounts: {}, secrets: p.keys!, domains: p.hosts ?? [], args: [...h.args, ...own], resume: [...h.resume, ...own], via: { provider: p.id, key: p.keys![0]!, without: [] } },
+    h: { ...h, accounts: {}, secrets: p.keys!, domains: p.hosts ?? [], answer: h.answer && { ...h.answer, args: [...h.answer.args, ...own], hosts: p.hosts ?? [] }, args: [...h.args, ...own], resume: [...h.resume, ...own], via: { provider: p.id, key: p.keys![0]!, without: [] } },
   };
 }
 

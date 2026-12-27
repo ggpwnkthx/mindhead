@@ -10,6 +10,7 @@ import { Counts, useDiff } from "./changes.tsx";
 import { ResetLeadButton } from "./dialogs.tsx";
 import type { Entry } from "./inbox.ts";
 import { KeyDialog, loginsOf, SignInDialog } from "./logins.tsx";
+import { SkillWish } from "./public-skill.tsx";
 import { branchOf } from "./repo.ts";
 import { placePart, workspacePath } from "./route.ts";
 import { hostLook, loginLook, loginTrouble, type Look, testLook, workspaceLook } from "./status.ts";
@@ -50,6 +51,7 @@ function NeedItem({ w, need, inInbox, onDone, settled }: { w: Workspace; need: N
   switch (need.kind) {
     case "question": return <Waits tone={settled ? undefined : "needs"} look={settled ? workspaceLook("done") : NEEDS} title={settled ? "This question is dealt with" : "It asks you"} form={<AnswerForm item={need.item} onDone={onDone} settled={settled} />}>{needText(need, w)}</Waits>;
     case "publish": return <Wants item={need.item} inInbox={inInbox} onDone={onDone} />;
+    case "skill": return <SkillWish key={need.item.id} item={need.item} inInbox={inInbox} onDone={onDone} />;
     case "signIn": return <SignIn w={w} onDone={onDone} />;
     case "paused": return (
       <Waits tone="needs" title="Mindhead paused it after 30 new agents" actions={<Act kind="primary" icon={Play} data-next="" run={() => finish(() => goOn(w))}>Go on</Act>}>

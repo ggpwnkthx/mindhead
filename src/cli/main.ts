@@ -13,7 +13,7 @@ import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
-import { missingLine } from "../shared/skills.ts";
+import { copyNotice, reservedSkill, missingLine, skillChanges } from "../shared/skills.ts";
 import { fill, forProject, knownFor } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
@@ -49,6 +49,9 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        has them start on MiniMax's model in Claude Code
                        [--models h=m,m;h]   the only models its agents may use, per harness, like claude=opus,sonnet;codex;
                        a harness named without models may use any, and --models all takes every limit off
+                       [--public-skills off|ask|allow]   skills of the public repositories picked for the project
+                       [--assess-skills on|off|claude/haiku]   has a model look each of them over first: one that the
+                       orchestrator picks, or else the cheapest it may use; or always the one you name
   mindhead orchestrate --pause | --resume
   mindhead orchestrate --issue 12,15 [--project p]   have it address open issues, up to 10 at once
   mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
@@ -60,6 +63,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
                        [--containers] [--network open|public|allowlist] [--allow a,b] [--issue n]
+                       [--skill <name | owner/repo/name>]   give this agent a skill; repeat for more
                        [--template name] [--set what=text]   start from a template; its blanks are asked for
   mindhead model [workspace] [<model>]      which there are, or have an agent go on with another one: opus,
                        minimax/MiniMax-M4, or just minimax. "default" leaves it to the harness again
@@ -123,8 +127,16 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead skill                            skills: folders with a SKILL.md that tell agents how to do something,
                        for every project or for some; they are kept here and given to every harness
   mindhead skill add <folder | SKILL.md> [--name n] [--project p]   keep one, read from this machine
-  mindhead skill show <name>                its SKILL.md, and what else is in it
-  mindhead skill share <name> [--project p | --off]   who gets it; --off for nobody, --project p --off for one less
+  mindhead skill repo add <owner/repo> [--project p]   pin a public repository
+  mindhead skill repo ls
+  mindhead skill repo share <owner/repo> --project p [--off]
+  mindhead skill repo update <owner/repo>
+  mindhead skill repo rm <owner/repo>
+  mindhead skill add <owner/repo/name> [--name n] [--project p]   copy into your library
+  mindhead skill show <name | owner/repo/name>                its SKILL.md, and what else is in it
+  mindhead skill give <name | owner/repo/name> <workspace>    give one independent agent a skill
+  mindhead skill take <name | owner/repo/name> <workspace>    take back a skill given to one agent
+  mindhead skill share <name> [--project p | --off]   who gets it by itself; --off for nobody, --project p --off for one less
   mindhead skill rm <name>
   mindhead harness                          what there is, in which version, and what each is good for
   mindhead harness update [id]              look for newer versions now, and not only at the next start
@@ -142,10 +154,11 @@ const { values: flags, positionals } = (() => {
         help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, dev: { type: "boolean" }, demo: { type: "boolean" }, deep: { type: "boolean" }, archived: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, problems: { type: "boolean" },
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
+        skill: { type: "string", multiple: true },
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -685,6 +698,13 @@ async function projects([what, target]: string[]): Promise<void> {
   throw new Error("mindhead project add <git url | folder> | set <name> ... | rm <name> [--agents] [--force]");
 }
 
+/** "on" leaves the choice to the orchestrator, also after one was named. A model can have slashes of its own. */
+function assessing(value: string): Partial<Crew> {
+  if (value === "off") return { assessSkills: false };
+  const [harness, ...model] = value === "on" ? [""] : value.split("/");
+  return { assessSkills: true, assessor: { harness: harness!, model: model.join("/") || undefined } };
+}
+
 async function orchestrate(goal: string): Promise<void> {
   const s = await state();
   const p = await project(s);
@@ -700,6 +720,8 @@ async function orchestrate(goal: string): Promise<void> {
     ...(limits ? { allowedModels: flags.models === "all" ? {} : { ...crewOf(p).allowedModels, ...limits } } : {}),
     ...(flags.hosts ? { hosts: await Promise.all(list(flags.hosts).map(async (name) => (await byName(s.hosts, name, "host")).id)) } : {}),
     ...(flags["at-once"] ? { atOnce: Number(flags["at-once"]) } : {}),
+    ...(flags["public-skills"] ? { publicSkills: flags["public-skills"] as Crew["publicSkills"] } : {}),
+    ...(flags["assess-skills"] ? assessing(flags["assess-skills"]) : {}),
   };
   const there = s.workspaces.some((w) => w.projectId === p.id && w.role);
   if (flags.reset || flags.issue !== undefined) {
@@ -801,6 +823,7 @@ async function create(prompt: string): Promise<void> {
   const text = flags.template ? [await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch }), prompt].filter((x) => x.trim()).join("\n\n") : prompt;
   const common = {
     projectId: p.id, harness: flags.harness, model: flags.model === "default" ? "" : flags.model, name: flags.name, base: flags.base, image: flags.image,
+    skills: flags.skill,
     hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined,
     nested: on(flags.containers), egress: egress(),
     limits: { ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
@@ -1027,7 +1050,14 @@ async function secret([what, name]: string[]): Promise<void> {
   await call("secret.set", { scope, name, value });
 }
 
-async function skill([what, target]: string[]): Promise<void> {
+async function skill([what, target, id]: string[]): Promise<void> {
+  if (what === "give" || what === "take") {
+    if (!target || !id) throw new Error(`mindhead skill ${what} <skill> <workspace>`);
+    const w = await workspace(id);
+    const result = what === "give" ? await call("skill.give", { id: w.id, skill: target }) : await call("skill.take", { id: w.id, skill: target });
+    if (result.why) throw new Error(`Saved the change for ${w.name}. ${result.why}`);
+    return console.log(what === "give" ? `Gave ${target} to ${w.name}. ${result.when}` : `Took ${target} from ${w.name}.`);
+  }
   const s = await state();
   const named = async (key: string) => (await byName(s.skills.map((x) => ({ id: x.id, name: x.id, skill: x })), key, "skill")).skill;
   /** Who has a skill, in words: every project, the projects' names, or nobody. */
@@ -1036,8 +1066,56 @@ async function skill([what, target]: string[]): Promise<void> {
   const running = s.workspaces.some((w) => w.state === "running") ? " Running ones too." : "";
   /** Workspaces that should have a skill but didn't take it, one line each. */
   const missing = (k: Pick<SkillInfo, "missing">) => (k.missing ?? []).map((m) => missingLine(s.workspaces.find((w) => w.id === m.workspaceId)?.name ?? m.workspaceId, m.why));
-  const sayMissing = (k: Pick<SkillInfo, "missing">) => { for (const line of missing(k)) console.log(line); };
-  const has = (id: string, projects: SkillInfo["projects"]) => (projects === "all" || projects.length ? `Agents in ${who(projects)} have ${id} now, in all harnesses.${running}` : `No agent has ${id} now; it is kept for when one should.`);
+  const sayMissing = (k: Pick<SkillInfo, "id" | "missing">) => {
+    const why = reservedSkill(k.id);
+    if (why) console.log(why);
+    for (const line of missing(k)) console.log(line);
+  };
+  const has = (id: string, projects: SkillInfo["projects"]) => (projects === "all" || projects.length ? `Agents in ${who(projects)} have ${id} now, in all harnesses.${running}` : `No agent gets ${id} by itself now. An orchestrator can still give it to a task.`);
+  if (what === "repo") {
+    if (target === "ls") {
+      if (!s.skillRepos.length) return console.log("Add a repository with mindhead skill repo add <owner/repo>");
+      for (const r of s.skillRepos) {
+        console.log(`${r.id} at ${r.commit} · orchestrators for ${who(r.projects)}`);
+        for (const k of r.skills) console.log(`  ${k.id}  ${k.why ?? k.description}  (${k.license ?? "no license given"})`);
+      }
+      return;
+    }
+    if (!id) throw new Error("mindhead skill repo add|update|share|rm <owner/repo>");
+    if (target === "add") {
+      const r = await call("skill.repo.add", { id, projects: flags.project ? [(await project(s)).id] : [] });
+      return console.log(`${r.id} at ${r.commit}, ${r.skills.length} skills. See mindhead skill repo ls`);
+    }
+    if (target === "update") {
+      const diff = await call("skill.repo.update", { id });
+      return console.log(`${id} at ${diff.commit}\n${skillChanges(diff)}`);
+    }
+    if (target === "rm") {
+      await call("skill.repo.delete", { id });
+      return console.log(`Removed ${id}. Library copies stay as they are.`);
+    }
+    if (target === "share" && flags.project) {
+      const r = s.skillRepos.find((r) => r.id === id);
+      if (!r) throw new Error(`add ${id} first`);
+      const p = (await project(s)).id;
+      const projects = flags.off ? r.projects.filter((x) => x !== p) : [...new Set([...r.projects, p])];
+      await call("skill.repo.share", { id, projects });
+      return console.log(`${id} saved for ${who(projects)}. Orchestrators can't use it yet.`);
+    }
+    throw new Error("mindhead skill repo share <owner/repo> --project p [--off]");
+  }
+  const from = s.skillRepos.flatMap((r) => r.skills).find((k) => k.id === target);
+  if (from && what === "show") {
+    const { id, commit } = from;
+    console.log(`${id} at ${commit} in ${from.path} · ${from.license ?? "no license given"}`);
+    for (const f of from.files) console.log(`${f.path}  ${f.size} B${from.exec.includes(f.path) ? "  can be run" : ""}`);
+    if (from.why) console.log(from.why);
+    return console.log(await call("skill.repo.get", { id, commit }));
+  }
+  if (from && what === "add") {
+    const k = await call("skill.repo.copy", { id: from.id, commit: from.commit, name: flags.name, projects: flags.project ? [(await project(s)).id] : undefined });
+    return console.log(copyNotice, has(k.id, k.projects));
+  }
   if (!what) {
     if (!s.skills.length) return console.log("No skills yet. Add one with: mindhead skill add <folder>");
     table([["SKILL", "FOR", "FILES", "DESCRIPTION"], ...s.skills.map((k) => [k.id, who(k.projects), String(k.files.length), k.description.split("\n")[0]!])]);
@@ -1054,6 +1132,7 @@ async function skill([what, target]: string[]): Promise<void> {
   }
   if (what === "show" && target) {
     const k = await call("skill.get", { id: (await named(target)).id });
+    if (k.source) console.log(`Copied from ${k.source.repository} at ${k.source.commit} in ${k.source.path}`);
     const entry = Buffer.from(k.content["SKILL.md"]!, "base64").toString();
     process.stdout.write(entry.endsWith("\n") ? entry : `${entry}\n`);
     const others = k.files.filter((f) => f.path !== "SKILL.md");
@@ -1072,14 +1151,14 @@ async function skill([what, target]: string[]): Promise<void> {
     const projects = flags.off ? (p ? list.filter((id) => id !== p.id) : []) : p ? [...new Set([...list, p.id])] : "all";
     await call("skill.update", { id: k.id, projects });
     if (!flags.off) return console.log(has(k.id, projects));
-    return console.log(p ? `Agents in ${p.name} don't have ${k.id} any more.${projects.length ? ` ${who(projects)} still do.` : ""}${running}` : `No agent has ${k.id} any more.${running}`);
+    return console.log(p ? `Agents in ${p.name} don't get ${k.id} by themselves any more.${projects.length ? ` ${who(projects)} still do.` : ""}${running}` : `No agent gets ${k.id} by itself any more.${running && " Running ones lost it."} An orchestrator can still give it to a task, and agents that have it that way keep it.`);
   }
   if (what === "rm" && target) {
     const { id } = await named(target);
     await call("skill.delete", { id });
-    return console.log(`${id} is gone, and no agent has it any more.${running}`);
+    return console.log(`${id} is gone from the library.${running}`);
   }
-  throw new Error("mindhead skill [add <folder | SKILL.md> | show <name> | share <name> [--project p | --off] | rm <name>]");
+  throw new Error("mindhead skill [add <folder | SKILL.md> | show <name> | share <name> | rm <name> | give <skill> <workspace> | take <skill> <workspace>]");
 }
 
 /** Reads a line without showing it. */

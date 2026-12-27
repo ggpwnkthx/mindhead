@@ -97,7 +97,7 @@ function held(app: Controller, w: Workspace) {
       try { text = JSON.parse(i.body).title || "Publish branch"; } catch { text = "Publish branch"; }
     }
     events.push({ at: i.at, id: eventId(i.at, "inbox:" + i.id), inboxId: i.id, by: "agent",
-      kind: i.kind === "ask" ? "question" : i.kind === "publish" ? "publish-request" : "report", text: clean(text, 12000) });
+      kind: i.kind === "ask" || i.kind === "skill" ? "question" : i.kind === "publish" ? "publish-request" : "report", text: clean(text, 12000) });
     if (i.answeredAt && i.answer) events.push({ at: i.answeredAt, id: eventId(i.answeredAt, "answer:" + i.id),
       kind: "answer", inboxId: i.id, by: i.answeredBy ?? (i.to === "user" ? "person" : "agent"), text: clean(i.answer, 12000) });
   }

@@ -76,7 +76,7 @@ test("three agents got the same prompt, each on a harness of its own", () => {
 });
 
 test("the inbox, the queue and the notes have each kind of thing", () => {
-  expect(new Set(state.inbox.map((i) => i.kind))).toEqual(new Set(["ask", "publish", "report"]));
+  expect(new Set(state.inbox.map((i) => i.kind))).toEqual(new Set(["ask", "publish", "report", "skill"]));
   expect(Object.values(state.queued).some((q) => q.items.length > 1)).toBe(true);
   expect(Object.values(state.queued).some((q) => q.paused)).toBe(true);
   expect(state.usage.some((u) => u.limited)).toBe(true);
@@ -125,7 +125,7 @@ const PARAMS: Record<string, unknown> = {
   "file.list": { id: "w_dark", path: "." }, "file.read": { id: "w_dark", path: "src/app.ts" }, "file.write": { id: "w_dark", path: "a", data: "" },
   "git.login": { url: "https://codeberg.org", token: "x" }, "git.look": { url: "git@gitlab.com:a/b.git" },
   "host.add": { target: "a@b" }, "host.probe": { id: "local" }, "host.prune": { id: "local" }, "host.remove": { id: "h_build" }, "host.update": { id: "local", logins: false },
-  "inbox.answer": { id: "i_dark", answer: "yes" }, "inbox.publish": { id: "i_publish", approve: true },
+  "inbox.answer": { id: "i_dark", answer: "yes" }, "inbox.publish": { id: "i_publish", approve: true }, "inbox.skill": { id: "i_skill", approve: true },
   "login.adopt": { workspaceId: "w_dark" }, "login.open": {}, "login.out": { id: "openai" }, "login.update": { id: "openai", use: "key" },
   "note.add": { workspaceId: "w_dark", path: "a", line: 1, side: "new", code: "", body: "x" }, "note.delete": { id: "n_1" }, "note.send": { id: "w_search_claude" },
   "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.reset": { projectId: "p_fw" }, "orchestrator.issues": { projectId: "p_shop", numbers: [52, 49] }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
@@ -136,7 +136,9 @@ const PARAMS: Record<string, unknown> = {
   "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
+  "skill.repo.add": { id: "demo/tools" }, "skill.repo.update": { id: "demo/tools" }, "skill.repo.copy": { id: "demo/tools/example", commit: "demo" },
   "skill.delete": { id: "release-notes" }, "skill.get": { id: "stripe-testing" }, "skill.put": { name: "x", files: { "SKILL.md": "" } }, "skill.update": { id: "release-notes", projects: [] },
+  "skill.give": { id: "w_dark", skill: "release-notes" }, "skill.take": { id: "w_dark", skill: "release-notes" },
   "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },
   "terminal.close": { id: "w_checkout", terminal: "shell-w_checkout-2" }, "terminal.shell": { id: "w_dark" },
   "tests.cancel": { id: "w_search_codex", run: "tr_s2" }, "tests.get": { id: "w_checkout", run: "tr_c5" }, "tests.list": { id: "w_checkout" }, "tests.run": { id: "w_docs" },
@@ -163,7 +165,9 @@ test("the demo answers every method the window calls", async () => {
     const demo = new DemoBackend(demoState());
     // A project without agents, so that it can be removed.
     demo.state().projects.push({ ...demo.state().projects[0]!, id: "p_fw_empty" });
-    const api = demoApi(demo, 1) as unknown as Record<string, ((p: unknown) => unknown) | undefined>;
+    const typed = demoApi(demo, 1);
+    if (method === "skill.take") await typed["skill.give"]({ id: "w_dark", skill: "release-notes" });
+    const api = typed as unknown as Record<string, ((p: unknown) => unknown) | undefined>;
     expect(api[method], `no canned answer for ${method} in src/demo/api.ts`).toBeDefined();
     try {
       // Through JSON, as over the wire.
