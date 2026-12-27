@@ -16,7 +16,11 @@ the box back to how it was. You can pick one:
   the project;
 - in the message box under an agent's chat or terminal;
 - with the search: "Send template … to this agent". One without blanks to fill
-  is sent at once; otherwise a box opens with its text.
+  goes out as it is; otherwise a box opens with its text. While the agent is at
+  work the entry says "Queue template … for this agent", and so does the box's
+  button: it is lined up behind what waits already, and goes in after the
+  agent's turn, like a message from the message box. To interrupt the agent, press
+  "Send now" at the message in the queue.
 
 `{{project}}`, `{{branch}}`, `{{workspace}}` and `{{base}}` are filled in for
 you. Any other blank, like `{{what}}`, is selected in the text: type over it,
@@ -38,6 +42,11 @@ From a command line, what Mindhead knows is filled in, then `--set name=text`
 (several times, for several blanks), then each blank that is left is asked for
 if there is a terminal, and refused if there is none. What you type after
 `mindhead new` or `mindhead send` is added to the template's text.
+
+`mindhead send --template` types it in at once, whatever the agent is doing, as
+`mindhead send` does without a template. That interrupts an agent at work. To line
+something up from a command line, use `mindhead queue add`, which takes a text and
+no template.
 
 ## Terminal commands
 

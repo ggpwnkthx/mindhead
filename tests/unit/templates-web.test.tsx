@@ -2,6 +2,8 @@
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import { useRef, useState } from "react";
+import { demoApi } from "../../src/demo/api.ts";
+import { DemoBackend } from "../../src/demo/backend.ts";
 import { demoState } from "../../src/demo/state.ts";
 import type { PromptTemplate } from "../../src/shared/types.ts";
 import type { Order } from "../../src/web/orders.ts";
@@ -16,8 +18,19 @@ let offered: { label: string; run(): void } | undefined;
 let works = true;
 standIn({
   useApp: () => state, usePrefs: () => ({ picks: {} }), toast: (text: string, opts?: { action?: typeof offered }) => { toasts.push(text); offered = opts?.action; },
-  rpc: async (method: string, p: unknown) => { calls.push({ method, p }); return { id: "w_new" }; },
-  attempt: async (job: () => Promise<unknown>) => (works ? { ok: true, value: await job() } : { ok: false }),
+  rpc: async (method: string, p: unknown) => {
+    calls.push({ method, p });
+    // The queue is the demo's, so that one sees what waits, and where.
+    if (method === "queue.add") return demoApi(new DemoBackend(state), 1)["queue.add"](p as { workspaceId: string; text: string });
+    return { id: "w_new" };
+  },
+  attempt: async (job: () => Promise<unknown>, done?: string | ((r: unknown) => string)) => {
+    if (!works) return { ok: false };
+    const value = await job();
+    if (done) toasts.push(typeof done === "string" ? done : done("sent"));
+    return { ok: true, value };
+  },
+  sentWords: (words: string) => () => words,
 });
 const page = openPage();
 const { SendTemplate, TemplatePick, useBlanks } = await import("../../src/web/snippets.tsx");
@@ -288,7 +301,7 @@ test("the dialog doesn't send a blank, and closes once the text went out", async
   expect(await page.press("Enter")).toBe(true);
   expect(calls).toEqual([]);
   await page.press("Enter", { ctrlKey: true, shiftKey: true });
-  expect(calls).toEqual([{ method: "agent.say", p: { id: "w_search_claude", text: "Move it" } }]);
+  expect(calls).toEqual([{ method: "queue.send", p: { workspaceId: "w_search_claude", text: "Move it" } }]);
   expect(closed()).toBe(1);
 });
 
@@ -305,20 +318,51 @@ test("the dialog closes without sending, by its button and with Escape", async (
 
 // ── From the search ──────────────────────────────────────────────────────
 
-test("the search sends a template without blanks at once, and has the agent's page ask for the others", async () => {
+test("for an idle agent the search sends a template without blanks, and has the agent's page ask for the others", async () => {
   const orders: Order[] = [];
-  const Page = () => { useOrders("w_dark", (o) => { orders.push(o); return true; }); return null; };
-  await page.show(() => <><Palette here={agent("w_dark")} projectId="p_shop" onClose={none} onNew={none} /><Page /></>);
+  const Page = () => { useOrders("w_search_claude", (o) => { orders.push(o); return true; }); return null; };
+  await page.show(() => <><Palette here={agent()} projectId="p_shop" onClose={none} onNew={none} /><Page /></>);
   const input = page.get("input");
   await page.type(input, "send template");
   expect(page.all("#palette-list b").map((b) => b.textContent).filter((t) => t.startsWith("Send"))).toEqual(["Send template port to this agent", "Send template review to this agent"]);
-  expect(page.button("Send template review to this agent").querySelector("small")!.textContent).toBe("Review mindhead/dark-mode.");
+  expect(page.button("Send template review to this agent").querySelector("small")!.textContent).toBe("Review mindhead/search-claude.");
   await page.click(page.button("Send template review to this agent"));
   await page.pass(0);
-  expect(calls).toEqual([{ method: "agent.say", p: { id: "w_dark", text: "Review mindhead/dark-mode.\nWorst first." } }]);
+  expect(calls).toEqual([{ method: "queue.send", p: { workspaceId: "w_search_claude", text: "Review mindhead/search-claude.\nWorst first." } }]);
   expect(orders).toEqual([]);
   await page.click(page.button("Send template port to this agent"));
   await page.pass(0);
   expect(calls).toHaveLength(1);
   expect(orders).toEqual([{ do: "template", template: "port" }]);
+});
+
+describe("an agent at work gets a template after its turn, behind what waits", () => {
+  const line = () => state.queued.w_checkout!.items.map((m) => m.text);
+  const before = ["Validate the email before you enable Pay.", "Then add a test for an empty cart."];
+
+  test("from the search, whose entry says so", async () => {
+    await page.show(() => <Palette here={agent("w_checkout")} projectId="p_shop" onClose={none} onNew={none} />);
+    await page.type(page.get("input"), "template review");
+    expect(page.buttons("Send template review to this agent")).toEqual([]);
+    await page.click(page.button("Queue template review for this agent"));
+    await page.pass(0);
+    expect(calls.map((c) => c.method)).toEqual(["queue.add"]);
+    expect(line()).toEqual([...before, "Review mindhead/checkout-ui.\nWorst first."]);
+    expect(toasts).toEqual(["Queued for checkout-ui"]);
+  });
+
+  test("from the dialog, whose button follows what the agent does", async () => {
+    const { box, closed } = await send("w_checkout", "Move {{what}}");
+    expect(page.get("dialog h2").textContent).toBe("Queue for checkout-ui");
+    await page.type(box, "Move it");
+    state.queued.w_checkout!.ready = true;
+    await page.redraw();
+    expect(page.buttons("SendCtrl+Shift+Enter")).toHaveLength(1);
+    state.queued.w_checkout!.ready = false;
+    await page.redraw();
+    await page.click(page.button("QueueCtrl+Shift+Enter"));
+    expect(calls.map((c) => c.method)).toEqual(["queue.add"]);
+    expect(line()).toEqual([...before, "Move it"]);
+    expect(closed()).toBe(1);
+  });
 });

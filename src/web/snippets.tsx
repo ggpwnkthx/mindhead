@@ -6,7 +6,8 @@ import { ProjectsPick } from "./agent-settings.tsx";
 import { blanks, fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
 import type { AppState, PromptTemplate, SavedCommand, Workspace } from "../shared/types.ts";
 import { withInserted } from "./drafts.ts";
-import { attempt, firstLine, rpc, sentWords, titleOf, toast, useApp } from "./store.ts";
+import { sayTo } from "./say.ts";
+import { attempt, firstLine, rpc, titleOf, toast, useApp } from "./store.ts";
 import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, type Item, keyName, Menu, PageHead, Row, Switch } from "./ui.tsx";
 
 // ── The settings page ────────────────────────────────────────────────────
@@ -238,15 +239,16 @@ export function blanksLeft(text: string): boolean {
   return true;
 }
 
-/** A template for a running agent, with its blanks to fill in or to change, before it is sent. */
+/** A template for a running agent, with its blanks to fill in or to change, before it is sent or, to one at work, lined up. */
 export function SendTemplate({ w, template, onClose }: { w: Workspace; template: PromptTemplate; onClose(): void }) {
   const app = useApp();
   const area = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(() => fill(template.body, knownIn(app, w)).text);
   useBlanks(area, 1);
-  const send = async () => { if (!blanksLeft(text) && (await attempt(() => rpc("agent.say", { id: w.id, text }), sentWords(`Sent to ${titleOf(w)}`))).ok) onClose(); };
+  const say = sayTo(app, w);
+  const send = async () => { if (await say.send(text, titleOf(w))) onClose(); };
   return (
-    <Dialog title={`Send to ${titleOf(w)}`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!text.trim()} run={send} keys={keyName("Enter")}>Send</Act></>}>
+    <Dialog title={`${say.now ? "Send to" : "Queue for"} ${titleOf(w)}`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!text.trim()} run={send} keys={keyName("Enter")}>{say.label}</Act></>}>
       <Field label={template.name} hint="Tab goes from one blank to the next. What you change here is only for this time."><textarea ref={area} rows={8} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && isMod(e)) { e.preventDefault(); void send(); } }} /></Field>
     </Dialog>
   );
