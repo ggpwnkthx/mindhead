@@ -151,7 +151,8 @@ export class AgentStatus {
       this.thread = typeof data["thread-id"] === "string" ? data["thread-id"] : undefined;
       this.rest();
       this.ended(data["last-assistant-message"]);
-      this.set("idle", text(data["last-assistant-message"]));
+      // Even a background title can finish a turn while an OSC 7501 dialog is still open.
+      if (!this.blocked) this.set("idle", text(data["last-assistant-message"]));
     }
   }
 

@@ -313,7 +313,7 @@ What wasn't typed is kept. These gaps are left:
 | --- | --- | --- |
 | Claude Code | its hooks | A question or a plan is known at once. A permission prompt is reported about 6 seconds after it is on the screen (measured with 2.1.358); until then the agent counts as at work. What it asks before a conversation begins, like whether to trust a folder, isn't reported. |
 | Pi | it reports its dialogs (OSC 7501, tried with 1.12.0) | A Pi from before it had these reports, and an extension that draws a question of its own without saying that it blocks. |
-| Codex | a bell or a desktop notification from its terminal, if it sends one | Its hook only says that a turn is over. Its prompts were not tried. |
+| Codex | OSC 7501 reports when a dialog opens and closes. Codex CLI 0.180.0 reported command approval, file-edit approval, and startup folder trust without a bell or desktop notification. | Prompts without a status report or terminal alert can be missed. The turn-complete hook can also fire for background work such as generating a title. It cannot clear a reported dialog. Forced sends selected the default affirmative option in all three trials. |
 | All others | a bell or a desktop notification from the terminal, if they send one | Every prompt that comes without one. |
 
 A prompt that is missed looks like an agent at work, and once the screen has been still for
