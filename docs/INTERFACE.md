@@ -221,7 +221,7 @@ for several. Unfold one for the command, its output or the edit. Point at a mess
 select part of it, to copy it or quote it in your own.
 
 In Chat and Timeline, ⌘F (Ctrl+F) opens the [search of this conversation](#finding-what-was-said),
-even in the answer field or message box. A terminal pane keeps its own search.
+even in the answer field or message box. It also works in a stopped or archived agent’s chat. When another tab has the keyboard beside the conversation, Ctrl+F stays with that tab. A terminal pane keeps its own search.
 
 The steps come from the harness's own record of the conversation, which Mindhead can
 read for Claude Code, Codex, Pi and GitHub Copilot CLI. Chat checks again while it waits
@@ -666,6 +666,8 @@ Shift+Enter to the one before, and "3 of 12" says where you are. The newest hit 
 the next one is further up. The list folds away so that the chat can be seen; an arrow key or other
 words bring it back, and Esc closes the search and stays at the message. Of more than twelve hits
 the newest twelve are there, and it says "3 of the newest 12".
+When a link leads far back in the chat, it reads ten older pages at a time. Choose
+"Keep looking in older messages" to read the next ten.
 
 What you type into an agent's terminal yourself is found as well: it is in the harness's
 transcript.

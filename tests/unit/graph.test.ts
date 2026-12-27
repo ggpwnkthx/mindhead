@@ -87,7 +87,7 @@ describe("the graph view", () => {
       await act(() => { node.click(); });
       const dialog = host.querySelector("dialog[open]")!;
       expect(dialog.querySelector("pre")?.textContent).toBe(task.brief);
-      expect(dialog.textContent).not.toContain("Drop task");
+      expect(dialog.textContent).toContain("Drop task");
       await act(() => { button(dialog, "Close").click(); });
       await act(() => { button(host, "Start an orchestrator").click(); });
       expect(calls).toEqual([{ method: "orchestrator.begin", params: { projectId: "p_shop" } }]);
@@ -146,6 +146,11 @@ describe("the graph view", () => {
       expect(host.querySelector(".graph-outline")).toBeTruthy();
       await click(host, "Show graph");
       await click(host, "Fold tasks without dependencies");
+      await click(host, "Fold finished");
+      await click(host, "Zoom in");
+      const zoomed = transform(host);
+      await click(host, "Fold finished");
+      expect(transform(host)).not.toBe(zoomed);
       await click(host, "Fold finished");
       const initial = transform(host);
       await click(host, "Zoom in");

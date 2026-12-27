@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDemo } from "../../src/demo/index.ts";
 import { serve } from "../../src/server/server.ts";
-import { hasBrowser, startBrowser } from "../e2e/browser.ts";
+import { browserTest, startBrowser } from "./browser.ts";
 import { timelineFixture } from "../../src/demo/timeline.ts";
 import { eventId, page, type ActivityEvent, type ActivityQuery } from "../../src/shared/activity.ts";
 import { eventPaths, filesTouched, filterEntries, Follow, groupTurns, mergeEvents, summarise, toEntry, turnTitle } from "../../src/web/views/timeline/model.ts";
@@ -156,15 +156,15 @@ test("renders every activity and tool kind with text and a time", () => {
   expect(html).not.toContain("<script>");
 });
 
-test.skipIf(!hasBrowser)("Files touched says when a page is missing and Load all adds its file", async () => {
+browserTest("Files touched says when a page is missing and Load all adds its file", async () => {
   const edit = (at: number, path: string): ActivityEvent => ({
     id: eventId(at, path), at, kind: "tool", tool: "edit", name: "Edit", title: path, input: JSON.stringify({ path }), ok: true,
   });
   const now = Date.now();
   const history = [
     edit(now - 86_400_000, "src/old.ts"),
-    ...Array.from({ length: 99 }, (_, i): ActivityEvent => ({
-      at: now - 100 + i, id: eventId(now - 100 + i, "note"), kind: "agent", text: "Working on checkout.",
+    ...Array.from({ length: 199 }, (_, i): ActivityEvent => ({
+      at: now - 200 + i, id: eventId(now - 200 + i, "note"), kind: "agent", text: "Working on checkout.",
     })),
     edit(now, "src/new.ts"),
   ];
@@ -197,3 +197,13 @@ test.skipIf(!hasBrowser)("Files touched says when a page is missing and Load all
     browser.stop();
   }
 }, 30_000);
+
+test("a prompt within a turn splits the elapsed time at the prompt", () => {
+  const turns = groupTurns([
+    { id: "start", at: 0, kind: "turn-start" },
+    { id: "first", at: 0, kind: "person", text: "first" },
+    { id: "second", at: 20000, kind: "person", text: "also this" },
+    { id: "end", at: 60000, kind: "turn-end", ms: 60000 },
+  ]);
+  expect(turns.map(t => [t.ended, t.ms])).toEqual([[true, 20000], [true, 40000]]);
+});

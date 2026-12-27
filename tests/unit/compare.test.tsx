@@ -263,6 +263,10 @@ describe("after keeping one", () => {
 describe("A against B", () => {
   const side = (name: string, text: string, truncated = false) => ({ name, files: patches(text), truncated });
   const none = side("codex", "");
+  test("an empty addition has only its notice", () => {
+    const added = side("claude", "diff --git a/a b/a\nnew file mode 100644\nindex 0000000..e69de29\n");
+    expect(match("a", added, none, true)).toEqual({ words: "Only claude added this file." });
+  });
   const base = "one\ntwo\nthree\nfour\n";
   const edited = (name: string, after?: string, before: string | undefined = base) => side(name, unified([{ path: "a", before, after }]));
   const rename = (name: string) => side(name, "diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n");

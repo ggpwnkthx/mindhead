@@ -258,6 +258,15 @@ describe("an address that leads to a message", () => {
   };
   const many = Array.from({ length: 1000 }, (_, i) => said(i));
 
+  test("a distant link waits for the reader before fetching another batch", async () => {
+    await open("distant", T, "Answer 0", Array.from({ length: 1300 }, (_, i) => said(i)));
+    expect(reads).toBeLessThanOrEqual(11);
+    expect(told).toEqual([]);
+    await page.click(page.button("Keep looking in older messages"));
+    for (let i = 0; i < 10; i++) await page.pass(0);
+    expect(page.get(".chat-row.found").textContent).toContain("Answer 0 is quite plain.");
+  });
+
   test("loads up to its page, draws it and marks it for a moment, and its words for as long as it is the address", async () => {
     await open("far", T + 150 * MINUTE, '"is quite" 150', many);
     expect(reads).toBeGreaterThan(8);

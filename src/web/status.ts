@@ -98,7 +98,7 @@ const TASK: Record<Task["state"], Look> = {
   dropped: look("stopped", "Dropped"),
 };
 
-const WAIT_TONE: Record<Wait["on"], Tone> = { tasks: "held", paused: "held", assessment: "held", approval: "needs", removal: "held", host: "held", service: "held", room: "next" };
+const WAIT_TONE: Record<Wait["on"], Tone> = { archived: "held", tasks: "held", paused: "held", assessment: "held", approval: "needs", removal: "held", host: "held", service: "held", room: "next" };
 
 /**
  * While its agent is at it, a task looks like its agent. `status` is that agent's, where it is there already.

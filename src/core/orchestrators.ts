@@ -17,6 +17,7 @@ import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempt
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
+import { fitsTask } from "../shared/waiting.ts";
 import { AtPrompt } from "../shared/prompt.ts";
 import { quoted } from "../shared/quote.ts";
 import { skillFolders, skillIds } from "../shared/skills.ts";
@@ -961,8 +962,7 @@ export class Orchestrators {
 
   /** The host with the least to do for its size, among those that will do. */
   private place(lead: WorkspaceConfig, task: Task, crew: Crew): string | undefined {
-    const fits = (h: Host) => h.state === "online" && (!lead.nested || h.facts!.nesting.ok);
-    const hosts = this.app.hosts.all().filter((h) => (task.hostId ? h.id === task.hostId : crew.hosts.includes(h.id)) && fits(h));
+    const hosts = this.app.hosts.all().filter((h) => (task.hostId ? h.id === task.hostId : crew.hosts.includes(h.id)) && fitsTask(h, lead.nested));
     const running = this.app.workspaces.all().filter((w) => w.state === "running" || w.state === "creating");
     const load = (h: Host) => (running.filter((w) => w.hostId === h.id).length + 1) / h.facts!.cpus;
     return hosts.toSorted((a, b) => load(a) - load(b) || crew.hosts.indexOf(a.id) - crew.hosts.indexOf(b.id))[0]?.id;

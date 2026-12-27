@@ -113,10 +113,11 @@ export function match(path: string, a: Side, b: Side, sameBase: boolean): Match 
   const [one, other] = x.patch ? [x, y] : [y, x];
   if (!one.patch) return { words: "Neither of these two changed this file." };
   if (one.patch.oldPath) return { words: sentence(one) + " " + sentence(other, one) };
+  const edits = lines(one === x ? reversed(one.patch) : one.patch);
   return {
     words: (one.patch.status === "added" ? `Only ${one.name} added this file.` : `Only ${one.name} changed this file. ${other.name} has it as it was when they started.`)
       + (one.truncated ? " Only part of its changes arrived, so there may be more." : ""),
-    edits: lines(one === x ? reversed(one.patch) : one.patch),
+    ...edits.length ? { edits } : {},
   };
 }
 

@@ -17,7 +17,7 @@ import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
 import { SignalBadge, SignalList } from "../ui/task-signals.tsx";
 import { openWorkspace, useProject, useTaskLook } from "./kit.ts";
-import { type Bounds, useCanvas } from "./graph/canvas.ts";
+import { type Bounds, resetCamera, useCanvas } from "./graph/canvas.ts";
 import { criticalChain, type Edge, layoutPlan, type Plan, type PlanTask, relatives } from "./graph/layout.ts";
 import "./graph.css";
 
@@ -59,7 +59,7 @@ function ProjectGraph({ projectId }: { projectId: string }) {
     The graph shows the tasks the orchestrator plans and what each task waits for.
   </Empty>;
   return <>
-    {!project.lead && <Banner icon={Bot} actions={action}><p>This plan has no orchestrator. Nothing starts until one takes it over.</p></Banner>}
+    {!project.lead && <Banner icon={Bot} actions={action}><p>{archived ? "The orchestrator is archived. Bring it back to continue the plan." : "This plan has no orchestrator. Nothing starts until one takes it over."}</p></Banner>}
     <TaskPlan projectId={projectId} tasks={project.tasks} hasLead={!!project.lead} />
   </>;
 }
@@ -73,7 +73,10 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
   const narrow = useNarrow();
   const [prefs, setPrefs] = useStored<GraphPrefs>(`graph.${projectId}`, {});
   const { outline = narrow, foldIndependent = false, foldFinished = false } = prefs;
-  const pick = (patch: GraphPrefs) => setPrefs({ ...prefs, ...patch });
+  const pick = (patch: GraphPrefs) => {
+    if (patch.foldFinished !== undefined || patch.foldIndependent !== undefined) resetCamera(projectId);
+    setPrefs({ ...prefs, ...patch });
+  };
   const [selected, setSelected] = useState<string>();
   // The window gets whole snapshots. Only changes to the plan should redo its geometry.
   const topology = JSON.stringify(tasks.map(({ id, name, after }) => ({ id, name, after })));
@@ -121,7 +124,7 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
       Show all tasks to see the full plan.
     </Empty>}
     <div className="graph-diagram" hidden={outline || !visible.size}>
-      <Diagram {...{ projectId, plan, rows, visible, chain }} onOpen={setSelected} />
+      <Diagram key={`${foldIndependent} ${foldFinished}`} {...{ projectId, plan, rows, visible, chain }} onOpen={setSelected} />
     </div>
     {outline && visible.size > 0 && <div className="graph-outline">
       <h2>Task outline</h2>
@@ -256,7 +259,7 @@ function TaskDetail({ row, cycle, hasLead, onClose }: { row: Row; cycle: boolean
   const { needs } = inboxOf(app, useSeen());
   const approval = hasLead && row.wait?.on === "approval" ? entryOf(needs, { task }) : undefined;
   const [confirmDrop, setConfirm] = useState(false);
-  const canDrop = hasLead && !finished(task);
+  const canDrop = !finished(task);
   const confirm = confirmDrop && canDrop;
   const [error, setError] = useState("");
   const harnessId = agent?.harness ?? task.harness;

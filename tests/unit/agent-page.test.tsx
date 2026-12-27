@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDemo } from "../../src/demo/index.ts";
 import { serve } from "../../src/server/server.ts";
-import { hasBrowser, startBrowser } from "../e2e/browser.ts";
+import { browserTest, startBrowser } from "./browser.ts";
 import { demoState } from "../../src/demo/state.ts";
 import type { AppState } from "../../src/shared/types.ts";
 import { type AgentTab, parseRoute, type Reading, type Route } from "../../src/web/route.ts";
@@ -160,7 +160,7 @@ test("the agent page shows a pending question once above the chat", () => {
   expect(aboveChat.indexOf(question)).toBeLessThan(aboveChat.indexOf('aria-label="Your answer"'));
 });
 
-test.skipIf(!hasBrowser)("Ctrl+F opens conversation search from the answer, composer, Timeline and page body", async () => {
+browserTest("Ctrl+F opens conversation search from the answer, composer, Timeline and page body", async () => {
   const browser = await startBrowser();
   try {
     const server = await serve({ port: 0, demo: createDemo() });
@@ -261,3 +261,56 @@ describe("what is lined up for one that doesn't run", () => {
     expect(start(page("w_flaky", { of: { ...app, queued: {} } }))).not.toContain("data-tip");
   });
 });
+
+browserTest("a long question can be read in full on a phone", async () => {
+  const browser = await startBrowser();
+  try {
+    const demo = createDemo();
+    demo.app.state().inbox.find(i => i.id === "i_dark")!.body = "Should we keep this option? ".repeat(40);
+    const server = await serve({ port: 0, demo });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_dark/chat`);
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      const question = 'document.querySelector(".answer-question")';
+      const toggle = 'document.querySelector(".answer-question-toggle")';
+      await page.until(`${question} && ${question}.scrollHeight > ${question}.clientHeight`);
+      await page.until(`${toggle}?.textContent === "Show all"`);
+      await page.run(`${toggle}.click()`);
+      await page.until(`${question}.scrollHeight <= ${question}.clientHeight`);
+      expect(await page.run(`${toggle}.textContent`)).toBe("Show less");
+      await page.close();
+    } finally { server.stop(); }
+  } finally { browser.stop(); }
+}, 30_000);
+
+browserTest("Ctrl+F belongs to the visible chat, including read-only chats, and leaves adjacent tabs alone", async () => {
+  const browser = await startBrowser();
+  try {
+    const server = await serve({ port: 0, demo: createDemo() });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_checkout/tests`);
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 800, deviceScaleFactor: 1, mobile: false });
+      const find = async (selector: string) => {
+        const target = `document.querySelector('${selector}')`;
+        await page.until(`!!${target} && !!document.querySelector(".chat")`);
+        return page.run(`(() => {
+          const field = ${target};
+          field.tabIndex = 0;
+          field.focus();
+          return !field.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true }));
+        })()`);
+      };
+      const taken = [await find('[aria-label="Filter tests"]')];
+      for (const id of ["w_flaky", "w_banner"]) {
+        await page.run(`location.hash = "#/w/${id}/chat"`);
+        taken.push(await find(`.chat[data-workspace="${id}"]`));
+        if (taken.at(-1)) {
+          await page.until('!!document.querySelector(\'dialog[open] [aria-label="Search conversations"]\')');
+          await page.key("Escape");
+        }
+      }
+      expect(taken).toEqual([false, true, true]);
+      await page.close();
+    } finally { server.stop(); }
+  } finally { browser.stop(); }
+}, 30_000);

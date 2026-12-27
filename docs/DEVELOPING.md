@@ -8,9 +8,9 @@ bun run test:e2e               # real containers on this machine
 MINDHEAD_E2E_HOSTS=local,you@build-server:22 bun run test:e2e
 ```
 
-The preview tests use Chrome or Chromium on `PATH`, or a browser set with
+The preview and window browser tests use Chrome or Chromium on `PATH`, or a browser set with
 `MINDHEAD_E2E_BROWSER`. When there is no browser, the suite prints one line
-and skips the preview tests. Set `MINDHEAD_E2E_REQUIRE_BROWSER=1` to fail the
+and skips those tests. Set `MINDHEAD_E2E_REQUIRE_BROWSER=1` to fail the
 suite if there is no browser. When the test runner starts Chromium as root or
 Chromium can't use its sandbox, it starts Chromium with `--no-sandbox`.
 
