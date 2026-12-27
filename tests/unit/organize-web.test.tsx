@@ -241,3 +241,15 @@ test("At hand marks the pinned ones, and leads to those it has no place for", as
 test("the note of Pin says where a pinned one is, also where there is no At hand", () => {
   expect(organizeItems(agent(ORDINARY))[0]).toMatchObject({ label: "Pin", note: "Keeps it at hand, and under Agents, Pinned" });
 });
+
+test("the menu and the search agree on who can be archived: not one that is being made or removed", async () => {
+  /** Whether the place offers it as something that can be pressed. The menu greys out what it can't do, the search leaves it out. */
+  const offers = async (place: keyof typeof PLACES, state: Workspace["state"]) => {
+    agent(ORDINARY).state = state;
+    await PLACES[place](ORDINARY);
+    return page.buttons("Archive").some((b) => !b.disabled);
+  };
+  for (const [state, can] of [["creating", false], ["removing", false], ["running", true], ["stopped", true], ["error", true], ["unreachable", true]] as const) {
+    for (const place of ["the menu", "the search"] as const) expect([place, state, await offers(place, state)]).toEqual([place, state, can]);
+  }
+});

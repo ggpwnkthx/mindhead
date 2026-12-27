@@ -195,7 +195,7 @@ function Facts({ w, blocked }: { w: Workspace; blocked: number }) {
       <button type="button" disabled={!ref} onClick={() => { if (ref) { void copy(ref); toast(branch ? "Copied the branch's name" : "Copied the commit"); } }} data-tip={branch ? "Copy the branch's name" : "Copy the commit"}><GitBranch /><span>{branchStatus(w).branch}</span></button>
       <a href={env}><NetIcon />{networkName(w.egress.mode)}{blocked > 0 && <b className="warn">{blocked} blocked</b>}</a>
       {w.audit && <a href={env} className={w.audit.ok ? "" : "bad"}><StatusSign tone={auditLook(w.audit).tone} size={12} />{auditLook(w.audit).label}</a>}
-      {/* Otherwise that is beside the box to write in, which one that doesn't run hasn't got. */}
+      {/* While it runs that is beside its message box. The box of one that doesn't only lines up messages. */}
       {w.state !== "running" && <HarnessModel w={w} />}
       <TurnFact w={w} />
     </div>

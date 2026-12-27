@@ -2,7 +2,7 @@
 
 import { Archive, ArchiveRestore, CircleStop, Ellipsis, GitCompare, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { pinned } from "../../shared/organizing.ts";
+import { canArchive, pinned } from "../../shared/organizing.ts";
 import type { Workspace } from "../../shared/types.ts";
 import { useAgentMenu } from "../agent/menu.tsx";
 import { Counts } from "../changes.tsx";
@@ -113,7 +113,7 @@ export function AgentsPage({ filter }: { filter: AgentFilter }) {
   const running = picked.filter((w) => w.state === "running");
   const compare = picked.length >= 2 && picked.length <= SIDE_BY_SIDE && picked.every((w) => w.projectId === picked[0]!.projectId && !w.archivedAt);
   const away = picked.filter((w) => w.archivedAt);
-  const toPut = picked.filter((w) => !w.archivedAt && w.state !== "creating" && w.state !== "removing");
+  const toPut = picked.filter(canArchive);
   return (
     <Level header={<Header title="Agents"><Button icon={Plus} aria-label="New agent" onClick={() => newAgent()}>{!narrow && "New agent"}</Button></Header>}>
       {narrow ? <div className="agents-switch">

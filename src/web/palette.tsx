@@ -2,6 +2,7 @@
 
 import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Plus, Search, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { canArchive } from "../shared/organizing.ts";
 import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
 import type { Workspace } from "../shared/types.ts";
@@ -80,7 +81,7 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
             })),
           ] : [{ id: "start", group: mine, label: "Start", icon: CirclePlay, run: () => void attempt(() => rpc("workspace.start", { id: here.id })) }]),
           { id: "pin", group: mine, label: here.pinnedAt ? "Unpin" : "Pin", icon: here.pinnedAt ? PinOff : Pin, run: () => void pin(here) },
-          { id: "archive", group: mine, label: "Archive", note: "Stops it and puts it out of the way", icon: Archive, keys: keyName("E"), run: () => void putAway([here]) },
+          ...(canArchive(here) ? [{ id: "archive", group: mine, label: "Archive", note: "Stops it and puts it out of the way", icon: Archive, keys: keyName("E"), run: () => void putAway([here]) }] : []),
         ]),
         { id: "remove", group: mine, label: "Remove", icon: Trash2, run: () => order(here.id, { do: "remove" }) },
       ] : []),

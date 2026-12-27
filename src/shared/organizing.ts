@@ -21,9 +21,12 @@ export const midTurn = (w: Pick<Workspace, "state" | "agent">): boolean => w.sta
 
 export const isBack = (name: string, { cut }: Back): string => `${name} is back${cut ? ". The turn it was in was cut short." : ""}`;
 
+/** Whether archiving is offered. One that is being made or removed has to get to the end of that first. */
+export const canArchive = (w: Pick<Workspace, "state" | "archivedAt">): boolean => !w.archivedAt && w.state !== "creating" && w.state !== "removing";
+
 /** Why this one can't be archived right now, if it can't: who is at work under it would be left without it. */
 export function whyNotArchived(w: Pick<Workspace, "id" | "name" | "role" | "state">, all: Workspace[]): string | undefined {
-  if (w.state === "creating" || w.state === "removing") return `${w.name} is busy; try again in a moment`;
+  if (!canArchive({ state: w.state })) return `${w.name} is busy; try again in a moment`;
   const under = all.filter((x) => x.parentId === w.id && !x.archivedAt && ["running", "creating", "unreachable"].includes(x.state)).map((x) => x.name);
   return under.length ? `${w.role ? "its agents are" : "what it started is"} still running: ${under.join(", ")}. Stop or remove them first` : undefined;
 }
