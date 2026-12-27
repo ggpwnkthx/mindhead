@@ -163,8 +163,8 @@ browserTest("Files touched says when a page is missing and Load all adds its fil
   const now = Date.now();
   const history = [
     edit(now - 86_400_000, "src/old.ts"),
-    ...Array.from({ length: 99 }, (_, i): ActivityEvent => ({
-      at: now - 100 + i, id: eventId(now - 100 + i, "note"), kind: "agent", text: "Working on checkout.",
+    ...Array.from({ length: 199 }, (_, i): ActivityEvent => ({
+      at: now - 200 + i, id: eventId(now - 200 + i, "note"), kind: "agent", text: "Working on checkout.",
     })),
     edit(now, "src/new.ts"),
   ];

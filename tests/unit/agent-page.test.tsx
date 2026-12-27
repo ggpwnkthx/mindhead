@@ -261,3 +261,24 @@ describe("what is lined up for one that doesn't run", () => {
     expect(start(page("w_flaky", { of: { ...app, queued: {} } }))).not.toContain("data-tip");
   });
 });
+
+browserTest("a long question can be read in full on a phone", async () => {
+  const browser = await startBrowser();
+  try {
+    const demo = createDemo();
+    demo.app.state().inbox.find(i => i.id === "i_dark")!.body = "Should we keep this option? ".repeat(40);
+    const server = await serve({ port: 0, demo });
+    try {
+      const page = await browser.open(`${server.info.url}/#/w/w_dark/chat`);
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      const question = 'document.querySelector(".answer-question")';
+      const toggle = 'document.querySelector(".answer-question-toggle")';
+      await page.until(`${question} && ${question}.scrollHeight > ${question}.clientHeight`);
+      await page.until(`${toggle}?.textContent === "Show all"`);
+      await page.run(`${toggle}.click()`);
+      await page.until(`${question}.scrollHeight <= ${question}.clientHeight`);
+      expect(await page.run(`${toggle}.textContent`)).toBe("Show less");
+      await page.close();
+    } finally { server.stop(); }
+  } finally { browser.stop(); }
+}, 30_000);
