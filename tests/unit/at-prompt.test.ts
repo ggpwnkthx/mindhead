@@ -121,7 +121,14 @@ describe("what the controller types", () => {
       for (const send of [() => api["queue.send"]({ workspaceId: config.id, text: "x", force }), () => api["queue.send"]({ workspaceId: config.id, id: item.id, force }), () => api["agent.say"]({ id: config.id, text: "x", force })]) expect(await thrownBy(send())).toBeInstanceOf(AtPrompt);
     }
     expect([typed(), items()]).toEqual([[], ["one"]]);
-    expect(await api["queue.send"]({ workspaceId: config.id, id: item.id, force: true })).toBe("sent");
+    // The refusal names the terminal, also over the wire, and a yes may name it back. For another one it is no yes: the message waits.
+    const refused = failure(await thrownBy(api["queue.send"]({ workspaceId: config.id, id: item.id })));
+    expect(refused.atPrompt).toEqual({ line: undefined, terminal: "agent-1" });
+    expect((thrown(refused) as AtPrompt).terminal).toBe("agent-1");
+    expect(await api["queue.send"]({ workspaceId: config.id, id: item.id, force: "agent-2" })).toBe("later");
+    expect([typed(), items()]).toEqual([[], ["one"]]);
+    expect(await api["queue.send"]({ workspaceId: config.id, id: item.id, force: "agent-1" })).toBe("sent");
+    expect(await api["queue.send"]({ workspaceId: config.id, text: "two", force: true })).toBe("sent");
   });
 
   test("a text whose Enter wasn't pressed isn't sent, and the refusal doesn't say that nothing was typed", async () => {

@@ -1004,8 +1004,12 @@ export interface QueuedMessage {
   first?: boolean;
   /** It is being sent at once right now. Found at a start of Mindhead, it was when the last one ended. */
   sending?: boolean;
-  /** It may have gone in: no answer came, and its workspace couldn't write down what was typed. Only a person sends it again. */
+  /** It may have gone in: no answer came, and its workspace couldn't write down what was typed. Or it was taken out and put back after a try without an answer, or stands half typed where nobody can see it. Only a person sends it again. */
   maybe?: boolean;
+  /** It was asked to be typed and no answer came, so it may have been. The queue asks again, under the same name. */
+  tried?: boolean;
+  /** What its workspace knows it by, if that isn't made of its id and text: see `deliveryOf`. Gone with another text. */
+  as?: string;
 }
 
 /** What was taken out of a queue, with the ids of the whole line as it was, so that it can be put back at its place. */

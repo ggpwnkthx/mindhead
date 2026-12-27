@@ -146,7 +146,8 @@ describe("at a prompt in its terminal", () => {
       expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", undefined], ["agent.say", undefined], ["orchestrator.begin", undefined], ["orchestrator.issues", undefined], ["queue.send", undefined]]);
       atPrompt = [];
       expect(await Promise.all(ways.map(([, args]) => run(...args, "--force")))).toEqual(ways.map(([, , answer]) => answer));
-      expect(atPrompt.map(([, p]) => p.force)).toEqual([true, true, true, true, true]);
+      // The yes is for the agent's terminal as the command saw it: one that is started later isn't typed into with it.
+      expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", "agent-w_checkout"], ["agent.say", "agent-w_checkout"], ["orchestrator.begin", "agent-w_lead"], ["orchestrator.issues", "agent-w_lead"], ["queue.send", "agent-w_checkout"]]);
     } finally { atPrompt = undefined; }
   });
 });

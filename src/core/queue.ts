@@ -9,8 +9,15 @@
  * is stopped, the queue holds and says why. A person can always send one
  * message at once, ahead of all of this. At a prompt in its terminal that takes
  * a word more, since Enter could answer it: see shared/prompt.ts. And while its
- * workspace is still being brought up that waits here too, first in line: an
- * agent hears its task before anything else.
+ * workspace is still being brought up, or its task is still being typed, that
+ * waits here too, first in line (`first`): an agent hears its task before
+ * anything else. What waits like that was meant to go in at once, so a pause
+ * of the queue doesn't hold it: that is for what was lined up.
+ *
+ * A turn is waited for as far as it can be seen. One that never shows as work
+ * is over when the agent is idle and its state has changed since the message
+ * went in, or after `staleMs`. The turns are in memory: after a restart of
+ * Mindhead the next message goes as soon as its agent is idle.
  *
  * A message that somebody is editing is held, and the next one goes ahead of
  * it. Each window says so again and again while it has the edit open; once all
@@ -24,18 +31,20 @@
  *     person's queue is one message per turn;
  *   - anything that goes in starts a turn, which the queue waits out like its own.
  *
- * It is kept in the store, so a restart or a closed laptop loses nothing. That
- * goes for one that is being typed in, too: it is out only once it is known to
- * have gone in. If that can't be found out, it stays and says so (`maybe`), and
- * only a person sends it again.
+ * It is kept in the store, so a restart or a closed laptop loses nothing that
+ * is in it. That goes for one that is being typed in, too: it is out only once
+ * it is known to have gone in. If that can't be found out, it stays and says so
+ * (`maybe`), and only a person sends it again. A text that is said at once and
+ * was never lined up is in here only from when it had to wait, or no answer
+ * came: until then Mindhead has it in memory alone.
  */
 
 import { isBlank } from "../shared/plain.ts";
-import { atPrompt, promptLine } from "../shared/prompt.ts";
+import { atPrompt, type Force, promptLine } from "../shared/prompt.ts";
 import { Unanswered } from "../shared/protocol.ts";
 import type { AppState, SentHow, QueuedMessage, Said, TakenOut, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
-import { delivery, newId } from "./names.ts";
+import { delivery, deliveryOf, newId } from "./names.ts";
 
 interface Turn {
   /** It has been seen working since the message went in. */
@@ -76,7 +85,7 @@ export class Queue {
   start(): void {
     // Mindhead ended while these were sent at once. The first thing is to find out whether they went in; the workspace knows them by their id.
     for (const m of this.app.store.queued.all().filter((m) => m.sending)) {
-      this.keep(m.workspaceId, m.text, m.by ?? "person", m.id, m.maybe);
+      this.keep(m.workspaceId, m.text, m.by ?? "person", m.id, m.maybe, true);
       if (!m.by) this.app.orchestrators.heard(m.workspaceId, m.text, m.maybe ? "maybe" : "unsure");
     }
     this.timer = setInterval(() => this.flush(), 2000);
@@ -98,11 +107,11 @@ export class Queue {
     return item;
   }
 
-  update(id: string, text: string): QueuedMessage {
-    const now = this.waiting(id);
+  update(id: string, text: string, workspaceId?: string): QueuedMessage {
+    const now = this.waiting(id, workspaceId);
     const next = said(text);
     // With another text it is another message, and that one hasn't been sent.
-    const item = this.app.store.queued.put({ ...now, text: next, maybe: next === now.text ? now.maybe : undefined });
+    const item = this.app.store.queued.put(next === now.text ? now : { ...now, text: next, maybe: undefined, tried: undefined, as: undefined });
     this.app.changed();
     return item;
   }
@@ -144,8 +153,8 @@ export class Queue {
   }
 
   /** Puts a message at a place in the line, counting from 0; the others close up. */
-  move(id: string, to: number): void {
-    const item = this.item(id);
+  move(id: string, to: number, workspaceId?: string): void {
+    const item = this.item(id, workspaceId);
     const rest = this.items(item.workspaceId).filter((m) => m.id !== item.id);
     if (!Number.isInteger(to) || to < 0 || to > rest.length) throw new Error(`a place in the line is between 1 and ${rest.length + 1}`);
     rest.splice(to, 0, item);
@@ -154,8 +163,9 @@ export class Queue {
   }
 
   /** Takes one out. Nothing comes back for one that went out already, or is being typed in right now. */
-  delete(id: string): TakenOut {
+  delete(id: string, workspaceId?: string): TakenOut {
     const item = this.app.store.queued.get(id);
+    if (item) this.item(id, workspaceId);
     return item ? this.remove(item.workspaceId, (m) => m.id === id) : { items: [], line: [] };
   }
 
@@ -183,9 +193,14 @@ export class Queue {
    * Each only once: a window that didn't hear the answer tries again, and by
    * then the message may have gone out. That answer gets lost when Mindhead ends,
    * for one, so what was put back is remembered in the store.
+   *
+   * One that was tried without an answer may have gone in, and while it was out
+   * its workspace was free to forget that. So it comes back as what may not
+   * have arrived, and only a person sends it again.
    */
   putBack(workspaceId: string, { items, line }: TakenOut): void {
     this.app.workspaces.config(workspaceId);
+    if (items.some((m) => m.workspaceId !== workspaceId)) throw new Error("that message is in another agent's queue");
     const now = this.items(workspaceId);
     const before = this.backAlready();
     for (const item of [...items].sort((a, b) => line.indexOf(a.id) - line.indexOf(b.id))) {
@@ -195,7 +210,7 @@ export class Queue {
       const behind = now.findIndex((m) => line.slice(place + 1).includes(m.id));
       // What has to go in first stays first.
       const at = ahead >= 0 ? ahead + 1 : behind >= 0 ? behind : item.first ? 0 : now.findLastIndex((m) => m.first) + 1;
-      now.splice(at, 0, { ...item, workspaceId, text: said(item.text) });
+      now.splice(at, 0, { ...item, workspaceId, text: said(item.text), ...(item.tried ? { maybe: true } : {}) });
       this.isBack({ ...item, workspaceId });
     }
     now.forEach((m, pos) => this.app.store.queued.put({ ...m, pos }));
@@ -244,8 +259,8 @@ export class Queue {
   }
 
   /** Sends one message at once, ahead of the queue and whatever the agent is doing. At a prompt in its terminal only with `force`; without, it stays where it was. */
-  async send(p: { workspaceId: string; id?: string; text?: string; force?: boolean }): Promise<SentHow> {
-    const item = p.id ? this.waiting(p.id) : undefined;
+  async send(p: { workspaceId: string; id?: string; text?: string; force?: Force }): Promise<SentHow> {
+    const item = p.id ? this.waiting(p.id, p.workspaceId) : undefined;
     if (!item) return this.say(p.workspaceId, said(p.text ?? ""), undefined, p.force);
     const { queued } = this.app.store;
     // It stays in the line until it is known to have gone in, but nobody else can take it.
@@ -272,7 +287,7 @@ export class Queue {
   }
 
   /** Said now, as the person asked: it interrupts, and starts a turn that the queue waits out. Kept for later, it starts none. */
-  async say(workspaceId: string, text: string, by: Said["by"] = "person", force = false, message?: string): Promise<SentHow> {
+  async say(workspaceId: string, text: string, by: Said["by"] = "person", force: Force = false, message?: string): Promise<SentHow> {
     const at = Date.now();
     this.saying.set(workspaceId, (this.saying.get(workspaceId) ?? 0) + 1);
     try {
@@ -296,19 +311,39 @@ export class Queue {
     if (!now || now.sentAt <= at) this.turns.set(workspaceId, { began: false, sentAt: at });
   }
 
-  /** Keeps what can't be typed yet, or may not have been, behind what was kept like this before and ahead of what was lined up. With `maybe` only a person sends it again. */
-  keep(workspaceId: string, text: string, by: Said["by"], id: string = newId(), maybe?: boolean): void {
+  /** Keeps what can't be typed yet, or may not have been, behind what was kept like this before and ahead of what was lined up. With `maybe` only a person sends it again. `tried`: it was asked to be typed, and no answer came. `as`: what its workspace knows it by already. */
+  keep(workspaceId: string, text: string, by: Said["by"], id: string = newId(), maybe?: boolean, tried?: boolean, as?: string): void {
+    const clean = said(text);
+    const was = this.app.store.queued.get(id);
+    as ??= was?.text === clean ? was.as : undefined;
     const items = this.items(workspaceId).filter((m) => m.id !== id);
     const at = items.findLastIndex((m) => m.first) + 1;
-    items.splice(at, 0, { id, workspaceId, text: said(text), pos: at, at: Date.now(), first: true, ...(by === "person" ? {} : { by }), ...(maybe ? { maybe } : {}) });
+    items.splice(at, 0, { id, workspaceId, text: clean, pos: at, at: Date.now(), first: true, ...(by === "person" ? {} : { by }), ...(maybe ? { maybe } : {}), ...(tried ? { tried } : {}), ...(as ? { as } : {}) });
     items.forEach((m, pos) => this.app.store.queued.put({ ...m, pos }));
     this.app.changed();
   }
 
-  /** It is about to be typed where that can't be written down. If no answer comes, nobody knows whether it was. */
+  /** It is about to be typed where that can't be written down. If no answer comes, nobody knows whether it was. With false: the workspace said that it wasn't typed. */
   doubt(id: string, maybe = true): void {
     const item = this.app.store.queued.get(id);
-    if (item) this.app.store.queued.put({ ...item, maybe: maybe || undefined });
+    if (item) this.app.store.queued.put({ ...item, maybe: maybe || undefined, ...(maybe ? {} : { tried: undefined }) });
+  }
+
+  /** What the workspace knows this message by, when it is said as `text`. */
+  as(id: string, text: string): string {
+    const item = this.app.store.queued.get(id);
+    return item && item.text === said(text) ? deliveryOf(item) : delivery(id, text);
+  }
+
+  /** Does something wait that was said at once and kept: a goal, say, that couldn't be typed yet, or may be typed still? What is said after it lines up behind it. Not what only a person sends again. */
+  owed(workspaceId: string): boolean {
+    return this.items(workspaceId).some((m) => m.first && !m.maybe && !m.by);
+  }
+
+  /** Somebody else is typing this one in, or has stopped: until then nobody sends, changes or removes it. */
+  reserve(id: string, on: boolean): void {
+    if (on) this.going.add(id);
+    else this.going.delete(id);
   }
 
   /** Takes everything out that waits for a workspace, for the one that comes in its place. */
@@ -406,7 +441,9 @@ export class Queue {
     this.going.add(head.id);
     const now = Date.now();
     try {
-      const { taken, at } = await this.app.workspaces.tell(id, head.text, delivery(head.id, head.text), () => this.doubt(head.id));
+      const { taken, at, half } = await this.app.workspaces.tell(id, head.text, deliveryOf(head), () => this.doubt(head.id));
+      // Half typed, and nobody can tell whether it still stands there: a person looks, and the next one doesn't wait for that.
+      if (half) return this.doubt(head.id);
       if (!taken) return this.doubt(head.id, false);
       // Typed just now, or at an earlier try that got no answer.
       this.beginTurn(id, Math.min(now, at));
@@ -419,7 +456,9 @@ export class Queue {
       this.app.changed();
     } catch (err) {
       // It went away in the meantime. The message is still here, and if it went in all the same, the next try finds out. Where that can't be, there is none.
+      const now = this.app.store.queued.get(head.id);
       if (!(err instanceof Unanswered)) this.doubt(head.id, false);
+      else if (now && !now.tried) this.app.store.queued.put({ ...now, tried: true });
     } finally {
       this.speaking.delete(id);
       this.going.delete(head.id);
@@ -446,15 +485,17 @@ export class Queue {
     return this.app.store.queued.all().filter((m) => m.workspaceId === workspaceId).sort((a, b) => a.pos - b.pos || a.at - b.at);
   }
 
-  private item(id: string): QueuedMessage {
+  /** With the workspace it was asked for, if that was said: an id alone doesn't reach into another agent's queue. */
+  private item(id: string, workspaceId?: string): QueuedMessage {
     const found = this.app.store.queued.get(id);
     if (!found) throw new Error("that message isn't in the queue any more");
+    if (workspaceId !== undefined && found.workspaceId !== workspaceId) throw new Error("that message is in another agent's queue");
     return found;
   }
 
   /** The same, for what comes too late once it is being typed in: a new text would be lost, and sent again it would go in twice. */
-  private waiting(id: string): QueuedMessage {
-    const found = this.item(id);
+  private waiting(id: string, workspaceId?: string): QueuedMessage {
+    const found = this.item(id, workspaceId);
     if (this.going.has(id)) throw new Error("that message is going out right now");
     return found;
   }

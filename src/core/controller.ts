@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { type AppState, type SentHow, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { cut, dataFrom, quoted } from "../shared/quote.ts";
 import { testCommand } from "../shared/tests.ts";
+import type { Force } from "../shared/prompt.ts";
 import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
@@ -365,7 +366,7 @@ export class Controller {
   }
 
   /** All notes that weren't sent yet, as one message to the agent. */
-  async sendNotes(workspaceId: string, extra?: string, force = false): Promise<SentHow> {
+  async sendNotes(workspaceId: string, extra?: string, force: Force = false): Promise<SentHow> {
     const notes = this.store.notes.all().filter((n) => n.workspaceId === workspaceId && !n.sentAt);
     if (!notes.length && !extra?.trim()) throw new Error("there are no notes to send");
     const how = await this.queue.say(workspaceId, reviewPrompt(notes, extra), "person", force);

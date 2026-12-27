@@ -169,7 +169,7 @@ describe("removing and undoing", () => {
     answers = { "queue.delete": () => ({ items: [three[1]], line }) };
     labelled(composer({ items: three, ready: false }), "Remove")[1]!.props.onClick();
     await settled();
-    expect(calls).toEqual([["queue.delete", { id: "b" }]]);
+    expect(calls).toEqual([["queue.delete", { id: "b", workspaceId: "w1" }]]);
     expect(notices).toMatchObject([{ text: "Removed", action: { label: "Undo" } }]);
     await undo();
     expect(calls[1]).toEqual(["queue.putBack", { workspaceId: w.id, items: [three[1]], line }]);
@@ -322,7 +322,7 @@ describe("Send now and the keyboard", () => {
     expect(await after((_, all) => labelled(all, "Cancel")[0]!.props.onClick())).toEqual(['[data-message="a"]']);
     focused = [];
     expect(await after((box) => box.onKeyDown(key("Enter")))).toEqual(['[data-message="a"]']);
-    expect(calls).toContainEqual(["queue.update", { id: "a", text: "better" }]);
+    expect(calls).toContainEqual(["queue.update", { id: "a", text: "better", workspaceId: "w1" }]);
   });
 
   test("when the message is gone, the focus is on the message box", async () => {
