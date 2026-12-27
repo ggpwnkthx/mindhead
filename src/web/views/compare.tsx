@@ -1,5 +1,6 @@
 /** Compare up to four attempts without changing any of their branches. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { canArchive } from "../../shared/organizing.ts";
 import { askedOf } from "../../shared/snippets.ts";
 import { span, turnState } from "../../shared/timers.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
@@ -75,10 +76,6 @@ function Turns({ w }: { w: Workspace }) {
       : data.count ? <>{data.partial && "At least "}{plural(data.count, "turn")}</> : "Turn count unknown"}
     {!error && data?.why && <ActivityNote w={w} why={data.why} retry={reload} />}
   </>;
-}
-
-function canArchive(w: Workspace) {
-  return w.state !== "creating" && w.state !== "removing";
 }
 
 /** Keeps the first of these and archives the others. */

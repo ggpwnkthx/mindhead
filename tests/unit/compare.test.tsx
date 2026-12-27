@@ -114,6 +114,15 @@ test("the first four are compared and the rest accounted for", () => {
   expect(html.split("<thead>")[1]!.split("</thead>")[0]).not.toContain("email-receipts");
 });
 
+test("an agent that is still being made can't be archived, so no other one can be kept over it", () => {
+  app = comparisonFixture().state;
+  app.workspaces = app.workspaces.map(w => w.id === search[1]!.id ? { ...w, state: "creating" as const } : w);
+  const row = linked(...search.map(w => w.id)).split('<th scope="row">Actions</th>')[1]!.split("</tr>")[0]!;
+  const off = [...row.matchAll(/<td>(.*?)<\/td>/g)].map(([, cell]) => [...cell!.matchAll(/<button[^>]*?disabled=""[^>]*>(?:<[^>]*>)*([^<]+)/g)].map(m => m[1]));
+  expect(off).toEqual([["Keep this one"], ["Archive"], ["Keep this one"]]);
+  app = state;
+});
+
 test("changing one phone slot keeps other pairs and can swap with an omitted agent", () => {
   expect(replaceAgent(["a", "b", "c"], 0, "d")).toEqual(["d", "b", "c"]);
   expect(replaceAgent(["a", "b", "c", "d", "e"], 2, "e")).toEqual(["a", "b", "e", "d", "c"]);
