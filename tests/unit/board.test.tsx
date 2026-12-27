@@ -140,7 +140,31 @@ test("the board has its columns, with a card for every piece of work", () => {
   // Folded away until asked for.
   expect(html).toContain("Dropped and archived, 2");
   expect(html).not.toContain('data-card="legacy-cleanup"');
-  expect(html).toContain('href="#/p/p_shop/graph"');
+  expect(html).not.toContain('href="#/p/p_shop/graph"');
+});
+
+test("a planned card opens its task text above the rest of its details", async () => {
+  state = structuredClone(app);
+  const task = state.tasks.find((t) => t.name === "e2e-tests")!;
+  task.history = [{ at: task.at, what: "planned", by: "orchestrator", detail: { harness: task.harness, after: task.after } }];
+  await withView(<Board projectId="p_shop" />, async (host) => {
+    const card = host.querySelector(`[data-card="${task.name}"]`)!;
+    const title = card.querySelector<HTMLButtonElement>(".board-title button[aria-expanded]")!;
+    expect(card.querySelectorAll("summary")).toHaveLength(0);
+    expect(title.getAttribute("aria-expanded")).toBe("false");
+    expect(card.textContent).not.toContain(task.brief);
+    await act(() => { title.click(); });
+    expect(title.getAttribute("aria-expanded")).toBe("true");
+    expect(card.querySelector("pre")?.textContent).toBe(task.brief);
+    const details = card.querySelector(".board-more")!.textContent;
+    const order = [task.brief, "Claude Code", "History"].map((words) => details.indexOf(words));
+    expect(order[0]).toBeGreaterThanOrEqual(0);
+    expect(order[1]).toBeGreaterThan(order[0]!);
+    expect(order[2]).toBeGreaterThan(order[1]!);
+    await act(() => { title.click(); });
+    expect(title.getAttribute("aria-expanded")).toBe("false");
+    expect(card.querySelectorAll(".board-more")).toHaveLength(0);
+  });
 });
 
 test("a card says what it is, and links to the Inbox without a form", () => {

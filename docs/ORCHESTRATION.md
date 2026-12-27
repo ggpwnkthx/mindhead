@@ -303,8 +303,9 @@ publish waits. Agents it left behind stay, as ones of your own.
 
 ## The board and the graph
 
-Both are tabs of a project's page: open Projects and pick the project. The board is there with or
-without an orchestrator; the graph shows an orchestrator's tasks.
+Both are tabs of a project's page. Open Projects and pick the project. The graph shows the
+project's tasks even without an orchestrator. It has a button to start one or bring back the
+archived one.
 
 ![The board of a project: a card for every agent and planned task, in the columns Planned, Working, Needs you, To check and Done](board.png)
 

@@ -1,6 +1,6 @@
 /** What waits for what, on a project's page. */
 
-import { ArrowRight, ListTree, Maximize, Minus, Plus, Workflow } from "lucide-react";
+import { ArchiveRestore, ArrowRight, Bot, ListTree, Maximize, Minus, Plus, Workflow } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { withoutControls } from "../../shared/plain.ts";
 import { indexOf, nameList, type Wait, waitOf, whyOf } from "../../shared/waiting.ts";
@@ -8,10 +8,11 @@ import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
 import { entryLabel, entryOf, inboxOf } from "../inbox.ts";
+import { unarchive } from "../organize.tsx";
 import { wordsOn } from "../removal.ts";
 import { pathOf } from "../route.ts";
 import type { Look } from "../status.ts";
-import { ago, message, plural, rpc, useApp, useClock, useNarrow, useSeen, useStore } from "../store.ts";
+import { ago, attempt, message, plural, rpc, useApp, useClock, useNarrow, useSeen, useStore, useStored } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
 import { SignalBadge, SignalList } from "../ui/task-signals.tsx";
@@ -45,27 +46,40 @@ export function Graph({ projectId }: { projectId: string }) {
 
 function ProjectGraph({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
+  const { workspaces } = useApp();
   if (!project) return <Empty icon={Workflow} title="Project unavailable">Open an existing project to see its task plan.</Empty>;
-  if (!project.lead || !project.tasks.length) return <Empty icon={Workflow} title={project.lead ? "No tasks planned" : "No orchestrator"}>
+  const archived = !project.lead && workspaces.find((w) => w.projectId === projectId && w.role && w.archivedAt);
+  const action = project.lead ? undefined : archived
+    ? <Act kind="primary" icon={ArchiveRestore} run={() => unarchive(archived)}>Bring back the orchestrator</Act>
+    : <Act kind="primary" icon={Bot} run={async () => {
+      const r = await attempt(() => rpc("orchestrator.begin", { projectId }));
+      if (r.ok) openWorkspace(r.value.id);
+    }}>Start an orchestrator</Act>;
+  if (!project.tasks.length) return <Empty icon={Workflow} title="No tasks planned" action={action}>
     The graph shows the tasks the orchestrator plans and what each task waits for.
   </Empty>;
-  return <TaskPlan tasks={project.tasks} />;
+  return <>
+    {!project.lead && <Banner icon={Bot} actions={action}><p>This plan has no orchestrator. Nothing starts until one takes it over.</p></Banner>}
+    <TaskPlan projectId={projectId} tasks={project.tasks} hasLead={!!project.lead} />
+  </>;
 }
 
-function TaskPlan({ tasks }: { tasks: Task[] }) {
+interface GraphPrefs { outline?: boolean; foldIndependent?: boolean; foldFinished?: boolean }
+
+function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Task[]; hasLead: boolean }) {
   useClock();
   const app = useApp();
   const taskLook = useTaskLook();
   const narrow = useNarrow();
-  const [outline, setOutline] = useState(narrow);
-  const [foldIndependent, setFoldIndependent] = useState(false);
-  const [foldFinished, setFoldFinished] = useState(false);
+  const [prefs, setPrefs] = useStored<GraphPrefs>(`graph.${projectId}`, {});
+  const { outline = narrow, foldIndependent = false, foldFinished = false } = prefs;
+  const pick = (patch: GraphPrefs) => setPrefs({ ...prefs, ...patch });
   const [selected, setSelected] = useState<string>();
   // The window gets whole snapshots. Only changes to the plan should redo its geometry.
   const topology = JSON.stringify(tasks.map(({ id, name, after }) => ({ id, name, after })));
   const plan = useMemo(() => layoutPlan(JSON.parse(topology) as PlanTask[]), [topology]);
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const byName = indexOf(tasks, tasks[0]!.projectId);
+  const byName = indexOf(tasks, projectId);
   const byAgent = new Map(app.workspaces.map((agent) => [agent.id, agent]));
   const chain = criticalChain(plan, new Set(tasks.filter((task) => !finished(task)).map((task) => task.id)));
   const critical = new Set(chain);
@@ -94,20 +108,20 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
     <Toolbar>
       <span className="graph-total">{plural(tasks.length, "task")}{blocked > 0 && ` · ${blocked} blocked`}</span>
       <div className="graph-filters">
-        <Button aria-pressed={foldIndependent} onClick={() => setFoldIndependent(!foldIndependent)} data-tip="Tasks with no dependencies">Fold first tasks</Button>
-        <Button aria-pressed={foldFinished} onClick={() => setFoldFinished(!foldFinished)}>Fold finished</Button>
+        <Button aria-pressed={foldIndependent} onClick={() => pick({ foldIndependent: !foldIndependent })}>Fold tasks without dependencies</Button>
+        <Button aria-pressed={foldFinished} onClick={() => pick({ foldFinished: !foldFinished })}>Fold finished</Button>
       </div>
-      <Button icon={outline ? Workflow : ListTree} onClick={() => setOutline(!outline)}>{outline ? "Show graph" : "Show outline"}</Button>
+      <Button icon={outline ? Workflow : ListTree} onClick={() => pick({ outline: !outline })}>{outline ? "Show graph" : "Show outline"}</Button>
     </Toolbar>
     {(plan.cyclic.size > 0 || plan.missing.size > 0) && <Banner tone="needs"><p>
       {plan.cyclic.size > 0 && plan.missing.size > 0 ? "The plan has dependency loops and missing tasks." :
         plan.cyclic.size > 0 ? "The plan has a dependency loop." : "The plan names tasks that are missing."} Open a task to see what it waits for.
     </p></Banner>}
-    {!visible.size && <Empty title="All tasks are folded away" action={<Button onClick={() => { setFoldIndependent(false); setFoldFinished(false); }}>Show all tasks</Button>}>
+    {!visible.size && <Empty title="All tasks are folded away" action={<Button onClick={() => pick({ foldIndependent: false, foldFinished: false })}>Show all tasks</Button>}>
       Show all tasks to see the full plan.
     </Empty>}
     <div className="graph-diagram" hidden={outline || !visible.size}>
-      <Diagram key={`${foldIndependent}-${foldFinished}`} {...{ plan, rows, visible, chain }} onOpen={setSelected} />
+      <Diagram {...{ projectId, plan, rows, visible, chain }} onOpen={setSelected} />
     </div>
     {outline && visible.size > 0 && <div className="graph-outline">
       <h2>Task outline</h2>
@@ -117,7 +131,7 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
           {row.task.state === "running" && row.agent && <> · <TurnTimer w={row.agent} /></>}{" "}
           <SignalBadge lines={row.signals} /></span>} onClick={() => setSelected(id)} />)}</List>
     </div>}
-    {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} onClose={() => setSelected(undefined)} />}
+    {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} hasLead={hasLead} onClose={() => setSelected(undefined)} />}
   </>;
 }
 
@@ -159,8 +173,8 @@ function edgePath(edge: Edge, from: Bounds, to: Bounds) {
   return `M${x},${y} C${mid},${y} ${mid},${end} ${to.x},${end}`;
 }
 
-function Diagram({ plan, rows, visible, chain, onOpen }: {
-  plan: Plan; rows: Map<string, Row>; visible: Set<string>; chain: string[]; onOpen(id: string): void;
+function Diagram({ projectId, plan, rows, visible, chain, onOpen }: {
+  projectId: string; plan: Plan; rows: Map<string, Row>; visible: Set<string>; chain: string[]; onOpen(id: string): void;
 }) {
   const { positions, width, height } = useMemo(() => drawing(plan), [plan]);
   const [hover, setHover] = useState<string>();
@@ -174,7 +188,7 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
   const right = Math.max(...nodes.map((node) => node.x + node.width));
   const all = { x: 0, y: 0, width, height };
   const view = nodes.length ? { x: left, y: 0, width: right - left + 24, height: Math.max(...nodes.map((node) => node.y + node.height)) } : all;
-  const { ref, camera, zoom, fitView, grabbing, reveal, events } = useCanvas(view);
+  const { ref, camera, zoom, fitView, grabbing, reveal, events } = useCanvas(projectId, view);
   const label = useId();
   const marker = useId();
 
@@ -226,7 +240,7 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
         <li><i data-tone="held" />Still blocks</li>
         <li><i />Doesn’t block</li>
         <li><i className="graph-mark" />Waits for something else</li>
-        <li><i className="graph-chain-key" />Critical chain</li>
+        <li><i className="graph-chain-key" data-tone="held" />Critical chain</li>
       </ul>
       <p id={label} className="graph-sr">Use the arrow keys to pan, plus or minus to zoom, and zero to fit the graph.</p>
       <p className="graph-keys" aria-hidden="true"><Kbd>↑↓←→</Kbd> Pan <Kbd>+</Kbd><Kbd>−</Kbd> Zoom <Kbd>0</Kbd> Fit</p>
@@ -234,15 +248,16 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
   </>;
 }
 
-function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose(): void }) {
+function TaskDetail({ row, cycle, hasLead, onClose }: { row: Row; cycle: boolean; hasLead: boolean; onClose(): void }) {
   const app = useApp();
   const { harnesses, hosts } = app;
   const { task, agent } = row;
   const { note, removal, starts } = wordsOn(task, app);
   const { needs } = inboxOf(app, useSeen());
-  const approval = row.wait?.on === "approval" ? entryOf(needs, { task }) : undefined;
+  const approval = hasLead && row.wait?.on === "approval" ? entryOf(needs, { task }) : undefined;
   const [confirmDrop, setConfirm] = useState(false);
-  const confirm = confirmDrop && !finished(task);
+  const canDrop = hasLead && !finished(task);
+  const confirm = confirmDrop && canDrop;
   const [error, setError] = useState("");
   const harnessId = agent?.harness ?? task.harness;
   const hostId = agent?.hostId ?? task.hostId;
@@ -262,7 +277,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
     <Button kind="ghost" autoFocus onClick={() => { setConfirm(false); setError(""); }}>Cancel</Button>
     <Act kind="danger" run={drop}>Drop task</Act>
   </> : <>
-    {!finished(task) && <Button onClick={() => setConfirm(true)}>Drop task</Button>}
+    {canDrop && <Button onClick={() => setConfirm(true)}>Drop task</Button>}
     {approval && <a className="btn primary" href={`#${pathOf({ page: "inbox", item: approval.key })}`}>{entryLabel(approval)}</a>}
     {agent && <Button kind="primary" icon={ArrowRight} onClick={() => { onClose(); openWorkspace(agent.id); }}>Open agent</Button>}
   </>}>
@@ -271,7 +286,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
       <div className="graph-detail-status"><StatusBadge look={row.look} />{row.critical && <Badge>Critical chain</Badge>}{task.state === "running" && agent && <TurnTimer w={agent} />}</div>
       <SignalList lines={row.signals} />
       {row.note && <p>{row.note}.</p>}
-      {cycle && <Notice>This task is part of a dependency loop. Ask the orchestrator to check the plan.</Notice>}
+      {cycle && <Notice>This task is part of a dependency loop.{hasLead && " Ask the orchestrator to check the plan."}</Notice>}
       <dl className="graph-detail-meta">
         <dt>Dependencies</dt><dd>{row.after}</dd>
         <dt>Harness</dt><dd>{text(harnesses.find((h) => h.id === harnessId)?.name ?? harnessId)}</dd>
