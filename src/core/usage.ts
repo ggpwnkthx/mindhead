@@ -22,6 +22,7 @@
  */
 
 import { crewOf, type Provider, type ProviderUsage, type UsageWindow, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
 import type { Controller } from "./controller.ts";
 import { ask } from "./forges.ts";
 import { harness as harnessOf } from "./harnesses.ts";
@@ -35,8 +36,6 @@ const MINUTE = 60_000;
 const EVERY = 5 * MINUTE;
 /** How long to wait after a service that didn't answer. */
 const SLOWEST = 60 * MINUTE;
-/** "Look now" doesn't ask a service more often than this. */
-const LOOK_NOW_GAP = 30_000;
 /** A message that doesn't say when a limit ends is taken to last this long. */
 const UNSAID = 15 * MINUTE;
 /** How long a login that Anthropic's usage address refused isn't tried there again, while agents tell. */
@@ -391,14 +390,32 @@ export class Usage {
     return p && this.view(this.app.store.usage.get(p.id) ?? this.fresh(p.id), true);
   }
 
+  /** When each service with a usable login can be asked again. */
+  refreshTimes(): Record<string, number> {
+    return Object.fromEntries(Object.keys(ASKS).filter((id) => this.canAsk(id)).map((id) => [id, this.refreshAt(id)]));
+  }
+
+  private refreshAt(id: string, now = Date.now()): number {
+    const asked = this.asked.get(id);
+    return Math.max(asked === undefined ? 0 : asked + USAGE_ASK_GAP, this.asking.has(id) ? now + 1000 : 0);
+  }
+
   /** Looks now, at one service or at all that can tell. It doesn't ask one more often than every half minute. */
-  async refresh(provider?: string): Promise<ProviderUsage[]> {
+  async refresh(provider?: string): Promise<UsageRefresh> {
     if (provider && !services().has(provider)) throw new Error(`there is no provider "${provider}"`);
-    const now = Date.now();
+    const asked: string[] = [];
+    const skipped: UsageRefresh["skipped"] = [];
     for (const id of provider ? [provider] : Object.keys(ASKS)) {
-      if (this.canAsk(id) && now - (this.asked.get(id) ?? 0) >= LOOK_NOW_GAP) await this.ask(id);
+      if (!this.canAsk(id)) continue;
+      const now = Date.now();
+      const until = this.refreshAt(id, now);
+      if (until > now) skipped.push({ provider: id, until });
+      else {
+        asked.push(id);
+        await this.ask(id);
+      }
     }
-    return this.all();
+    return { usage: this.all(), asked, skipped };
   }
 
   /** An agent said what it is doing. A turn that was turned away is remembered; one that gets through ends that. */
@@ -571,6 +588,7 @@ export class Usage {
     const p = services().get(id)!;
     const k = this.app.store.usage.get(id) ?? this.fresh(id);
     this.asked.set(id, Date.now());
+    this.app.changed();
     // Read again, since something may have been seen while the service took its time.
     const now = () => this.app.store.usage.get(id) ?? k;
     try {

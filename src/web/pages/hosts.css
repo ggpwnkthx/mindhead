@@ -1,6 +1,8 @@
 .hosts-and-usage .head { gap: var(--space-3); }
 .hosts-and-usage .head > .grow { order: 1; }
 .hosts-and-usage .host-action { order: 2; flex: none; }
+.hosts-and-usage .ask-again { display: inline-flex; }
+.hosts-and-usage .ask-again button:disabled { pointer-events: none; }
 .hosts-and-usage .host-tabs { flex: none; }
 .hosts-and-usage .host-tabs .tab-row { border: 0; padding: 0; }
 .hosts-and-usage .page-in { overflow-wrap: anywhere; }

@@ -460,6 +460,28 @@ test("asking is rare, only about services in use, and backs off when it goes wro
   await expect(app.usage.refresh("nobody")).rejects.toThrow('there is no provider "nobody"');
 });
 
+test("refresh returns the services it asked and when it can ask the others again", async () => {
+  setSystemTime(T0);
+  app.secrets.set("all", "OPENROUTER_API_KEY", "or-key");
+  expect(await app.usage.refresh("openrouter")).toEqual({
+    asked: ["openrouter"], skipped: [], usage: [usage("openrouter")],
+  });
+
+  app.secrets.set("all", "DEEPSEEK_API_KEY", "ds-key");
+  setSystemTime(T0 + 10_000);
+  expect(app.usage.refreshTimes()).toEqual({ openrouter: T0 + 30_000, deepseek: 0 });
+  const some = await app.usage.refresh();
+  expect(some.asked).toEqual(["deepseek"]);
+  expect(some.skipped).toEqual([{ provider: "openrouter", until: T0 + 30_000 }]);
+  expect(await app.usage.refresh("openrouter")).toEqual({
+    asked: [], skipped: some.skipped, usage: app.usage.all(),
+  });
+
+  setSystemTime(T0 + 30_000);
+  expect((await app.usage.refresh("openrouter")).asked).toEqual(["openrouter"]);
+  expect(asked.map((a) => a.path)).toEqual(["/openrouter", "/deepseek", "/openrouter"]);
+});
+
 test("an archived workspace and a schedule that is switched off are not in use, and aren't asked about", async () => {
   signedIn();
   project("p", "shell");

@@ -2,6 +2,28 @@
 
 import type { ProviderUsage, UsageWindow } from "./types.ts";
 
+/** A service can be asked again half a minute after the last question. */
+export const USAGE_ASK_GAP = 30_000;
+
+export interface UsageRefresh {
+  usage: ProviderUsage[];
+  asked: string[];
+  skipped: { provider: string; until: number }[];
+}
+
+export const usageWaitText = (until: number, now = Date.now()): string =>
+  `Again in ${Math.max(1, Math.ceil((until - now) / 1000))} s.`;
+
+export function usageRefreshText({ asked, skipped }: UsageRefresh, now = Date.now()): string {
+  const n = asked.length;
+  const count = `Asked ${n} ${n === 1 ? "service" : "services"}`;
+  if (!skipped.length) return n ? count : "No service could be asked";
+  const until = Math.min(...skipped.map((s) => s.until));
+  const wait = until > now ? usageWaitText(until, now) : "You can ask again now.";
+  if (!n) return `Asked a moment ago. ${wait}`;
+  return `${count}. ${skipped.length === 1 ? "One other service was" : `${skipped.length} other services were`} asked a moment ago. ${wait}`;
+}
+
 /** From this share of a window on, it is near its limit. */
 export const NEAR = 80;
 

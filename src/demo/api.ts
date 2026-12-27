@@ -16,6 +16,7 @@ import { DemoConversations } from "./conversations.ts";
 import * as repo from "./repo.ts";
 import { DEMO_GUESSES, demoTests } from "./tests.ts";
 import { testRunSummary, type TestRun } from "../shared/tests.ts";
+import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
@@ -496,7 +497,34 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "login.models": () => true,
     "login.renew": () => true,
     "login.out": (p) => change((s) => { const login = s.logins.find((l) => l.id === p.id); if (login) Object.assign(login, { signedIn: false, problem: undefined, account: undefined }); }),
-    "usage.refresh": () => demo.state().usage,
+    "usage.refresh": ({ provider }) => {
+      const s = demo.state();
+      if (provider && !s.logins.some((l) => l.id === provider)) throw new Error(`there is no provider "${provider}"`);
+      const now = Date.now();
+      const checks = s.usageChecks ?? {};
+      const asked: string[] = [];
+      const skipped: UsageRefresh["skipped"] = [];
+      for (const [id, until] of Object.entries(checks)) {
+        if ((provider && id !== provider) || !s.logins.some((l) => l.id === id && (l.key || (l.signedIn && !l.gitOnly)))) continue;
+        if (until > now) skipped.push({ provider: id, until });
+        else asked.push(id);
+      }
+      if (asked.length) change(() => {
+        for (const id of asked) checks[id] = now + USAGE_ASK_GAP;
+        s.usage = s.usage.map((u) => asked.includes(u.provider) ? {
+          ...u,
+          at: now,
+          source: "service",
+          windows: u.windows.map((w) => ({
+            ...w,
+            ...(w.usedPercent !== undefined && w.usedPercent < 100 ? { usedPercent: Math.min(100, w.usedPercent + 1) } : {}),
+            ...(w.used !== undefined && w.limit !== undefined ? { used: Math.min(w.limit, w.used + 1) } : {}),
+            ...(w.left !== undefined ? { left: Math.max(0, Math.round((w.left - 0.25) * 100) / 100) } : {}),
+          })),
+        } : u);
+      });
+      return { usage: s.usage, asked, skipped };
+    },
 
     "harness.update": none,
 

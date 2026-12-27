@@ -1111,6 +1111,8 @@ export interface AppState {
   logins: LoginInfo[];
   /** How much of each plan or key is used up; by provider. */
   usage: ProviderUsage[];
+  /** Services that can be asked for usage, with the time each can be asked again. */
+  usageChecks?: Record<string, number>;
   skills: SkillInfo[];
   skillRepos: SkillRepo[];
   /** What was decided about public skills, in every project. */

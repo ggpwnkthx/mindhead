@@ -9,7 +9,7 @@ import { GitDialog, KeyDialog, ModelsDialog, ServiceDialog, SignInDialog, Variab
 import { day, loginLook, loginTrouble } from "./status.ts";
 import { ago, attempt, rpc, useApp, useClock } from "./store.ts";
 import { Act, Button, Card, Confirm, Group, IconButton, type Item, List, ListRow, Menu, Notice, PageHead, Row } from "./ui.tsx";
-import { UsageMeters } from "./usage.tsx";
+import { askUsage, UsageMeters, useUsageWait } from "./usage.tsx";
 import "./logins.css";
 
 export { loginNote, loginsOf } from "./login-words.ts";
@@ -79,10 +79,11 @@ function LoginCard({ login: l }: { login: LoginInfo }) {
   const app = useApp();
   const [dialog, setDialog] = useState<"sign in" | "key" | "out">();
   const trouble = loginTrouble(l);
+  const wait = useUsageWait(l.id);
   const who = [l.signedIn && (l.account ?? l.accountName ?? (l.group === "other" ? "" : "Signed in")), l.signedIn && (l.renews ? "renewed by Mindhead" : l.expiresAt ? `until ${day(l.expiresAt)}` : ""), l.key && !l.git && "API key"].filter(Boolean).join(", ");
   const update = (patch: Omit<Parameters<typeof rpc<"login.update">>[1] & {}, "id">, done?: string) => void attempt(() => rpc("login.update", { id: l.id, ...patch }), done);
   return (
-    <Card look={loginLook(l)} title={l.name} note={who} className="login" actions={<Menu align="end" items={itemsOf(l, setDialog)} trigger={(p) => <IconButton icon={Ellipsis} label={`More for ${l.name}`} {...p} />} />}>
+    <Card look={loginLook(l)} title={l.name} note={who} className="login" actions={<Menu align="end" items={itemsOf(l, setDialog, wait)} trigger={(p) => <IconButton icon={Ellipsis} label={`More for ${l.name}`} {...p} />} />}>
       {trouble && <Notice><p>{trouble}</p>{l.group !== "other" && <Button kind="primary" onClick={() => setDialog("sign in")}>Sign in again</Button>}</Notice>}
       {app.workspaces.filter((w) => l.own.includes(w.id)).map((w) => <Notice key={w.id}><p>Somebody signed in inside <a href={`#/w/${w.id}`}>{w.name}</a>. Only that one has it.</p><Act run={() => attempt(() => rpc("login.adopt", { workspaceId: w.id }), "Every agent that can use it has it now")}>Use it for all</Act></Notice>)}
       {usesOf(l).map((line, i) => <p key={i}>{line}</p>)}
@@ -121,7 +122,13 @@ function allow(l: LoginInfo, h: LoginInfo["harnesses"][number], why?: string): I
 }
 
 /** The rest of what can be done with a login, in the same order for each. */
-function itemsOf(l: LoginInfo, ask: (dialog: "sign in" | "key" | "out") => void): Item[] {
+function itemsOf(l: LoginInfo, ask: (dialog: "sign in" | "key" | "out") => void, wait?: string): Item[] {
+  const lookNow: Item = {
+    label: "Look now",
+    note: wait ?? (l.git ? "Ask GitHub how much of Copilot is used" : "Ask the service how much is used"),
+    disabled: !!wait,
+    run: () => void askUsage(l.id),
+  };
   const takers = l.harnesses.filter((h) => h.account);
   const use = (use: "login" | "key") => void attempt(() => rpc("login.update", { id: l.id, use }), "Agents started from now on use it");
   const setGitOnly = (on: boolean) => void attempt(() => rpc("login.update", { id: l.id, gitOnly: on }), on ? "It is for git only now" : "Agents have it for models again");
@@ -131,7 +138,7 @@ function itemsOf(l: LoginInfo, ask: (dialog: "sign in" | "key" | "out") => void)
   if (l.git) return [
     ...signIn,
     ...(l.keyName ? [{ label: l.key ? "Change the token for Copilot CLI" : "A separate token for Copilot CLI", note: l.key ? undefined : "One that can't touch your repositories", run: () => ask("key") }] : []),
-    ...(l.signedIn && (!l.gitOnly || l.key) ? [{ label: "Look now", note: "Ask GitHub how much of Copilot is used", run: () => void attempt(() => rpc("usage.refresh", { provider: l.id }), "Asked") }] : []),
+    ...(l.signedIn && (!l.gitOnly || l.key) ? [lookNow] : []),
     ...(l.key ? [{ label: "Delete the token for Copilot CLI", danger: true, run: () => void attempt(() => rpc("secret.delete", { scope: "all", name: l.key! }), "Deleted") }] : []),
     ...(l.signedIn && takers.length ? ["line" as const, { title: "This login is for Copilot's models in" },
       { label: "None, for git only", note: l.gitOnly ? "Mindhead alone has it" : "No agent gets it for models", checked: !!l.gitOnly, run: () => setGitOnly(!l.gitOnly) },
@@ -145,7 +152,7 @@ function itemsOf(l: LoginInfo, ask: (dialog: "sign in" | "key" | "out") => void)
     ...signIn,
     ...(l.renews ? [{ label: "Renew it now", note: l.renewedAt ? `Last time ${ago(l.renewedAt) === "now" ? "just now" : `${ago(l.renewedAt)} ago`}` : undefined, run: () => void attempt(() => rpc("login.renew", { id: l.id }), (ok) => (ok ? "Renewed, and every agent has the new one" : "It couldn't be renewed")) }] : []),
     ...(l.mine || l.keyName ? [{ label: l.mine ? "Change it" : l.key ? "Change the API key" : "Add an API key", run: () => ask("key") }] : []),
-    ...(l.signedIn || l.key ? [{ label: "Look now", note: "Ask the service how much is used", run: () => void attempt(() => rpc("usage.refresh", { provider: l.id }), "Asked") }] : []),
+    ...(l.signedIn || l.key ? [lookNow] : []),
     ...(l.mine ? [{ label: "Remove it", danger: true, run: () => void attempt(() => rpc("service.delete", { id: l.id }), "Removed") }] : []),
     ...(l.key && !l.mine ? [{ label: "Delete the API key", danger: true, run: () => void attempt(() => rpc("secret.delete", { scope: "all", name: l.key! }), "Deleted") }] : []),
     ...(l.signedIn && takers.length > 1 ? ["line" as const, { title: "The account is for" }, ...takers.map((h) => allow(l, h))] : []),

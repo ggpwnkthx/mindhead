@@ -144,6 +144,7 @@ export class Controller {
       schedules: this.schedules.all(),
       logins: this.logins.all(),
       usage: this.usage.all(),
+      usageChecks: this.usage.refreshTimes(),
       skillRepos: this.store.skillRepos.all(),
       skillDecisions: this.store.skillDecisions.all(),
       assessments: this.store.assessments.all(),

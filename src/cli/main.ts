@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, type Workspace } from "../shared/types.ts";
-import { byNeed, inWords, isLimited, limitedSays, SOURCE, windowText } from "../shared/usage.ts";
+import { byNeed, inWords, isLimited, limitedSays, SOURCE, usageRefreshText, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
 import { address, notWeb } from "../shared/ports.ts";
 import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
@@ -835,7 +835,9 @@ async function create(prompt: string): Promise<void> {
 /** How much of each plan or key is used up, and whether a service is turning requests away. */
 async function usage(now: boolean): Promise<void> {
   const s = await state();
-  const all = now ? await call("usage.refresh") : s.usage;
+  const refresh = now ? await call("usage.refresh") : undefined;
+  const all = refresh?.usage ?? s.usage;
+  if (refresh?.skipped.length) console.log(usageRefreshText(refresh));
   const name = (id: string) => s.logins.find((l) => l.id === id)?.name ?? id;
   const ago = (at: number) => { const since = inWords(Date.now() - at); return at ? since === "now" ? ", just now" : `, ${since} ago` : ""; };
   if (!all.length) return console.log("Nothing is known yet. Mindhead asks a service once something runs on it. Ask now with: mindhead usage --now");

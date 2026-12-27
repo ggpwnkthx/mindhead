@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
@@ -321,4 +321,37 @@ test("every demo task has a history that goes forward and has nothing ahead of n
     expect(at.at(-1)!).toBeLessThanOrEqual(now);
     if (!t.adopted) expect(t.history![0]!.what).toBe("planned");
   }
+});
+
+describe("demo usage refresh", () => {
+  test("fresh usage is published once and subsequent asks respect the cooldown", async () => {
+    const now = Date.now();
+    setSystemTime(now);
+    try {
+      const demo = new DemoBackend(demoState({ now }));
+      const api = demoApi(demo, 1);
+      const changes: number[] = [];
+      demo.on("state", () => changes.push(demo.state().usage.find((u) => u.provider === "openrouter")!.at));
+
+      const first = await api["usage.refresh"]({});
+      expect(first.asked).toEqual(["anthropic", "openai", "openrouter", "github"]);
+      expect(first.skipped).toEqual([]);
+      expect(first.usage.find((u) => u.provider === "openrouter")).toMatchObject({
+        at: now, windows: [{ left: 12.25 }],
+      });
+
+      setSystemTime(now + 10_000);
+      const second = await api["usage.refresh"]({ provider: "openrouter" });
+      expect(second).toEqual({
+        usage: first.usage, asked: [], skipped: [{ provider: "openrouter", until: now + 30_000 }],
+      });
+      expect(changes).toEqual([now]);
+
+      setSystemTime(now + 30_000);
+      expect((await api["usage.refresh"]({ provider: "openrouter" })).asked).toEqual(["openrouter"]);
+      expect(changes).toEqual([now, now + 30_000]);
+    } finally {
+      setSystemTime();
+    }
+  });
 });

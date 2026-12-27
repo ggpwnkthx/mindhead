@@ -2,13 +2,26 @@
 
 import { plain } from "../core/untrusted.ts";
 import type { AppState, ProviderUsage, UsageWindow } from "../shared/types.ts";
-import { byNeed, clockAt, fullest, inWords, isLimited, limitedSays, NEAR, share, SOURCE, windowText } from "../shared/usage.ts";
+import { byNeed, clockAt, fullest, inWords, isLimited, limitedSays, NEAR, share, SOURCE, usageRefreshText, usageWaitText, windowText } from "../shared/usage.ts";
 import { usageLook } from "./status.ts";
-import { ago, useApp, useClock } from "./store.ts";
+import { ago, attempt, rpc, useApp, useClock } from "./store.ts";
 import { Hint, StatusBadge, StatusDot } from "./ui.tsx";
 import "./usage.css";
 
 const nameOf = (app: AppState, id: string) => plain(app.logins.find((l) => l.id === id)?.name ?? id, 120);
+
+export const askUsage = (provider?: string) => attempt(() => rpc("usage.refresh", { provider }), usageRefreshText);
+
+export function useUsageWait(provider?: string): string | undefined {
+  const { usageChecks } = useApp();
+  useClock(1000);
+  if (!usageChecks) return;
+  const times = Object.entries(usageChecks).flatMap(([id, at]) => !provider || id === provider ? [at] : []);
+  if (!times.length) return provider ? "This service can't be asked" : "No service can be asked";
+  const now = Date.now();
+  const until = Math.min(...times);
+  if (until > now) return usageWaitText(until, now);
+}
 
 /** When a window starts over, in words. */
 function resets(at: number): string {

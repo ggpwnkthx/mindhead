@@ -247,6 +247,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { id: "s_audit", name: "security-look", projectId: "p_atlas", harness: "codex", prompt: "Look for new security advisories that concern us.", cron: "0 6 * * 1-5", enabled: false },
     ],
     logins,
+    usageChecks: { anthropic: 0, openai: 0, openrouter: 0, github: 0 },
     usage: [
       { provider: "anthropic", source: "agent", at: ago(2 * MIN), inUse: true, windows: [{ label: "5-hour limit", usedPercent: 62, resetsAt: now + 2 * HOUR }, { label: "Weekly limit", usedPercent: 34, resetsAt: now + 4 * DAY }] },
       { provider: "openai", source: "service", at: ago(8 * MIN), inUse: true, limited: true, limitedUntil: now + 2 * HOUR, limitedBy: "service", windows: [{ label: "5-hour limit", usedPercent: 100, resetsAt: now + 2 * HOUR }] },
