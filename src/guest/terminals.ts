@@ -54,9 +54,11 @@ type Listener = (data: Uint8Array) => void;
 /**
  * What became of a text that was to be typed. "refused": nothing was written.
  * "half": the text was, but not its Enter, since that was refused by then.
- * "ended": the program isn't there any more.
+ * "ended": the program isn't there any more. "stuck": it was typed before up to
+ * its Enter, and it can't be told whether it still stands there, so nothing was
+ * written now: typed again it could be there twice.
  */
-export type Typed = "typed" | "refused" | "half" | "ended";
+export type Typed = "typed" | "refused" | "half" | "ended" | "stuck";
 
 /** May this be written right now: the text, or the Enter after it? */
 export type MayType = (what: "text" | "enter") => boolean;
@@ -253,23 +255,26 @@ export class Terminal {
    * would be the Enter alone. `may` is asked right before each of the two is
    * written: there is a wait before both, and a prompt can come up in it.
    * `sending` is called right before the Enter: from then on it is sent, unless
-   * it says no.
+   * it says no. With `guess`, a text whose Enter was refused before is typed
+   * again where it can't be told whether it still stands there.
    */
-  async type(text: string, submit: boolean, may?: MayType, sending?: () => boolean | void): Promise<Typed> {
+  async type(text: string, submit: boolean, may?: MayType, sending?: () => boolean | void, guess = false): Promise<Typed> {
     if (isBlank(text)) return "typed";
     while (this.typing) await this.typing;
-    this.typing = this.typeNow(text, submit, may, sending).finally(() => { this.typing = undefined; });
+    this.typing = this.typeNow(text, submit, may, sending, guess).finally(() => { this.typing = undefined; });
     return this.typing;
   }
 
-  private async typeNow(text: string, submit: boolean, may?: MayType, sending?: () => boolean | void): Promise<Typed> {
+  private async typeNow(text: string, submit: boolean, may?: MayType, sending?: () => boolean | void, guess = false): Promise<Typed> {
     const clean = typable(text);
-    // It was typed before, up to its Enter. If it still stands there, only that is missing. Where somebody cleared it, or a prompt swallowed it, it goes in again.
-    const stands = !!may && submit && this.half === clean.trim() && shows(await this.visible(), clean);
+    // It was typed before, up to its Enter. If it still stands there, only that is missing. Where it is seen to be gone, because somebody cleared it or a prompt swallowed it, it goes in again. Without `may` somebody said to type it whatever is there.
+    const before = !!may && submit && this.half === clean.trim();
+    const stands = before && standing(await this.visible(), clean);
     await this.parsed();
     // From each check to what is written after it nothing is waited for.
     if (!this.running) return "ended";
     if (may && !may("text")) return "refused";
+    if (before && stands === undefined && !guess) return "stuck";
     const paste = this.screen.modes.bracketedPasteMode;
     this.draft = 0;
     if (!stands) {
@@ -351,11 +356,27 @@ export function programStatus(data: string): ProgramStatus | undefined {
   return state && { state, ...(message ? { message } : {}) };
 }
 
-/** Is the end of this text on the screen? Only letters and digits count, since a box breaks lines and has a frame. Too short a text could be there by chance. */
-export function shows(screen: string, text: string): boolean {
+/** What a box has around a line of its text: its frame, and the marker it begins with. */
+const bare = (line: string): string => line.replace(/^[\s│┃|>❯›»]+|[\s│┃|]+$/gu, "");
+
+/**
+ * Does a text that was typed still stand on the screen, unsent? Undefined
+ * where that can't be told.
+ *
+ * Of a text with four letters or digits and more, the end is looked for, the
+ * last 40 of them: only they count, since a box breaks lines and has a frame.
+ * A shorter one could be there by chance, so it has to be all that a line of
+ * the screen holds. A text that isn't seen is gone if it is one short line,
+ * which a box shows as it is. A longer one may be folded into a few words by
+ * its harness, and a short one that is part of a line may be what somebody
+ * wrote on behind it: those nobody can tell.
+ */
+export function standing(screen: string, text: string): boolean | undefined {
   const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
-  const end = letters(text).slice(-40);
-  return end.length >= 4 && letters(screen).includes(end);
+  const [wanted, end] = [text.trim(), letters(text).slice(-40)];
+  if (end.length >= 4) return letters(screen).includes(end) || (wanted.includes("\n") || wanted.length > 200 ? undefined : false);
+  if (screen.split("\n").some((line) => bare(line) === wanted)) return true;
+  return screen.includes(wanted) ? undefined : false;
 }
 
 /** The keys without what isn't text: arrows, mouse, focus and the terminal's own answers. What is pasted is text. */

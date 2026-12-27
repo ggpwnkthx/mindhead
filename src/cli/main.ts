@@ -217,6 +217,9 @@ async function call<M extends ApiMethod>(method: M, params?: ApiParams<M>): Prom
 /** For the commands that type something at once. */
 const orForce = <T>(sending: Promise<T>): Promise<T> => sending.catch((err) => { throw err instanceof AtPrompt ? new Error(`${err.message}, or add --force to type this there all the same`) : err; });
 
+/** --force is for the agent's terminal as this command saw it. One that is started later isn't typed into with it. */
+const forceIn = (force: boolean | undefined, w: Pick<Workspace, "terminals"> | undefined): string | boolean | undefined => (force ? w?.terminals.find((t) => t.kind === "agent" && t.running)?.id ?? true : undefined);
+
 const state = () => call("state") as Promise<AppState>;
 
 async function workspace(key: string | undefined): Promise<Workspace> {
@@ -377,7 +380,7 @@ async function main(): Promise<void> {
       const typed = args.slice(1).join(" ");
       const text = flags.template ? [(await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? ""))).text, typed].filter((x) => x.trim()).join("\n\n") : typed;
       if (!text.trim()) throw new Error("what should be sent?");
-      return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: flags.force }))));
+      return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: forceIn(flags.force, w) }))));
     }
     case "template": {
       const s = await state();
@@ -408,7 +411,7 @@ async function main(): Promise<void> {
       const w = await workspace(args[0]);
       const text = flags.queue || args.slice(1).join(" ");
       if (!text) throw new Error('what should be said? mindhead say <workspace> "<text>", or --queue "<text>" to line it up');
-      if (!flags.queue) return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: flags.force }))));
+      if (!flags.queue) return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: forceIn(flags.force, w) }))));
       await call("queue.add", { workspaceId: w.id, text });
       return console.log(`Lined up for ${w.name}. See: mindhead queue ${w.name}`);
     }
@@ -741,7 +744,8 @@ async function orchestrate(goal: string): Promise<void> {
     ...(flags["public-skills"] ? { publicSkills: flags["public-skills"] as Crew["publicSkills"] } : {}),
     ...(flags["assess-skills"] ? assessing(flags["assess-skills"]) : {}),
   };
-  const there = s.workspaces.some((w) => w.projectId === p.id && w.role);
+  const lead = s.workspaces.find((w) => w.projectId === p.id && w.role);
+  const there = !!lead;
   if (flags.reset || flags.issue !== undefined) {
     const flag = flags.reset ? "--reset" : "--issue";
     if (flags.reset && flags.issue !== undefined) throw new Error("--reset and --issue are two steps: reset it first");
@@ -749,10 +753,10 @@ async function orchestrate(goal: string): Promise<void> {
     if (flags.host) throw new Error(`${flag} doesn't go with --host`);
     const numbers = list(flags.issue ?? "").map((n) => { if (!/^#?\d+$/.test(n)) throw new Error(`"${n}" isn't the number of an issue`); return Number(n.replace("#", "")); });
     if (Object.keys(crew).length) await call("orchestrator.update", { projectId: p.id, crew });
-    const w = flags.reset ? await call("orchestrator.reset", { projectId: p.id }) : await orForce(call("orchestrator.issues", { projectId: p.id, numbers, force: flags.force }));
+    const w = flags.reset ? await call("orchestrator.reset", { projectId: p.id }) : await orForce(call("orchestrator.issues", { projectId: p.id, numbers, force: forceIn(flags.force, lead) }));
     return there && !flags.reset ? console.log(told(w)) : settled(w.id);
   }
-  const w = await orForce(call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined, force: flags.force }));
+  const w = await orForce(call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined, force: forceIn(flags.force, lead) }));
   if (there) {
     if (goal) return console.log(told(w));
     const now = crewOf((await state()).projects.find((x) => x.id === p.id)!);
@@ -795,13 +799,13 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
     await call("queue.add", { workspaceId: w.id, text: text(rest.join(" ")) });
     return console.log(`Lined up as number ${items.length + 1} for ${w.name}.`);
   }
-  if (what === "edit") return void (await call("queue.update", { id: at(rest[0]).id, text: text(rest.slice(1).join(" ")) }));
-  if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, to: Number(rest[1]) - 1 }));
+  if (what === "edit") return void (await call("queue.update", { id: at(rest[0]).id, workspaceId: w.id, text: text(rest.slice(1).join(" ")) }));
+  if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, workspaceId: w.id, to: Number(rest[1]) - 1 }));
   if (what === "now") {
-    const how = await orForce(call("queue.send", { workspaceId: w.id, id: at(rest[0]).id, force: flags.force }));
+    const how = await orForce(call("queue.send", { workspaceId: w.id, id: at(rest[0]).id, force: forceIn(flags.force, w) }));
     return console.log(how === "sent" ? `Sent to ${w.name} now.` : sentLine(how));
   }
-  if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id }));
+  if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id, workspaceId: w.id }));
   if (what === "clear") return void (await call("queue.clear", { workspaceId: w.id }));
   if (what === "pause" || what === "resume") {
     await call("queue.pause", { workspaceId: w.id, paused: what === "pause" });

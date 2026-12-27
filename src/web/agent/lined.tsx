@@ -134,7 +134,7 @@ export function Lined({ w }: { w: Workspace }) {
   const say = useSay(w);
   const why = awayWhy(w, q) ?? (items.length && items.every((m) => m.maybe) ? "Not sent again by itself." : undefined) ?? say.why ?? (items.every((m) => q?.editing?.includes(m.id)) ? `Waiting while you edit ${items.length === 1 ? "it" : "them"}.` : undefined);
   if (!items.length && !gone.length) return null;
-  const move = (id: string, to: number) => void attempt(() => rpc("queue.move", { id, to }));
+  const move = (id: string, to: number) => void attempt(() => rpc("queue.move", { id, to, workspaceId: w.id }));
   return (
     <>
       {items.length > 0 && <div className="queue-head">
@@ -170,7 +170,7 @@ function Queued({ m, n, last, editing, gone, move, w }: { m: QueuedMessage; n: n
   const save = async () => {
     if (saving.current) return;
     saving.current = true;
-    const r = await attempt<unknown>(() => (gone ? rpc("queue.add", { workspaceId: w.id, text: draft }) : rpc("queue.update", { id: m.id, text: draft })), gone && "Queued");
+    const r = await attempt<unknown>(() => (gone ? rpc("queue.add", { workspaceId: w.id, text: draft }) : rpc("queue.update", { id: m.id, text: draft, workspaceId: m.workspaceId })), gone && "Queued");
     saving.current = false;
     // What was written in the meantime isn't saved yet.
     if (!r.ok || draftOf(editKey(m.id)) !== draft) return;
@@ -205,13 +205,13 @@ function Queued({ m, n, last, editing, gone, move, w }: { m: QueuedMessage; n: n
       ) : (
         <button type="button" className="queue-text" onClick={() => openEdit(m)} data-tip="Edit it">{m.text}</button>
       )}
-      {m.maybe && !gone && !editing && <span className="queue-maybe" data-tip="Its workspace didn't answer, and can't write down what was typed. Look in its terminal, then send it again or remove it">May not have arrived</span>}
+      {m.maybe && !gone && !editing && <span className="queue-maybe" data-tip="Mindhead can't tell whether this went in. Look in its terminal, then send it again or remove it">May not have arrived</span>}
       {gone ? <div className="queue-gone"><p role="status">{GONE[gone]}</p><Button kind="ghost" onClick={cancel}>Discard</Button><Button kind="primary" icon={ListPlus} disabled={!draft.trim()} onClick={() => void save()}>Queue</Button></div>
         : editing ? <><Button kind="primary" onClick={() => void save()}>Save</Button><IconButton icon={X} label="Cancel" onClick={cancel} /></> : <>
           <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />
           <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
           {w.state === "running" && <IconButton icon={Zap} label={w.agent.state === "working" ? "Send now: interrupts what it is doing" : "Send now"} onClick={() => void typeInto(m.workspaceId, (force) => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id, force }), sentWords("Sent"))} />}
-          <IconButton icon={Trash2} label="Remove" onClick={() => void takeOut(m.workspaceId, () => rpc("queue.delete", { id: m.id }))} />
+          <IconButton icon={Trash2} label="Remove" onClick={() => void takeOut(m.workspaceId, () => rpc("queue.delete", { id: m.id, workspaceId: m.workspaceId }))} />
         </>}
     </li>
   );

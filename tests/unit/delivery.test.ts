@@ -12,7 +12,8 @@ import { join } from "node:path";
 import { tempDir } from "../home.ts";
 import { Deliveries } from "../../src/guest/deliveries.ts";
 import { Supervisor } from "../../src/guest/supervisor.ts";
-import { Terminal } from "../../src/guest/terminals.ts";
+import { standing, Terminal } from "../../src/guest/terminals.ts";
+import { HalfTyped } from "../../src/shared/prompt.ts";
 import { Peer } from "../../src/shared/protocol.ts";
 import type { ProjectConfig, WorkspaceConfig } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
@@ -669,13 +670,14 @@ for (const harness of ["crush", "shell"]) describe(`the first task of a harness 
         starts.length = writes.length = 0;
         await restart();
         await until("a new start", () => starts.length === 2);
-        if (role) await until("what it is told", () => writes.length === 2);
+        await until("what it is told", () => writes.length === 2);
         await Bun.sleep(300);
         expect(starts).toEqual(["continue", "new"]);
         expect(writes.join()).not.toContain("Build the API");
-        // An orchestrator still hears what it is, and that it lost its conversation.
+        // An orchestrator still hears what it is, and both that they lost their conversation.
         if (role) expect(writes[0]).toMatch(/You are the orchestrator.*that conversation is lost/);
-        else expect(writes).toEqual([]);
+        else expect(writes[0]).toMatch(/that conversation is lost. Your task was typed to you then and isn't typed again/);
+        expect(writes).toHaveLength(2);
         expect(stored().agentStart?.task?.typed).toBe(true);
       }
     }
@@ -690,5 +692,344 @@ for (const harness of ["crush", "shell"]) describe(`the first task of a harness 
     await restart();
     await Bun.sleep(600);
     expect(writes).toEqual(typedOnce("Build the API"));
+  });
+});
+
+describe("one agent at a time", () => {
+  test("two that speak to one that isn't running start it once, and both line up behind its prompt", async () => {
+    await up();
+    talked();
+    await ends();
+    prompts = true;
+    const { open } = guest;
+    guest.open = function (p: any) { const info = open.call(this, p); prompts = false; return info; };
+    expect(await Promise.all(["a", "b"].map((text) => app.queue.send({ workspaceId: config.id, text })))).toEqual(["later", "later"]);
+    expect([starts.slice(1), live().terminals.length, writes, items()]).toEqual([["continue"], 1, [], ["a", "b"]]);
+  });
+
+  test("two that speak to one that still owes its task: it is started once and hears the task once", async () => {
+    prompts = true;
+    await app.workspaces.start(config.id);
+    await ends();
+    prompts = false;
+    expect(await Promise.all(["a", "b"].map((text) => app.queue.send({ workspaceId: config.id, text })))).toEqual(["later", "later"]);
+    await until("the task", () => writes.length === 2 && !guest.untold);
+    await Bun.sleep(300);
+    expect([writes, guest.terminals.size, items()]).toEqual([typedOnce(config.prompt!), 1, ["a", "b"]]);
+  });
+
+  test("the workspace opens no second agent while one runs, and types into no agent's terminal but that one's", async () => {
+    await up();
+    const [first] = [...guest.terminals.values()];
+    const call = (method: string, p: object) => live().link.call(method, p).then(() => undefined, (err: Error) => err.message);
+    expect(await call("term.open", { id: "agent-two", kind: "agent", title: "x", argv: ["true"] })).toContain("the agent is running already");
+    expect(guest.terminals.size).toBe(1);
+    // One that was closed to start another is still known for a moment, and gets nothing.
+    Object.defineProperty(first, "running", { value: false, configurable: true });
+    expect(await call("term.type", { id: first.id, text: "old", notAtPrompt: true })).toContain("has ended");
+    delete first.running;
+    expect(first.running).toBe(true);
+    idle();
+    expect(await live().link.call("agent.tell", { text: "old", terminal: "agent-other" })).toMatchObject({ taken: false });
+    expect(writes).toEqual([]);
+  });
+
+  test("a start that comes while another is under way finds the agent running", async () => {
+    await up();
+    talked();
+    await ends();
+    const [one, two] = await Promise.allSettled([app.workspaces.launch(config.id, { resume: true }), app.workspaces.launch(config.id, { resume: true })]);
+    expect([one.status, two.status, String((two as PromiseRejectedResult).reason)]).toEqual(["fulfilled", "rejected", "Error: the agent is running already"]);
+    expect(guest.terminals.size).toBe(1);
+  });
+});
+
+describe("a yes is for the terminal that was at the prompt", () => {
+  test("two forced goals for one whose harness has ended: the one that comes up isn't answered with either, and they keep their order", async () => {
+    await up();
+    lead();
+    talked();
+    await ends();
+    prompts = true;
+    expect((await Promise.all(["a", "b"].map((goal) => app.orchestrators.begin(project.id, goal, { force: true })))).map((w) => w.how)).toEqual(["later", "later"]);
+    expect([writes, items()]).toEqual([[], ["a", "b"]]);
+  });
+
+  test("named, it holds for that terminal while it runs, and for no other", async () => {
+    await up();
+    const [terminal] = [...guest.terminals.values()];
+    const block = () => guest.status.program([...guest.terminals.values()].at(-1), { state: "blocked", message: "Allow this?" });
+    block();
+    await until("its prompt", () => live().agent.state === "waiting");
+    // The refusal names the terminal, and the yes comes back with that.
+    const refused = await app.queue.send({ workspaceId: config.id, text: "one" }).then(() => undefined, (err) => err);
+    expect([refused.line, refused.terminal]).toEqual(["Allow this?", terminal.id]);
+    expect(await app.queue.send({ workspaceId: config.id, text: "one", force: refused.terminal })).toBe("sent");
+    expect(writes).toEqual(typedOnce("one"));
+    // Another one runs by now, at a prompt nobody said yes to: it waits.
+    writes.length = 0;
+    await ends();
+    talked();
+    await app.workspaces.launch(config.id, { resume: true });
+    app.store.workspaces.put({ ...stored(), agentStart: { ...stored().agentStart!, at: 1 } });
+    block();
+    await until("its prompt", () => live().agent.state === "waiting");
+    expect(await app.queue.send({ workspaceId: config.id, text: "two", force: terminal.id })).toBe("later");
+    expect([writes, items()]).toEqual([[], ["two"]]);
+    // Without a name it is for the one that runs when it is said.
+    expect(await app.queue.send({ workspaceId: config.id, text: "three", force: true })).toBe("sent");
+    expect(writes).toEqual(typedOnce("three"));
+  });
+});
+
+describe("goals keep the order in which they were asked for", () => {
+  test("issues that are still being read stay ahead of a goal that was given after them", async () => {
+    await up();
+    lead();
+    const read = Promise.withResolvers<any>();
+    app.issues = () => read.promise;
+    const first = app.orchestrators.issues(project.id, [1]);
+    const second = app.orchestrators.begin(project.id, "later");
+    await Bun.sleep(30);
+    expect(writes).toEqual([]);
+    read.resolve([{ number: 1, title: "fix", body: "x", url: "x", labels: [] }]);
+    expect([(await first).how, (await second).how]).toEqual(["sent", "sent"]);
+    expect(writes).toHaveLength(4);
+    expect(writes[0]).toContain("fix");
+    expect(writes.slice(2)).toEqual(typedOnce("later"));
+  });
+
+  test("issues that can't be read don't hold up what comes after them", async () => {
+    await up();
+    lead();
+    app.issues = async () => [];
+    const first = app.orchestrators.issues(project.id, [7]).then(() => undefined, (err: Error) => err.message);
+    const second = app.orchestrators.begin(project.id, "later");
+    expect(await first).toContain("there is no open issue #7");
+    expect((await second).how).toBe("sent");
+  });
+
+  test("a goal whose typing nobody has heard of yet keeps the next one behind it, in the queue", async () => {
+    await up();
+    lead();
+    app.workspaces.typeMs = 120;
+    const { reached, over } = slow();
+    const first = app.orchestrators.begin(project.id, "first");
+    await reached;
+    expect((await first).how).toBe("unsure");
+    expect((await app.orchestrators.begin(project.id, "second")).how).toBe("later");
+    expect(items()).toEqual(["first", "second"]);
+    over();
+    await until("the first", () => writes.length === 2);
+    await until("the second", async () => { (app.queue as any).turns.clear(); idle(); await flush(); return !items().length; });
+    expect(writes).toEqual([...typedOnce("first"), ...typedOnce("second")]);
+  });
+});
+
+describe("while the first task is still being typed", () => {
+  test("what is said at once waits for it, forced or not", async () => {
+    const { reached, over } = slow();
+    await app.workspaces.start(config.id);
+    await reached;
+    checkpoint = async () => {};
+    expect(await app.queue.send({ workspaceId: config.id, text: "later" })).toBe("later");
+    expect(await app.queue.send({ workspaceId: config.id, text: "now", force: true })).toBe("later");
+    over();
+    await until("the task", () => writes.length === 2 && !guest.untold);
+    expect([writes, items()]).toEqual([typedOnce("Build the API"), ["later", "now"]]);
+  });
+
+  test("the workspace types nothing ahead of it either, whatever the controller knows", async () => {
+    const { reached, over } = slow();
+    await app.workspaces.start(config.id);
+    await reached;
+    const [terminal] = [...guest.terminals.values()];
+    expect(await live().link.call("term.type", { id: terminal.id, text: "later", delivery: "d1" })).toEqual({ deferred: true });
+    // The controller forgot that the task is owed: what it sends is kept all the same.
+    app.store.workspaces.put({ ...stored(), agentStart: { ...stored().agentStart!, task: undefined } });
+    expect(await app.queue.send({ workspaceId: config.id, text: "later" })).toBe("later");
+    over();
+    await until("the task", () => writes.length === 2 && !guest.untold);
+    expect([writes, items()]).toEqual([typedOnce("Build the API"), ["later"]]);
+    // Not typed, so it is typed when it is sent again as the same delivery.
+    expect(await live().link.call("term.type", { id: terminal.id, text: "later", delivery: "d1" })).toBeNull();
+    expect(writes.slice(2)).toEqual(typedOnce("later"));
+  });
+});
+
+describe("a task that is known to have been typed isn't given again by itself", () => {
+  /** It showed a sign-in right after a start with its task, and ended. */
+  const signedOut = async () => {
+    await up();
+    const at = Date.now();
+    app.store.workspaces.put({ ...stored(), agentStart: { ...stored().agentStart!, at, fresh: true } });
+    live().agent = { state: "waiting", signedOut: true, since: at + 1 };
+  };
+
+  test("spoken to after a sign-in that failed, it goes on, and what was said waits", async () => {
+    await signedOut();
+    expect(app.workspaces.begun(config.id)).toBe(true);
+    await ends();
+    live().agent = { state: "exited", signedOut: true, since: Date.now() };
+    expect(await app.queue.send({ workspaceId: config.id, text: "more" })).toBe("later");
+    await Bun.sleep(450);
+    expect([starts, writes, items()]).toEqual([["new", "continue"], [], ["more"]]);
+  });
+
+  test("started over after a sign-in, it goes on too", async () => {
+    await signedOut();
+    await app.workspaces.relaunch(config.id);
+    await Bun.sleep(450);
+    expect([starts, writes]).toEqual([["new", "continue"], []]);
+  });
+
+  test("one whose task was never typed still hears it", async () => {
+    prompts = true;
+    await app.workspaces.start(config.id);
+    live().agent = { state: "waiting", signedOut: true, since: Date.now() };
+    expect(app.workspaces.begun(config.id)).toBe(false);
+  });
+});
+
+describe("Mindhead's news that is being typed where it can't be written down", () => {
+  test("is nobody's to send or change until that is over, and goes in once", async () => {
+    await up();
+    const file = join(home, "full");
+    writeFileSync(file, "");
+    guest.deliveries.open(join(file, "typed.json"));
+    app.messenger.tell(config.id, "news");
+    const { reached, over } = slow();
+    const automatic = news();
+    await reached;
+    const [row] = app.queue.view(config.id).items;
+    expect(row).toMatchObject({ maybe: true, by: "mindhead" });
+    const refused = (job: () => unknown) => { try { return job(); } catch (err) { return (err as Error).message; } };
+    expect(await app.queue.send({ workspaceId: config.id, id: row!.id }).then(() => "sent", (err) => err.message)).toBe("that message is going out right now");
+    expect(refused(() => app.queue.update(row!.id, "other news"))).toBe("that message is going out right now");
+    expect(app.queue.delete(row!.id).items).toEqual([]);
+    over();
+    await automatic;
+    expect([writes, items(), app.store.messages.all()]).toEqual([typedOnce("[Mindhead] news"), [], []]);
+  });
+
+  test("left in the queue without an answer, it is the same delivery when a person sends it", async () => {
+    await up();
+    const file = join(home, "full");
+    writeFileSync(file, "");
+    guest.deliveries.open(join(file, "typed.json"));
+    app.messenger.tell(config.id, "news");
+    app.workspaces.tellMs = 120;
+    const { reached, over } = slow();
+    const automatic = news();
+    await reached;
+    await automatic;
+    const [row] = app.queue.view(config.id).items;
+    expect(row).toMatchObject({ maybe: true, tried: true });
+    over();
+    await until("it is typed", () => writes.length === 2);
+    // The workspace still knows it, though it couldn't write it down: sent by hand it is confirmed, not typed again.
+    idle();
+    expect(await app.queue.send({ workspaceId: config.id, id: row!.id })).toBe("sent");
+    expect([writes, items()]).toEqual([typedOnce("[Mindhead] news"), []]);
+  });
+});
+
+describe("a message of the queue", () => {
+  test("is refused when it is asked for with another workspace than its own", async () => {
+    await up();
+    app.store.workspaces.put({ ...config, id: "other", name: "other" });
+    const item = app.queue.add("other", "private");
+    const said = (job: () => unknown) => { try { job(); return undefined; } catch (err) { return (err as Error).message; } };
+    const no = "that message is in another agent's queue";
+    expect(await app.queue.send({ workspaceId: config.id, id: item.id }).then(() => undefined, (err) => err.message)).toBe(no);
+    expect(said(() => app.queue.update(item.id, "public", config.id))).toBe(no);
+    expect(said(() => app.queue.move(item.id, 0, config.id))).toBe(no);
+    expect(said(() => app.queue.delete(item.id, config.id))).toBe(no);
+    expect(said(() => app.queue.putBack(config.id, { items: [item], line: [item.id] }))).toBe(no);
+    expect([writes, app.store.queued.get(item.id), items()]).toEqual([[], item, []]);
+    app.store.workspaces.delete("other");
+  });
+
+  test("put back after a try that got no answer, comes back as what may not have arrived", async () => {
+    await up();
+    deaf = true;
+    app.workspaces.tellMs = 220;
+    const item = app.queue.add(config.id, "old");
+    await flush();
+    deaf = false;
+    expect(app.store.queued.get(item.id)).toMatchObject({ tried: true });
+    const removed = app.queue.delete(item.id);
+    // Its workspace is free to forget what nobody asks about any more.
+    for (let i = 0; i < 501; i++) await guest.deliveries.once(`b${i}`, async (send: any) => send(), { asks: ws().asksAbout(config.id) });
+    app.queue.putBack(config.id, removed);
+    idle();
+    await flush();
+    expect(writes).toEqual(typedOnce("old"));
+    expect(app.queue.view(config.id).items).toMatchObject([{ text: "old", maybe: true }]);
+  });
+
+  test("one that was tried and is known not to have been typed comes back as it was", async () => {
+    await up();
+    const item = app.queue.add(config.id, "new");
+    guest.status.set("working");
+    await flush();
+    expect(app.store.queued.get(item.id)?.tried).toBeUndefined();
+    app.queue.putBack(config.id, app.queue.delete(item.id));
+    expect(app.queue.view(config.id).items[0]?.maybe).toBeUndefined();
+  });
+});
+
+describe("a text whose Enter was refused", () => {
+  const half = async (text: string) => {
+    await up();
+    const [t] = [...guest.terminals.values()];
+    // On a line of its own, as in a box.
+    t.write("\n");
+    await Bun.sleep(50);
+    writes.length = 0;
+    expect(await t.type(text, true, (what: string) => what === "text")).toBe("half");
+    return t as Terminal;
+  };
+
+  test("is a short one that still stands there: only Enter is pressed", async () => {
+    const t = await half("yes");
+    await until("it is shown", async () => (await t.visible()).includes("yes"));
+    expect(await t.type("yes", true, () => true)).toBe("typed");
+    expect(writes).toEqual(typedOnce("yes"));
+  });
+
+  test("can't be seen and may be folded: it isn't typed again, and the sender and the queue hear of it", async () => {
+    const text = "first line\nsecond line";
+    const t = await half(text);
+    t.write("\x1bc");
+    await until("a cleared screen", async () => !(await t.visible()).includes("second"));
+    writes.length = 0;
+    expect(await t.type(text, true, () => true)).toBe("stuck");
+    const err = await app.queue.send({ workspaceId: config.id, text }).then(() => undefined, (e) => e);
+    expect(err).toBeInstanceOf(HalfTyped);
+    expect(err.message).toContain("can't tell whether it still stands in the box");
+    const item = app.queue.add(config.id, text);
+    idle();
+    await flush();
+    expect(app.queue.view(config.id).items).toMatchObject([{ id: item.id, maybe: true }]);
+    expect(writes).toEqual([]);
+    // Somebody says to type it whatever is there.
+    expect(await app.queue.send({ workspaceId: config.id, id: item.id, force: true })).toBe("sent");
+    expect(writes).toHaveLength(2);
+  });
+
+  test("what still stands is told from what is gone, and from what nobody can tell", () => {
+    const box = (line: string) => `● done\n${"─".repeat(30)}\n❯ ${line}\n${"─".repeat(30)}\n  ? for shortcuts`;
+    expect(standing(box("yes"), "yes")).toBe(true);
+    expect(standing("│ > ok   │", "ok")).toBe(true);
+    expect(standing(box(""), "yes")).toBe(false);
+    // Part of a line: somebody may have written on behind it, or it is old output.
+    expect(standing(box("yes and more"), "yes")).toBeUndefined();
+    expect(standing(`❯ 1. Yes\n${box("")}`, "Yes")).toBeUndefined();
+    // The end of a long one is enough, however the box breaks it.
+    expect(standing(box("please use cents everywhere in the\n  whole shop from now on"), "Please note this:\nplease use cents everywhere in the whole shop from now on")).toBe(true);
+    expect(standing(box(""), "please use cents")).toBe(false);
+    expect(standing(box("[Pasted text #1 +2 lines]"), "please\nuse\ncents")).toBeUndefined();
+    expect(standing(box(""), "x".repeat(300))).toBeUndefined();
   });
 });

@@ -21,7 +21,7 @@ import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shar
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
 import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
-import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
+import { atPrompt, AtPrompt, type Force, promptLine } from "../shared/prompt.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
@@ -127,18 +127,18 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return force ? [] : gone.filter((w) => w.changes).map((w) => `refs/mindhead/${w.id}/snapshot`);
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
-  const told = (p: { projectId: string; goal?: string; force?: boolean }) => {
+  const told = (p: { projectId: string; goal?: string; force?: Force }) => {
     const lead = leadOf(p.projectId);
     if (lead?.state === "running" && p.goal?.trim()) say(lead.id, p.goal, p.force);
     return lead;
   };
-  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn; force?: boolean }) => told(p) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
+  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn; force?: Force }) => told(p) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
   /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
-  const mayType = (id: string, force?: boolean) => {
+  const mayType = (id: string, force?: Force) => {
     const { agent } = demo.workspace(id);
-    if (force !== true && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
   };
-  const say = (id: string, text: string, force?: boolean) => {
+  const say = (id: string, text: string, force?: Force) => {
     mayType(id, force);
     conversations.say(id, text);
     edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } });

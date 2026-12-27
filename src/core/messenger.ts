@@ -77,12 +77,19 @@ export class Messenger {
     try {
       const text = this.app.orchestrators.envelope(w, batch.map((m) => m.text));
       for (const m of batch) messages.put({ ...m, sending });
-      const { taken, at } = await this.app.workspaces.tell(to, text, sending, () => {
-        // Without an answer nobody can tell whether it went in, so that is for a person to look at, in the queue.
-        unnoted = true;
-        this.app.queue.keep(to, text, "mindhead", sending, true);
+      // In the queue it is the same delivery as here, whoever sends it.
+      const aside = () => {
+        this.app.queue.keep(to, text, "mindhead", sending, true, true, sending);
         for (const m of batch) messages.delete(m.id);
+      };
+      const { taken, at, half } = await this.app.workspaces.tell(to, text, sending, () => {
+        // Without an answer nobody can tell whether it went in, so that is for a person to look at, in the queue. Not before this try is over: until then it is nobody's to send, change or remove.
+        unnoted = true;
+        this.app.queue.reserve(sending, true);
+        aside();
       });
+      // Half typed, and nobody can tell whether it still stands there: that is for a person, too.
+      if (half) return aside();
       if (unnoted) queued.delete(sending);
       if (!taken) return again();
       told = at;
@@ -94,6 +101,7 @@ export class Messenger {
       // It went away in the meantime. The messages are still here, or in the queue if they may have gone in.
       if (unnoted && !(err instanceof Unanswered)) { queued.delete(sending); again(); }
     } finally {
+      this.app.queue.reserve(sending, false);
       this.busy.delete(to);
       this.app.queue.release(to, told);
     }

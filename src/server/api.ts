@@ -9,6 +9,7 @@ import type { Back } from "../shared/organizing.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { FillIn } from "../shared/snippets.ts";
 import type { HunkRef } from "../guest/hunks.ts";
+import type { Force } from "../shared/prompt.ts";
 import { issuePrompt, look } from "../core/forges.ts";
 import * as untrusted from "../core/untrusted.ts";
 
@@ -60,21 +61,23 @@ export function createApi(app: Controller) {
     "workspace.pr": (p: { id: string }) => app.refreshPr(p.id),
 
     "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
-    "agent.say": (p: { id: string; text: string; force?: boolean }) => app.queue.say(p.id, p.text, "person", p.force === true),
+    "agent.say": (p: { id: string; text: string; force?: Force }) => app.queue.say(p.id, p.text, "person", yes(p.force)),
     "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
     "activity.list": (p: ActivityQuery) => activity.list(p),
     "search": (p: { query: string; projectId?: string; workspaceId?: string }) => app.search.find(p),
 
     "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
-    "queue.update": (p: { id: string; text: string }) => app.queue.update(p.id, p.text),
+    /** With `workspaceId`, here and below, a message of another agent's queue is refused. */
+    "queue.update": (p: { id: string; text: string; workspaceId?: string }) => app.queue.update(p.id, p.text, own(p.workspaceId)),
     /** Said while a window has the edit of a message open, every now and then, and once it is closed. */
     "queue.hold": (p: { id: string; on: boolean; /** Which window, by a name it made up: another may have the same message open. */ by?: string }) => app.queue.hold(p.id, p.on, p.by),
-    "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
-    "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
+    "queue.move": (p: { id: string; to: number; workspaceId?: string }) => app.queue.move(p.id, p.to, own(p.workspaceId)),
+    "queue.delete": (p: { id: string; workspaceId?: string }) => app.queue.delete(p.id, own(p.workspaceId)),
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
     "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
-    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: boolean }) => app.queue.send({ ...p, force: p.force === true }),
+    /** `force`, here and wherever something is typed at once: true, or the id of the agent's terminal that was seen at its prompt, as the refusal named it. It holds for that terminal only. */
+    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: Force }) => app.queue.send({ ...p, force: yes(p.force) }),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
@@ -116,18 +119,18 @@ export function createApi(app: Controller) {
 
     "note.add": (p: Omit<ReviewNote, "id" | "at" | "sentAt">) => app.addNote(p),
     "note.delete": (p: { id: string }) => app.deleteNote(p.id),
-    "note.send": (p: { id: string; extra?: string; force?: boolean }) => app.sendNotes(p.id, p.extra, p.force === true),
+    "note.send": (p: { id: string; extra?: string; force?: Force }) => app.sendNotes(p.id, p.extra, yes(p.force)),
 
-    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: FillIn; force?: boolean }) => {
+    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: FillIn; force?: Force }) => {
       if (p.crew) app.orchestrators.update(p.projectId, p.crew);
-      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn, force: p.force === true });
+      return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn, force: yes(p.force) });
     },
     "orchestrator.update": (p: { projectId: string; crew: Partial<Crew> }) => app.orchestrators.update(p.projectId, p.crew),
     "orchestrator.pause": (p: { projectId: string; paused: boolean }) => app.orchestrators.pause(p.projectId, p.paused ? "person" : undefined),
     "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, { agents: p.agents, force: p.force })),
     /** A fresh one in place of one that works on nothing. Refuses by `leadBusy` in shared/lead.ts. */
     "orchestrator.reset": (p: { projectId: string }) => app.orchestrators.reset(p.projectId),
-    "orchestrator.issues": (p: { projectId: string; numbers: number[]; force?: boolean }) => app.orchestrators.issues(p.projectId, p.numbers, p.force === true),
+    "orchestrator.issues": (p: { projectId: string; numbers: number[]; force?: Force }) => app.orchestrators.issues(p.projectId, p.numbers, yes(p.force)),
     "task.drop": (p: { id: string }) => app.orchestrators.dropAsPerson(p.id),
 
     "inbox.answer": (p: { id: string; answer: string }) => app.answerAsPerson(p.id, p.answer),
@@ -188,6 +191,12 @@ export function createApi(app: Controller) {
     "schedule.run": (p: { id: string }) => app.schedules.run(p.id),
   };
 }
+
+/** A yes to typing at a prompt, as a client may say it: for the terminal it names, or for the one that runs now. */
+const yes = (force: unknown): Force => (typeof force === "string" && /^agent-[\w-]{1,80}$/.test(force) ? force : force === true);
+
+/** The workspace a client names with a message of the queue, if it names one. */
+const own = (workspaceId: unknown): string | undefined => (workspaceId === undefined ? undefined : String(workspaceId));
 
 export type Api = ReturnType<typeof createApi>;
 export type ApiMethod = keyof Api;

@@ -250,7 +250,11 @@ Under the chat and the terminal is a message box. Below it is the model, which
 you can switch there where the harness allows it. Enter sends at once when the agent is
 idle; when it is at work the button says **Queue** instead, and the message waits. It goes in when the agent has finished the turn it is in: it has to have
 started on it and come back to idle, so a model that thinks for a while isn't
-talked over. One message per turn, each after the last. Shift+Enter is a new line.
+talked over. One message per turn, each after the last. A message that starts no turn
+Mindhead can see is not waited for without end: the next one goes when the agent is idle and
+its state has changed since, or after two minutes. Mindhead keeps the turn it waits for in
+memory, so after a restart of Mindhead the next message goes as soon as the agent is idle.
+Shift+Enter is a new line.
 
 While a question waits for your answer, the box makes room for it. "Say something else"
 brings it back.
@@ -260,7 +264,9 @@ other agents, until you reload the window. The same goes for an answer you have 
 
 What waits is listed above the box. There you can edit a message, drag it or use
 Alt+↑ and Alt+↓ to move it, send one now (which interrupts, if the agent is at
-work), remove it, or pause the queue. The **Send now** tooltip warns of the
+work), remove it, or pause the queue. A pause holds what was lined up. What was
+sent at once and had to wait, for the agent's start or for an answer from its
+workspace, still goes. The **Send now** tooltip warns of the
 interruption while the agent is working. **Clear** in the queue menu removes
 all messages still waiting. **Remove** and **Clear** take effect immediately
 and offer **Undo** in the notice to put the removed messages back in order.
@@ -270,25 +276,37 @@ at once asks you first, since the text or the Enter after it could be taken as t
 The question shows the prompt's line, if Mindhead knows it, and has "Open terminal" next to
 "Type it there". Until you choose that, nothing is typed: a queued message stays at its
 place, and what you wrote stays in its box. The same goes for review notes, for a pull
-request's feedback, and for a goal or issues you give to an orchestrator. Mindhead doesn't notice every prompt:
+request's feedback, and for a goal or issues you give to an orchestrator. "Type it there" is
+for the terminal that was at the prompt: if its harness has ended or been started anew by
+then, the message waits in the queue. Mindhead doesn't notice every prompt:
 [SECURITY.md](SECURITY.md#prompts-in-a-harnesss-terminal) says which it knows of.
 If a prompt comes up in the moment between a text and its Enter, the Enter isn't pressed,
-and the notice says that the text may stand in the terminal already. The message is kept.
-Sent again after the prompt, it only gets its Enter if it still stands there.
+and the notice says that the text may stand in the terminal already. A queued message stays
+in the queue. Anything else you sent at once is kept only in the box you wrote it in, and in
+the agent's terminal if it still stands there. Sent again after the prompt, it only gets its
+Enter if Mindhead sees it standing there, and is typed again if it sees that it is gone. If it
+can't tell, it types nothing and says so: a queued message is then marked "May not have
+arrived". Look in the terminal, and press Enter there if the text stands in its box.
 
 If a workspace doesn't answer in time when you send something at once, or its connection
 breaks just then, the message waits first in the queue, and the notice says so. Mindhead then
 finds out whether it was typed, and types it only if it wasn't. The same goes for a goal or issues
-you give to an orchestrator. A queued message you send at once stays in the list until it is known
-to have gone in; until then it can't be edited, removed or sent again.
+you give to an orchestrator. A queued message you send at once stays in the list until an answer
+came or none came in time; until then it can't be edited, removed or sent again. After that it
+can, also while Mindhead still finds out: if you edit it, it is another message, and if you remove
+it and put it back with Undo, it comes back marked "May not have arrived".
 
-If the workspace can't write down what was typed, because its home is full for one, Mindhead can't
+If the workspace can't write down what was typed, because its home is full for one, and gives no
+answer either, Mindhead can't
 find out. The message then stays in the queue, marked "May not have arrived", and doesn't go out by
 itself; the ones after it do. Look in the terminal, then send it again or remove it. If you change its
 text, it goes out like any other.
 
-A message to an agent whose harness has ended starts it. If it comes up at a prompt, the message
-waits in the queue until that is over, also if you chose "Type it there".
+A message to an agent whose harness has ended starts it. Two that come together start it once,
+and the second waits in the queue. If it comes up at a prompt, the message
+waits in the queue until that is over, also if you chose "Type it there". One whose task was
+typed before goes on with its conversation and isn't given the task again. If the conversation
+is gone, the agent is told that, and you tell it what is left.
 
 A message you are editing doesn't go out: the one after it goes first, or the queue
 waits for you. That ends when you save or cancel, and a few minutes after its page was
@@ -310,12 +328,17 @@ Mindhead's own messages to an agent (news for an orchestrator, answers) go in
 one at a time with yours, whoever has waited longest first. What another agent
 sends it, review notes and a goal for an orchestrator go in at once, as
 `mindhead say` does, and the queue waits out the turn they start, as well. Only
-while a workspace is still being brought up does all of that wait too, at the
-front of the queue: the agent hears its task first.
+while a workspace is still being brought up, or its agent's task is still being
+typed, does all of that wait too, at the
+front of the queue: the agent hears its task first. Goals for an orchestrator
+go in the order in which you gave them: one that has to wait keeps the next
+one behind it.
 
-Nothing of it is lost when Mindhead or the workspace restarts, or when the
-laptop is closed and `mindhead serve` runs elsewhere. Archiving an agent keeps
-what is lined up for it, and nothing goes out while it is away. Brought back, its
+Nothing that is in the queue is lost when Mindhead or the workspace restarts, or when the
+laptop is closed and `mindhead serve` runs elsewhere. What you send at once is
+in the queue only if it had to wait there. Archiving an agent keeps
+what you lined up for it, and nothing goes out while it is away. Mindhead's own
+news for it is dropped. Brought back, its
 queue goes on by itself, unless you had paused it yourself.
 
 ```sh
@@ -330,7 +353,7 @@ mindhead queue move api 3 1                   # put the third message first
 mindhead queue edit api 1 "update the README instead"
 mindhead queue now api 2                      # send the second one at once; takes --force as well
 mindhead queue rm api 2
-mindhead queue pause api                      # nothing more goes out until "resume"
+mindhead queue pause api                      # what is lined up stays until "resume"; what was sent at once and had to wait still goes
 mindhead queue clear api
 ```
 

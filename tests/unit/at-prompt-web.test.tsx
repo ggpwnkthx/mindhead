@@ -70,6 +70,13 @@ test("on a yes it is typed", async () => {
   expect(box()).toBeUndefined();
 });
 
+test("the yes is for the terminal that the refusal named", async () => {
+  refuses = new AtPrompt(line, "agent-seen");
+  await sendNow();
+  await page.click(page.button("Type it there"));
+  expect(calls.slice(1)).toEqual([["queue.send", { ...send, force: "agent-seen" }]]);
+});
+
 test("on a no nothing is, and nothing is said to have gone wrong", async () => {
   for (const no of [() => page.click(page.button("Cancel")), () => page.click(page.get("dialog footer a")), () => page.press("Escape")]) {
     calls = [];
