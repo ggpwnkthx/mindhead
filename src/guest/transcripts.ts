@@ -48,7 +48,10 @@ export function claudeLine(line: string): Line | undefined {
   // A helper agent's own task isn't a person's, and neither is what comes back from a tool.
   if (row.isMeta === true || row.isSidechain === true) return;
   // What the harness adds to a person's turn, or writes in its place.
-  const text = blocks(row.message?.content, /^text$/).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
+  const text = blocks(row.message?.content, /^text$/)
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "")
+    .replace(/<\/?pasted_content id="\w+">/g, "")
+    .trim();
   if (/^<(local-command-|command-)/.test(text)) return;
   return said("person", text, at);
 }

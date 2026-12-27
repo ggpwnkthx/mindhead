@@ -61,6 +61,16 @@ test("what Claude Code wrote down: a person's messages and the agent's answers",
   expect(claudeLine(JSON.stringify({ type: "user", message: { content: "no time" } }))).toEqual({ by: "person", text: "no time" });
 });
 
+test.each([
+  ["a whole message", '<pasted_content id="7e72">\nFix the login.\nAdd a test.\n</pasted_content id="7e72">', "Fix the login.\nAdd a test."],
+  ["a block between the person's words", 'Look at this:\n<pasted_content id="Ab_12">\nlogin failed\n</pasted_content id="Ab_12">\nCan you fix it?', "Look at this:\n\nlogin failed\n\nCan you fix it?"],
+  ["an unclosed block", 'See below:\n<pasted_content id="abc">\nlogin failed\nagain', "See below:\n\nlogin failed\nagain"],
+  ["two blocks", '<pasted_content id="before">\nOld output\n</pasted_content id="before">\nCompare with:\n<pasted_content id="after">\nNew output\n</pasted_content id="after">', "Old output\n\nCompare with:\n\nNew output"],
+])("Claude Code keeps the text of %s when it wraps a paste", (_name, content, text) => {
+  const line = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: content }] }, timestamp: at(10) });
+  expect(claudeLine(line)).toEqual({ by: "person", text, at: Date.parse(at(10)) });
+});
+
 test("what Codex wrote down: the same, and each thing once", () => {
   const file = join(home, "rollout.jsonl");
   writeFileSync(file, codex);
