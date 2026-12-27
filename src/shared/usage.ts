@@ -102,6 +102,10 @@ export function usageLine(u: ProviderUsage, now = Date.now()): string {
   return windows.length ? `${windows.join(", ")}; ${state}` : state;
 }
 
+export function biasHint({ bias }: ProviderUsage): string {
+  return bias === "more" ? "; the person prefers this one" : bias === "less" ? "; the person wants this one spared" : "";
+}
+
 /** Who says that a service turns requests away, unless Mindhead saw it. */
 export const limitedSays = (u: ProviderUsage): string => (u.limitedBy === "agent" ? "Claude Code says" : "the service says");
 

@@ -488,10 +488,14 @@ export interface LoginInfo {
 
 // ── Usage ────────────────────────────────────────────────────────────────
 
+export type UsageBias = "less" | "more";
+
 /** How much of a plan or a key is used up, and whether its service turns requests away right now. */
 export interface ProviderUsage {
   /** Whose: a provider's id. */
   provider: string;
+  /** A hint for orchestrators across all projects. Absent when the person has no preference. */
+  bias?: UsageBias;
   /** What is used up, each with when it starts over. */
   windows: UsageWindow[];
   /** The service turns requests away right now. */

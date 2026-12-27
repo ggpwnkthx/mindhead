@@ -112,6 +112,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead usage [--now]                   how much of each plan or key is used up, and whether a service
                        is turning requests away; --now asks every service that can tell
+  mindhead usage bias <provider> less|more|none   tell orchestrators which services to spare or prefer
+  mindhead usage bias --reset               clear preferences for all services
   mindhead login                            who is signed in, and what that is for
   mindhead login anthropic|openai|google    sign in once, for every agent that can use it, on every host
                        [--device]           with a code to enter in any browser, where there is that
@@ -537,7 +539,7 @@ async function main(): Promise<void> {
       const { saved } = await call("workspace.remove", { id: (await workspace(args[0])).id, force: flags.force });
       return console.log(saved ? `Removed. Its work, uncommitted files included, is kept as ${saved} in the project's mirror.` : "Removed.");
     }
-    case "usage": return usage(flags.now ?? false);
+    case "usage": return usage(args);
     case "login": {
       if (args[0] === "add") {
         const name = args.slice(1).join(" ");
@@ -862,12 +864,22 @@ async function create(prompt: string): Promise<void> {
 }
 
 /** How much of each plan or key is used up, and whether a service is turning requests away. */
-async function usage(now: boolean): Promise<void> {
+async function usage(args: string[]): Promise<void> {
+  const [action, provider, bias] = args;
+  if (args.length || flags.reset) {
+    if (action === "bias" && flags.reset && args.length === 1) await call("usage.resetBias");
+    else if (action === "bias" && !flags.reset && args.length === 3 && provider && (bias === "less" || bias === "more" || bias === "none")) {
+      await call("usage.bias", { provider, bias });
+    } else throw new Error("mindhead usage bias <provider> less|more|none or mindhead usage bias --reset");
+  }
   const s = await state();
-  const refresh = now ? await call("usage.refresh") : undefined;
+  const refresh = flags.now ? await call("usage.refresh") : undefined;
   const all = refresh?.usage ?? s.usage;
   if (refresh?.skipped.length) console.log(usageRefreshText(refresh));
-  const name = (id: string) => s.logins.find((l) => l.id === id)?.name ?? id;
+  const name = (id: string) => {
+    const label = s.logins.find((l) => l.id === id)?.name;
+    return label && label !== id ? `${label} (${id})` : id;
+  };
   const ago = (at: number) => { const since = inWords(Date.now() - at); return at ? since === "now" ? ", just now" : `, ${since} ago` : ""; };
   if (!all.length) return console.log("Nothing is known yet. Mindhead asks a service once something runs on it. Ask now with: mindhead usage --now");
   const rows = [...all].sort(byNeed).flatMap((u) => {
@@ -875,9 +887,10 @@ async function usage(now: boolean): Promise<void> {
       ? `turning requests away${u.limitedUntil ? ` for ${inWords(u.limitedUntil - Date.now())}` : ""} (${u.limitedBy === "seen" ? `seen by Mindhead${u.why ? `: "${u.why}"` : ""}` : limitedSays(u)})`
       : [SOURCE[u.source] + ago(u.at), u.problem, u.inUse ? "" : "not in use"].filter(Boolean).join("; ");
     const windows = u.windows.map((w) => [w.label, windowText(w), w.resetsAt ? (w.resetsAt > Date.now() ? `in ${inWords(w.resetsAt - Date.now())}` : "now") : ""]);
-    return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), "", "", "", state]];
+    const preference = u.bias ? `Use ${u.bias}` : "No preference";
+    return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), i ? "" : preference, ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), preference, "", "", "", state]];
   });
-  table([["PROVIDER", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
+  table([["PROVIDER", "BIAS", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
 }
 
 /** What was said, by workspace, newest first. */

@@ -1,6 +1,6 @@
 /** Every method the UI and the CLI can call: POST /api/<name> with a JSON object. */
 
-import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, TakenOut } from "../shared/types.ts";
+import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, TakenOut, UsageBias } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import { against } from "../core/against.ts";
@@ -182,6 +182,8 @@ export function createApi(app: Controller) {
     "login.models": (p: { id: string }) => app.logins.askModels(p.id),
     "login.renew": (p: { id: string }) => app.logins.renew(p.id),
     "login.out": (p: { id: string }) => app.logins.signOut(p.id),
+    "usage.bias": ({ provider, bias }: { provider: string; bias: UsageBias | "none" }) => app.usage.setBias({ provider, bias }),
+    "usage.resetBias": () => app.usage.setBias(),
     "usage.refresh": (p: { provider?: string }) => app.usage.refresh(p.provider),
 
     "harness.update": (p: { id?: string }) => app.updateHarness(p.id),

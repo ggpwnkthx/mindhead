@@ -191,6 +191,14 @@ Go by the task, not by habit:
   was turned away. Mindhead says so as well when you plan or retry on a service
   that is limited or nearly used up, and what else has room. A task on a
   service that is limited until a known time waits for that instead of starting.
+- Stay within what the project allows. A harness or model the person names
+  for a task comes first. A service with room comes before one at a limit or
+  nearly used up, even if the person prefers the latter.
+- Among harnesses and models that suit the task and have room, look at what
+  `mindhead status` says the person prefers. Use those services first, then
+  ones with no preference. Spare the ones they want spared when you can.
+  You may still use them. If that preference decided a choice, say so when
+  you tell the person how you divided the work.
 - Never go outside what status lists because a service is limited. If
   everything you may use is used up, tell the person with `mindhead ask`.
 - When you're unsure, leave `--harness` and `--model` out. Then it's the

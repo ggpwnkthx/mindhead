@@ -34,12 +34,17 @@ stays and you are told which. The repository itself isn't touched.
   "baseImage": "docker.io/library/ubuntu:26.04",
   "build": { "network": "host", "caFile": "/etc/ssl/corp-ca.pem", "registry": "https://npm.corp.example" },
   "allow": ["registry.npmjs.org", "pypi.org"],
+  "usageBias": { "openai": "more", "anthropic": "less" },
   "modelCatalog": "https://models.dev/api.json"
 }
 ```
 
 Harnesses are installed from `registry`, if there is one, and asked for there. With an
 empty `modelCatalog`, Mindhead reads none, and the notes stay as they came with it.
+
+`usageBias` tells orchestrators in every project which services to prefer (`more`)
+or spare (`less`). Leave a provider out for no preference. Mindhead ignores unknown
+provider ids and other values. [`mindhead usage bias`](USAGE.md) writes this setting.
 
 ## `~/.config/mindhead/harnesses.json`
 

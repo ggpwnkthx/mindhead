@@ -24,6 +24,10 @@ const server = Bun.serve({
   async fetch(req) {
     if (gave && /orchestrator\.(begin|issues)/.test(req.url)) return Response.json({ result: { ...state.workspaces.find((w) => w.id === "w_lead"), how: gave } });
     const { pathname } = new URL(req.url);
+    if (pathname.startsWith("/api/usage.")) {
+      made.push([pathname, await req.json()]);
+      return Response.json({});
+    }
     if (pathname === "/api/workspace.create") { made.push(await req.json()); return Response.json({ result: state.workspaces.find((w) => w.state === "running") }); }
     if (atPrompt && /agent\.say|queue\.send|orchestrator\.(begin|issues)/.test(pathname)) {
       const p = await req.json();
@@ -167,4 +171,20 @@ describe("at a prompt in its terminal", () => {
       expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", "agent-w_checkout"], ["agent.say", "agent-w_checkout"], ["orchestrator.begin", "agent-w_lead"], ["orchestrator.issues", "agent-w_lead"], ["queue.send", "agent-w_checkout"]]);
     } finally { atPrompt = undefined; }
   });
+});
+
+test("usage shows, sets and clears orchestrator preferences", async () => {
+  made = [];
+  state.usage[0]!.bias = "more";
+  const out = await run("usage");
+  expect(out).toContain("Use more");
+  expect(out).toContain("No preference");
+  for (const bias of ["less", "more", "none"]) await run("usage", "bias", "openai", bias);
+  await run("usage", "bias", "--reset");
+  expect((await ran("usage", "bias", "openai", "never")).code).toBe(1);
+  expect((await ran("usage", "bias", "openai", "--reset")).code).toBe(1);
+  expect(made).toEqual([
+    ...["less", "more", "none"].map((bias) => ["/api/usage.bias", { provider: "openai", bias }]),
+    ["/api/usage.resetBias", {}],
+  ]);
 });
