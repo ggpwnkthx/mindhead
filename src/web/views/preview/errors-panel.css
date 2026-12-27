@@ -1,3 +1,4 @@
+.preview .preview-elsewhere { padding: 6px var(--space-3); border-bottom: 1px solid var(--line); color: var(--dim); overflow-wrap: anywhere; }
 .preview .preview-load-head { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 28px; padding: 0 var(--space-3) 0 var(--space-2); text-align: left; background: var(--raise); border-bottom: 1px solid var(--line); color: var(--dim); font-size: var(--size-s); }
 .preview .preview-load-head:hover { background: var(--hover); }
 .preview .preview-load-head .chev { width: 13px; height: 13px; color: var(--faint); flex: none; }

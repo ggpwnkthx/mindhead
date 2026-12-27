@@ -29,6 +29,8 @@ export interface PreviewState {
   errors: PreviewError[];
   /** The load that the errors are of. It stays until another page says hello. */
   load?: PageLoad;
+  /** Hosts that parts of the page are from which can't be watched. */
+  elsewhere?: string[];
   /** Where it was last, when it isn't connected. */
   location?: PreviewLocation;
 }
@@ -151,7 +153,7 @@ export class PreviewBridge {
       if (m.page !== this.page) this.gone();
       this.page = m.page;
       const { load } = this.state;
-      return this.set({ connected: true, location: m.location, errors: m.errors, load: load?.id === m.page ? load : { id: m.page, url: m.location.url, at: Date.now() } });
+      return this.set({ connected: true, location: m.location, errors: m.errors, elsewhere: m.elsewhere, load: load?.id === m.page ? load : { id: m.page, url: m.location.url, at: Date.now() } });
     }
     if (m.type === "bye") {
       if (m.page !== this.page) return;
@@ -161,6 +163,7 @@ export class PreviewBridge {
     if (!this.state.connected) return;
     switch (m.type) {
       case "location": return this.set({ location: m.location }, true);
+      case "elsewhere": return this.set({ elsewhere: m.hosts }, true);
       case "key": return this.press(m.code);
       case "errors": return this.set({ errors: m.all ? m.list : merged(this.state.errors, m.list) }, true);
       default: {

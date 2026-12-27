@@ -16,7 +16,8 @@ import { PREVIEW_SCRIPT } from "../shared/preview.ts";
  * page's own scripts, which is what document.write() is still good for.
  */
 const TOOLS = `<script>
-  const from = location.ancestorOrigins?.[0];
+  // The outermost: this may be in a frame inside of the page.
+  const from = [...(location.ancestorOrigins ?? [])].at(-1);
   if (from && /^http:\\/\\/(localhost|127\\.0\\.0\\.1):\\d+$/.test(from)) document.write('<script src="${PREVIEW_SCRIPT}" data-parents="' + from + '"><' + '/script>');
 </script>`;
 

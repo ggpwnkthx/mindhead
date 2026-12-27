@@ -76,7 +76,7 @@ export const current = (loads: readonly Load[], idleFrom: number): PreviewError[
 export function signOf(e: PreviewError): string {
   const plain = (text: string) => text.slice(0, 500).replace(/\b[0-9a-f]{8,}\b|\d+/gi, "0");
   const path = (url: string | undefined) => plain((url ?? "").replace(/^\w+:\/\/[^/]*/, "").replace(/[?#].*$/, ""));
-  return hash([e.level === "warning" ? `${e.kind} warning` : e.kind, plain(e.message.replace(/https?:\/\/localhost:\d+/g, "")), path(e.source?.url), e.request?.method ?? "", path(e.request?.url)].join("\n"));
+  return hash([e.level === "warning" ? `${e.kind} warning` : e.kind, plain(e.message.replace(/https?:\/\/localhost:\d+/g, "")), path(e.source?.url), e.request?.method ?? "", path(e.request?.url), ...(e.frame ? [path(e.frame)] : [])].join("\n"));
 }
 
 function hash(text: string): string {

@@ -305,6 +305,15 @@ As a page leaves, its script sends the last errors with its goodbye. By then the
 no longer say which frame that comes from. So the window takes nothing else without a sender,
 and this only from the preview's address and with the random number of the load that is shown.
 
+The script is also in frames inside the page, if they come from this preview or from another
+open one of the same workspace. There it only collects errors and hands them to the script of
+the page. The window listens to the page itself and to no frame in it, and what frames send has
+a name of its own. So one at another address can't press a shortcut, say where the page is,
+or answer for it. The page's script takes only errors and the names of hosts from a frame,
+only from those origins, and notes the origin that the browser gives, whatever the frame
+says. All of it is still a claim: a frame can make up errors, and one at the page's own
+address can do whatever the page can.
+
 **Ports of a workspace open on your loopback only when you say so:** one by one, or by
 number for a project. An agent can't open one, and neither can a host whose workspaces
 Mindhead finds. Otherwise an agent could listen on 5432 and wait for a program of yours

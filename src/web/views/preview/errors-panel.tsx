@@ -9,18 +9,20 @@ import { previewLook } from "../../status.ts";
 import { ago, useClock } from "../../store.ts";
 import { Act, Badge, Button, Count, Hint, IconButton, StatusDot, Switch, Tabs, Toolbar } from "../../ui.tsx";
 import { type Filter, filtered, FILTERS, isEarlier, type Load, toSend, worstOf } from "./errors.ts";
-import { asInside, countText, earlierText, type Here, kindOf, merged, placeText, stackOf } from "./message.ts";
+import { asInside, countText, earlierText, elsewhereText, type Here, kindOf, merged, placeText, stackOf } from "./message.ts";
 import { sendWords } from "./picks.tsx";
 import { Place } from "./place.tsx";
 import { framesOf, type Places } from "./places.ts";
 import "./errors-panel.css";
 
-export function ErrorsPanel({ w, loads, off, here, places, say, telling, onTelling, keep, onKeep, sentAt, onSend, onClear, onClose, first = "all" }: {
+export function ErrorsPanel({ w, loads, off, elsewhere = [], here, places, say, telling, onTelling, keep, onKeep, sentAt, onSend, onClear, onClose, first = "all" }: {
   w: Workspace;
   /** The newest first. */
   loads: readonly Load[];
   /** The page can't be asked. */
   off: boolean;
+  /** Hosts that frames in the page are from, where nothing can be collected. */
+  elsewhere?: readonly string[];
   here: Here;
   places: Places;
   say: Say;
@@ -63,6 +65,7 @@ export function ErrorsPanel({ w, loads, off, here, places, say, telling, onTelli
       </Toolbar>
       {errors.length > 0 && <Tabs<Filter> label="Kinds of errors" value={filter} onChange={setFilter} items={(Object.keys(FILTERS) as Filter[]).map((value) => { const some = filtered(errors, value); return { value, label: FILTERS[value].label, count: some.length, tone: some.every((e) => e.level === "error") ? previewLook(worstOf(some)).tone : undefined }; })} />}
       <div className="preview-scroll">
+        {elsewhere.length > 0 && <p className="preview-elsewhere">{elsewhereText(elsewhere)}</p>}
         {!shown.length && <Hint>{errors.length ? "None of this kind." : off ? "This page's errors can't be seen from here." : "None on this page. What it throws, writes to the console as an error or can't load shows up here."}</Hint>}
         {shown.length > 0 && groups.map(({ load, some }, i) => {
           const isOpen = turned[`${isEarlier(load)} ${load.id}`] ?? i === 0;
@@ -105,6 +108,7 @@ function ErrorRow({ w, e, here, places, say, open, toggle, send, sent }: { w: Wo
         <span className="preview-error-text">{said(e.message.split("\n")[0]!) || kindOf(e)}</span>
         {e.count > 1 && <Count n={e.count} label={`${e.count} times`} />}
         {sent && <span className="preview-error-sent" data-tip={`Sent to the agent at ${clock(sent)}`}>Sent {ago(sent)}</span>}
+        {e.frame && <span className="preview-error-kind"><Badge tip={said(e.frame)}>In a frame</Badge></span>}
         <span className="preview-error-kind"><Badge>{kindOf(e)}</Badge></span>
         <time dateTime={new Date(e.last).toISOString()}>{ago(e.last)}</time>
       </button>
@@ -114,7 +118,7 @@ function ErrorRow({ w, e, here, places, say, open, toggle, send, sent }: { w: Wo
           {stack ? <pre className="preview-stack">{framesOf(stack).map((f, i) => <div key={i}>{f.parts ? <>{f.parts[0]}<Place w={w} places={places} at={f.url!} line={f.line} text={said(f.parts[1])} />{f.parts[2]}</> : f.text}</div>)}</pre>
             : e.source && <pre className="preview-stack">at <Place w={w} places={places} at={e.source.url} line={e.source.line} text={said(placeText(e.source.url, e.source.line, e.source.column))} /></pre>}
           <div className="preview-error-foot">
-            <span className="grow muted">{kindOf(e)}, {e.count > 1 ? `${e.count} times, first at ${clock(e.first)}, last at ${clock(e.last)}` : `at ${clock(e.last)}`}</span>
+            <span className="grow muted">{kindOf(e)}{e.frame && ` in the frame ${said(e.frame)}`}, {e.count > 1 ? `${e.count} times, first at ${clock(e.first)}, last at ${clock(e.last)}` : `at ${clock(e.last)}`}</span>
             <Act icon={say.now ? Send : ListPlus} run={send}>{sendWords(say)}</Act>
           </div>
         </div>

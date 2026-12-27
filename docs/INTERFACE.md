@@ -417,6 +417,14 @@ comes from a page the agent wrote, so read it before you send it.
   agent about new errors" sends them by itself: only while the preview is in front, the
   agent is idle and nothing is lined up, and at most once a turn. When errors are listed
   already as you switch it on, it asks whether to send those now.
+
+  Frames inside the page are watched as well if they come through the preview: from the
+  same port, or from another port of the agent whose preview is open, at the address that
+  preview has. Their errors say which frame they are from. A frame at any other address
+  can't be watched, which includes a port's plain `localhost` address, and the list says
+  so. Neither can one without an address, that the page writes itself (`srcdoc`), or one
+  with a `sandbox` that doesn't have `allow-same-origin`; the list doesn't mention those.
+  Elements in a frame can't be picked yet, only the frame as a whole.
 - **Screenshots** (⌘Y, Ctrl+Shift+Y; ⌘U, Ctrl+Shift+U for the picked element). If the
   page can't be captured from inside, "Share this tab" takes the picture through the
   browser.
@@ -546,7 +554,7 @@ With an agent open:
 
 While the page in a preview has the keyboard, these work too, except for those that
 archive the agent, open its shell, or go to the Inbox or another agent. Click outside of
-the page first for them.
+the page first for them. None of them work while a frame inside the page has the keyboard.
 
 In particular places:
 

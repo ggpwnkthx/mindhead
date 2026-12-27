@@ -151,7 +151,8 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
 
   // ── What the agent is told ─────────────────────────────────────────────
 
-  const here: Here = { port, origins: [origin ?? "", straight ?? ""] };
+  const { previews } = useApp();
+  const here: Here = { port, origins: [origin ?? "", straight ?? ""], beside: previews.filter((p) => p.workspaceId === w.id && p.port !== port) };
   const places = usePlaces(w, origin ?? "http://localhost");
   const passOn = async (text: string, words = "Sent to the agent") => {
     const now = say.now;
@@ -247,7 +248,7 @@ function Browser({ w, port }: { w: Workspace; port: number }) {
       {tray && (
         <div className="preview-below" onKeyDown={closeOnEscape}>
           {tray === "picks" ? <PickTray {...{ w, picks, fresh, here, places, say }} canPick={page.connected && !page.picking} onPick={() => void pick()} onSend={sendPicks} onClose={() => setTray(undefined)} />
-            : <ErrorsPanel {...{ w, loads, off, here, places, say, telling, keep, sentAt }} onKeep={setKeep} onTelling={(on) => { if (on) mark(loads.flatMap((l) => l.errors)); setTelling(on); }} onSend={sendErrors} onClear={clearErrors} onClose={() => setTray(undefined)} />}
+            : <ErrorsPanel {...{ w, loads, off }} elsewhere={off ? undefined : page.elsewhere} {...{ here, places, say, telling, keep, sentAt }} onKeep={setKeep} onTelling={(on) => { if (on) mark(loads.flatMap((l) => l.errors)); setTelling(on); }} onSend={sendErrors} onClear={clearErrors} onClose={() => setTray(undefined)} />}
         </div>
       )}
     </div>

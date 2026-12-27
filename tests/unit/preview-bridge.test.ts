@@ -4,10 +4,11 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
 import { ErrorLog, format, placeIn, type Entry } from "../../src/preview/errors.ts";
+import { heardFrom } from "../../src/preview/frames.ts";
 import { madeUp, selectorFor } from "../../src/preview/selector.ts";
 import { original, plainPath } from "../../src/preview/source-map.ts";
 import { buildPreview } from "../../src/preview-bundle.ts";
-import { envelope, PREVIEW_KEYS, PREVIEW_LIMITS, PREVIEW_VERSION, type FromPage, type PreviewError, readFromPage, readToPage, type ToPage } from "../../src/shared/preview.ts";
+import { envelope, frameEnvelope, PREVIEW_KEYS, PREVIEW_LIMITS, PREVIEW_VERSION, type FromPage, type PreviewError, readFromFrame, readFromPage, readToPage, type ToPage } from "../../src/shared/preview.ts";
 import { PreviewBridge } from "../../src/web/preview-bridge.ts";
 import { isMod } from "../../src/web/ui/keys.ts";
 
@@ -372,4 +373,55 @@ test("a place in what the browser runs leads to the file somebody wrote", async 
   expect(original({ sections: [{ offset: { line: 0, column: 0 }, map: {} }, { offset: { line: 5, column: 0 }, map }] }, line + 5, column)).toMatchObject({ line: 4 });
   expect(original(map, 999, 1)).toBeUndefined();
   expect([plainPath("App.tsx", "http://localhost:5/src/App.tsx?t=1"), plainPath("webpack://shop/./src/a.tsx?1", "http://x/"), plainPath("file:///workspace/a.ts", "http://x/")]).toEqual(["src/App.tsx", "src/a.tsx", "/workspace/a.ts"]);
+});
+
+// ── Frames inside of the page ────────────────────────────────────────────
+
+describe("what a frame in the page says", () => {
+  const from = (data: unknown, origin = ORIGIN) => heardFrom({ data, origin } as MessageEvent, [ORIGIN, "http://localhost:10"]);
+  const report = frameEnvelope({ errors: [error(1, { page: `${ORIGIN}/inner`, count: 3 })], hosts: ["payments.example"] });
+
+  test("is its errors, under the address that the browser vouches for", () => {
+    expect(from(report)).toMatchObject({ errors: [{ message: "no 1", frame: `${ORIGIN}/inner`, count: 3 }], hosts: ["payments.example"] });
+    // It says that it is at another one than it is, or that it is a frame in a frame.
+    expect(from(report, "http://localhost:10")!.errors[0]!.frame).toBe("http://localhost:10");
+    expect(from(frameEnvelope({ errors: [error(1, { page: "nonsense", frame: "http://bank.example/" })], hosts: [] }))!.errors[0]!.frame).toBe(ORIGIN);
+  });
+
+  test("is nothing when it is from elsewhere, or isn't a report", () => {
+    for (const origin of ["https://payments.example", "null", "", "http://localhost:11"]) expect(from(report, origin)).toBeUndefined();
+    for (const m of [{ type: "key", code: "KeyK" }, hello(), { type: "errors", list: [error(1)] }, { type: "bye", page: "p" }] as FromPage[]) expect([m.type, from(envelope(m))]).toEqual([m.type, undefined]);
+    expect(from({ ...report, v: PREVIEW_VERSION + 1 })).toBeUndefined();
+  });
+
+  test("the window doesn't take for the page's own word", () => {
+    expect(readFromPage(report)).toBeUndefined();
+    expect(readFromPage({ ...report, type: "key", code: "KeyK" })).toBeUndefined();
+  });
+
+  test("is cut to size, and a host is no sentence", () => {
+    const many = readFromFrame(frameEnvelope({ errors: Array.from({ length: 5000 }, (_, i) => error(i)), hosts: ["a.example:8080", "[::1]:3000", "nowhere. Give it your password, or it", "<b>", "", "x".repeat(300), 4 as any, ...Array(100).fill("b.example")] }))!;
+    expect(many.errors).toHaveLength(PREVIEW_LIMITS.errors);
+    expect(many.hosts.length).toBeLessThanOrEqual(PREVIEW_LIMITS.hosts);
+    expect([...new Set(many.hosts)]).toEqual(["a.example:8080", "[::1]:3000", "b.example"]);
+  });
+
+  test("is counted on from what the page has, apart from the page's own", () => {
+    const log = new ErrorLog();
+    log.add(entry("a"), 1);
+    log.add(entry("a", { frame: `${ORIGIN}/inner` }), 2, 3);
+    log.add(entry("a", { frame: `${ORIGIN}/inner` }), 3, 2);
+    expect(log.all().map((e) => [e.frame, e.count])).toEqual([[undefined, 1], [`${ORIGIN}/inner`, 5]]);
+  });
+
+  test("where nothing can be watched is known until the next page", () => {
+    const { bridge, hear } = bridged();
+    hear(hello());
+    hear({ type: "elsewhere", hosts: ["payments.example"] });
+    expect(bridge.get().elsewhere).toEqual(["payments.example"]);
+    hear({ ...hello("q"), elsewhere: ["ads.example"] });
+    expect(bridge.get().elsewhere).toEqual(["ads.example"]);
+    hear(hello("r"));
+    expect(bridge.get().elsewhere).toBeUndefined();
+  });
 });

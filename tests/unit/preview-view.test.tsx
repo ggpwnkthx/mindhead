@@ -34,8 +34,8 @@ mock.module("../../src/web/preview-bridge.ts", () => ({ ...bridge, usePreviewBri
 
 const { Preview } = await import("../../src/web/views/preview.tsx");
 const { ErrorsPanel } = await import("../../src/web/views/preview/errors-panel.tsx");
-const { current, withLoad } = await import("../../src/web/views/preview/errors.ts");
-const { errorsMessage } = await import("../../src/web/views/preview/message.ts");
+const { current, signOf, withLoad } = await import("../../src/web/views/preview/errors.ts");
+const { elsewhereText, errorsMessage, merged } = await import("../../src/web/views/preview/message.ts");
 const { PickTray, usePicks } = await import("../../src/web/views/preview/picks.tsx");
 
 const w = { id: "w1", name: "api", state: "running", agent: { state: "idle", since: 1 }, terminals: [], ports: [] } as unknown as Workspace;
@@ -449,4 +449,41 @@ describe("what is counted, and what is sent", () => {
     await press(host, tell);
     expect(ask(host)).toBeNull();
   }));
+});
+
+describe("errors in frames inside of the page", () => {
+  const PAY = "http://localhost:40999";
+  const inFrame = error({ message: `no key at ${PAY}/pay.js`, frame: `${PAY}/pay?x=1` });
+
+  test("a row and the message say which frame, at the address the agent knows", async () => {
+    state = { ...state, previews: [...(state.previews as object[]), { workspaceId: "w1", port: 4242, url: `${PAY}/`, origin: PAY }, { workspaceId: "w2", port: 1, url: "", origin: "http://localhost:40900" }] };
+    page = { ...page, errors: [inFrame, error({ id: 2, message: "at http://localhost:40900/" })] };
+    const messages: string[] = [];
+    rpcs = async (_, params) => { messages.push((params as { text: string }).text); return {}; };
+    await withView(<Preview w={w} port={5173} />, async (host) => {
+      await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Errors of the page"]')!.click());
+      const row = [...host.querySelectorAll(".preview-error")].find((r) => r.textContent!.includes("no key"))!;
+      expect(row.querySelector('[data-tip="http://localhost:4242/pay?x=1"]')!.textContent).toBe("In a frame");
+      expect(host.querySelectorAll(".preview-error-kind [data-tip]")).toHaveLength(1);
+      await act(async () => row.querySelector("button")!.click());
+      expect(row.textContent).toContain("in the frame http://localhost:4242/pay?x=1");
+      await act(async () => button(host, "Send 2 errors").click());
+    });
+    expect(messages[0]).toContain("2. Uncaught error, in the frame `http://localhost:4242/pay?x=1`:");
+    expect(messages[0]).toContain("no key at http://localhost:4242/pay.js");
+    expect(messages[0]).toContain("at http://localhost:40900/");
+  });
+
+  test("the same error in a frame and in the page are two", () => {
+    expect(merged([error(), error({ frame: `${ORIGIN}/a` }), error({ frame: `${ORIGIN}/b` })])).toHaveLength(3);
+    expect(new Set([error(), error({ frame: `${ORIGIN}/a` }), error({ frame: `${ORIGIN}/b` })].map(signOf)).size).toBe(3);
+  });
+
+  test("the panel says once what can't be watched, also when there are no errors", () => {
+    expect(panel([])).not.toContain("be watched");
+    expect(panel([], { elsewhere: ["payments.example"] })).toContain("Part of this page comes from payments.example and can&#x27;t be watched.");
+    expect(elsewhereText(["a.example", "b.example"])).toBe("Parts of this page come from a.example and b.example and can't be watched.");
+    expect(elsewhereText(["a.example", "b.example", "c.example"])).toBe("Parts of this page come from a.example, b.example and c.example and can't be watched.");
+    expect(elsewhereText(["a.example", "b.example", "c.example", "d.example", "e.example"])).toBe("Parts of this page come from a.example, b.example and 3 other places and can't be watched.");
+  });
 });
