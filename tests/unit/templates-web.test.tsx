@@ -1,0 +1,274 @@
+/** Prompt templates where they are used: the menu in both boxes, the blanks in a box, and sending one to an agent. What is filled in and how is in snippets.test.ts. */
+
+import { beforeEach, expect, test } from "bun:test";
+import { useRef, useState } from "react";
+import { demoState } from "../../src/demo/state.ts";
+import type { PromptTemplate } from "../../src/shared/types.ts";
+import type { Order } from "../../src/web/orders.ts";
+import { type FakeElement, openPage } from "./fake-page.ts";
+import { standIn } from "./fake-store.ts";
+
+let state = demoState();
+let calls: { method: string; p: unknown }[] = [];
+let toasts: string[] = [];
+let works = true;
+standIn({
+  useApp: () => state, usePrefs: () => ({ picks: {} }), toast: (text: string) => toasts.push(text),
+  rpc: async (method: string, p: unknown) => { calls.push({ method, p }); return { id: "w_new" }; },
+  attempt: async (job: () => Promise<unknown>) => (works ? { ok: true, value: await job() } : { ok: false }),
+});
+const page = openPage();
+const { SendTemplate, TemplatePick, useBlanks } = await import("../../src/web/snippets.tsx");
+const { Composer } = await import("../../src/web/agent/composer.tsx");
+const { StartBox } = await import("../../src/web/start.tsx");
+const { Palette } = await import("../../src/web/palette.tsx");
+const { clearDraft, draftOf } = await import("../../src/web/drafts.ts");
+const { useOrders } = await import("../../src/web/orders.ts");
+
+const template = (id: string, body: string, over: Partial<PromptTemplate> = {}): PromptTemplate => ({ id, name: id, body, projects: "all", at: 1, ...over });
+const agent = (id = "w_search_claude") => state.workspaces.find((w) => w.id === id)!;
+const none = () => {};
+
+beforeEach(() => {
+  state = demoState();
+  state.templates = [
+    template("port", "On {{branch}} of {{project}}, from {{base}}: move {{what}} to {{where}}."),
+    template("review", "Review {{branch}}.\nWorst first.", { projects: ["p_shop"] }),
+    template("atlas-only", "Go vet", { projects: ["p_atlas"] }),
+  ];
+  calls = [];
+  toasts = [];
+  works = true;
+  for (const { id } of state.workspaces) clearDraft(`message ${id}`, draftOf(`message ${id}`));
+});
+
+type Area = FakeElement & { value: string; selectionStart: number; selectionEnd: number };
+const area = (label: string) => page.get(`textarea[aria-label="${label}"]`) as Area;
+const menu = () => page.all(".menu .menu-items > *").map((e) => (e.localName === "hr" ? "—" : (e.querySelector("b") ?? e).textContent));
+const blanks = async (box: Area, n: number, shiftKey = false) => { const seen = []; for (let i = 0; i < n; i++) { await page.press("Tab", { shiftKey }); seen.push([page.selected(box), box.selectionStart]); } return seen; };
+
+// ── The menu ─────────────────────────────────────────────────────────────
+
+test("the menu has the templates of the project, each with its first line, and gives the one that is picked", async () => {
+  const picked: string[] = [];
+  await page.show(() => <TemplatePick projectId="p_shop" onPick={(t) => picked.push(t.id)} />);
+  expect(menu()).toEqual([]);
+  await page.click(page.button("Templates"));
+  expect(menu()).toEqual(["Start from one", "port", "review"]);
+  expect(page.button("review").querySelector("small")!.textContent).toBe("Review {{branch}}.");
+  await page.click(page.button("review"));
+  expect(picked).toEqual(["review"]);
+  expect(menu()).toEqual([]);
+});
+
+test("with the keys the menu opens on nothing, goes down to a template, and gives the keyboard back", async () => {
+  const picked: string[] = [];
+  await page.show(() => <TemplatePick projectId="p_shop" onPick={(t) => picked.push(t.id)} />);
+  await page.click(page.button("Templates"));
+  await page.press("ArrowDown");
+  await page.press("ArrowDown");
+  await page.press("Enter");
+  expect(picked).toEqual(["review"]);
+  expect(page.document.activeElement).toBe(page.button("Templates"));
+  await page.click(page.button("Templates"));
+  await page.press("Escape");
+  expect(menu()).toEqual([]);
+  expect(picked).toEqual(["review"]);
+});
+
+test("without a template there is no button, unless what was written can be kept as one", async () => {
+  state.templates = [];
+  await page.show(() => <TemplatePick projectId="p_shop" onPick={none} />);
+  expect(page.buttons("Templates")).toEqual([]);
+  let kept = 0;
+  let canSave = false;
+  await page.show(() => <TemplatePick projectId="p_shop" onPick={none} onSave={() => kept++} canSave={canSave} />);
+  await page.click(page.button("Templates"));
+  expect(menu()).toEqual(["No templates yet", "—", "Save what I wrote as a template"]);
+  await page.click(page.button("Save what I wrote as a template"));
+  expect(kept).toBe(0);
+  canSave = true;
+  await page.redraw();
+  await page.click(page.button("Save what I wrote as a template"));
+  expect(kept).toBe(1);
+});
+
+test("in a narrow box the button is only its icon, and still has a name", async () => {
+  await page.show(() => <TemplatePick projectId="p_shop" compact onPick={none} />);
+  expect(page.button("Templates").textContent).toBe("");
+  await page.show(() => <TemplatePick projectId="p_shop" onPick={none} />);
+  expect(page.button("Templates").textContent).toBe("Templates");
+});
+
+// ── The blanks ───────────────────────────────────────────────────────────
+
+function Box({ text, putIn }: { text: string; putIn: number }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [value, setValue] = useState(text);
+  useBlanks(ref, putIn);
+  return <><textarea ref={ref} aria-label="Box" value={value} onChange={(e) => setValue(e.target.value)} /><button type="button">Next</button></>;
+}
+
+test("the first blank is selected when a template goes in, and not before", async () => {
+  let putIn = 0;
+  await page.show(() => <Box text="a {{x}} b {{y}}" putIn={putIn} />);
+  expect(page.document.activeElement).toBe(page.document.body);
+  putIn = 1;
+  await page.redraw();
+  expect(page.document.activeElement).toBe(area("Box"));
+  expect(page.selected(area("Box"))).toBe("{{x}}");
+});
+
+test("Tab goes to the next blank and Shift with it to the one before, around the ends", async () => {
+  await page.show(() => <Box text="a {{x}} b {{y}} c {{x}}" putIn={1} />);
+  const box = area("Box");
+  expect(await blanks(box, 3)).toEqual([["{{y}}", 10], ["{{x}}", 18], ["{{x}}", 2]]);
+  expect(await blanks(box, 2, true)).toEqual([["{{x}}", 18], ["{{y}}", 10]]);
+  expect(await page.press("Tab")).toBe(false);
+});
+
+test("without a blank left, and with another key held, Tab is the browser's", async () => {
+  await page.show(() => <Box text="a {{x}}" putIn={1} />);
+  expect(await page.press("Tab", { ctrlKey: true })).toBe(true);
+  await page.type(area("Box"), "a value");
+  expect(await page.press("Tab")).toBe(true);
+});
+
+// ── In the message box of an agent ───────────────────────────────────────
+
+const pick = async (name: string) => { await page.click(page.button("Templates")); await page.click(page.button(name)); };
+
+test("in an agent's box, what is known of it is filled in and the first blank is selected", async () => {
+  await page.show(() => <Composer w={agent()} />);
+  await page.click(page.button("Templates"));
+  expect(menu()).toEqual(["Start from one", "port", "review"]);
+  await page.click(page.button("port"));
+  const box = area("Message the agent");
+  expect(box.value).toBe(`On mindhead/search-claude of storefront, from ${agent().base}: move {{what}} to {{where}}.`);
+  expect(page.document.activeElement).toBe(box);
+  expect(page.selected(box)).toBe("{{what}}");
+  expect((await blanks(box, 1))[0]![0]).toBe("{{where}}");
+});
+
+test("a message with a blank in it doesn't go out, and one without does", async () => {
+  await page.show(() => <Composer w={agent()} />);
+  await pick("port");
+  expect(page.button("Send").disabled).toBe(true);
+  // Enter would send it all the same, so that says what is missing.
+  await page.press("Enter");
+  expect(calls).toEqual([]);
+  expect(toasts).toEqual(["Fill in {{what}}, {{where}} first"]);
+  await page.type(area("Message the agent"), "Move a to b.");
+  expect(page.button("Send").disabled).toBe(false);
+  await page.click(page.button("Send"));
+  expect(calls).toEqual([{ method: "queue.send", p: { workspaceId: "w_search_claude", text: "Move a to b." } }]);
+  expect(area("Message the agent").value).toBe("");
+});
+
+// ── In the box for a new agent ───────────────────────────────────────────
+
+test("in the box for a new agent, the project and its main branch are known, and the rest is a blank", async () => {
+  await page.show(() => <StartBox project="p_shop" />);
+  await page.click(page.button("Templates"));
+  expect(menu()).toEqual(["Start from one", "port", "review", "—", "Save what I wrote as a template"]);
+  expect(page.button("Save what I wrote as a template").disabled).toBe(true);
+  await page.click(page.button("port"));
+  const box = area("The task");
+  expect(box.value).toBe("On {{branch}} of storefront, from main: move {{what}} to {{where}}.");
+  expect(page.selected(box)).toBe("{{branch}}");
+  expect((await blanks(box, 1))[0]![0]).toBe("{{what}}");
+});
+
+test("no agent starts with a blank in its task", async () => {
+  await page.show(() => <StartBox project="p_shop" />);
+  await pick("port");
+  await page.press("Enter");
+  await page.click(page.all("button").find((b) => b.classList.contains("primary"))!);
+  expect(calls).toEqual([]);
+  expect(toasts).toEqual(Array(2).fill("Fill in {{branch}}, {{what}}, {{where}} first"));
+  await page.type(area("The task"), "Move a to b.");
+  await page.press("Enter");
+  expect(calls).toMatchObject([{ method: "workspace.create", p: { projectId: "p_shop", prompt: "Move a to b." } }]);
+});
+
+test("what was written can be kept as a template, under a name", async () => {
+  await page.show(() => <StartBox project="p_shop" />);
+  await page.type(area("The task"), "Look at {{what}}");
+  await page.click(page.button("Templates"));
+  await page.click(page.button("Save what I wrote as a template"));
+  expect(page.get("dialog").getAttribute("aria-label")).toBe("Save as template");
+  expect(page.button("Save").disabled).toBe(true);
+  await page.type(page.get("dialog input"), "look");
+  await page.click(page.button("Save"));
+  expect(calls).toEqual([{ method: "template.put", p: { name: "look", body: "Look at {{what}}", projects: "all" } }]);
+  expect(page.all("dialog")).toEqual([]);
+});
+
+// ── "Send template …" ────────────────────────────────────────────────────
+
+const send = async (w: string, body: string) => {
+  let closed = 0;
+  await page.show(() => <SendTemplate w={agent(w)} template={template("port", body)} onClose={() => closed++} />);
+  return { closed: () => closed, box: page.get("dialog textarea") as Area };
+};
+
+test("the dialog says to whom, has the template filled in, and has its first blank selected", async () => {
+  const { box } = await send("w_search_claude", "On {{branch}}: move {{what}} to {{where}}");
+  expect(page.get("dialog h2").textContent).toBe("Send to search-claude");
+  expect(page.get("dialog .field > span").textContent).toBe("port");
+  expect(box.value).toBe("On mindhead/search-claude: move {{what}} to {{where}}");
+  expect(page.document.activeElement).toBe(box);
+  expect(page.selected(box)).toBe("{{what}}");
+  expect((await blanks(box, 1))[0]![0]).toBe("{{where}}");
+});
+
+test("the dialog doesn't send a blank, and closes once the text went out", async () => {
+  const { box, closed } = await send("w_search_claude", "Move {{what}}");
+  await page.click(page.button("SendCtrl+Shift+Enter"));
+  expect(calls).toEqual([]);
+  expect(toasts).toEqual(["Fill in {{what}} first"]);
+  expect(closed()).toBe(0);
+  await page.type(box, "Move it");
+  works = false;
+  await page.press("Enter", { ctrlKey: true, shiftKey: true });
+  // It didn't go out, so the text stays.
+  expect(closed()).toBe(0);
+  works = true;
+  // Enter alone is a new line.
+  expect(await page.press("Enter")).toBe(true);
+  expect(calls).toEqual([]);
+  await page.press("Enter", { ctrlKey: true, shiftKey: true });
+  expect(calls).toEqual([{ method: "agent.say", p: { id: "w_search_claude", text: "Move it" } }]);
+  expect(closed()).toBe(1);
+});
+
+test("the dialog closes without sending, by its button and with Escape", async () => {
+  const { box, closed } = await send("w_search_claude", "Move it");
+  await page.type(box, "");
+  expect(page.button("SendCtrl+Shift+Enter").disabled).toBe(true);
+  await page.click(page.button("Cancel"));
+  expect(closed()).toBe(1);
+  await page.press("Escape");
+  expect(closed()).toBe(2);
+  expect(calls).toEqual([]);
+});
+
+// ── From the search ──────────────────────────────────────────────────────
+
+test("the search sends a template without blanks at once, and has the agent's page ask for the others", async () => {
+  const orders: Order[] = [];
+  const Page = () => { useOrders("w_dark", (o) => { orders.push(o); return true; }); return null; };
+  await page.show(() => <><Palette here={agent("w_dark")} projectId="p_shop" onClose={none} onNew={none} /><Page /></>);
+  const input = page.get("input");
+  await page.type(input, "send template");
+  expect(page.all("#palette-list b").map((b) => b.textContent).filter((t) => t.startsWith("Send"))).toEqual(["Send template port to this agent", "Send template review to this agent"]);
+  expect(page.button("Send template review to this agent").querySelector("small")!.textContent).toBe("Review mindhead/dark-mode.");
+  await page.click(page.button("Send template review to this agent"));
+  await page.pass(0);
+  expect(calls).toEqual([{ method: "agent.say", p: { id: "w_dark", text: "Review mindhead/dark-mode.\nWorst first." } }]);
+  expect(orders).toEqual([]);
+  await page.click(page.button("Send template port to this agent"));
+  await page.pass(0);
+  expect(calls).toHaveLength(1);
+  expect(orders).toEqual([{ do: "template", template: "port" }]);
+});
