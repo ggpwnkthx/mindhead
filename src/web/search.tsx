@@ -95,7 +95,7 @@ export function ConversationSearch({ here, initial = "", workspaceId, onClose }:
               return (
                 <button key={i} ref={(el) => { if (i === at) el?.scrollIntoView({ block: "nearest" }); }} type="button" role="option" aria-selected={i === at} className={i === at ? "active" : ""} onPointerMove={() => at !== i && setAt(i)} onClick={() => pick(h)}>
                   <Icon />
-                  <span><b>{WHO[h.by].label} · {KIND[h.kind]}</b><small>{h.at ? ago(h.at) : "time unknown"}</small><p><Words parts={h.snippet} /></p></span>
+                  <span><span className="talk-who"><b>{WHO[h.by].label} · {KIND[h.kind]}</b><small>{h.at ? ago(h.at) : "time unknown"}</small></span><p><Words parts={h.snippet} /></p></span>
                 </button>
               );
             }),

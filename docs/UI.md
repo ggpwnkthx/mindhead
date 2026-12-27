@@ -426,6 +426,11 @@ bun run scripts/shot.ts '#/p/p_shop/board' board-phone.png --width 390 --height 
 5. Empty, loading, failed, and very long names.
 6. `bun run typecheck` and `bun test --parallel tests/unit`.
 
+The hits of the conversation search have no address, and their rows have rules of two
+stylesheets, so look at them after a change to either: ⌘K, "Search conversations", a word
+with hits, at 1440 and at 390 px in both themes. The time of a hit is whole, and its passage
+ends after at most three whole lines.
+
 ## What is left
 
 For settings:
