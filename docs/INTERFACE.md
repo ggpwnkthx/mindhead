@@ -108,7 +108,8 @@ order are kept. A wide window shows more columns.
 
 The "…" at the end of a row has what you can do with that agent: rename, stop or start,
 pin, archive, remove. Tick several rows to stop or archive them together, or, with two to
-four of one project, to compare them.
+four of one project, to compare them. Under Archived, ticked rows can be brought back or
+removed together.
 
 ## Projects
 

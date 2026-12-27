@@ -206,7 +206,7 @@ export function ArchiveDialog({ list, onClose, run }: { list: Workspace[]; onClo
 }
 
 export function RemoveDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
-  return w.role ? <RemoveOrchestrator w={w} onClose={onClose} /> : <RemoveAgent w={w} onClose={onClose} />;
+  return w.role ? <RemoveOrchestrator w={w} onClose={onClose} /> : <RemoveAgents list={[w]} onClose={onClose} />;
 }
 
 function RemoveOrchestrator({ w, onClose }: { w: Workspace; onClose(): void }) {
@@ -226,16 +226,28 @@ function RemoveOrchestrator({ w, onClose }: { w: Workspace; onClose(): void }) {
   );
 }
 
-function RemoveAgent({ w, onClose }: { w: Workspace; onClose(): void }) {
+/** Changes that are nowhere but here, as far as is known. */
+const unpublished = (w: Workspace): boolean => !!w.changes?.files && (!!w.changes.dirty || branchStatus(w).unpublished !== 0);
+
+/** One question for all of them. If some can't be removed it stays, for those. An orchestrator goes without its agents. */
+export function RemoveAgents({ list, onClose }: { list: Workspace[]; onClose(): void }) {
+  const [left, setLeft] = useState(list);
   const [force, setForce] = useState(false);
-  const work = w.changes?.files ? plural(w.changes.files, "changed file") : undefined;
+  const one = left.length === 1 ? left[0]! : undefined;
+  const work = one?.changes?.files ? plural(one.changes.files, "changed file") : undefined;
+  const only = one ? [] : left.filter(unpublished);
   return (
-    <Confirm title={`Remove ${w.name}?`} action={force ? "Remove and lose the work" : "Remove"} danger={force} onClose={onClose} run={async () => {
-      const r = await attempt(() => rpc("workspace.remove", { id: w.id, force }), force ? "Removed" : `Removed ${w.name}. Its work is saved in the project's mirror.`);
-      if (r.ok && location.hash.includes(w.id)) go("/");
-      return r.ok;
+    <Confirm title={one ? `Remove ${one.name}?` : `Remove ${plural(left.length, "agent")}?`} action={force ? "Remove and lose the work" : "Remove"} danger={force} onClose={onClose} run={async () => {
+      const done = await Promise.all(left.map(async (w) => (await attempt<unknown>(() => (w.role ? rpc("orchestrator.remove", { projectId: w.projectId, agents: false, force }) : rpc("workspace.remove", { id: w.id, force })))).ok));
+      const gone = left.filter((_, i) => done[i]);
+      if (gone.length) toast(force ? "Removed" : `Removed ${gone.length === 1 ? `${gone[0]!.name}. Its` : `${plural(gone.length, "agent")}. Their`} work is saved in the project's mirror.`);
+      if (gone.some((w) => location.hash.includes(w.id))) go("/");
+      if (gone.length < left.length) setLeft(left.filter((w) => !gone.includes(w)));
+      return gone.length === left.length;
     }}>
-      <p>Its containers and volumes go. {force ? "So does everything it did." : `Its commits${work ? ` and ${work}` : ""} are saved on this machine first.`}</p>
+      {one ? <p>Its containers and volumes go. {force ? "So does everything it did." : `Its commits${work ? ` and ${work}` : ""} are saved on this machine first.`}</p>
+        : <p>Their containers and volumes go. {force ? "So does everything they did." : "Their commits and changed files are saved on this machine first."}</p>}
+      {only.length > 0 && <p>With changes that aren't published: {inWords(only)}.</p>}
       <label className="check"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />Don't save anything</label>
     </Confirm>
   );

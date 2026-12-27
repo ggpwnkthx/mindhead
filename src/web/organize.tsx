@@ -66,7 +66,7 @@ export async function unarchive(w: Workspace): Promise<void> {
 }
 
 /** Several, with one notice for all of them. */
-async function unarchiveAll(list: Workspace[]): Promise<void> {
+export async function unarchiveAll(list: Workspace[]): Promise<void> {
   if (list.length === 1) return unarchive(list[0]!);
   const backs = await Promise.all(list.map(async (w) => ({ w, r: await attempt(() => rpc("workspace.archive", { id: w.id, archived: false })) })));
   const back = backs.flatMap(({ w, r }) => (r.ok ? [{ w, cut: r.value.cut }] : []));
