@@ -1,14 +1,15 @@
 /** What the window and a previewed page say to each other, and the parts of the page's script that need no browser. */
 
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tempDir } from "../home.ts";
 import { ErrorLog, format, placeIn, type Entry } from "../../src/preview/errors.ts";
 import { madeUp, selectorFor } from "../../src/preview/selector.ts";
 import { original, plainPath } from "../../src/preview/source-map.ts";
 import { buildPreview } from "../../src/preview-bundle.ts";
-import { envelope, PREVIEW_LIMITS, PREVIEW_VERSION, type FromPage, type PreviewError, readFromPage, readToPage, type ToPage } from "../../src/shared/preview.ts";
+import { envelope, PREVIEW_KEYS, PREVIEW_LIMITS, PREVIEW_VERSION, type FromPage, type PreviewError, readFromPage, readToPage, type ToPage } from "../../src/shared/preview.ts";
 import { PreviewBridge } from "../../src/web/preview-bridge.ts";
+import { isMod } from "../../src/web/ui/keys.ts";
 
 // ── The messages ─────────────────────────────────────────────────────────
 
@@ -26,7 +27,7 @@ test("what is sent is what is read, both ways", () => {
     { type: "picked", id: 1 },
     { type: "picked", id: 1, element: { selector: "#a", tag: "a", classes: ["b"], text: "x", html: "<a>", box: { x: -1, y: 2, width: 3, height: 4 }, styles: { color: "red" }, url: at.url, source: { file: "a.tsx", line: 4, components: ["App"], by: "react" } } },
     { type: "captured", id: 2, png: png(20, 10), shot: { width: 20, height: 10, viewport: { width: 10, height: 5 }, ratio: 2, box: { x: 0, y: 0, width: 10, height: 5 }, missing: ["A video"] } },
-    { type: "failed", id: 3, error: "no" },
+    { type: "failed", id: 3, error: "no" }, { type: "key", code: "KeyK" },
   ];
   for (const m of up) expect(readFromPage(envelope(m))).toEqual(m);
 });
@@ -154,6 +155,69 @@ test("it goes to addresses in the preview only", () => {
   hear(hello());
   expect([bridge.navigate("https://example.com"), bridge.navigate("javascript:alert(1)"), bridge.navigate("/b?c")]).toEqual([false, false, true]);
   expect(sent.at(-1)!.message).toEqual({ type: "go", url: `${ORIGIN}/b?c` });
+});
+
+// ── Shortcuts ────────────────────────────────────────────────────────────
+
+describe("Mindhead's shortcuts, pressed in the page", () => {
+  /** As much of a key event as the window's listeners look at. */
+  class Key extends Event {
+    readonly code: string; readonly ctrlKey: boolean; readonly shiftKey: boolean; readonly metaKey: boolean; readonly altKey: boolean;
+    constructor(type: string, init: KeyboardEventInit) { super(type, init); this.code = init.code ?? ""; this.ctrlKey = !!init.ctrlKey; this.shiftKey = !!init.shiftKey; this.metaKey = !!init.metaKey; this.altKey = !!init.altKey; }
+  }
+  function pressing() {
+    const b = bridged();
+    const at = { activeElement: b.frame as unknown, there: true, hasFocus: () => at.there };
+    Object.assign(b.frame, { ownerDocument: at });
+    const heard: Key[] = [];
+    b.frame.addEventListener("keydown", (e) => heard.push(e as Key));
+    const press = (m: object, from = {}) => {
+      const before = Object.getOwnPropertyDescriptor(globalThis, "KeyboardEvent");
+      Object.defineProperty(globalThis, "KeyboardEvent", { value: Key, configurable: true });
+      try { b.hear(m, from); } finally { if (before) Object.defineProperty(globalThis, "KeyboardEvent", before); else Reflect.deleteProperty(globalThis, "KeyboardEvent"); }
+    };
+    return { ...b, at, heard, press };
+  }
+
+  test("are pressed on the frame, as here", () => {
+    const { hear, heard, press } = pressing();
+    hear(hello());
+    for (const code of PREVIEW_KEYS) press({ type: "key", code });
+    expect(heard.map((e) => e.code)).toEqual([...PREVIEW_KEYS]);
+    expect(heard.every((e) => isMod(e) && e.bubbles && e.cancelable)).toBe(true);
+  });
+
+  test("only those on the list, without anything of the page's own", () => {
+    for (const code of ["KeyE", "Period", "ArrowDown", "ArrowUp", "Backquote", "Enter", "Escape", "keyk", "", 1, null, undefined, ["KeyK"], { toString: () => "KeyK" }]) expect([code, readFromPage(envelope({ type: "key", code } as any))]).toEqual([code, undefined]);
+    expect(readFromPage(envelope({ type: "key", code: "KeyK", key: "x", altKey: true } as any))).toEqual({ type: "key", code: "KeyK" });
+  });
+
+  test("only from the page in the frame, and once its tools work", () => {
+    const { hear, heard, press } = pressing();
+    const key = { type: "key", code: "KeyK" };
+    press(key);
+    expect(heard).toHaveLength(0);
+    hear(hello());
+    press(key, { origin: "http://localhost:10" });
+    press(key, { source: {} });
+    press({ ...envelope(key as FromPage), v: PREVIEW_VERSION + 1 });
+    expect(heard).toHaveLength(0);
+    press(key);
+    expect(heard).toHaveLength(1);
+    hear({ type: "bye", page: "p" });
+    press(key);
+    expect(heard).toHaveLength(1);
+  });
+
+  test("only while the keyboard is in the frame", () => {
+    const { hear, heard, press, at, frame } = pressing();
+    hear(hello());
+    at.activeElement = {};
+    press({ type: "key", code: "KeyK" });
+    Object.assign(at, { activeElement: frame, there: false });
+    press({ type: "key", code: "KeyK" });
+    expect(heard).toHaveLength(0);
+  });
 });
 
 // ── Errors ───────────────────────────────────────────────────────────────

@@ -8,7 +8,8 @@
  * It must never be what breaks a page.
  */
 
-import { envelope, readToPage, type FromPage, type PreviewLocation, type ToPage } from "../shared/preview.ts";
+import { envelope, PREVIEW_KEYS, readToPage, type FromPage, type PreviewLocation, type ToPage } from "../shared/preview.ts";
+import { isMod } from "../web/ui/keys.ts";
 import { capture } from "./capture.ts";
 import { describe } from "./describe.ts";
 import { ErrorLog, watchErrors } from "./errors.ts";
@@ -74,6 +75,21 @@ function run(): void {
   });
   addEventListener("pagehide", () => say({ type: "bye", page }));
   window.addEventListener("pageshow", (e) => { if (e.persisted) hello(); });
+
+  // ── Mindhead's shortcuts ───────────────────────────────────────────────
+
+  /** The one that is held down, whose end the page doesn't get either. */
+  let held: string | undefined;
+  const keep = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  window.addEventListener("keydown", (e) => {
+    held = undefined;
+    const code = e.isTrusted && isMod(e) ? PREVIEW_KEYS.find((c) => c === e.code) : undefined;
+    if (!code) return;
+    held = code;
+    keep(e);
+    if (!e.repeat) say({ type: "key", code });
+  }, true);
+  window.addEventListener("keyup", (e) => { if (e.code === held) { held = undefined; keep(e); } }, true);
 
   // ── What the window asks for ───────────────────────────────────────────
 

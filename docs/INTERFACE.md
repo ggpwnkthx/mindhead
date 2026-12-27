@@ -401,7 +401,9 @@ comes from a page the agent wrote, so read it before you send it.
 - **Pick an element** (⌘B, Ctrl+Shift+B). Click it, or move with the arrow keys and
   press Enter; Escape stops. Each pick is a card with a picture, the selector, the
   component and source file if the page tells them, and a box for what should be
-  different. Send up to ten to the agent at once; "What the agent gets" shows the message.
+  different. Enter goes to the next box, and from the last to the button that sends;
+  ⌘Enter (Ctrl+Enter) sends all from any of them. Send up to ten to the agent at once;
+  "What the agent gets" shows the message. Clear, and removing one, can be undone.
 - **Errors.** A count of the page's uncaught errors, rejected promises, console errors
   and failed requests. Open it for the stacks, and send one or all of them. "Tell the
   agent about new errors" sends them by itself: only while the preview is in front, the
@@ -533,6 +535,10 @@ With an agent open:
 | Screenshot of the visible page, in a preview | ⌘Y | Ctrl+Shift+Y |
 | Screenshot of the picked element, in a preview | ⌘U | Ctrl+Shift+U |
 
+While the page in a preview has the keyboard, these work too, except for those that
+archive the agent, open its shell, or go to the Inbox or another agent. Click outside of
+the page first for them.
+
 In particular places:
 
 | Where | Keys |
@@ -543,6 +549,7 @@ In particular places:
 | An open issue | Escape closes it |
 | Message box | Enter sends or queues, Shift+Enter is a new line |
 | A waiting message | Alt+↑, Alt+↓ move it |
+| A note on a picked element | Enter goes to the next, ⌘Enter (Ctrl+Enter) sends all |
 | A note on a changed line | ⌘Enter (Ctrl+Enter) adds it |
 | A file you edit | ⌘S (Ctrl+S) saves |
 | Task graph | arrows move, + and − zoom, 0 fits |

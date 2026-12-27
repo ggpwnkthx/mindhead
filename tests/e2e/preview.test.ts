@@ -5,6 +5,8 @@ import { writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { join } from "node:path";
 import { relay } from "../../src/core/preview.ts";
+import { createDemo } from "../../src/demo/index.ts";
+import { serve } from "../../src/server/server.ts";
 import { hasBrowser, startBrowser, type Page } from "./browser.ts";
 
 const FONT = Bun.file(new URL("../../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2", import.meta.url));
@@ -48,6 +50,12 @@ const FILES: Record<string, [type: string, body: string]> = {
     div { position: fixed; top: 238px; left: 282px; width: 36px; height: 24px; background: rgb(236, 17, 93) }
     aside { position: fixed; top: 220px; left: 260px; width: 12px; height: 12px; background: rgb(7, 188, 91) }
     </style><div></div><aside></aside>`],
+  "/keys": ["text/html", `<!doctype html><title>Keys</title><button style="position:fixed;inset:0">Press</button><script src="/keys.js"></script>`],
+  // It tells what it got to see. And it says that a shortcut was pressed when nobody did.
+  "/keys.js": ["text/javascript", `
+    const seen = [];
+    for (const type of ["keydown", "keyup"]) addEventListener(type, (e) => { seen.push(type + " " + e.code); document.title = seen.join(", "); }, true);
+    setInterval(() => parent.postMessage({ mindhead: "preview", v: 1, type: "key", code: "KeyG" }, "*"), 50);`],
   "/data": ["application/json", "{}"],
   "/red.svg": ["image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="rgb(255,0,0)"/></svg>`],
   "/early.js": ["text/javascript", `throw new TypeError("too early")`],
@@ -110,6 +118,11 @@ if (!hasBrowser) {
     console.warn(`Skipping the preview browser tests. ${missing}`);
   }
 }
+
+/** With Ctrl and Shift, unless it says otherwise. */
+const press = async (page: Page, code: string, modifiers = 2 | 8) => {
+  for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, code, key: code.replace("Key", ""), modifiers });
+};
 
 describe.skipIf(!hasBrowser)("the preview in a browser", () => {
   const closing: (() => void)[] = [];
@@ -268,6 +281,22 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     await page.until(`page.connected && page.location.title === "Shop"`);
   });
 
+  test("the page keeps its keys but for Mindhead's, and can only claim one while it has the keyboard", async () => {
+    await page.run(`(() => { window.heard = []; addEventListener("keydown", (e) => heard.push(e.code + " " + e.target.localName), true); document.activeElement.blur(); })()`);
+    await page.run("page.navigate('/keys')");
+    await page.until(`page.connected && page.location.url.endsWith("/keys")`);
+    await Bun.sleep(500);
+    expect(await page.run("heard")).toEqual([]);
+    await page.click(400, 300);
+    await page.until(`heard.includes("KeyG iframe")`);
+    await press(page, "KeyK");
+    await page.until(`heard.includes("KeyK iframe")`);
+    await press(page, "KeyE");
+    await press(page, "KeyK", 0);
+    await page.until(`page.location.title === "keydown KeyE, keyup KeyE, keydown KeyK, keyup KeyK"`);
+    expect(await page.run(`heard.filter((k) => k !== "KeyG iframe")`)).toEqual(["KeyK iframe"]);
+  });
+
   test("the cropped PNG blacks out the capture at every editor zoom", async () => {
     await page.run("page.navigate('/secret')");
     await page.until(`page.connected && page.location.url.endsWith("/secret")`);
@@ -369,4 +398,51 @@ describe.skipIf(!hasBrowser)("the preview in a browser", () => {
     expect(Math.min(...paths.keys())).toBe(50);
     expect(Math.max(...paths.keys())).toBe(400);
   }, 120_000);
+});
+
+describe.skipIf(!hasBrowser)("Mindhead's window, with the keyboard in the previewed page", () => {
+  const closing: (() => unknown)[] = [];
+  let page: Page;
+  beforeAll(async () => {
+    const server = await serve({ port: 0, demo: createDemo() });
+    closing.push(() => server.stop());
+    const browser = await startBrowser();
+    closing.push(() => browser.stop());
+    page = await browser.open(`${server.info.url}/#/w/w_checkout/preview/5173`);
+    closing.push(() => page.close());
+    await page.until(`document.querySelector('[aria-label="Pick an element"]:not(:disabled)') !== null`);
+  }, 60_000);
+  afterAll(async () => { for (const close of closing.reverse()) await close(); });
+
+  /** On the page's own ground, away from what does something. */
+  const clickIn = async () => {
+    const { x, y } = await page.run(`(() => { const b = document.querySelector("iframe").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.bottom - 10 }; })()`);
+    await page.click(x, y);
+    await page.until(`document.activeElement.localName === "iframe"`);
+  };
+
+  test("picking starts and stops", async () => {
+    await clickIn();
+    await press(page, "KeyB");
+    await page.until(`document.querySelector('[aria-label="Stop picking"]') !== null`);
+    await press(page, "KeyB");
+    await page.until(`document.querySelector('[aria-label="Pick an element"]') !== null`);
+    // The rest of a click that chose something is kept from the page for a moment, so one right now would be too.
+    await Bun.sleep(300);
+  });
+
+  test("the search opens, and has the keyboard", async () => {
+    await clickIn();
+    await press(page, "KeyK");
+    await page.until(`document.activeElement.matches('dialog[open] [aria-label="Search agents and commands"]')`);
+    // The browser closes a dialog itself, and goes by the number of the key.
+    await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await page.until(`!document.querySelector("dialog[open]")`);
+  });
+
+  test("a screenshot is taken", async () => {
+    await clickIn();
+    await press(page, "KeyY");
+    await page.until(`document.querySelector("dialog[open] .shot-picture") !== null`);
+  });
 });

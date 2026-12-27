@@ -12,7 +12,8 @@
  */
 
 import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
-import { type CaptureOf, envelope, type FromPage, type PickedElement, PREVIEW_LIMITS, type PreviewError, type PreviewLocation, type PreviewShot, readFromPage, type ToPage } from "../shared/preview.ts";
+import { type CaptureOf, envelope, type FromPage, type PickedElement, PREVIEW_LIMITS, type PreviewError, type PreviewKey, type PreviewLocation, type PreviewShot, readFromPage, type ToPage } from "../shared/preview.ts";
+import { mac } from "./ui/keys.ts";
 
 export type { CaptureOf, PickedElement, PreviewError, PreviewLocation, PreviewShot } from "../shared/preview.ts";
 export type Screenshot = PreviewShot & { png: Blob };
@@ -144,6 +145,7 @@ export class PreviewBridge {
     if (!this.state.connected) return;
     switch (m.type) {
       case "location": return this.set({ location: m.location }, true);
+      case "key": return this.press(m.code);
       case "errors": return this.set({ errors: m.all ? m.list : merged(this.state.errors, m.list) }, true);
       default: {
         const a = this.asked.get(m.id);
@@ -167,6 +169,17 @@ export class PreviewBridge {
     e.stopPropagation();
     this.cancelPick();
   };
+
+  /**
+   * As if it had been pressed here, on the frame, so that whoever listens for it hears it.
+   * The page can say this without anybody pressing a key. It counts only while the
+   * keyboard is in the frame, where a real one would come from.
+   */
+  private press(code: PreviewKey): void {
+    const { frame } = this;
+    if (!frame || frame.ownerDocument.activeElement !== frame || !frame.ownerDocument.hasFocus()) return;
+    frame.dispatchEvent(new KeyboardEvent("keydown", { code, ...(mac ? { metaKey: true } : { ctrlKey: true, shiftKey: true }), bubbles: true, cancelable: true }));
+  }
 
   private gone(): void {
     this.page = "";
