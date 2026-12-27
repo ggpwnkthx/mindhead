@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Co
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hunkRef } from "../guest/hunks.ts";
 import type { ReviewNote, Workspace } from "../shared/types.ts";
+import { typeInto } from "./at-prompt.tsx";
 import { type PaintedLine, paint, sideBySide, type Span } from "./code.ts";
 import { type FileDiff, parseDiff } from "./diff.ts";
 import { clearDraft, useDraft } from "./drafts.ts";
@@ -195,7 +196,7 @@ function Outbox({ w, notes }: { w: Workspace; notes: ReviewNote[] }) {
     if (sending.current) return;
     sending.current = true;
     try {
-      if (!(await attempt(() => rpc("note.send", { id: w.id, extra: text }), sentWords(`Sent to ${agent}`))).ok) return;
+      if (!(await typeInto(w.id, (force) => rpc("note.send", { id: w.id, extra: text, force }), sentWords(`Sent to ${agent}`))).ok) return;
       clearDraft(draft, text);
       setAdding(false);
     } finally {

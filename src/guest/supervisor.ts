@@ -17,6 +17,8 @@ import { Share, Tunnel } from "../shared/tunnel.ts";
 import type { TerminalInfo } from "../shared/types.ts";
 import { engineUp } from "./engine.ts";
 import { AgentStatus, QUIET_MS } from "./status.ts";
+import { isBlank } from "../shared/plain.ts";
+import { atPrompt } from "../shared/prompt.ts";
 import { Terminal, type OpenOptions } from "./terminals.ts";
 import * as repo from "./repo.ts";
 import * as hunks from "./hunks.ts";
@@ -292,9 +294,14 @@ export class Supervisor {
       case "term.read": return this.terminal(p.id).text(Math.min(Number(p.lines) || 60, 2000));
       case "term.type": {
         const terminal = this.terminal(p.id);
-        // A prompt to the agent starts a turn: what the code is now is worth keeping.
-        if (terminal.kind === "agent" && p.submit !== false) await this.startTurn(String(p.text));
+        if (isBlank(String(p.text))) return;
         if (p.whenReady) await terminal.settled();
+        // Its harness waits at a prompt, and Enter could answer that. The controller says when that is fine.
+        const refuses = () => p.notAtPrompt === true && terminal.kind === "agent" && atPrompt(this.status);
+        if (refuses()) return { atPrompt: { line: this.status.message } };
+        // A prompt to the agent starts a turn: what the code is now is worth keeping. That takes a moment, too.
+        if (terminal.kind === "agent" && p.submit !== false) await this.startTurn(String(p.text));
+        if (refuses()) return { atPrompt: { line: this.status.message } };
         return terminal.type(String(p.text), p.submit !== false);
       }
       case "term.state": { const t = this.terminal(p.id); return { running: t.running, exitCode: t.info().exitCode }; }
@@ -423,6 +430,7 @@ export class Supervisor {
         this.status.activity(t, solicited);
       },
       attention: (t, message) => this.status.attention(t, message),
+      status: (t, status) => this.status.program(t, status),
     });
     this.terminals.set(p.id, terminal);
     if (p.kind === "agent") {

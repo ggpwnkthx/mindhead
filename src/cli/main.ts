@@ -18,6 +18,7 @@ import { copyNotice, reservedSkill, missingLine, skillChanges } from "../shared/
 import { fill, forProject, knownFor, LATER } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
+import { AtPrompt, type Failure, thrown } from "../shared/prompt.ts";
 import { sentLine } from "../shared/sent.ts";
 import { wideLine } from "../shared/wide.ts";
 import { indexOf, WAIT_LABEL, waitOf, whyOf } from "../shared/waiting.ts";
@@ -74,11 +75,12 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead ls --archived                    the ones that are put away
   mindhead attach <workspace> [--shell]     its terminal, right here; Ctrl-\\ leaves it
   mindhead send <workspace> "<text>" [--template name] [--set what=text]   types it now, whatever the agent is doing
+                       [--force]            also while it waits at a prompt in its terminal, which your text can answer
   mindhead say <workspace> "<text>"         the same; --queue "<text>" lines it up instead: it goes in when the
                        agent has finished the turn it is in, one message per turn
   mindhead queue [<workspace>]              what is lined up, and why it waits
   mindhead queue add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to>
-                       | now <workspace> <n> (at once) | rm <workspace> <n> | clear <workspace> | pause | resume
+                       | now <workspace> <n> [--force] (at once) | rm <workspace> <n> | clear <workspace> | pause | resume
   mindhead template                         prompt templates you keep, and which projects they are for
   mindhead run <workspace> [<name>]         run a saved command there in a shell of its own: attaches in a terminal,
                        prints what it said otherwise
@@ -206,10 +208,13 @@ async function ensureServer(): Promise<ServerInfo> {
 async function call<M extends ApiMethod>(method: M, params?: ApiParams<M>): Promise<ApiResult<M>> {
   const { url, token } = await ensureServer();
   const res = await fetch(`${url}/api/${method}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(params ?? {}), ...({ timeout: false } as object) });
-  const answer = (await res.json()) as { result: ApiResult<M>; error?: string };
-  if (answer.error) throw new Error(answer.error);
+  const answer = (await res.json()) as { result: ApiResult<M> } & Partial<Failure>;
+  if (answer.error) throw thrown({ ...answer, error: answer.error });
   return answer.result;
 }
+
+/** For the commands that type something at once. */
+const orForce = <T>(sending: Promise<T>): Promise<T> => sending.catch((err) => { throw err instanceof AtPrompt ? new Error(`${err.message}, or add --force to type this there all the same`) : err; });
 
 const state = () => call("state") as Promise<AppState>;
 
@@ -371,7 +376,7 @@ async function main(): Promise<void> {
       const typed = args.slice(1).join(" ");
       const text = flags.template ? [await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? "")), typed].filter((x) => x.trim()).join("\n\n") : typed;
       if (!text.trim()) throw new Error("what should be sent?");
-      return console.log(sentLine(await call("agent.say", { id: w.id, text })));
+      return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: flags.force }))));
     }
     case "template": {
       const s = await state();
@@ -402,7 +407,7 @@ async function main(): Promise<void> {
       const w = await workspace(args[0]);
       const text = flags.queue || args.slice(1).join(" ");
       if (!text) throw new Error('what should be said? mindhead say <workspace> "<text>", or --queue "<text>" to line it up');
-      if (!flags.queue) return console.log(sentLine(await call("agent.say", { id: w.id, text })));
+      if (!flags.queue) return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: flags.force }))));
       await call("queue.add", { workspaceId: w.id, text });
       return console.log(`Lined up for ${w.name}. See: mindhead queue ${w.name}`);
     }
@@ -789,7 +794,7 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
   if (what === "edit") return void (await call("queue.update", { id: at(rest[0]).id, text: text(rest.slice(1).join(" ")) }));
   if (what === "move") return void (await call("queue.move", { id: at(rest[0]).id, to: Number(rest[1]) - 1 }));
   if (what === "now") {
-    const how = await call("queue.send", { workspaceId: w.id, id: at(rest[0]).id });
+    const how = await orForce(call("queue.send", { workspaceId: w.id, id: at(rest[0]).id, force: flags.force }));
     return console.log(how === "sent" ? `Sent to ${w.name} now.` : sentLine(how));
   }
   if (what === "rm") return void (await call("queue.delete", { id: at(rest[0]).id }));
@@ -798,7 +803,7 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
     await call("queue.pause", { workspaceId: w.id, paused: what === "pause" });
     return console.log(what === "pause" ? `Nothing more goes to ${w.name} from its queue until you resume it.` : `${w.name}'s queue goes on.`);
   }
-  throw new Error('mindhead queue [<workspace>] | add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to> | now <workspace> <n> | rm <workspace> <n> | clear <workspace> | pause <workspace> | resume <workspace>');
+  throw new Error('mindhead queue [<workspace>] | add <workspace> "<text>" | edit <workspace> <n> "<text>" | move <workspace> <n> <to> | now <workspace> <n> [--force] | rm <workspace> <n> | clear <workspace> | pause <workspace> | resume <workspace>');
 }
 
 async function model([which, wanted]: string[]): Promise<void> {

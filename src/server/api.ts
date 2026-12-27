@@ -59,7 +59,7 @@ export function createApi(app: Controller) {
     "workspace.pr": (p: { id: string }) => app.refreshPr(p.id),
 
     "agent.launch": (p: { id: string; prompt?: string; resume?: boolean }) => ws.launch(p.id, p),
-    "agent.say": (p: { id: string; text: string }) => app.queue.say(p.id, p.text),
+    "agent.say": (p: { id: string; text: string; force?: boolean }) => app.queue.say(p.id, p.text, "person", p.force === true),
     "agent.read": (p: { id: string; lines?: number }) => ws.readAgent(p.id, p.lines ?? 80),
     "activity.list": (p: ActivityQuery) => activity.list(p),
     "search": (p: { query: string; projectId?: string; workspaceId?: string }) => app.search.find(p),
@@ -73,7 +73,7 @@ export function createApi(app: Controller) {
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
     "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
-    "queue.send": (p: { workspaceId: string; id?: string; text?: string }) => app.queue.send(p),
+    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: boolean }) => app.queue.send(p),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
@@ -115,7 +115,7 @@ export function createApi(app: Controller) {
 
     "note.add": (p: Omit<ReviewNote, "id" | "at" | "sentAt">) => app.addNote(p),
     "note.delete": (p: { id: string }) => app.deleteNote(p.id),
-    "note.send": (p: { id: string; extra?: string }) => app.sendNotes(p.id, p.extra),
+    "note.send": (p: { id: string; extra?: string; force?: boolean }) => app.sendNotes(p.id, p.extra, p.force === true),
 
     "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: boolean }) => {
       if (p.crew) app.orchestrators.update(p.projectId, p.crew);

@@ -28,7 +28,8 @@ const HELP = `mindhead, inside a workspace
   mindhead ls                              the workspaces you started
   mindhead wait <name>...                  until each is finished or needs an answer, a minute and a half at most
   mindhead read <name> [--lines 80]        its terminal, as text
-  mindhead send <name> "<text>"            tell it something
+  mindhead send <name> "<text>" [--force]  tell it something; --force also while it waits at a prompt in its
+                                           terminal, which your text can answer
   mindhead diff <name>                     what it changed
   mindhead take <name>                     bring its commits here, as refs/remotes/mindhead/<name>
   mindhead rm <name>                       throw it away
@@ -80,6 +81,7 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
   mindhead read <name> [--lines 80]        its terminal, as text
   mindhead send <name> "<text>"            tell it something, or send its work back; the answer says whether
                                            it got it now, gets it later, or was started with it
+      --force                              also while it waits at a prompt in its terminal, which your text can answer
   mindhead accept <name> [--no-merge]      merge its commits into your branch, and finish the task
   mindhead take <name>                     only bring its commits here, as refs/remotes/mindhead/<name>
   mindhead retry <name> [--harness] [--model] [--host]   throw its work away and start it over
@@ -193,7 +195,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     allowPositionals: true,
     options: {
       harness: { type: "string" }, name: { type: "string" }, from: { type: "string" }, model: { type: "string" },
-      after: { type: "string", multiple: true }, skill: { type: "string", multiple: true }, "no-skills": { type: "boolean" }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, history: { type: "boolean" }, problems: { type: "boolean" },
+      after: { type: "string", multiple: true }, skill: { type: "string", multiple: true }, "no-skills": { type: "boolean" }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, force: { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, history: { type: "boolean" }, problems: { type: "boolean" },
       wait: { type: "boolean" }, lines: { type: "string" }, title: { type: "string" }, body: { type: "string" }, help: { type: "boolean", short: "h" },
     },
   });
@@ -254,7 +256,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       need("a name");
       if (!positionals[1]) throw new Error("mindhead send needs a text");
       // An older controller doesn't say how.
-      return sentLine((await ask("send", { name: first, text: positionals.slice(1).join(" ") }))?.how);
+      return sentLine((await ask("send", { name: first, text: positionals.slice(1).join(" "), force: values.force }))?.how);
     case "diff":
       return (await ask("diff", { name: need("a name") })).text || "It hasn't changed anything.";
     case "take": {

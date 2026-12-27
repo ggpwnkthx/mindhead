@@ -17,6 +17,8 @@ import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
+import { isBlank } from "../shared/plain.ts";
+import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
 import { fillAtStart } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
@@ -1089,8 +1091,9 @@ export class Workspaces {
     if (!signal.aborted) say(`The setup command is still running after ${took(this.setupMs)}; the agent starts beside it.`);
   }
 
-  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. */
-  async say(id: string, text: string, by: Said["by"] = "person"): Promise<SentHow> {
+  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. One that waits at a prompt of its harness gets it only with `force`: Enter could answer that. */
+  async say(id: string, text: string, by: Said["by"] = "person", force = false): Promise<SentHow> {
+    if (isBlank(text)) throw new Error("there is nothing to say");
     const later = (): SentHow => { this.app.queue.keep(id, text, by); return "later"; };
     if (this.comingUp(id)) return later();
     const agent = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
@@ -1105,15 +1108,23 @@ export class Workspaces {
       if (agentStart?.fresh && harnessOf(harness).resume.length) return later();
       const started = this.live.get(id)?.terminals.find((t) => t.kind === "agent" && t.running);
       if (!started) throw new Error("the agent didn't start");
-      await this.link(id).call("term.type", { id: started.id, text, whenReady: true }, 60_000);
+      await this.typeTo(id, started.id, text, true, force);
       this.app.search.keep(id, { by }, text);
       return "started";
     }
     // One that has only just been started, after a switch of its model say, would lose it.
     const justNow = Date.now() - (this.config(id).agentStart?.at ?? 0) < 20_000;
-    await this.link(id).call("term.type", { id: agent.id, text, whenReady: justNow }, 60_000);
+    await this.typeTo(id, agent.id, text, justNow, force);
     this.app.search.keep(id, { by }, text);
     return "sent";
+  }
+
+  /** The supervisor looks once more right before it types: it knows of a prompt first, and one that was just started may come up with one. */
+  private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean): Promise<void> {
+    const { agent } = this.get(id);
+    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+    const got = await this.link(id).call<{ atPrompt?: { line?: unknown } } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force && !agent.asks }, 60_000);
+    if (got?.atPrompt) throw new AtPrompt(promptLine({ message: plain(got.atPrompt.line, 500) }));
   }
 
   async readAgent(id: string, lines: number): Promise<string> {

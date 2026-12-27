@@ -169,7 +169,9 @@ Tasks tab and on the board.
 
 `mindhead send` says how a message was delivered: typed into the running agent, kept until the agent has
 started and heard its task, or that the agent wasn't running and was started with it. `mindhead send` and
-`mindhead say` on your machine say the same.
+`mindhead say` on your machine say the same. To an agent that waits at a prompt in its terminal nothing is
+typed, since that could answer the prompt: the command says what the prompt says, and `--force` types it
+there all the same.
 
 ### What doesn't add up
 

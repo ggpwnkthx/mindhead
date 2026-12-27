@@ -17,6 +17,7 @@ import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempt
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
+import { AtPrompt } from "../shared/prompt.ts";
 import { quoted } from "../shared/quote.ts";
 import { skillFolders, skillIds } from "../shared/skills.ts";
 import { fillAtStart } from "../shared/snippets.ts";
@@ -170,7 +171,7 @@ export class Orchestrators {
     } else if (now.state === "stopped" || now.state === "error") {
       // One that never got as far as its first prompt gets this one.
       if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal, asked: undefined });
-      void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch(() => {});
+      void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch((err) => { if (goal && err instanceof AtPrompt) this.app.queue.keep(id, goal, "person"); });
     } else if (goal) throw new Error(now.state === "creating" ? "it is just starting; tell it in a moment" : "it can't be reached right now");
     return workspaces.get(id);
   }
@@ -326,8 +327,8 @@ export class Orchestrators {
     }[task.state]);
   }
 
-  async send(task: Task, text: string): Promise<SentHow> {
-    const how = await this.with(task, (w) => this.app.queue.say(w.id, text, "agent"));
+  async send(task: Task, text: string, force = false): Promise<SentHow> {
+    const how = await this.with(task, (w) => this.app.queue.say(w.id, text, "agent", force));
     // It was said, whatever became of the task while it was typed. But only one that is still at it goes on.
     this.put(task.id, this.ceased(task) ? {} : { state: "running", told: undefined }, { what: "sent", by: "orchestrator", detail: { text: beginning(text), how } });
     return how;
@@ -689,7 +690,7 @@ export class Orchestrators {
     }
     const stopped = (how: "no-report" | "stuck" | "exited"): NewTaskEvent => ({ what: "stopped", by: "agent", detail: { how, text: w.agent.message ? beginning(w.agent.message) : undefined } });
     const said = w.agent.message ? ` Its last words:\n${quote(w.agent.message, 1500)}\n` : " ";
-    if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name}".`, stopped("stuck"));
+    if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name} --force": what you send can be taken as the answer to what it asks there.`, stopped("stuck"));
     // A harness without a spinner is idle in the middle of a command, too. Then it hasn't stopped, and there may be more to say than that it has.
     if (w.agent.state === "idle" && w.vitals?.command && task.told === `idle:${w.agent.since}`) return this.signal(lead, task.id, w);
     if (w.agent.state === "idle") return once(`idle:${w.agent.since}`, `${who} stopped without a report.${said}Look with "mindhead read ${name}", then accept its work or tell it to go on.`, stopped("no-report"));

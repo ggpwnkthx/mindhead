@@ -21,6 +21,7 @@ import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shar
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
 import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
+import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
@@ -124,7 +125,13 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
   const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: boolean }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
-  const say = (id: string, text: string) => {
+  /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
+  const mayType = (id: string, force?: boolean) => {
+    const { agent } = demo.workspace(id);
+    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+  };
+  const say = (id: string, text: string, force?: boolean) => {
+    mayType(id, force);
     conversations.say(id, text);
     edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } });
     return "sent" as const;
@@ -285,7 +292,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       edit(p.id, { terminals: [t, ...demo.workspace(p.id).terminals.filter((x) => x.kind !== "agent")], agent: { state: p.prompt ? "working" : "idle", since: Date.now() } });
       return t;
     },
-    "agent.say": (p) => say(p.id, p.text),
+    "agent.say": (p) => say(p.id, p.text, p.force),
     "agent.read": (p) => {
       const w = demo.workspace(p.id);
       const t = w.terminals.find((x) => x.kind === "agent");
@@ -316,6 +323,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); q.items = [...q.items, ...p.items].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
     "queue.pause": (p) => change(() => void Object.assign(queue(p.workspaceId), { paused: p.paused, pausedBy: undefined })),
     "queue.send": (p) => change(() => {
+      mayType(p.workspaceId, p.force);
       const text = p.text ?? queue(p.workspaceId).items.find((m) => m.id === p.id)?.text;
       if (text) conversations.say(p.workspaceId, text);
       if (p.id) { const q = queue(p.workspaceId); drop(q.items, p.id); (q.gone ??= {})[p.id] = "sent"; }
@@ -397,6 +405,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "note.add": (p) => change((s) => put(s.notes, { ...p, id: newId("n"), at: Date.now() })),
     "note.delete": (p) => change((s) => drop(s.notes, p.id)),
     "note.send": (p) => change((s) => {
+      mayType(p.id, p.force);
       const unsent = s.notes.filter((n) => n.workspaceId === p.id && !n.sentAt);
       for (const n of unsent) n.sentAt = Date.now();
       return "sent" as const;

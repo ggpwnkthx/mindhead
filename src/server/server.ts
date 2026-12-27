@@ -13,6 +13,7 @@ import type { ServerWebSocket } from "bun";
 import { Controller, type Announcement } from "../core/controller.ts";
 import type { Link, TerminalClient } from "../core/link.ts";
 import { paths } from "../core/paths.ts";
+import { failure } from "../shared/prompt.ts";
 import { VERSION } from "../version.ts";
 import { createApi } from "./api.ts";
 import { type Asset, webAssets } from "./web.ts";
@@ -130,7 +131,7 @@ export async function serve(opts: { port?: number; hostname?: string; dev?: bool
           const result = await api[method]!(params ?? {});
           return Response.json({ result: result ?? null });
         } catch (err) {
-          return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 400 });
+          return Response.json(failure(err), { status: 400 });
         }
       }
 

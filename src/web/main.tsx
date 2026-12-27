@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ProjectConfig, Workspace } from "../shared/types.ts";
 import { AgentPage } from "./agent/page.tsx";
+import { TypeThere } from "./at-prompt.tsx";
 import { after, inboxOf } from "./inbox.ts";
 import { useNewAgent } from "./nav.ts";
 import { SignIns } from "./needs.tsx";
@@ -125,6 +126,7 @@ function Shell({ lost }: { lost: boolean }) {
       {creating && <StartDialog {...creating} onClose={() => setCreating(undefined)} />}
       {finding && <Palette left={finding === true ? undefined : finding} here={here} projectId={project?.id} onNew={onNew} onClose={() => setFinding(false)} />}
       <ArchiveQuestion />
+      <TypeThere />
       {lost && <p className="lost" role="status"><Spinner>Mindhead's server doesn't answer. Agents keep working.</Spinner></p>}
       <Toasts />
       <CacheAlerts />

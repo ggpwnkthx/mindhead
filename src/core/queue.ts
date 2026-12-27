@@ -7,9 +7,10 @@
  * enough, because a model that thinks for a while looks quiet too. If the agent
  * stops with a question, waits for the person, isn't signed in or its workspace
  * is stopped, the queue holds and says why. A person can always send one
- * message at once, ahead of all of this. Only while its workspace is still
- * being brought up does that wait here too, first in line: an agent hears its
- * task before anything else.
+ * message at once, ahead of all of this. At a prompt in its terminal that takes
+ * a word more, since Enter could answer it: see shared/prompt.ts. And while its
+ * workspace is still being brought up that waits here too, first in line: an
+ * agent hears its task before anything else.
  *
  * A message that somebody is editing is held, and the next one goes ahead of
  * it. The window says so again and again while the edit is open; once it has
@@ -26,6 +27,8 @@
  * It is kept in the store, so a restart or a closed laptop loses nothing.
  */
 
+import { isBlank } from "../shared/plain.ts";
+import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
 import type { AppState, SentHow, QueuedMessage, Said, TakenOut, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
@@ -199,13 +202,13 @@ export class Queue {
     if (this.pausedByArchiving(workspaceId)) this.pause(workspaceId, false);
   }
 
-  /** Sends one message at once, ahead of the queue and whatever the agent is doing. */
-  async send(p: { workspaceId: string; id?: string; text?: string }): Promise<SentHow> {
+  /** Sends one message at once, ahead of the queue and whatever the agent is doing. At a prompt in its terminal only with `force`; without, it stays where it was. */
+  async send(p: { workspaceId: string; id?: string; text?: string; force?: boolean }): Promise<SentHow> {
     const item = p.id ? this.waiting(p.id) : undefined;
     // Out of the line first, so that it isn't typed twice; back in if it couldn't be typed at all.
     if (item) this.app.store.queued.delete(item.id);
     try {
-      const how = await this.say(p.workspaceId, item?.text ?? said(p.text ?? ""), item?.by);
+      const how = await this.say(p.workspaceId, item?.text ?? said(p.text ?? ""), item?.by, p.force);
       if (item) this.went(item, "sent");
       return how;
     } catch (err) {
@@ -216,21 +219,25 @@ export class Queue {
   }
 
   /** Said now, as the person asked: it interrupts, and starts a turn that the queue waits out. Kept for later, it starts none. */
-  async say(workspaceId: string, text: string, by: Said["by"] = "person"): Promise<SentHow> {
+  async say(workspaceId: string, text: string, by: Said["by"] = "person", force = false): Promise<SentHow> {
     const before = this.turns.get(workspaceId);
     const turn: Turn = { began: false, sentAt: Date.now() };
     this.turns.set(workspaceId, turn);
+    // Nothing was typed, so what was waited for before still is.
+    const untouched = () => {
+      if (this.turns.get(workspaceId) !== turn) return;
+      if (before) this.turns.set(workspaceId, before);
+      else this.turns.delete(workspaceId);
+    };
     try {
-      const how = await this.app.workspaces.say(workspaceId, text, by);
-      if (how === "later" && this.turns.get(workspaceId) === turn) {
-        if (before) this.turns.set(workspaceId, before);
-        else this.turns.delete(workspaceId);
-      }
+      const how = await this.app.workspaces.say(workspaceId, text, by, force);
+      if (how === "later") untouched();
       // What an orchestrator says goes into the history with what else that changes; see its send().
       if (by === "person") this.app.orchestrators.heard(workspaceId, text, how);
       return how;
     } catch (err) {
-      this.turns.delete(workspaceId);
+      if (err instanceof AtPrompt) untouched();
+      else this.turns.delete(workspaceId);
       throw err;
     } finally {
       this.app.changed();
@@ -369,7 +376,7 @@ export class Queue {
     if (w.agent.signedOut) return "Its harness isn't signed in.";
     if (w.agent.asks === "person") return "It asked you something.";
     if (w.agent.asks === "agent") return "It waits for another agent's answer.";
-    if (w.agent.state === "waiting") return w.agent.message ? `It waits in its terminal: ${w.agent.message.split("\n")[0]!.slice(0, 120)}` : "It waits in its terminal.";
+    if (atPrompt(w.agent)) { const line = promptLine(w.agent); return line ? `It waits in its terminal: ${line}` : "It waits in its terminal."; }
     if (w.agent.state === "exited" || w.agent.state === "none") return "Its harness isn't running.";
     return undefined;
   }
@@ -394,6 +401,6 @@ export class Queue {
 
 function said(text: string): string {
   const clean = text.replaceAll("\r\n", "\n").trim();
-  if (!clean) throw new Error("there is nothing to say");
+  if (isBlank(clean)) throw new Error("there is nothing to say");
   return clean;
 }

@@ -4,6 +4,7 @@ import { CirclePlay, CircleStop, CornerDownLeft, CornerLeftUp, ExternalLink, Pen
 import { type ReactNode, useState } from "react";
 import { newest, type AppState, type Workspace } from "../../shared/types.ts";
 import { leadBusy } from "../../shared/lead.ts";
+import { typeInto } from "../at-prompt.tsx";
 import { RemoveDialog, ResetLeadDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { openWorkspace } from "../nav.ts";
 import { order } from "../orders.ts";
@@ -57,7 +58,8 @@ function aroundIt(app: AppState, w: Workspace, reset: () => void): Item[] {
       { label: `Open on ${forge?.name ?? "its page"}`, icon: ExternalLink, run: () => window.open(pr.url, "_blank", "noreferrer") },
       { label: "Send its feedback to the agent", icon: CornerDownLeft, note: "Failing checks and review comments", disabled: !running, run: () => void attempt(async () => {
         const { feedback, status } = await rpc("workspace.pr", { id: w.id });
-        toast(feedback ? sentWords("Sent to the agent")(await rpc("agent.say", { id: w.id, text: feedback })) : `Nothing to fix. The ${forge?.pr ?? "pull request"} is ${status.state.toLowerCase()}.`);
+        if (feedback) await typeInto(w.id, (force) => rpc("agent.say", { id: w.id, text: feedback, force }), sentWords("Sent to the agent"));
+        else toast(`Nothing to fix. The ${forge?.pr ?? "pull request"} is ${status.state.toLowerCase()}.`);
       }) }] satisfies Item[] : []),
     "line",
   ];
