@@ -3,6 +3,7 @@
 import { ArrowRight, ListTree, Maximize, Minus, Plus, Workflow } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { withoutControls } from "../../shared/plain.ts";
+import { indexOf, nameList, type Wait, waitOf, whyOf } from "../../shared/waiting.ts";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
@@ -18,14 +19,14 @@ import { criticalChain, type Edge, layoutPlan, type Plan, type PlanTask, relativ
 import "./graph.css";
 
 const text = (value: string, max = 160) => withoutControls(value.slice(0, max + 1)).slice(0, max) + (value.length > max ? "…" : "");
-const names = new Intl.ListFormat("en");
 const finished = (task: Task) => task.state === "done" || task.state === "dropped";
 
 interface Row {
   task: Task;
   agent?: Workspace;
   look: Look;
-  blocked: boolean;
+  /** What keeps a planned task from starting. */
+  wait?: Wait;
   note: string;
   after: string;
   summary: string;
@@ -51,7 +52,7 @@ function ProjectGraph({ projectId }: { projectId: string }) {
 
 function TaskPlan({ tasks }: { tasks: Task[] }) {
   useClock();
-  const { workspaces } = useApp();
+  const app = useApp();
   const taskLook = useTaskLook();
   const narrow = useNarrow();
   const [outline, setOutline] = useState(narrow);
@@ -62,7 +63,8 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
   const topology = JSON.stringify(tasks.map(({ id, name, after }) => ({ id, name, after })));
   const plan = useMemo(() => layoutPlan(JSON.parse(topology) as PlanTask[]), [topology]);
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const byAgent = new Map(workspaces.map((agent) => [agent.id, agent]));
+  const byName = indexOf(tasks, tasks[0]!.projectId);
+  const byAgent = new Map(app.workspaces.map((agent) => [agent.id, agent]));
   const chain = criticalChain(plan, new Set(tasks.filter((task) => !finished(task)).map((task) => task.id)));
   const critical = new Set(chain);
   const rows = new Map(plan.layers.flat().map((id): [string, Row] => {
@@ -70,17 +72,12 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
     const agent = task.workspaceId ? byAgent.get(task.workspaceId) : undefined;
     const dependencies = plan.upstream.get(id)!.map((before) => byId.get(before)!);
     const missing = plan.missing.get(id) ?? [];
-    const blockers = dependencies.filter((before) => before.state !== "done");
-    const blocked = task.state === "waiting" && (blockers.length > 0 || missing.length > 0);
-    const waitingFor = [
-      ...blockers.map((before) => text(before.name) + (before.state === "dropped" ? " (dropped)" : "")),
-      ...missing.map((name) => `${text(name)} (missing)`),
-    ];
+    const wait = task.state === "waiting" ? waitOf(task, app, byName) : undefined;
     const after = [...dependencies.map((before) => text(before.name)), ...missing.map((name) => `${text(name)} (missing)`)];
-    const note = (limit: number) => blocked ? `Waits for ${nameList(waitingFor, limit)}` : plan.cyclic.has(id) ? "Dependency loop" : "";
+    const note = (limit: number) => wait ? whyOf(wait, limit) : plan.cyclic.has(id) ? "Dependency loop" : "";
     const dependenciesText = (limit: number) => after.length ? `After ${nameList(after, limit)}` : "No dependencies";
     return [id, {
-      task, agent, look: taskLook(task), blocked, signals: signalLines(signalsOf(task, agent, tasks)),
+      task, agent, look: taskLook(task), wait, signals: signalLines(signalsOf(task, agent, tasks)),
       note: note(200), after: dependenciesText(200), summary: note(8) || dependenciesText(8), critical: critical.has(id),
     }];
   }));
@@ -88,7 +85,7 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
   const visible = new Set([...rows.keys()].filter((id) =>
     !(foldIndependent && independent(id)) && !(foldFinished && finished(byId.get(id)!)),
   ));
-  const blocked = [...rows.values()].filter((row) => row.blocked).length;
+  const blocked = [...rows.values()].filter(({ wait }) => wait && wait.on !== "room").length;
   const detail = selected ? rows.get(selected) : undefined;
 
   return <>
@@ -120,11 +117,6 @@ function TaskPlan({ tasks }: { tasks: Task[] }) {
     </div>}
     {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} onClose={() => setSelected(undefined)} />}
   </>;
-}
-
-function nameList(items: string[], limit: number) {
-  const words = names.format(items.slice(0, limit));
-  return items.length > limit ? `${words}, and ${items.length - limit} more` : words;
 }
 
 // A fixed drawing grid leaves room between cards for lines, even when text changes.
@@ -210,6 +202,7 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
               onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(id); }} onPointerLeave={() => setHover(undefined)}
               onFocus={(e) => { setFocus(id); if (e.currentTarget.matches(":focus-visible")) reveal(positions.get(id)!); }}
               onBlur={() => setFocus(undefined)} onClick={() => onOpen(id)}>
+              {row.wait && row.wait.on !== "tasks" && row.wait.on !== "room" && <i className="graph-mark" aria-hidden="true" />}
               <span className="graph-node-title"><strong>{name}</strong><SignalBadge lines={row.signals} /></span>
               <span className="graph-node-status"><StatusBadge look={row.look} /></span>
               {row.task.state === "running" && row.agent ? <TurnTimer w={row.agent} /> :
@@ -230,6 +223,7 @@ function Diagram({ plan, rows, visible, chain, onOpen }: {
       <ul aria-label="Legend" className="graph-legend">
         <li><i data-tone="held" />Still blocks</li>
         <li><i />Doesn’t block</li>
+        <li><i className="graph-mark" />Waits for something else</li>
         <li><i className="graph-chain-key" />Critical chain</li>
       </ul>
       <p id={label} className="graph-sr">Use the arrow keys to pan, plus or minus to zoom, and zero to fit the graph.</p>

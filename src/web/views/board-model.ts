@@ -3,9 +3,8 @@
  * Nothing of React here, so that it can be tried without a browser.
  */
 
-import { awaited, unassessed } from "../../shared/skills.ts";
-import { clockAt } from "../../shared/usage.ts";
-import { crewOf, type AppState, type InboxItem, type Task, type Workspace } from "../../shared/types.ts";
+import type { AppState, InboxItem, Task, Workspace } from "../../shared/types.ts";
+import { indexOf, type TaskIndex, type Wait, waitOf } from "../../shared/waiting.ts";
 import { type Need, needsOf, openItems } from "../attention.ts";
 import type { Status } from "../status.ts";
 
@@ -72,6 +71,8 @@ export interface Card {
   w?: Workspace;
   status?: Status;
   column: Column;
+  /** What keeps a planned task from starting. */
+  wait?: Wait;
   /** In Done, what is folded away. */
   folded?: "dropped" | "archived";
   /** What waits for the person, the most pressing first. The same as on the agent's own page and in the list. */
@@ -83,11 +84,13 @@ export interface Card {
   askedAgent?: InboxItem;
 }
 
-type State = Pick<AppState, "workspaces" | "tasks" | "inbox" | "projects">;
+type State = Pick<AppState, "workspaces" | "tasks" | "inbox" | "projects" | "hosts" | "assessments">;
 
 /** A task and its workspace are one card. In an order that doesn't change while things happen. */
 export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (w: Workspace) => Status): Card[] {
   const spaces = new Map(app.workspaces.filter((w) => projectIds.has(w.projectId)).map((w) => [w.id, w]));
+  const indexes = new Map<string, TaskIndex>();
+  const indexFor = (id: string) => { let index = indexes.get(id); if (!index) indexes.set(id, index = indexOf(app.tasks, id)); return index; };
   const card = (key: string, projectId: string, task: Task | undefined, w: Workspace | undefined): Card => {
     const needs = w ? needsOf(app, w) : [];
     const mine = w ? openItems(app, w) : [];
@@ -97,7 +100,8 @@ export function cardsOf(app: State, projectIds: ReadonlySet<string>, statusOf: (
     const archived = !!w?.archivedAt;
     const column = columnOf({ task: task?.state, status, archived, reported: !!report, work: w && workOf(w) });
     const folded = column !== "done" ? undefined : archived ? "archived" : task?.state === "dropped" ? "dropped" : undefined;
-    return { key, projectId, task, w, status, column, folded, needs, asked: mine.some((i) => i.kind !== "report"), report, askedAgent };
+    const wait = task?.state === "waiting" ? waitOf(task, app, indexFor(projectId)) : undefined;
+    return { key, projectId, task, w, status, column, wait, folded, needs, asked: mine.some((i) => i.kind !== "report"), report, askedAgent };
   };
   const out: Card[] = [];
   const taken = new Set<string>();
@@ -138,46 +142,4 @@ export function movesOf(c: Card): Partial<Record<Column, Move>> {
   if (w && (w.state === "stopped" || w.state === "error") && c.column !== "working") moves.working = "start";
   if (w?.state === "running" && c.column !== "idle" && columnOf(stopped) === "idle") moves.idle = "stop";
   return moves;
-}
-
-/** What a task whose turn hasn't come waits for. The first that holds counts. A host's `ids` tell it from another with the same name. */
-export type Wait = { on: "assessment"; ids: string[] } | { on: "tasks"; names: string[] } | { on: "paused" } | { on: "host"; name: string; ids: string[] } | { on: "service"; name: string; until: number } | { on: "approval"; ids: string[] } | { on: "room" };
-
-/** A project's tasks by name. */
-export type TaskIndex = ReadonlyMap<string, Task>;
-
-export const indexOf = (tasks: readonly Task[], projectId: string): TaskIndex => new Map(tasks.filter((t) => t.projectId === projectId).map((t) => [t.name, t]));
-
-/** Whoever asks about many tasks of a project makes the index once and hands it over. */
-export function waitOf(t: Task, app: Pick<AppState, "tasks" | "hosts" | "projects"> & Partial<Pick<AppState, "inbox" | "assessments">>, byName: TaskIndex = indexOf(app.tasks, t.projectId)): Wait {
-  const before = t.after.filter((name) => byName.get(name)?.state !== "done");
-  if (before.length) return { on: "tasks", names: before };
-  const project = app.projects.find((p) => p.id === t.projectId);
-  const crew = project && crewOf(project);
-  if (crew?.paused) return { on: "paused" };
-  const looked = unassessed(t, crew, app.assessments ?? []);
-  if (looked.length) return { on: "assessment", ids: looked };
-  // Only the person can do something about that, so it comes before what ends by itself.
-  const asked = awaited(t, app.inbox ?? []);
-  if (asked.length) return { on: "approval", ids: asked };
-  // As when it is started: where it asked to go, or else on any of the project's that is online.
-  const ids = t.hostId ? [t.hostId] : (crew?.hosts ?? []);
-  const hosts = ids.map((id) => app.hosts.find((h) => h.id === id));
-  if (ids.length && !hosts.some((h) => h?.state === "online")) return { on: "host", name: ids.length > 1 ? "its hosts" : (hosts[0]?.name ?? "its host"), ids };
-  if (t.held) return { on: "service", name: t.held.provider, until: t.held.until };
-  return { on: "room" };
-}
-
-/** Why a task's turn hasn't come. */
-export function whyWaiting(t: Task, app: Parameters<typeof waitOf>[1]): string {
-  const wait = waitOf(t, app);
-  switch (wait.on) {
-    case "tasks": return `After ${wait.names.join(" and ")}`;
-    case "paused": return "Paused";
-    case "host": return `Waits for ${wait.name}`;
-    case "service": return `Waits for ${wait.name}'s limit until ${clockAt(wait.until)}`;
-    case "approval": return `Waits for you to approve ${wait.ids.join(" and ")}`;
-    case "assessment": return `Waits for the assessment of ${wait.ids.join(" and ")}`;
-    case "room": return "Waits for room";
-  }
 }

@@ -11,7 +11,7 @@ let shown: AppState = demoState();
 standIn({ useApp: () => shown });
 const { Assessed, SkillContent } = await import("../../src/web/public-skill.tsx");
 const { CrewRows } = await import("../../src/web/agent-settings.tsx");
-const { whyWaiting } = await import("../../src/web/views/board-model.ts");
+const { whyWaiting } = await import("../../src/shared/waiting.ts");
 
 const words = (html: string) => html.replace(/<[^>]*>/g, "").replaceAll("&#x27;", "'").replaceAll("&quot;", '"');
 const with_ = (patch: Partial<SkillAssessment>) => { const state = demoState(); Object.assign(state.assessments[0]!, patch); return state; };

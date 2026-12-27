@@ -45,6 +45,17 @@ test("tasks --wide has a line below each task, and tasks alone hasn't", async ()
   expect(lines[lines.findIndex((l) => l.startsWith("load-test")) + 1]).toBe("    no workspace · 0 attempts · for build-server");
 });
 
+test("tasks says what a planned one waits for, in the words of the board", async () => {
+  const lines = (await run("tasks", "--project", "storefront")).split("\n");
+  const row = (name: string) => lines.find((l) => l.startsWith(name))!;
+  for (const [name, stands, why] of [["load-test", "waiting", "Waits for e2e-tests"], ["admin-orders", "blocked", "Waits for build-server"], ["a11y-check", "waiting", "Waits for you to approve example/agent-skills/accessibility"]] as const) {
+    expect(row(name)).toMatch(new RegExp(`^${name}\\s+${stands}\\s`));
+    expect(row(name)).toEndWith(why);
+  }
+  expect(row("translations")).toMatch(/\sblocked\s.*Waits for OpenAI's limit until .*\d\d:\d\d$/);
+  expect(row("payments")).toMatch(/\srunning\s/);
+});
+
 test("tasks --problems lists what doesn't add up, or says that nothing does", async () => {
   expect(await run("tasks", "--project", "storefront", "--problems")).toBe("Nothing stands out.");
   state.tasks = state.tasks.filter((t) => t.name !== "payments");

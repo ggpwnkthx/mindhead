@@ -125,8 +125,9 @@ with their tests in `tests/unit/overview-model.test.ts`.
   changed here, but for the box for a new task.
 - An agent's sentence is `summaryIn()`, as in the table. An orchestrator's would be the
   numbers that the bar has, so its goal stands there.
-- Why a task waits is `waitOf()` of [board-model.ts](../src/web/views/board-model.ts), as on
-  the board. `holdupsOf()` follows it to the task that is really in the way.
+- Why a task waits is `waitOf()` of [shared/waiting.ts](../src/shared/waiting.ts), and
+  `waitsFor()` has the words: the same on the board, in the graph, in the Tasks tab and in
+  `mindhead tasks`. `holdupsOf()` follows it to the task that is really in the way.
 - Each part of the bar has the tone of `taskLook()`, its sign and a pattern of its own. The bar
   is an image to a screen reader, with `PlanBar.words` as its text.
 - A card has room for `MOST_AGENTS`; a larger number makes 15 projects a long way to scroll.
@@ -306,7 +307,7 @@ One function for each kind of thing, in [status.ts](../src/web/status.ts). Each 
 | Thing | Function | |
 | --- | --- | --- |
 | Workspace | `workspaceLook(status)` | building, working → `working`; waiting → `needs`; held → `held`; done, ready, stopped, failed as they are; lost → `unknown` |
-| Task | `taskLook(task, status?)` | waiting → `next`; running → what its agent is; review → `held`; done, failed; dropped → `stopped` |
+| Task | `taskLook(task, status?, wait?)` | waiting → by what it waits for: only room → `next`, "Next"; you → `needs`, "Waiting"; a host or a service → `held`, "Blocked"; anything else → `held`, "Waiting"; running → what its agent is; review → `held`; done, failed; dropped → `stopped` |
 | Test, test run | `testLook(result)` | passed → `done`; failed; running → `working`; skipped → `stopped`; pending → `next`; anything else → `unknown` |
 | Host | `hostLook(host)` | online → `ready`; connecting → `working`; offline → `failed`; `failedStarts(host)` has the words for starts that failed there |
 | Login | `loginLook(login)` | needs a new sign-in → `needs`; signed in or a key → `ready`; else `stopped` |

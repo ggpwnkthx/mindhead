@@ -49,8 +49,8 @@ line below the cards. A card has:
   you has a button to its entry in the Inbox. A card shows eight at most besides the
   orchestrator; "and 12 more agents" leads to all of them.
 - **What holds it up**: tasks that failed, what other tasks wait for ("3 tasks wait for
-  schema"), and what keeps a task from starting though its turn has come: room, a host, or a
-  service that turns requests away.
+  schema"), and what keeps a task from starting though its turn has come: room, a host, your
+  approval, or a service that turns requests away.
 
 **Room** has a meter for each plan that something runs on whose limit is known, with its
 fullest limit, and what is left in words for a plan whose limit isn't known. Each host has

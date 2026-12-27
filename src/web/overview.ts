@@ -8,12 +8,12 @@ import { withoutControls } from "../shared/plain.ts";
 import { signalLines, signalsOf } from "../shared/signals.ts";
 import { crewOf, type AppState, type Host, type ProjectConfig, type ProviderUsage, type Task, type Workspace } from "../shared/types.ts";
 import { byNeed, clockAt } from "../shared/usage.ts";
+import { indexOf, waitOf, waitsFor } from "../shared/waiting.ts";
 import { progressOf, statusIn, summaryIn, tally } from "./attention.ts";
 import { firstLine, plural } from "./format.ts";
 import { type Entry, filterOf, inboxOf } from "./inbox.ts";
 import { type AgentFilter, pathOf, projectPath, workspacePath } from "./route.ts";
 import { openTasks, type Status, taskLook, type Tone } from "./status.ts";
-import { indexOf, waitOf } from "./views/board-model.ts";
 import { criticalChain, layoutPlan } from "./views/graph/layout.ts";
 
 /** As many agents as a card shows besides the orchestrator, and as many lines on what holds it up. */
@@ -71,7 +71,7 @@ const listed = (names: string[]) => (names.length > 3 ? `${names.slice(0, 2).joi
  * that waits for one that itself waits counts for the one that is really in
  * the way.
  */
-export function holdupsOf(app: Pick<AppState, "tasks" | "hosts" | "projects" | "workspaces"> & Partial<Pick<AppState, "inbox">>, projectId: string): Holdup[] {
+export function holdupsOf(app: Pick<AppState, "tasks" | "hosts" | "projects" | "workspaces"> & Partial<Pick<AppState, "inbox" | "assessments">>, projectId: string): Holdup[] {
   const tasks = app.tasks.filter((t) => t.projectId === projectId);
   const waiting = tasks.filter((t) => t.state === "waiting");
   const byName = indexOf(tasks, projectId);
@@ -135,12 +135,12 @@ export function holdupsOf(app: Pick<AppState, "tasks" | "hosts" | "projects" | "
   for (const wait of waits.values()) {
     if (wait.on === "tasks" || wait.on === "paused") continue;
     // By what it is and not by its name: a host can be called anything. Two logins of a service can have limits that end at different times.
-    const [key, what, href] = wait.on === "host" ? [`host ${wait.ids.toSorted().join(" ")}`, clean(wait.name), "#/hosts"]
-      : wait.on === "service" ? [`service ${wait.name} ${clockAt(wait.until)}`, `${clean(wait.name)} until ${clockAt(wait.until)}`, "#/usage"]
-      : wait.on === "approval" ? [`approval ${wait.ids.join(" ")}`, `you to approve ${listed(wait.ids.map(clean))}`, "#/inbox"]
-      : wait.on === "assessment" ? [`assessment ${wait.ids.join(" ")}`, `the assessment of ${listed(wait.ids.map(clean))}`, board] : ["room", "room", board];
+    const [key, href] = wait.on === "host" ? [`host ${wait.ids.toSorted().join(" ")}`, "#/hosts"]
+      : wait.on === "service" ? [`service ${wait.name} ${clockAt(wait.until)}`, "#/usage"]
+      : wait.on === "approval" ? [`approval ${wait.ids.join(" ")}`, "#/inbox"]
+      : wait.on === "assessment" ? [`assessment ${wait.ids.join(" ")}`, board] : [wait.on, board];
     const n = (due.get(key)?.n ?? 0) + 1;
-    due.set(key, { key: `for ${key}`, tone: "held", n, text: `${tasksWait(n)} for ${what}`, href });
+    due.set(key, { key: `for ${key}`, tone: "held", n, text: `${tasksWait(n)} for ${waitsFor(wait)}`, href });
   }
   return [...out, ...[...due.values()].map(({ n: _, ...rest }) => rest)];
 }

@@ -7,6 +7,7 @@ import { ArrowRight, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestion
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
+import { whyOf } from "../../shared/waiting.ts";
 import { inboxOf } from "../inbox.ts";
 import { Counts } from "../changes.tsx";
 import { RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
@@ -21,7 +22,7 @@ import { Badge, Button, Choice, Confirm, Count, Empty, IconButton, type Item, Me
 import { RightNow } from "../ui/right-now.tsx";
 import { TaskHistory } from "../ui/task-history.tsx";
 import { SignalBadge } from "../ui/task-signals.tsx";
-import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, whyWaiting, workOf } from "./board-model.ts";
+import { type Card, cardsOf, COLUMN_NAMES, COLUMNS, type Column, type Move, movesOf, workOf } from "./board-model.ts";
 import { newAgent, openTab, openWorkspace, useStatus, useTaskLook } from "./kit.ts";
 import "./board.css";
 
@@ -267,7 +268,7 @@ function lineOf(app: ReturnType<typeof useApp>, c: Card): string {
   const { w, task, status } = c;
   if (w && c.needs[0]) return firstLine(needText(c.needs[0], w));
   if (w?.archivedAt) return firstLine(task?.report) || w.branch;
-  if (task?.state === "waiting") return whyWaiting(task, app);
+  if (c.wait) return whyOf(c.wait);
   if (task?.state === "dropped") return firstLine(task.note) || wordsOn(task, app).removal || "Dropped";
   if (task?.state === "done" && c.column === "done") return firstLine(task.report);
   if (task?.state === "review" && c.column === "check") return firstLine(task.report);

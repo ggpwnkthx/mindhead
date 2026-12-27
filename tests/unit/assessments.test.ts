@@ -12,7 +12,7 @@ import { whatRuns } from "../../src/core/skill-runs.ts";
 import { details } from "../../src/guest/cli.ts";
 import { verdictWords } from "../../src/shared/assessments.ts";
 import type { Crew, ProjectConfig, SkillAssessment, WorkspaceConfig } from "../../src/shared/types.ts";
-import { whyWaiting } from "../../src/web/views/board-model.ts";
+import { whyWaiting } from "../../src/shared/waiting.ts";
 import { EXPECTED, fixture } from "../fixtures/skills/load.ts";
 import { tempDir } from "../home.ts";
 import { git, skillRepo } from "../skill-repo.ts";

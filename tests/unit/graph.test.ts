@@ -3,6 +3,9 @@ import { act, createElement } from "react";
 import { demoState } from "../../src/demo/state.ts";
 import { standIn } from "./fake-store.ts";
 import { button, withView } from "./view-dom.ts";
+import { CAUSES, kept } from "./waits.ts";
+import type { AppState } from "../../src/shared/types.ts";
+import { WAIT_LABEL, waitOf, whyWaiting } from "../../src/shared/waiting.ts";
 import { criticalChain, layoutPlan, relatives } from "../../src/web/views/graph/layout.ts";
 
 const task = (name: string, ...after: string[]) => ({ name, id: name, after });
@@ -113,5 +116,45 @@ describe("the graph view", () => {
       expect(calls).toEqual([{ method: "task.drop", params: { id: task.id } }]);
       expect(host.querySelector("dialog[open]")).toBeNull();
     });
+  });
+});
+
+describe("a planned task in the graph", () => {
+  const view = async (state: AppState, check: (host: HTMLElement, node: (name: string) => HTMLButtonElement) => Promise<void>) => {
+    standIn({ useApp: () => state, useStore: () => ({ state }) });
+    const { Graph } = await import("../../src/web/views/graph.tsx");
+    await withView(createElement(Graph, { projectId: "p_shop" }), (host) => check(host, (name) => [...host.querySelectorAll<HTMLButtonElement>(".graph-node")].find((n) => n.querySelector("strong")?.textContent === name)!));
+  };
+  const status = (inView: Element, of: string) => inView.querySelector(of)!.textContent;
+
+  for (const cause of CAUSES) test(`has the badge, the reason and the mark for ${cause.on}, on its card and in its dialog`, async () => {
+    const { app } = kept(cause);
+    await view(app, async (host, node) => {
+      const card = node("translations");
+      expect(status(card, ".graph-node-status")).toBe(cause.label);
+      expect(status(card, ".graph-node-note")).toMatch(cause.why);
+      expect(card.dataset.tone).toBe(cause.tone);
+      expect(!!card.querySelector(".graph-mark")).toBe(cause.on !== "tasks" && cause.on !== "room");
+      await act(async () => { card.click(); });
+      const dialog = host.querySelector("dialog[open]")!;
+      expect(status(dialog, ".graph-detail-status")).toBe(cause.label);
+      expect([...dialog.querySelectorAll("p")].some((p) => cause.why.test(p.textContent.replace(/\.$/, "")))).toBe(true);
+    });
+  });
+
+  test("the demo's read as on the board, and all that can't start are counted", async () => {
+    const app = demoState();
+    await view(app, async (host, node) => {
+      for (const name of ["load-test", "admin-orders", "a11y-check", "translations"]) {
+        const task = app.tasks.find((t) => t.name === name)!;
+        expect(status(node(name), ".graph-node-status")).toBe(WAIT_LABEL[waitOf(task, app).on]);
+        expect(status(node(name), ".graph-node-note")).toBe(whyWaiting(task, app));
+      }
+      expect(status(host, ".graph-total")).toBe("15 tasks · 6 blocked");
+      // One that only waits for room isn't held up by anything.
+      expect(node("api-contract").querySelector(".graph-mark")).toBeNull();
+    });
+    const { app: free } = kept(CAUSES.find((c) => c.on === "room")!);
+    await view(free, async (host) => expect(status(host, ".graph-total")).toBe("15 tasks · 5 blocked"));
   });
 });
