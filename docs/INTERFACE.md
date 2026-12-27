@@ -418,8 +418,16 @@ On a screenshot you draw arrows, rectangles, ellipses, lines and labels, set num
 markers with a note each, black out what nobody should see, and crop. Then copy or
 download it, or send it to the agent. The picture is saved in the workspace, outside
 the repository, and the message says where it is and what is drawn on it. "Add to
-message" puts that into the message box, for you to go on writing. The last eight
-captures are kept until you reload the window.
+message" puts that into the message box, for you to go on writing. Up to eight
+captures are kept until you reload the window. When the tray is full, a new capture
+replaces the oldest sent capture without a drawing, or the oldest capture without
+an unsent drawing. The notice says which was removed and offers Undo. If all eight
+have unsent drawings, the new capture opens in the editor. Delete a capture from
+the tray to keep the new one. When you delete a capture, its notice offers Undo.
+
+The editor starts with Arrow on a fresh picture and Select when it already has a
+drawing. A numbered marker opens its note below the picture. Enter goes back to
+the picture, with the marker tool still chosen.
 
 ## Trying out what an agent built
 
