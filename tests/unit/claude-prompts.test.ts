@@ -1,4 +1,4 @@
-/** What Claude Code asks on its screen, from its hooks and from what it shows. The payloads and screens are those of 2.1.358, cut down. */
+/** What Claude Code asks on its screen, from its hooks and from what it shows. The payloads and screens are those of 2.1.358, cut down: the installed one was run against a scripted model for them. */
 
 import { describe, expect, test } from "bun:test";
 import { CLAUDE_SETTINGS } from "../../src/core/harnesses.ts";
@@ -20,10 +20,18 @@ const DRAFT = `● Running it\n${ASK}  Send or clear your message to answer · c
 const TRUST = `${RULE}\n Trust this folder?\n │ /workspace\n Files here can run code without asking.\n ❯ No, exit\n   Yes, I trust this folder\n enter to confirm · esc to cancel`;
 const MCP = `${RULE}\n  New MCP server found in this project: x\n    Use this MCP server\n  ❯ Continue without using this MCP server\n  enter to confirm · esc to reject`;
 const QUESTION = `${RULE}\n  Ask · Pick\n  Which one?\n  ❯ 1. A\n    2. B\n  ↑/↓ to navigate · enter to select · esc to cancel`;
+/** The same on a terminal with no room. 2.1.358 cuts the line short there; one that wraps it is told as well. */
+const draft = (...warning: string[]) => `● Running it\n${ASK}${warning.map((w) => `  ${w}\n`).join("")}${RULE}\n❯ please wait\n${RULE}\n  ⏸ manual mode on`;
+const CUT = [draft("Send or clear your message to answer · ct…"), draft("Send or clear your message …"), draft("Send or clear you…")];
+const WRAPPED = [draft("Send or clear your message to answer ·", "ctrl+s to stash"), draft("Send or clear your", "message to answer · ctrl+s to stash")];
+/** Twenty columns: the line with the keys takes two rows. */
+const NARROW = `${RULE}\n Bash command\n Run it\n Do you want to\n proceed?\n ❯ 1. Yes\n   2. No\n tab to amend · esc\n to cancel`;
+const AUTO = `${RULE}\n  Make auto mode your default permission mode?\n  ❯ Yes, set auto mode as my default permission mode\n    No, keep manual mode\n  enter to confirm · esc to decline`;
 const HISTORY = `● Bash(touch made.txt)\n${RULE}\n  dialog waiting · Showing detailed transcript · ctrl+o to toggle · ? for shortcuts`;
 
 const TOUCH = { tool_name: "Bash", tool_input: { command: "touch made.txt", description: "Run it" } };
 const EDIT = { tool_name: "Edit", tool_input: { file_path: "/workspace/file.txt", old_string: "one", new_string: "two", replace_all: false } };
+const NETWORK = { notification_type: "permission_prompt", message: "Claude needs your permission to use the network" };
 const PICK = { tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Which one?" }] } };
 
 function claude() {
@@ -46,13 +54,35 @@ test("Claude Code calls in for a prompt as it shows, for every tool that is done
   expect(matchers).toEqual({ UserPromptSubmit: undefined, PreToolUse: "AskUserQuestion|ExitPlanMode", PermissionRequest: undefined, PostToolUse: undefined, PostToolUseFailure: undefined, Notification: undefined, Stop: undefined, StopFailure: undefined, SessionEnd: undefined });
 });
 
+/** No time passes in here: what only the clock ends is made old. */
+const quiet = (s: AgentStatus) => { (s as any).lastBusy = Date.now() - 60_000; (s as any).idleCheck(); return s.state; };
+
 test("a box to write in is told from what takes its place", () => {
-  for (const screen of [box(), box("half a sen"), box("one\n  two"), box("", "  ? for shortcuts"), `${box("/mo")}\n  /model   Pick a model`]) expect(claudeScreen(screen)).toEqual({ box: true });
-  expect(claudeScreen(PROMPT)).toEqual({ box: false, dialog: "Bash command" });
-  expect(claudeScreen(TRUST)).toEqual({ box: false, dialog: "Trust this folder?" });
-  expect(claudeScreen(MCP)).toEqual({ box: false, dialog: "New MCP server found in this project: x" });
-  expect(claudeScreen(QUESTION).box).toBe(false);
-  for (const screen of [DRAFT, HISTORY, "", "Fetching Claude Code", RULE]) expect(claudeScreen(screen)).toEqual({ box: false });
+  for (const screen of [box(), box("half a sen"), box("one\n  two"), box("", "  ? for shortcuts"), `${box("/mo")}\n  /model   Pick a model`]) expect(claudeScreen(screen)).toEqual({ box: true, asks: false });
+  expect(claudeScreen(PROMPT)).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  expect(claudeScreen(TRUST)).toEqual({ box: false, asks: true, dialog: "Trust this folder?" });
+  expect(claudeScreen(MCP)).toEqual({ box: false, asks: true, dialog: "New MCP server found in this project: x" });
+  expect(claudeScreen(AUTO)).toEqual({ box: false, asks: true, dialog: "Make auto mode your default permission mode?" });
+  expect(claudeScreen(QUESTION)).toMatchObject({ box: false, asks: true });
+  expect(claudeScreen(DRAFT)).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  // Somebody looks at what was said, and the dialog is behind that.
+  expect(claudeScreen(HISTORY)).toEqual({ box: false, asks: true });
+  for (const screen of ["", "Fetching Claude Code", RULE]) expect(claudeScreen(screen)).toEqual({ box: false, asks: false });
+});
+
+test("a prompt above a text that isn't sent is one also where its warning is cut short or takes two rows", () => {
+  for (const screen of [...CUT, ...WRAPPED]) expect(claudeScreen(screen)).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  // What the agent said last can begin like it. That is no warning.
+  expect(claudeScreen(`● Send or\n${RULE}\n❯ \n${RULE}\n  ? for shortcuts`)).toEqual({ box: true, asks: false });
+});
+
+test("a dialog is one also where the line with its keys takes two rows", () => {
+  expect(claudeScreen(NARROW)).toEqual({ box: false, asks: true, dialog: "Bash command" });
+});
+
+test("a numbered text in the box is a text: a list to choose from is known by the line with its keys", () => {
+  for (const screen of [box("1. todo"), box("1. todo\n  2. more"), box("2. Yes")]) expect(claudeScreen(screen)).toEqual({ box: true, asks: false });
+  expect(claudeScreen(`${RULE}\n❯ 1. Yes\n  2. No\n${RULE}\n enter to confirm · esc to cancel`)).toMatchObject({ box: false, asks: true });
 });
 
 describe("a permission prompt", () => {
@@ -70,7 +100,7 @@ describe("a permission prompt", () => {
     for (const tool of [TOUCH, EDIT]) for (const done of ["PostToolUse", "PostToolUseFailure"]) {
       const { hook } = working();
       hook("PermissionRequest", tool);
-      expect(hook(done, tool)).toBe("working");
+      expect(hook(done, { ...tool, tool_use_id: "toolu_1" })).toBe("working");
     }
   });
 
@@ -85,6 +115,32 @@ describe("a permission prompt", () => {
     expect(hook("PostToolUse", { ...EDIT, agent_id: "a1" })).toBe("working");
   });
 
+  test("asked twice for the same command is two prompts: the first one's end leaves the second", () => {
+    const { s, hook, looks } = working();
+    hook("PermissionRequest", TOUCH);
+    hook("PermissionRequest", TOUCH);
+    expect(hook("PostToolUse", { ...TOUCH, tool_use_id: "toolu_1" })).toBe("waiting");
+    expect(atPrompt(s)).toBe(true);
+    expect(looks(PROMPT)).toBe("waiting");
+    expect(hook("PostToolUse", { ...TOUCH, tool_use_id: "toolu_2" })).toBe("waiting");
+    expect(looks(box())).toBe("working");
+    // And with nothing to see, each end ends one.
+    const blind = working();
+    for (const [event, state] of [["PermissionRequest", "waiting"], ["PermissionRequest", "waiting"], ["PostToolUse", "waiting"], ["PostToolUse", "working"]] as const) expect(blind.hook(event, TOUCH)).toBe(state);
+  });
+
+  test("on the screen holds, though nothing is known of it: its hook was taken for another's, or there was none", () => {
+    for (const before of [[], ["Stop"], ["StopFailure"]]) {
+      const { s, hook, looks } = working();
+      hook("PermissionRequest", TOUCH);
+      hook("PostToolUse", TOUCH);
+      for (const event of before) hook(event);
+      expect(looks(PROMPT, 1)).toBe("waiting");
+      expect(s).toMatchObject({ message: "Bash command", failed: false });
+      expect(atPrompt(s)).toBe(true);
+    }
+  });
+
   test("that is allowed is over while the command still runs, and one that is turned down as well: its box is back", () => {
     const { s, hook, looks } = working();
     hook("PermissionRequest", TOUCH);
@@ -92,11 +148,11 @@ describe("a permission prompt", () => {
     expect(looks(box(), 4)).toBe("waiting");
     expect(looks(box(), 1)).toBe("working");
     // Nothing more comes after a "no", and it goes quiet.
-    (s as any).lastBusy = Date.now() - 60_000;
-    (s as any).idleCheck();
-    expect(s.state).toBe("idle");
-    // A menu that somebody opens then is their own.
-    expect(looks(PROMPT)).toBe("idle");
+    expect(quiet(s)).toBe("idle");
+    // A menu that somebody opens then counts as well: what is typed would go into it.
+    expect(looks(PROMPT, 1)).toBe("waiting");
+    expect(s.message).toBe("Bash command");
+    expect(looks(box())).toBe("idle");
   });
 
   test("isn't over when the box only shows for a moment, next to it, or before it is drawn", () => {
@@ -112,7 +168,26 @@ describe("a permission prompt", () => {
     expect(looks(box())).toBe("working");
     expect(looks(PROMPT, 1)).toBe("waiting");
     expect(s.message).toBe("Wants to run: touch made.txt");
-    expect(hook("PostToolUse", TOUCH)).toBe("working");
+    // Its tool is done, but what was on the screen at the last look may be the next one.
+    expect(hook("PostToolUse", TOUCH)).toBe("waiting");
+    expect(looks(box())).toBe("working");
+  });
+
+  test("with a text in the box below it holds, also where the warning has no room", () => {
+    for (const screen of [DRAFT, ...CUT, ...WRAPPED]) {
+      const { hook, looks } = working();
+      hook("PermissionRequest", TOUCH);
+      looks(PROMPT);
+      expect(looks(screen, 20)).toBe("waiting");
+    }
+  });
+
+  test("that was turned down is over though a numbered text stands in the box", () => {
+    const { s, hook, looks } = working();
+    hook("PermissionRequest", TOUCH);
+    looks(PROMPT);
+    expect(looks(box("1. todo"))).toBe("working");
+    expect(atPrompt(s)).toBe(false);
   });
 
   test("that never shows doesn't hold for ever", () => {
@@ -124,35 +199,82 @@ describe("a permission prompt", () => {
 
   test("that only a notification tells of is over by the screen", () => {
     const { hook, looks } = working();
-    expect(hook("Notification", { notification_type: "permission_prompt", message: "Network access" })).toBe("waiting");
+    expect(hook("Notification", NETWORK)).toBe("waiting");
     looks(PROMPT);
     expect(looks(box())).toBe("working");
+  });
+
+  test("that only a notification tells of counts when the turn is over, too; what tells of no prompt doesn't", () => {
+    const { s, hook, looks } = working();
+    expect(hook("Stop", { last_assistant_message: "Done" })).toBe("idle");
+    for (const notification_type of ["idle_prompt", "auth_success", "agent_completed", "elicitation_response"]) expect(hook("Notification", { notification_type, message: "x" })).toBe("idle");
+    expect(hook("Notification", NETWORK)).toBe("waiting");
+    expect(s).toMatchObject({ message: NETWORK.message, failed: false });
+    expect(atPrompt(s)).toBe(true);
+    expect(looks(PROMPT, 20)).toBe("waiting");
+    expect(looks(box())).toBe("idle");
+    expect(s.message).toBe("Done");
+    // And after a turn that failed.
+    hook("StopFailure", { error: "rate_limit" });
+    hook("Notification", NETWORK);
+    expect(atPrompt(s)).toBe(true);
+  });
+
+  test("outlasts the end of its turn, good or bad, until the box is back", () => {
+    for (const [over, data, then] of [["Stop", { last_assistant_message: "Done" }, { state: "idle", message: "Done", failed: false }], ["StopFailure", { error: "rate_limit" }, { state: "waiting", message: "It hit a rate limit", failed: true }]] as const) {
+      const { s, hook, looks } = working();
+      hook("PermissionRequest", TOUCH);
+      looks(PROMPT);
+      expect(hook(over, data)).toBe("waiting");
+      expect(s).toMatchObject({ message: "Wants to run: touch made.txt", failed: false });
+      expect(atPrompt(s)).toBe(true);
+      // Nor does it end by itself.
+      expect(quiet(s)).toBe("waiting");
+      expect(looks(PROMPT, 20)).toBe("waiting");
+      expect(atPrompt(s)).toBe(true);
+      looks(box());
+      expect(s).toMatchObject(then);
+      expect(atPrompt(s)).toBe(false);
+      // Without a screen to go by, it holds until it would have shown.
+      const blind = working();
+      blind.hook("PermissionRequest", TOUCH);
+      expect(blind.hook(over, data)).toBe("waiting");
+      expect(atPrompt(blind.s)).toBe(true);
+      (blind.s as any).askedAt -= 3000;
+      blind.looks(box());
+      expect(blind.s).toMatchObject(then);
+    }
   });
 
   test("of a helper in the background outlasts the turn, and what helpers do else doesn't begin one", () => {
     const { s, hook } = working();
     hook("PermissionRequest", { ...TOUCH, agent_id: "a1" });
-    for (const over of ["Stop", "StopFailure"]) expect([hook(over), s.failed]).toEqual(["waiting", false]);
-    expect(hook("PostToolUse", { ...TOUCH, agent_id: "a1" })).toBe("working");
-    expect(hook("Stop")).toBe("idle");
+    expect([hook("Stop"), s.failed]).toEqual(["waiting", false]);
+    expect(hook("PostToolUse", { ...TOUCH, agent_id: "a1" })).toBe("idle");
     expect(hook("PostToolUse", { ...EDIT, agent_id: "a1" })).toBe("idle");
     expect(hook("PermissionRequest", { ...EDIT, agent_id: "a1" })).toBe("waiting");
-  });
-
-  test("of the main conversation ends with its turn", () => {
-    const { hook } = working();
-    hook("PermissionRequest", TOUCH);
-    expect(hook("Stop", { last_assistant_message: "Done" })).toBe("idle");
+    expect(hook("PostToolUse", { ...EDIT, agent_id: "a1" })).toBe("idle");
+    // While the turn runs, a helper is part of it.
     expect(hook("UserPromptSubmit")).toBe("working");
+    hook("PermissionRequest", { ...EDIT, agent_id: "a1" });
+    expect(hook("PostToolUse", { ...EDIT, agent_id: "a1" })).toBe("working");
   });
 });
 
 test("a question keeps its words when its permission is asked as well, and is over with its answer", () => {
   const { s, hook } = working();
-  hook("PreToolUse", PICK);
+  hook("PreToolUse", { ...PICK, tool_use_id: "toolu_1" });
   hook("PermissionRequest", PICK);
   expect(s).toMatchObject({ state: "waiting", message: "Which one?" });
-  expect(hook("PostToolUse", { ...PICK, tool_input: { ...PICK.tool_input, answers: { "Which one?": "A" } } })).toBe("working");
+  expect(hook("PostToolUse", { ...PICK, tool_use_id: "toolu_1", tool_input: { ...PICK.tool_input, answers: { "Which one?": "A" } } })).toBe("working");
+});
+
+test("two questions are two, each known by the id of its call, and each has one permission", () => {
+  const { hook } = working();
+  for (const tool_use_id of ["toolu_1", "toolu_2"]) { hook("PreToolUse", { ...PICK, tool_use_id }); hook("PermissionRequest", PICK); }
+  expect(hook("PostToolUse", { ...PICK, tool_use_id: "toolu_2" })).toBe("waiting");
+  expect(hook("PostToolUse", { ...PICK, tool_use_id: "toolu_2" })).toBe("waiting");
+  expect(hook("PostToolUse", { ...PICK, tool_use_id: "toolu_1" })).toBe("working");
 });
 
 test("a failed turn needs somebody, but there is no prompt that a text could answer", () => {
@@ -178,8 +300,28 @@ test("a failed turn needs somebody, but there is no prompt that a text could ans
   expect(atPrompt(s)).toBe(true);
 });
 
+test("a turn that failed stays failed when a helper gets done, and through a prompt of one", () => {
+  const { s, hook, looks } = working();
+  hook("StopFailure", { error: "rate_limit", last_assistant_message: "API Error: 429" });
+  const failedTurn = { state: "waiting", failed: true, message: "It hit a rate limit" };
+  for (const done of ["PostToolUse", "PostToolUseFailure"]) { hook(done, { ...EDIT, agent_id: "a1" }); expect(s).toMatchObject(failedTurn); }
+  expect(quiet(s)).toBe("waiting");
+  expect(s).toMatchObject(failedTurn);
+  hook("PermissionRequest", { ...TOUCH, agent_id: "a1" });
+  expect(atPrompt(s)).toBe(true);
+  hook("PostToolUse", { ...TOUCH, agent_id: "a1" });
+  expect(s).toMatchObject(failedTurn);
+  looks(PROMPT, 1);
+  expect(atPrompt(s)).toBe(true);
+  looks(box());
+  expect(s).toMatchObject(failedTurn);
+  // A new turn is what ends it.
+  hook("UserPromptSubmit");
+  expect(s).toMatchObject({ state: "working", failed: false });
+});
+
 describe("before the conversation", () => {
-  test("a dialog is waiting until the box is there or it goes to work", () => {
+  test("a dialog is waiting until the box has been there for a while", () => {
     const { s, hook, looks } = claude();
     expect(looks("Fetching Claude Code")).toBe("starting");
     looks(TRUST, 1);
@@ -187,13 +329,40 @@ describe("before the conversation", () => {
     expect(looks("", 9)).toBe("waiting");
     looks(MCP, 1);
     expect(s.message).toBe("New MCP server found in this project: x");
+    expect(looks(box(), 4)).toBe("waiting");
     expect(looks(box(), 1)).toBe("starting");
-    // From here on, what somebody opens is their own.
-    expect(looks(TRUST)).toBe("starting");
+    expect(quiet(s)).toBe("idle");
+    // One that comes late counts as well.
+    expect(looks(AUTO, 1)).toBe("waiting");
+    expect(looks(box())).toBe("idle");
+    // Going to work doesn't say that it is gone.
     const other = claude();
     other.looks(TRUST, 1);
-    expect(other.hook("UserPromptSubmit")).toBe("working");
+    expect(other.hook("UserPromptSubmit")).toBe("waiting");
+    expect(other.looks(box())).toBe("working");
     expect(hook("UserPromptSubmit")).toBe("working");
+  });
+
+  test("the box for one look between two dialogs doesn't end the watch", () => {
+    const { s, looks } = claude();
+    looks(TRUST, 1);
+    expect(looks(box(), 1)).toBe("waiting");
+    expect(looks(MCP)).toBe("waiting");
+    expect(s.message).toBe("New MCP server found in this project: x");
+    expect(atPrompt(s)).toBe(true);
+    // Not even when it had gone idle in between.
+    const slow = claude();
+    slow.looks(box(), 1);
+    expect(quiet(slow.s)).toBe("idle");
+    expect(slow.looks(MCP, 1)).toBe("waiting");
+  });
+
+  test("a late word of the harness that ran before doesn't end it either", () => {
+    const { s, hook, looks } = claude();
+    hook("SessionEnd", { reason: "other" });
+    expect(looks(TRUST, 1)).toBe("waiting");
+    expect(s.message).toBe("Trust this folder?");
+    expect(atPrompt(s)).toBe(true);
   });
 
   test("another harness's screen is not looked at", () => {

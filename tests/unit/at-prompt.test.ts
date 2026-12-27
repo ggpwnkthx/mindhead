@@ -496,4 +496,56 @@ describe("in the workspace", () => {
       } finally { await close(); }
     }));
   });
+  describe("Claude Code, with a prompt that its hooks don't hold", () => {
+    const RULE = "─".repeat(60);
+    const PROMPT = `ready\n${RULE}\n Bash command\n touch made.txt\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n tab to amend · esc to cancel`;
+    const BOX = `ready\n${RULE}\n❯ \n${RULE}\n  ? for shortcuts`;
+    const TOUCH = { tool_name: "Bash", tool_input: { command: "touch made.txt" } };
+    const ASKS = ["PermissionRequest", TOUCH] as const;
+    const NETWORK = ["Notification", { notification_type: "permission_prompt", message: "Claude needs your permission to use the network" }] as const;
+    // Draws the first screen, and the second once a key is pressed.
+    const script = 'stty raw -echo; printf "%s" "$1" | sed "s/$/\\r/"; head -c 1 >/dev/null; printf "\\033[2J\\033[H%s" "$2" | sed "s/$/\\r/"; cat';
+    const claude = async (first: string, second = BOX) => {
+      const all = await supervised({ status: "claude", argv: ["bash", "-c", script, "claude", first, second] });
+      const hooks = async (...events: (readonly [string, object?])[]) => { for (const [hook_event_name, data] of events) await all.call("hook", { source: "claude", data: { hook_event_name, ...data } }); };
+      const refused = async (line: string) => {
+        expect(await all.call("term.type", { id: "agent-1", text: "hi", notAtPrompt: true })).toEqual({ atPrompt: { line } });
+        expect(await all.call("agent.tell", { text: "queued" })).toEqual({ taken: false });
+        expect(all.writes).toEqual([]);
+      };
+      return { ...all, hooks, refused };
+    };
+
+    test("nothing is typed at the second of two equal permission requests, though the first one's tool is done", async () => {
+      // Nothing to go by on the screen: the hooks alone say it.
+      const { hooks, refused, close } = await claude("ready");
+      try {
+        await hooks(["UserPromptSubmit"], ASKS, ASKS, ["PostToolUse", TOUCH]);
+        await refused("Wants to run: touch made.txt");
+      } finally { await close(); }
+    });
+
+    for (const [name, events, line, after] of [
+      ["a prompt of something in the background that only a notification tells of, after the turn", [["UserPromptSubmit"], ["Stop"], NETWORK], NETWORK[1].message, "idle"],
+      ["a prompt that is still there when its turn has ended", [["UserPromptSubmit"], ASKS, ["Stop"]], "Wants to run: touch made.txt", "idle"],
+      ["a prompt that is still there when its turn has failed", [["UserPromptSubmit"], ASKS, ["StopFailure", { error: "rate_limit" }]], "Wants to run: touch made.txt", "failed"],
+      ["a prompt that is still there when its hooks told of another's end", [["UserPromptSubmit"], ASKS, ["PostToolUse", TOUCH], ["Stop"]], "Bash command", "idle"],
+      ["a dialog that comes after a late word of the harness that ran before", [["SessionEnd"]], "Bash command", "starting"],
+    ] as const) test(`nothing is typed at ${name}, until the box is back`, async () => {
+      const { s, t, writes, call, hooks, refused, close } = await claude(PROMPT);
+      try {
+        await hooks(...events);
+        await until("the look", () => s.status.state === "waiting" && !s.status.failed && s.status.message === line);
+        await refused(line);
+        // Somebody answers it there.
+        t.write("n");
+        writes.length = 0;
+        await until("the box", () => s.status.state !== "waiting" || s.status.failed);
+        expect([s.status.state, !!s.status.failed]).toEqual(after === "failed" ? ["waiting", true] : [after, false]);
+        expect(await call("term.type", { id: "agent-1", text: "hi", notAtPrompt: true })).toBeUndefined();
+        // A turn that failed still waits for somebody, but its box is there to write in.
+        expect(writes.map((w) => w.replace("AT PROMPT ", ""))).toEqual(['"hi"', '"\\r"']);
+      } finally { await close(); }
+    });
+  });
 });
