@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { AgentState, ProjectConfig, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
+import { AtPrompt } from "../../src/shared/prompt.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 
@@ -320,6 +321,41 @@ test("a message that couldn't be sent at once stays in the queue", async () => {
   expect(app.queue.view(config.id).ready).toBe(true);
 });
 
+test("what wasn't typed starts no turn and ends none, however many were refused at once", async () => {
+  const turns = () => (app.queue as any).turns as Map<string, unknown>;
+  const { say } = app.workspaces;
+  (app.workspaces as any).say = async () => { await Bun.sleep(1); throw new AtPrompt(); };
+  await Promise.allSettled([app.queue.say(config.id, "x"), app.queue.say(config.id, "y")]);
+  expect(turns().size).toBe(0);
+  app.workspaces.say = say;
+  await app.queue.say(config.id, "ok");
+  const turn = turns().get(config.id);
+  expect(turn).toBeDefined();
+  for (const why of [new AtPrompt(), new Error("there is nothing to say"), new Error("api isn't running")]) {
+    (app.workspaces as any).say = async () => { throw why; };
+    await expect(app.queue.say(config.id, "z")).rejects.toThrow(why.message);
+    expect(turns().get(config.id)).toBe(turn);
+  }
+});
+
+test("while something is said at once, the queue and Mindhead's news type nothing", async () => {
+  const typing = Promise.withResolvers<void>();
+  (app.workspaces as any).say = () => typing.promise;
+  app.queue.add(config.id, "mine");
+  const said = app.queue.say(config.id, "now");
+  await flush();
+  expect(typed).toEqual([]);
+  app.messenger.tell(config.id, "an agent finished");
+  await news();
+  expect([typed, app.queue.view(config.id).ready]).toEqual([[], false]);
+  typing.resolve();
+  await said;
+  await flush();
+  await news();
+  // Now for the turn that it started.
+  expect(typed).toEqual([]);
+});
+
 test("somebody typing in the terminal is not typed over", async () => {
   app.queue.add(config.id, "mine");
   // The supervisor, which sees the keys, says no.
@@ -366,6 +402,29 @@ describe("taking out and putting back", () => {
     app.queue.move(two!.id, 0);
     back(taken);
     expect(texts()).toEqual(["better", "one", "three"]);
+  });
+
+  test("trying it again after it was delivered brings nothing back, also after a restart", async () => {
+    const [one] = lineUp("one", "two");
+    for (const taken of [app.queue.delete(one!.id), app.queue.clear(config.id)]) {
+      back(taken);
+      typed.length = 0;
+      (app.queue as any).turns.clear();
+      await flush();
+      expect(typed).toEqual([taken.items[0]!.text]);
+      back(taken);
+      expect(texts()).not.toContain(taken.items[0]!.text);
+      app.store.close();
+      const { live: was } = app.workspaces as any;
+      app = new Controller();
+      (app.workspaces as any).live = was;
+      back(taken);
+      expect(texts()).not.toContain(taken.items[0]!.text);
+    }
+    // One that is removed once more can be put back once more.
+    const [three] = lineUp("three");
+    for (let i = 0; i < 2; i++) back(app.queue.delete(three!.id));
+    expect(texts()).toContain("three");
   });
 
   test("all of them go back in their order, ahead of what was lined up since", () => {
@@ -461,6 +520,35 @@ describe("a message that somebody edits", () => {
     expect(app.queue.view(config.id)).toMatchObject({ items: [], gone: { [one.id]: "sent" } });
     app.queue.hold(one.id, false);
     expect(app.queue.view(config.id).gone).toBeUndefined();
+  });
+
+  test("in two windows is held until both are done", async () => {
+    const one = app.queue.add(config.id, "one");
+    for (const by of ["a", "b", "b"]) app.queue.hold(one.id, true, by);
+    app.queue.hold(one.id, false, "b");
+    expect(app.queue.view(config.id).editing).toEqual([one.id]);
+    await flush();
+    expect(typed).toEqual([]);
+    app.queue.hold(one.id, false, "a");
+    expect(app.queue.view(config.id).editing).toBeUndefined();
+    await flush();
+    expect(typed).toEqual(["one"]);
+  });
+
+  test("is still held when it was removed and put back", async () => {
+    const one = app.queue.add(config.id, "one");
+    app.queue.hold(one.id, true, "a");
+    app.queue.putBack(config.id, app.queue.delete(one.id));
+    expect(app.queue.view(config.id)).toMatchObject({ editing: [one.id] });
+    expect(app.queue.view(config.id).gone).toBeUndefined();
+    await flush();
+    expect(typed).toEqual([]);
+    // Not if the edit was closed in between.
+    const taken = app.queue.delete(one.id);
+    app.queue.hold(one.id, false, "a");
+    app.queue.putBack(config.id, taken);
+    await flush();
+    expect(typed).toEqual(["one"]);
   });
 
   test("says how it went when it was sent or removed all the same", async () => {

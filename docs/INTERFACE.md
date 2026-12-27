@@ -271,10 +271,13 @@ The question shows the prompt's line, if Mindhead knows it, and has "Open termin
 place, and what you wrote stays in its box. The same goes for review notes and for a pull
 request's feedback. Mindhead doesn't notice every prompt:
 [SECURITY.md](SECURITY.md#prompts-in-a-harnesss-terminal) says which it knows of.
+If a prompt comes up in the moment between a text and its Enter, the Enter isn't pressed,
+and the notice says that the text may stand in the terminal already. The message is kept.
+Sent again after the prompt, it only gets its Enter if it still stands there.
 
 A message you are editing doesn't go out: the one after it goes first, or the queue
 waits for you. That ends when you save or cancel, and a few minutes after its page was
-closed. If somebody sends or removes the message from elsewhere, what you wrote stays,
+closed. If it is open in two windows, it waits for both. If somebody sends or removes the message from elsewhere, what you wrote stays,
 and you can queue it as a new one or discard it.
 
 In the table of agents, a small number
@@ -295,8 +298,8 @@ front of the queue: the agent hears its task first.
 
 Nothing of it is lost when Mindhead or the workspace restarts, or when the
 laptop is closed and `mindhead serve` runs elsewhere. Archiving an agent keeps
-what is lined up for it, paused: nothing is typed into it when it is started
-again, until you resume its queue.
+what is lined up for it, and nothing goes out while it is away. Brought back, its
+queue goes on by itself, unless you had paused it yourself.
 
 ```sh
 mindhead say api "run the tests again"        # typed now, whatever the agent is doing, but refused at a prompt

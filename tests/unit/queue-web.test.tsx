@@ -218,12 +218,14 @@ describe("an edit under way", () => {
     stop();
     const beats = calls.length;
     expect(beats).toBeGreaterThan(1);
-    expect(calls[0]).toEqual(["queue.hold", { id: "a", on: true }]);
+    const by = (calls[0]![1] as { by: string }).by;
+    expect(by).toMatch(/^\w{6,}$/);
+    expect(calls[0]).toEqual(["queue.hold", { id: "a", on: true, by }]);
     await Bun.sleep(20);
     expect(calls).toHaveLength(beats);
     openEdit(a);
     closeEdit("a");
-    expect(calls.at(-1)).toEqual(["queue.hold", { id: "a", on: false }]);
+    expect(calls.at(-1)).toEqual(["queue.hold", { id: "a", on: false, by }]);
   });
 
   test("the line says that the queue waits for it", () => {

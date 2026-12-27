@@ -11,7 +11,7 @@
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
 import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
-import { fillAtStart } from "../shared/snippets.ts";
+import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import type { DemoBackend } from "./backend.ts";
 import { DemoConversations } from "./conversations.ts";
 import * as hunks from "../guest/hunks.ts";
@@ -67,6 +67,9 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }
     throw new Error("that message has gone out already");
   };
+  /** The windows that have a message open, and what was put back already, by its id: as in core/queue.ts. */
+  const editors = new Map<string, Set<string>>();
+  const back = new Set<string>();
   const pickSkill = (pick: SkillPick) => {
     const id = typeof pick === "string" ? pick : pick.id;
     const s = demo.state();
@@ -82,7 +85,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   };
   const fixedSkills = (w: Workspace) => w.skillsFixed || demo.state().tasks.some((t) => t.workspaceId === w.id);
   const skillHarness = (id: string) => demo.state().harnesses.find((h) => h.id === id);
-  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[]; fillIn?: boolean }) => change((s) => {
+  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[]; fillIn?: FillIn }) => change((s) => {
     const config = project(p.projectId);
     const id = newId("w");
     const name = p.name || `task-${ids}`;
@@ -90,7 +93,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     if (p.skills?.length && !skillHarness(harness)?.takesSkills) throw new Error("Pick a harness that takes skills");
     const givenSkills = p.skills?.map(pickSkill);
     const w: Workspace = {
-      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt && p.fillIn ? fillAtStart(p.prompt, { name, branch: `mindhead/${name}` }) : p.prompt, asked: p.fillIn ? p.prompt : undefined, issue: p.issue,
+      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt && p.fillIn ? fillAtStart(p.prompt, { name, branch: `mindhead/${name}` }, p.fillIn) : p.prompt, asked: p.fillIn ? p.prompt : undefined, issue: p.issue,
       branch: `mindhead/${name}`, base: sha("main"), nested: config.defaults.nested, egress: config.defaults.egress, limits: config.defaults.limits, image: "", createdAt: Date.now(),
       state: "creating", detail: "Get the images", terminals: [], ports: [], agent: { state: "none", since: Date.now() },
       skills: givenSkills?.map((g) => g.pick), givenSkills,
@@ -124,11 +127,11 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return force ? [] : gone.filter((w) => w.changes).map((w) => `refs/mindhead/${w.id}/snapshot`);
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
-  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: boolean }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
+  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
   /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
   const mayType = (id: string, force?: boolean) => {
     const { agent } = demo.workspace(id);
-    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+    if (force !== true && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
   };
   const say = (id: string, text: string, force?: boolean) => {
     mayType(id, force);
@@ -308,9 +311,13 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }),
     "queue.update": (p) => change(() => Object.assign(queued(p.id).item, { text: p.text })),
     "queue.hold": (p) => change((s) => {
+      const windows = editors.get(p.id) ?? new Set();
+      editors.set(p.id, windows);
+      if (p.on) windows.add(p.by ?? "");
+      else windows.delete(p.by ?? "");
       for (const q of Object.values(s.queued)) {
         q.editing = q.editing?.filter((id) => id !== p.id);
-        if (p.on && q.items.some((m) => m.id === p.id)) (q.editing ??= []).push(p.id);
+        if (windows.size && q.items.some((m) => m.id === p.id)) (q.editing ??= []).push(p.id);
       }
     }),
     "queue.move": (p) => change(() => {
@@ -318,9 +325,9 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const rest = q.items.filter((m) => m !== item);
       q.items = rest.toSpliced(p.to, 0, item).map((m, pos) => ({ ...m, pos }));
     }),
-    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
-    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) (q.gone ??= {})[m.id] = "removed"; return { items, line: items.map((m) => m.id) }; }),
-    "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); q.items = [...q.items, ...p.items].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
+    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); back.delete(p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
+    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) { back.delete(m.id); (q.gone ??= {})[m.id] = "removed"; } return { items, line: items.map((m) => m.id) }; }),
+    "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); const again = p.items.filter((m) => !back.has(m.id) && !q.items.some((x) => x.id === m.id)); if (!again.length) return; for (const m of again) { back.add(m.id); delete q.gone?.[m.id]; } q.items = [...q.items, ...again].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
     "queue.pause": (p) => change(() => void Object.assign(queue(p.workspaceId), { paused: p.paused, pausedBy: undefined })),
     "queue.send": (p) => change(() => {
       mayType(p.workspaceId, p.force);

@@ -15,7 +15,7 @@ import type { ServerInfo } from "../server/server.ts";
 import { paths } from "../core/paths.ts";
 import { VERSION } from "../version.ts";
 import { copyNotice, reservedSkill, missingLine, skillChanges } from "../shared/skills.ts";
-import { fill, forProject, knownFor, LATER } from "../shared/snippets.ts";
+import { fill, fillKeeping, forProject, knownFor, LATER } from "../shared/snippets.ts";
 import { nowLines, nowOf } from "../shared/now.ts";
 import { NO_PROBLEMS, problemsOf } from "../shared/problems.ts";
 import { AtPrompt, type Failure, thrown } from "../shared/prompt.ts";
@@ -260,8 +260,8 @@ const on = (value: string | undefined) => (value === undefined ? undefined : !["
 /** Who has something, in words: every project, the projects' names, or nobody. */
 const whose = (s: AppState, projects: "all" | string[]) => (projects === "all" ? "every project" : projects.map((id) => s.projects.find((p) => p.id === id)?.name ?? id).join(", ") || "nobody");
 
-/** A template's text with its blanks filled: what Mindhead knows, then --set, then what is asked for. */
-async function fromTemplate(s: AppState, key: string, known: Record<string, string | undefined>): Promise<string> {
+/** A template's text with its blanks filled: what Mindhead knows, then --set, then what is asked for. Those in `later` stay, and `at` says where they are: the same braces in what somebody wrote aren't blanks. */
+async function fromTemplate(s: AppState, key: string, known: Record<string, string | undefined>, later: readonly string[] = []): Promise<{ text: string; at: number[] }> {
   const t = await byName(s.templates, key, "template");
   const given: Record<string, string> = {};
   for (const x of flags.set ?? []) {
@@ -269,14 +269,14 @@ async function fromTemplate(s: AppState, key: string, known: Record<string, stri
     if (at < 1) throw new Error(`--set is what=text, not "${x}"`);
     given[x.slice(0, at).trim()] = x.slice(at + 1);
   }
-  const { left } = fill(t.body, { ...known, ...given });
+  const left = fill(t.body, { ...known, ...given }).left.filter((name) => !later.includes(name));
   if (left.length && !process.stdin.isTTY) throw new Error(`${t.name} has ${left.map((n) => `{{${n}}}`).join(", ")} left; fill each with --set ${left[0]}=...`);
   for (const name of left) {
     const answer = prompt(`${name}: `)?.trim();
     if (!answer) throw new Error(`${t.name} has {{${name}}} left; fill it with --set ${name}=...`);
     given[name] = answer;
   }
-  return fill(t.body, { ...known, ...given }).text;
+  return fillKeeping(t.body, { ...known, ...given });
 }
 
 /** `under`: lines that belong to a row, by its place. */
@@ -374,7 +374,7 @@ async function main(): Promise<void> {
       const s = await state();
       const w = await workspace(args[0]);
       const typed = args.slice(1).join(" ");
-      const text = flags.template ? [await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? "")), typed].filter((x) => x.trim()).join("\n\n") : typed;
+      const text = flags.template ? [(await fromTemplate(s, flags.template, knownFor(w, s.projects.find((p) => p.id === w.projectId)?.name ?? ""))).text, typed].filter((x) => x.trim()).join("\n\n") : typed;
       if (!text.trim()) throw new Error("what should be sent?");
       return console.log(sentLine(await orForce(call("agent.say", { id: w.id, text, force: flags.force }))));
     }
@@ -838,7 +838,8 @@ async function create(prompt: string): Promise<void> {
   const s = await state();
   const p = await project(s);
   // Its name and its branch come from the task, so those blanks stay in it until the controller has settled both.
-  const text = flags.template ? [await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch, ...Object.fromEntries(LATER.map((name) => [name, `{{${name}}}`])) }), prompt].filter((x) => x.trim()).join("\n\n") : prompt;
+  const template = flags.template ? await fromTemplate(s, flags.template, { project: p.name, base: flags.base ?? p.defaultBranch }, LATER) : undefined;
+  const text = template ? [template.text, prompt].filter((x) => x.trim()).join("\n\n") : prompt;
   const common = {
     projectId: p.id, harness: flags.harness, model: flags.model === "default" ? "" : flags.model, name: flags.name, base: flags.base, image: flags.image,
     skills: flags.skill,
@@ -846,7 +847,7 @@ async function create(prompt: string): Promise<void> {
     nested: on(flags.containers), egress: egress(),
     limits: { ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
   };
-  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: text || undefined, fillIn: !!flags.template });
+  const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: text || undefined, fillIn: template?.at ?? false });
   return settled(w.id);
 }
 

@@ -275,7 +275,9 @@ something: Mindhead took it for idle before it answered Pi's question about OSC 
 knows of the dialog since. The real Claude Code 2.1.358, with a scripted model, reported its
 permission prompt 6 seconds after showing it. The end-to-end test passed on a real container
 with a scripted harness that asks as Pi does, with a local shim for this environment's Podman
-(see the search above). Not tried: a prompt of Codex or of any other harness.
+(see the search above). Not tried: a prompt of Codex or of any other harness. That a prompt
+which comes up at the last moment holds back the text or its Enter, and the task of a harness
+that takes it typed, was only tried in unit tests, with a script in a real terminal.
 
 Pinning and archiving were tried on the controller alone: unit tests with stand-ins
 for hosts and links cover the order of the pinned ones, what is and isn't sent to an

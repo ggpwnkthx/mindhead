@@ -18,8 +18,8 @@ import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { isBlank } from "../shared/plain.ts";
-import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
-import { fillAtStart } from "../shared/snippets.ts";
+import { atPrompt, AtPrompt, HalfTyped, promptLine } from "../shared/prompt.ts";
+import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, isMissing, LABEL } from "../engine/engine.ts";
@@ -54,8 +54,8 @@ export interface CreateParams {
   /** A branch, tag or commit; the project's default branch if left out. */
   base?: string;
   prompt?: string;
-  /** {{branch}} and {{workspace}} in the prompt are blanks of a template, and become its own. In any other text they are what somebody wrote. */
-  fillIn?: boolean;
+  /** {{branch}} and {{workspace}} in the prompt are blanks of a template, and become its own. In any other text they are what somebody wrote, and so they are in this one where only some places are named. */
+  fillIn?: FillIn;
   nested?: boolean;
   egress?: WorkspaceConfig["egress"];
   limits?: Partial<WorkspaceConfig["limits"]>;
@@ -237,7 +237,7 @@ export class Workspaces {
     const model = this.app.logins.wanted({ harness: h.id, projectId: project.id, hostId, model: asked.model ?? (h.id === project.defaults.harness ? project.defaults.model : undefined) });
     const skillCopies = picks === undefined ? [] : await this.app.skills.atStart(picks, h.id);
     const taken = (name: string) => this.app.store.workspaces.all().some((w) => w.name === name);
-    const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? (p.prompt && p.fillIn ? fillAtStart(p.prompt, { name: "", branch: "" }) : p.prompt), taken);
+    const name = p.name ? unique(slug(p.name) || "workspace", taken) : suggestName(p.issue?.title ?? (p.prompt && p.fillIn ? fillAtStart(p.prompt, { name: "", branch: "" }, p.fillIn) : p.prompt), taken);
 
     const mirror = this.app.mirror(project);
     const { stale } = await this.app.origins.update(project);
@@ -252,7 +252,8 @@ export class Workspaces {
 
     const branch = checkBranch(`mindhead/${name}`);
     const written = p.prompt?.trim() || undefined;
-    const prompt = written && p.fillIn ? fillAtStart(written, { name, branch }) : written;
+    // Filled in before it is trimmed, or the places of its blanks would be off.
+    const prompt = written && p.fillIn ? fillAtStart(p.prompt!, { name, branch }, p.fillIn).trim() : written;
     const config: WorkspaceConfig = {
       id: newId(),
       name,
@@ -1121,10 +1122,11 @@ export class Workspaces {
 
   /** The supervisor looks once more right before it types: it knows of a prompt first, and one that was just started may come up with one. */
   private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean): Promise<void> {
-    const { agent } = this.get(id);
-    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
-    const got = await this.link(id).call<{ atPrompt?: { line?: unknown } } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force && !agent.asks }, 60_000);
-    if (got?.atPrompt) throw new AtPrompt(promptLine({ message: plain(got.atPrompt.line, 500) }));
+    // What the harness itself says: a question in the inbox is no prompt, and doesn't hide one either.
+    const agent = this.live.get(id)?.agent;
+    if (!force && agent && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+    const got = await this.link(id).call<{ atPrompt?: { line?: unknown }; half?: unknown } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force }, 60_000);
+    if (got?.atPrompt) throw new (got.half === true ? HalfTyped : AtPrompt)(promptLine({ message: plain(got.atPrompt.line, 500) }));
   }
 
   async readAgent(id: string, lines: number): Promise<string> {

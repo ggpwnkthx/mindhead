@@ -77,6 +77,35 @@ test("three agents got the same prompt, each on a harness of its own", () => {
   expect(compared).toHaveLength(3);
 });
 
+test("the demo's queue puts a message back once, keeps what was changed since, and nothing that went out comes back", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const workspaceId = "w_checkout";
+  const texts = () => demo.state().queued[workspaceId]!.items.map((m) => m.text);
+  const before = texts();
+  const taken = await api["queue.delete"]({ id: "q_1" });
+  const back = () => api["queue.putBack"]({ workspaceId, ...taken });
+  await back();
+  expect(texts()).toEqual(before);
+  await api["queue.update"]({ id: "q_1", text: "better" });
+  await back();
+  expect(texts()).toEqual(["better", ...before.slice(1)]);
+  await api["queue.send"]({ workspaceId, id: "q_1", force: true });
+  await back();
+  expect(texts()).toEqual(before.slice(1));
+});
+
+test("the demo holds a message for as long as one window edits it", async () => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const editing = () => demo.state().queued.w_checkout!.editing ?? [];
+  for (const by of ["a", "b"]) await api["queue.hold"]({ id: "q_1", on: true, by });
+  await api["queue.hold"]({ id: "q_1", on: false, by: "b" });
+  expect(editing()).toEqual(["q_1"]);
+  await api["queue.hold"]({ id: "q_1", on: false, by: "a" });
+  expect(editing()).toEqual([]);
+});
+
 test("the inbox, the queue and the notes have each kind of thing", () => {
   expect(new Set(state.inbox.map((i) => i.kind))).toEqual(new Set(["ask", "publish", "report", "skill"]));
   expect(Object.values(state.queued).some((q) => q.items.length > 1)).toBe(true);

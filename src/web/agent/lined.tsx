@@ -81,6 +81,8 @@ const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 const setEdits = (next: readonly Edit[]) => { edits = next; for (const l of listeners) l(); };
 const useEdits = () => useSyncExternalStore(subscribe, () => edits, () => edits);
+/** Another window may have the same message open, and closing it there doesn't end the edit here. */
+const thisWindow = Math.random().toString(36).slice(2).padEnd(8, "0");
 const editKey = (id: string) => `queued ${id}`;
 const without = (id: string) => edits.filter((e) => e.m.id !== id);
 
@@ -94,13 +96,13 @@ export function openEdit(m: QueuedMessage, text = m.text, gone?: Edit["gone"]): 
 export function closeEdit(id: string): void {
   setEdits(without(id));
   setDraft(editKey(id), "");
-  void rpc("queue.hold", { id, on: false }).catch(() => {});
+  void rpc("queue.hold", { id, on: false, by: thisWindow }).catch(() => {});
   focusOn(id);
 }
 
 /** Tells the controller for as long as the edit is open. It forgets after three minutes, so one that got lost doesn't matter. */
 export function keepHeld(id: string, everyMs = 45_000): () => void {
-  const say = () => void rpc("queue.hold", { id, on: true }).catch(() => {});
+  const say = () => void rpc("queue.hold", { id, on: true, by: thisWindow }).catch(() => {});
   say();
   const timer = setInterval(say, everyMs);
   return () => clearInterval(timer);

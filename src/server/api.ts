@@ -7,6 +7,7 @@ import { against } from "../core/against.ts";
 import type { ActivityQuery } from "../shared/activity.ts";
 import type { Back } from "../shared/organizing.ts";
 import type { SkillPick } from "../shared/skills.ts";
+import type { FillIn } from "../shared/snippets.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import { issuePrompt, look } from "../core/forges.ts";
 import * as untrusted from "../core/untrusted.ts";
@@ -67,13 +68,13 @@ export function createApi(app: Controller) {
     "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
     "queue.update": (p: { id: string; text: string }) => app.queue.update(p.id, p.text),
     /** Said while a window has the edit of a message open, every now and then, and once it is closed. */
-    "queue.hold": (p: { id: string; on: boolean }) => app.queue.hold(p.id, p.on),
+    "queue.hold": (p: { id: string; on: boolean; /** Which window, by a name it made up: another may have the same message open. */ by?: string }) => app.queue.hold(p.id, p.on, p.by),
     "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
     "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
     "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
-    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: boolean }) => app.queue.send(p),
+    "queue.send": (p: { workspaceId: string; id?: string; text?: string; force?: boolean }) => app.queue.send({ ...p, force: p.force === true }),
 
     "terminal.shell": (p: { id: string }) => ws.openShell(p.id),
     "terminal.close": (p: { id: string; terminal: string }) => ws.link(p.id).call("term.close", { id: p.terminal }),
@@ -117,7 +118,7 @@ export function createApi(app: Controller) {
     "note.delete": (p: { id: string }) => app.deleteNote(p.id),
     "note.send": (p: { id: string; extra?: string; force?: boolean }) => app.sendNotes(p.id, p.extra, p.force === true),
 
-    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: boolean }) => {
+    "orchestrator.begin": async (p: { projectId: string; goal?: string; crew?: Partial<Crew>; hostId?: string; fillIn?: FillIn }) => {
       if (p.crew) app.orchestrators.update(p.projectId, p.crew);
       return app.orchestrators.begin(p.projectId, p.goal, { hostId: p.hostId, fillIn: p.fillIn });
     },

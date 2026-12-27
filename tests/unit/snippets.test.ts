@@ -82,6 +82,8 @@ test("names, texts and commands are checked before they are kept", () => {
   for (const bad of ["  ", "two\nlines", "x".repeat(61), 7]) expect(() => checkName(bad)).toThrow();
   expect(checkName("  Review my changes ")).toBe("Review my changes");
   for (const bad of ["   ", "x".repeat(20_001), null]) expect(() => checkBody(bad)).toThrow();
+  // What nobody can see would be taken, and then not typed.
+  for (const bad of ["\u200b", "\x1b", " \ufeff\x01"]) for (const check of [checkBody, checkCommand, checkName]) expect(() => check(bad)).toThrow("needs some text");
   expect(checkCommand(" bun run test ")).toBe("bun run test");
   expect(() => checkCommand("bun run test\nrm -rf /")).toThrow("one line");
   expect(checkScope("all")).toBe("all");

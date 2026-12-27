@@ -52,10 +52,13 @@ test("new --template leaves the branch to the controller, and only asks for the 
   await run("new", "--project", "storefront", "--template", "fix-issue", "--set", "what=the cart", "Be quick.");
   await run("new", "--project", "storefront", "--template", "fix-issue", "--set", "what=the cart", "--set", "branch=main");
   await run("new", "--project", "storefront", "Explain {{branch}}");
+  await run("new", "--project", "storefront", "--template", "fix-issue", "--set", "what=literal {{branch}}", "And {{workspace}}");
+  // Where the template's own blanks are, and no others.
   expect(made).toMatchObject([
-    { prompt: "Fix the cart on {{branch}}. Write a test that fails first.\n\nBe quick.", fillIn: true },
-    { prompt: "Fix the cart on main. Write a test that fails first.", fillIn: true },
+    { prompt: "Fix the cart on {{branch}}. Write a test that fails first.\n\nBe quick.", fillIn: [16] },
+    { prompt: "Fix the cart on main. Write a test that fails first.", fillIn: [] },
     { prompt: "Explain {{branch}}", fillIn: false },
+    { prompt: "Fix literal {{branch}} on {{branch}}. Write a test that fails first.\n\nAnd {{workspace}}", fillIn: [26] },
   ]);
 });
 

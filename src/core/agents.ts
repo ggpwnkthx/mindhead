@@ -19,6 +19,7 @@ import { expectLine, expectShort } from "../shared/expect.ts";
 import { fromWorkspace, historyLines } from "../shared/history.ts";
 import { nowOf, nowParts } from "../shared/now.ts";
 import { problemsOf } from "../shared/problems.ts";
+import { withoutControls } from "../shared/plain.ts";
 import { AtPrompt } from "../shared/prompt.ts";
 import { noteBeside, removalLine } from "../shared/removals.ts";
 import { skillOrigin } from "../shared/skills.ts";
@@ -432,6 +433,8 @@ export class AgentApi {
   }
 
   private post(from: WorkspaceConfig, kind: InboxItem["kind"], body: string, to: string, by?: string): InboxItem {
+    // It is read in terminals, too, where it is printed as it is.
+    body = withoutControls(body);
     // Only the latest of a kind counts.
     if (kind !== "ask") this.settle((i) => i.workspaceId === from.id && i.kind === kind, "superseded");
     // A parent that is gone, or put away, can't answer, so a person has to.
