@@ -311,8 +311,10 @@ waits in the queue until that is over, also if you chose "Type it there". One wh
 typed before goes on with its conversation and isn't given the task again. If the conversation
 is gone, the agent is told that, and you tell it what is left.
 
-A message you are editing doesn't go out: the one after it goes first, or the queue
-waits for you. That ends when you save or cancel, and a few minutes after its page was
+A message you are editing stays in the queue. The next message can go first.
+If you edit a goal for an orchestrator, later goals wait for it, but messages
+you lined up can still go ahead. The queue says when it is waiting for the edit.
+The wait ends when you save or cancel, or a few minutes after its page was
 closed. If it is open in two windows, it waits for both. If somebody sends or removes the message from elsewhere, what you wrote stays,
 and you can queue it as a new one or discard it. Escape cancels the edit and
 returns focus to the message row, or to the message box if the row is gone.

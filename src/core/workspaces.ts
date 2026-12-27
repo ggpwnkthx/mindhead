@@ -1172,7 +1172,8 @@ export class Workspaces {
   async say(id: string, text: string, by: Said["by"] = "person", force: Force = false, /** What it is known by, if it is tried again. */ message: string = newId()): Promise<SentHow> {
     if (isBlank(text)) throw new Error("there is nothing to say");
     const yes = this.forced(id, force);
-    const later = (): SentHow => { this.app.queue.keep(id, text, by, message); return "later"; };
+    // Send now settles any earlier doubt, and this time nothing was typed.
+    const later = (): SentHow => { this.app.queue.keep(id, text, by, message, false); return "later"; };
     const type = async (terminal: string, whenReady: boolean, done: SentHow): Promise<SentHow> => {
       let unnoted = false;
       const forced = yes === terminal && done !== "started";

@@ -130,6 +130,12 @@ test("a goal that didn't just go in isn't said to have been told", async () => {
   } finally { gave = undefined; }
 });
 
+test("the queue says why the next goal waits", async () => {
+  const items = ["one", "two"].map((text, pos) => ({ id: text, workspaceId: "w_lead", text, pos, at: pos, first: true }));
+  state.queued.w_lead = { ready: false, items, editing: ["one"], held: "A goal is being edited." };
+  expect(await run("queue", state.workspaces.find((w) => w.id === "w_lead")!.name)).toContain("Holding: A goal is being edited.");
+});
+
 test("the queue says which message may not have arrived", async () => {
   state.queued.w_docs = { ready: false, items: [{ id: "q1", workspaceId: "w_docs", text: "use cents", pos: 0, at: 1, maybe: true }] };
   expect(await run("queue", state.workspaces.find((w) => w.id === "w_docs")!.name)).toContain("(may not have arrived) use cents");
