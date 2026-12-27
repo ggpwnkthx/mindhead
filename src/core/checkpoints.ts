@@ -44,6 +44,8 @@ function checkpoint(raw: any): Checkpoint {
     branch: plain(raw.branch, 200),
     prompt: plain(raw.prompt, 300) || undefined,
     label: plain(raw.label, 300) || undefined,
+    // A workspace that wasn't restarted since runs a supervisor that doesn't say, and that one stages everything.
+    stagesAll: raw.stagesAll !== false,
   };
 }
 

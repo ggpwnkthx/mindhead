@@ -2,7 +2,7 @@
 
 import { BookmarkPlus, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Checkpoint, Workspace } from "../shared/types.ts";
+import { type Checkpoint, STAGES_ALL, type Workspace } from "../shared/types.ts";
 import type { ApiResult } from "../server/api.ts";
 import { ChangesTab, type Diff, useViewed } from "./changes.tsx";
 import { parseDiff } from "./diff.ts";
@@ -134,7 +134,8 @@ export function RestoreDialog({ w, n, onClose, onDone }: { w: Workspace; n: numb
   return (
     <Dialog title={`Restore to checkpoint ${n}?`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Act kind="primary" disabled={!plan || (busy && !anyway)} run={run}>Restore</Act></>}>
       {plan && <p><b>{about(plan.checkpoint)}</b></p>}
-      <p>The files and what git has staged go back to how they were then. A checkpoint of now is taken first, so this can be undone.</p>
+      <p>{plan?.checkpoint.stagesAll ? "The files go back to how they were then." : "The files and what git has staged go back to how they were then."} A checkpoint of now is taken first, so this can be undone.</p>
+      {plan?.checkpoint.stagesAll && <Notice>{STAGES_ALL}</Notice>}
       {!plan && !error && <Spinner>Looking at the branch</Spinner>}
       {error && <Notice>{error}</Notice>}
       {plan && (commits ? (

@@ -97,8 +97,8 @@ async function base(cwd?: string): Promise<string> {
   return point || (await git(["rev-parse", BASE_REF], { cwd })).trim();
 }
 
-/** Runs with a copy of the index in which untracked files are known, so that they show up in diffs. */
-export async function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[], cwd = WORKSPACE): Promise<T> {
+/** Runs with a copy of the index, so that nothing it does there reaches the real one. */
+export async function withIndex<T>(run: (env: Record<string, string>) => Promise<T>, cwd = WORKSPACE): Promise<T> {
   const index = `/tmp/mindhead-index-${randomUUID()}`;
   try {
     const real = `${cwd}/.git/index`;
@@ -108,13 +108,19 @@ export async function withEverything<T>(run: (env: Record<string, string>) => Pr
       const { atime, mtime } = statSync(real);
       utimesSync(index, atime, mtime);
     }
-    const env = { GIT_INDEX_FILE: index };
-    await git(["add", ...add, "."], { env, allowFailure: true, cwd });
-    return await run(env);
+    return await run({ GIT_INDEX_FILE: index });
   } finally {
     rmSync(index, { force: true });
     rmSync(`${index}.lock`, { force: true });
   }
+}
+
+/** Runs with a copy of the index in which untracked files are known, so that they show up in diffs. */
+export function withEverything<T>(run: (env: Record<string, string>) => Promise<T>, add: string[], cwd = WORKSPACE): Promise<T> {
+  return withIndex(async (env) => {
+    await git(["add", ...add, "."], { env, allowFailure: true, cwd });
+    return run(env);
+  }, cwd);
 }
 
 export const DIFF = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M"];
