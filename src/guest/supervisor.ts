@@ -314,7 +314,7 @@ export class Supervisor {
         if (typed === "refused") return refusal();
         if (typed === "half") return { ...refusal(), half: true };
         return;
-      });
+      }, p);
       case "term.state": { const t = this.terminal(p.id); return { running: t.running, exitCode: t.info().exitCode }; }
       case "skill.plan": return this.skills.plan(String(p.by), p.skills);
       case "skill.put": return this.skills.put(String(p.by), p.skill);
@@ -325,7 +325,7 @@ export class Supervisor {
       case "activity.checkpoints": return this.checkpoints.list().then(all => all.slice(0, 100));
       case "activity.list": return this.activity.list(p);
       case "search": return this.search(p);
-      case "agent.tell": return this.deliveries.once(p.delivery, async (sending) => ({ taken: await this.tell(String(p.text), sending) })).then((r) => ({ taken: true, ...r }));
+      case "agent.tell": return this.deliveries.once(p.delivery, async (sending) => ({ taken: await this.tell(String(p.text), sending) }), p).then((r) => ({ taken: !("unnoted" in r), ...r }));
       case "fs.list": return listFolder(String(p.path));
       case "fs.read": return readBlob(String(p.path));
       case "fs.write": return writeBlob(String(p.path), String(p.data));
@@ -379,7 +379,7 @@ export class Supervisor {
   }
 
   /** Says something to the agent, if this is a moment to: between two turns, and with nobody typing. */
-  private async tell(text: string, sending?: () => void): Promise<boolean> {
+  private async tell(text: string, sending?: () => boolean): Promise<boolean> {
     const agent = [...this.terminals.values()].findLast((t) => t.kind === "agent" && t.running);
     if (!agent) return false;
     const free = () => this.untold !== agent && !agent.composing && this.status.state === "idle" && !this.status.signedOut;

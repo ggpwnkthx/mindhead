@@ -61,6 +61,13 @@ test("the queue is a short list, with what each message can do", () => {
   expect(html).toContain("Waiting for it to finish this turn.");
 });
 
+test("one that may not have arrived says so, and can be sent again", () => {
+  const html = show({ items: [{ ...item("a", "first thing", 0), maybe: true }], ready: true });
+  expect(html).toContain(">May not have arrived</span>");
+  expect(html).toContain("Not sent again by itself.");
+  expect(html).toContain('aria-label="Send now');
+});
+
 test("it says why it holds, and that it is paused", () => {
   const items = [item("a", "first thing", 0)];
   expect(show({ items, ready: false, held: "It waits in its terminal: Which one?" })).toContain("Holding: It waits in its terminal: Which one?");

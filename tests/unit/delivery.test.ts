@@ -40,6 +40,8 @@ let home: string;
 let checkpoint: () => Promise<void>;
 /** The agent shows a prompt as soon as it starts. */
 let prompts: boolean;
+/** A harness that is told to go on with its conversation gives up. */
+let forgets: boolean;
 /** A supervisor from before this doesn't know of deliveries, nor tell of the task. */
 let old: boolean;
 let cut: () => void;
@@ -92,7 +94,7 @@ function boot(): void {
   if (old) guest.request = (from: unknown, method: string, p: any) => request.call(guest, from, method, { ...p, delivery: undefined });
   // The harness is a program that shows what it gets.
   guest.open = function (p: any) {
-    const info = open.call(this, { ...p, cwd: "/", argv: ["bash", "-c", "stty raw -echo; echo ready; cat"] });
+    const info = open.call(this, { ...p, cwd: "/", argv: ["bash", "-c", forgets && p.argv.includes("--continue") ? "exit 1" : "stty raw -echo; echo ready; cat"] });
     const t: Terminal = this.terminals.get(p.id);
     const write = t.write.bind(t);
     t.write = (data) => { writes.push(JSON.stringify(String(data))); write(data); };
@@ -139,7 +141,7 @@ function begin(): void {
 }
 
 beforeEach(() => {
-  [writes, starts, started, prompts, old, deaf, home, guest] = [[], [], 0, false, false, false, tempDir("home-"), undefined];
+  [writes, starts, started, prompts, forgets, old, deaf, home, guest] = [[], [], 0, false, false, false, false, tempDir("home-"), undefined];
   checkpoint = async () => {};
   begin();
   app.store.projects.put(project);
@@ -321,6 +323,237 @@ describe("a message goes in once, and isn't lost", () => {
   });
 });
 
+/** The agent's harness ends by itself. */
+const ends = async () => {
+  const { id } = [...guest.terminals.values()].at(-1);
+  await live().link.call("term.close", { id });
+  await until("it is gone", () => !live().terminals.length);
+};
+/** Its conversation has begun, so that it is gone on with. */
+const talked = () => app.store.workspaces.put({ ...stored(), agentStart: { ...stored().agentStart!, fresh: false } });
+const lead = () => app.store.workspaces.put({ ...stored(), role: "orchestrator" });
+
+test("force is for the prompt that was there: an agent that is started for the text isn't answered with it", async () => {
+  for (const way of ["a text", "one that was lined up", "a goal"]) {
+    if (way === "a text") { await up(); lead(); }
+    else for (const m of app.store.queued.all()) app.store.queued.delete(m.id);
+    if (live().terminals.length) await ends();
+    writes.length = 0;
+    talked();
+    prompts = true;
+    if (way === "a goal") expect(await app.orchestrators.begin(project.id, way, { force: true })).toMatchObject({ id: config.id, how: "later" });
+    else {
+      const item = way === "a text" ? undefined : app.queue.add(config.id, way);
+      expect(await app.queue.send({ workspaceId: config.id, ...(item ? { id: item.id } : { text: way }), force: true })).toBe("later");
+    }
+    expect([items(), writes]).toEqual([[way], []]);
+    prompts = false;
+  }
+  // Once the prompt is over it goes in.
+  idle();
+  await flush();
+  expect([items(), writes]).toEqual([[], typedOnce("a goal")]);
+});
+
+describe("goals that are given at the same time", () => {
+  test("each goes in, in order, with its own force, and one that is given twice goes in once", async () => {
+    await up();
+    lead();
+    const { reached, over } = slow();
+    const all = ["first", "second", "first"].map((goal) => app.orchestrators.begin(project.id, goal));
+    await reached;
+    over();
+    expect((await Promise.all(all)).map((w) => w.how)).toEqual(["sent", "sent", "sent"]);
+    expect(writes).toEqual([...typedOnce("first"), ...typedOnce("second")]);
+    writes.length = 0;
+    guest.status.program([...guest.terminals.values()][0], { state: "blocked", message: "Allow this?" });
+    const [no, yes, same] = await Promise.allSettled([app.orchestrators.begin(project.id, "one"), app.orchestrators.begin(project.id, "two", { force: true }), app.orchestrators.begin(project.id, "one", { force: true })]);
+    expect([no!.status, yes!.status, same!.status]).toEqual(["rejected", "fulfilled", "fulfilled"]);
+    expect(writes).toEqual([...typedOnce("two"), ...typedOnce("one")]);
+  });
+
+  test("one that is stopped is started once, and gets both", async () => {
+    await up();
+    lead();
+    talked();
+    kill();
+    live().state = "stopped";
+    const all = await Promise.all(["first", "second"].map((goal) => app.orchestrators.begin(project.id, goal)));
+    expect(all.map((w) => w.how)).toEqual(["later", "later"]);
+    // Kept from the start, so that nothing is lost if it doesn't come up.
+    expect(items()).toEqual(["first", "second"]);
+    await until("the first", () => writes.length === 2);
+    await until("the second", async () => { (app.queue as any).turns.clear(); idle(); await flush(); return !items().length; });
+    expect(starts).toEqual(["new", "continue"]);
+    expect(writes).toEqual([...typedOnce("first"), ...typedOnce("second")]);
+  });
+
+  test("a goal without an answer in time says so", async () => {
+    await up();
+    lead();
+    app.workspaces.typeMs = 40;
+    const { over } = slow();
+    expect(await app.orchestrators.begin(project.id, "first")).toMatchObject({ id: config.id, how: "unsure" });
+    expect(items()).toEqual(["first"]);
+    over();
+  });
+});
+
+describe("sent now, a message that was lined up", () => {
+  test("is still there while it is on its way, and nobody else can take it", async () => {
+    await up();
+    app.queue.add(config.id, "one");
+    const two = app.queue.add(config.id, "two");
+    const { reached, over } = slow();
+    const sent = app.queue.send({ workspaceId: config.id, id: two.id });
+    await reached;
+    expect([items(), writes]).toEqual([["one", "two"], []]);
+    expect(app.queue.view(config.id).ready).toBe(false);
+    expect(() => app.queue.update(two.id, "other")).toThrow("going out right now");
+    await expect(app.queue.send({ workspaceId: config.id, id: two.id })).rejects.toThrow("going out right now");
+    expect(app.queue.delete(two.id).items).toEqual([]);
+    await flush();
+    over();
+    expect(await sent).toBe("sent");
+    expect([items(), writes]).toEqual([["one"], typedOnce("two")]);
+  });
+
+  test("goes in once if Mindhead ends meanwhile, whether or not it was typed, also in a queue that is paused", async () => {
+    await up();
+    for (const typed of [false, true]) {
+      writes.length = 0;
+      app.queue.add(config.id, "one");
+      const two = app.queue.add(config.id, "two");
+      app.queue.pause(config.id, true);
+      const { reached, over } = slow();
+      if (typed) { over(); deaf = true; }
+      void app.queue.send({ workspaceId: config.id, id: two.id }).catch(() => {});
+      if (typed) await until("it is typed", () => writes.length === 2); else await reached;
+      // What the next Mindhead finds in the store. The workspace starts over with it.
+      const left = app.store.queued.all();
+      const { live: was } = ws();
+      cut();
+      await Bun.sleep(5);
+      for (const m of app.store.queued.all()) app.store.queued.delete(m.id);
+      for (const m of left) app.store.queued.put(m);
+      kill();
+      over();
+      deaf = false;
+      app.store.close();
+      begin();
+      ws().live = was;
+      live().state = "stopped";
+      app.queue.start();
+      app.queue.stop();
+      expect(items()).toEqual(["two", "one"]);
+      talked();
+      await app.workspaces.start(config.id);
+      await until("it is settled", async () => { idle(); await flush(); return items().length === 1; });
+      await Bun.sleep(200);
+      expect([items(), writes]).toEqual([["one"], typedOnce("two")]);
+      app.queue.clear(config.id);
+      app.queue.pause(config.id, false);
+      (app.queue as any).turns.clear();
+      app.store.workspaces.put({ ...stored(), agentStart: { ...stored().agentStart!, at: 1 } });
+    }
+  });
+});
+
+describe("a workspace that can't write down what was typed", () => {
+  /** A file is in the way of the folder. */
+  const full = () => { const file = join(home, "full"); writeFileSync(file, ""); guest.deliveries.open(join(file, "typed.json")); };
+  const again = async () => { kill(); live().state = "stopped"; talked(); await app.workspaces.start(config.id); full(); idle(); };
+
+  test("still gets what is said, and an answer in time settles it", async () => {
+    await up();
+    full();
+    expect(await app.queue.send({ workspaceId: config.id, text: "one" })).toBe("sent");
+    app.queue.add(config.id, "two");
+    (app.queue as any).turns.clear();
+    idle();
+    await flush();
+    app.messenger.tell(config.id, "three");
+    (app.queue as any).turns.clear();
+    idle();
+    await news();
+    expect([items(), app.store.messages.all()]).toEqual([[], []]);
+    expect(writes).toHaveLength(6);
+  });
+
+  test("without an answer it isn't sent again by itself: it stays in the queue as what may not have arrived", async () => {
+    await up();
+    for (const way of ["at once", "lined up and at once", "from the queue", "news"]) {
+      writes.length = 0;
+      full();
+      (app.queue as any).turns.clear();
+      (app.messenger as any).resting.clear();
+      idle();
+      // The refusal to go on blindly comes back, and then the answer is lost.
+      const { reached, over } = slow();
+      const item = way === "lined up and at once" || way === "from the queue" ? app.queue.add(config.id, way) : undefined;
+      if (way === "news") app.messenger.tell(config.id, way);
+      const said = way === "news" ? news() : way === "from the queue" ? flush() : app.queue.send({ workspaceId: config.id, ...(item ? { id: item.id } : { text: way }) });
+      await reached;
+      deaf = true;
+      over();
+      await until("it is typed", () => writes.length === 2);
+      cut();
+      const how = await said;
+      deaf = false;
+      if (item?.id !== undefined || way === "at once") expect(how as unknown).toBe(way === "from the queue" ? undefined : "maybe");
+      expect(app.store.messages.all()).toEqual([]);
+      expect(app.queue.view(config.id).items.map((m) => [m.text.includes(way), m.maybe])).toEqual([[true, true]]);
+      await again();
+      for (let i = 0; i < 3; i++) { idle(); await flush(); await news(); }
+      await Bun.sleep(100);
+      expect(writes).toHaveLength(2);
+      // It holds up nothing else, and goes in again if a person says so.
+      app.queue.add(config.id, "next");
+      idle();
+      await flush();
+      expect([items().length, writes.length]).toEqual([1, 4]);
+      app.store.workspaces.put({ ...stored(), agentStart: { ...stored().agentStart!, at: 1 } });
+      expect(await app.queue.send({ workspaceId: config.id, id: app.queue.view(config.id).items[0]!.id })).toBe("sent");
+      expect([items().length, writes.length]).toEqual([0, 6]);
+    }
+  });
+
+  test("it is only found out right before Enter: that isn't pressed until the controller knows", async () => {
+    await up();
+    const { save } = Deliveries.prototype as any;
+    let n = 0;
+    guest.deliveries.save = function () { return ++n > 1 ? false : save.call(this); };
+    expect(await app.queue.send({ workspaceId: config.id, text: "add a test" })).toBe("sent");
+    expect(writes).toEqual(typedOnce("add a test"));
+  });
+});
+
+test("what Mindhead still asks about isn't forgotten, however much is typed after it", async () => {
+  await up();
+  deaf = true;
+  app.workspaces.tellMs = 400;
+  app.queue.add(config.id, "use euros");
+  await flush();
+  deaf = false;
+  writes.length = 0;
+  const [item] = app.queue.view(config.id).items;
+  app.queue.hold(item!.id, true, "a");
+  for (let i = 0; i < 600; i++) await guest.deliveries.once(`b${i}`, async (sending: () => void) => sending(), { asks: ws().asksAbout(config.id) });
+  expect(guest.deliveries.typed.size).toBe(501);
+  // Nor by a restart.
+  guest.deliveries = new Deliveries();
+  guest.deliveries.open(join(home, "typed.json"));
+  app.queue.hold(item!.id, false, "a");
+  app.workspaces.tellMs = 5000;
+  (app.queue as any).turns.clear();
+  idle();
+  await flush();
+  expect([items(), writes]).toEqual([[], []]);
+  // Now that it knows, the next one takes its place.
+  await guest.deliveries.once("c", async (sending: () => void) => sending(), { asks: ws().asksAbout(config.id) });
+  expect(guest.deliveries.typed.size).toBe(500);
+});
+
 test("only what was typed is remembered, over a restart, and not without end", async () => {
   const file = join(tempDir("typed-"), ".mindhead/typed.json");
   const one = new Deliveries();
@@ -419,6 +652,34 @@ for (const harness of ["crush", "shell"]) describe(`the first task of a harness 
     await flush();
     expect(writes).toEqual([...typedOnce("Build the API"), ...typedOnce("and use cents")]);
   });
+
+  if (harness === "crush") test("it can't go on with its conversation: the task that was typed isn't typed again, also to an orchestrator", async () => {
+    for (const role of [undefined, "orchestrator"] as const) {
+      writes.length = starts.length = 0;
+      app.store.workspaces.put({ ...config, harness, role });
+      forgets = false;
+      await restart();
+      await until("the task", () => writes.length === 2 && stored().agentStart?.task?.typed === true);
+      expect(writes[0]).toContain("Build the API");
+      writes.length = 0;
+      forgets = true;
+      ws().resumeMs = 4000;
+      // Nor the time after that.
+      for (const n of [1, 2]) {
+        starts.length = writes.length = 0;
+        await restart();
+        await until("a new start", () => starts.length === 2);
+        if (role) await until("what it is told", () => writes.length === 2);
+        await Bun.sleep(300);
+        expect(starts).toEqual(["continue", "new"]);
+        expect(writes.join()).not.toContain("Build the API");
+        // An orchestrator still hears what it is, and that it lost its conversation.
+        if (role) expect(writes[0]).toMatch(/You are the orchestrator.*that conversation is lost/);
+        else expect(writes).toEqual([]);
+        expect(stored().agentStart?.task?.typed).toBe(true);
+      }
+    }
+  }, 20_000);
 
   test("a supervisor that doesn't say when the task was typed isn't taken for one that didn't", async () => {
     old = true;

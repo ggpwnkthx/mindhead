@@ -20,10 +20,13 @@ let calls: [string, Record<string, unknown>][] = [];
 let notices: string[] = [];
 /** What the server does with something that isn't forced. */
 let refuses: Error | undefined;
+/** What became of a goal. */
+let goalWent = "sent";
 standIn({
   useApp: () => state, usePrefs: () => ({ picks: {} }),
-  sentWords: (words: string) => () => words,
-  rpc: async (method: string, p: Record<string, unknown>) => { if (method === "project.issues") return demoIssues("p_shop"); calls.push([method, p]); if (refuses && !p.force) throw refuses; return "sent"; },
+  sentWords: (words: string) => (how: string) => (how === "unsure" ? "It waits in the queue" : words),
+  toast: (text: string) => void notices.push(text),
+  rpc: async (method: string, p: Record<string, unknown>) => { if (method === "project.issues") return demoIssues("p_shop"); calls.push([method, p]); if (refuses && !p.force) throw refuses; return method.startsWith("orchestrator.") ? { id: "w_lead", how: goalWent } : "sent"; },
   attempt: async (job: () => Promise<unknown>, done?: string | ((r: unknown) => string)) => {
     try { const value = await job(); if (done) notices.push(typeof done === "string" ? done : done(value)); return { ok: true, value }; } catch (err) { notices.push(`failed: ${(err as Error).message}`); return { ok: false }; }
   },
@@ -38,7 +41,7 @@ const { sayTo } = await import("../../src/web/say.ts");
 
 const w = () => state.workspaces.find((x) => x.id === "w_docs")!;
 const box = () => page.all("dialog")[0];
-beforeEach(() => { state = atOne(); calls = []; notices = []; refuses = new AtPrompt(line); });
+beforeEach(() => { state = atOne(); calls = []; notices = []; refuses = new AtPrompt(line); goalWent = "sent"; });
 const sendNow = async () => { await page.show(() => <><Lined w={w()} /><TypeThere /></>); await page.click(page.get('[aria-label="Send now"]')); };
 const send = { workspaceId: "w_docs", id: "q_7", force: undefined };
 
@@ -130,4 +133,21 @@ test("so do issues that are given to it", async () => {
   expect(box()!.textContent).toContain("It waits at a prompt in its terminal");
   await page.click(page.button("Type it there"));
   expect(calls[1]).toEqual(["orchestrator.issues", { ...calls[0]![1], force: true }]);
+});
+
+test("a goal or an issue that only waits in the queue isn't said to have gone in", async () => {
+  refuses = undefined;
+  await readIssues("p_shop");
+  for (goalWent of ["sent", "unsure"]) {
+    notices = [];
+    await page.show(() => <StartBox project="p_shop" />);
+    await page.click(page.button("Orchestrator"));
+    await page.type(page.get('textarea[aria-label="The task"]') as FakeElement & { value: string }, "Build the cart");
+    await page.press("Enter");
+    expect(notices).toEqual(goalWent === "sent" ? [] : ["It waits in the queue"]);
+    notices = [];
+    await page.show(() => <ProjectIssues projectId="p_shop" />);
+    await page.click(page.all('[aria-label^="Give to the orchestrator: #"]')[0]!);
+    expect(notices).toEqual([goalWent === "sent" ? expect.stringMatching(/^Gave #\d+ to the orchestrator$/) : "It waits in the queue"]);
+  }
 });

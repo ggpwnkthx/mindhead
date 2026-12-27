@@ -10,6 +10,7 @@
 
 import type { Controller } from "./controller.ts";
 import { newId } from "./names.ts";
+import { Unanswered } from "../shared/protocol.ts";
 
 /** After a delivery the harness needs a moment before it shows that it works. */
 const PAUSE_MS = 5000;
@@ -69,22 +70,29 @@ export class Messenger {
     if (!this.app.queue.take(to, Math.min(...batch.map((m) => m.at)))) return;
     this.busy.add(to);
     let told: number | undefined;
+    let unnoted = false;
+    const sending = tried ?? newId();
+    const { messages, queued } = this.app.store;
+    const again = () => { for (const m of batch) if (unnoted || messages.get(m.id)) messages.put({ ...m, sending: undefined }); };
     try {
       const text = this.app.orchestrators.envelope(w, batch.map((m) => m.text));
-      const sending = tried ?? newId();
-      for (const m of batch) this.app.store.messages.put({ ...m, sending });
-      const { taken, at } = await this.app.workspaces.tell(to, text, sending);
-      if (!taken) {
-        for (const m of batch) if (this.app.store.messages.get(m.id)) this.app.store.messages.put({ ...m, sending: undefined });
-        return;
-      }
+      for (const m of batch) messages.put({ ...m, sending });
+      const { taken, at } = await this.app.workspaces.tell(to, text, sending, () => {
+        // Without an answer nobody can tell whether it went in, so that is for a person to look at, in the queue.
+        unnoted = true;
+        this.app.queue.keep(to, text, "mindhead", sending, true);
+        for (const m of batch) messages.delete(m.id);
+      });
+      if (unnoted) queued.delete(sending);
+      if (!taken) return again();
       told = at;
       this.app.search.keep(to, { by: "mindhead" }, text);
-      for (const m of batch) this.app.store.messages.delete(m.id);
+      for (const m of batch) messages.delete(m.id);
       this.resting.set(to, Date.now() + PAUSE_MS);
       this.app.changed();
-    } catch {
-      // It went away in the meantime. The messages are still here.
+    } catch (err) {
+      // It went away in the meantime. The messages are still here, or in the queue if they may have gone in.
+      if (unnoted && !(err instanceof Unanswered)) { queued.delete(sending); again(); }
     } finally {
       this.busy.delete(to);
       this.app.queue.release(to, told);

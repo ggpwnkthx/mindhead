@@ -299,9 +299,19 @@ refused like anything else that is sent at once, and `--force` or "Type it there
 Everything that is sent has an id, which the supervisor remembers once it presses Enter, also
 over a restart of the workspace. If its answer comes too late or the link breaks, Mindhead keeps
 the message in the queue and asks again with the same id: a try that is still under way is waited
-for, and what was typed is confirmed and not typed again. A task that is typed at the start is
-remembered in the same way: a workspace that is restarted before that types it then, and one that
-is restarted after it doesn't type it again.
+for, and what was typed is confirmed and not typed again. An id is remembered for as long as
+Mindhead may still ask about it. A queued message that is sent at once stays in the queue until
+it is known to have gone in, so it isn't lost if Mindhead ends meanwhile. A task that is typed at
+the start is remembered in the same way: a workspace that is restarted before that types it then,
+and one that is restarted after it doesn't type it again, also if its harness can't go on with the
+conversation. An orchestrator is then told that its conversation is lost, but not its goal.
+
+All this needs the supervisor to write the ids down, in `~/.mindhead/typed.json`. If it can't,
+because the home is full for one, it says so before it presses Enter. Mindhead then sends the
+message once. If no answer comes to that, it doesn't try again: the message stays in the queue
+as one that "may not have arrived", also if it was Mindhead's own news, and only a person sends it
+again. The agent can change that file, since it runs as the same user, but it only gets its own
+workspace's messages typed twice or not at all.
 
 These gaps are left:
 
@@ -319,10 +329,13 @@ These gaps are left:
   can go in twice, and a task that still waits when it is restarted isn't typed.
 - A message without an answer that is edited in the queue is another message. If the first
   text went in after all, both do.
+- If the ids can't be written down, a task that was typed at the start is typed again after a restart,
+  unless Mindhead heard of it before.
 - If the workspace ends in the instant between remembering an id and the Enter, the message
   counts as typed and isn't. A harness that ends right after the Enter may not have kept it either.
-- Force is for the prompt that is there. A goal for an orchestrator that is stopped waits in
-  its queue if it comes up at a prompt, also with `--force`.
+- Force is for the agent that runs. If it is at another prompt by the time the text arrives, the
+  text goes there. An agent that is only started for the text isn't forced: if it comes up at a
+  prompt, the message waits in the queue, also with `--force`, and so does a goal for an orchestrator.
 
 **This is only as good as what Mindhead knows, and it doesn't know of every prompt:**
 

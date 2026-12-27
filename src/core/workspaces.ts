@@ -18,7 +18,7 @@ import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { isBlank } from "../shared/plain.ts";
-import { atPrompt, AtPrompt, HalfTyped, promptLine } from "../shared/prompt.ts";
+import { atPrompt, AtPrompt, HalfTyped, promptLine, unsent } from "../shared/prompt.ts";
 import { Unanswered } from "../shared/protocol.ts";
 import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
@@ -990,7 +990,7 @@ export class Workspaces {
     return { ...h.env, ...this.app.logins.env(config, h) };
   }
 
-  async launch(id: string, opts: { prompt?: string; resume?: boolean; /** Of the start that this belongs to. */ signal?: AbortSignal } = {}): Promise<TerminalInfo> {
+  async launch(id: string, opts: { prompt?: string; resume?: boolean; /** Its conversation is gone, and what it was typed then isn't typed again. */ lost?: boolean; /** Of the start that this belongs to. */ signal?: AbortSignal } = {}): Promise<TerminalInfo> {
     const config = this.config(id);
     if (opts.resume && this.owesTask(id)) opts = { prompt: config.prompt, signal: opts.signal };
     const wanted = () => {
@@ -1003,7 +1003,7 @@ export class Workspaces {
     const running = this.live.get(id)?.terminals.filter((t) => t.kind === "agent") ?? [];
     if (running.some((t) => t.running)) throw new Error("the agent is running already");
     for (const old of running) await link.call("term.close", { id: old.id }).catch(() => {});
-    const prompt = config.role && !opts.resume ? opening(this.app.project(config.projectId), opts.prompt, this.app.orchestrators.hasChoice(config.projectId)) : opts.prompt;
+    const prompt = config.role && !opts.resume ? opening(this.app.project(config.projectId), opts.prompt, this.app.orchestrators.hasChoice(config.projectId), opts.lost) : opts.prompt;
     const { argv, type } = launchArgv(h, { prompt, model, switched: config.switched, resume: opts.resume, unattended: !!(config.role || config.parentId) });
     const command = h.before ? ["bash", "-c", `${h.before}\nexec "$@"`, h.id, ...argv] : argv;
     this.app.store.workspaces.put({ ...this.config(id), bootedAt: link.hello?.started });
@@ -1029,11 +1029,11 @@ export class Workspaces {
     return terminal;
   }
 
-  /** What to remember of the task at a start of the agent. Only of its own one, which is the one that can be given again, and only if the supervisor says when it was typed. */
+  /** What to remember of the task at a start of the agent. Only of its own one, which is the one that can be given again, and only if the supervisor says when it was typed. That it was typed once is still true at a start without it. */
   private taskOf(id: string, terminal: string, type: string | undefined, { prompt, resume }: { prompt?: string; resume?: boolean }): Pick<NonNullable<WorkspaceConfig["agentStart"]>, "task"> {
     const { prompt: own, agentStart } = this.config(id);
     if (type && prompt === own) return this.link(id).hello?.toldTask === undefined ? {} : { task: { terminal, typed: false } };
-    return resume && agentStart?.task ? { task: agentStart.task } : {};
+    return (resume || prompt !== own) && agentStart?.task ? { task: agentStart.task } : {};
   }
 
   /** Starts its agent over, with the login it has now. What it was doing broke off when the old one was refused. */
@@ -1095,9 +1095,10 @@ export class Workspaces {
       const terminal = this.live.get(id)?.terminals.find((t) => t.id === terminalId);
       if (!terminal) return;
       if (!terminal.running) {
-        // An orchestrator without a memory needs its goal again, and one that never had a turn its task.
+        // An orchestrator without a memory needs its goal again, and one that never had a turn its task. But what is known to have been typed isn't typed again.
         const { role, prompt, agentStart } = this.config(id);
-        if (terminal.exitCode) await this.launch(id, { prompt: role || agentStart?.fresh ? prompt : undefined }).catch(() => {});
+        const lost = !!agentStart?.task?.typed;
+        if (terminal.exitCode) await this.launch(id, { prompt: !lost && (role || agentStart?.fresh) ? prompt : undefined, lost }).catch(() => {});
         return;
       }
     }
@@ -1124,18 +1125,20 @@ export class Workspaces {
     if (!signal.aborted) say(`The setup command is still running after ${took(this.setupMs)}; the agent starts beside it.`);
   }
 
-  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. One that waits at a prompt of its harness gets it only with `force`: Enter could answer that. */
+  /** Say something to the agent, as if typed, and keep it. Starts the agent when it isn't running. One that still has to hear its task gets it after that, from the queue. One that waits at a prompt of its harness gets it only with `force`: Enter could answer that. That is for the prompt somebody saw, so one that a new agent comes up with is waited out. */
   async say(id: string, text: string, by: Said["by"] = "person", force = false, /** What it is known by, if it is tried again. */ message: string = newId()): Promise<SentHow> {
     if (isBlank(text)) throw new Error("there is nothing to say");
     const later = (): SentHow => { this.app.queue.keep(id, text, by, message); return "later"; };
     const type = async (terminal: string, whenReady: boolean, done: SentHow): Promise<SentHow> => {
+      let unnoted = false;
       try {
-        await this.typeTo(id, terminal, text, whenReady, force, delivery(message, text));
+        await this.typeTo(id, terminal, text, whenReady, force && done !== "started", delivery(message, text), () => { unnoted = true; this.app.queue.doubt(message); });
       } catch (err) {
+        if (done === "started" && unsent(err)) return later();
         if (!(err instanceof Unanswered)) throw err;
-        // It may be typed yet, or was. The queue asks again under the same name until it knows.
-        this.app.queue.keep(id, text, by, message);
-        return "unsure";
+        // It may be typed yet, or was. The queue asks again under the same name until it knows. If the workspace can't write it down that could type it twice, so then a person has a look.
+        this.app.queue.keep(id, text, by, message, unnoted);
+        return unnoted ? "maybe" : "unsure";
       }
       this.app.search.keep(id, { by }, text);
       return done;
@@ -1166,18 +1169,38 @@ export class Workspaces {
    * Says something in the agent's terminal if this is a moment to, and says
    * whether it went in, and when. If no answer comes that isn't known, but asked
    * again as the same delivery it isn't typed twice: see guest/deliveries.ts.
+   * Unless `unnoted` was called before.
    */
-  async tell(id: string, text: string, as: string): Promise<{ taken: boolean; at: number }> {
-    const { taken, ago } = await this.link(id).call<{ taken?: unknown; ago?: unknown }>("agent.tell", { text, delivery: as }, this.tellMs);
+  async tell(id: string, text: string, as: string, unnoted: () => void): Promise<{ taken: boolean; at: number }> {
+    const { taken, ago } = (await this.deliver<{ taken?: unknown; ago?: unknown }>(id, "agent.tell", { text, delivery: as }, this.tellMs, unnoted)) ?? {};
     return { taken: taken === true, at: Date.now() - (typeof ago === "number" && ago > 0 ? ago : 0) };
   }
 
+  /**
+   * Has the supervisor type something. If it can't write down that it did, it
+   * says so and types nothing yet, and `unnoted` hears of it before it is asked
+   * to type it all the same: without an answer to that, asking again could type
+   * it twice.
+   */
+  private async deliver<T extends object>(id: string, method: string, p: object, ms: number, unnoted: () => void): Promise<T | undefined> {
+    const got = await this.link(id).call<(T & { unnoted?: unknown }) | undefined>(method, { ...p, asks: this.asksAbout(id), careful: true }, ms);
+    if (got?.unnoted !== true) return got;
+    unnoted();
+    return this.link(id).call<T | undefined>(method, { ...p, asks: this.asksAbout(id) }, ms);
+  }
+
+  /** The deliveries that may be asked about again. The supervisor remembers them until they are no longer named. */
+  private asksAbout(id: string): string[] {
+    const { queued, messages } = this.app.store;
+    return [...queued.all().filter((m) => m.workspaceId === id).map((m) => delivery(m.id, m.text)), ...new Set(messages.all().flatMap((m) => (m.to === id && m.sending ? [m.sending] : [])))];
+  }
+
   /** The supervisor looks once more right before it types: it knows of a prompt first, and one that was just started may come up with one. */
-  private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean, as: string): Promise<void> {
+  private async typeTo(id: string, terminal: string, text: string, whenReady: boolean, force: boolean, as: string, unnoted: () => void): Promise<void> {
     // What the harness itself says: a question in the inbox is no prompt, and doesn't hide one either.
     const agent = this.live.get(id)?.agent;
     if (!force && agent && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
-    const got = await this.link(id).call<{ atPrompt?: { line?: unknown }; half?: unknown } | undefined>("term.type", { id: terminal, text, whenReady, notAtPrompt: !force, delivery: as }, this.typeMs);
+    const got = await this.deliver<{ atPrompt?: { line?: unknown }; half?: unknown }>(id, "term.type", { id: terminal, text, whenReady, notAtPrompt: !force, delivery: as }, this.typeMs, unnoted);
     if (got?.atPrompt) throw new (got.half === true ? HalfTyped : AtPrompt)(promptLine({ message: plain(got.atPrompt.line, 500) }));
   }
 

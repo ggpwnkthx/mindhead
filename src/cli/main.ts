@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type AppState, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
+import { type AppState, type Begun, type Crew, crewOf, newest, type ProviderUsage, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
 import { isBack, pinned } from "../shared/organizing.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, usageRefreshText, windowText } from "../shared/usage.ts";
 import { SKIPPED } from "../shared/search.ts";
@@ -750,17 +750,20 @@ async function orchestrate(goal: string): Promise<void> {
     const numbers = list(flags.issue ?? "").map((n) => { if (!/^#?\d+$/.test(n)) throw new Error(`"${n}" isn't the number of an issue`); return Number(n.replace("#", "")); });
     if (Object.keys(crew).length) await call("orchestrator.update", { projectId: p.id, crew });
     const w = flags.reset ? await call("orchestrator.reset", { projectId: p.id }) : await orForce(call("orchestrator.issues", { projectId: p.id, numbers, force: flags.force }));
-    return there && !flags.reset ? console.log(`Told ${w.name}.`) : settled(w.id);
+    return there && !flags.reset ? console.log(told(w)) : settled(w.id);
   }
   const w = await orForce(call("orchestrator.begin", { projectId: p.id, goal: goal || undefined, crew, hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined, force: flags.force }));
   if (there) {
-    if (goal) return console.log(`Told ${w.name}.`);
+    if (goal) return console.log(told(w));
     const now = crewOf((await state()).projects.find((x) => x.id === p.id)!);
     console.log(`${w.name} is there already. Its agents may use ${now.harnesses.map((id) => { const allowed = now.allowedModels?.[id]; return `${s.harnesses.find((h) => h.id === id)?.name ?? id}${allowed?.length ? ` (${allowed.join(", ")})` : ""}`; }).join(", ")}. Look with: mindhead attach ${w.name}`);
     return;
   }
   return settled(w.id);
 }
+
+/** What became of a goal, if it didn't just go in. */
+const told = ({ name, how }: Begun): string => (!how || how === "sent" ? `Told ${name}.` : sentLine(how));
 
 /** What a person lined up for an agent, and what to do with it. */
 const QUEUE_WORDS = new Set(["add", "edit", "move", "now", "rm", "clear", "pause", "resume"]);
@@ -770,7 +773,7 @@ async function queue([what, key, ...rest]: string[]): Promise<void> {
   // No word, or just a workspace: what is lined up.
   if (!what || !QUEUE_WORDS.has(what)) {
     const some = what ? [await workspace(what)] : s.workspaces;
-    const rows = some.flatMap((w) => (s.queued[w.id]?.items ?? []).map((m, n) => [w.name, String(n + 1), m.text.split("\n")[0]!.slice(0, 80)]));
+    const rows = some.flatMap((w) => (s.queued[w.id]?.items ?? []).map((m, n) => [w.name, String(n + 1), `${m.maybe ? "(may not have arrived) " : ""}${m.text.split("\n")[0]!.slice(0, 80)}`]));
     if (!rows.length) return console.log("Nothing is lined up.");
     table([["WORKSPACE", "#", "MESSAGE"], ...rows]);
     for (const w of some) {
