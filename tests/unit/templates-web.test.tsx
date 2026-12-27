@@ -35,6 +35,7 @@ standIn({
 const page = openPage();
 const { SendTemplate, Snippets, TemplatePick, useBlanks } = await import("../../src/web/snippets.tsx");
 const { Composer } = await import("../../src/web/agent/composer.tsx");
+const { LinedAway } = await import("../../src/web/agent/lined.tsx");
 const { StartBox } = await import("../../src/web/start.tsx");
 const { Palette } = await import("../../src/web/palette.tsx");
 const { clearDraft, draftOf } = await import("../../src/web/drafts.ts");
@@ -404,6 +405,27 @@ describe("with a blank left, both boxes say which, and select it", () => {
     expect([said(), page.selected(el), calls]).toEqual([["Fill in {{where}} first"], "{{where}}", []]);
     expect(toasts).toEqual(["Put in port"]);
   });
+});
+
+test("the box of an agent that is stopped says which blank is left once it is pressed, and nothing while one types", async () => {
+  await page.show(() => <LinedAway w={agent("w_flaky")} />);
+  const el = area("Message the agent");
+  const said = () => page.all("[role=alert]").map((e) => e.textContent);
+  const queue = () => page.all("button").find((b) => b.getAttribute("type") === "submit")!;
+  for (const text of ["Run {{what}}", "Run {{what}} on {{where}}"]) await page.type(el, text);
+  expect([toasts, said(), queue().disabled]).toEqual([[], [], false]);
+  const go = [() => page.click(queue()), () => page.press("Enter")];
+  for (const press of go) {
+    el.setSelectionRange(0, 0);
+    await press();
+    expect([said(), page.document.activeElement, page.selected(el)]).toEqual([["Fill in {{what}} first"], el, "{{what}}"]);
+  }
+  expect([calls, toasts]).toEqual([[], []]);
+  await page.type(el, "Run it on main");
+  expect(said()).toEqual([]);
+  await page.click(queue());
+  expect(calls).toEqual([{ method: "queue.add", p: { workspaceId: "w_flaky", text: "Run it on main" } }]);
+  expect(el.value).toBe("");
 });
 
 describe("a template that is being written in the settings", () => {

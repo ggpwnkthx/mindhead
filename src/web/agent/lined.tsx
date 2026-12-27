@@ -6,7 +6,7 @@ import type { AppState, QueuedMessage, TakenOut, Workspace } from "../../shared/
 import { canOnlyRead } from "../attention.ts";
 import { clearDraft, draftOf, setDraft, useDraft } from "../drafts.ts";
 import { useSay } from "../say.ts";
-import { blanksLeft } from "../snippets.tsx";
+import { FillFirst, useBlanks } from "../snippets.tsx";
 import { attempt, message, plural, rpc, sentWords, toast, useApp } from "../store.ts";
 import { Button, IconButton, Menu } from "../ui.tsx";
 import "./lined.css";
@@ -38,11 +38,14 @@ function LineUp({ w }: { w: Workspace }) {
   const key = `message ${w.id}`;
   const [text, setText] = useDraft(key);
   const say = useSay(w);
-  const submit = async () => { if (await say.send(text)) clearDraft(key, text); };
+  const area = useRef<HTMLTextAreaElement>(null);
+  const { missing, ready } = useBlanks(area, 0);
+  const submit = async () => { if (text.trim() && ready() && (await say.send(text))) clearDraft(key, text); };
   return (
     <form className="say line-up" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <textarea rows={Math.min(6, text.split("\n").length)} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} placeholder={w.archivedAt ? "Line up a message for when it is back" : w.state === "stopped" ? "Line up a message for when it is started" : say.placeholder} aria-label="Message the agent" />
-      <div className="say-row"><span className="grow" /><Button kind="primary" type="submit" icon={ListPlus} disabled={!text.trim() || blanksLeft(text)}>Queue</Button></div>
+      <textarea ref={area} rows={Math.min(6, text.split("\n").length)} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} placeholder={w.archivedAt ? "Line up a message for when it is back" : w.state === "stopped" ? "Line up a message for when it is started" : say.placeholder} aria-label="Message the agent" />
+      <FillFirst text={text} missing={missing} />
+      <div className="say-row"><span className="grow" /><Button kind="primary" type="submit" icon={ListPlus} disabled={!text.trim()}>Queue</Button></div>
     </form>
   );
 }
