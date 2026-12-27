@@ -271,7 +271,7 @@ describe("sending picks takes what went out, and only that", () => {
     await act(async () => area.focus());
     await act(async () => {
       Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, "value")!.set!.call(area, "red, and round");
-      area.dispatchEvent(new win.KeyboardEvent("keyup", { key: "d", bubbles: true }));
+      area.dispatchEvent(new win.Event("input", { bubbles: true }));
     });
     expect(left()[1]).toEqual(["no b", "red, and round"]);
     await arrive();
