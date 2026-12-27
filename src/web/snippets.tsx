@@ -177,6 +177,19 @@ export function knownIn(app: AppState, w: Workspace): Record<string, string> {
   return knownFor(w, app.projects.find((p) => p.id === w.projectId)?.name ?? "");
 }
 
+/** Selects a blank, and scrolls to it: a browser only does that for what somebody types or selects by hand. */
+function selectIn(el: HTMLTextAreaElement, blank: Blank): void {
+  el.setSelectionRange(blank.start, blank.end);
+  if (!(el.scrollHeight > el.clientHeight)) return;
+  // How far down it is depends on where the lines break, which a box with only the text up to there knows.
+  const above = el.cloneNode() as HTMLTextAreaElement;
+  above.value = el.value.slice(0, blank.end);
+  Object.assign(above.style, { position: "absolute", visibility: "hidden", width: `${el.offsetWidth}px`, height: "0", minHeight: "0" });
+  el.after(above);
+  el.scrollTop = above.scrollHeight - el.clientHeight / 2;
+  above.remove();
+}
+
 /**
  * In a box that may hold a template: the first blank is selected when one
  * goes in, and Tab goes to the next. So a person writes over each blank
@@ -188,11 +201,9 @@ export function knownIn(app: AppState, w: Workspace): Record<string, string> {
 export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: number, from = 0, later?: readonly string[]): { missing?: string; ready(): boolean } {
   const [missing, setMissing] = useState<string>();
   const select = (first: Blank | undefined) => {
-    const el = area.current;
-    if (!el || !first) return;
-    // In this order the box scrolls to what is selected.
-    el.setSelectionRange(first.start, first.end);
-    el.focus();
+    if (!area.current || !first) return;
+    area.current.focus();
+    selectIn(area.current, first);
   };
   useEffect(() => {
     if (!picked) return;
@@ -208,7 +219,7 @@ export function useBlanks(area: RefObject<HTMLTextAreaElement | null>, picked: n
       if (!blank) return;
       e.preventDefault();
       e.stopPropagation();
-      el.setSelectionRange(blank.start, blank.end);
+      selectIn(el, blank);
     };
     el.addEventListener("keydown", onKey);
     return () => el.removeEventListener("keydown", onKey);
