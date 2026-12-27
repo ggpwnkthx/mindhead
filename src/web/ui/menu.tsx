@@ -73,8 +73,12 @@ export function MenuList({ at, items, search, sticky, empty, align = "start", on
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const at = active === undefined ? -1 : pickable.indexOf(active);
+    // With nothing marked yet, down starts at the first and up at the last.
     if (e.key === "ArrowDown") setCurrent(pickable[(at + 1) % pickable.length]);
-    else if (e.key === "ArrowUp") setCurrent(pickable[(at - 1 + pickable.length) % pickable.length]);
+    else if (e.key === "ArrowUp") setCurrent(pickable.at(at < 0 ? -1 : at - 1));
+    // In a box to search in, these are for the caret.
+    else if (e.key === "Home" && search === undefined) setCurrent(pickable[0]);
+    else if (e.key === "End" && search === undefined) setCurrent(pickable.at(-1));
     else if (e.key === "Enter" || (e.key === " " && search === undefined)) pick(active);
     else if (e.key === "Escape" || e.key === "Tab") onClose(true);
     else return;

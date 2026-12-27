@@ -14,8 +14,9 @@ export const comboboxField = (list: string, chosen: string | undefined, open: bo
  * A box with its rows of hits. `list` is the list's id. A row is told apart by
  * `rows`: by a name, or by the thing itself. So another row in the same place
  * gets another id, and is read out. `first` is the row that is chosen at first.
+ * With `none`, no row is chosen until an arrow is pressed.
  */
-export function useCombobox(list: string, rows: (string | object)[], first = 0) {
+export function useCombobox(list: string, rows: (string | object)[], first = 0, none = false) {
   const [at, setAt] = useState(first);
   const numbers = useRef({ of: new WeakMap<object, number>(), last: 0 });
   const ids = rows.map((row) => {
@@ -25,7 +26,7 @@ export function useCombobox(list: string, rows: (string | object)[], first = 0) 
     return `${list}-${of.get(row)}`;
   });
   // A new answer may have fewer rows than the last.
-  const chosen = Math.max(0, Math.min(at, rows.length - 1));
+  const chosen = none ? -1 : Math.max(0, Math.min(at, rows.length - 1));
   return {
     chosen, setAt,
     field: comboboxField(list, ids[chosen], rows.length > 0),
@@ -35,12 +36,12 @@ export function useCombobox(list: string, rows: (string | object)[], first = 0) 
       ref: (el: HTMLElement | null) => { if (i === chosen) el?.scrollIntoView({ block: "nearest" }); },
       onPointerMove: () => { if (i !== chosen) setAt(i); },
     }),
-    /** Arrows go around the rows and Enter picks. True if the key was for the list. */
+    /** Arrows go around the rows and Enter picks the chosen one. True if the key was for the list. */
     onKeyDown(e: KeyboardEvent, pick: (i: number) => void): boolean {
       if (!rows.length) return false;
       if (e.key === "ArrowDown") setAt((chosen + 1) % rows.length);
-      else if (e.key === "ArrowUp") setAt((chosen - 1 + rows.length) % rows.length);
-      else if (e.key === "Enter") pick(chosen);
+      else if (e.key === "ArrowUp") setAt(((chosen < 0 ? 0 : chosen) - 1 + rows.length) % rows.length);
+      else if (e.key === "Enter") { if (chosen >= 0) pick(chosen); }
       else return false;
       e.preventDefault();
       return true;

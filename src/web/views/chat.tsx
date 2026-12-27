@@ -173,7 +173,15 @@ function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; tal
     return () => clearTimeout(timer);
   }, [sought]);
   const isSought = (row: Row) => !!sought && row.ids.includes(sought.id);
-  /** Marks the words, and once brings the first of them into view. A message that fits is shown whole. */
+  /** Names it by what was said in it. A name made from all that is in it would stop at whose it is. */
+  const name = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    el.setAttribute("aria-label", [...el.querySelectorAll('.chat-md > *, .chat-said[data-by="person"] p')].map((p) => p.textContent).join(" ") || el.textContent!);
+    return () => el.removeAttribute("aria-label");
+  }, []);
+  /** What makes the message that was led to one that can have the keyboard, and be read. */
+  const found = { ref: name, tabIndex: -1, role: "group", "aria-current": true } as const;
+  /** Marks the words, and once brings the first of them into view and gives the message the keyboard, so that a screen reader is there too. A message that fits is shown whole. */
   const seek = () => {
     const row = sought && now.current.rows.find(isSought);
     const el = row && [...list.current!.children].find((e) => (e as HTMLElement).dataset.row === row.key);
@@ -183,6 +191,8 @@ function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; tal
     if (!el) { talk.anchor = { id: aim.current.id, by: 0 }; placed.current.top = box.current!.scrollTop; again(); return; }
     const { id } = aim.current;
     aim.current = undefined;
+    // Not out of a box that somebody is writing in. Under the open search of this conversation the browser leaves it where it is.
+    if (!(document.activeElement as HTMLInputElement | null)?.value) (el as HTMLElement).focus({ preventScroll: true });
     const view = box.current!.clientHeight;
     // Long code scrolls in a box of its own.
     for (let up = words[0]?.startContainer.parentElement; up && up !== el; up = up.parentElement) {
@@ -238,7 +248,7 @@ function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; tal
             {older.error ? <Notice tone="failed">Older messages can't be read. {older.error} <Button onClick={() => void load()}>Try again</Button></Notice> : more && <Spinner>Reading older messages</Spinner>}
           </div>
           <div className="chat-rows" ref={list} style={{ paddingTop: tops[from], paddingBottom: tops.at(-1)! - tops[to]! }}>
-            {rows.slice(from, to).map((row) => <div key={row.key} data-row={row.key} className={`chat-row${row.type === "said" && row.first ? " first" : ""}${marked && isSought(row) ? " found" : ""}`}><RowView row={row} /></div>)}
+            {rows.slice(from, to).map((row) => <div key={row.key} data-row={row.key} {...(isSought(row) ? found : {})} className={`chat-row${row.type === "said" && row.first ? " first" : ""}${marked && isSought(row) ? " found" : ""}`}><RowView row={row} /></div>)}
           </div>
           <div className="chat-end">{end}</div>
         </div>

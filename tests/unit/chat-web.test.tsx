@@ -284,6 +284,33 @@ describe("an address that leads to a message", () => {
     expect(told).toEqual([]);
   });
 
+  test("the message has the keyboard, named by its words, so that a screen reader is there too", async () => {
+    const mine = { ...said(5), kind: "person", text: "Find the needle." } as ActivityEvent;
+    await open("kept", mine.at, "needle", [said(1), mine]);
+    const row = page.get('.chat-rows [aria-current="true"]');
+    expect(page.document.activeElement).toBe(row);
+    expect(row.getAttribute("tabindex")).toBe("-1");
+    expect(row.getAttribute("role")).toBe("group");
+    expect(row.getAttribute("aria-label")).toBe("Find the needle.");
+  });
+
+  test("it isn't taken out of a box that somebody writes in", async () => {
+    // The answer takes a while, in which somebody starts to write.
+    hash = `#/w/writing/chat/${said(5).at}/needle`;
+    let come = () => {};
+    const coming = new Promise<void>((done) => { come = done; });
+    answer = (q) => coming.then(() => part([said(5, "needle")], q, "full")) as never;
+    location.hash = hash;
+    await page.show(() => <><textarea /><Page id="writing" /></>);
+    const box = page.get("textarea");
+    await page.type(box, "half a sentence");
+    expect(page.all('.chat-rows [aria-current="true"]')).toEqual([]);
+    come();
+    for (let i = 0; i < 20; i++) await page.pass(0);
+    expect(page.all('.chat-rows [aria-current="true"]')).toHaveLength(1);
+    expect(page.document.activeElement).toBe(box);
+  });
+
   test("a long message that is folded is opened for it", async () => {
     const long = { ...said(5), kind: "person", text: `${"word ".repeat(400)}needle` } as ActivityEvent;
     await open("long", long.at, "needle", [said(1), long]);
