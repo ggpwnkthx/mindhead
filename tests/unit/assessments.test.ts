@@ -1,8 +1,7 @@
 /** A model looks public skills over before anybody is asked and any agent gets them: what follows from each result, and what is taken for an answer. */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AnswerRoom, Asked } from "../../src/core/answers.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
@@ -15,6 +14,8 @@ import { verdictWords } from "../../src/shared/assessments.ts";
 import type { Crew, ProjectConfig, SkillAssessment, WorkspaceConfig } from "../../src/shared/types.ts";
 import { whyWaiting } from "../../src/web/views/board-model.ts";
 import { EXPECTED, fixture } from "../fixtures/skills/load.ts";
+import { tempDir } from "../home.ts";
+import { git, skillRepo } from "../skill-repo.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 const { SkillRepos } = await import("../../src/core/skill-repos.ts");
@@ -31,17 +32,14 @@ let opened: Asked[], closed: number, questions: string[];
 /** What the model says. A room that never answers is a promise that never ends. */
 let says: (p: Asked) => string | Promise<string>;
 
-function git(...args: string[]): void {
-  const r = Bun.spawnSync(["git", "-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "core.fsync=none", ...args], { cwd: source });
-  if (r.exitCode) throw new Error(r.stderr.toString());
+function write(body: string, dir = source): void {
+  mkdirSync(join(dir, "browser"), { recursive: true });
+  writeFileSync(join(dir, "browser/SKILL.md"), `---\nname: browser\ndescription: Test a page.\n---\n${body}\n`);
+  writeFileSync(join(dir, "browser/run"), "#!/bin/sh\necho first\n", { mode: 0o755 });
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", "x");
 }
-function write(body: string): void {
-  mkdirSync(join(source, "browser"), { recursive: true });
-  writeFileSync(join(source, "browser/SKILL.md"), `---\nname: browser\ndescription: Test a page.\n---\n${body}\n`);
-  writeFileSync(join(source, "browser/run"), "#!/bin/sh\necho first\n", { mode: 0o755 });
-  git("add", ".");
-  git("commit", "-qm", "x");
-}
+const repo = skillRepo((dir) => write("First", dir));
 async function start(file = ":memory:"): Promise<void> {
   app = new Controller();
   const store = new Store(file);
@@ -56,11 +54,9 @@ async function start(file = ":memory:"): Promise<void> {
   app.assessments.open = async (p): Promise<AnswerRoom> => { opened.push(p); return { ask: async (q) => { questions.push(q); return says(p); }, close: async () => void closed++ }; };
 }
 beforeEach(async () => {
-  home = mkdtempSync(join(tmpdir(), "assess-"));
+  home = tempDir("assess-");
   source = join(home, "source");
-  mkdirSync(source);
-  git("init", "-q");
-  write("First");
+  repo.copy(source);
   [made, opened, questions, closed, online, says] = [[], [], [], 0, true, () => NOTHING];
   await start();
   await fill();
@@ -68,7 +64,7 @@ beforeEach(async () => {
 async function fill(): Promise<void> {
   app.store.projects.put(project);
   app.store.workspaces.put(lead);
-  await app.skillRepos.add(REPO, [project.id]);
+  await repo.add(app, REPO, source, join(home, "bare"), [project.id]);
 }
 afterEach(() => {
   app.assessments.stop();
@@ -240,7 +236,7 @@ const lead2: WorkspaceConfig = { ...lead, id: "wassess2", name: "other-orchestra
 async function second(): Promise<void> {
   app.store.projects.put(project2);
   app.store.workspaces.put(lead2);
-  await app.skillRepos.add(REPO2, [project2.id]);
+  await repo.add(app, REPO2, source, join(home, "bare"), [project2.id]);
 }
 const to = (id: string) => app.store.messages.all().filter((m) => m.to === id).map((m) => m.text);
 const assess2 = () => app.agents.handle(lead2.id, "assess", { skill: ID2 }) as Promise<{ told: string }>;

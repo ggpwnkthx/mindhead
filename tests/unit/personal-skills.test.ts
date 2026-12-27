@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Controller } from "../../src/core/controller.ts";
 import { Skills } from "../../src/core/skills.ts";
 import { Store } from "../../src/core/store.ts";
 import { FIXED_SKILLS, skillWhen } from "../../src/shared/skills.ts";
 import type { WorkspaceConfig } from "../../src/shared/types.ts";
+import { tempDir } from "../home.ts";
 
 const files = (name: string, body = "first") => ({ "SKILL.md": btoa(`---\nname: ${name}\ndescription: Take notes\n---\n${body}\n`) });
 const work = { id: "work", name: "work", projectId: "shop", harness: "claude" } as WorkspaceConfig;
@@ -40,7 +40,7 @@ function controller() {
 }
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "personal-skills-"));
+  home = tempDir("personal-skills-");
   running = true;
   plans = [];
   skips = [];

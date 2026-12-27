@@ -1,14 +1,15 @@
 /** Public skills for an orchestrator's tasks: what a person allows, what they are asked, and that an agent gets what was approved. */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PublicSkills } from "../../src/core/public-skills.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { whatRuns } from "../../src/core/skill-runs.ts";
 import { details, library } from "../../src/guest/cli.ts";
 import type { Crew, ProjectConfig, WorkspaceConfig } from "../../src/shared/types.ts";
+import { tempDir } from "../home.ts";
+import { git, skillRepo } from "../skill-repo.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 const { briefing } = await import("../../src/core/orchestrators.ts");
@@ -25,18 +26,15 @@ let home: string, source: string, app: ControllerType;
 let has: Map<string, Map<string, { rev: string; files: Record<string, string>; exec: string[] }>>;
 let made: string[];
 
-function git(...args: string[]): void {
-  const r = Bun.spawnSync(["git", "-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "core.fsync=none", ...args], { cwd: source });
-  if (r.exitCode) throw new Error(r.stderr.toString());
-}
 const text = (name: string, body: string) => `---\nname: ${name}\ndescription: Test a page.\n---\n${body}\n`;
-function write(name: string, body: string, script = "#!/bin/sh\necho first\n"): void {
-  mkdirSync(join(source, name), { recursive: true });
-  writeFileSync(join(source, name, "SKILL.md"), text(name, body));
-  writeFileSync(join(source, name, "run"), script, { mode: 0o755 });
-  git("add", ".");
-  git("commit", "-qm", body);
+function write(name: string, body: string, script = "#!/bin/sh\necho first\n", dir = source): void {
+  mkdirSync(join(dir, name), { recursive: true });
+  writeFileSync(join(dir, name, "SKILL.md"), text(name, body));
+  writeFileSync(join(dir, name, "run"), script, { mode: 0o755 });
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", body);
 }
+const repo = skillRepo((dir) => write("browser", "First", undefined, dir));
 
 /** A Mindhead on what the one before it left in that file. The others need none, and a disk makes them slow. */
 function start(file = ":memory:"): void {
@@ -64,11 +62,9 @@ function start(file = ":memory:"): void {
   } });
 }
 beforeEach(async () => {
-  home = mkdtempSync(join(tmpdir(), "public-skills-"));
+  home = tempDir("public-skills-");
   source = join(home, "source");
-  mkdirSync(source);
-  git("init", "-q");
-  write("browser", "First");
+  repo.copy(source);
   has = new Map();
   made = [];
   await fresh();
@@ -78,7 +74,7 @@ async function fresh(file?: string): Promise<void> {
   app.store.projects.put(project);
   app.store.projects.put(other);
   app.store.workspaces.put(lead);
-  await app.skillRepos.add(REPO, [project.id]);
+  await repo.add(app, REPO, source, join(home, "bare"), [project.id]);
 }
 afterEach(async () => {
   await Promise.allSettled(app.skills["giving"].values());
@@ -332,7 +328,7 @@ test("what can't be given is refused at planning", async () => {
   mkdirSync(join(source, "more/browser"), { recursive: true });
   writeFileSync(join(source, "more/browser/SKILL.md"), text("browser", "Other"));
   writeFileSync(join(source, "more/SKILL.md"), "no frontmatter");
-  git("add", "."); git("commit", "-qm", "more");
+  git(source, "add", "."); git(source, "commit", "-qm", "more");
   await app.skillRepos.update(REPO);
   await expect(spawn("no", [`${ID}@browser`, `${ID}@more/browser`])).rejects.toThrow("are both folders called browser");
   await expect(spawn("no", [`${REPO}/more`])).rejects.toThrow("can't be given to an agent: start SKILL.md with YAML");
@@ -458,8 +454,8 @@ test("every id that find returns goes through show and spawn, however deep the f
   twin(`two/${deep}`);
   twin(`three/${Array(3).fill(deep).join("/")}`);
   twin("four/a,b");
-  git("add", ".");
-  git("commit", "-qm", "twins");
+  git(source, "add", ".");
+  git(source, "commit", "-qm", "twins");
   await app.skillRepos.update(REPO);
   crew({ publicSkills: "allow" });
   const found = (await ask("skill.find", { query: "twin" })).map((s: { name: string }) => s.name);
