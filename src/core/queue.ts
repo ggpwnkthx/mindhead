@@ -55,6 +55,8 @@ export class Queue {
   staleMs = 120_000;
   /** How long a message stays held after a window last said that it is being edited there. */
   editMs = 3 * 60_000;
+  /** How many messages are remembered as put back; see `putBack`. */
+  private readonly rememberBack = 500;
   private readonly speaking = new Set<string>();
   /** Where something is being said at once, and how much. Nothing else goes in meanwhile. */
   private readonly saying = new Map<string, number>();
@@ -156,6 +158,7 @@ export class Queue {
       this.app.store.queued.delete(m.id);
       this.went(m, "removed");
     }
+    this.backAlready((ids) => ids.filter((id) => !items.some((m) => m.id === id)));
     this.app.changed();
     return { items, line: all.map((m) => m.id) };
   }
@@ -164,12 +167,17 @@ export class Queue {
    * Puts back what was taken out: behind the nearest message that was ahead of
    * it and still waits, or else ahead of the nearest that was behind it. If all
    * of those are gone, what is there now was lined up later, and comes after.
+   *
+   * Each only once: a window that didn't hear the answer tries again, and by
+   * then the message may have gone out. That answer gets lost when Mindhead ends,
+   * for one, so what was put back is remembered in the store.
    */
   putBack(workspaceId: string, { items, line }: TakenOut): void {
     this.app.workspaces.config(workspaceId);
     const now = this.items(workspaceId);
+    const before = this.backAlready();
     for (const item of [...items].sort((a, b) => line.indexOf(a.id) - line.indexOf(b.id))) {
-      if (now.some((m) => m.id === item.id)) continue;
+      if (before.includes(item.id) || this.app.store.queued.get(item.id) || now.some((m) => m.id === item.id)) continue;
       const place = line.indexOf(item.id);
       const ahead = now.findLastIndex((m) => line.slice(0, Math.max(0, place)).includes(m.id));
       const behind = now.findIndex((m) => line.slice(place + 1).includes(m.id));
@@ -179,7 +187,17 @@ export class Queue {
       this.isBack({ ...item, workspaceId });
     }
     now.forEach((m, pos) => this.app.store.queued.put({ ...m, pos }));
+    this.backAlready((ids) => [...ids, ...items.map((m) => m.id).filter((id) => !ids.includes(id))]);
     this.app.changed();
+  }
+
+  /** The ids of what was put back and not taken out again since, the latest last. */
+  private backAlready(change?: (ids: string[]) => string[]): string[] {
+    const id = "queue.back";
+    const ids = JSON.parse(this.app.store.settings.get(id)?.value ?? "[]") as string[];
+    const next = change?.(ids).slice(-this.rememberBack);
+    if (next && next.join() !== ids.join()) this.app.store.settings.put({ id, value: JSON.stringify(next) });
+    return next ?? ids;
   }
 
   pause(workspaceId: string, paused: boolean): void {

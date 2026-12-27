@@ -67,6 +67,9 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }
     throw new Error("that message has gone out already");
   };
+  /** The windows that have a message open, and what was put back already, by its id: as in core/queue.ts. */
+  const editors = new Map<string, Set<string>>();
+  const back = new Set<string>();
   const pickSkill = (pick: SkillPick) => {
     const id = typeof pick === "string" ? pick : pick.id;
     const s = demo.state();
@@ -308,9 +311,13 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }),
     "queue.update": (p) => change(() => Object.assign(queued(p.id).item, { text: p.text })),
     "queue.hold": (p) => change((s) => {
+      const windows = editors.get(p.id) ?? new Set();
+      editors.set(p.id, windows);
+      if (p.on) windows.add(p.by ?? "");
+      else windows.delete(p.by ?? "");
       for (const q of Object.values(s.queued)) {
         q.editing = q.editing?.filter((id) => id !== p.id);
-        if (p.on && q.items.some((m) => m.id === p.id)) (q.editing ??= []).push(p.id);
+        if (windows.size && q.items.some((m) => m.id === p.id)) (q.editing ??= []).push(p.id);
       }
     }),
     "queue.move": (p) => change(() => {
@@ -318,9 +325,9 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const rest = q.items.filter((m) => m !== item);
       q.items = rest.toSpliced(p.to, 0, item).map((m, pos) => ({ ...m, pos }));
     }),
-    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
-    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) (q.gone ??= {})[m.id] = "removed"; return { items, line: items.map((m) => m.id) }; }),
-    "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); q.items = [...q.items, ...p.items].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
+    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); back.delete(p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
+    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) { back.delete(m.id); (q.gone ??= {})[m.id] = "removed"; } return { items, line: items.map((m) => m.id) }; }),
+    "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); const again = p.items.filter((m) => !back.has(m.id) && !q.items.some((x) => x.id === m.id)); if (!again.length) return; for (const m of again) { back.add(m.id); delete q.gone?.[m.id]; } q.items = [...q.items, ...again].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
     "queue.pause": (p) => change(() => void Object.assign(queue(p.workspaceId), { paused: p.paused, pausedBy: undefined })),
     "queue.send": (p) => change(() => {
       mayType(p.workspaceId, p.force);

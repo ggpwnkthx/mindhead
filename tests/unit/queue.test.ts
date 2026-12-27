@@ -404,6 +404,29 @@ describe("taking out and putting back", () => {
     expect(texts()).toEqual(["better", "one", "three"]);
   });
 
+  test("trying it again after it was delivered brings nothing back, also after a restart", async () => {
+    const [one] = lineUp("one", "two");
+    for (const taken of [app.queue.delete(one!.id), app.queue.clear(config.id)]) {
+      back(taken);
+      typed.length = 0;
+      (app.queue as any).turns.clear();
+      await flush();
+      expect(typed).toEqual([taken.items[0]!.text]);
+      back(taken);
+      expect(texts()).not.toContain(taken.items[0]!.text);
+      app.store.close();
+      const { live: was } = app.workspaces as any;
+      app = new Controller();
+      (app.workspaces as any).live = was;
+      back(taken);
+      expect(texts()).not.toContain(taken.items[0]!.text);
+    }
+    // One that is removed once more can be put back once more.
+    const [three] = lineUp("three");
+    for (let i = 0; i < 2; i++) back(app.queue.delete(three!.id));
+    expect(texts()).toContain("three");
+  });
+
   test("all of them go back in their order, ahead of what was lined up since", () => {
     const [one] = lineUp("one", "two", "three");
     app.queue.move(one!.id, 2);
