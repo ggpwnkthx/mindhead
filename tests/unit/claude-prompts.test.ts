@@ -64,6 +64,8 @@ test("a box to write in is told from what takes its place", () => {
   expect(claudeScreen(MCP)).toEqual({ box: false, asks: true, dialog: "New MCP server found in this project: x" });
   expect(claudeScreen(AUTO)).toEqual({ box: false, asks: true, dialog: "Make auto mode your default permission mode?" });
   expect(claudeScreen(QUESTION)).toMatchObject({ box: false, asks: true });
+  // A menu that somebody opened themselves, below what was said.
+  expect(claudeScreen(`❯ do the thing\n● Done\n${"▔".repeat(60)}\n  Select model\n  ❯ 1. Default\n    2. Opus\n  ↑/↓ to navigate · enter to save · esc to cancel`)).toEqual({ box: false, asks: true, dialog: "Select model" });
   expect(claudeScreen(DRAFT)).toEqual({ box: false, asks: true, dialog: "Bash command" });
   // Somebody looks at what was said, and the dialog is behind that.
   expect(claudeScreen(HISTORY)).toEqual({ box: false, asks: true });

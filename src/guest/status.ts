@@ -450,7 +450,8 @@ export function claudeScreen(shown: string): { box: boolean; asks: boolean; dial
   const titled = (from: number) => ({ box: false, asks: true, dialog: from < 0 ? undefined : lines.slice(from + 1).find((l) => /\p{L}/u.test(l)) });
   const bottom = lines.findLastIndex(across);
   const end = lines.slice(-2).join(" ");
-  if (KEYS.test(end)) return titled(bottom);
+  // A menu that somebody opened has another line above it.
+  if (KEYS.test(end)) return titled(lines.findLastIndex((l) => /^[─▔]{10}/.test(l)));
   if (BEHIND.test(end)) return { box: false, asks: true };
   const top = lines.slice(0, Math.max(bottom, 0)).findLastIndex(across);
   const above = lines.slice(Math.max(top - 2, 0), Math.max(top, 0)).map((l) => l.toLowerCase());
