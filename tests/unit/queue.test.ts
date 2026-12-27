@@ -17,7 +17,7 @@ const live = () => (app.workspaces as any).live.get(config.id);
 const agent = (state: AgentState, since = Date.now(), rest: Partial<Workspace["agent"]> = {}) => { live().agent = { state, since, ...rest }; };
 const working = () => agent("working");
 const idle = (ms = 0) => agent("idle", Date.now() - ms);
-const flush = async () => { await (app.queue as any).flush(); };
+const flush = async () => { (app.queue as any).flush(); await Bun.sleep(0); };
 const news = async () => { await (app.messenger as any).deliver(config.id); };
 const texts = () => app.queue.view(config.id).items.map((m) => m.text);
 

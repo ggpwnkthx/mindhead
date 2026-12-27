@@ -1002,6 +1002,10 @@ export interface QueuedMessage {
   by?: Said["by"];
   /** It was meant to go in at once, but its agent was still starting: it goes before what was lined up, even if that is paused. */
   first?: boolean;
+  /** It is being sent at once right now. Found at a start of Mindhead, it was when the last one ended. */
+  sending?: boolean;
+  /** It may have gone in: no answer came, and its workspace couldn't write down what was typed. Only a person sends it again. */
+  maybe?: boolean;
 }
 
 /** What was taken out of a queue, with the ids of the whole line as it was, so that it can be put back at its place. */
@@ -1010,8 +1014,11 @@ export interface TakenOut {
   line: string[];
 }
 
-/** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. "unsure": its workspace didn't answer in time, so it is in the queue, which finds out and types it if it wasn't. */
-export type SentHow = "sent" | "later" | "started" | "unsure";
+/** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. "unsure": its workspace didn't answer in time, so it is in the queue, which finds out and types it if it wasn't. "maybe": the same, but its workspace can't write down what was typed, so nobody can find out, and it is only sent again by a person. */
+export type SentHow = "sent" | "later" | "started" | "unsure" | "maybe";
+
+/** An orchestrator, and what became of the goal it was given. A new one just has it, and then nothing is said of that. */
+export type Begun = Workspace & { how?: SentHow };
 
 /** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
 export interface Said {

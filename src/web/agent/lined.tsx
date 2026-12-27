@@ -132,7 +132,7 @@ export function Lined({ w }: { w: Workspace }) {
   const { q, items, gone } = useLine(w);
   const open = useEdits();
   const say = useSay(w);
-  const why = awayWhy(w, q) ?? say.why ?? (items.every((m) => q?.editing?.includes(m.id)) ? `Waiting while you edit ${items.length === 1 ? "it" : "them"}.` : undefined);
+  const why = awayWhy(w, q) ?? (items.length && items.every((m) => m.maybe) ? "Not sent again by itself." : undefined) ?? say.why ?? (items.every((m) => q?.editing?.includes(m.id)) ? `Waiting while you edit ${items.length === 1 ? "it" : "them"}.` : undefined);
   if (!items.length && !gone.length) return null;
   const move = (id: string, to: number) => void attempt(() => rpc("queue.move", { id, to }));
   return (
@@ -205,6 +205,7 @@ function Queued({ m, n, last, editing, gone, move, w }: { m: QueuedMessage; n: n
       ) : (
         <button type="button" className="queue-text" onClick={() => openEdit(m)} data-tip="Edit it">{m.text}</button>
       )}
+      {m.maybe && !gone && !editing && <span className="queue-maybe" data-tip="Its workspace didn't answer, and can't write down what was typed. Look in its terminal, then send it again or remove it">May not have arrived</span>}
       {gone ? <div className="queue-gone"><p role="status">{GONE[gone]}</p><Button kind="ghost" onClick={cancel}>Discard</Button><Button kind="primary" icon={ListPlus} disabled={!draft.trim()} onClick={() => void save()}>Queue</Button></div>
         : editing ? <><Button kind="primary" onClick={() => void save()}>Save</Button><IconButton icon={X} label="Cancel" onClick={cancel} /></> : <>
           <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />

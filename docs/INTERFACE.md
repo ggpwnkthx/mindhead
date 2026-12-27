@@ -278,7 +278,17 @@ Sent again after the prompt, it only gets its Enter if it still stands there.
 
 If a workspace doesn't answer in time when you send something at once, or its connection
 breaks just then, the message waits first in the queue, and the notice says so. Mindhead then
-finds out whether it was typed, and types it only if it wasn't.
+finds out whether it was typed, and types it only if it wasn't. The same goes for a goal or issues
+you give to an orchestrator. A queued message you send at once stays in the list until it is known
+to have gone in; until then it can't be edited, removed or sent again.
+
+If the workspace can't write down what was typed, because its home is full for one, Mindhead can't
+find out. The message then stays in the queue, marked "May not have arrived", and doesn't go out by
+itself; the ones after it do. Look in the terminal, then send it again or remove it. If you change its
+text, it goes out like any other.
+
+A message to an agent whose harness has ended starts it. If it comes up at a prompt, the message
+waits in the queue until that is over, also if you chose "Type it there".
 
 A message you are editing doesn't go out: the one after it goes first, or the queue
 waits for you. That ends when you save or cancel, and a few minutes after its page was

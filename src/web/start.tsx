@@ -17,7 +17,7 @@ import { pathOf, projectSettingsPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { FillFirst, SaveTemplate, TemplatePick, useTemplates } from "./snippets.tsx";
 import { loginTrouble } from "./status.ts";
-import { attempt, go, plural, rpc, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
+import { attempt, go, plural, rpc, sentWords, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
 import { Button, Choice, Dialog, isMod, keyName, Menu, Notice, Pick, Row, Segmented } from "./ui.tsx";
 import { SkillPicker, skillPickId } from "./workspace-skills.tsx";
 import "./start.css";
@@ -134,6 +134,8 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
     if (leading) {
       const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true, force }));
       if (!r.ok) return;
+      const { how } = r.value;
+      if (how && how !== "sent") toast(sentWords("")(how));
       setPrefs({ lastProject: project.id });
       setText("");
       templates.sent();

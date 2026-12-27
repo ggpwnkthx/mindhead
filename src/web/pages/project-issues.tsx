@@ -7,7 +7,7 @@ import { typeInto } from "../at-prompt.tsx";
 import { findIssues, useIssues, type Workers, workersOf } from "../issues.ts";
 import { openWorkspace } from "../nav.ts";
 import { projectPath, workspacePath } from "../route.ts";
-import { ago, attempt, go, plural, rpc, toast, useApp, useAtLeast, useClock, useNarrow, useRoute } from "../store.ts";
+import { ago, attempt, go, plural, rpc, sentWords, toast, useApp, useAtLeast, useClock, useNarrow, useRoute } from "../store.ts";
 import { type Column, Table } from "../ui/table.tsx";
 import { Act, Badge, Button, Empty, IconButton, Loading, Notice, StatusDot } from "../ui.tsx";
 import { useStatus, useTaskLook } from "../views/kit.ts";
@@ -57,7 +57,7 @@ function useActs(projectId: string, lead: Workspace | undefined) {
     give: async (numbers: number[]) => {
       const what = numbers.length === 1 ? `#${numbers[0]}` : plural(numbers.length, "issue");
       const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.issues", { projectId, numbers, force }));
-      if (r.ok) went(lead ? `Gave ${what} to the orchestrator` : `Started an orchestrator on ${what}`, r.value);
+      if (r.ok) went(sentWords(lead ? `Gave ${what} to the orchestrator` : `Started an orchestrator on ${what}`)(r.value.how ?? "sent"), r.value);
       return r.ok;
     },
     start: async (number: number) => {
