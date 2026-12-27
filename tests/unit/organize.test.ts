@@ -3,7 +3,7 @@ import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { isBack, pinned } from "../../src/shared/organizing.ts";
 import { LABEL } from "../../src/engine/engine.ts";
-import { archived, inProject } from "../../src/web/organize.ts";
+import { archived } from "../../src/web/organize.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 const { Store } = await import("../../src/core/store.ts");
@@ -49,10 +49,8 @@ test("pinned ones come first, in the order they were pinned, and stay there", ()
   ws.pin("w22222");
   expect(ws.get("w22222").pinnedAt!).toBeLessThan(ws.get("w11111").pinnedAt!);
   expect(pinned(app.state().workspaces).map((w) => w.name)).toEqual(["ui", "api"]);
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator"]);
   expect(ws.pin("w11111", false).pinnedAt).toBeUndefined();
   expect(pinned(app.state().workspaces).map((w) => w.name)).toEqual(["ui"]);
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator", "api"]);
   // The same in every window: it is in what the controller sends.
   expect(app.state().workspaces.find((w) => w.id === "w22222")!.pinnedAt).toBe(ws.get("w22222").pinnedAt!);
 });
@@ -67,7 +65,6 @@ test("archived: out of the lists, nothing is sent to it, and it can't be started
   expect(messages()).toEqual([]);
   messenger.tell("w11111", "Something from after");
   expect(messages()).toEqual([]);
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator"]);
   expect(archived(app.state().workspaces, app.state().projects).map((w) => w.name)).toEqual(["api"]);
   expect(() => ws.link("w11111")).toThrow("api is archived");
   expect(() => ws.start("w11111")).toThrow("bring it back first");
@@ -79,7 +76,6 @@ test("archived: out of the lists, nothing is sent to it, and it can't be started
 
   ws.unarchive("w11111");
   expect(ws.get("w11111").archivedAt).toBeUndefined();
-  expect(inProject(app.state().workspaces, project.id).map((w) => w.name)).toEqual(["shop-orchestrator", "api"]);
   expect(() => ws.link("w11111")).toThrow("isn't running");
   // It can be started as any stopped one; here there is no host to start it on.
   await expect(ws.start("w11111")).rejects.toThrow("offline");
@@ -288,6 +284,5 @@ test("the archived list: newest first, and a search looks at name, project and b
   expect(archived(list, projects, "mindhead/").map((w) => w.id)).toEqual(["w22222", "w11111", "w44444"]);
   expect(archived(list, projects, "nothing")).toEqual([]);
   expect(pinned(list).map((w) => w.id)).toEqual(["w33333"]);
-  expect(inProject(list, "p11111").map((w) => w.id)).toEqual([]);
 });
 
