@@ -1,6 +1,6 @@
 /** Everything there is to go to or to do, by typing a part of its name. */
 
-import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Plus, Search, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Bot, CalendarClock, ChartColumn, CirclePlay, CircleStop, FolderGit2, GitPullRequest, Globe, History, IdCard, Inbox, Keyboard, LayoutDashboard, MessagesSquare, Moon, NotebookPen, Pin, PinOff, Play, Plus, Search, Settings, SquareTerminal, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notWeb } from "../shared/ports.ts";
 import { fill, forProject } from "../shared/snippets.ts";
@@ -68,8 +68,8 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
             { id: "publish", group: mine, label: "Publish", note: "Under Changes: push the branch and open a pull request", icon: GitPullRequest, run: () => openTab(here.id, { tab: "changes" }) },
             { id: "stop", group: mine, label: "Stop", icon: CircleStop, run: () => stop(here, () => order(here.id, { do: "stop" })) },
             ...forProject(app.commands, here.projectId).flatMap((c): Entry[] => [
-              { id: `run-${c.id}`, group: mine, label: `Run ${c.name}`, note: c.command, icon: SquareTerminal, run: () => order(here.id, { do: "command", command: c.id }) },
-              ...(shellInFront.get() ? [{ id: `type-${c.id}`, group: mine, label: `Type ${c.name} in the shell in front`, note: "Without pressing Enter", icon: SquareTerminal, run: () => order(here.id, { do: "command", command: c.id, terminal: shellInFront.get() }) }] : []),
+              { id: `run-${c.id}`, group: mine, label: `Run ${c.name}`, note: c.command, icon: Play, run: () => order(here.id, { do: "command", command: c.id }) },
+              ...(shellInFront.get() ? [{ id: `type-${c.id}`, group: mine, label: `Type ${c.name} in the shell in front`, note: "Without pressing Enter", icon: Keyboard, run: () => order(here.id, { do: "command", command: c.id, terminal: shellInFront.get() }) }] : []),
             ]),
             ...forProject(app.templates, here.projectId).map((t): Entry => ({
               id: `tpl-${t.id}`, group: mine, label: say!.now ? `Send template ${t.name} to this agent` : `Queue template ${t.name} for this agent`, note: firstLine(fill(t.body, knownIn(app, here)).text), icon: NotebookPen,

@@ -65,7 +65,7 @@ export function AgentShell({ w, rest }: TabProps) {
         <IconButton icon={Plus} label="New shell" onClick={() => void startShell(w)} />
         <span className="grow" />
         {look && <StatusBadge look={look} />}
-        {mine.length > 0 && <Menu align="end" trigger={(m) => <Button kind="ghost" icon={Play} className="can-shrink" aria-label="Saved commands" {...m}><span>Saved commands</span></Button>} items={commandItems(mine, !!inFront, (c, where) => void runCommand(w, c, where === "here" ? inFront : undefined))} />}
+        <Menu align="end" trigger={(m) => <Button kind="ghost" icon={Play} className="can-shrink" aria-label="Saved commands" {...m}><span>Saved commands</span></Button>} items={commandItems(mine, !!inFront, (c, where) => void runCommand(w, c, where === "here" ? inFront : undefined))} />
         {front && !(front.kind === "agent" && front.running) && <IconButton icon={X} label={`Close ${front.title}`} onClick={() => void attempt(() => rpc("terminal.close", { id: w.id, terminal: front.id }))} />}
       </div>
       <div className="shell-body" data-part="terminal">

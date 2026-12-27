@@ -1,13 +1,13 @@
 /** Prompt templates and saved commands: what a person keeps, and where it is offered. */
 
-import { ChevronDown, Copy, NotebookPen, Plus, SquarePen, SquareTerminal, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Keyboard, NotebookPen, Play, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ProjectsPick } from "./agent-settings.tsx";
 import { type Blank, blanks, fill, forProject, knownFor, nextBlank, type Scope } from "../shared/snippets.ts";
 import type { AppState, PromptTemplate, SavedCommand, Workspace } from "../shared/types.ts";
 import { useDraft, withInserted } from "./drafts.ts";
 import { sayTo } from "./say.ts";
-import { attempt, firstLine, rpc, titleOf, toast, useApp } from "./store.ts";
+import { attempt, firstLine, go, rpc, titleOf, toast, useApp } from "./store.ts";
 import { Act, Button, Confirm, Dialog, Field, IconButton, isMod, type Item, keyName, Menu, Notice, PageHead, Row, Switch } from "./ui.tsx";
 
 // ── The settings page ────────────────────────────────────────────────────
@@ -97,7 +97,7 @@ function Commands() {
   return (
     <>
       <header id="set-commands" className="page-head"><h2>Terminal commands</h2>{!adding && <Button icon={Plus} onClick={() => setAdding(true)}>Add a command</Button>}</header>
-      <p className="muted">Shell commands you run in a workspace. They are in the menu at the end of the tabs and in the search. Each opens a shell of its own, named after the command.</p>
+      <p className="muted">Shell commands you run in a workspace. They are under “Saved commands” in an agent's Shell tab, and in the search ({keyName("K")}). Each opens a shell of its own, named after the command.</p>
       {adding && <CommandForm onClose={() => setAdding(false)} />}
       {!adding && !commands.length && <p className="muted">None yet.</p>}
       {commands.map((c) => <CommandCard key={c.id} c={c} />)}
@@ -297,13 +297,12 @@ export const shellInFront = {
   set(id: string | undefined) { if (id !== inFront) inFront = id; },
 };
 
-/** What a menu of saved commands shows: each of them for a new shell, and for the one in front where there is one. */
+/** What a menu of saved commands shows: each of them for a new shell, and for the one in front where there is one. A row says which of the two it is, also without its heading. */
 export function commandItems(commands: SavedCommand[], inFront: boolean, run: (c: SavedCommand, where: "new" | "here") => void): Item[] {
-  if (!commands.length) return [];
-  const entry = (c: SavedCommand, where: "new" | "here"): Item => ({ label: c.name, note: c.command, icon: SquareTerminal, run: () => run(c, where) });
+  if (!commands.length) return [{ title: "No saved commands for this project" }, { label: "Add one", icon: Plus, run: () => go("/settings/snippets/commands") }];
   return [
-    ...(inFront ? [{ title: "Type it in this shell, without Enter" }, ...commands.map((c) => entry(c, "here"))] : []),
-    { title: "Run it in a new shell" },
-    ...commands.map((c) => entry(c, "new")),
+    { title: "In a new shell" },
+    ...commands.map((c): Item => ({ label: `Run ${c.name}`, note: c.command, icon: Play, run: () => run(c, "new") })),
+    ...(inFront ? [{ title: "Into this shell, without Enter" }, ...commands.map((c): Item => ({ label: `Type ${c.name}`, note: c.command, icon: Keyboard, run: () => run(c, "here") }))] : []),
   ];
 }

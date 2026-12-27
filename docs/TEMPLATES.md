@@ -62,9 +62,11 @@ A command runs in the workspace you are looking at:
 - from "Saved commands" in the agent's Shell tab;
 - from the search, which lists the commands for the workspace you are in.
 
-It opens a shell of its own, named after the command, and runs it there. If a
-shell is in front, the menu and the search also offer to type it into that
-shell instead, without pressing Enter, so that you can look before you run it.
+"Run tests" opens a shell of its own, named after the command, and runs it there.
+If a shell is in front, the menu and the search also have "Type tests", which
+types the command into that shell without pressing Enter, so that you can look
+before you run it. For a project without commands the menu says so, and "Add one"
+goes to Settings > Templates.
 
 A command can be marked to run by itself whenever a workspace of its project
 starts, in a shell of its own, like the project's setup command. It doesn't
