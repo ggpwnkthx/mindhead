@@ -13,11 +13,20 @@ export const comboboxField = (list: string, chosen: string | undefined, open: bo
 /**
  * A box with its rows of hits. `list` is the list's id. A row is told apart by
  * `rows`: by a name, or by the thing itself. So another row in the same place
- * gets another id, and is read out. `first` is the row that is chosen at first.
+ * gets another id, and is read out. `keyOf` can name the same row in a new answer.
  * With `none`, no row is chosen until an arrow is pressed.
  */
-export function useCombobox(list: string, rows: (string | object)[], first = 0, none = false) {
-  const [at, setAt] = useState(first);
+export function useCombobox<T extends string | object>(list: string, rows: T[], { first, none, keyOf }: { first?: string; none?: boolean; keyOf?(row: T): string } = {}) {
+  const [selected, select] = useState<string | T | undefined>(first);
+  const keys = rows.map((row) => keyOf?.(row) ?? row);
+  const at = selected === undefined ? -1 : keys.indexOf(selected);
+  // If two rows have the same name, only the exact row can keep the choice.
+  const picked = selected !== undefined && at >= 0 && at === keys.lastIndexOf(selected) ? at : rows.findIndex((row) => row === selected);
+  const setAt = (i?: number) => {
+    const key = i === undefined ? undefined : keys[i];
+    select(i !== undefined && key !== undefined && keys.indexOf(key) !== keys.lastIndexOf(key) ? rows[i] : key);
+  };
+  if (!none && selected !== undefined && picked < 0) select(undefined);
   const numbers = useRef({ of: new WeakMap<object, number>(), last: 0 });
   const ids = rows.map((row) => {
     if (typeof row === "string") return `${list}-${row.replace(/\s+/g, "_")}`;
@@ -25,8 +34,7 @@ export function useCombobox(list: string, rows: (string | object)[], first = 0, 
     if (!of.has(row)) of.set(row, ++numbers.current.last);
     return `${list}-${of.get(row)}`;
   });
-  // A new answer may have fewer rows than the last.
-  const chosen = none ? -1 : Math.max(0, Math.min(at, rows.length - 1));
+  const chosen = none || !rows.length ? -1 : Math.max(0, picked);
   return {
     chosen, setAt,
     field: comboboxField(list, ids[chosen], rows.length > 0),

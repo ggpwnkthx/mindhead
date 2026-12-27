@@ -57,7 +57,7 @@ describe("restoring a hunk that is a whole file", () => {
     "diff --git a/old.ts b/old.ts\ndeleted file mode 100644\n--- a/old.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n",
     "diff --git a/kept.ts b/kept.ts\n--- a/kept.ts\n+++ b/kept.ts\n@@ -1 +1 @@\n-was\n+is\n",
   ].join(""));
-  const props = { w: app.workspaces.find((w) => w.id === "w_checkout")!, diff: { files, truncated: false }, reload() {}, viewed: { has: () => false, set() {} }, openFile() {} };
+  const props = { w: app.workspaces.find((w) => w.id === "w_checkout")!, diff: { files, truncated: false, base: "a".repeat(40) }, reload() {}, viewed: { has: () => false, set() {} }, openFile() {} };
 
   test("each button says what it does", () => {
     const page = renderToStaticMarkup(<ChangesTab {...props} />);
@@ -95,7 +95,7 @@ describe("restoring a hunk that is a whole file", () => {
     expect(calls).toEqual([]);
 
     await (question.props.run as () => Promise<boolean>)();
-    expect(calls).toEqual([["repo.restore", expect.objectContaining({ id: "w_checkout", path: "new.ts" })]]);
+    expect(calls).toEqual([["repo.restore", expect.objectContaining({ id: "w_checkout", path: "new.ts", hunk: expect.objectContaining({ base: props.diff.base }) })]]);
     notice!.action!.run();
     await new Promise((done) => setImmediate(done));
     expect(calls[1]).toEqual(["repo.restore", expect.objectContaining({ path: "new.ts", undo: true })]);

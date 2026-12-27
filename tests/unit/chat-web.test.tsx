@@ -311,6 +311,35 @@ describe("an address that leads to a message", () => {
     expect(page.document.activeElement).toBe(box);
   });
 
+  test("a draft whose box got the keyboard back from search leaves it to the hit", async () => {
+    const id = "back-to-draft";
+    const hit = said(5, "needle");
+    answer = (q) => part([hit], q, "full");
+    hash = `#/w/${id}/chat`;
+    await page.show(() => <><textarea autoFocus defaultValue="half a sentence" /><Page id={id} /></>);
+    expect(page.document.activeElement).toBe(page.get("textarea"));
+    hash = location.hash = `#/w/${id}/chat/${hit.at}/needle`;
+    await page.redraw();
+    await page.pass(0);
+    expect(page.document.activeElement).toBe(page.get('.chat-rows [aria-current="true"]'));
+  });
+
+  test("an empty box that was focused during a lookup keeps the keyboard", async () => {
+    const id = "empty-while-looking";
+    const hit = said(5, "needle");
+    let come = () => {};
+    const coming = new Promise<void>((done) => { come = done; });
+    answer = (q) => coming.then(() => part([hit], q, "full"));
+    hash = location.hash = `#/w/${id}/chat/${hit.at}/needle`;
+    await page.show(() => <><textarea /><Page id={id} /></>);
+    const box = page.get("textarea");
+    await page.click(box);
+    come();
+    await page.pass(0);
+    expect(page.all('.chat-rows [aria-current="true"]')).toHaveLength(1);
+    expect(page.document.activeElement).toBe(box);
+  });
+
   test("a long message that is folded is opened for it", async () => {
     const long = { ...said(5), kind: "person", text: `${"word ".repeat(400)}needle` } as ActivityEvent;
     await open("long", long.at, "needle", [said(1), long]);

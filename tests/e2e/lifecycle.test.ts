@@ -542,13 +542,13 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
 
     test("review: notes and commits", async () => {
       const id = app.workspaces.find("locked").id;
-      const { text } = await app.workspaces.link(id).call<{ text: string }>("repo.diff", {});
+      const { text, base } = await app.workspaces.link(id).call<{ text: string; base: string }>("repo.diff", {});
       expect(text).toContain("+two");
       expect(text).toContain("new file.txt");
       // One hunk goes back the way it was, and Undo brings it back again.
       const link = app.workspaces.link(id);
       const diff = async () => (await link.call<{ text: string }>("repo.diff", {})).text;
-      const hunk = hunkRef(parseDiff(text).find((f) => f.path === "file.txt")!.hunks[0]!);
+      const hunk = hunkRef(parseDiff(text).find((f) => f.path === "file.txt")!.hunks[0]!, base);
       await link.call("repo.restore", { path: "file.txt", hunk });
       expect(await diff()).not.toContain("+two");
       await link.call("repo.restore", { path: "file.txt", hunk, undo: true });

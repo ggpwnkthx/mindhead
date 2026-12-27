@@ -277,8 +277,9 @@ The question shows the prompt's line, if Mindhead knows it, and has "Open termin
 "Type it there". Until you choose that, nothing is typed: a queued message stays at its
 place, and what you wrote stays in its box. The same goes for review notes, for a pull
 request's feedback, and for a goal or issues you give to an orchestrator. "Type it there" is
-for the terminal that was at the prompt: if its harness has ended or been started anew by
-then, the message waits in the queue. Mindhead doesn't notice every prompt:
+for the terminal that was at the prompt. If its harness has ended or been started anew by
+then, that permission expires. The message is typed if no prompt is known there, and waits
+in the queue otherwise. Mindhead doesn't notice every prompt:
 [SECURITY.md](SECURITY.md#prompts-in-a-harnesss-terminal) says which it knows of.
 If a prompt comes up in the moment between a text and its Enter, the Enter isn't pressed,
 and the notice says that the text may stand in the terminal already. A queued message stays
@@ -302,8 +303,10 @@ find out. The message then stays in the queue, marked "May not have arrived", an
 itself; the ones after it do. Look in the terminal, then send it again or remove it. If you change its
 text, it goes out like any other.
 
-A message to an agent whose harness has ended starts it. Two that come together start it once,
-and the second waits in the queue. If it comes up at a prompt, the message
+A message sent at once to an agent whose harness has ended starts it. The message box says
+**Queue** in that state and holds the message with "Its harness isn't running." Use
+**Send now** or **Continue** to start it. When two messages come in together to be sent at once,
+they start it once and the second waits in the queue. If it comes up at a prompt, the message
 waits in the queue until that is over, also if you chose "Type it there". One whose task was
 typed before goes on with its conversation and isn't given the task again. If the conversation
 is gone, the agent is told that, and you tell it what is left.
@@ -403,11 +406,11 @@ The button and tooltip say **Remove this added file**, and the window asks for
 confirmation. An empty added file has no hunk to restore. Restoring the hunk
 of a deleted text file brings the file back.
 
-Restore checks the current diff for the same file, the same line range in the
-base version, and the same hunk text, including its displayed context. It
+Restore checks the current diff for the same base commit, file, line range in
+the base, and hunk text, including its displayed context. It
 compares a short checksum of that text as shown, so control characters don't
-count. It refuses if that hunk is gone or Git cannot apply the reverse patch. An edit
-elsewhere can shift working-tree line numbers without preventing the restore.
+count. It refuses if the base commit changed, the hunk is gone, or Git cannot apply the
+reverse patch. An edit elsewhere can shift working-tree line numbers without preventing the restore.
 **Undo** in the notice applies the patch again. Git refuses if it no longer
 fits. The workspace keeps up to 20 undo patches in memory until it restarts.
 
@@ -700,7 +703,8 @@ it was, when, and shows the words around the match. Enter takes you to its place
 
 - What was said opens the agent's Chat at that message. The message has a blue edge for a moment,
   and the words stay marked in it. Older messages are loaded up to there first, which can take a
-  moment in a long conversation.
+  moment in a long conversation. When the message appears, it gets the keyboard unless you
+  moved focus while waiting or are still using the search of that conversation.
 - What was found on a terminal opens the terminal at that line, with the word marked.
 - What the chat can't show is shown as it was said, with the reason and "Open terminal" if the
   agent runs. That is so for a review note that wasn't sent, for words far down in a very long

@@ -10,7 +10,7 @@ import { openTab, useVisit } from "../nav.ts";
 import { type Order, useOrders } from "../orders.ts";
 import { putAway, unarchive } from "../organize.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
-import { AGENT_TABS, type AgentTab, projectPath, type Route, workspacePath } from "../route.ts";
+import { AGENT_TABS, type AgentTab, projectPath, type Route, saidIn, workspacePath } from "../route.ts";
 import { ConversationSearch, type Left, PassageTab, placeOf, useLeft, whyNot } from "../search.tsx";
 import { PhoneBar } from "../shell/nav.tsx";
 import { SendTemplate } from "../snippets.tsx";
@@ -68,17 +68,18 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
     return () => window.removeEventListener("focus", look);
   }, [w.id, w.agent.since, w.agent.state]);
 
+  const goesToMessage = route.reading === "chat" && !!saidIn(route.rest);
   // The keyboard goes to the answer, which takes it by itself, or else to the message, or to the terminal. So it does
-  // when it was in something that is no longer there. On a phone nothing takes it.
+  // when it was in something that is no longer there. A message link leaves focus to Chat.
   useEffect(() => {
-    if (narrow) return;
+    if (narrow || goesToMessage) return;
     const timer = setTimeout(() => {
       const now = document.activeElement;
       if (now && now !== document.body && !now.closest('[data-part="nav"]')) return;
       (page.current?.querySelector<HTMLElement>(".say textarea") ?? page.current?.querySelector<HTMLElement>(".xterm-helper-textarea") ?? page.current?.querySelector<HTMLElement>(".agent-tabs [aria-current]"))?.focus();
     });
     return () => clearTimeout(timer);
-  }, [w.id, tab, both, running]);
+  }, [w.id, tab, both, running, goesToMessage]);
 
   const [finding, setFinding] = useState<true | Left>();
   useLeft(w.id, setFinding);

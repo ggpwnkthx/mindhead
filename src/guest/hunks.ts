@@ -14,13 +14,13 @@
 import { withoutControls } from "../shared/plain.ts";
 import { type Line, name } from "../web/diff.ts";
 
-/** How a hunk is named: where it is, and what its lines say. */
-export interface HunkRef { header: string; hash: string }
+/** How a hunk is named: the base it was compared with, where it is, and what its lines say. */
+export interface HunkRef { base: string; header: string; hash: string }
 
 /** What restoring a hunk needs from the repository. */
 export interface Tree {
   /** The diff of the whole branch, base against the working tree, as git writes it: the one the window shows. */
-  diff(): Promise<Uint8Array>;
+  diff(): Promise<{ bytes: Uint8Array; base: string }>;
   /** Puts a patch into the working tree, or takes it out again. It fails, changing nothing, if it doesn't fit. */
   apply(patch: Uint8Array, reverse: boolean): Promise<void>;
 }
@@ -39,10 +39,11 @@ function hashOf(lines: string[]): string {
 }
 
 /** How the window names a hunk it has read. */
-export function hunkRef(hunk: { header: string; lines: Line[] }): HunkRef {
+export function hunkRef(hunk: { header: string; lines: Line[] }, base: string): HunkRef {
   const old = hunk.lines.filter((l) => l.old !== undefined);
   const fresh = hunk.lines.filter((l) => l.new !== undefined);
   return {
+    base,
     header: `@@ -${old[0]?.old ?? 0},${old.length} +${fresh[0]?.new ?? 0},${fresh.length} @@${hunk.header ? ` ${hunk.header}` : ""}`,
     hash: hashOf(hunk.lines.map((l) => `${l.kind === "add" ? "+" : l.kind === "del" ? "-" : " "}${l.text}`)),
   };
@@ -149,7 +150,8 @@ const KEPT = 20;
  */
 export async function restore(tree: Tree, p: { path: string; hunk: HunkRef; undo?: boolean }): Promise<void> {
   if (!inside(p.path)) throw new Error("only files in the workspace can be restored");
-  const key = `${p.path}\0${p.hunk?.header}\0${p.hunk?.hash}`;
+  if (!p.hunk?.base) throw new Error("The diff didn't name a base commit. Reload Changes before restoring.");
+  const key = `${p.path}\0${p.hunk.base}\0${p.hunk.header}\0${p.hunk.hash}`;
   const late = undoable.get(tree) ?? new Map<string, Uint8Array>();
   undoable.set(tree, late);
   if (p.undo) {
@@ -159,7 +161,9 @@ export async function restore(tree: Tree, p: { path: string; hunk: HunkRef; undo
     late.delete(key);
     return;
   }
-  const patch = hunkPatch(await tree.diff(), p.path, p.hunk ?? { header: "", hash: "" });
+  const { bytes, base } = await tree.diff();
+  if (p.hunk.base !== base) throw new Error("The base commit has changed. Review the current diff before restoring.");
+  const patch = hunkPatch(bytes, p.path, p.hunk);
   if (!patch) throw new Error("that hunk no longer matches the current diff. Nothing was changed.");
   try { await tree.apply(patch, true); } catch { throw new Error("that part of the file changed while that was being restored; nothing was changed"); }
   late.set(key, patch);

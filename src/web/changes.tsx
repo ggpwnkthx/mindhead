@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Copy, Ellipsis, FileText, GitBranch, MessageSquarePlus, Rows3, SendHorizontal, Undo2, WrapText } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { hunkRef } from "../guest/hunks.ts";
+import { hunkRef, type HunkRef } from "../guest/hunks.ts";
 import type { ReviewNote, Workspace } from "../shared/types.ts";
 import { typeInto } from "./at-prompt.tsx";
 import { type PaintedLine, paint, sideBySide, type Span } from "./code.ts";
@@ -19,15 +19,14 @@ const LONG = 800;
 
 // ── The diff, read by the agent’s page ────────────────────────────
 
-export interface Diff { files: FileDiff[]; truncated: boolean }
+export interface Diff { files: FileDiff[]; truncated: boolean; base?: string }
 
 const readDiff = (id: string) => rpc("repo.diff", { id });
 
 export function useDiff(w: Workspace): { diff?: Diff; error?: string; reload(): void } {
   const { result, error, reload } = useRepoRead(w, readDiff);
-  const text = result?.data.text;
-  const truncated = result?.data.truncated ?? false;
-  const diff = useMemo(() => text === undefined ? undefined : { files: parseDiff(text), truncated }, [text, truncated]);
+  const { text, truncated = false, base } = result?.data ?? {};
+  const diff = useMemo(() => text === undefined ? undefined : { files: parseDiff(text), truncated, base }, [text, truncated, base]);
   return { diff, error, reload };
 }
 
@@ -80,7 +79,7 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [writing, setWriting] = useState<string>();
   const [undoing, setUndoing] = useState<FileDiff>();
-  const [removing, setRemoving] = useState<{ path: string; hunk: Hunk }>();
+  const [removing, setRemoving] = useState<{ path: string; hunk: HunkRef }>();
   const list = useRef<HTMLDivElement>(null);
   const files = diff?.files ?? [];
   const isFolded = (f: FileDiff) => Object.hasOwn(folded, f.path) ? folded[f.path] : viewed.has(f) || f.additions + f.deletions > LONG;
@@ -98,8 +97,7 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
   const viewedCount = files.filter(viewed.has).length;
   const pending = notes.filter((n) => !n.sentAt);
   // One hunk goes back to what it was; the rest of the file stays as the agent left it.
-  const restore = async (path: string, hunk: Hunk) => {
-    const ref = hunkRef(hunk);
+  const restore = async (path: string, ref: HunkRef) => {
     const undo = async () => { await attempt(() => rpc("repo.restore", { id: w.id, path, hunk: ref, undo: true }), "The change is back"); reload(); };
     try {
       await rpc("repo.restore", { id: w.id, path, hunk: ref });
@@ -113,8 +111,10 @@ export function ChangesTab({ w, diff, error, reload, reveal, viewed, openFile, s
   };
   // Taking a whole file away is asked about first, as undoing all of its changes is.
   const ask = async (file: FileDiff, hunk: Hunk) => {
-    if (removes(file)) setRemoving({ path: file.path, hunk });
-    else await restore(file.path, hunk);
+    if (!diff?.base) { reload(); toast("The diff didn't name a base commit. Reload Changes before restoring.", { bad: true }); return; }
+    const ref = hunkRef(hunk, diff.base);
+    if (removes(file)) setRemoving({ path: file.path, hunk: ref });
+    else await restore(file.path, ref);
   };
   const controls = !!files.length && <>
     <IconButton icon={allFolded ? ChevronsUpDown : ChevronsDownUp} label={allFolded ? "Unfold all" : "Fold all"} onClick={() => setFolded(Object.fromEntries(files.map((f) => [f.path, !allFolded])))} />

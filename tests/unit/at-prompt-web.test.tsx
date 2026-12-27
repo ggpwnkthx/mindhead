@@ -1,5 +1,6 @@
 /** "Send now" at an agent that waits at a prompt in its terminal: the window asks before anything is typed there (#77). */
 
+import { useState } from "react";
 import { beforeEach, expect, test } from "bun:test";
 import { demoIssues } from "../../src/demo/issues.ts";
 import { demoState } from "../../src/demo/state.ts";
@@ -34,7 +35,7 @@ standIn({
 const page = openPage();
 const { TypeThere } = await import("../../src/web/at-prompt.tsx");
 const { Lined } = await import("../../src/web/agent/lined.tsx");
-const { StartBox } = await import("../../src/web/start.tsx");
+const { StartBox, StartDialog } = await import("../../src/web/start.tsx");
 const { ProjectIssues } = await import("../../src/web/pages/project-issues.tsx");
 const { readIssues } = await import("../../src/web/issues.ts");
 const { sayTo } = await import("../../src/web/say.ts");
@@ -130,6 +131,23 @@ test("a goal for an orchestrator asks the same, keeps what was written on a no, 
   await page.click(page.button("Type it there"));
   expect(calls.slice(1)).toEqual([["orchestrator.begin", { ...p, force: undefined }], ["orchestrator.begin", { ...p, force: true }]]);
   expect(goal().value).toBe("");
+});
+
+test("opening the orchestrator's terminal closes the New agent dialog", async () => {
+  function Start() {
+    const [open, setOpen] = useState(true);
+    return <>{open && <StartDialog project="p_shop" onClose={() => setOpen(false)} />}<TypeThere /></>;
+  }
+  await page.show(() => <Start />);
+  await page.click(page.button("Orchestrator"));
+  await page.type(page.get('textarea[aria-label="The task"]'), "Build the cart");
+  await page.press("Enter");
+  expect(page.get('dialog[aria-label="New agent"]')).toBeDefined();
+  const terminal = page.get('dialog footer a');
+  expect(terminal.getAttribute("href")).toBe("#/w/w_lead/terminal");
+  await page.click(terminal);
+  expect(page.all("dialog")).toEqual([]);
+  expect(calls).toHaveLength(1);
 });
 
 test("so do issues that are given to it", async () => {

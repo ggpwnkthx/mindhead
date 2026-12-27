@@ -144,7 +144,7 @@ export function Palette({ left, here, projectId, onClose, onNew }: { /** A conve
       <div className="palette">
         {talk !== undefined ? <ConversationSearch here={here} initial={talk} left={left} onClose={onClose} /> : <>
         <input
-          autoFocus value={query} onChange={(e) => { setQuery(e.target.value); box.setAt(0); }} placeholder="Search agents and commands" aria-label="Search agents and commands" {...box.field}
+          autoFocus value={query} onChange={(e) => { setQuery(e.target.value); box.setAt(); }} placeholder="Search agents and commands" aria-label="Search agents and commands" {...box.field}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setTalk(query.trim()); } else box.onKeyDown(e, (i) => pick(shown[i]));
           }}

@@ -5,6 +5,7 @@ import { demoState } from "../../src/demo/state.ts";
 import { SKIPPED } from "../../src/shared/search.ts";
 import type { SearchHit, SearchResults } from "../../src/shared/types.ts";
 import type { Order } from "../../src/web/orders.ts";
+import type { Left } from "../../src/web/search.tsx";
 import { openPage } from "./fake-page.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -109,6 +110,28 @@ test("arrows go through the hits of all agents as they are listed, and Enter sho
   await page.press("Enter");
   await page.pass(0);
   expect(did).toEqual(["closed", `/w/w_metrics/chat/${hits[1]!.at}/o`, { do: "show", hit: hits[1], words: "o" }]);
+});
+
+test.each([[true], [false]])("new results keep the chosen hit only if it is still there (%s)", async (stays) => {
+  const old = [hit("w_dark", "*one* two"), hit("w_dark", "*one* and two"), hit("w_dark", "last *one*")];
+  const fresh = [hit("w_dark", "first *two*"), hit("w_dark", "second *two*")];
+  const chosen = hit("w_dark", "one and *two*", { at: old[1]!.at });
+  if (stays) fresh.push(chosen);
+  let finish: (r: SearchResults) => void = () => {};
+  find = (p) => p.query === "one" ? Promise.resolve(results({ hits: old })) : new Promise((done) => { finish = done; });
+  await open();
+  await search("one");
+  await search("two");
+  await page.press("ArrowUp");
+  await page.press("ArrowUp");
+  expect(active()).toEqual(["one and two"]);
+  finish(results({ hits: fresh }));
+  await page.pass(0);
+  const picked = stays ? chosen : fresh[0]!;
+  expect(active()).toEqual([stays ? "one and two" : "first two"]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did.at(-1)).toEqual({ do: "show", hit: picked, words: "two" });
 });
 
 test("a hit can be pressed, and the pointer marks it", async () => {
@@ -362,19 +385,21 @@ describe("the search of one conversation", () => {
     await search("o");
     await page.press("ArrowDown");
     await page.press("Enter");
-    const back: unknown[] = [];
+    const back: Left[] = [];
     const Back = ({ id }: { id?: string }) => { useLeft(id, (left) => back.push(left)); return null; };
     await page.show(() => <><Back /><Back id="w_metrics" /></>);
     expect(back).toEqual([]);
     await page.show(() => <Back id="w_dark" />);
-    const left = { words: "o", where: "everywhere" as const, at: 1, workspaceId: "w_dark" };
-    expect(back).toEqual([left]);
+    expect(back).toEqual([expect.objectContaining({ words: "o", where: "everywhere", workspaceId: "w_dark" })]);
+    const [left] = back;
     visits++;
     await page.redraw();
     expect(back).toHaveLength(1);
+    find = async () => results({ hits: [hits[1]!, hits[0]!, hits[2]!] });
     await page.show(() => <ConversationSearch workspaceId="w_dark" left={left} onClose={() => {}} />);
     await page.pass(250);
-    expect(count()).toBe("2 of 3");
+    expect(active()).toEqual(["two"]);
+    expect(count()).toBe("1 of 3");
   });
 });
 
