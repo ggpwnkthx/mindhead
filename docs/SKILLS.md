@@ -323,7 +323,8 @@ skill, so the lists say that a skill gives no license.
 - **What is left out** is what the authors' own plugins don't give to users: in Matt Pocock's
   repository drafts that may change or go without notice and tools that are no longer looked after,
   and in Compound Engineering a skill for work on the plugin itself (`ce-skill-work`) and a
-  fixture of its tests. This holds after an update, too.
+  fixture of its tests. This holds after an update, too, and a skill whose folder has such a
+  folder in it comes without those files.
 
 These repositories are made to be installed whole, as plugins. Mindhead gives an agent single
 skills, and none of a plugin's commands, agents or hooks. So a skill may refer to things that

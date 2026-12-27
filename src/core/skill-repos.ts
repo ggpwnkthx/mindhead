@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DefaultRepoId } from "../shared/default-repos.ts";
 import { reservedSkill, SKILL_ID_MAX, type GivenSkill } from "../shared/skills.ts";
@@ -32,10 +32,18 @@ const GIVEN = "defaultSkillRepos";
 /** Nobody waits for these, so one that hangs is given up on. */
 const PATIENCE_MS = 10 * 60_000;
 
-const plain = (url: string) => url.replace(/\.git$/, "");
+/** One spelling for the addresses that lead to the same repository. Hosts have no case, and on GitHub neither have names. */
+function plain(url: string): string {
+  const bare = url.replace(/\/+$/, "").replace(/\.git$/, "");
+  const [, at, path] = /^https:\/\/([^/]+)(\/.*)$/.exec(bare) ?? [];
+  if (!at || !path) return bare;
+  const host = at.toLowerCase().replace(/:443$/, "").replace(/^www\.(?=github\.com$)/, "");
+  return `https://${host}${host === "github.com" ? path.toLowerCase() : path}`;
+}
 
 function remote(input: string) {
-  const url = input.startsWith("https://") ? input : `https://github.com/${input}`;
+  const name = input.replace(/\/+$/, "");
+  const url = name.startsWith("https://") ? name : `https://github.com/${name}`;
   const id = /^https:\/\/[\w.-]+(?::\d+)?\/([\w-][\w.-]*\/[\w-][\w.-]*?)(?:\.git)?$/.exec(url)?.[1];
   if (!id) throw new Error("give owner/repo or a public https://host/owner/repo URL");
   return { id, url };
@@ -48,13 +56,14 @@ interface File {
   size: number;
 }
 
-async function tree(dir: string, commit: string): Promise<File[]> {
-  const out = await git(dir, ["ls-tree", "-rlz", commit]);
+/** Without the folders that are left out, so that no skill has their files, not even one whose folder they are in. */
+async function tree(dir: string, commit: string, without: string[], signal?: AbortSignal): Promise<File[]> {
+  const out = await git(dir, ["ls-tree", "-rlz", commit], { signal });
   return out.split("\0").filter(Boolean).map((entry) => {
     const tab = entry.indexOf("\t");
     const [mode, , oid, size] = entry.slice(0, tab).split(/ +/);
     return { path: entry.slice(tab + 1), mode: mode!, oid: oid!, size: Number(size) || 0 };
-  });
+  }).filter((f) => !without.some((w) => f.path.startsWith(w + "/")));
 }
 
 function inside(files: File[], path: string) {
@@ -83,11 +92,12 @@ async function read(dir: string, files: File[]) {
   return Object.fromEntries(files.map((f, i) => [f.path, data[i]!]));
 }
 
-async function scan(dir: string, repository: string, commit: string, without: string[] = []) {
-  const all = await tree(dir, commit);
+async function scan(dir: string, repository: string, commit: string, without: string[], signal: AbortSignal) {
+  const all = await tree(dir, commit, without, signal);
   const skills: RepoSkill[] = [];
   for (const entry of all) {
-    if (entry.path.split("/").at(-1) !== "SKILL.md" || without.some((w) => entry.path.startsWith(w + "/"))) continue;
+    if (entry.path.split("/").at(-1) !== "SKILL.md") continue;
+    signal.throwIfAborted();
     const path = entry.path.slice(0, -"/SKILL.md".length) || ".";
     const files = inside(all, path);
     const exec = files.filter((f) => f.mode === "100755").map((f) => f.path).sort();
@@ -120,7 +130,8 @@ async function scan(dir: string, repository: string, commit: string, without: st
 type Removed = (repository: string, projectId?: string) => void;
 
 export class SkillRepos {
-  private readonly busy = new Set<string>();
+  /** The fetches under way. One that was called off stays here until it has let go of its folder; `done` never fails. */
+  private readonly fetching = new Map<string, { off: AbortController; done: Promise<void> }>();
   private readonly listeners = new Set<Removed>();
   /** Defaults that are being fetched for the first time. */
   private readonly firsts = new Map<string, Promise<void>>();
@@ -134,6 +145,7 @@ export class SkillRepos {
    * stays in the record. Nothing waits for this, and a failure is only noted at the entry.
    */
   async start(): Promise<void> {
+    this.sweep();
     try {
       if (!loadConfig().defaultSkillRepos) return;
     } catch {
@@ -149,6 +161,31 @@ export class SkillRepos {
 
   stop(): void {
     this.ended.abort();
+  }
+
+  /** Mindhead may have ended before a fetch cleared its folder away: one that was removed meanwhile, or never got to be in the list. */
+  private sweep(): void {
+    const root = this.root();
+    let names: string[];
+    try {
+      names = readdirSync(root);
+    } catch {
+      return; // Nothing was fetched yet.
+    }
+    const known = new Set(this.app.store.skillRepos.all().map((r) => this.dir(r.id)));
+    for (const name of names) {
+      const dir = join(root, name);
+      if (/^[0-9a-f]{64}\.git$/.test(name) && !known.has(dir)) this.clear(dir);
+    }
+  }
+
+  /** What can't be removed now is tried again at the next start. */
+  private clear(dir: string): void {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch (err) {
+      console.error(`couldn't remove ${dir}: ${err instanceof Error ? err.message : err}`);
+    }
   }
 
   /** Fetches a default that has yet to be, at the commit this release names. Who asks meanwhile gets the same answer. */
@@ -171,7 +208,8 @@ export class SkillRepos {
     } catch (err) {
       const problem = err instanceof Error ? err.message : String(err);
       const now = store.skillRepos.get(id);
-      if (now?.waiting && !this.ended.signal.aborted) {
+      if (!now) throw new Error(`${id} was removed`);
+      if (now.waiting && !this.ended.signal.aborted) {
         store.skillRepos.put({ ...now, waiting: { problem } });
         this.app.changed();
       }
@@ -181,6 +219,12 @@ export class SkillRepos {
 
   private dir(id: string) {
     return join(this.root(), new Bun.CryptoHasher("sha256").update(id).digest("hex") + ".git");
+  }
+
+  /** The folders to leave out: only of that very repository, however its address was typed, and not of one with its name elsewhere. */
+  private without(id: string, url: string): string[] {
+    const known = Object.entries(this.defaults).find(([name, d]) => name.toLowerCase() === id.toLowerCase() && plain(d.url) === plain(url));
+    return known?.[1].without ?? [];
   }
 
   private repo(id: string) {
@@ -209,11 +253,15 @@ export class SkillRepos {
     return () => this.listeners.delete(listener);
   }
 
+  /** The same files that `scan` saw. */
+  private async files({ repository, commit, path }: RepoSkill): Promise<File[]> {
+    return inside(await tree(this.dir(repository), commit, this.without(repository, this.repo(repository).url)), path);
+  }
+
   private async content(skill: RepoSkill): Promise<GivenSkill> {
     if (skill.why) throw new Error(skill.why);
-    const dir = this.dir(skill.repository);
-    const files = inside(await tree(dir, skill.commit), skill.path);
-    const checked = checkSkill({ files: await read(dir, files), exec: skill.exec });
+    const files = await this.files(skill);
+    const checked = checkSkill({ files: await read(this.dir(skill.repository), files), exec: skill.exec });
     const { id, rev, exec } = checked;
     if (rev !== skill.rev) throw new Error("update the repository and try again");
     return { id, rev, exec, files: checked.files };
@@ -238,10 +286,9 @@ export class SkillRepos {
   /** A person can still read SKILL.md when another file rules out a copy. */
   async inspect(id: string, commit: string) {
     const skill = this.pinned(id, commit);
-    const dir = this.dir(skill.repository);
-    const entry = inside(await tree(dir, commit), skill.path).filter((f) => f.path === "SKILL.md");
+    const entry = (await this.files(skill)).filter((f) => f.path === "SKILL.md");
     if (problem(entry)) return "";
-    const files = await read(dir, entry);
+    const files = await read(this.dir(skill.repository), entry);
     return Buffer.from(files["SKILL.md"]!, "base64").toString();
   }
 
@@ -269,7 +316,13 @@ export class SkillRepos {
 
   async add(input: string, projects: string[] = []) {
     const { id, url } = this.resolve(input);
-    if (this.app.store.skillRepos.get(id)) throw new Error(`${id} is already here; use mindhead skill repo update ${id}`);
+    const here = () => { if (this.app.store.skillRepos.get(id)) throw new Error(`${id} is already here; use mindhead skill repo update ${id}`); };
+    here();
+    const last = this.fetching.get(id);
+    if (last?.off.signal.aborted) {
+      await last.done;
+      here();
+    }
     return this.fetch(id, url, this.projects(projects));
   }
 
@@ -288,33 +341,40 @@ export class SkillRepos {
   }
 
   private idle(id: string) {
-    if (this.busy.has(id)) throw new Error(`wait for ${id} to finish fetching`);
+    if (this.fetching.has(id)) throw new Error(`wait for ${id} to finish fetching`);
   }
 
   private async fetch(id: string, url: string, projects?: string[], pin?: string): Promise<SkillRepo> {
     this.idle(id);
+    this.ended.signal.throwIfAborted();
     const dir = this.dir(id);
-    const known = this.defaults[id];
-    this.busy.add(id);
+    const off = new AbortController();
+    const { promise: done, resolve: finish } = Promise.withResolvers<void>();
+    this.fetching.set(id, { off, done });
+    const signal = AbortSignal.any([this.ended.signal, off.signal]);
     try {
       mkdirSync(dir, { recursive: true });
-      await git(dir, ["init", "-q", "--bare", "."]);
-      await git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=1", url, `+${pin ?? "HEAD"}:refs/heads/source`], { signal: this.ended.signal, ...(pin ? { timeoutMs: PATIENCE_MS } : {}) });
-      const commit = (await git(dir, ["rev-parse", "--verify", "refs/heads/source^{commit}"])).trim();
-      const skills = await scan(dir, id, commit, known && plain(known.url) === plain(url) ? known.without : undefined);
+      await git(dir, ["init", "-q", "--bare", "."], { signal });
+      await git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=1", url, `+${pin ?? "HEAD"}:refs/heads/source`], { signal, ...(pin ? { timeoutMs: PATIENCE_MS } : {}) });
+      const commit = (await git(dir, ["rev-parse", "--verify", "refs/heads/source^{commit}"], { signal })).trim();
+      const skills = await scan(dir, id, commit, this.without(id, url), signal);
+      signal.throwIfAborted();
       const repo = this.app.store.skillRepos.put({ id, url, commit, skills, projects: projects ? this.projects(projects) : this.repo(id).projects });
       this.app.changed();
       return repo;
     } finally {
-      this.busy.delete(id);
-      if (!this.app.store.skillRepos.get(id)) rmSync(dir, { recursive: true, force: true });
+      if (!this.app.store.skillRepos.get(id)) this.clear(dir);
+      this.fetching.delete(id);
+      finish();
     }
   }
 
   remove(id: string) {
-    // The person needn't wait for a fetch they didn't ask for. It clears its folder away itself when it ends.
+    // The person needn't wait for a fetch they didn't ask for. It is called off, and clears its folder away itself.
     if (!this.repo(id).waiting) this.idle(id);
-    if (!this.busy.has(id)) rmSync(this.dir(id), { recursive: true, force: true });
+    const running = this.fetching.get(id);
+    if (running) running.off.abort();
+    else rmSync(this.dir(id), { recursive: true, force: true });
     this.app.store.skillRepos.delete(id);
     for (const f of this.listeners) f(id);
     this.app.changed();

@@ -1,7 +1,7 @@
 /** The public skill repositories that come with Mindhead. None of this asks GitHub: the sources are repositories in a temporary directory. */
 
-import { afterAll, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Controller } from "../../src/core/controller.ts";
@@ -20,7 +20,18 @@ import { standIn } from "./fake-store.ts";
 
 const config = (value: object) => writeFileSync(paths.configFile(), JSON.stringify({ ...JSON.parse(OFFLINE), ...value }));
 beforeEach(() => config({ defaultSkillRepos: true }));
-afterAll(() => writeFileSync(paths.configFile(), OFFLINE));
+/** Git takes `to` for `from`, the longest match first. Whatever has no such stand-in ends at a folder that isn't there, so nothing here can reach the network. */
+function reroute(routes: Record<string, string> = {}): void {
+  // Nor does a proxy of the person who runs this get between git and the server in `stalled`.
+  const all = [["http.proxy", ""], ...Object.entries({ "https://": "/nonexistent/", ...routes }).map(([from, to]) => [`url.${to}.insteadOf`, from])];
+  process.env.GIT_CONFIG_COUNT = String(all.length);
+  all.forEach(([key, value], i) => Object.assign(process.env, { [`GIT_CONFIG_KEY_${i}`]: key, [`GIT_CONFIG_VALUE_${i}`]: value }));
+}
+beforeEach(() => reroute());
+afterAll(() => {
+  writeFileSync(paths.configFile(), OFFLINE);
+  for (const name of Object.keys(process.env)) if (/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/.test(name)) delete process.env[name];
+});
 
 function skill(dir: string, path: string): void {
   mkdirSync(join(dir, path), { recursive: true });
@@ -158,6 +169,133 @@ test("one that is removed while it is fetched is gone, with its files", async ()
   expect(readdirSync(join(home, "bare"))).toHaveLength(2);
 });
 
+const folder = (id: string) => join(home, "bare", new Bun.CryptoHasher("sha256").update(id).digest("hex") + ".git");
+/** A server on this machine that takes the request for the first default and never answers. */
+async function stalled(job: (repos: SkillRepos, fetching: Promise<void>) => Promise<void>): Promise<void> {
+  const asked = Promise.withResolvers<void>();
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 0, fetch: () => { asked.resolve(); return new Promise<Response>(() => {}); } });
+  try {
+    defaults[ONE]!.url = `http://127.0.0.1:${server.port}/one`;
+    const repos = open();
+    const fetching = repos.start();
+    await asked.promise;
+    await job(repos, fetching);
+  } finally {
+    server.stop(true);
+  }
+}
+
+test("one that is removed while its fetch hangs leaves nothing behind when Mindhead stops then", async () => {
+  await stalled(async (repos, fetching) => {
+    repos.remove(ONE);
+    repos.stop();
+    // The process may end here: the fetch had no chance to clear its folder away.
+    expect(existsSync(folder(ONE))).toBe(true);
+    // Not one of ours.
+    mkdirSync(join(home, "bare/other"));
+    const next = open().start();
+    expect(existsSync(folder(ONE))).toBe(false);
+    await Promise.all([fetching, next]);
+    expect(ids()).toEqual([TWO, THREE]);
+    expect(existsSync(folder(ONE))).toBe(false);
+    expect(existsSync(folder(TWO))).toBe(true);
+    expect(existsSync(join(home, "bare/other"))).toBe(true);
+    expect(JSON.parse(store.settings.get("defaultSkillRepos")!.value)).toContain(ONE);
+  });
+});
+
+test("folders without a repository go at the start, also when the defaults are switched off", async () => {
+  await open().add("acme/own");
+  mkdirSync(folder("acme/lost"));
+  config({ defaultSkillRepos: false });
+  await open().start();
+  expect(existsSync(folder("acme/lost"))).toBe(false);
+  expect(existsSync(folder("acme/own"))).toBe(true);
+});
+
+test("what comes after the download gives up too, once Mindhead stops or the repository is removed", async () => {
+  for (const end of ["stop", "remove"] as const) {
+    store = new Store(":memory:");
+    const repos = open();
+    const spawn = Bun.spawn;
+    let ended = false;
+    const spy = spyOn(Bun, "spawn").mockImplementation(((argv: string[], opts: object) => {
+      if (argv.includes("ls-tree") && !ended) {
+        ended = true;
+        if (end === "stop") repos.stop();
+        else for (const id of ids()) repos.remove(id);
+      }
+      return spawn(argv, opts);
+    }) as typeof Bun.spawn);
+    try {
+      await repos.start();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(ended).toBe(true);
+    if (end === "stop") for (const r of store.skillRepos.all()) expect(r).toMatchObject({ skills: [], waiting: {} });
+    else {
+      expect(ids()).toEqual([]);
+      expect(readdirSync(join(home, "bare"))).toEqual([]);
+    }
+  }
+});
+
+test("one that is removed while its fetch hangs can be added again at once", async () => {
+  await stalled(async (repos, fetching) => {
+    // Somebody waits for it, and hears what became of it.
+    const waiting = repos.update(ONE).catch((err: Error) => err.message);
+    repos.remove(ONE);
+    const again = await repos.add(ONE, ["shop"]);
+    expect(again.skills.map((s) => s.name)).toContain("plan");
+    expect(await waiting).toContain(`${ONE} was removed`);
+    await fetching;
+    expect(get(ONE)).toEqual(again);
+    expect((await repos.pick(`${ONE}/plan`)).id).toBe("plan");
+  });
+});
+
+test("what is left out goes by the repository, however its address is typed, and not by its name alone", async () => {
+  defaults = { [ONE]: { ...DEFAULTS[ONE], without: [".agents", "tests"] } };
+  const [owner, name] = ONE.split("/") as [string, string];
+  const names = async (input: string, id: string = ONE) => {
+    reroute({ [input.startsWith("https://") ? input.replace(/\/$/, "") : `https://github.com/${ONE}`]: source });
+    const repos = new SkillRepos({ store, changed() {}, project: (id: string) => ({ id }) } as unknown as Controller, undefined, () => join(home, "bare"), defaults);
+    const { skills } = await repos.add(input);
+    for (const s of skills) expect((await repos.pick(s.id)).rev).toBe(s.rev);
+    repos.remove(id);
+    return skills.map((s) => s.name).sort();
+  };
+  const shouted = `${owner.toUpperCase()}/${name}`;
+  for (const same of [ONE, `${ONE}/`, `https://github.com/${ONE}`, `https://GitHub.com/${ONE}`, `https://github.com/${ONE}/`, `https://GITHUB.com:443/${ONE}.git`]) expect(await names(same)).toEqual(["plan"]);
+  expect(await names(`https://github.com/${shouted}`, shouted)).toEqual(["plan"]);
+  for (const other of [`https://git.example.org/${ONE}`, `https://github.com.example.org/${ONE}.git`]) expect(await names(other)).toEqual(["fixture", "plan", "plugin-work"]);
+});
+
+test("a skill around a folder that is left out has none of its files", async () => {
+  writeFileSync(join(source, "SKILL.md"), "---\nname: whole\ndescription: Test it.\n---\n");
+  // It would rule the skill out, were it one of its files.
+  symlinkSync("SKILL.md", join(source, "tests/fixture/alias"));
+  commit(source);
+  const repos = open();
+  await repos.add(THREE, ["shop"]);
+  const id = `${THREE}/whole`;
+  const listed = get(THREE).skills.find((s) => s.id === id)!;
+  expect(listed.why).toBeUndefined();
+  expect(listed.files.map((f) => f.path)).toContain("skills/plan/SKILL.md");
+  expect(listed.files.filter((f) => /^(\.agents|tests)\//.test(f.path))).toEqual([]);
+  for (const given of [await repos.pick(id), await repos.get("shop", id)]) {
+    expect(Object.keys(given.files).sort()).toEqual(listed.files.map((f) => f.path).sort());
+    expect(given.rev).toBe(listed.rev);
+  }
+  expect(await repos.inspect(id, listed.commit)).toContain("name: whole");
+  // So a change there is none of the skill.
+  writeFileSync(join(source, "tests/fixture/more"), "more");
+  commit(source);
+  expect(await repos.update(THREE)).toMatchObject({ added: [], changed: [], gone: [] });
+  expect((await repos.pick(id)).rev).toBe(listed.rev);
+});
+
 test("an installation from before gets them once, and keeps what it had", async () => {
   await open().add("acme/own", ["shop"]);
   await open().add(ONE, ["shop"]);
@@ -229,10 +367,13 @@ test("the command line lists the three, says which isn't fetched, and prints the
   const server = Bun.serve({ port: 0, fetch: (req) => (new URL(req.url).pathname === "/health" ? new Response("mindhead") : Response.json({ result: state })) });
   try {
     const at = tempDir("default-repos-cli-");
+    // Should the CLI not take the server below for Mindhead, it starts one of its own. That one must not fetch anything either.
+    mkdirSync(join(at, "config"));
+    writeFileSync(join(at, "config/config.json"), OFFLINE);
     mkdirSync(join(at, "state"));
     writeFileSync(join(at, "state/server.json"), JSON.stringify({ url: `http://127.0.0.1:${server.port}`, token: "t" }));
     const run = async (...args: string[]) => {
-      const child = Bun.spawn([process.execPath, join(import.meta.dir, "../../src/cli/main.ts"), "skill", "repo", ...args], { env: { ...process.env, MINDHEAD_HOME: at }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const child = Bun.spawn([process.execPath, join(import.meta.dir, "../../src/cli/main.ts"), "skill", "repo", ...args], { env: { ...process.env, MINDHEAD_HOME: at, no_proxy: "127.0.0.1", NO_PROXY: "127.0.0.1" }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
       const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
       expect(err).toBe("");
       return out;
