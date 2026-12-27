@@ -51,14 +51,17 @@ export class Deliveries {
     if (at !== undefined) return { ago: Math.max(0, Date.now() - at) };
     if (careful === true && !this.save()) return { unnoted: true };
     let unnoted = false;
+    // Making room for this one forgets others. If it comes to nothing, they are still known. Between the two nothing is waited for, so no other one can have come in.
+    let kept = this.typed;
     const job = type(() => {
+      kept = new Map(this.typed);
       this.typed.set(id, Date.now());
       this.forget(new Set(Array.isArray(asks) ? asks : []));
       unnoted = !this.save() && careful === true;
-      if (unnoted) this.typed.delete(id);
+      if (unnoted) this.typed = kept;
       return !unnoted;
     }, () => {
-      this.typed.delete(id);
+      this.typed = kept;
       this.save();
     }).finally(() => this.underWay.delete(id));
     this.underWay.set(id, job);

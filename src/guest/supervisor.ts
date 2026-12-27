@@ -350,9 +350,12 @@ export class Supervisor {
       // From inside the workspace.
       case "hook": {
         if (p.source === "claude-status") return this.limits.status(p.data);
+        const submitted = p.source === "claude" && p.data?.hook_event_name === "UserPromptSubmit";
+        // A late word of a harness that has ended, or whose terminal is closed, starts nothing.
+        if (submitted && !this.agent()) return;
         // Claude Code says what the prompt was; the others only say when a turn is over.
         // One that somebody started by hand beside another harness gives that no turn.
-        if (p.source === "claude" && this.harness === "claude" && p.data?.hook_event_name === "UserPromptSubmit") {
+        if (submitted && this.harness === "claude") {
           const prompt = typeof p.data.prompt === "string" ? p.data.prompt : undefined;
           // One that was typed, or went in with the command, is this same prompt and not a second.
           if (!this.turn || prompt?.trim() !== this.prompt?.trim()) await this.startTurn(prompt);

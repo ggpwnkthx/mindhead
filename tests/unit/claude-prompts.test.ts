@@ -5,8 +5,9 @@ import { CLAUDE_SETTINGS } from "../../src/core/harnesses.ts";
 import { agentStatus } from "../../src/core/untrusted.ts";
 import { AgentStatus, claudeScreen } from "../../src/guest/status.ts";
 import { Supervisor } from "../../src/guest/supervisor.ts";
+import { Terminal } from "../../src/guest/terminals.ts";
 import { atWork } from "../../src/shared/expect.ts";
-import { atPrompt } from "../../src/shared/prompt.ts";
+import { atPrompt, promptLine } from "../../src/shared/prompt.ts";
 import type { Workspace } from "../../src/shared/types.ts";
 import { needsOf, needText } from "../../src/web/attention.ts";
 import { workspaceStatus } from "../../src/web/status.ts";
@@ -121,6 +122,28 @@ test("a warning that shows above a box is a prompt, however its rows fall and wh
   expect(looks(`${ASK}Send or clear your message to answer ·\nctrl+s to stash\n◐ medium · /effort\n${BELOW}`, 20)).toBe("waiting");
   // A dialog whose top is off the screen has no line across above it.
   expect(claudeScreen(`   2. No\n  Send or clear your message to answer ·\n  ctrl+s to stash\n${EFFORT}\n${BELOW}`)).toEqual({ box: false, asks: true });
+});
+
+test("a warning that the terminal broke anywhere over two rows is one, whole or cut short", async () => {
+  const BELOW = `${RULE}\n❯ please wait\n${RULE}\n  ⏸ manual mode on`;
+  for (const warning of ["Send or clear your message to answer", "Send or clear your message …", "Send or clear you…"]) for (let at = 1; at < warning.length; at++) {
+    const rows = [warning.slice(0, at), warning.slice(at)];
+    expect([rows, claudeScreen(`● Running it\n${ASK}  ${rows.join("\n")}\n${BELOW}`)]).toEqual([rows, { box: false, asks: true, dialog: "Bash command" }]);
+  }
+  // The line with the keys is broken in the same way.
+  expect(claudeScreen(`${RULE}\n Bash command\n tab to amend · esc to can\ncel`)).toEqual({ box: false, asks: true, dialog: "Bash command" });
+  // As a real terminal of 22 columns does it. Looks at that end no prompt.
+  const rule = "─".repeat(22);
+  const t = new Terminal(1, { id: "agent-1", kind: "agent", title: "x", cwd: "/", cols: 22, argv: ["bash", "-c", 'printf "%s" "$1"; sleep 15', "x", `${rule}\n Bash command\n  Send or clear your message to answer\n${rule}\n❯ draft\n${rule}\n  footer`] }, { activity() {}, exit() {}, attention() {} });
+  try {
+    let shown = "";
+    for (const end = Date.now() + 4000; !shown.includes("footer"); await Bun.sleep(5)) { if (Date.now() > end) throw new Error("it never showed"); shown = await t.visible(); }
+    expect(shown).toContain("  Send or clear your m\nessage to answer\n");
+    const { hook, looks } = working();
+    hook("PermissionRequest", TOUCH);
+    looks(PROMPT, 1);
+    expect(looks(shown, 20)).toBe("waiting");
+  } finally { t.close(); await t.gone; }
 });
 
 test("a text in the box that has the warning's words and a line across in it is a text", () => {
@@ -283,7 +306,7 @@ describe("a permission prompt", () => {
     const { s, hook, looks } = working();
     hook("PermissionRequest", run("delete files"));
     hook("PermissionRequest", run("list files"));
-    expect(s.message).toBe("Wants to run: delete files");
+    expect(s.message).toBe("One of 2, nothing says which: Wants to run: delete files | Wants to run: list files");
     expect(hook("PostToolUse", run("list files"))).toBe("waiting");
     expect(s.message).toBe("Wants to run: delete files");
     looks(`${RULE}\n Bash command\n delete files\n esc to cancel`, 1);
@@ -306,9 +329,33 @@ describe("a permission prompt", () => {
     const asked = working();
     asked.hook("PreToolUse", { ...PICK, tool_use_id: "toolu_1" });
     asked.hook("PermissionRequest", { ...TOUCH, agent_id: "a1" });
-    expect(asked.s.message).toBe("Which one?");
+    expect(asked.s.message).toBe("One of 2, nothing says which: Which one? | Wants to run: touch made.txt");
     asked.hook("PostToolUse", { ...TOUCH, agent_id: "a1" });
     expect(asked.s).toMatchObject({ state: "waiting", message: "Which one?" });
+  });
+
+  test("that could be one of several says so, and names none of them as the one that shows", () => {
+    const run = (command: string) => ({ tool_name: "Bash", tool_input: { command } });
+    const { s, hook, looks } = working();
+    // Both are taken for over, and their tools aren't done.
+    for (const command of ["old", "new"]) {
+      hook("PermissionRequest", run(command));
+      looks(PROMPT, 1);
+      expect(s.message).toBe(`Wants to run: ${command}`);
+      expect(looks(box())).toBe("working");
+    }
+    expect(looks(PROMPT, 1)).toBe("waiting");
+    expect(s.message).toBe("One of 2, nothing says which: Wants to run: old | Wants to run: new");
+    // Once one is done, it is the other.
+    hook("PostToolUse", run("old"));
+    expect(s.message).toBe("Wants to run: new");
+    // The same words twice are one thing to say.
+    hook("PermissionRequest", run("new"));
+    expect(s.message).toBe("Wants to run: new");
+    // Who is asked whether to force sees the beginning of the line only: both have to be in it.
+    const long = working();
+    for (const command of ["rm -rf ", "ls -la "]) long.hook("PermissionRequest", run(command + "x".repeat(300)));
+    expect(promptLine(long.s)).toMatch(/^One of 2, nothing says which: Wants to run: rm -rf x+… \| Wants to run: ls -la x+…$/);
   });
 
   test("on the screen holds, though nothing is known of it: its hook was taken for another's, or there was none", () => {
@@ -586,6 +633,28 @@ test("a turn after one that failed has its own time, and the failed one's ends w
   expect(s.turn).toEqual({ at: third });
   hook("Stop");
   expect(s.turn!.at).toBe(third);
+});
+
+test("a turn that ends or begins behind a prompt is told of, though nothing else changes", () => {
+  const told: unknown[] = [];
+  const s = new AgentStatus((x) => told.push([x.state, x.turn && x.turn.ms !== undefined]), "claude");
+  s.launched("claude");
+  const hook = (hook_event_name: string, data: object = {}) => s.hook("claude", { hook_event_name, ...data });
+  hook("UserPromptSubmit");
+  hook("PermissionRequest", TOUCH);
+  s.screen(PROMPT);
+  told.length = 0;
+  hook("StopFailure", { error: "rate_limit" });
+  expect(told).toEqual([["waiting", true]]);
+  hook("UserPromptSubmit");
+  expect(told).toEqual([["waiting", true], ["waiting", false]]);
+  hook("Stop");
+  expect(told.slice(2)).toEqual([["waiting", true]]);
+  // Nothing new, nothing told.
+  s.screen(PROMPT);
+  hook("PostToolUse", EDIT);
+  hook("PostToolUse", EDIT);
+  expect(told.slice(3)).toEqual([["waiting", false]]);
 });
 
 describe("before the conversation", () => {

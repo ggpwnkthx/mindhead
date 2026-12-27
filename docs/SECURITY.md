@@ -362,9 +362,10 @@ These gaps are left:
   case nobody can tell: a harness may show a long text as a few words, and a short one may be
   part of a line. Then nothing is typed. What was sent at once is refused, a queued message
   or news stays in the queue as one that "may not have arrived", and a person looks: Enter in
-  the terminal sends what stands there, and `--force` types the text again whatever is there.
-  The window has no button for that. The supervisor remembers the one text whose Enter it last
-  held back, until it types another one or the harness ends. Something else that is typed first
+  the terminal sends what stands there, and `--force` types the text again. Where the text is
+  seen to stand, `--force` presses only the Enter too, so old output with the same end misleads
+  it as well. The window has no button for that. The supervisor remembers the one text whose Enter it last
+  held back or couldn't write, until it types another one or the harness ends. Something else that is typed first
   is added to what stands there. The task at the start is the exception: where it isn't seen it is typed again, which
   can double it.
 - What the harness writes in the same instant as Mindhead can't be seen in time. Claude Code's
@@ -377,6 +378,13 @@ These gaps are left:
   line would begin at the left edge with the box's mark (❯, >, ! or #), with every other line
   of it indented, would read as a text in the box, and its warning would be missed. No dialog
   of 2.1.358 is drawn like that.
+- Claude Code can have asked for several things at once, and its hooks don't say which of them shows.
+  The line that tells of the prompt then says that it is one of them and names them, cut short, and of
+  many only the first. What only a notification told of isn't named beside the others, since it is
+  mostly one of them, told late, and nor is a request that was taken for over.
+- While new permission requests keep coming and are done less than five looks apart, an older one
+  that was answered still counts as waiting, since each new one starts the count of looks again.
+  What is held back waits longer than it has to. That ends when they stop.
 - A bell says that a prompt is there, not that it is over. The task that waits for its start goes
   in once somebody pressed a key there that isn't an arrow, and the terminal is quiet: a
   second prompt right after the first that rings no bell is missed.
@@ -401,8 +409,8 @@ These gaps are left:
 - A task that goes in with the harness's command, not typed, is not remembered as typed. If such a
   harness shows a sign-in within a minute of its first start, it counts as never begun, and gets
   its task again when it is started over or spoken to.
-- If the ids can't be written down just between a forced text and its Enter, the text is typed
-  a second time before the one Enter.
+- If the ids can't be written down just between a forced text and its Enter, or that Enter can't be
+  written, the text is typed a second time before the one Enter, but only where it isn't seen to stand.
 - If the workspace ends in the instant between remembering an id and the Enter, the message
   counts as typed and isn't. So it does if the Enter fails, the id can't be taken out of the file
   because the home is full, and the workspace is restarted before that works again. A harness that ends right after the Enter may not have kept it either.
