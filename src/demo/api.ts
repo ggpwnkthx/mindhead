@@ -47,8 +47,8 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return found;
   };
   const edit = (id: string, patch: Partial<Workspace>) => change(() => Object.assign(demo.workspace(id), patch));
-  const start = (id: string) => edit(id, { state: "running", detail: undefined, progress: undefined, archivedAt: undefined, terminals: [terminal(id, "agent")], agent: { state: "idle", since: Date.now() } });
-  const stop = (id: string) => edit(id, { state: "stopped", terminals: [], ports: [], agent: { state: "none", since: Date.now() } });
+  const start = (id: string) => { const q = demo.state().queued[id]; if (q) Object.assign(q, { held: undefined, ready: !q.paused }); return edit(id, { state: "running", detail: undefined, progress: undefined, archivedAt: undefined, terminals: [terminal(id, "agent")], agent: { state: "idle", since: Date.now() } }); };
+  const stop = (id: string) => { const q = demo.state().queued[id]; if (q) q.ready = false; return edit(id, { state: "stopped", terminals: [], ports: [], agent: { state: "none", since: Date.now() } }); };
   const answer = (id: string, text: string) => change((s) => {
     const item = s.inbox.find((i) => i.id === id);
     if (!item || item.answeredAt !== undefined) throw new Error("that request was dealt with already");
@@ -236,7 +236,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
     "workspace.archive": (p) => {
       if (p.archived === false) edit(p.id, { archivedAt: undefined });
-      else { stop(p.id); edit(p.id, { archivedAt: Date.now(), pinnedAt: undefined }); }
+      else { stop(p.id); const q = demo.state().queued[p.id]; if (q) q.paused = true; edit(p.id, { archivedAt: Date.now(), pinnedAt: undefined }); }
       return {};
     },
     "workspace.remove": (p) => change((s) => { demo.workspace(p.id); drop(s.workspaces, p.id); drop(s.inbox.filter((i) => i.workspaceId === p.id), p.id); return {}; }),
@@ -280,18 +280,25 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       return item;
     }),
     "queue.update": (p) => change(() => Object.assign(queued(p.id).item, { text: p.text })),
+    "queue.hold": (p) => change((s) => {
+      for (const q of Object.values(s.queued)) {
+        q.editing = q.editing?.filter((id) => id !== p.id);
+        if (p.on && q.items.some((m) => m.id === p.id)) (q.editing ??= []).push(p.id);
+      }
+    }),
     "queue.move": (p) => change(() => {
       const { q, item } = queued(p.id);
       const rest = q.items.filter((m) => m !== item);
       q.items = rest.toSpliced(p.to, 0, item).map((m, pos) => ({ ...m, pos }));
     }),
-    "queue.delete": (p) => change(() => { const { q } = queued(p.id); drop(q.items, p.id); }),
-    "queue.clear": (p) => change(() => void (queue(p.workspaceId).items = [])),
+    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
+    "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) (q.gone ??= {})[m.id] = "removed"; return { items, line: items.map((m) => m.id) }; }),
+    "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); q.items = [...q.items, ...p.items].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
     "queue.pause": (p) => change(() => void (queue(p.workspaceId).paused = p.paused)),
     "queue.send": (p) => change(() => {
       const text = p.text ?? queue(p.workspaceId).items.find((m) => m.id === p.id)?.text;
       if (text) conversations.say(p.workspaceId, text);
-      if (p.id) drop(queue(p.workspaceId).items, p.id);
+      if (p.id) { const q = queue(p.workspaceId); drop(q.items, p.id); (q.gone ??= {})[p.id] = "sent"; }
       demo.workspace(p.workspaceId).agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
       return "sent" as const;
     }),

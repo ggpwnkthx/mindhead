@@ -1,6 +1,6 @@
 /** Every method the UI and the CLI can call: POST /api/<name> with a JSON object. */
 
-import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule } from "../shared/types.ts";
+import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, TakenOut } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import { against } from "../core/against.ts";
@@ -65,9 +65,12 @@ export function createApi(app: Controller) {
 
     "queue.add": (p: { workspaceId: string; text: string }) => app.queue.add(p.workspaceId, p.text),
     "queue.update": (p: { id: string; text: string }) => app.queue.update(p.id, p.text),
+    /** Said while a window has the edit of a message open, every now and then, and once it is closed. */
+    "queue.hold": (p: { id: string; on: boolean }) => app.queue.hold(p.id, p.on),
     "queue.move": (p: { id: string; to: number }) => app.queue.move(p.id, p.to),
     "queue.delete": (p: { id: string }) => app.queue.delete(p.id),
     "queue.clear": (p: { workspaceId: string }) => app.queue.clear(p.workspaceId),
+    "queue.putBack": (p: { workspaceId: string } & TakenOut) => app.queue.putBack(p.workspaceId, p),
     "queue.pause": (p: { workspaceId: string; paused: boolean }) => app.queue.pause(p.workspaceId, p.paused),
     "queue.send": (p: { workspaceId: string; id?: string; text?: string }) => app.queue.send(p),
 

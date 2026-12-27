@@ -1,0 +1,28 @@
+.queue-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 2px 6px 0 12px; font-size: var(--size-s); color: var(--dim); }
+/* How many wait stays on one line; it is the reason that gives way. */
+.queue-head > span:first-child { flex: none; white-space: nowrap; }
+.queue-why { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-head .btn { height: 24px; padding: 0 7px; }
+.queue-list { max-height: 172px; overflow-y: auto; padding: 0 6px 4px; }
+.queue-list li { display: flex; align-items: flex-start; gap: 4px; padding: 2px 2px 2px 4px; border-radius: var(--radius-s); }
+.queue-list li:hover, .queue-list li:focus-visible, .queue-list li.over { background: var(--hover); }
+.queue-list li.over { box-shadow: inset 0 2px 0 var(--blue); }
+.queue-list .grip { margin-top: 5px; color: var(--faint); cursor: grab; }
+.queue-n { min-width: 16px; margin-top: 4px; color: var(--faint); font-size: var(--size-s); font-variant-numeric: tabular-nums; text-align: right; }
+.queue-text { flex: 1; min-width: 0; max-height: 4.4em; padding: 3px 6px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-s); }
+.queue-text:hover { background: var(--select); }
+/* As high as what is written, also where one line takes several. */
+.queue-list textarea, .queue .line-up textarea { field-sizing: content; max-height: 140px; }
+.queue-list textarea { flex: 1; min-width: 0; resize: none; }
+/* The message is gone, and what was written stays until somebody says what becomes of it. */
+.queue-list li.gone { flex-wrap: wrap; }
+.queue-list li.gone textarea { flex: 0 0 100%; }
+.queue-gone { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 0 4px 2px; }
+.queue-gone p { flex: 1; min-width: 0; color: var(--amber); font-size: var(--size-s); }
+.queue-list .icon-btn { width: 24px; height: 24px; }
+
+@media (max-width: 760px) {
+  /* Why it waits is what one looks for, and beside the buttons there is no room for it. */
+  .queue-head { flex-wrap: wrap; row-gap: 0; }
+  .queue-why { order: 1; flex: 0 0 100%; padding-bottom: 4px; white-space: normal; }
+}

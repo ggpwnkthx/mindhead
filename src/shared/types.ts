@@ -997,6 +997,12 @@ export interface QueuedMessage {
   first?: boolean;
 }
 
+/** What was taken out of a queue, with the ids of the whole line as it was, so that it can be put back at its place. */
+export interface TakenOut {
+  items: QueuedMessage[];
+  line: string[];
+}
+
 /** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. */
 export type SentHow = "sent" | "later" | "started";
 
@@ -1110,7 +1116,13 @@ export interface AppState {
   /** How many messages wait for an agent, by workspace. */
   untold: Record<string, number>;
   /** What a person has lined up for an agent, by workspace: what waits, whether a message would go in right now, and why not. */
-  queued: Record<string, { items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string }>;
+  queued: Record<string, {
+    items: QueuedMessage[]; ready: boolean; paused?: boolean; held?: string;
+    /** The messages that are held because somebody edits them. */
+    editing?: string[];
+    /** What became of messages that went while somebody was editing them, by id. */
+    gone?: Record<string, "sent" | "removed">;
+  }>;
   notes: ReviewNote[];
   schedules: Schedule[];
   logins: LoginInfo[];

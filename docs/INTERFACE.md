@@ -258,11 +258,24 @@ other agents, until you reload the window. The same goes for an answer you have 
 
 What waits is listed above the box. There you can edit a message, drag it or use
 Alt+↑ and Alt+↓ to move it, send one now (which interrupts, if the agent is at
-work), remove it, pause the queue, or clear it. In the table of agents, a small number
+work), remove it, or pause the queue. The menu beside Pause has Clear, which removes
+all of them. What was removed can be put back at its place with Undo, for as long as the
+notice is there.
+
+A message you are editing doesn't go out: the one after it goes first, or the queue
+waits for you. That ends when you save or cancel, and a few minutes after its page was
+closed. If somebody sends or removes the message from elsewhere, what you wrote stays,
+and you can queue it as a new one or discard it.
+
+In the table of agents, a small number
 shows how many messages wait for each.
 
 The queue holds, and says why, while the agent waits in its terminal or for an
 answer from you or another agent, isn't signed in, or its workspace is stopped.
+The page of an agent that is stopped or archived shows the queue as well, below its
+conversation. There you can read, edit, move and remove what waits, and line up more;
+only sending one now has to wait until the agent runs. Point at "Start" to see how
+many messages will go to it.
 Mindhead's own messages to an agent (news for an orchestrator, answers) go in
 one at a time with yours, whoever has waited longest first. What another agent
 sends it, review notes and a goal for an orchestrator go in at once, as

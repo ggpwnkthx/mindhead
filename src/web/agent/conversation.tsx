@@ -14,6 +14,7 @@ import { Timeline } from "../views/timeline.tsx";
 import { NotRunning } from "./away.tsx";
 import { Composer } from "./composer.tsx";
 import type { TabProps } from "./kit.ts";
+import { LinedAway } from "./lined.tsx";
 import "./conversation.css";
 
 /** Harnesses whose record Mindhead can read. Their chat has all of it, so it comes first; for the others that is the terminal. */
@@ -54,7 +55,8 @@ export function Conversation({ w }: Pick<TabProps, "w">) {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [openSearch, running, reading]);
-  if (!running) return <NotRunning w={w} />;
+  if (w.state === "removing") return <NotRunning w={w} />;
+  if (!running) return <div className="conversation"><div className="conversation-body"><NotRunning w={w} /></div><LinedAway w={w} /></div>;
   const agent = w.terminals.findLast((t) => t.kind === "agent");
   const show = (next: Reading) => {
     if (!mine) return setHere({ since: w.agent.since, reading: next });

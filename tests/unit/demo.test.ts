@@ -132,7 +132,7 @@ const PARAMS: Record<string, unknown> = {
   "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.reset": { projectId: "p_fw" }, "orchestrator.issues": { projectId: "p_shop", numbers: [52, 49] }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
   "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
-  "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
+  "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.putBack": { workspaceId: "w_checkout", items: [], line: [] }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
   "repo.against": { id: "w_search_claude", other: "w_search_codex", path: "src/search/products.ts" }, "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_checkout", path: "src/app.ts", hunk: hunkRef(parseDiff(unified(workOf("w_checkout").changes)).find((f) => f.path === "src/app.ts")!.hunks[0]!) },
   "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
@@ -216,7 +216,7 @@ test("a project goes with all that is in it, unless one of its hosts is away", a
   expect(s.projects.some((p) => p.id === "p_shop")).toBe(false);
   const there = new Set(s.workspaces.map((w) => w.id));
   for (const x of [...s.inbox, ...s.notes, ...s.forwards]) expect(there.has(x.workspaceId)).toBe(true);
-  expect(Object.keys(s.queued)).toEqual([]);
+  for (const id of Object.keys(s.queued)) expect(there.has(id)).toBe(true);
   expect([...s.tasks, ...s.schedules].some((x) => x.projectId === "p_shop")).toBe(false);
   // ota-updates is on a host that can't be reached.
   await expect(remove({ id: "p_fw", agents: true })).rejects.toThrow(/sensor-firmware stays.*ota-updates/);

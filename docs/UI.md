@@ -402,7 +402,7 @@ Every method the window calls needs an answer in `src/demo/api.ts`, and a test c
 something that is still running. The projects are `p_shop` (an orchestrator, tasks in every
 state, three agents at the same search, two of which edited the same file), `p_atlas` and `p_fw` (an
 orchestrator that is idle and can be reset, no issues); `w_checkout` has a queue and a
-shell, `w_email` failed, `w_flaky` is stopped, `w_ota` can't be reached.
+shell, `w_email` failed, `w_flaky` is stopped and has a queue, `w_ota` can't be reached.
 
 ## Checking a view
 
