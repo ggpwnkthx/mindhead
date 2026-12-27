@@ -376,7 +376,7 @@ describe("the demo's repositories change with what is done to them", () => {
     expect(w().changes).toMatchObject({ files: 1, additions: 11, deletions: 0, dirty: true });
     expect(w().changes!.rev).not.toBe(before.changes.rev);
     expect(heard()).toBe(1);
-    await expect(api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref }) as Promise<void>).rejects.toThrow("changed since you looked");
+    await expect(api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref }) as Promise<void>).rejects.toThrow("no longer matches the current diff");
 
     await api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref, undo: true });
     expect(await diff()).toEqual(before.diff);

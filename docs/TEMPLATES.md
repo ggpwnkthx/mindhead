@@ -7,32 +7,34 @@ search (⌘K, Ctrl+Shift+K).
 
 ## Prompt templates
 
-Picking a template adds its text to what you are writing, for you to edit before
-you send it. What is in the box already stays: the template goes below it, with
-an empty line between, and its first blank is selected. "Undo" in the notice puts
-the box back to how it was. You can pick one:
+In a message or task box, picking a template adds its text below your draft,
+with an empty line between, and selects its first blank to fill. **Undo** in
+the notice restores the previous draft. You can pick a template:
 
 - in the box for a new agent or an orchestrator, where "Templates" is next to
   the project;
 - in the message box under an agent's chat or terminal;
-- with the search: "Send template … to this agent". One without blanks to fill
-  goes out as it is; otherwise a box opens with its text. While the agent is at
-  work the entry says "Queue template … for this agent", and so does the box's
-  button: it is lined up behind what waits already, and goes in after the
-  agent's turn, like a message from the message box. To interrupt the agent, press
-  "Send now" at the message in the queue.
+- in search while viewing a running agent. **Send template … to this agent**
+  sends immediately if the template has no blanks left. A template with
+  blanks opens a box for you to finish it. If the agent is working or the
+  message box would queue for another reason, the search entry says
+  **Queue template … for this agent** and the dialog's button says **Queue**.
+  The message joins the end of the same queue as messages from the message
+  box. Use **Send now** on the queued message to interrupt the agent.
 
-`{{project}}`, `{{branch}}`, `{{workspace}}` and `{{base}}` are filled in for
-you, for an agent that exists as soon as you pick the template. A new agent gets
-its name and its branch from its task. So `{{branch}}` and `{{workspace}}` stay in
-the text while you write it, the box says that they are filled in when it starts,
-and the agent gets its task with the real ones in it. Any other blank, like `{{what}}`, is selected in the text: type over it,
-and Tab goes to the next one. A text that still has a blank in it isn't sent,
-so that an agent never gets `{{what}}`: the box selects the first one and says
-"Fill in {{what}} first".
+`{{project}}`, `{{branch}}`, `{{workspace}}` and `{{base}}` are filled in
+when you pick a template for an existing agent. The new-agent box fills in the
+project and the selected base when you pick the template. It shows that
+`{{branch}}` and `{{workspace}}` will be filled in at startup. The agent
+receives its task with its assigned branch and workspace name.
+
+Type over a selected blank and press Tab to move to the next. If you try to
+send a message or start an agent with a blank you still need to fill, both
+boxes select the first missing blank and show **Fill in {{what}} first**,
+using that blank's name.
 
 "Save what I wrote as a template", in the menu of templates of the box for a new
-agent and of the message box under an agent, keeps what you typed there. In
+agent and of the message box under an agent, saves a copy of what you typed. In
 Settings > Templates a template can be added, edited, duplicated and deleted. One
 that you haven't finished is still there when you come back to that page, until
 you save it, cancel it or reload the window. Mindhead starts with four examples, and one command,

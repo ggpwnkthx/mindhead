@@ -260,9 +260,10 @@ other agents, until you reload the window. The same goes for an answer you have 
 
 What waits is listed above the box. There you can edit a message, drag it or use
 Alt+↑ and Alt+↓ to move it, send one now (which interrupts, if the agent is at
-work), remove it, or pause the queue. The menu beside Pause has Clear, which removes
-all of them. What was removed can be put back at its place with Undo, for as long as the
-notice is there.
+work), remove it, or pause the queue. The **Send now** tooltip warns of the
+interruption while the agent is working. **Clear** in the queue menu removes
+all messages still waiting. **Remove** and **Clear** take effect immediately
+and offer **Undo** in the notice to put the removed messages back in order.
 
 While an agent waits at a prompt in its terminal ("Allow this command?"), sending something
 at once asks you first, since the text or the Enter after it could be taken as the answer.
@@ -278,7 +279,9 @@ Sent again after the prompt, it only gets its Enter if it still stands there.
 A message you are editing doesn't go out: the one after it goes first, or the queue
 waits for you. That ends when you save or cancel, and a few minutes after its page was
 closed. If it is open in two windows, it waits for both. If somebody sends or removes the message from elsewhere, what you wrote stays,
-and you can queue it as a new one or discard it.
+and you can queue it as a new one or discard it. Escape cancels the edit and
+returns focus to the message row, or to the message box if the row is gone.
+The notice offers Undo if you discarded changes.
 
 In the table of agents, a small number
 shows how many messages wait for each.
@@ -352,20 +355,22 @@ Tick "Viewed" at a file you are done with: it folds, and gets a tick in the list
 line and write a note. Notes wait at the bottom, where you can add something for all of it,
 until you send them to the agent together.
 
-To take one change back, point at it and press Restore, at the top right of it; the
-Tab key gets there too. Those lines go back to what they were before the agent
-changed them, and the rest of the file stays as it is. Undo in the note that follows
-brings them back. Nothing is committed for you: it is one more change in the
-workspace, for the agent or for you to commit, and the agent isn't told.
+To take one change back, point at it and press **Restore** at the top right of
+the hunk. Tab gets there too. Restore puts those lines back to the version the
+Changes tab compares against. It edits the working tree only. The index and
+commits stay as they were, and the agent gets no message.
 
-A file the agent added is one change as a whole, so restoring it removes the file.
-The button then says "Remove this added file", and asks first. Restoring the change of
-a file the agent deleted brings the file back.
+Restoring the only hunk of an added file removes the file from the working tree.
+The button and tooltip say **Remove this added file**, and the window asks for
+confirmation. An empty added file has no hunk to restore. Restoring the hunk
+of a deleted text file brings the file back.
 
-Restoring is refused when those lines, or others within a few lines of them, changed
-since you looked, and then nothing is touched. Changes further away in the file don't
-matter and stay. Undo is refused too when that part changed after the restore. The last
-20 restores in a workspace can be undone, and only until the workspace is restarted.
+Restore checks the current diff for the same file, the same line range in the
+base version, and the same hunk text, including its displayed context. It
+refuses if that hunk is gone or Git cannot apply the reverse patch. An edit
+elsewhere can shift working-tree line numbers without preventing the restore.
+**Undo** in the notice applies the patch again. Git refuses if it no longer
+fits. The workspace keeps up to 20 undo patches in memory until it restarts.
 
 ### Committing and publishing
 

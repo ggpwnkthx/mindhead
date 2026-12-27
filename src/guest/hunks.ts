@@ -72,6 +72,8 @@ const twin = (fresh: string) => (fresh.startsWith('"') ? `"a/${fresh.slice(3)}` 
  * window read it is noticed rather than patched by guess.
  */
 export function hunkPatch(diff: Uint8Array, path: string, ref: HunkRef): Uint8Array | undefined {
+  const [, oldStart, oldCount = "1"] = HEAD.exec(ref.header) ?? [];
+  if (oldStart === undefined) return undefined;
   const lines = splitLines(diff);
   const blank = () => ({ git: "", old: "", fresh: "", mode: "", renamed: false });
   let head = blank();
@@ -82,14 +84,11 @@ export function hunkPatch(diff: Uint8Array, path: string, ref: HunkRef): Uint8Ar
   let mine = false;
   let from = 0;
   let to = 0;
-  let header = "";
   let body: string[] = [];
-  let found: { from: number; to: number; header: string; head: ReturnType<typeof blank> } | undefined;
+  let found: { from: number; to: number; head: ReturnType<typeof blank> } | undefined;
   const settle = () => {
     if (!body.length) return;
-    const says = hashOf(body);
-    // Two hunks can say the same; then the one that is where the window saw it.
-    if (says === ref.hash && (!found || (header === ref.header && found.header !== ref.header))) found = { from, to, header, head: { ...head } };
+    if (hashOf(body) === ref.hash) found = { from, to, head: { ...head } };
     body = [];
   };
   for (let i = 0; i < lines.length; i++) {
@@ -107,12 +106,14 @@ export function hunkPatch(diff: Uint8Array, path: string, ref: HunkRef): Uint8Ar
     const text = decoder.decode(line);
     if (text.startsWith("@@")) {
       settle();
-      const [, a, ac, b, bc, title] = HEAD.exec(text) ?? [];
-      header = a === undefined ? text : `@@ -${a},${ac ?? 1} +${b},${bc ?? 1} @@${title ? ` ${title}` : ""}`;
+      const [, a, ac, , bc] = HEAD.exec(text) ?? [];
       oldRest = ac === undefined ? 1 : Number(ac);
       newRest = bc === undefined ? 1 : Number(bc);
       from = i;
-      mine = name(head.fresh.slice(4)) === path || (head.fresh.endsWith("/dev/null") && name(head.old.slice(4)) === path);
+      // Earlier edits can shift working-tree line numbers, but the range in the
+      // base still identifies which hunk was selected when two have the same text.
+      mine = a === oldStart && (ac ?? "1") === oldCount
+        && (name(head.fresh.slice(4)) === path || (head.fresh.endsWith("/dev/null") && name(head.old.slice(4)) === path));
       continue;
     }
     settle();
@@ -158,7 +159,7 @@ export async function restore(tree: Tree, p: { path: string; hunk: HunkRef; undo
     return;
   }
   const patch = hunkPatch(await tree.diff(), p.path, p.hunk ?? { header: "", hash: "" });
-  if (!patch) throw new Error("that part of the file changed since you looked, so that change isn't in the file any more; nothing was changed");
+  if (!patch) throw new Error("that hunk no longer matches the current diff. Nothing was changed.");
   try { await tree.apply(patch, true); } catch { throw new Error("that part of the file changed while that was being restored; nothing was changed"); }
   late.set(key, patch);
   if (late.size > KEPT) late.delete(late.keys().next().value!);

@@ -155,7 +155,10 @@ files were put back, so that it doesn't go on from a stale picture.
 - A file that a merge left in conflict comes back as it was, with the marks in it, but as
   an edit that isn't staged: git no longer lists it as a conflict.
 - A file that was only announced with `git add -N` comes back untracked.
-- The branch can't move back to a checkpoint from before the first commit.
+- Once the repository is initialized, you can take and restore a checkpoint
+  before the first commit. A checkpoint from that time restores the files and
+  what Git had staged. Moving the branch back requires a commit at the
+  checkpoint.
 
 ```sh
 mindhead checkpoints checkout              # the timeline
