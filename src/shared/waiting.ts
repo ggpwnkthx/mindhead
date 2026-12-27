@@ -14,6 +14,7 @@ import { clockAt } from "./usage.ts";
 export type Wait =
   | { on: "tasks"; names: string[]; words: string[] }
   | { on: "paused" }
+  | { on: "archived" }
   | { on: "assessment"; ids: string[] }
   | { on: "approval"; ids: string[] }
   | { on: "host"; name: string; ids: string[] }
@@ -23,7 +24,7 @@ export type Wait =
 
 /** What a badge says about it. */
 export const WAIT_LABEL: Record<Wait["on"], "Next" | "Waiting" | "Blocked"> = {
-  tasks: "Waiting", paused: "Waiting", assessment: "Waiting", approval: "Waiting", removal: "Waiting", host: "Blocked", service: "Blocked", room: "Next",
+  archived: "Blocked", tasks: "Waiting", paused: "Waiting", assessment: "Waiting", approval: "Waiting", removal: "Waiting", host: "Blocked", service: "Blocked", room: "Next",
 };
 
 /** A project's tasks by name. */
@@ -43,6 +44,9 @@ export function waitOf(t: Task, app: State, byName: TaskIndex = indexOf(app.task
   const project = app.projects.find((p) => p.id === t.projectId);
   const crew = project && crewOf(project);
   if (crew?.paused) return { on: "paused" };
+  const leads = app.workspaces?.filter(w => w.projectId === t.projectId && w.role);
+  const lead = leads?.find(w => !w.archivedAt);
+  if (!lead && leads?.length) return { on: "archived" };
   const looked = unassessed(t, crew, app.assessments ?? []);
   if (looked.length) return { on: "assessment", ids: looked };
   // Only the person can do something about that, so it comes before what ends by itself.
@@ -66,6 +70,7 @@ export const nameList = (items: string[], most: number): string => names.format(
 export function waitsFor(wait: Exclude<Wait, { on: "paused" }>, most = 8): string {
   switch (wait.on) {
     case "tasks": return nameList(wait.words, most);
+    case "archived": return "you to bring back the orchestrator";
     case "assessment": return `the assessment of ${nameList(wait.ids.map(clean), most)}`;
     case "approval": return `you to approve ${nameList(wait.ids.map(clean), most)}`;
     case "host": return clean(wait.name);

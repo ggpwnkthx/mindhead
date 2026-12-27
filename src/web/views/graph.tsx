@@ -59,7 +59,7 @@ function ProjectGraph({ projectId }: { projectId: string }) {
     The graph shows the tasks the orchestrator plans and what each task waits for.
   </Empty>;
   return <>
-    {!project.lead && <Banner icon={Bot} actions={action}><p>This plan has no orchestrator. Nothing starts until one takes it over.</p></Banner>}
+    {!project.lead && <Banner icon={Bot} actions={action}><p>{archived ? "The orchestrator is archived. Bring it back to continue the plan." : "This plan has no orchestrator. Nothing starts until one takes it over."}</p></Banner>}
     <TaskPlan projectId={projectId} tasks={project.tasks} hasLead={!!project.lead} />
   </>;
 }
