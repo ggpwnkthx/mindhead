@@ -227,7 +227,7 @@ describe("what is lined up for one that doesn't run", () => {
   const queue = (html: string) => html.slice(html.indexOf('class="queue"'));
 
   test("is on its page, with the reason, and can be changed but not sent", () => {
-    for (const [id, text, why] of [["w_flaky", "Run it a hundred times before you call it fixed.", "Waits until the agent is started."], ["w_banner", "Take the banner down again on 2 January.", "Waits until it is brought back and you resume the queue."]] as const) {
+    for (const [id, text, why] of [["w_flaky", "Run it a hundred times before you call it fixed.", "Waits until the agent is started."], ["w_banner", "Take the banner down again on 2 January.", "Waits until it is brought back."]] as const) {
       const html = queue(page(id));
       expect(html).toContain(text);
       expect(html).toContain(why);
@@ -238,7 +238,11 @@ describe("what is lined up for one that doesn't run", () => {
       expect(buttons(html)).toContain("Queue");
     }
     expect(buttons(queue(page("w_flaky")))).toContain("Pause");
-    expect(buttons(queue(page("w_banner")))).toContain("Resume");
+    // Archiving paused it, so there is nothing to resume, unless the person had paused it too.
+    expect(buttons(queue(page("w_banner")))).toContain("Pause");
+    const theirs: AppState = { ...app, queued: { w_banner: { ...app.queued.w_banner!, pausedBy: undefined } } };
+    expect(queue(page("w_banner", { of: theirs }))).toContain("Waits until it is brought back and you resume the queue.");
+    expect(buttons(queue(page("w_banner", { of: theirs })))).toContain("Resume");
   });
 
   test("is shown for one that couldn't be started, which has no box", () => {

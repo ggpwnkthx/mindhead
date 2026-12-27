@@ -69,6 +69,8 @@ test("it says why it holds, and that it is paused", () => {
   expect(paused).toContain('placeholder="Message the agent. The queue is paused."');
   expect(paused).toContain(">Resume</button>");
   // Paused comes first: that is the person's own doing.
+  // Archiving paused this one, so there is nothing to resume.
+  expect(show({ items, ready: false, paused: true, pausedBy: "archiving" })).toContain(">Pause</button>");
   expect(show({ items, ready: false, paused: true, held: "Its workspace is stopped." })).toContain("Paused. Nothing goes out until you resume.");
 });
 

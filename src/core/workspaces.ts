@@ -12,7 +12,7 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
-import { type Back, inTurn } from "../shared/archiving.ts";
+import { type Back, inTurn, whyNotArchived } from "../shared/archiving.ts";
 import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
@@ -820,9 +820,8 @@ export class Workspaces {
     const config = this.config(id);
     const live = this.live.get(id)!;
     if (config.archivedAt) return {};
-    if (live.state === "creating" || live.state === "removing") throw new Error(`${config.name} is busy; try again in a moment`);
-    const under = this.app.orchestrators.runningUnder(config);
-    if (under.length) throw new Error(`${config.role ? "its agents are" : "what it started is"} still running: ${under.join(", ")}. Stop or remove them first`);
+    const why = whyNotArchived(this.get(id), this.all());
+    if (why) throw new Error(why);
     return this.exclusive(id, async () => {
       let saved: string | undefined;
       let engine: Engine | undefined;

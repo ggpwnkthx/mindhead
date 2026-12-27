@@ -490,3 +490,44 @@ describe("the comparison", () => {
     expect([file.additions, file.deletions]).toEqual([4, 2]);
   });
 });
+
+describe("archiving is as in the controller", () => {
+  const begin = () => {
+    const demo = new DemoBackend(demoState());
+    const api = demoApi(demo, 1);
+    return { demo, archive: async (id: string, archived = true) => api["workspace.archive"]({ id, archived }), pause: (workspaceId: string, paused: boolean) => api["queue.pause"]({ workspaceId, paused }) };
+  };
+
+  test("the pin stays, the queue is paused until it is back, and it stops", async () => {
+    const { demo, archive } = begin();
+    const { pinnedAt } = demo.workspace("w_metrics");
+    demo.state().queued.w_metrics = { ready: false, items: [{ id: "q_m", workspaceId: "w_metrics", pos: 0, at: 1, text: "Then write it down." }] };
+    await archive("w_metrics");
+    expect(demo.workspace("w_metrics")).toMatchObject({ state: "stopped", pinnedAt: pinnedAt!, agent: { state: "none" } });
+    expect(demo.state().queued.w_metrics).toMatchObject({ ready: false, paused: true, pausedBy: "archiving", held: "Its workspace is archived." });
+    // It was at work.
+    expect(await archive("w_metrics", false)).toEqual({ started: true, cut: true });
+    expect(demo.workspace("w_metrics")).toMatchObject({ state: "running", archivedAt: undefined, pinnedAt: pinnedAt! });
+    expect(demo.state().queued.w_metrics).toMatchObject({ ready: true, paused: undefined, pausedBy: undefined, held: undefined });
+  });
+
+  test("one that was stopped comes back stopped, and a queue the person paused stays paused", async () => {
+    const { demo, archive, pause } = begin();
+    await pause("w_flaky", true);
+    await archive("w_flaky");
+    expect(await archive("w_flaky", false)).toEqual({});
+    expect(demo.workspace("w_flaky").state).toBe("stopped");
+    expect(demo.state().queued.w_flaky).toMatchObject({ paused: true, held: "Its workspace is stopped." });
+  });
+
+  test("an orchestrator can't be archived while its agents run, in the controller's words", async () => {
+    const { demo, archive } = begin();
+    await expect(archive("w_lead")).rejects.toThrow(/^its agents are still running: checkout-ui, payments, .*\. Stop or remove them first$/);
+    expect(demo.workspace("w_lead")).toMatchObject({ state: "running" });
+    expect(demo.workspace("w_lead").archivedAt).toBeUndefined();
+    await expect(archive("w_ratelimit")).rejects.toThrow("is busy; try again in a moment");
+    for (const w of demo.state().workspaces) if (w.parentId === "w_lead") w.state = "stopped";
+    await archive("w_lead");
+    expect(demo.workspace("w_lead").archivedAt).toBeGreaterThan(0);
+  });
+});
