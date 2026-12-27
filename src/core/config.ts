@@ -1,6 +1,6 @@
 /** Settings that belong to the controller's machine rather than to a project. */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import type { UsageBias } from "../shared/types.ts";
 import { services } from "./providers.ts";
 import { paths } from "./paths.ts";
@@ -33,21 +33,27 @@ const DEFAULTS: Config = {
   defaultSkillRepos: true,
 };
 
-function settings(): Partial<Config> {
+type Settings = Omit<Partial<Config>, "usageBias"> & { usageBias?: Record<string, unknown> };
+
+function settings(): Settings {
   const file = paths.configFile();
   if (!existsSync(file)) return {};
-  let own: Partial<Config>;
+  let own: Settings;
   try {
     own = JSON.parse(readFileSync(file, "utf8"));
   } catch (err) {
     throw new Error(`${file} is not valid JSON: ${err instanceof Error ? err.message : err}`);
   }
   if (!own || typeof own !== "object" || Array.isArray(own)) throw new Error(`${file} must contain an object`);
-  if (own.usageBias !== undefined) {
-    own.usageBias = Object.fromEntries(Object.entries(own.usageBias ?? {}).filter(([id, bias]) =>
-      services().has(id) && (bias === "less" || bias === "more")));
-  }
   return own;
+}
+
+function knownBiases(entries: Iterable<[string, unknown]>): Map<string, UsageBias> {
+  const biases = new Map<string, UsageBias>();
+  for (const [id, bias] of entries) {
+    if ((bias === "less" || bias === "more") && services().has(id)) biases.set(id, bias);
+  }
+  return biases;
 }
 
 /** Keep the person's other settings, including any edits made since startup. */
@@ -57,19 +63,30 @@ export function saveUsageBias(change?: { provider: string; bias: UsageBias | "no
   if (change) {
     const { provider, bias } = change;
     if (!services().has(provider)) throw new Error(`there is no provider "${provider}"`);
-    if (bias === "none") biases.delete(provider);
-    else if (bias === "less" || bias === "more") biases.set(provider, bias);
+    if (bias === "none") {
+      if (!biases.delete(provider)) return knownBiases(biases);
+    } else if (bias === "less" || bias === "more") biases.set(provider, bias);
     else throw new Error("usage bias must be less, more or none");
   } else biases.clear();
+  const known = knownBiases(biases);
   if (biases.size) own.usageBias = Object.fromEntries(biases);
   else delete own.usageBias;
   const file = paths.configFile();
-  writeFileSync(file + ".new", JSON.stringify(own, null, 2) + "\n", { mode: 0o600 });
-  renameSync(file + ".new", file);
-  return biases;
+  const target = lstatSync(file, { throwIfNoEntry: false }) ? realpathSync(file) : file;
+  const temp = `${target}.${crypto.randomUUID()}.new`;
+  try {
+    writeFileSync(temp, JSON.stringify(own, null, 2) + "\n", { mode: 0o600 });
+    renameSync(temp, target);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+  return known;
 }
 
 export function loadConfig(): Config {
-  const own = settings();
-  return { ...DEFAULTS, ...own, build: { ...DEFAULTS.build, ...own.build } };
+  const { usageBias, ...own } = settings();
+  return {
+    ...DEFAULTS, ...own, build: { ...DEFAULTS.build, ...own.build },
+    ...(usageBias !== undefined ? { usageBias: Object.fromEntries(knownBiases(Object.entries(usageBias ?? {}))) } : {}),
+  };
 }

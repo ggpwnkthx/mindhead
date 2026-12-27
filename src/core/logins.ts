@@ -488,6 +488,7 @@ export class Logins {
     if (!p?.own) throw new Error("there is no such service");
     const user = this.app.usesModel((model) => split(model).provider?.id === id);
     if (user) throw new Error(`${user} still works with it`);
+    this.app.usage.setBias({ provider: id, bias: "none" });
     deleteOwn(id);
     this.app.secrets.delete("all", p.keys![0]!);
     void this.keysChanged();

@@ -367,9 +367,15 @@ export class Usage {
   /** The limit line last seen on each agent's screen, so that one that stays there isn't taken for a new one. */
   private readonly lines = new Map<string, string>();
 
-  private biases = new Map(Object.entries(loadConfig().usageBias ?? {}));
+  private biases = new Map<string, UsageBias>();
 
-  constructor(private readonly app: Controller) {}
+  constructor(private readonly app: Controller) {
+    try {
+      this.biases = new Map(Object.entries(loadConfig().usageBias ?? {}));
+    } catch {
+      // Biases are optional at startup. Writing them still requires a readable config.
+    }
+  }
 
   setBias(change?: { provider: string; bias: UsageBias | "none" }): void {
     this.biases = saveUsageBias(change);

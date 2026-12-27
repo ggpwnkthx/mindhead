@@ -45,7 +45,10 @@ empty `modelCatalog`, Mindhead reads none, and the notes stay as they came with 
 
 `usageBias` tells orchestrators in every project which services to prefer (`more`)
 or spare (`less`). Leave a provider out for no preference. Mindhead ignores unknown
-provider ids and other values. [`mindhead usage bias`](USAGE.md) writes this setting.
+provider ids and values other than `more` and `less`. [`mindhead usage bias`](USAGE.md)
+changes only the entry for the named provider, preserving ignored entries for other
+providers. Deleting a custom service removes its entry. The `--reset` option clears
+the whole setting.
 
 With `defaultSkillRepos` set to `false`, Mindhead neither adds nor fetches the
 [three public skill repositories that come with it](SKILLS.md#the-three-that-come-with-mindhead).

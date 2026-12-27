@@ -11,6 +11,7 @@ import { carriedOver, fitted, named } from "../../src/core/models.ts";
 import { paths } from "../../src/core/paths.ts";
 import { deleteOwn, described, providers, putOwn, services } from "../../src/core/providers.ts";
 import { Secrets } from "../../src/core/store.ts";
+import { Usage } from "../../src/core/usage.ts";
 
 // Writing through the service API also invalidates the cached providers and harnesses.
 afterEach(() => {
@@ -28,6 +29,7 @@ function central() {
   const app: any = { secrets, changed: () => {}, usesModel: () => undefined, workspaces: { all: () => [] }, hosts: { config: (id: string) => ({ logins: id !== "distrusted" }) } };
   // As it comes with Mindhead, without a catalog.
   app.about = new About(app);
+  app.usage = new Usage(app);
   const logins = app.logins = new Logins(app);
   (logins as any).store = new LoginStore(join(dir, "logins.json"));
   const w = (id: string, more: object = {}) => ({ harness: id, projectId: "p", hostId: "h", ...more }) as any;
