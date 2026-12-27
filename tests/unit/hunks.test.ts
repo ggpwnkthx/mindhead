@@ -102,13 +102,13 @@ test("the diff is of the base against the working tree, commits and uncommitted 
   expect(r.read("a.txt").toString()).toBe(lines(30));
 });
 
-test("a file that changed since it was looked at is left alone, and said so", async () => {
+test("a changed hunk is refused while a separate matching hunk can still be restored", async () => {
   await reset();
   r.write("a.txt", swap(swap(lines(30), "line 2\n", "LINE 2\n"), "line 28\n", "LINE 28\n"));
   const [first, second] = await r.hunks("a.txt");
 
   r.write("a.txt", swap(swap(lines(30), "line 2\n", "LINE 2\n"), "line 28\n", "SOMETHING ELSE\n"));
-  await expect(restore(r.tree, { path: "a.txt", hunk: second! })).rejects.toThrow("isn't in the file any more");
+  await expect(restore(r.tree, { path: "a.txt", hunk: second! })).rejects.toThrow("no longer matches the current diff");
   expect(r.read("a.txt").toString()).toContain("SOMETHING ELSE");
 
   // A hunk that is still there, though, goes back even if the file moved on around it.
@@ -116,7 +116,38 @@ test("a file that changed since it was looked at is left alone, and said so", as
   expect(r.read("a.txt").toString()).toBe(swap(lines(30), "line 28\n", "SOMETHING ELSE\n"));
 
   // And one that was put back already can't be put back twice.
-  await expect(restore(r.tree, { path: "a.txt", hunk: first! })).rejects.toThrow("isn't in the file any more");
+  await expect(restore(r.tree, { path: "a.txt", hunk: first! })).rejects.toThrow("no longer matches the current diff");
+});
+
+test("a stale hunk cannot restore an identical hunk elsewhere in the file", async () => {
+  const scratch = await repo();
+  const path = "duplicates.txt";
+  const block = "a\nb\nc\nd\nrepeat\ne\nf\ng\nh\n";
+  const between = lines(20, "between");
+  try {
+    scratch.write(path, block + between + block);
+    await scratch.git("add", path);
+    await scratch.git("commit", "-qm", "base with duplicate text");
+    await scratch.git("update-ref", "refs/mindhead/base", "HEAD");
+
+    const edited = block.replace("repeat", "edited");
+    scratch.write(path, edited + between + edited);
+    const [first, second] = await scratch.hunks(path);
+    expect(first!.hash).toBe(second!.hash);
+
+    const changed = block.replace("repeat", "changed again");
+    scratch.write(path, edited + between + changed);
+    await expect(restore(scratch.tree, { path, hunk: second! })).rejects.toThrow("no longer matches the current diff");
+    expect(scratch.read(path).toString()).toBe(edited + between + changed);
+
+    // Inserting a line into the earlier hunk moves the second in the working tree.
+    const longer = edited.replace("edited\n", "edited\nextra\n");
+    scratch.write(path, longer + between + edited);
+    await restore(scratch.tree, { path, hunk: second! });
+    expect(scratch.read(path).toString()).toBe(longer + between + block);
+  } finally {
+    rmSync(scratch.dir, { recursive: true, force: true });
+  }
 });
 
 test("taking back a restore brings the change back", async () => {
@@ -198,7 +229,7 @@ test("the only hunk of an added file takes the file away, of a deleted file brin
   // An empty file is added too, but has nothing in it to put back.
   r.write("empty.txt", "");
 
-  await expect(restore(r.tree, { path: "empty.txt", hunk: { header: "", hash: "" } })).rejects.toThrow("isn't in the file any more");
+  await expect(restore(r.tree, { path: "empty.txt", hunk: { header: "", hash: "" } })).rejects.toThrow("no longer matches the current diff");
   for (const [path, header] of [["added.sh", "@@ -0,0 +1,2 @@"], ["staged.txt", "@@ -0,0 +1,1 @@"]] as const) {
     const [hunk] = await r.hunks(path);
     expect(hunk!.header).toBe(header);
@@ -244,7 +275,7 @@ test("a binary file has no hunks to put back", async () => {
   await reset();
   r.write("pic.bin", new Uint8Array([0, 1, 2, 9, 0, 255, 7]));
   expect(await r.hunks("pic.bin")).toEqual([]);
-  await expect(restore(r.tree, { path: "pic.bin", hunk: { header: "@@ -1,7 +1,7 @@", hash: "x" } })).rejects.toThrow("isn't in the file any more");
+  await expect(restore(r.tree, { path: "pic.bin", hunk: { header: "@@ -1,7 +1,7 @@", hash: "x" } })).rejects.toThrow("no longer matches the current diff");
   expect([...r.read("pic.bin")]).toEqual([0, 1, 2, 9, 0, 255, 7]);
 });
 
@@ -302,8 +333,7 @@ test("a patch is made of one hunk alone, as git wrote it", () => {
 \\ No newline at end of file
 `);
   expect(text(at({ header: "@@ -1,3 +1,3 @@", hash: "nope" }))).toBeUndefined();
-  // Whatever a hunk was called, it isn't that if its lines say something else.
-  expect(text(at({ ...first!, hash: second!.hash }))).toBe(text(at(second!)));
+  expect(at({ ...first!, hash: second!.hash })).toBeUndefined();
 });
 
 test("two hunks that say the same: the one where it was seen", () => {
@@ -314,8 +344,7 @@ test("two hunks that say the same: the one where it was seen", () => {
   const head = (patch: Uint8Array | undefined) => new TextDecoder().decode(patch).split("\n")[3];
   expect(head(hunkPatch(diff, "a.txt", first!))).toBe("@@ -1,3 +1,3 @@");
   expect(head(hunkPatch(diff, "a.txt", second!))).toBe("@@ -20,3 +20,3 @@");
-  // Seen at a place that is no longer there: the first that says the same.
-  expect(head(hunkPatch(diff, "a.txt", { ...second!, header: "@@ -30,3 +30,3 @@" }))).toBe("@@ -1,3 +1,3 @@");
+  expect(hunkPatch(diff, "a.txt", { ...second!, header: "@@ -30,3 +30,3 @@" })).toBeUndefined();
 });
 
 test("a hunk is named by where it is and what it says", () => {
