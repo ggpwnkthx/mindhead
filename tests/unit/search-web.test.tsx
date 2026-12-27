@@ -1,6 +1,6 @@
 /** The conversation search: its box, the hits by agent, and what it says when there are none or not all. What the server finds is in search.test.ts. */
 
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { demoState } from "../../src/demo/state.ts";
 import { SKIPPED } from "../../src/shared/search.ts";
 import type { SearchHit, SearchResults } from "../../src/shared/types.ts";
@@ -40,7 +40,7 @@ const open = (props: { here?: string; workspaceId?: string; initial?: string } =
 const input = () => page.get('input[aria-label="Search conversations"]');
 /** Types, and waits for as long as the search waits for more. */
 const search = async (words: string) => { await page.type(input(), words); await page.pass(250); };
-const list = () => page.get("#talk-list");
+const list = () => page.get(".menu-items.talk");
 const rows = () => page.all("#talk-list [role=option]");
 const active = () => page.all("#talk-list .active").map((r) => r.querySelector("p")!.textContent);
 
@@ -78,7 +78,7 @@ test("hits are together by agent, with who said what and when, and the words mar
   ] });
   await open();
   await search("theme");
-  expect(list().children.map((e) => (e.localName === "h4" ? `# ${e.querySelector("span")!.textContent}` : (e.querySelector("p") ?? e).textContent)).slice(0, 7)).toEqual([
+  expect(list().querySelectorAll(":is(h4, button)").map((e) => (e.localName === "h4" ? `# ${e.querySelector("span")!.textContent}` : e.querySelector("p")!.textContent))).toEqual([
     "# dark-mode", "The theme follows the system", "older theme", "# metrics", "a theme here, too", "# An agent that is gone", "theme of old",
   ]);
   expect(rows()[0]!.querySelectorAll("mark").map((m) => m.textContent)).toEqual(["theme", "system"]);
@@ -138,7 +138,10 @@ test("an agent that wasn't searched in full says so below its hits, and those wi
   find = async () => results({ hits: [hit("w_dark", "one")], skipped: [{ workspaceId: "w_dark", why: "partial" }, { workspaceId: "w_flaky", why: "stopped" }, { workspaceId: "w_ota", why: "offline" }, { workspaceId: "w_banner", why: "stopped" }], more: 12, tookMs: 2340 });
   await open();
   await search("one");
-  expect(list().children[2]!.textContent).toBe(SKIPPED.partial);
+  // Below the hits of that agent, and what a screen reader is told of its group.
+  const group = list().querySelector("[role=group]")!;
+  expect(group.children.at(-1)!.textContent).toBe(SKIPPED.partial);
+  expect(page.get(`#${group.getAttribute("aria-describedby")}`).textContent).toBe(SKIPPED.partial);
   const left = list().querySelector("div.talk-note")!;
   expect(left.querySelector("b")!.textContent).toBe("Not searched in full");
   expect(left.querySelectorAll("p").map((p) => p.textContent)).toEqual([
@@ -215,4 +218,61 @@ test("one hit on its own has all of its passage, and says when its terminal is g
   expect(page.text()).not.toContain("terminal");
   await page.show(() => <PassageTab hit={hit("w_dark", "x", { find: { terminal: "gone", line: 4, term: "x" } })} />);
   expect(page.text()).toContain("This was on the agent's terminal, which doesn't show it now.");
+});
+
+describe("what a screen reader is told", () => {
+  const chosen = () => input().getAttribute("aria-activedescendant");
+  const said = () => page.get("[role=status]").textContent;
+
+  test("the box is a combobox of the list, and names the hit that Enter would take", async () => {
+    find = async () => results({ hits: [hit("w_dark", "one"), hit("w_metrics", "three"), hit("w_dark", "two")] });
+    await open();
+    expect(input().getAttribute("role")).toBe("combobox");
+    expect(input().getAttribute("aria-controls")).toBe("talk-list");
+    expect(page.get("#talk-list").getAttribute("role")).toBe("listbox");
+    // Nothing in it yet.
+    expect(input().getAttribute("aria-expanded")).toBe("false");
+    expect(chosen()).toBeNull();
+    await search("o");
+    expect(input().getAttribute("aria-expanded")).toBe("true");
+    const ids = rows().map((r) => r.id);
+    expect(new Set(ids).size).toBe(3);
+    for (const [key, at] of [["", 0], ["ArrowDown", 1], ["ArrowDown", 2], ["ArrowDown", 0], ["ArrowUp", 2]] as const) {
+      if (key) await page.press(key);
+      expect(chosen()).toBe(ids[at]!);
+      expect(rows().map((r) => r.getAttribute("aria-selected"))).toEqual(ids.map((_, i) => String(i === at)));
+    }
+    expect(rows().every((r) => r.getAttribute("tabindex") === "-1")).toBe(true);
+    // The hits of other words are other rows.
+    await search("on");
+    expect(chosen()).toBe(rows()[0]!.id);
+    expect(ids).not.toContain(chosen()!);
+  });
+
+  test("the hits are grouped under the names of their agents", async () => {
+    find = async () => results({ hits: [hit("w_dark", "one"), hit("w_metrics", "two")] });
+    await open();
+    await search("o");
+    const groups = page.all("#talk-list [role=group]");
+    expect(groups.map((g) => page.get(`#${g.getAttribute("aria-labelledby")}`).textContent)).toEqual(["dark-mode", "metrics"]);
+    expect(page.get("#talk-list").children.map((e) => e.getAttribute("role"))).toEqual(["group", "group"]);
+  });
+
+  test("how much was found is said once it is known", async () => {
+    find = async ({ query }) => results(query === "zebra" ? {} : { hits: [hit("w_dark", "one"), hit("w_metrics", "two"), hit("w_dark", "three")], more: query === "many" ? 4 : 0 });
+    await open();
+    expect(page.get("[role=status]").getAttribute("aria-live")).toBe("polite");
+    expect(said()).toBe("");
+    await search("o");
+    expect(said()).toBe("3 hits in 2 agents");
+    // Not while the next answer is on its way.
+    await page.type(input(), "zebra");
+    expect(said()).toBe("3 hits in 2 agents");
+    await page.pass(250);
+    expect(said()).toBe("Nothing found");
+    await search("many");
+    expect(said()).toBe("3 hits in 2 agents, 4 more not shown");
+    await page.type(input(), "");
+    expect(said()).toBe("");
+  });
 });

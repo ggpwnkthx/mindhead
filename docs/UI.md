@@ -243,6 +243,20 @@ A `ListRow` is a link or a button as a whole, so with `href` or `onClick` nothin
 <Kbd>{keyName("K")}</Kbd>
 ```
 
+A box to type in with a list below it that the arrows go through is a combobox
+(`ui/combobox.tsx`): the keyboard stays in the box, and a screen reader is told which row is
+chosen. `useCombobox` gives the box, the list and each row their attributes and has the keys,
+`OptionGroup` names the rows under a heading, and `Said` says how much was found. The list
+holds nothing but groups and rows; what else there is to read goes beside it. The search and
+the conversation search are made of these, and `Menu` with a box to search in is one too.
+
+```tsx
+const box = useCombobox("fruit-list", found.map((f) => f.id));
+<input {...box.field} onKeyDown={(e) => box.onKeyDown(e, (i) => pick(found[i]))} />
+<Said>{query && plural(found.length, "hit")}</Said>
+<div {...box.list} aria-label="Fruit">{found.map((f, i) => <button key={f.id} {...box.option(i)} onClick={() => pick(f)}>{f.name}</button>)}</div>
+```
+
 And `Button`, `Act` (a button that shows it is at it), `IconButton`, `Menu`,
 `MenuList`, `Choice`, `Pick` (what opens a menu and shows what is picked), `Segmented`,
 `Switch`, `Dialog`, `Confirm`, `Spinner`, `Resizer`.

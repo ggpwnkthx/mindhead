@@ -7,6 +7,7 @@
 
 export * from "./ui/keys.ts";
 export * from "./ui/controls.tsx";
+export * from "./ui/combobox.tsx";
 export * from "./ui/menu.tsx";
 export * from "./ui/dialog.tsx";
 export * from "./ui/form.tsx";

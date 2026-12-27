@@ -19,7 +19,8 @@ import { AGENT_TAB, PROJECT_TAB } from "./views.ts";
 import { knownIn, shellInFront } from "./snippets.tsx";
 import { portName, openPort, isHere } from "./ports.tsx";
 import { ConversationSearch } from "./search.tsx";
-import { ctrlName, Dialog, keyName, mac, StatusDot } from "./ui.tsx";
+import { plural } from "./format.ts";
+import { ctrlName, Dialog, keyName, mac, OptionGroup, Said, StatusDot, useCombobox } from "./ui.tsx";
 import "./palette.css";
 
 /** What of the settings' pages is a section, and so there already. */
@@ -47,7 +48,6 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
   const seen = useSeen();
   const prefs = usePrefs();
   const [query, setQuery] = useState("");
-  const [at, setAt] = useState(0);
   // What was typed so far is what to search for, once the search is picked.
   const [talk, setTalk] = useState<string>();
   const entries = useMemo<Entry[]>(() => {
@@ -109,30 +109,33 @@ export function Palette({ here, projectId, onClose, onNew }: { here?: Workspace;
   const shown = hits.slice(0, 40);
   // The words may be in a conversation too, whatever else they lead to.
   if (words.length) shown.push({ id: "talk-for", group: "", label: `Search conversations for “${query.trim()}”`, icon: Search, keys: mac ? "⌘Enter" : "Ctrl+Enter", keep: true, run: () => setTalk(query.trim()) });
+  const box = useCombobox("palette-list", shown.map((e) => e.id));
   const pick = (e: Entry | undefined) => { if (!e) return; if (e.keep) return e.run(query); onClose(); setTimeout(() => e.run(query)); };
+  const others = words.length ? shown.length - 1 : 0;
+  const row = (e: Entry, i: number) => (
+    <button key={e.id} {...box.option(i)} onClick={() => pick(e)}>
+      {e.look ? <StatusDot look={e.look} /> : e.icon && <e.icon />}
+      <span><b>{e.label}</b>{e.note && <small>{e.note}</small>}</span>
+      {e.keys && <kbd>{e.keys}</kbd>}
+    </button>
+  );
+  // Headings are only for the whole list: what was typed for comes best first, whatever it is.
+  const groups = words.length ? [] : [...new Set(shown.map((e) => e.group))];
   return (
     <Dialog size="top" onClose={onClose}>
-      <div className="palette" onKeyDown={(e) => {
-        if (talk !== undefined) return;
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setTalk(query.trim()); return; }
-        if (e.key === "ArrowDown") setAt((at + 1) % shown.length);
-        else if (e.key === "ArrowUp") setAt((at - 1 + shown.length) % shown.length);
-        else if (e.key === "Enter") pick(shown[at]);
-        else return;
-        e.preventDefault();
-      }}>
+      <div className="palette">
         {talk !== undefined ? <ConversationSearch here={here} initial={talk} onClose={onClose} /> : <>
-        <input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setAt(0); }} placeholder="Search agents and commands" aria-label="Search agents and commands" role="combobox" aria-expanded="true" aria-controls="palette-list" />
-        <div className="menu-items" id="palette-list" role="listbox">
-          {shown.map((e, i) => [
-            !words.length && e.group !== shown[i - 1]?.group && <h4 key={`g${e.group}`}>{e.group}</h4>,
-            <button key={e.id} ref={(el) => { if (i === at) el?.scrollIntoView({ block: "nearest" }); }} type="button" role="option" aria-selected={i === at} className={i === at ? "active" : ""} onPointerMove={() => at !== i && setAt(i)} onClick={() => pick(e)}>
-              {e.look ? <StatusDot look={e.look} /> : e.icon && <e.icon />}
-              <span><b>{e.label}</b>{e.note && <small>{e.note}</small>}</span>
-              {e.keys && <kbd>{e.keys}</kbd>}
-            </button>,
-          ])}
-          {!shown.length && <p>Nothing found</p>}
+        <input
+          autoFocus value={query} onChange={(e) => { setQuery(e.target.value); box.setAt(0); }} placeholder="Search agents and commands" aria-label="Search agents and commands" {...box.field}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setTalk(query.trim()); } else box.onKeyDown(e, (i) => pick(shown[i]));
+          }}
+        />
+        <Said>{!words.length ? "" : others ? plural(others, "hit") : "Nothing found"}</Said>
+        <div className="menu-items">
+          <div {...box.list} aria-label="Results">
+            {words.length ? shown.map(row) : groups.map((group) => <OptionGroup key={group} name={group}>{shown.map((e, i) => e.group === group && row(e, i))}</OptionGroup>)}
+          </div>
         </div>
         </>}
       </div>

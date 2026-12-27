@@ -40,12 +40,8 @@ const names = () => rows().map(nameOf).filter((n) => !n.startsWith("Search conve
 const active = () => page.all("#palette-list .active").map(nameOf);
 /** The rows under one heading. */
 function under(title: string): string[] {
-  const all = page.get("#palette-list").children;
-  const from = all.findIndex((e) => e.localName === "h4" && e.textContent === title);
-  if (from < 0) return [];
-  const rest = all.slice(from + 1);
-  const end = rest.findIndex((e) => e.localName === "h4");
-  return rest.slice(0, end < 0 ? undefined : end).map(nameOf);
+  const group = page.all("#palette-list [role=group]").find((g) => g.querySelector("h4")!.textContent === title);
+  return group ? group.querySelectorAll("[role=option]").map(nameOf) : [];
 }
 /** Finds an entry by its whole name and presses it, and says what came of it. The search closes first, and then it is done. */
 async function run(name: string): Promise<unknown[]> {
@@ -300,5 +296,55 @@ describe("the words and the conversations", () => {
       await page.click(page.button("Search conversations"));
       expect(taken()).toBe(kept!);
     }
+  });
+});
+
+describe("what a screen reader is told", () => {
+  const chosen = () => input().getAttribute("aria-activedescendant");
+  const marked = () => rows().filter((r) => r.getAttribute("aria-selected") === "true");
+  const said = () => page.get("[role=status]").textContent;
+
+  test("the box is a combobox of the list, and names the row that Enter would take", async () => {
+    await open();
+    expect(input().getAttribute("role")).toBe("combobox");
+    expect(input().getAttribute("aria-expanded")).toBe("true");
+    expect(input().getAttribute("aria-controls")).toBe("palette-list");
+    expect(page.get("#palette-list").getAttribute("role")).toBe("listbox");
+    const ids = rows().map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every((id) => id && !/\s/.test(id))).toBe(true);
+    for (const [key, at] of [["", 0], ["ArrowDown", 1], ["ArrowDown", 2], ["ArrowUp", 1], ["ArrowUp", 0], ["ArrowUp", ids.length - 1]] as const) {
+      if (key) await page.press(key);
+      expect(chosen()).toBe(ids[at]!);
+      expect(marked().map((r) => r.id)).toEqual([ids[at]!]);
+    }
+    // The keyboard stays in the box.
+    expect(page.document.activeElement).toBe(input());
+    expect(rows().every((r) => r.getAttribute("tabindex") === "-1")).toBe(true);
+    // Another row in the first place is another id.
+    await page.type(input(), "theme");
+    expect(chosen()).toBe(rows()[0]!.id);
+    expect(chosen()).not.toBe(ids[0]!);
+  });
+
+  test("the groups are named by their headings", async () => {
+    await open();
+    const groups = page.all("#palette-list [role=group]");
+    expect(groups.length).toBeGreaterThan(3);
+    for (const g of groups) expect(page.get(`#${g.getAttribute("aria-labelledby")}`).textContent).toBe(g.querySelector("h4")!.textContent);
+    // A listbox has nothing but groups and options.
+    expect(page.get("#palette-list").children.map((e) => e.getAttribute("role"))).toEqual(groups.map(() => "group"));
+  });
+
+  test("how much was found is said, politely", async () => {
+    await open();
+    expect(page.get("[role=status]").getAttribute("aria-live")).toBe("polite");
+    expect(said()).toBe("");
+    await page.type(input(), "agents metrics");
+    expect(said()).toBe("1 hit");
+    await page.type(input(), "theme");
+    expect(said()).toBe(`${rows().length - 1} hits`);
+    await page.type(input(), "zebra");
+    expect(said()).toBe("Nothing found");
   });
 });
