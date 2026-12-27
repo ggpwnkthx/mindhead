@@ -507,15 +507,21 @@ test("the link hands them on checked, and does without them", async () => {
     const peer = new Peer((d) => process.stdout.write(d), { onRequest() { setTimeout(() => { ${then} }, 5); return { protocol: PROTOCOL_VERSION, ${hello} }; } });
     process.stdin.on("data", (d) => peer.feed(d));`;
   const got: unknown[] = [];
-  const links = [program(`vitals: { at: 5, output: 9, x: 1 }`, `peer.event("vitals", "x"); peer.event("vitals", { at: 7, tokens: 3 })`), program("", "")].map((code, i) => {
+  const links = [program(`vitals: { at: 5, output: 9, x: 1 }`, `peer.event("vitals", "x"); peer.event("vitals", { at: 7, tokens: 3 }); peer.event("vitals", { at: 8 })`), program("", "")].map((code, i) => {
     const link = new Link({ execArgv: () => [process.execPath, "-e", code] } as unknown as Engine, "none", { up: (h: any) => got.push([i, h.vitals]), down() {}, vitals: (v: Vitals) => got.push([i, v]) } as any);
     open.push(link);
     return link;
   });
   await Promise.all(links.map((l) => l.waitUp()));
-  for (const end = Date.now() + 5000; got.length < 3 && Date.now() < end;) await Bun.sleep(5);
-  expect(got.filter((g: any) => g[0] === 0)).toEqual([[0, { at: 5, output: 5 }], [0, { at: 7, tokens: 3 }]]);
-  expect(got.filter((g: any) => g[0] === 1)).toEqual([[1, undefined]]);
+  for (const end = Date.now() + 5000; got.length < 4 && Date.now() < end;) await Bun.sleep(5);
+  const of = (i: number) => got.filter((g: any) => g[0] === i).map((g: any) => g[1]);
+  // The hello's go to `up` and those told later to `vitals`, in the order they were sent. Whether `up` or the first
+  // of those comes first is not promised: one that shares a chunk with the answer to hello is handed on before it.
+  const hello = { at: 5, output: 5 };
+  expect(of(0)).toHaveLength(3);
+  expect(of(0)).toContainEqual(hello);
+  expect(of(0).filter((v: any) => v.at !== hello.at)).toEqual([{ at: 7, tokens: 3 }, { at: 8 }]);
+  expect(of(1)).toEqual([undefined]);
 });
 
 test("the controller stamps and keeps them, tells the windows now and then, and forgets them when it stops", async () => {
