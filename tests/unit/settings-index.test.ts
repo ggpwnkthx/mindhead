@@ -24,6 +24,7 @@ test("hosts and usage are found where they are", () => {
   expect(findSettings("hosts", [])).toContainEqual({ label: "Hosts", where: "Hosts", href: "#/settings/hosts" });
   expect(findSettings("trust host", [])).toEqual([{ label: "Logins may be used here", where: "Hosts", href: "#/settings/hosts" }]);
   expect(findSettings("usage", [])).toEqual([{ label: "Usage", where: "Usage", href: "#/usage" }]);
+  for (const word of ["bias", "prefer", "spare", "use more"]) expect(findSettings(word, [])).toContainEqual({ label: "Usage", where: "Usage", href: "#/usage" });
 });
 
 test("a setting is found by its name first, and by what else it is known as", () => {

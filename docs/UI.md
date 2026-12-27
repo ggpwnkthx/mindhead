@@ -63,7 +63,7 @@ All that is shown is in the address, so Back returns to it. No layout is stored.
 | --- | --- |
 | `#/` | Overview |
 | `#/inbox/<key>` | the Inbox, at an entry |
-| `#/usage` | how full each plan is |
+| `#/usage` | how full each plan is, and which services orchestrators should prefer or spare |
 | `#/agents/<filter>` | the table: `needs`, `working`, `finished`, `idle`, `pinned`, `archived`; without one, all |
 | `#/projects` | the table of projects |
 | `#/p/<id>/<tab>` | a project: overview (without a tab), `board`, `graph`, `issues/<number>`, `compare/<id>/<id>`, `settings/<spot>` |
@@ -270,6 +270,10 @@ And `Button`, `Act` (a button that shows it is at it), `IconButton`, `Menu`,
 `MenuList`, `Choice`, `Pick` (what opens a menu and shows what is picked), `Segmented`,
 `Switch`, `Dialog`, `Confirm`, `Spinner`, `Resizer`.
 
+`Segmented` is a radio group. Give a setting `follow`: the group is then one stop for Tab and the
+arrow keys pick, as radio groups do. Without it they only move along and Space picks, which is for
+a pick that takes the keyboard elsewhere.
+
 ## The table
 
 Many things of one kind, to sort and to go to. It comes from `ui/table.tsx` and not from
@@ -295,6 +299,7 @@ Every setting has one place, and a level it holds for:
 | Level | Place | What |
 | --- | --- | --- |
 | Mindhead | `#/settings/<page>` | this window, logins and keys, harnesses, hosts, skills, templates, schedules |
+| Mindhead | `#/usage` | which services orchestrators prefer or spare, next to how full each is |
 | A project | `#/p/<id>/settings` | what its new agents start with, their workspace, its orchestrator |
 | This agent | the box it is started from, later the model at its message box, and Environment | the same, for this one only |
 
