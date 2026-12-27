@@ -283,6 +283,46 @@ describe("a planned task on the board", () => {
   });
 });
 
+describe("a planned task that waits for an approval", () => {
+  const link = '<a class="btn board-acts" href="#/inbox/i_skill">Approve …</a>';
+
+  test("leads to its entry, and stays in Planned with the amber edge", () => {
+    const html = show();
+    expect(cardOf(html, "a11y-check")).toContain(link);
+    expect(cardOf(html, "a11y-check")).toContain('data-tone="needs"');
+    expect(named("a11y-check").column).toBe("planned");
+    // The request is on the orchestrator's card already, so it is counted once.
+    expect(html).toContain("<h2>Needs you<span>3</span></h2>");
+    expect(html).toContain("<h2>Planned<span>6</span></h2>");
+    for (const name of ["e2e-tests", "admin-orders", "translations"]) expect(cardOf(html, name)).not.toContain("board-acts");
+  });
+
+  test("has the way there in its menu", () => {
+    state = app;
+    went = "";
+    const items = menuOf(app, named("a11y-check"), () => {}, () => {}).flatMap((i) => (i !== "line" && "run" in i ? [i] : []));
+    expect(items.map((i) => i.label)).toEqual(["Approve …", "Drop the task"]);
+    items[0]!.run();
+    expect(went).toBe("/inbox/i_skill");
+  });
+
+  test("is named on the card of the orchestrator that asks", () => {
+    const lead = cardOf(show(), "Orchestrator");
+    expect(lead).toContain("For the task a11y-check");
+    expect(lead).toContain(link);
+  });
+
+  test("has no button when it waits for another task first, or once it was approved", () => {
+    const later = structuredClone(app);
+    later.tasks.find((t) => t.name === "a11y-check")!.after = ["payments"];
+    expect(cardOf(show("p_shop", later), "a11y-check")).not.toContain("board-acts");
+    const approved = structuredClone(app);
+    approved.inbox.find((i) => i.id === "i_skill")!.answeredAt = 1;
+    expect(cardOf(show("p_shop", approved), "a11y-check")).toContain("Waits for room");
+    expect(cardOf(show("p_shop", approved), "a11y-check")).not.toContain("board-acts");
+  });
+});
+
 describe("dragging a card on the board", () => {
   for (const outcome of ["accepted", "refused", "cancelled with Escape"] as const) {
     test(outcome, async () => {

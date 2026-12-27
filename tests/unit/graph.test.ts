@@ -142,6 +142,18 @@ describe("a planned task in the graph", () => {
     });
   });
 
+  test("one that waits for an approval leads to its Inbox entry from the dialog, and no other does", async () => {
+    await view(demoState(), async (host, node) => {
+      for (const [name, href] of [["a11y-check", "#/inbox/i_skill"], ["translations", undefined]] as const) {
+        await act(async () => { node(name).click(); });
+        const dialog = host.querySelector("dialog[open]")!;
+        const link = dialog.querySelector('a[href^="#/inbox"]');
+        expect([link?.getAttribute("href"), link?.textContent]).toEqual(href ? [href, "Approve …"] : [undefined, undefined]);
+        await act(async () => { button(dialog, "Close").click(); });
+      }
+    });
+  });
+
   test("the demo's read as on the board, and all that can't start are counted", async () => {
     const app = demoState();
     await view(app, async (host, node) => {

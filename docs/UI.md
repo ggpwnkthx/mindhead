@@ -107,6 +107,9 @@ smaller.
   `AnswerForm`, `PublishActs` and `GotIt` ([answers.tsx](../src/web/answers.tsx)).
 - Everywhere else says *that* something waits and never *how to answer*. The board's "Answer"
   is a link to the entry, and the chat shows a question as what was said.
+- `entryOf()` finds the entry of an agent, or of a planned task that waits for an approval, and
+  `entryLabel()` has the words of the link. The request is the orchestrator's, so the task's card
+  stays in Planned, with the amber edge, and Needs you counts it once.
 - Once an entry is settled the next one comes up, with the keyboard in it. `data-next` marks
   what gets it.
 - An answer that was begun is a draft, so it can be gone on with in the other place.

@@ -7,9 +7,11 @@ import { indexOf, nameList, type Wait, waitOf, whyOf } from "../../shared/waitin
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { Counts } from "../changes.tsx";
+import { entryLabel, entryOf, inboxOf } from "../inbox.ts";
 import { wordsOn } from "../removal.ts";
+import { pathOf } from "../route.ts";
 import type { Look } from "../status.ts";
-import { ago, message, plural, rpc, useApp, useClock, useNarrow, useStore } from "../store.ts";
+import { ago, message, plural, rpc, useApp, useClock, useNarrow, useSeen, useStore } from "../store.ts";
 import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
 import { SignalBadge, SignalList } from "../ui/task-signals.tsx";
@@ -237,6 +239,8 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
   const { harnesses, hosts } = app;
   const { task, agent } = row;
   const { note, removal, starts } = wordsOn(task, app);
+  const { needs } = inboxOf(app, useSeen());
+  const approval = row.wait?.on === "approval" ? entryOf(needs, { task }) : undefined;
   const [confirmDrop, setConfirm] = useState(false);
   const confirm = confirmDrop && !finished(task);
   const [error, setError] = useState("");
@@ -259,6 +263,7 @@ function TaskDetail({ row, cycle, onClose }: { row: Row; cycle: boolean; onClose
     <Act kind="danger" run={drop}>Drop task</Act>
   </> : <>
     {!finished(task) && <Button onClick={() => setConfirm(true)}>Drop task</Button>}
+    {approval && <a className="btn primary" href={`#${pathOf({ page: "inbox", item: approval.key })}`}>{entryLabel(approval)}</a>}
     {agent && <Button kind="primary" icon={ArrowRight} onClick={() => { onClose(); openWorkspace(agent.id); }}>Open agent</Button>}
   </>}>
     {error && <Notice tone="failed">{error}</Notice>}
