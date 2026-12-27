@@ -197,3 +197,13 @@ browserTest("Files touched says when a page is missing and Load all adds its fil
     browser.stop();
   }
 }, 30_000);
+
+test("a prompt within a turn splits the elapsed time at the prompt", () => {
+  const turns = groupTurns([
+    { id: "start", at: 0, kind: "turn-start" },
+    { id: "first", at: 0, kind: "person", text: "first" },
+    { id: "second", at: 20000, kind: "person", text: "also this" },
+    { id: "end", at: 60000, kind: "turn-end", ms: 60000 },
+  ]);
+  expect(turns.map(t => [t.ended, t.ms])).toEqual([[true, 20000], [true, 40000]]);
+});

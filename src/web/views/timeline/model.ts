@@ -93,7 +93,9 @@ const isWork = ({ event }: Entry) => event.kind === "agent" || event.kind === "t
 export function groupTurns(events: readonly ActivityEvent[]): Turn[] {
   const turns: Turn[] = [];
   let turn: Turn | undefined;
+  let split = false;
   const begin = (e: ActivityEvent) => {
+    split = false;
     turn = { id: e.id, at: e.at, lastAt: e.at, entries: [] };
     turns.push(turn);
     return turn;
@@ -111,7 +113,7 @@ export function groupTurns(events: readonly ActivityEvent[]): Turn[] {
       if (turn && !turn.ended) {
         turn.ended = true;
         turn.lastAt = event.at;
-        turn.ms = event.ms ?? (turn.startAt === undefined ? undefined : Math.max(0, event.at - turn.startAt));
+        turn.ms = (split ? undefined : event.ms) ?? (turn.startAt === undefined ? undefined : Math.max(0, event.at - turn.startAt));
       }
       continue;
     }
@@ -119,7 +121,15 @@ export function groupTurns(events: readonly ActivityEvent[]): Turn[] {
     const trigger = (event.kind === "message" && event.by === "mindhead") || (event.kind === "answer" && event.by === "person")
       ? event.text : undefined;
     const followsWork = (prompt || trigger) && turn && !turn.ended && turn.entries.some(isWork);
-    if (!turn || (turn.ended && (event.kind === "start" || prompt || trigger))
+    // A second prompt can arrive within one harness turn. Its end marker
+    // measures the whole turn, so time each part from its own start.
+    if (prompt && turn && !turn.ended && turn.startAt !== undefined && (turn.prompt || followsWork)) {
+      turn.ended = true;
+      turn.lastAt = event.at;
+      turn.ms = Math.max(0, event.at - turn.startAt);
+      begin(event).startAt = event.at;
+      split = true;
+    } else if (!turn || (turn.ended && (event.kind === "start" || prompt || trigger))
       || (prompt && (turn.prompt || followsWork || (turn.startAt === undefined && turn.entries.length > 0)))) begin(event);
     const next = turn!;
     const entry = toEntry(event);
