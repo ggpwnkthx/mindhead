@@ -121,7 +121,14 @@ describe("what the controller types", () => {
       for (const send of [() => api["queue.send"]({ workspaceId: config.id, text: "x", force }), () => api["queue.send"]({ workspaceId: config.id, id: item.id, force }), () => api["agent.say"]({ id: config.id, text: "x", force })]) expect(await thrownBy(send())).toBeInstanceOf(AtPrompt);
     }
     expect([typed(), items()]).toEqual([[], ["one"]]);
-    expect(await api["queue.send"]({ workspaceId: config.id, id: item.id, force: true })).toBe("sent");
+    // The refusal names the terminal, also over the wire, and a yes may name it back. For another one it is no yes: the message waits.
+    const refused = failure(await thrownBy(api["queue.send"]({ workspaceId: config.id, id: item.id })));
+    expect(refused.atPrompt).toEqual({ line: undefined, terminal: "agent-1" });
+    expect((thrown(refused) as AtPrompt).terminal).toBe("agent-1");
+    expect(await api["queue.send"]({ workspaceId: config.id, id: item.id, force: "agent-2" })).toBe("later");
+    expect([typed(), items()]).toEqual([[], ["one"]]);
+    expect(await api["queue.send"]({ workspaceId: config.id, id: item.id, force: "agent-1" })).toBe("sent");
+    expect(await api["queue.send"]({ workspaceId: config.id, text: "two", force: true })).toBe("sent");
   });
 
   test("a text whose Enter wasn't pressed isn't sent, and the refusal doesn't say that nothing was typed", async () => {
@@ -168,6 +175,48 @@ describe("what the controller types", () => {
     at.state = "stopped";
     app.workspaces.start = async () => { Object.assign(at, { state: "running", agent: { state: "waiting", since: 1 } }); return undefined as never; };
     await app.orchestrators.begin(project.id, "Build the shop");
+    await Bun.sleep(5);
+    expect(typed()).toEqual([]);
+    expect(app.queue.view(lead.id).items.map((m) => m.text)).toEqual(["Build the shop"]);
+  });
+
+  test("a goal for an orchestrator that waits at a prompt is refused, and goes in with force", async () => {
+    app.store.workspaces.put({ ...lead, role: "orchestrator" });
+    app.issues = async () => [{ number: 12, title: "Cents", body: "", url: "https://x/12", labels: [] }];
+    const api = createApi(app);
+    const ways = [(force?: any) => api["orchestrator.begin"]({ projectId: project.id, goal: "Build the shop", force }), (force?: any) => api["orchestrator.issues"]({ projectId: project.id, numbers: [12], force })];
+    const at = (app.workspaces as any).live.get(lead.id);
+    app.orchestrators.pause(project.id, "person");
+    try {
+      for (const give of ways) {
+        // One that the controller knows of, and one that only the supervisor does.
+        at.agent = { state: "waiting", since: 1, message: "Allow this?" };
+        for (const force of [undefined, false, "true", 1]) expect(await thrownBy(give(force))).toMatchObject({ line: "Allow this?" });
+        expect(typed()).toEqual([]);
+        at.agent = { state: "working", since: 1 };
+        answer = { atPrompt: { line: "And this?" } };
+        expect(await thrownBy(give())).toMatchObject({ line: "And this?" });
+        expect(await thrownBy(give())).toBeInstanceOf(AtPrompt);
+        // It wasn't told anything, so a project that is paused still is, and nothing waits to go in later.
+        expect(app.project(project.id).orchestrator?.paused).toBe("person");
+        expect(app.queue.view(lead.id).items).toEqual([]);
+        answer = undefined;
+        calls = [];
+      }
+      at.agent = { state: "waiting", since: 1, message: "Allow this?" };
+      for (const give of ways) expect(await give(true)).toMatchObject({ id: lead.id });
+      expect(typed()).toEqual(["Build the shop", expect.stringContaining("#12")]);
+      expect(calls.filter((c) => c.method === "term.type").map((c) => c.p.notAtPrompt)).toEqual([false, false]);
+      expect(app.project(project.id).orchestrator?.paused).toBeUndefined();
+    } finally { app.store.projects.put(project); }
+  });
+
+  test("force is for the prompt somebody saw: one that comes up as a stopped orchestrator starts isn't answered", async () => {
+    app.store.workspaces.put({ ...lead, role: "orchestrator" });
+    const at = (app.workspaces as any).live.get(lead.id);
+    at.state = "stopped";
+    app.workspaces.start = async () => { Object.assign(at, { state: "running", agent: { state: "waiting", since: 1 } }); return undefined as never; };
+    await app.orchestrators.begin(project.id, "Build the shop", { force: true });
     await Bun.sleep(5);
     expect(typed()).toEqual([]);
     expect(app.queue.view(lead.id).items.map((m) => m.text)).toEqual(["Build the shop"]);
@@ -297,6 +346,19 @@ describe("in the workspace", () => {
     s.launched("claude");
     s.program(terminal, { state: "blocked" });
     expect(s.state).toBe("starting");
+  });
+
+  test("a Codex turn-complete hook leaves a reported permission dialog waiting", () => {
+    const terminal = { kind: "agent" } as Terminal;
+    const s = new AgentStatus(() => {}, "codex");
+    s.launched("codex");
+    s.program(terminal, programStatus("state=blocked:app=codex:kind=permission")!);
+    s.hook("codex", { type: "agent-turn-complete", "last-assistant-message": '{"title":"Request approval"}' });
+    expect(s.state).toBe("waiting");
+    s.program(terminal, programStatus("state=working:app=codex")!);
+    expect(s.state).toBe("working");
+    s.hook("codex", { type: "agent-turn-complete", "last-assistant-message": "Finished." });
+    expect(s).toMatchObject({ state: "idle", message: "Finished." });
   });
 
   test("the supervisor looks once more before it types, and types all the same when it is told to", async () => {
@@ -440,5 +502,57 @@ describe("in the workspace", () => {
         await until("the news", async () => (await call("agent.tell", { text: "news" })).taken);
       } finally { await close(); }
     }));
+  });
+  describe("Claude Code, with a prompt that its hooks don't hold", () => {
+    const RULE = "─".repeat(60);
+    const PROMPT = `ready\n${RULE}\n Bash command\n touch made.txt\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n tab to amend · esc to cancel`;
+    const BOX = `ready\n${RULE}\n❯ \n${RULE}\n  ? for shortcuts`;
+    const TOUCH = { tool_name: "Bash", tool_input: { command: "touch made.txt" } };
+    const ASKS = ["PermissionRequest", TOUCH] as const;
+    const NETWORK = ["Notification", { notification_type: "permission_prompt", message: "Claude needs your permission to use the network" }] as const;
+    // Draws the first screen, and the second once a key is pressed.
+    const script = 'stty raw -echo; printf "%s" "$1" | sed "s/$/\\r/"; head -c 1 >/dev/null; printf "\\033[2J\\033[H%s" "$2" | sed "s/$/\\r/"; cat';
+    const claude = async (first: string, second = BOX) => {
+      const all = await supervised({ status: "claude", argv: ["bash", "-c", script, "claude", first, second] });
+      const hooks = async (...events: (readonly [string, object?])[]) => { for (const [hook_event_name, data] of events) await all.call("hook", { source: "claude", data: { hook_event_name, ...data } }); };
+      const refused = async (line: string) => {
+        expect(await all.call("term.type", { id: "agent-1", text: "hi", notAtPrompt: true })).toEqual({ atPrompt: { line } });
+        expect(await all.call("agent.tell", { text: "queued" })).toEqual({ taken: false });
+        expect(all.writes).toEqual([]);
+      };
+      return { ...all, hooks, refused };
+    };
+
+    test("nothing is typed at the second of two equal permission requests, though the first one's tool is done", async () => {
+      // Nothing to go by on the screen: the hooks alone say it.
+      const { hooks, refused, close } = await claude("ready");
+      try {
+        await hooks(["UserPromptSubmit"], ASKS, ASKS, ["PostToolUse", TOUCH]);
+        await refused("Wants to run: touch made.txt");
+      } finally { await close(); }
+    });
+
+    for (const [name, events, line, after] of [
+      ["a prompt of something in the background that only a notification tells of, after the turn", [["UserPromptSubmit"], ["Stop"], NETWORK], NETWORK[1].message, "idle"],
+      ["a prompt that is still there when its turn has ended", [["UserPromptSubmit"], ASKS, ["Stop"]], "Wants to run: touch made.txt", "idle"],
+      ["a prompt that is still there when its turn has failed", [["UserPromptSubmit"], ASKS, ["StopFailure", { error: "rate_limit" }]], "Wants to run: touch made.txt", "failed"],
+      ["a prompt that is still there when its hooks told of another's end", [["UserPromptSubmit"], ASKS, ["PostToolUse", TOUCH], ["Stop"]], "Bash command", "idle"],
+      ["a dialog that comes after a late word of the harness that ran before", [["SessionEnd"]], "Bash command", "starting"],
+    ] as const) test(`nothing is typed at ${name}, until the box is back`, async () => {
+      const { s, t, writes, call, hooks, refused, close } = await claude(PROMPT);
+      try {
+        await hooks(...events);
+        await until("the look", () => s.status.state === "waiting" && !s.status.failed && s.status.message === line);
+        await refused(line);
+        // Somebody answers it there.
+        t.write("n");
+        writes.length = 0;
+        await until("the box", () => s.status.state !== "waiting" || s.status.failed);
+        expect([s.status.state, !!s.status.failed]).toEqual(after === "failed" ? ["waiting", true] : [after, false]);
+        expect(await call("term.type", { id: "agent-1", text: "hi", notAtPrompt: true })).toBeUndefined();
+        // A turn that failed still waits for somebody, but its box is there to write in.
+        expect(writes.map((w) => w.replace("AT PROMPT ", ""))).toEqual(['"hi"', '"\\r"']);
+      } finally { await close(); }
+    });
   });
 });

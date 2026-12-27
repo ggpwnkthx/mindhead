@@ -444,7 +444,7 @@ describe("what was staged", () => {
 // ── What the controller does with them ───────────────────────────────────
 
 /** A controller whose workspace runs the real thing in this repository, and whose mirror knows what it is told. */
-function controller(over: { agent?: string; atOrigin?: string[] } = {}) {
+function controller(over: { agent?: string; failed?: boolean; asks?: "person"; atOrigin?: string[] } = {}) {
   const calls: { method: string; params: any }[] = [];
   const told: string[] = [];
   let updated = 0;
@@ -457,7 +457,7 @@ function controller(over: { agent?: string; atOrigin?: string[] } = {}) {
   };
   const app = {
     workspaces: {
-      get: () => ({ agent: { state: over.agent ?? "idle" } }),
+      get: () => ({ agent: { state: over.agent ?? "idle", failed: over.failed, asks: over.asks } }),
       config: () => ({ projectId: "p" }),
       link: () => ({ call: (method: string, params: any) => (calls.push({ method, params }), guest[method]!(params)) }),
     },
@@ -516,6 +516,12 @@ describe("the controller", () => {
     expect((await central.restore("w", { n: one.n, anyway: true })).moved).toBe(false);
     expect(await sh("git log --format=%s -1")).toBe("Second");
     expect(read("file.txt")).toBe("one\n");
+  });
+
+  test("one whose turn failed isn't in a turn any more, but one that waits for a word is", async () => {
+    const { checkpoint: one } = await checkpoints.take({ why: "before" });
+    for (const waits of [{}, { failed: true, asks: "person" as const }]) await expect(controller({ agent: "waiting", ...waits }).central.restore("w", { n: one.n })).rejects.toThrow("in the middle of a turn");
+    expect((await controller({ agent: "waiting", failed: true }).central.restore("w", { n: one.n })).n).toBe(one.n);
   });
 
   test("what the workspace says about a checkpoint is only shown, and only if it has the shape", async () => {
@@ -621,6 +627,9 @@ describe("the supervisor", () => {
   test("one prompt is one checkpoint before it, however it is given", async () => {
     const s = make();
     (s as any).terminals.set("agent-1", { kind: "agent", running: true, composing: false, type: async () => {} });
+    // Claude Code is what runs here: the hooks of another harness start no turn.
+    (s as any).harness = "claude";
+    (s as any).status.launched("claude");
     await hook(s, { hook_event_name: "Stop", last_assistant_message: "Ready" });
     expect(kept).toEqual([]);
     // Mindhead's news is typed, and Claude Code says that it was submitted.

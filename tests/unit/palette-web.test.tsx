@@ -247,12 +247,14 @@ test("without an agent open there is nothing to do to one", async () => {
 
 test("the conversations can be searched from here, in the same dialog", async () => {
   await open();
+  expect(page.get("dialog").getAttribute("aria-label")).toBe("Search");
   await page.type(input(), "search conversations");
   await page.press("Enter");
   await page.pass(0);
   // It goes on in the same place, so nothing closes.
   expect(did).toEqual([]);
   expect(page.get("input").getAttribute("aria-label")).toBe("Search conversations");
+  expect(page.get("dialog").getAttribute("aria-label")).toBe("Search conversations");
   await page.press("Escape");
   expect(did).toEqual(["closed"]);
 });

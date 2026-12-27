@@ -288,43 +288,215 @@ sent at once is refused until somebody says that it is meant (`--force`, or "Typ
 in the window). A text with nothing in it that can be seen is never typed, since only its
 Enter would be left. An agent can use `--force` too, but only on the agents it started.
 
-The supervisor in the workspace looks right before it writes, and once more before the Enter,
-which follows the text after a moment (60 or 150 ms). That holds for everything Mindhead types
+That yes is for one terminal: the agent's terminal that was at the prompt. The refusal names it,
+and "Type it there" sends that name back. `--force` names the agent's terminal as the command
+saw it on your machine. If it saw none, it says so to the controller and the text waits in
+the queue without force if a prompt has come up since. The yes holds while that terminal runs.
+If the harness has ended or been started anew by the time the text is typed, the yes counts for nothing: the text is
+typed if no prompt is known there, and waits in the queue otherwise. A workspace has one agent
+at a time. Mindhead starts it once however many ask for it together, the others line up behind
+that start, and the supervisor opens no second agent's terminal while one runs and types into
+no agent's terminal but that one. An agent whose terminal is closed gets two seconds to end and is
+killed then, and the next one starts only once that process is gone. What was still to be typed
+into the closed terminal is refused as not delivered. Only the hooks of the harness that runs
+as the agent start a turn, not those of a Claude Code that somebody starts beside another harness.
+
+The supervisor in the workspace asks what it knows right before it writes, and once more before
+the Enter, which follows the text after a moment (60 or 150 ms). What it knows is what the
+harness has told by then, or what was last seen of its screen: it doesn't look at the screen
+anew in that moment. That holds for everything Mindhead types
 into an agent's terminal: what is sent at once, the queue, Mindhead's own news, and the task
 of a harness that takes it typed (Crush, a shell, one of your own), which waits until the prompt
-is over. A question the agent asked with `mindhead ask` is no prompt, and doesn't hide one.
-What wasn't typed is kept. These gaps are left:
+is over. While that task is still to be typed, nothing else of Mindhead's goes into that
+terminal, forced or not: it waits in the queue. A question the agent asked with `mindhead ask`
+is no prompt, and doesn't hide one.
+What is refused at a prompt is not kept by Mindhead, except for a message that was in the queue,
+which stays there: the text you wrote stays in its box in the window, and a command line says so
+and ends. A goal or issues for an orchestrator that waits at a prompt are
+refused like anything else that is sent at once, and `--force` or "Type it there" sends them.
+Goals go in the order in which they were asked for, issues at the place they had before they
+were read. A goal that waits in the queue, or whose typing Mindhead hasn't heard of yet, keeps
+the next goal behind it there.
+
+Everything that is sent has an id, which the supervisor remembers once it presses Enter, also
+over a restart of the workspace. If the terminal is closed before the Enter, or doesn't take it,
+the id isn't kept. If its answer comes too late or the link breaks, Mindhead keeps
+the message in the queue and asks again with the same id: a try that is still under way is waited
+for, and what was typed is confirmed and not typed again. An id is remembered while the message
+is in the queue or among Mindhead's news, and besides those the newest 500. A queued message that
+is sent at once stays in the queue until it is known to have gone in, so it isn't lost if Mindhead
+ends meanwhile. A text that is sent at once without having been in the queue is in the queue only
+from the moment no answer came: if Mindhead ends before that, nothing is left of it there, and it
+may or may not have been typed. A task that is typed at
+the start is remembered in the same way, and one with nothing in it that can be seen counts as typed: a workspace that is restarted before that types it then,
+and one that is restarted after it doesn't type it again, also if its harness can't go on with the
+conversation, showed a sign-in right after its start, or is started over for a new login or model.
+The agent is then told that its conversation is lost, but not its task, and an orchestrator not
+its goal. Only a person gives that again.
+
+All this needs the supervisor to write the ids down, in `~/.mindhead/typed.json`. If it can't,
+because the home is full for one, it says so before it presses Enter. Mindhead then sends the
+message once. If the answer comes, that is the end of it. If none comes, it doesn't try again:
+the message stays in the queue
+as one that "may not have arrived", also if it was Mindhead's own news, and only a person sends it
+again. News is in the queue from the moment it is tried like this, and nobody can send, change or
+remove it there until the try is over. Sent by hand it is the same delivery, so a supervisor that
+still runs confirms what it typed. A message that was tried without an answer, taken out of the
+queue and put back with Undo comes back as one that "may not have arrived" as well: while it was
+out, nobody asked about its id. The same goes for a message carried to a replacement workspace
+after a try without an answer. The new supervisor has no record of that try.
+The agent can change that file, since it runs as the same user, but it only gets its own
+workspace's messages typed twice or not at all.
+
+These gaps are left:
 
 - A prompt that comes up between a text and its Enter gets no Enter, but the text is there by
-  then: in the harness's box, or, if the prompt took it, as keys in the prompt. When it is sent
-  again after the prompt, only the Enter is pressed if the end of the text is still on the
-  screen. Otherwise it is typed as a whole again, which can double it. Something else that is
-  sent first is added to what stands there.
-- What the harness writes in the same instant as Mindhead can't be seen in time.
+  then: in the harness's box, or, if the prompt took it, as keys in the prompt. Sent at once,
+  the text is then kept nowhere but there and with whoever sent it, and the refusal says so.
+  When it is sent again after the prompt, the supervisor looks at the screen. A text of four
+  letters or digits and more stands there if its end does, the last 40 of them, anywhere on the
+  screen: then only the Enter is pressed. Old output with the same end passes for it, and then
+  the Enter goes into whatever is in the box. A shorter text stands there only if it is all
+  that a line holds, but for a frame and the mark a box begins with. A text of one line and up
+  to 200 characters that isn't seen is taken to be gone, and is typed again. In every other
+  case nobody can tell: a harness may show a long text as a few words, and a short one may be
+  part of a line. Then nothing is typed. What was sent at once is refused, a queued message
+  or news stays in the queue as one that "may not have arrived", and a person looks: Enter in
+  the terminal sends what stands there, and `--force` types the text again. Where the text is
+  seen to stand, `--force` presses only the Enter too, so old output with the same end misleads
+  it as well. The window has no button for that. The supervisor remembers the one text whose Enter it last
+  held back or couldn't write, until it types another one or the harness ends. Something else that is typed first
+  is added to what stands there. The task at the start is the exception: where it isn't seen it is typed again, which
+  can double it.
+- What the harness writes in the same instant as Mindhead can't be seen in time. Claude Code's
+  screen is looked at about three times a second, so a dialog of its own that comes up between
+  two looks, or between a text and its Enter, is not known when the keys are written.
+- Claude Code's box and a dialog above it are told apart by where their lines begin, and two
+  screens can't be: one of the last rows of what the agent said, right above the box, that
+  begins with the warning's words ("Send or clear your message to answer") reads as a dialog,
+  and the agent counts as waiting at a prompt while that row shows. And a dialog whose first
+  line would begin at the left edge with the box's mark (❯, >, ! or #), with every other line
+  of it indented, would read as a text in the box, and its warning would be missed. No dialog
+  of 2.1.358 is drawn like that.
+- Claude Code can have asked for several things at once, and its hooks don't say which of them shows.
+  The line that tells of the prompt then says that it is one of them and names them, cut short, and of
+  many only the first. What only a notification told of isn't named beside the others, since it is
+  mostly one of them, told late, and nor is a request that was taken for over.
+- While new permission requests keep coming and are done less than five looks apart, an older one
+  that was answered still counts as waiting, since each new one starts the count of looks again.
+  What is held back waits longer than it has to. That ends when they stop.
 - A bell says that a prompt is there, not that it is over. The task that waits for its start goes
   in once somebody pressed a key there that isn't an arrow, and the terminal is quiet: a
   second prompt right after the first that rings no bell is missed.
 - A workspace that was started by an older Mindhead has the older supervisor, which looks less
-  often, until it is started anew.
+  often, until it is started anew. It doesn't know the ids either: if its answer is lost, a message
+  can go in twice, and a task that still waits when it is restarted isn't typed. It also opens a
+  second agent's terminal if it is asked to, and types a text ahead of a task that is still to
+  be typed. Mindhead itself asks for neither.
+- A message without an answer that is edited in the queue is another message. If the first
+  text went in after all, both do. It can be edited, moved and removed as soon as the try is
+  over, before Mindhead knows what became of it.
+- If Mindhead ends while the queue types a message, that it was tried is not written down. Taken
+  out and put back later, such a message goes out by itself, and twice if the workspace has
+  forgotten its id by then, which takes 500 other messages.
+- News goes from Mindhead's own list into the queue in two steps. If Mindhead ends between them
+  it is in both, and tried again from the list. That types it twice only if it went in the first
+  time and the supervisor was restarted since.
+- News that waits for an agent is dropped when the agent is archived. What a person lined up is kept.
+- If the ids can't be written down, a task that was typed at the start is typed again after a restart,
+  unless Mindhead heard of it before. That it was typed is written down right before its Enter,
+  and the Enter is pressed whether or not that worked.
+- A task that goes in with the harness's command, not typed, is not remembered as typed. If such a
+  harness shows a sign-in within a minute of its first start, it counts as never begun, and gets
+  its task again when it is started over or spoken to.
+- If the ids can't be written down just between a forced text and its Enter, or that Enter can't be
+  written, the text is typed a second time before the one Enter, but only where it isn't seen to stand.
+- If the workspace ends in the instant between remembering an id and the Enter, the message
+  counts as typed and isn't. So it does if the Enter fails, the id can't be taken out of the file
+  because the home is full, and the workspace is restarted before that works again. A harness that ends right after the Enter may not have kept it either.
+- Only the harness's own process is waited for before the next agent starts. A program it started
+  that goes on without it isn't.
+- A second Claude Code that somebody starts beside one that is the agent can't be told from it by
+  its hooks, so its prompts start turns too.
+- A yes without a terminal name from an agent's `mindhead send --force`, an older window or
+  an older API caller counts for the terminal running when it arrives. That may be another
+  terminal than the one the caller read.
+- Force is for one terminal, not for one prompt. If that terminal is at another prompt by the time
+  the text arrives, the text goes there. `--force` can be given without anybody having seen a
+  prompt, and then holds for whatever the terminal it names shows. An agent that is only started
+  for the text isn't forced: if it comes up at a prompt, the message waits in the queue, also
+  with `--force`, and so does a goal for an orchestrator.
+- The order of goals holds among goals. A message that a person sends at once goes ahead of a goal
+  that waits in the queue, and so does a goal once the one before it "may not have arrived". The
+  line of goals that are still being read or typed is in memory: of those, a restart of Mindhead
+  keeps only what is in the queue by then.
+- A message of the queue is known by its id. Sending it at once and putting it back name the
+  workspace too, and are refused for a message of another one. Editing, moving and removing check
+  that only where the workspace is named, as the window and the command line do.
 
 **This is only as good as what Mindhead knows, and it doesn't know of every prompt:**
 
 | Harness | How Mindhead learns of a prompt | What it misses |
 | --- | --- | --- |
-| Claude Code | its hooks | A question or a plan is known at once. A permission prompt is reported about 6 seconds after it is on the screen (measured with 2.1.358); until then the agent counts as at work. What it asks before a conversation begins, like whether to trust a folder, isn't reported. |
+| Claude Code | its hooks, and its screen, which is looked at about three times a second | A question, a plan and a permission prompt are told by a hook as they show. Any dialog is also known by the screen alone, whatever the hooks said and whenever it comes: before the conversation, in a turn, and after one. It is known by its last line, which names its keys ("enter to confirm", "esc to cancel", "esc to reject", "esc to decline", "esc to exit"), also where that line takes two rows; under a text in the box that isn't sent, by its warning ("Send or clear your message to answer") above the box, also where that is cut short or takes two rows with other lines below it, where the text has lines across of its own, and where it has more lines than the box shows. The box is told from its text by the left edge: its own lines across and the mark of its first line begin there, and the rest of the text is indented, so the warning's words in a text that isn't sent are no warning; and behind the transcript, by "dialog waiting". Seen so with 2.1.358, also on a terminal of 20 columns: permission for a command and for a file, a question, folder trust, a new MCP server from the repository's `.mcp.json`, the question about auto mode, the model picker. A dialog that ends otherwise is missed unless a hook tells of it. Not tried: a sandboxed command that asks for the network and an MCP server's form. No hook comes as those show, only a notification about 6 seconds later, and not while somebody types. Any dialog can be missed for the first third of a second. The warning has to be on the visible screen: on a terminal so small that a dialog and a text below it push it out, the dialog is missed. A hook doesn't say which start of the harness it is from, so a late one of the harness that ran before counts for the new one: it can end the wait for the start early, but hides no dialog that is on the screen. A hook that comes after the harness has ended, and before it is started again, is not counted, and neither is a hook of another harness than the one that runs in the workspace. Each prompt a hook tells of has its own evidence: it is over once the box has been seen five times in a row since it was told, and if no dialog has shown since, not before three seconds have passed. With several of them, the message is about the oldest that still waits. |
 | Pi | it reports its dialogs (OSC 7501, tried with 1.12.0) | A Pi from before it had these reports, and an extension that draws a question of its own without saying that it blocks. |
-| Codex | a bell or a desktop notification from its terminal, if it sends one | Its hook only says that a turn is over. Its prompts were not tried. |
+| Codex | it reports its dialogs (OSC 7501). Seen with Codex CLI 0.180.0: command approval, file-edit approval and folder trust, with no bell. | Sign-in and model pickers were not tried. Its turn-complete hook also fires for background work, like making a title. That no longer ends a reported dialog. |
 | All others | a bell or a desktop notification from the terminal, if they send one | Every prompt that comes without one. |
 
 A prompt that is missed looks like an agent at work, and once the screen has been still for
-a few seconds, like an idle one (for Claude Code that takes longer than its report). Then
+a few seconds, like an idle one. Then
 the guard doesn't help, and the queue sends its next message there as well. After a bell, a
 screen that goes on moving counts as work again, too. If you let a harness ask for
 permission, look at its terminal before you send it something.
 
-It also errs the other way. Claude Code still counts as waiting while a command runs that
-you allowed, after you turned one down, and after a turn that failed. Sending something then
-asks you once more than it has to.
+Mindhead sets the trust in `/workspace` when it makes a workspace, so Claude Code only asks for
+it there if its `~/.claude.json` was changed or your `harnesses.json` replaces it. A new
+`.mcp.json` makes it ask even with its permission prompts off.
+
+For Claude Code, Mindhead keeps apart what the turn is at and whether a dialog is up, and a
+prompt ends only on evidence:
+
+- A prompt that a hook told of ends when its own tool is done. A question is known by the id of
+  its call. A permission request has no id (2.1.358; one that has is known by it), so it ends
+  when a tool like it is done: the same tool, with the same input, of the same helper. Two
+  requests for the same command at once are two, and a tool that is done ends neither, since
+  nothing says whose end it is.
+- Any prompt ends when the box to write in was on the screen at five looks in a row with no
+  dialog, which takes a bit more than a second. The box for a moment between two dialogs ends
+  nothing. A prompt that a hook told of and that never showed as a dialog ends so only once
+  three seconds have passed since it was told.
+- A notification about a prompt counts by itself, also when a prompt is known already: it may
+  be about another one. It ends by the box only, as does a dialog that only the screen told of.
+- The end of the turn, a turn that failed, a helper that is done and a quiet screen end no
+  prompt.
+- A turn that failed stays failed until a new turn begins, which is when a text is sent to it.
+  A tool of the failed turn that gets done late and a late end of it change nothing.
+- When the harness ends or is started again, all of it is forgotten.
+
+So it also errs the other way, and knowingly:
+
+- No hook of Claude Code's says that you allowed a command or turned it down (turning one down
+  with Esc sends none at all), so after an answer the agent counts as waiting until the box
+  was seen five times, and for three seconds where the dialog was never seen.
+- After a notification the prompt it told of counts until the box was seen five times, also
+  when it was about a prompt that is answered by then. Where no dialog was seen after it, that
+  takes three seconds, though the box was there all the time.
+- A menu that you open yourself, like the model picker, counts as a prompt while it is open.
+- A screen that is neither the box nor a dialog says nothing: it starts no prompt and ends
+  none. That is the settings, a Claude Code that draws its box another way, and a box right
+  below a line that names a dialog's keys, which what the agent said last can be. A dialog
+  that Mindhead saw stays then, also after its tool is done, until the box shows again or
+  the harness is started anew.
+- A turn that began without a text being sent, as one that a timer of the agent's starts, does
+  not end a failure before it.
+
+Sending something then asks you once more than it has to. A turn that failed still needs you
+and holds the queue, but it is no prompt: what you send at once is typed.
+
+And it still misses: a dialog in the first third of a second, and a prompt with a text below it
+whose warning is not on the screen. A tool that is done ends the one request like it, also
+when it was another call with the same input that asked nothing. Then only a dialog that the
+screen shows and Mindhead recognizes still holds.
 
 What a harness says of itself comes out of the workspace. An agent can fake a prompt or
 hide one; neither gets it more than it has in there anyway.

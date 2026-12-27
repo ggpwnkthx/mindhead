@@ -28,6 +28,16 @@ export function unique(base: string, taken: (name: string) => boolean): string {
   for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
 }
 
+/** What the workspace knows a message by, so that one that is tried again isn't typed twice. With another text it is another message. */
+export function delivery(id: string, text: string): string {
+  return `${id}-${shortHash(text.replaceAll("\r\n", "\n").trim())}`;
+}
+
+/** The same for one that waits in the queue. What was first tried under another name, as Mindhead's news is, keeps that name while its text is the same: on every way it is the same delivery. */
+export function deliveryOf(m: { id: string; text: string; as?: string }): string {
+  return m.as ?? delivery(m.id, m.text);
+}
+
 export function shortHash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 10);
 }

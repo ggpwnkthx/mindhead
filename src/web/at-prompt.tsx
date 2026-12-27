@@ -7,20 +7,20 @@ import { attempt, useApp } from "./store.ts";
 import { Button, Dialog } from "./ui.tsx";
 import "./at-prompt.css";
 
-interface Asked { workspaceId: string; line?: string; answer(yes: boolean): void }
+interface Asked { workspaceId: string; line?: string; answer(yes: boolean): void; onOpenTerminal?(): void }
 let asked: Asked | undefined;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 const set = (next: Asked | undefined) => { asked = next; for (const l of listeners) l(); };
 
-function ask(workspaceId: string, line: string | undefined): Promise<boolean> {
+function ask(workspaceId: string, line: string | undefined, onOpenTerminal?: () => void): Promise<boolean> {
   // There is one box. What was asked before in it isn't typed.
   asked?.answer(false);
-  return new Promise((done) => set({ workspaceId, line, answer: (yes) => { set(undefined); done(yes); } }));
+  return new Promise((done) => set({ workspaceId, line, onOpenTerminal, answer: (yes) => { set(undefined); done(yes); } }));
 }
 
-/** As `attempt`, for what is typed at once. If the agent waits at a prompt, nothing was, and it goes there only on a yes. */
-export async function typeInto<T>(workspaceId: string, send: (force?: true) => Promise<T>, done?: Parameters<typeof attempt<T>>[1]): Promise<{ ok: true; value: T } | { ok: false }> {
+/** As `attempt`, for what is typed at once. If the agent waits at a prompt, nothing was, and it goes there only on a yes. `send` gets that yes as what it passes on as `force`. */
+export async function typeInto<T>(workspaceId: string, send: (force?: true | string) => Promise<T>, done?: Parameters<typeof attempt<T>>[1], onOpenTerminal?: () => void): Promise<{ ok: true; value: T } | { ok: false }> {
   let refused: AtPrompt | undefined;
   const first = await attempt<{ value: T } | undefined>(async () => {
     try { return { value: await send() }; } catch (err) {
@@ -30,7 +30,8 @@ export async function typeInto<T>(workspaceId: string, send: (force?: true) => P
   });
   if (!first.ok) return first;
   if (first.value) { const { value } = first.value; return attempt(async () => value, done); }
-  return (await ask(workspaceId, refused?.line)) ? attempt(() => send(true), done) : { ok: false };
+  // The yes is for the terminal that was at the prompt. Another one that runs by then isn't typed into with it.
+  return (await ask(workspaceId, refused?.line, onOpenTerminal)) ? attempt(() => send(refused?.terminal ?? true), done) : { ok: false };
 }
 
 /** The question. It is in the page once, over whatever wanted to send something. */
@@ -46,7 +47,7 @@ export function TypeThere() {
     <Dialog title="It waits at a prompt in its terminal" onClose={() => now.answer(false)} footer={<>
       <Button kind="ghost" onClick={() => now.answer(false)}>Cancel</Button>
       <Button onClick={() => now.answer(true)}>Type it there</Button>
-      <a className="btn primary" href={`#${workspacePath(now.workspaceId, "terminal")}`} onClick={() => now.answer(false)}>Open terminal</a>
+      <a className="btn primary" href={`#${workspacePath(now.workspaceId, "terminal")}`} onClick={() => { now.answer(false); now.onOpenTerminal?.(); }}>Open terminal</a>
     </>}>
       {line && <blockquote className="at-prompt">{line}</blockquote>}
       <p>Type this there all the same? Your text and the Enter after it can be taken as the answer, and Enter alone often means yes.</p>

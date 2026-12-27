@@ -26,8 +26,8 @@ export const beginning = (text: string): string => cut(withoutControls(text.repl
 export const reasonOf = (why: string): string => cut(reasonLines(why)[0], WHY);
 
 const WHO: Record<TaskEvent["by"], string> = { orchestrator: "the orchestrator", person: "a person", mindhead: "mindhead", agent: "its agent" };
-const DELIVERED = { sent: "typed into the running agent", later: "kept until the agent has started and heard its task", started: "which started the agent" };
-const STOPPED = { "no-report": "stopped without a report", stuck: "stuck in its terminal", exited: "its harness has ended" };
+const DELIVERED = { sent: "typed into the running agent", later: "kept until the agent has started and heard its task", started: "which started the agent", unsure: "left in the queue, since its workspace didn't answer in time", maybe: "which may not have arrived, since its workspace didn't answer" };
+const STOPPED = { "no-report": "stopped without a report", stuck: "stuck in its terminal", failed: "its last turn failed", exited: "its harness has ended" };
 const TOLD: Record<Extract<TaskEvent, { what: "told" }>["detail"]["about"], string> = {
   signal: "it may be stuck",
   overdue: "it takes longer than expected",

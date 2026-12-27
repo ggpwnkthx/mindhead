@@ -7,11 +7,14 @@ import { join } from "node:path";
 import { demoState } from "../../src/demo/state.ts";
 import type { Back } from "../../src/shared/organizing.ts";
 import { AtPrompt, failure } from "../../src/shared/prompt.ts";
+import { sentLine } from "../../src/shared/sent.ts";
 import type { AppState, SentHow } from "../../src/shared/types.ts";
 
 const home = mkdtempSync(join(tmpdir(), "mindhead-cli-"));
 let state: AppState;
 let how: SentHow = "sent";
+/** What became of a goal. */
+let gave: SentHow | undefined;
 let made: unknown[] = [];
 let back: Back = {};
 /** What was to be typed at once, into an agent at a prompt. */
@@ -19,12 +22,14 @@ let atPrompt: [string, any][] | undefined;
 const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   async fetch(req) {
+    if (gave && /orchestrator\.(begin|issues)/.test(req.url)) return Response.json({ result: { ...state.workspaces.find((w) => w.id === "w_lead"), how: gave } });
     const { pathname } = new URL(req.url);
     if (pathname === "/api/workspace.create") { made.push(await req.json()); return Response.json({ result: state.workspaces.find((w) => w.state === "running") }); }
-    if (atPrompt && /agent\.say|queue\.send/.test(pathname)) {
+    if (atPrompt && /agent\.say|queue\.send|orchestrator\.(begin|issues)/.test(pathname)) {
       const p = await req.json();
       atPrompt.push([pathname.slice(5), p]);
-      return p.force ? Response.json({ result: "sent" }) : Response.json(failure(new AtPrompt("Allow this?")), { status: 400 });
+      if (p.force === "") return Response.json({ result: pathname.includes("orchestrator") ? { ...state.workspaces.find((w) => w.id === "w_lead"), how: "later" } : "later" });
+      return p.force ? Response.json({ result: pathname.includes("orchestrator") ? state.workspaces.find((w) => w.id === "w_lead") : "sent" }) : Response.json(failure(new AtPrompt("Allow this?")), { status: 400 });
     }
     if (pathname === "/health") return new Response("mindhead");
     return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : pathname === "/api/workspace.archive" ? back : undefined });
@@ -116,18 +121,50 @@ test("ls has the pinned ones first, marked, in the order they were pinned", asyn
   expect((await run("ls")).split("\n")[0]).toMatch(/^WORKSPACE\s+STATE\s/);
 });
 
+test("a goal that didn't just go in isn't said to have been told", async () => {
+  try {
+    for (const [is, says] of [["sent", "Told storefront-lead."], ["unsure", sentLine("unsure")], ["later", sentLine("later")], ["maybe", sentLine("maybe")]] as const) {
+      gave = is;
+      expect(await Promise.all([run("orchestrate", "--project", "storefront", "Build the cart"), run("orchestrate", "--project", "storefront", "--issue", "12")])).toEqual([says, says]);
+    }
+  } finally { gave = undefined; }
+});
+
+test("the queue says why the next goal waits", async () => {
+  const items = ["one", "two"].map((text, pos) => ({ id: text, workspaceId: "w_lead", text, pos, at: pos, first: true }));
+  state.queued.w_lead = { ready: false, items, editing: ["one"], held: "A goal is being edited." };
+  expect(await run("queue", state.workspaces.find((w) => w.id === "w_lead")!.name)).toContain("Holding: A goal is being edited.");
+});
+
+test("the queue says which message may not have arrived", async () => {
+  state.queued.w_docs = { ready: false, items: [{ id: "q1", workspaceId: "w_docs", text: "use cents", pos: 0, at: 1, maybe: true }] };
+  expect(await run("queue", state.workspaces.find((w) => w.id === "w_docs")!.name)).toContain("(may not have arrived) use cents");
+});
+
 describe("at a prompt in its terminal", () => {
-  const ways: [string, string[], string][] = [["agent.say", ["send", "checkout-ui", "go on"], "Sent."], ["agent.say", ["say", "checkout-ui", "go on"], "Sent."], ["queue.send", ["queue", "now", "checkout-ui", "1"], "Sent to checkout-ui now."]];
+  const ways: [string, string[], string][] = [["agent.say", ["send", "checkout-ui", "go on"], "Sent."], ["agent.say", ["say", "checkout-ui", "go on"], "Sent."], ["queue.send", ["queue", "now", "checkout-ui", "1"], "Sent to checkout-ui now."],
+    ["orchestrator.begin", ["orchestrate", "--project", "storefront", "Build the cart"], "Told storefront-lead."], ["orchestrator.issues", ["orchestrate", "--project", "storefront", "--issue", "12"], "Told storefront-lead."]];
+
+  test("an unnamed force sees no running terminal and says the text waits", async () => {
+    for (const w of state.workspaces) w.terminals = [];
+    atPrompt = [];
+    try {
+      const answers = await Promise.all(ways.map(([, args]) => run(...args, "--force")));
+      expect(atPrompt.map(([, p]) => p.force)).toEqual(ways.map(() => ""));
+      expect(answers).toEqual(ways.map(() => "It waits in the queue without force."));
+    } finally { atPrompt = undefined; }
+  });
 
   test("what is sent at once is refused with what the prompt says, and --force sends it", async () => {
     atPrompt = [];
     try {
       const refused = await Promise.all(ways.map(([, args]) => ran(...args)));
       for (const r of refused) expect(r).toEqual({ out: "", code: 1, err: 'mindhead: it waits at a prompt in its terminal ("Allow this?"), and Enter could answer that. Nothing was typed. Answer it there first, or add --force to type this there all the same' });
-      expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", undefined], ["agent.say", undefined], ["queue.send", undefined]]);
+      expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", undefined], ["agent.say", undefined], ["orchestrator.begin", undefined], ["orchestrator.issues", undefined], ["queue.send", undefined]]);
       atPrompt = [];
       expect(await Promise.all(ways.map(([, args]) => run(...args, "--force")))).toEqual(ways.map(([, , answer]) => answer));
-      expect(atPrompt.map(([, p]) => p.force)).toEqual([true, true, true]);
+      // The yes is for the agent's terminal as the command saw it: one that is started later isn't typed into with it.
+      expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", "agent-w_checkout"], ["agent.say", "agent-w_checkout"], ["orchestrator.begin", "agent-w_lead"], ["orchestrator.issues", "agent-w_lead"], ["queue.send", "agent-w_checkout"]]);
     } finally { atPrompt = undefined; }
   });
 });

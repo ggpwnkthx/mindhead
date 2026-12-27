@@ -59,7 +59,7 @@ function NeedItem({ w, need, inInbox, onDone, settled }: { w: Workspace; need: N
       </Waits>
     );
     case "terminal": return (
-      <Waits tone="needs" title="It waits for an answer in its terminal" actions={<a className="btn primary" data-next="" href={agentHref(w.id, "terminal")}>Open terminal</a>}>{plain(w.agent.message, 4000)}</Waits>
+      <Waits tone="needs" title={w.agent.failed && !w.agent.asks ? "Its last turn failed" : "It waits for an answer in its terminal"} actions={<a className="btn primary" data-next="" href={agentHref(w.id, "terminal")}>Open terminal</a>}>{plain(w.agent.message, 4000)}</Waits>
     );
     case "failed": return (
       <Waits tone="failed" look={workspaceLook("failed")} title="It couldn't be started" actions={<>

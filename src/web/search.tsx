@@ -41,7 +41,7 @@ export function whyNot(w: Workspace, hit: SearchHit): string {
 
 type Where = "everywhere" | "project" | "agent";
 /** A search that somebody left for one of its hits. */
-export interface Left { words: string; where: Where; /** Which row was chosen. */ at: number; /** That of one conversation. */ workspaceId?: string }
+export interface Left { words: string; where: Where; /** Which hit was chosen. */ hit: string; /** That of one conversation. */ workspaceId?: string }
 
 /** Kept with the place in the browser's history that is left, so that Back returns to the search as well. */
 const leave = (search: Left) => history.replaceState({ ...history.state, search }, "");
@@ -58,14 +58,14 @@ export function useLeft(workspaceId: string | undefined, open: (left: Left) => v
   }, [visit]);
 }
 
-/** What the server finds for some words, after a pause so that typing isn't interrupted. What was found before stays until there is more. */
+/** What the server finds for some words, after a pause so that typing isn't interrupted. What was found before stays until there is more, or until there are no words. */
 function useSearch(query: string, scope: { projectId?: string; workspaceId?: string }): { results?: SearchResults; stale?: SearchResults; /** What either was found by. */ words: string; failed?: string; searching: boolean } {
   const [found, setFound] = useState<{ asked: string; text: string; results: SearchResults }>();
   const [failed, setFailed] = useState<string>();
   const text = query.trim();
   const asked = JSON.stringify([text, scope.projectId, scope.workspaceId]);
   useEffect(() => {
-    if (!text) return;
+    if (!text) { setFound(undefined); setFailed(undefined); return; }
     // An answer for words that have changed since is no answer.
     let live = true;
     const timer = setTimeout(async () => {
@@ -78,7 +78,14 @@ function useSearch(query: string, scope: { projectId?: string; workspaceId?: str
     }, 250);
     return () => { live = false; clearTimeout(timer); };
   }, [asked]);
-  return { results: found?.asked === asked ? found.results : undefined, stale: found && found.asked !== asked ? found.results : undefined, words: found?.text ?? "", failed, searching: !!text && found?.asked !== asked };
+  // Without words there is nothing, also in the render before the effect has forgotten what was there.
+  const last = text ? found : undefined;
+  return { results: last?.asked === asked ? last.results : undefined, stale: last && last.asked !== asked ? last.results : undefined, words: last?.text ?? "", failed: text ? failed : undefined, searching: !!text && found?.asked !== asked };
+}
+
+/** If the excerpt moves, let the person choose again. */
+function hitKey(h: SearchHit): string {
+  return JSON.stringify([h.workspaceId, h.by, h.kind, h.at, h.find?.terminal, h.find?.line, h.passage.map((p) => p.text).join("")]);
 }
 
 /** Hits by workspace, in the order the workspaces come in. */
@@ -104,7 +111,9 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
   const shown = results ?? stale;
   const groups = useMemo(() => byWorkspace(shown?.hits ?? []), [shown]);
   const flat = groups.flatMap((g) => g.hits);
-  const box = useCombobox("talk-list", flat, was?.at);
+  /** Whether somebody went to a hit of what was found before, while the next answer is on its way. Without that, Enter takes none of those. */
+  const [reached, setReached] = useState(false);
+  const box = useCombobox("talk-list", flat, { first: was?.hit, none: searching && !reached, keyOf: hitKey });
   const input = useRef<HTMLInputElement>(null);
   const title = (id: string) => { const w = app.workspaces.find((x) => x.id === id); return w ? fullTitle(w) : "An agent that is gone"; };
   /** Goes to a hit. The first time that is a step in the browser's history, and after that the next hit takes its place. */
@@ -113,7 +122,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
     const path = placeOf(app.workspaces.find((w) => w.id === hit.workspaceId), hit, words);
     const at = parseRoute(location.hash);
     const goes = path ? `#${path}` !== location.hash : !(at.page === "workspace" && at.id === hit.workspaceId);
-    if (goes && !again) leave({ words, where, at: i, workspaceId });
+    if (goes && !again) leave({ words, where, hit: hitKey(hit), workspaceId });
     order(hit.workspaceId, { do: "show", hit, words }, path ? { path, replaces: again && goes } : undefined);
     return goes;
   };
@@ -136,6 +145,9 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
   };
   useEffect(() => { const by = eager.current; eager.current = 0; if (results && (by === 1 || by === -1)) step(by); }, [results]);
   const nth = workspaceId && results && flat.length ? `${box.chosen + 1} of ${results.more ? "the newest " : ""}${flat.length}` : "";
+  // With the list folded nothing else tells a screen reader which hit it is, and the chat is behind the box.
+  const at = flat[box.chosen];
+  const told = nth && at ? `${nth}. ${WHO[at.by].label}, ${KIND[at.kind]}: ${at.snippet.map((p) => p.text).join("")}` : nth;
   // Those without a hit of their own are told about together, at the end.
   const left = shown?.skipped.filter((s) => !groups.some((g) => g.id === s.workspaceId)) ?? [];
   // How much there is, once it is known. While the next answer is on its way, what was said last stays.
@@ -147,10 +159,10 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
     <input
       ref={input} autoFocus value={query} placeholder="Search conversations" aria-label="Search conversations" {...box.field}
       {...(folded ? { "aria-expanded": false, "aria-activedescendant": undefined } : {})}
-      onChange={(e) => { setQuery(e.target.value); box.setAt(0); setFolded(false); eager.current = 0; }}
+      onChange={(e) => { setQuery(e.target.value); box.setAt(); setReached(false); setFolded(false); eager.current = 0; }}
       onKeyDown={(e) => {
         if (workspaceId && e.key === "Enter") { e.preventDefault(); e.stopPropagation(); return step(e.shiftKey ? -1 : 1); }
-        if (box.onKeyDown(e, pick)) { e.stopPropagation(); setFolded(false); }
+        if (box.onKeyDown(e, pick)) { e.stopPropagation(); setFolded(false); if (e.key !== "Enter") setReached(true); }
       }}
     />
   );
@@ -166,10 +178,10 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
       {here && !workspaceId && (
         <div className="talk-scope">
           <span>Search</span>
-          <Segmented value={where} onChange={(w) => { setWhere(w); box.setAt(0); input.current?.focus(); }} label="Where to search" options={[{ value: "everywhere", label: "Everywhere" }, { value: "project", label: "This project" }, { value: "agent", label: "This agent" }]} />
+          <Segmented value={where} onChange={(w) => { setWhere(w); box.setAt(); setReached(false); input.current?.focus(); }} label="Where to search" options={[{ value: "everywhere", label: "Everywhere" }, { value: "project", label: "This project" }, { value: "agent", label: "This agent" }]} />
         </div>
       )}
-      <Said>{folded ? nth : said.current}</Said>
+      <Said>{folded ? told : said.current}</Said>
       {folded && children}
       <div hidden={folded} className={`menu-items talk ${stale && searching ? "stale" : ""}`}>
         <div {...box.list} aria-label="Hits">
@@ -181,7 +193,7 @@ export function ConversationSearch({ here, initial = "", left: was, workspaceId,
                   const i = flat.indexOf(h);
                   const Icon = WHO[h.by].icon;
                   return (
-                    <button key={i} {...box.option(i)} onClick={() => (workspaceId ? stepTo(i) : pick(i))}>
+                    <button key={i} {...box.option(i)} onPointerMove={() => { box.option(i).onPointerMove(); setReached(true); }} onClick={() => (workspaceId ? stepTo(i) : pick(i))}>
                       <Icon />
                       <span><span className="talk-who"><b>{WHO[h.by].label} · {KIND[h.kind]}</b><small>{h.at ? ago(h.at) : "time unknown"}</small></span><p><Words parts={h.snippet} /></p></span>
                     </button>

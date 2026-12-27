@@ -11,14 +11,14 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
-import { crewOf, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type PublicSkill, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Begun, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type PublicSkill, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { adoptedLine, doing, since } from "../shared/adopted.ts";
 import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempts.ts";
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
+import type { Force } from "../shared/prompt.ts";
 import { fitsTask } from "../shared/waiting.ts";
-import { unsent } from "../shared/prompt.ts";
 import { quoted } from "../shared/quote.ts";
 import { skillFolders, skillIds } from "../shared/skills.ts";
 import { fillAtStart, type FillIn } from "../shared/snippets.ts";
@@ -57,7 +57,8 @@ export const isOpen = (t: Task) => t.state !== "done" && t.state !== "dropped";
 
 export class Orchestrators {
   private readonly busy = new Set<string>();
-  private readonly starting = new Map<string, Promise<Workspace>>();
+  /** What is being begun, by project, in the order it came. */
+  private readonly starting = new Map<string, { goal?: string; issues: boolean; force: string | false; job: Promise<Begun> }[]>();
   private readonly resetting = new Map<string, Promise<Workspace>>();
   /** Workspaces that a task left behind, and that are being removed right now. */
   private readonly clearing = new Map<string, Promise<void>>();
@@ -141,25 +142,58 @@ export class Orchestrators {
     this.update(projectId, { paused, ...(paused ? {} : { countedFrom: Date.now() }) });
   }
 
-  /** Gives the project's orchestrator a goal, and makes it first if there is none. */
-  begin(projectId: string, goal?: string, opts: { hostId?: string; /** As for a new workspace: see `CreateParams`. */ fillIn?: FillIn } = {}): Promise<Workspace> {
+  /**
+   * Gives the project's orchestrator a goal, and makes it first if there is
+   * none. Goals go in the order in which they were asked for: each has its
+   * place in the line from here on, also one whose text is still being fetched
+   * (`fetched`, with `goal` as what it is known by until then).
+   */
+  begin(projectId: string, goal?: string, opts: { hostId?: string; /** As for a new workspace: see `CreateParams`. */ fillIn?: FillIn; /** Also while it waits at a prompt in its terminal, which the goal could answer. For the terminal that is at it now, or the one named: see `Workspaces.forced`. */ force?: Force; fetched?: Promise<string> } = {}): Promise<Begun> {
+    // A yes is for the prompt that is there now. What comes up while this waits its turn, or with a new orchestrator, nobody has seen.
+    const force = this.app.workspaces.forced(this.of(projectId)?.id, opts.force);
+    opts = { ...opts, force };
     // The one that is there is on its way out; a goal is for the next one.
     const resetting = this.resetting.get(projectId);
     if (resetting) return goal?.trim() ? resetting.catch(() => {}).then(() => this.begin(projectId, goal, opts)) : resetting;
-    // Two clicks don't make two of them.
-    const running = this.starting.get(projectId);
-    if (running) return running;
-    const job = this.beginNow(projectId, goal?.trim() || undefined, opts).finally(() => this.starting.delete(projectId));
-    this.starting.set(projectId, job);
+    goal = goal?.trim() || undefined;
+    const line = this.starting.get(projectId) ?? [];
+    // Two clicks don't make two of them, nor give one goal twice. Another goal waits for its turn, and so does the same one once somebody said yes to a prompt.
+    const issues = !!opts.fetched;
+    const same = line.find((b) => b.goal === goal && b.issues === issues && b.force === force);
+    if (same) return same.job;
+    const ahead = line.at(-1)?.job;
+    const job = (async () => {
+      const behind = !!ahead && !!(await ahead.catch(() => undefined));
+      return this.beginNow(projectId, opts.fetched ? await opts.fetched : goal, opts, behind);
+    })().finally(() => {
+      line.shift();
+      if (!line.length) this.starting.delete(projectId);
+    });
+    line.push({ goal, issues, force, job });
+    this.starting.set(projectId, line);
     return job;
   }
 
-  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string; fillIn?: FillIn }): Promise<Workspace> {
+  private async beginNow(projectId: string, goal: string | undefined, opts: { hostId?: string; fillIn?: FillIn; force?: Force }, /** Right after another one, which may have started it just now. */ behind = false): Promise<Begun> {
     const project = this.app.project(projectId);
     const crew = crewOf(project);
     const { workspaces, store } = this.app;
-    if (crew.paused) this.pause(projectId, undefined);
     const existing = this.of(projectId);
+    // A goal that is refused leaves a paused one as it was.
+    const at = existing && workspaces.get(existing.id).state;
+    if (goal && existing && (at === "running" || (at === "creating" && behind))) {
+      if (opts.fillIn) goal = fillAtStart(goal, existing, opts.fillIn);
+      // A goal from before that still waits, or whose typing nobody has heard of yet, stays ahead: this one lines up behind it in the queue.
+      const owed = this.app.queue.owed(existing.id);
+      const how = owed ? "later" : await this.app.queue.say(existing.id, goal, "person", opts.force);
+      if (owed) {
+        this.app.queue.keep(existing.id, goal, "person");
+        this.heard(existing.id, goal, how);
+      }
+      if (crew.paused) this.pause(projectId, undefined);
+      return { ...workspaces.get(existing.id), how };
+    }
+    if (crew.paused) this.pause(projectId, undefined);
     if (!existing) {
       const taken = (name: string) => store.workspaces.all().some((w) => w.name === name);
       return workspaces.create({ projectId, hostId: opts.hostId, harness: crew.harness, model: crew.model, name: unique(slug(`${project.name}-orchestrator`), taken), prompt: goal, fillIn: opts.fillIn, role: "orchestrator" });
@@ -167,12 +201,18 @@ export class Orchestrators {
     if (goal && opts.fillIn) goal = fillAtStart(goal, existing, opts.fillIn);
     const { id } = existing;
     const now = workspaces.get(id);
-    if (now.state === "running") {
-      if (goal) await this.app.queue.say(id, goal);
-    } else if (now.state === "stopped" || now.state === "error") {
-      // One that never got as far as its first prompt gets this one.
-      if (goal && !existing.launchedAt) store.workspaces.put({ ...existing, prompt: goal, asked: undefined });
-      void workspaces.start(id).then(() => (goal && existing.launchedAt ? this.app.queue.say(id, goal) : undefined)).catch((err) => { if (goal && unsent(err)) this.app.queue.keep(id, goal, "person"); });
+    if (now.state === "running") return now;
+    if (now.state === "stopped" || now.state === "error") {
+      // A failed first start may still owe its original goal.
+      const waits = goal && (existing.launchedAt || existing.prompt || this.app.queue.owed(id)) ? newId() : undefined;
+      if (goal && !waits) store.workspaces.put({ ...existing, prompt: goal, asked: undefined });
+      // In the queue from here on, so that it isn't lost if it doesn't come up.
+      if (goal && waits) this.app.queue.keep(id, goal, "person", waits);
+      // What it is asked as it comes up nobody has seen yet, so that isn't forced.
+      void workspaces.start(id).then(() => {
+        if (waits && this.app.queue.owed(id) === waits) return this.app.queue.send({ workspaceId: id, id: waits });
+      }).catch(() => { /* It still waits, or the queue has sent it. */ });
+      if (goal) return { ...workspaces.get(id), how: waits ? "later" : "started" };
     } else if (goal) throw new Error(now.state === "creating" ? "it is just starting; tell it in a moment" : "it can't be reached right now");
     return workspaces.get(id);
   }
@@ -203,18 +243,21 @@ export class Orchestrators {
     }
   }
 
-  /** Gives it open issues of the project as its goal. */
-  async issues(projectId: string, numbers: number[]): Promise<Workspace> {
+  /** Gives it open issues of the project as its goal. Its place among the goals is the one it has when it is asked for, not when the issues have been read. */
+  async issues(projectId: string, numbers: number[], force: Force = false): Promise<Begun> {
     const wanted = Array.isArray(numbers) ? [...new Set(numbers)] : [];
     if (!wanted.length) throw new Error("say which issues, by their numbers");
     if (wanted.length > ISSUES_AT_ONCE) throw new Error(`at most ${ISSUES_AT_ONCE} issues at once`);
-    const open = await this.app.issues(projectId);
-    const unknown = wanted.filter((n) => !open.some((i) => i.number === n));
-    // Only so many are read, so an old one may be open all the same.
-    if (unknown.length) throw new Error(`there is no open issue ${unknown.map((n) => `#${n}`).join(", ")}${open.length >= ISSUES ? ` among the ${ISSUES} newest` : ""}`);
-    // Whoever begins while another one does gets that one, and these would be lost.
-    await this.starting.get(projectId)?.catch(() => {});
-    return this.begin(projectId, issuesGoal(wanted.map((n) => open.find((i) => i.number === n)!), this.app.forgeName(projectId)));
+    const fetched = (async () => {
+      const open = await this.app.issues(projectId);
+      const unknown = wanted.filter((n) => !open.some((i) => i.number === n));
+      // Only so many are read, so an old one may be open all the same.
+      if (unknown.length) throw new Error(`there is no open issue ${unknown.map((n) => `#${n}`).join(", ")}${open.length >= ISSUES ? ` among the ${ISSUES} newest` : ""}`);
+      return issuesGoal(wanted.map((n) => open.find((i) => i.number === n)!), this.app.forgeName(projectId));
+    })();
+    // Whoever waits for it hears why it failed.
+    fetched.catch(() => {});
+    return this.begin(projectId, `issues ${wanted.join(", ")}`, { force, fetched });
   }
 
   /** Takes it away, and its agents with it if that is wanted. Their work is saved first, as the refs that this gives back. */
@@ -328,7 +371,7 @@ export class Orchestrators {
     }[task.state]);
   }
 
-  async send(task: Task, text: string, force = false): Promise<SentHow> {
+  async send(task: Task, text: string, force: Force = false): Promise<SentHow> {
     const how = await this.with(task, (w) => this.app.queue.say(w.id, text, "agent", force));
     // It was said, whatever became of the task while it was typed. But only one that is still at it goes on.
     this.put(task.id, this.ceased(task) ? {} : { state: "running", told: undefined }, { what: "sent", by: "orchestrator", detail: { text: beginning(text), how } });
@@ -689,8 +732,10 @@ export class Orchestrators {
       const crew = crewOf(this.app.project(lead.projectId));
       return once(`limited:${w.agent.since}`, `${who} was turned away by ${service}${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ""}:\n${quote(u.why)}\n${this.withRoom(crew, task, (flags) => `Move it with "mindhead retry ${name} ${flags}".`)}`, toldOf("limited", u.why));
     }
-    const stopped = (how: "no-report" | "stuck" | "exited"): NewTaskEvent => ({ what: "stopped", by: "agent", detail: { how, text: w.agent.message ? beginning(w.agent.message) : undefined } });
+    const stopped = (how: "no-report" | "stuck" | "failed" | "exited"): NewTaskEvent => ({ what: "stopped", by: "agent", detail: { how, text: w.agent.message ? beginning(w.agent.message) : undefined } });
     const said = w.agent.message ? ` Its last words:\n${quote(w.agent.message, 1500)}\n` : " ";
+    // A turn that failed leaves no prompt behind: what is sent is typed into a free box.
+    if (w.agent.state === "waiting" && w.agent.failed && !w.agent.asks) return once(`failed:${w.agent.since}`, `${who}'s last turn failed.${said}"mindhead send ${name} \"...\"" tells it to go on. Or "mindhead retry ${name}" with another --harness or --model starts it over, without its work.`, stopped("failed"));
     if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name} --force": what you send can be taken as the answer to what it asks there.`, stopped("stuck"));
     // A harness without a spinner is idle in the middle of a command, too. Then it hasn't stopped, and there may be more to say than that it has.
     if (w.agent.state === "idle" && w.vitals?.command && task.told === `idle:${w.agent.since}`) return this.signal(lead, task.id, w);
@@ -1122,7 +1167,8 @@ export function briefing(task: Pick<Task, "name" | "brief" | "skills" | "publicS
 const planAgain = (name: string) => (flags: string) => `For another, drop it with "mindhead rm ${name}" and plan it again with ${flags}.`;
 
 /** The first thing an orchestrator reads. The guide is on its disk as well, where its harness looks for standing instructions. */
-export function opening(project: ProjectConfig, goal: string | undefined, choice = false): string {
+export function opening(project: ProjectConfig, goal: string | undefined, choice = false, /** It was told once, and has no memory of that. */ lost = false): string {
   const role = `You are the orchestrator of the project "${project.name}": you plan the work, have other agents do it in parallel, check it and bring it together. Run "mindhead guide" first; it says how.${choice ? ' Then "mindhead status" tells you which harnesses and models your agents can have, what each is good for and how much of each service is used up; pick by that for each task.' : ""}`;
+  if (lost) return `${role}\n\nYou were at work here before, and that conversation is lost. What the person wanted isn't told to you again. "mindhead ls" and the history of your branch show what was done; if that doesn't tell you what is left, ask the person.`;
   return goal ? `${role}\n\nWhat the person wants:\n\n${goal}` : `${role}\n\nThere is nothing to do yet. Get to know the repository, then say in a few lines what it is and that you're ready.`;
 }

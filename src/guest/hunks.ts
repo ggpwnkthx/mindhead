@@ -14,13 +14,13 @@
 import { withoutControls } from "../shared/plain.ts";
 import { type Line, name } from "../web/diff.ts";
 
-/** How a hunk is named: where it is, and what its lines say. */
-export interface HunkRef { header: string; hash: string }
+/** How a hunk is named: the base it was compared with, where it is, and what its lines say. */
+export interface HunkRef { base: string; header: string; hash: string }
 
 /** What restoring a hunk needs from the repository. */
 export interface Tree {
   /** The diff of the whole branch, base against the working tree, as git writes it: the one the window shows. */
-  diff(): Promise<Uint8Array>;
+  diff(): Promise<{ bytes: Uint8Array; base: string }>;
   /** Puts a patch into the working tree, or takes it out again. It fails, changing nothing, if it doesn't fit. */
   apply(patch: Uint8Array, reverse: boolean): Promise<void>;
 }
@@ -30,18 +30,20 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const NEWLINE = encoder.encode("\n");
 
-/** Short and steady: the same lines get the same name on both sides, whatever they are made of. The window is sent the diff as plain text, so what it isn't shown is no part of the name. */
+/** Short and steady: the same lines get the same name on both sides, whatever they are made of. Every code unit counts, both of a character that takes two. The window is sent the diff as plain text, so what it isn't shown is no part of the name. */
 function hashOf(lines: string[]): string {
   let h = 0x811c9dc5;
-  for (const c of lines.map((line) => `${withoutControls(line)}\n`).join("")) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  const text = lines.map((line) => `${withoutControls(line)}\n`).join("");
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(36);
 }
 
 /** How the window names a hunk it has read. */
-export function hunkRef(hunk: { header: string; lines: Line[] }): HunkRef {
+export function hunkRef(hunk: { header: string; lines: Line[] }, base: string): HunkRef {
   const old = hunk.lines.filter((l) => l.old !== undefined);
   const fresh = hunk.lines.filter((l) => l.new !== undefined);
   return {
+    base,
     header: `@@ -${old[0]?.old ?? 0},${old.length} +${fresh[0]?.new ?? 0},${fresh.length} @@${hunk.header ? ` ${hunk.header}` : ""}`,
     hash: hashOf(hunk.lines.map((l) => `${l.kind === "add" ? "+" : l.kind === "del" ? "-" : " "}${l.text}`)),
   };
@@ -72,6 +74,8 @@ const twin = (fresh: string) => (fresh.startsWith('"') ? `"a/${fresh.slice(3)}` 
  * window read it is noticed rather than patched by guess.
  */
 export function hunkPatch(diff: Uint8Array, path: string, ref: HunkRef): Uint8Array | undefined {
+  const [, oldStart, oldCount = "1"] = HEAD.exec(ref.header) ?? [];
+  if (oldStart === undefined) return undefined;
   const lines = splitLines(diff);
   const blank = () => ({ git: "", old: "", fresh: "", mode: "", renamed: false });
   let head = blank();
@@ -82,14 +86,11 @@ export function hunkPatch(diff: Uint8Array, path: string, ref: HunkRef): Uint8Ar
   let mine = false;
   let from = 0;
   let to = 0;
-  let header = "";
   let body: string[] = [];
-  let found: { from: number; to: number; header: string; head: ReturnType<typeof blank> } | undefined;
+  let found: { from: number; to: number; head: ReturnType<typeof blank> } | undefined;
   const settle = () => {
     if (!body.length) return;
-    const says = hashOf(body);
-    // Two hunks can say the same; then the one that is where the window saw it.
-    if (says === ref.hash && (!found || (header === ref.header && found.header !== ref.header))) found = { from, to, header, head: { ...head } };
+    if (hashOf(body) === ref.hash) found = { from, to, head: { ...head } };
     body = [];
   };
   for (let i = 0; i < lines.length; i++) {
@@ -107,12 +108,14 @@ export function hunkPatch(diff: Uint8Array, path: string, ref: HunkRef): Uint8Ar
     const text = decoder.decode(line);
     if (text.startsWith("@@")) {
       settle();
-      const [, a, ac, b, bc, title] = HEAD.exec(text) ?? [];
-      header = a === undefined ? text : `@@ -${a},${ac ?? 1} +${b},${bc ?? 1} @@${title ? ` ${title}` : ""}`;
+      const [, a, ac, , bc] = HEAD.exec(text) ?? [];
       oldRest = ac === undefined ? 1 : Number(ac);
       newRest = bc === undefined ? 1 : Number(bc);
       from = i;
-      mine = name(head.fresh.slice(4)) === path || (head.fresh.endsWith("/dev/null") && name(head.old.slice(4)) === path);
+      // Earlier edits can shift working-tree line numbers, but the range in the
+      // base still identifies which hunk was selected when two have the same text.
+      mine = a === oldStart && (ac ?? "1") === oldCount
+        && (name(head.fresh.slice(4)) === path || (head.fresh.endsWith("/dev/null") && name(head.old.slice(4)) === path));
       continue;
     }
     settle();
@@ -147,7 +150,8 @@ const KEPT = 20;
  */
 export async function restore(tree: Tree, p: { path: string; hunk: HunkRef; undo?: boolean }): Promise<void> {
   if (!inside(p.path)) throw new Error("only files in the workspace can be restored");
-  const key = `${p.path}\0${p.hunk?.header}\0${p.hunk?.hash}`;
+  if (!p.hunk?.base) throw new Error("The diff didn't name a base commit. Reload Changes before restoring.");
+  const key = `${p.path}\0${p.hunk.base}\0${p.hunk.header}\0${p.hunk.hash}`;
   const late = undoable.get(tree) ?? new Map<string, Uint8Array>();
   undoable.set(tree, late);
   if (p.undo) {
@@ -157,8 +161,10 @@ export async function restore(tree: Tree, p: { path: string; hunk: HunkRef; undo
     late.delete(key);
     return;
   }
-  const patch = hunkPatch(await tree.diff(), p.path, p.hunk ?? { header: "", hash: "" });
-  if (!patch) throw new Error("that part of the file changed since you looked, so that change isn't in the file any more; nothing was changed");
+  const { bytes, base } = await tree.diff();
+  if (p.hunk.base !== base) throw new Error("The base commit has changed. Review the current diff before restoring.");
+  const patch = hunkPatch(bytes, p.path, p.hunk);
+  if (!patch) throw new Error("that hunk no longer matches the current diff. Nothing was changed.");
   try { await tree.apply(patch, true); } catch { throw new Error("that part of the file changed while that was being restored; nothing was changed"); }
   late.set(key, patch);
   if (late.size > KEPT) late.delete(late.keys().next().value!);

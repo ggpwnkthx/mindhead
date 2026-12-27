@@ -15,7 +15,7 @@ let saved: string | undefined;
 let cut: string[] = [];
 standIn({
   useApp: () => state,
-  rpc: async (method: string, p: unknown) => { calls.push([method, p]); return (p as { archived?: boolean }).archived === false ? cut.includes((p as { id: string }).id) ? { started: true, cut: true } : {} : { saved }; },
+  rpc: async (method: string, p: unknown) => { calls.push([method, p]); if (method === "checkpoint.plan") return new Promise(() => {}); return (p as { archived?: boolean }).archived === false ? cut.includes((p as { id: string }).id) ? { started: true, cut: true } : {} : { saved }; },
   toast: (text: string, { action }: { action?: { label: string; run(): void } } = {}) => { toasts.push({ text, action }); },
   attempt: async (job: () => Promise<unknown>, done?: string | ((value: unknown) => string)) => {
     if (!works) return { ok: false };
@@ -25,6 +25,8 @@ standIn({
   },
 });
 const page = openPage();
+const { stop } = await import("../../src/web/dialogs.tsx");
+const { RestoreDialog } = await import("../../src/web/checkpoints.tsx");
 const { ArchiveQuestion, organizeItems } = await import("../../src/web/organize.tsx");
 const { useAgentMenu } = await import("../../src/web/agent/menu.tsx");
 const { Palette } = await import("../../src/web/palette.tsx");
@@ -252,4 +254,22 @@ test("the menu and the search agree on who can be archived: not one that is bein
   for (const [state, can] of [["creating", false], ["removing", false], ["running", true], ["stopped", true], ["error", true], ["unreachable", true]] as const) {
     for (const place of ["the menu", "the search"] as const) expect([place, state, await offers(place, state)]).toEqual([place, state, can]);
   }
+});
+
+test("one whose turn failed is stopped without a question", async () => {
+  let asked = 0;
+  stop({ ...agent("w_metrics"), agent: { state: "waiting", failed: true, since: 1 } }, () => asked++);
+  await page.pass(0);
+  expect([asked, calls]).toEqual([0, [["workspace.stop", { id: "w_metrics" }]]]);
+});
+
+test("restoring files under one whose turn failed needs no extra yes", async () => {
+  const w = agent("w_metrics");
+  const busy = async (of: Workspace["agent"]) => {
+    await page.show(() => <RestoreDialog w={{ ...w, agent: of }} n={1} onClose={() => {}} onDone={() => {}} />);
+    return page.text().includes("The agent is in the middle of a turn");
+  };
+  expect(await busy({ state: "working", since: 1 })).toBe(true);
+  expect(await busy({ state: "waiting", since: 1 })).toBe(true);
+  expect(await busy({ state: "waiting", failed: true, since: 1 })).toBe(false);
 });

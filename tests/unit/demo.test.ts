@@ -6,7 +6,7 @@ import { demoApi } from "../../src/demo/api.ts";
 import { hunkRef } from "../../src/guest/hunks.ts";
 import { DemoBackend } from "../../src/demo/backend.ts";
 import { unified } from "../../src/demo/diff.ts";
-import { files, workOf } from "../../src/demo/repo.ts";
+import { diff as demoDiff, files, workOf } from "../../src/demo/repo.ts";
 import { cacheState, entryOf } from "../../src/shared/timers.ts";
 import { demoState } from "../../src/demo/state.ts";
 import { signalsOf, tripped } from "../../src/shared/signals.ts";
@@ -95,6 +95,28 @@ test("the demo's queue puts a message back once, keeps what was changed since, a
   expect(texts()).toEqual(before.slice(1));
 });
 
+test.each([["update"], ["move"], ["delete"], ["putBack"], ["send"]] as const)("the demo's queue.%s refuses a message from another workspace", async (method) => {
+  const demo = new DemoBackend(demoState());
+  const api = demoApi(demo, 1);
+  const workspaceId = "w_dark";
+  demo.workspace(workspaceId).agent = { state: "idle", since: 1 };
+  const item = demo.state().queued.w_checkout!.items[0]!;
+  const p = { workspaceId, id: item.id };
+  const taken = method === "putBack" ? await api["queue.delete"]({ id: item.id }) : { items: [], line: [] };
+  const before = structuredClone(demo.state().queued);
+  const call = {
+    update: () => api["queue.update"]({ ...p, text: "changed" }),
+    move: () => api["queue.move"]({ ...p, to: 1 }),
+    delete: () => api["queue.delete"](p),
+    putBack: () => api["queue.putBack"]({ workspaceId, ...taken }),
+    send: () => api["queue.send"](p),
+  }[method];
+
+  await expect(Promise.resolve().then((): unknown => call())).rejects.toThrow("that message is in another agent's queue");
+  expect(demo.state().queued).toEqual(before);
+  expect(demo.workspace(workspaceId).agent.state).toBe("idle");
+});
+
 test("the demo holds a message for as long as one window edits it", async () => {
   const demo = new DemoBackend(demoState());
   const api = demoApi(demo, 1);
@@ -163,7 +185,7 @@ const PARAMS: Record<string, unknown> = {
   "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
   "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.putBack": { workspaceId: "w_checkout", items: [], line: [] }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
-  "repo.against": { id: "w_search_claude", other: "w_search_codex", path: "src/search/products.ts" }, "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_checkout", path: "src/app.ts", hunk: hunkRef(parseDiff(unified(workOf("w_checkout").changes)).find((f) => f.path === "src/app.ts")!.hunks[0]!) },
+  "repo.against": { id: "w_search_claude", other: "w_search_codex", path: "src/search/products.ts" }, "repo.commit": { id: "w_dark", message: "x" }, "repo.diff": { id: "w_dark" }, "repo.discard": { id: "w_dark", path: "a" }, "repo.log": { id: "w_dark" }, "repo.refresh": { id: "w_dark" }, "repo.restore": { id: "w_checkout", path: "src/app.ts", hunk: hunkRef(parseDiff(demoDiff("w_checkout").text).find((f) => f.path === "src/app.ts")!.hunks[0]!, demoDiff("w_checkout").base) },
   "schedule.delete": { id: "s_deps" }, "schedule.put": { name: "x", projectId: "p_shop", harness: "claude", prompt: "x", cron: "0 6 * * *", enabled: true }, "schedule.run": { id: "s_deps" },
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
@@ -280,6 +302,13 @@ test("the demo's issues are awkward, one is worked on, and the orchestrator take
   const give = async (projectId: string, numbers: number[]) => api["orchestrator.issues"]({ projectId, numbers });
   expect(await give("p_shop", [52, 49])).toMatchObject({ id: "w_lead", agent: { state: "working" } });
   expect(await give("p_atlas", [42])).toMatchObject({ role: "orchestrator", state: "creating" });
+  // At a prompt it is refused as by the real one, and goes in with force.
+  demo.workspace("w_lead").agent = { state: "waiting", since: 1, message: "Allow this?" };
+  for (const p of [{ goal: "Build the cart" }, { numbers: [52] }]) {
+    const send = async (force?: boolean) => ("goal" in p ? api["orchestrator.begin"]({ projectId: "p_shop", ...p, force }) : api["orchestrator.issues"]({ projectId: "p_shop", ...p, force }));
+    await expect(send()).rejects.toThrow("Allow this?");
+  }
+  expect(await api["orchestrator.begin"]({ projectId: "p_shop", goal: "Build the cart", force: true })).toMatchObject({ id: "w_lead", agent: { state: "working" } });
   await expect(give("p_shop", [52, 999])).rejects.toThrow("no open issue #999");
 });
 
@@ -362,7 +391,11 @@ describe("the demo's repositories change with what is done to them", () => {
     demo.on("state", () => heard++);
     const w = () => demo.workspace("w_checkout");
     const diff = async () => parseDiff((await api["repo.diff"]({ id: "w_checkout" })).text);
-    const hunk = async (path: string) => hunkRef((await diff()).find((f) => f.path === path)!.hunks[0]!);
+    const hunk = async (path: string) => {
+      const { text, base } = await api["repo.diff"]({ id: "w_checkout" });
+      expect(base).toBe(w().changes!.base!);
+      return hunkRef(parseDiff(text).find((f) => f.path === path)!.hunks[0]!, base!);
+    };
     return { demo, api, w, diff, hunk, heard: () => heard };
   };
 
@@ -376,7 +409,7 @@ describe("the demo's repositories change with what is done to them", () => {
     expect(w().changes).toMatchObject({ files: 1, additions: 11, deletions: 0, dirty: true });
     expect(w().changes!.rev).not.toBe(before.changes.rev);
     expect(heard()).toBe(1);
-    await expect(api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref }) as Promise<void>).rejects.toThrow("changed since you looked");
+    await expect(api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref }) as Promise<void>).rejects.toThrow("no longer matches the current diff");
 
     await api["repo.restore"]({ id: "w_checkout", path: "src/app.ts", hunk: ref, undo: true });
     expect(await diff()).toEqual(before.diff);

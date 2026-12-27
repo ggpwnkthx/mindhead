@@ -650,7 +650,7 @@ export interface WorkspaceConfig {
   /** Public ones it gets, of its task. */
   publicSkills?: PublicSkill[];
   /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
-  agentStart?: { at: number; fresh: boolean; resumed?: boolean };
+  agentStart?: { at: number; fresh: boolean; resumed?: boolean; /** For a harness that has its task typed: in which terminal, and whether it was. */ task?: { terminal: string; typed: boolean } };
 }
 
 export interface TerminalInfo {
@@ -684,10 +684,11 @@ export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
   detail?: string;
   /** Set while it is being made, and kept when that failed. */
   progress?: { steps: Step[]; log: string };
-  /** `asks`: who it waits for, when it put a question with `mindhead ask`. `ownLogin`: somebody signed in in there. */
+  /** `failed`: it waits because its last turn failed, and not at a prompt. `asks`: who it waits for, when it put a question with `mindhead ask`. `ownLogin`: somebody signed in in there. */
   agent: {
     state: AgentState;
     message?: string;
+    failed?: boolean;
     since: number;
     signedOut?: boolean;
     ownLogin?: boolean;
@@ -963,7 +964,7 @@ export interface TaskEventDetails {
   answered: { text: string };
   reported: { text: string };
   /** `text`: its last words. */
-  stopped: { how: "no-report" | "stuck" | "exited"; text?: string };
+  stopped: { how: "no-report" | "stuck" | "failed" | "exited"; text?: string };
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
   told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
@@ -985,6 +986,8 @@ export interface AgentMessage {
   to: string;
   text: string;
   at: number;
+  /** It was sent off with others in one text, under this name, and no answer has come yet. */
+  sending?: string;
 }
 
 /** Something a person lined up for an agent: it goes in when the agent has finished the turn the one before started. */
@@ -999,6 +1002,14 @@ export interface QueuedMessage {
   by?: Said["by"];
   /** It was meant to go in at once, but its agent was still starting: it goes before what was lined up, even if that is paused. */
   first?: boolean;
+  /** It is being sent at once right now. Found at a start of Mindhead, it was when the last one ended. */
+  sending?: boolean;
+  /** It may have gone in: no answer came, and its workspace couldn't write down what was typed. Or it was taken out and put back after a try without an answer, or stands half typed where nobody can see it. Only a person sends it again. */
+  maybe?: boolean;
+  /** It was asked to be typed and no answer came, so it may have been. The queue asks again, under the same name. */
+  tried?: boolean;
+  /** What its workspace knows it by, if that isn't made of its id and text: see `deliveryOf`. Gone with another text. */
+  as?: string;
 }
 
 /** What was taken out of a queue, with the ids of the whole line as it was, so that it can be put back at its place. */
@@ -1007,8 +1018,11 @@ export interface TakenOut {
   line: string[];
 }
 
-/** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. */
-export type SentHow = "sent" | "later" | "started";
+/** What became of something said to an agent: typed into the one that runs, kept until the agent has started and heard its task, or typed into one that wasn't running and was started for it. "unsure": its workspace didn't answer in time, so it is in the queue, which finds out and types it if it wasn't. "maybe": the same, but its workspace can't write down what was typed, so nobody can find out, and it is only sent again by a person. */
+export type SentHow = "sent" | "later" | "started" | "unsure" | "maybe";
+
+/** An orchestrator, and what became of the goal it was given. A new one just has it, and then nothing is said of that. */
+export type Begun = Workspace & { how?: SentHow };
 
 /** Something that was said in a workspace, as the controller keeps it: what was sent to the agent, and what it said when a turn ended. */
 export interface Said {

@@ -250,7 +250,11 @@ Under the chat and the terminal is a message box. Below it is the model, which
 you can switch there where the harness allows it. Enter sends at once when the agent is
 idle; when it is at work the button says **Queue** instead, and the message waits. It goes in when the agent has finished the turn it is in: it has to have
 started on it and come back to idle, so a model that thinks for a while isn't
-talked over. One message per turn, each after the last. Shift+Enter is a new line.
+talked over. One message per turn, each after the last. A message that starts no turn
+Mindhead can see is not waited for without end: the next one goes when the agent is idle and
+its state has changed since, or after two minutes. Mindhead keeps the turn it waits for in
+memory, so after a restart of Mindhead the next message goes as soon as the agent is idle.
+Shift+Enter is a new line.
 
 While a question waits for your answer, the box makes room for it. "Say something else"
 brings it back.
@@ -260,25 +264,61 @@ other agents, until you reload the window. The same goes for an answer you have 
 
 What waits is listed above the box. There you can edit a message, drag it or use
 Alt+↑ and Alt+↓ to move it, send one now (which interrupts, if the agent is at
-work), remove it, or pause the queue. The menu beside Pause has Clear, which removes
-all of them. What was removed can be put back at its place with Undo, for as long as the
-notice is there.
+work), remove it, or pause the queue. A pause holds what was lined up. What was
+sent at once and had to wait, for the agent's start or for an answer from its
+workspace, still goes. The **Send now** tooltip warns of the
+interruption while the agent is working. **Clear** in the queue menu removes
+all messages still waiting. **Remove** and **Clear** take effect immediately
+and offer **Undo** in the notice to put the removed messages back in order.
 
 While an agent waits at a prompt in its terminal ("Allow this command?"), sending something
 at once asks you first, since the text or the Enter after it could be taken as the answer.
 The question shows the prompt's line, if Mindhead knows it, and has "Open terminal" next to
 "Type it there". Until you choose that, nothing is typed: a queued message stays at its
-place, and what you wrote stays in its box. The same goes for review notes and for a pull
-request's feedback. Mindhead doesn't notice every prompt:
+place, and what you wrote stays in its box. The same goes for review notes, for a pull
+request's feedback, and for a goal or issues you give to an orchestrator. "Type it there" is
+for the terminal that was at the prompt. If its harness has ended or been started anew by
+then, that permission expires. The message is typed if no prompt is known there, and waits
+in the queue otherwise. Mindhead doesn't notice every prompt:
 [SECURITY.md](SECURITY.md#prompts-in-a-harnesss-terminal) says which it knows of.
 If a prompt comes up in the moment between a text and its Enter, the Enter isn't pressed,
-and the notice says that the text may stand in the terminal already. The message is kept.
-Sent again after the prompt, it only gets its Enter if it still stands there.
+and the notice says that the text may stand in the terminal already. A queued message stays
+in the queue. Anything else you sent at once is kept only in the box you wrote it in, and in
+the agent's terminal if it still stands there. Sent again after the prompt, it only gets its
+Enter if Mindhead sees it standing there, and is typed again if it sees that it is gone. If it
+can't tell, it types nothing and says so: a queued message is then marked "May not have
+arrived". Look in the terminal, and press Enter there if the text stands in its box.
 
-A message you are editing doesn't go out: the one after it goes first, or the queue
-waits for you. That ends when you save or cancel, and a few minutes after its page was
+If a workspace doesn't answer in time when you send something at once, or its connection
+breaks just then, the message waits first in the queue, and the notice says so. Mindhead then
+finds out whether it was typed, and types it only if it wasn't. The same goes for a goal or issues
+you give to an orchestrator. A queued message you send at once stays in the list until an answer
+came or none came in time; until then it can't be edited, removed or sent again. After that it
+can, also while Mindhead still finds out: if you edit it, it is another message, and if you remove
+it and put it back with Undo, it comes back marked "May not have arrived".
+
+If the workspace can't write down what was typed, because its home is full for one, and gives no
+answer either, Mindhead can't
+find out. The message then stays in the queue, marked "May not have arrived", and doesn't go out by
+itself; the ones after it do. Look in the terminal, then send it again or remove it. If you change its
+text, it goes out like any other.
+
+A message sent at once to an agent whose harness has ended starts it. The message box says
+**Queue** in that state and holds the message with "Its harness isn't running." Use
+**Send now** or **Continue** to start it. When two messages come in together to be sent at once,
+they start it once and the second waits in the queue. If it comes up at a prompt, the message
+waits in the queue until that is over, also if you chose "Type it there". One whose task was
+typed before goes on with its conversation and isn't given the task again. If the conversation
+is gone, the agent is told that, and you tell it what is left.
+
+A message you are editing stays in the queue. The next message can go first.
+If you edit a goal for an orchestrator, later goals wait for it, but messages
+you lined up can still go ahead. The queue says when it is waiting for the edit.
+The wait ends when you save or cancel, or a few minutes after its page was
 closed. If it is open in two windows, it waits for both. If somebody sends or removes the message from elsewhere, what you wrote stays,
-and you can queue it as a new one or discard it.
+and you can queue it as a new one or discard it. Escape cancels the edit and
+returns focus to the message row, or to the message box if the row is gone.
+The notice offers Undo if you discarded changes.
 
 In the table of agents, a small number
 shows how many messages wait for each.
@@ -293,17 +333,23 @@ Mindhead's own messages to an agent (news for an orchestrator, answers) go in
 one at a time with yours, whoever has waited longest first. What another agent
 sends it, review notes and a goal for an orchestrator go in at once, as
 `mindhead say` does, and the queue waits out the turn they start, as well. Only
-while a workspace is still being brought up does all of that wait too, at the
-front of the queue: the agent hears its task first.
+while a workspace is still being brought up, or its agent's task is still being
+typed, does all of that wait too, at the
+front of the queue: the agent hears its task first. Goals for an orchestrator
+go in the order in which you gave them: one that has to wait keeps the next
+one behind it.
 
-Nothing of it is lost when Mindhead or the workspace restarts, or when the
-laptop is closed and `mindhead serve` runs elsewhere. Archiving an agent keeps
-what is lined up for it, and nothing goes out while it is away. Brought back, its
+Nothing that is in the queue is lost when Mindhead or the workspace restarts, or when the
+laptop is closed and `mindhead serve` runs elsewhere. What you send at once is
+in the queue only if it had to wait there. Archiving an agent keeps
+what you lined up for it, and nothing goes out while it is away. Mindhead's own
+news for it is dropped. Brought back, its
 queue goes on by itself, unless you had paused it yourself.
 
 ```sh
 mindhead say api "run the tests again"        # typed now, whatever the agent is doing, but refused at a prompt
 mindhead say api "yes" --force                # typed there, too
+mindhead orchestrate "add invoices" --force   # the same for an orchestrator's goal, and with --issue
 mindhead say api --queue "then update the docs"   # lined up; it goes in when the turn is over
 mindhead queue                                # what is lined up for every agent, and why it waits
 mindhead queue add api "and then the changelog"
@@ -312,7 +358,7 @@ mindhead queue move api 3 1                   # put the third message first
 mindhead queue edit api 1 "update the README instead"
 mindhead queue now api 2                      # send the second one at once; takes --force as well
 mindhead queue rm api 2
-mindhead queue pause api                      # nothing more goes out until "resume"
+mindhead queue pause api                      # what is lined up stays until "resume"; what was sent at once and had to wait still goes
 mindhead queue clear api
 ```
 
@@ -352,20 +398,23 @@ Tick "Viewed" at a file you are done with: it folds, and gets a tick in the list
 line and write a note. Notes wait at the bottom, where you can add something for all of it,
 until you send them to the agent together.
 
-To take one change back, point at it and press Restore, at the top right of it; the
-Tab key gets there too. Those lines go back to what they were before the agent
-changed them, and the rest of the file stays as it is. Undo in the note that follows
-brings them back. Nothing is committed for you: it is one more change in the
-workspace, for the agent or for you to commit, and the agent isn't told.
+To take one change back, point at it and press **Restore** at the top right of
+the hunk. Tab gets there too. Restore puts those lines back to the version the
+Changes tab compares against. It edits the working tree only. The index and
+commits stay as they were, and the agent gets no message.
 
-A file the agent added is one change as a whole, so restoring it removes the file.
-The button then says "Remove this added file", and asks first. Restoring the change of
-a file the agent deleted brings the file back.
+Restoring the only hunk of an added file removes the file from the working tree.
+The button and tooltip say **Remove this added file**, and the window asks for
+confirmation. An empty added file has no hunk to restore. Restoring the hunk
+of a deleted text file brings the file back.
 
-Restoring is refused when those lines, or others within a few lines of them, changed
-since you looked, and then nothing is touched. Changes further away in the file don't
-matter and stay. Undo is refused too when that part changed after the restore. The last
-20 restores in a workspace can be undone, and only until the workspace is restarted.
+Restore checks the current diff for the same base commit, file, line range in
+the base, and hunk text, including its displayed context. It
+compares a short checksum of that text as shown, so control characters don't
+count. It refuses if the base commit changed, the hunk is gone, or Git cannot apply the
+reverse patch. An edit elsewhere can shift working-tree line numbers without preventing the restore.
+**Undo** in the notice applies the patch again. Git refuses if it no longer
+fits. The workspace keeps up to 20 undo patches in memory until it restarts.
 
 ### Committing and publishing
 
@@ -656,7 +705,8 @@ it was, when, and shows the words around the match. Enter takes you to its place
 
 - What was said opens the agent's Chat at that message. The message has a blue edge for a moment,
   and the words stay marked in it. Older messages are loaded up to there first, which can take a
-  moment in a long conversation.
+  moment in a long conversation. When the message appears, it gets the keyboard unless you
+  moved focus while waiting or are still using the search of that conversation.
 - What was found on a terminal opens the terminal at that line, with the word marked.
 - What the chat can't show is shown as it was said, with the reason and "Open terminal" if the
   agent runs. That is so for a review note that wasn't sent, for words far down in a very long

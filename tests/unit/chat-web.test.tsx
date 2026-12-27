@@ -258,13 +258,15 @@ describe("an address that leads to a message", () => {
   };
   const many = Array.from({ length: 1000 }, (_, i) => said(i));
 
-  test("a distant link waits for the reader before fetching another batch", async () => {
+  test("a distant link waits before fetching another batch and gives the hit the keyboard", async () => {
     await open("distant", T, "Answer 0", Array.from({ length: 1300 }, (_, i) => said(i)));
     expect(reads).toBeLessThanOrEqual(11);
     expect(told).toEqual([]);
     await page.click(page.button("Keep looking in older messages"));
     for (let i = 0; i < 10; i++) await page.pass(0);
-    expect(page.get(".chat-row.found").textContent).toContain("Answer 0 is quite plain.");
+    const row = page.get(".chat-row.found");
+    expect(row.textContent).toContain("Answer 0 is quite plain.");
+    expect(page.document.activeElement).toBe(row);
   });
 
   test("loads up to its page, draws it and marks it for a moment, and its words for as long as it is the address", async () => {
@@ -282,6 +284,62 @@ describe("an address that leads to a message", () => {
     await page.close();
     expect(marks.has("chat-found")).toBe(false);
     expect(told).toEqual([]);
+  });
+
+  test("the message has the keyboard, named by its words, so that a screen reader is there too", async () => {
+    const mine = { ...said(5), kind: "person", text: "Find the needle." } as ActivityEvent;
+    await open("kept", mine.at, "needle", [said(1), mine]);
+    const row = page.get('.chat-rows [aria-current="true"]');
+    expect(page.document.activeElement).toBe(row);
+    expect(row.getAttribute("tabindex")).toBe("-1");
+    expect(row.getAttribute("role")).toBe("group");
+    expect(row.getAttribute("aria-label")).toBe("Find the needle.");
+  });
+
+  test("it isn't taken out of a box that somebody writes in", async () => {
+    // The answer takes a while, in which somebody starts to write.
+    hash = `#/w/writing/chat/${said(5).at}/needle`;
+    let come = () => {};
+    const coming = new Promise<void>((done) => { come = done; });
+    answer = (q) => coming.then(() => part([said(5, "needle")], q, "full")) as never;
+    location.hash = hash;
+    await page.show(() => <><textarea /><Page id="writing" /></>);
+    const box = page.get("textarea");
+    await page.type(box, "half a sentence");
+    expect(page.all('.chat-rows [aria-current="true"]')).toEqual([]);
+    come();
+    for (let i = 0; i < 20; i++) await page.pass(0);
+    expect(page.all('.chat-rows [aria-current="true"]')).toHaveLength(1);
+    expect(page.document.activeElement).toBe(box);
+  });
+
+  test("a draft whose box got the keyboard back from search leaves it to the hit", async () => {
+    const id = "back-to-draft";
+    const hit = said(5, "needle");
+    answer = (q) => part([hit], q, "full");
+    hash = `#/w/${id}/chat`;
+    await page.show(() => <><textarea autoFocus defaultValue="half a sentence" /><Page id={id} /></>);
+    expect(page.document.activeElement).toBe(page.get("textarea"));
+    hash = location.hash = `#/w/${id}/chat/${hit.at}/needle`;
+    await page.redraw();
+    await page.pass(0);
+    expect(page.document.activeElement).toBe(page.get('.chat-rows [aria-current="true"]'));
+  });
+
+  test("an empty box that was focused during a lookup keeps the keyboard", async () => {
+    const id = "empty-while-looking";
+    const hit = said(5, "needle");
+    let come = () => {};
+    const coming = new Promise<void>((done) => { come = done; });
+    answer = (q) => coming.then(() => part([hit], q, "full"));
+    hash = location.hash = `#/w/${id}/chat/${hit.at}/needle`;
+    await page.show(() => <><textarea /><Page id={id} /></>);
+    const box = page.get("textarea");
+    await page.click(box);
+    come();
+    await page.pass(0);
+    expect(page.all('.chat-rows [aria-current="true"]')).toHaveLength(1);
+    expect(page.document.activeElement).toBe(box);
   });
 
   test("a long message that is folded is opened for it", async () => {

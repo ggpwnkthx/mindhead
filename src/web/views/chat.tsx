@@ -29,7 +29,7 @@ const AT_REST = 6000;
 const MARKED = 3000;
 
 /** The event an address leads to. `n` goes up each time somebody is led there. */
-interface Sought { id: string; words: string; n: number }
+interface Sought { id: string; words: string; n: number; takeFocus(): boolean }
 
 /** Why what was said isn't in the chat, though all of the chat that is needed was read. */
 function whyMissing(app: AppState, w: Workspace, { coverage, why }: Snapshot): string {
@@ -51,11 +51,34 @@ function useSought(w: Workspace, talk: Conversation) {
   const [seeking, setSeeking] = useState(false);
   const latest = useRef({ app, w });
   latest.current = { app, w };
+  const focus = useRef<() => boolean>(() => false);
+  useLayoutEffect(() => {
+    if (!said) return;
+    // Closing search can return focus to the draft. Only what happens after the lookup starts counts.
+    // Pressing Keep looking starts a new batch and asks to go to the message again.
+    let free = !document.activeElement?.closest(".talk-find");
+    const keep = () => { free = false; };
+    const pointed = (e: Event) => {
+      const active = document.activeElement;
+      if (active !== document.body && active?.contains(e.target as Node)) keep();
+    };
+    document.addEventListener("focusin", keep);
+    document.addEventListener("pointerdown", pointed);
+    document.addEventListener("input", keep);
+    const stop = () => {
+      document.removeEventListener("focusin", keep);
+      document.removeEventListener("pointerdown", pointed);
+      document.removeEventListener("input", keep);
+    };
+    focus.current = () => { stop(); return free; };
+    return stop;
+  }, [talk, batch, said?.at, said?.words, said && visit]);
   useEffect(() => {
     setPaused(false);
     setSought(undefined);
     if (!said) return;
     let wanted = true;
+    const takeFocus = focus.current;
     setSeeking(true);
     const missing = (why: string) => order(w.id, { do: "unshown", at: said.at, why });
     void talk.reach(said.at - NEAR, () => wanted).then(result => {
@@ -68,7 +91,7 @@ function useSought(w: Workspace, talk: Conversation) {
       if (found === "cut") return missing("The chat has only the beginning of this message, and the words come later in it.");
       if (!found) return missing(whyMissing(latest.current.app, latest.current.w, talk.snapshot));
       talk.anchor = { id: found.id, by: 0 };
-      setSought({ id: found.id, words: said.words, n: visit });
+      setSought({ id: found.id, words: said.words, n: visit, takeFocus });
     }).catch((err) => { if (wanted) missing(`The chat can't be read up to there. ${message(err)}`); }).finally(() => { if (wanted) setSeeking(false); });
     return () => { wanted = false; talk.awaitingContinuation = false; setSeeking(false); };
   }, [talk, batch, said?.at, said?.words, said && visit]);
@@ -114,8 +137,8 @@ function Now({ w, onTerminal, asks, error, retry }: { w: Workspace; onTerminal()
   if (error) return <Notice tone="failed">What is new can't be read. {error} <Button onClick={retry}>Try again</Button></Notice>;
   // Also with a question open: it may go on with something else until it has the answer.
   if (w.state === "running" && !w.agent.signedOut && (w.agent.state === "working" || w.agent.state === "starting")) return <p className="chat-now" role="status"><StatusDot look={workspaceLook("working")} quiet />{turnTimer && w.agent.turn ? <TurnTimer w={w} /> : since("working", w.agent.since)}</p>;
-  // A permission or a menu, which only its own program can show. A question that came the proper way is a row above.
-  if (status === "waiting" && w.agent.state === "waiting" && !asks) return <Banner tone="needs" icon={MessageCircleQuestionMark} actions={<Button kind="primary" onClick={onTerminal}>Open the terminal</Button>}><p>It waits in its terminal.{w.agent.message && <span>{w.agent.message}</span>}</p></Banner>;
+  // A permission or a menu, which only its own program can show, or a turn that failed. A question that came the proper way is a row above.
+  if (status === "waiting" && w.agent.state === "waiting" && !asks) return <Banner tone="needs" icon={MessageCircleQuestionMark} actions={<Button kind="primary" onClick={onTerminal}>Open the terminal</Button>}><p>{w.agent.failed ? "Its last turn failed." : "It waits in its terminal."}{w.agent.message && <span>{w.agent.message}</span>}</p></Banner>;
   return null;
 }
 
@@ -173,7 +196,15 @@ function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; tal
     return () => clearTimeout(timer);
   }, [sought]);
   const isSought = (row: Row) => !!sought && row.ids.includes(sought.id);
-  /** Marks the words, and once brings the first of them into view. A message that fits is shown whole. */
+  /** Names it by what was said in it. A name made from all that is in it would stop at whose it is. */
+  const name = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    el.setAttribute("aria-label", [...el.querySelectorAll('.chat-md > *, .chat-said[data-by="person"] p')].map((p) => p.textContent).join(" ") || el.textContent!);
+    return () => el.removeAttribute("aria-label");
+  }, []);
+  /** What makes the message that was led to one that can have the keyboard, and be read. */
+  const found = { ref: name, tabIndex: -1, role: "group", "aria-current": true } as const;
+  /** Marks the words, and once brings the first of them into view and gives the message the keyboard, so that a screen reader is there too. A message that fits is shown whole. */
   const seek = () => {
     const row = sought && now.current.rows.find(isSought);
     const el = row && [...list.current!.children].find((e) => (e as HTMLElement).dataset.row === row.key);
@@ -181,8 +212,9 @@ function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; tal
     highlight(words);
     if (!aim.current || !row) return;
     if (!el) { talk.anchor = { id: aim.current.id, by: 0 }; placed.current.top = box.current!.scrollTop; again(); return; }
-    const { id } = aim.current;
+    const { id, takeFocus } = aim.current;
     aim.current = undefined;
+    if (takeFocus()) (el as HTMLElement).focus({ preventScroll: true });
     const view = box.current!.clientHeight;
     // Long code scrolls in a box of its own.
     for (let up = words[0]?.startContainer.parentElement; up && up !== el; up = up.parentElement) {
@@ -238,7 +270,7 @@ function Rows({ w, talk, rows, more, sought, onOlder, end }: { w: Workspace; tal
             {older.error ? <Notice tone="failed">Older messages can't be read. {older.error} <Button onClick={() => void load()}>Try again</Button></Notice> : more && <Spinner>Reading older messages</Spinner>}
           </div>
           <div className="chat-rows" ref={list} style={{ paddingTop: tops[from], paddingBottom: tops.at(-1)! - tops[to]! }}>
-            {rows.slice(from, to).map((row) => <div key={row.key} data-row={row.key} className={`chat-row${row.type === "said" && row.first ? " first" : ""}${marked && isSought(row) ? " found" : ""}`}><RowView row={row} /></div>)}
+            {rows.slice(from, to).map((row) => <div key={row.key} data-row={row.key} {...(isSought(row) ? found : {})} className={`chat-row${row.type === "said" && row.first ? " first" : ""}${marked && isSought(row) ? " found" : ""}`}><RowView row={row} /></div>)}
           </div>
           <div className="chat-end">{end}</div>
         </div>

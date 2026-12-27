@@ -104,6 +104,7 @@ test("status --problems lists what doesn't add up, and status stays as it is wit
 
 test("each way a message was delivered has an answer, and an older controller's none is the usual one", () => {
   expect((["sent", "later", "started", undefined] as const).map(sentLine)).toEqual(["Sent.", "It is still starting; it gets this after its task.", "It wasn't running; started it with this.", "Sent."]);
+  for (const how of ["unsure", "maybe"] as const) expect(sentLine(how)).toContain("in the queue");
 });
 
 test("a workspace knows since when it has been in its state", () => {

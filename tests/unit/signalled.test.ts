@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import type { ProjectConfig, Task, Workspace, WorkspaceConfig } from "../../src/shared/types.ts";
 import { causesOf, signalSentence, type Signal, type Vitals } from "../../src/shared/signals.ts";
+import { quote } from "../../src/core/messenger.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
@@ -148,6 +149,17 @@ test("an agent that stopped or is stuck in its terminal is told of as that, and 
   agent("waiting", Date.now() - MINUTE);
   await sees(on("sleep 590", 12)); await tick();
   expect(told()).toHaveLength(1);
+});
+
+test("after a turn that failed the orchestrator is told to send without --force, and at a prompt with it", async () => {
+  view = { ...view, agent: { state: "waiting", since: Date.now() - MINUTE, message: "Rate limit reached", failed: true } };
+  await tick();
+  expect(told()).toEqual([`api's last turn failed. Its last words:\n${quote("Rate limit reached", 1500)}\n"mindhead send api \"...\"" tells it to go on. Or "mindhead retry api" with another --harness or --model starts it over, without its work.`]);
+  expect(task().history!.at(-1)).toMatchObject({ what: "stopped", detail: { how: "failed", text: "Rate limit reached" } });
+  app.store.messages.deleteWhere(() => true);
+  view = { ...view, agent: { state: "waiting", since: Date.now() - 30_000, message: "Allow this?" } };
+  await tick();
+  expect(told()).toEqual([`api is stuck in its terminal. Its last words:\n${quote("Allow this?", 1500)}\nLook with "mindhead read api", and type to it with "mindhead send api --force": what you send can be taken as the answer to what it asks there.`]);
 });
 
 test("one that is idle because its harness has no spinner is told of when its command takes long, but not in the same tick", async () => {

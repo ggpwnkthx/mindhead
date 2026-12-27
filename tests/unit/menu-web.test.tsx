@@ -7,11 +7,13 @@ import { standIn } from "./fake-store.ts";
 standIn({});
 const page = openPage();
 const { Menu } = await import("../../src/web/ui/menu.tsx");
+type Item = import("../../src/web/ui/menu.tsx").Item;
 
-const items = [{ title: "Branches" }, { label: "main", checked: true, run: () => {} }, { label: "next", run: () => {} }, "line" as const, { label: "Other", run: () => {} }];
-const open = async (search?: string) => {
+const items: Item[] = [{ title: "Branches" }, { label: "main", checked: true, run: () => {} }, { label: "next", run: () => {} }, "line", { label: "Other", run: () => {} }];
+const open = (search?: string) => show(items, search);
+const show = async (list: Item[], search?: string) => {
   // The page has no popovers to lay out.
-  await page.show(() => <Menu search={search} items={items} trigger={(p) => <button type="button" aria-label="Open" {...p} />} />);
+  await page.show(() => <Menu search={search} items={list} trigger={(p) => <button type="button" aria-label="Open" {...p} />} />);
   await page.click(page.button("Open"));
 };
 const rows = (role: string) => page.all(`.menu [role=${role}]`);
@@ -54,4 +56,27 @@ test("without one, the menu has the keyboard and names the entry that is marked"
     expect(menu.getAttribute("aria-activedescendant")).toBe(ids[at]!);
   }
   expect(groups()).toEqual([["Branches", ["main", "next"]]]);
+});
+
+const entries = [{ label: "off", disabled: true, run: () => {} }, { label: "one", run: () => {} }, { label: "skipped", disabled: true, run: () => {} }, { label: "two", run: () => {} }, { label: "three", run: () => {} }, { label: "also off", disabled: true, run: () => {} }];
+const marked = () => page.all(".menu .active b").map((b) => b.textContent).join();
+
+test("without a box, the first arrow and Home and End go to the ends, past what is disabled", async () => {
+  for (const [keys, at] of [
+    [["ArrowDown"], "one"], [["ArrowUp"], "three"], [["Home"], "one"], [["End"], "three"],
+    [["ArrowUp", "ArrowDown"], "one"], [["ArrowDown", "ArrowUp"], "three"], [["End", "Home"], "one"], [["Home", "ArrowDown"], "two"],
+  ] as const) {
+    await show(entries);
+    for (const key of keys) expect(await page.press(key)).toBe(false);
+    expect(marked()).toBe(at);
+    expect(page.get(".menu").getAttribute("aria-activedescendant")).toBe(page.get(".menu .active").id);
+  }
+});
+
+test("with a box, Home and End are left to the caret", async () => {
+  await show(entries, "Find");
+  await page.press("ArrowDown");
+  expect(await page.press("End")).toBe(true);
+  expect(await page.press("Home")).toBe(true);
+  expect(marked()).toBe("two");
 });

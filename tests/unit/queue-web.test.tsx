@@ -61,17 +61,24 @@ test("the queue is a short list, with what each message can do", () => {
   expect(html).toContain("Waiting for it to finish this turn.");
 });
 
+test("one that may not have arrived says so, and can be sent again", () => {
+  const html = show({ items: [{ ...item("a", "first thing", 0), maybe: true }], ready: true });
+  expect(html).toContain(">May not have arrived</span>");
+  expect(html).toContain("Not sent again by itself.");
+  expect(html).toContain('aria-label="Send now');
+});
+
 test("it says why it holds, and that it is paused", () => {
   const items = [item("a", "first thing", 0)];
   expect(show({ items, ready: false, held: "It waits in its terminal: Which one?" })).toContain("Holding: It waits in its terminal: Which one?");
   const paused = show({ items, ready: false, paused: true });
-  expect(paused).toContain("Paused. Nothing goes out until you resume.");
+  expect(paused).toContain("Queue paused.");
   expect(paused).toContain('placeholder="Message the agent. The queue is paused."');
   expect(paused).toContain(">Resume</button>");
   // Paused comes first: that is the person's own doing.
   // Archiving paused this one, so there is nothing to resume.
   expect(show({ items, ready: false, paused: true, pausedBy: "archiving" })).toContain(">Pause</button>");
-  expect(show({ items, ready: false, paused: true, held: "Its workspace is stopped." })).toContain("Paused. Nothing goes out until you resume.");
+  expect(show({ items, ready: false, paused: true, held: "Its workspace is stopped." })).toContain("Queue paused.");
 });
 
 test("what is written stays outside of the box, one for each agent, and can be added to", () => {
@@ -162,7 +169,7 @@ describe("removing and undoing", () => {
     answers = { "queue.delete": () => ({ items: [three[1]], line }) };
     labelled(composer({ items: three, ready: false }), "Remove")[1]!.props.onClick();
     await settled();
-    expect(calls).toEqual([["queue.delete", { id: "b" }]]);
+    expect(calls).toEqual([["queue.delete", { id: "b", workspaceId: "w1" }]]);
     expect(notices).toMatchObject([{ text: "Removed", action: { label: "Undo" } }]);
     await undo();
     expect(calls[1]).toEqual(["queue.putBack", { workspaceId: w.id, items: [three[1]], line }]);
@@ -231,6 +238,7 @@ describe("an edit under way", () => {
   test("the line says that the queue waits for it", () => {
     expect(show({ items: [a], ready: true, editing: ["a"] })).toContain("Waiting while you edit it.");
     expect(show({ items: [a, b], ready: true, editing: ["a"] })).not.toContain("while you edit");
+    expect(show({ items: [a, b], ready: false, editing: ["a"], held: "A goal is being edited." })).toContain("Holding: A goal is being edited.");
     // A turn it is in is the nearer reason.
     expect(show({ items: [a], ready: false, editing: ["a"] })).toContain("Waiting for it to finish this turn.");
   });
@@ -315,7 +323,7 @@ describe("Send now and the keyboard", () => {
     expect(await after((_, all) => labelled(all, "Cancel")[0]!.props.onClick())).toEqual(['[data-message="a"]']);
     focused = [];
     expect(await after((box) => box.onKeyDown(key("Enter")))).toEqual(['[data-message="a"]']);
-    expect(calls).toContainEqual(["queue.update", { id: "a", text: "better" }]);
+    expect(calls).toContainEqual(["queue.update", { id: "a", text: "better", workspaceId: "w1" }]);
   });
 
   test("when the message is gone, the focus is on the message box", async () => {

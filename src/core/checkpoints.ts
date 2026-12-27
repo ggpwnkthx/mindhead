@@ -6,6 +6,7 @@
  * back, so that it doesn't go on from a picture that is no longer true.
  */
 
+import { inTurn } from "../shared/organizing.ts";
 import type { Checkpoint, Commit } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { commits as untrustedCommits, diff as untrustedDiff, plain, time } from "./untrusted.ts";
@@ -96,7 +97,7 @@ export class Checkpoints {
    */
   async restore(id: string, p: { n: number; branch?: boolean; tell?: boolean; anyway?: boolean }): Promise<Restored> {
     const { agent } = this.app.workspaces.get(id);
-    if ((agent.state === "working" || agent.state === "waiting") && !p.anyway) throw new Error("the agent is in the middle of a turn, and its files would change under it. Say that it's fine to go ahead.");
+    if (agent.state !== "starting" && inTurn(agent) && !p.anyway) throw new Error("the agent is in the middle of a turn, and its files would change under it. Say that it's fine to go ahead.");
     const n = Number(p.n);
     const plan = await this.plan(id, n, true);
     if (p.branch && !plan.move.ok) throw new Error(plan.move.why ?? "The branch can't go back");

@@ -221,7 +221,7 @@ test("\"fix-issue\" starts without a branch being typed, which is the controller
   await page.type(area("The task"), "Merge {{branch}}");
   expect(page.get(".start-later").textContent).toBe("{{branch}} is filled in when it is sent");
   await page.press("Enter");
-  expect(calls.at(-1)).toEqual({ method: "orchestrator.begin", p: { projectId: "p_shop", goal: "Merge {{branch}}", fillIn: true } });
+  expect(calls.at(-1)).toEqual({ method: "orchestrator.begin", p: { projectId: "p_shop", goal: "Merge {{branch}}", fillIn: true, force: undefined } });
 });
 
 for (const [where, label, box] of [["the box for a new agent", "The task", () => <StartBox project="p_shop" />], ["the message box", "Message the agent", () => <Composer w={agent()} />]] as const) test(`what was written in ${where} can be kept as a template, under a name`, async () => {

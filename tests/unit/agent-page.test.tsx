@@ -314,3 +314,11 @@ browserTest("Ctrl+F belongs to the visible chat, including read-only chats, and 
     } finally { server.stop(); }
   } finally { browser.stop(); }
 }, 30_000);
+
+test("one that waits on its own screen is read there, and one whose turn failed as it usually is", () => {
+  const read = (failed?: boolean) => {
+    const of: AppState = { ...app, workspaces: app.workspaces.map((w) => (w.id === "w_checkout" ? { ...w, agent: { state: "waiting", since: 1, failed } } : w)) };
+    return page("w_checkout", { of }).match(/aria-checked="true"[^>]*>([^<]+)/)![1];
+  };
+  expect([read(), read(true)]).toEqual(["Terminal", "Chat"]);
+});

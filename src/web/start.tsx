@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { fill, LATER } from "../shared/snippets.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AppState } from "../shared/types.ts";
+import { typeInto } from "./at-prompt.tsx";
 import { AgentRows, CrewRows, crewWords, startWords } from "./agent-settings.tsx";
 import { chosen, differing, type Own, startOf } from "./levels.ts";
 import { loginNote, loginsOf } from "./login-words.ts";
@@ -16,7 +17,7 @@ import { pathOf, projectSettingsPath } from "./route.ts";
 import { settingPath } from "./settings-index.ts";
 import { FillFirst, SaveTemplate, TemplatePick, useTemplates } from "./snippets.tsx";
 import { loginTrouble } from "./status.ts";
-import { attempt, go, plural, rpc, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
+import { attempt, go, plural, rpc, sentWords, setPrefs, toast, useApp, useNarrow, usePrefs, useStored } from "./store.ts";
 import { Button, Choice, Dialog, isMod, keyName, Menu, Notice, Pick, Row, Segmented } from "./ui.tsx";
 import { SkillPicker, skillPickId } from "./workspace-skills.tsx";
 import "./start.css";
@@ -34,7 +35,7 @@ function rival(app: AppState, than: string): string | undefined {
 /** As many as Compare can show next to each other. */
 const MOST = 4;
 
-/** What was written when somebody left for the settings from here. It is there again the next time. */
+/** What was written when somebody followed a link from here. It is there again the next time. */
 let draft = "";
 
 export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus = true, folded = false, several = false }: { project?: string; host?: string; /** Opens with a second harness picked, to compare the two. */ several?: boolean; onDone?(): void; autoFocus?: boolean; /** One line until somebody goes into it. */ folded?: boolean }) {
@@ -86,6 +87,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   // An Undo comes later than the text it is asked in.
   const written = useRef(text);
   written.current = text;
+  const leave = () => { draft = written.current; onDone?.(); };
   const templates = useTemplates(area, { read: () => written.current, write: setText, known: { project: project.name, base: base || project.defaultBranch }, later: LATER });
 
   // One agent for this task, or the one that has others work on it.
@@ -131,8 +133,10 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   };
   const begin = async (hostId: string) => {
     if (leading) {
-      const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true }));
+      const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true, force }), undefined, leave);
       if (!r.ok) return;
+      const { how } = r.value;
+      if (how && how !== "sent") toast(sentWords("")(how));
       setPrefs({ lastProject: project.id });
       setText("");
       templates.sent();
@@ -175,7 +179,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
         e.preventDefault();
         void run();
       }}
-      onClick={(e) => { if ((e.target as Element).closest("a[href^='#/']")) { draft = text; onDone?.(); } }}>
+      onClick={(e) => { if ((e.target as Element).closest("a[href^='#/']")) leave(); }}>
       {!shut && <div className="start-ways">
         <div className="segmented" role="radiogroup" aria-label="How to start" onKeyDown={wayKeys}>
           {ways.map((w) => <button key={w} type="button" role="radio" aria-checked={w === way} tabIndex={w === way ? 0 : -1} onClick={() => pickWay(w)}>{WAYS[w]}</button>)}
@@ -231,5 +235,5 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
 export function StartDialog({ onClose, ...rest }: { onClose(): void; project?: string; host?: string; several?: boolean }) {
   // On a phone the box fills the screen, and there is no Escape and nothing beside it to press.
   const narrow = useNarrow();
-  return <Dialog size="top" title={narrow ? "New agent" : undefined} onClose={onClose}><StartBox {...rest} autoFocus={!narrow} onDone={onClose} /></Dialog>;
+  return <Dialog size="top" title={narrow ? "New agent" : undefined} label="New agent" onClose={onClose}><StartBox {...rest} autoFocus={!narrow} onDone={onClose} /></Dialog>;
 }

@@ -17,7 +17,7 @@ const live = () => (app.workspaces as any).live.get(config.id);
 const agent = (state: AgentState, since = Date.now(), rest: Partial<Workspace["agent"]> = {}) => { live().agent = { state, since, ...rest }; };
 const working = () => agent("working");
 const idle = (ms = 0) => agent("idle", Date.now() - ms);
-const flush = async () => { await (app.queue as any).flush(); };
+const flush = async () => { (app.queue as any).flush(); await Bun.sleep(0); };
 const news = async () => { await (app.messenger as any).deliver(config.id); };
 const texts = () => app.queue.view(config.id).items.map((m) => m.text);
 
@@ -94,6 +94,10 @@ test("the queue holds, and says why, when the agent waits for a person", async (
   app.queue.add(config.id, "go on");
   agent("waiting", Date.now(), { message: "Which one?" });
   await held("It waits in its terminal: Which one?");
+  agent("waiting", Date.now(), { failed: true, message: "It hit a rate limit" });
+  await held("Its last turn failed: It hit a rate limit");
+  agent("waiting", Date.now(), { failed: true });
+  await held("Its last turn failed.");
   agent("idle");
   app.store.inbox.put({ id: "q1", workspaceId: config.id, kind: "ask", body: "Cents or a string?", at: 1, to: "user" });
   await held("It asked you something.");
@@ -585,4 +589,56 @@ describe("a message that somebody edits", () => {
     expect(said).toEqual(Array(2).fill("Error: that message is going out right now"));
     expect([typed, atOnce]).toEqual([["one"], []]);
   });
+});
+
+test("a replacement workspace can't know what the old one typed", async () => {
+  app.queue.keep(config.id, "news", "mindhead", "row", false, true, "original");
+  const carried = app.queue.takeOut(config.id)!;
+  app.queue.putIn(config.id, carried);
+  await flush();
+  expect(typed).toEqual([]);
+  expect(app.store.queued.get("row")).toMatchObject({ tried: true, maybe: true, as: "original" });
+});
+
+test("a goal keeps its place after an earlier row was removed", () => {
+  const queue = app.queue;
+  for (const goal of ["gone", "one", "two"]) queue.keep(config.id, goal, "person", goal);
+  queue.delete("gone");
+  queue.keep(config.id, "one", "person", "one");
+  expect(texts()).toEqual(["one", "two"]);
+});
+
+test("a goal being edited holds the next goal", async () => {
+  app.store.workspaces.put({ ...config, role: "orchestrator" });
+  const queue = app.queue;
+  queue.keep(config.id, "one", "person", "one");
+  queue.keep(config.id, "two", "person", "two");
+  queue.hold("one", true);
+  await flush();
+  expect(typed).toEqual([]);
+  expect(queue.view(config.id)).toMatchObject({ ready: false, held: "A goal is being edited." });
+  queue.hold("one", false);
+  await flush();
+  expect(typed).toEqual(["one"]);
+});
+
+test("a failed link on a retry says nothing about the earlier try", async () => {
+  app.queue.keep(config.id, "one", "person", "row", false, true);
+  live().link.call = async () => { throw new Error("not connected"); };
+  await flush();
+  app.queue.putBack(config.id, app.queue.delete("row"));
+  expect(app.store.queued.get("row")).toMatchObject({ tried: true, maybe: true });
+});
+
+test("a lined-up message can pass a goal being edited", async () => {
+  app.store.workspaces.put({ ...config, role: "orchestrator" });
+  const queue = app.queue;
+  queue.keep(config.id, "one", "person", "one");
+  queue.keep(config.id, "two", "person", "two");
+  queue.add(config.id, "lined up");
+  queue.hold("one", true);
+  expect(queue.view(config.id).ready).toBe(true);
+  await flush();
+  expect(typed).toEqual(["lined up"]);
+  expect(texts()).toEqual(["one", "two"]);
 });

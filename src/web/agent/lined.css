@@ -19,6 +19,7 @@
 .queue-list li.gone textarea { flex: 0 0 100%; }
 .queue-gone { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 0 4px 2px; }
 .queue-gone p { flex: 1; min-width: 0; color: var(--amber); font-size: var(--size-s); }
+.queue-maybe { flex: none; margin-top: 4px; color: var(--amber); font-size: var(--size-s); }
 .queue-list .icon-btn { width: 24px; height: 24px; }
 
 @media (max-width: 760px) {

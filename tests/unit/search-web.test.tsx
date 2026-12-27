@@ -5,6 +5,7 @@ import { demoState } from "../../src/demo/state.ts";
 import { SKIPPED } from "../../src/shared/search.ts";
 import type { SearchHit, SearchResults } from "../../src/shared/types.ts";
 import type { Order } from "../../src/web/orders.ts";
+import type { Left } from "../../src/web/search.tsx";
 import { openPage } from "./fake-page.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -111,6 +112,45 @@ test("arrows go through the hits of all agents as they are listed, and Enter sho
   expect(did).toEqual(["closed", `/w/w_metrics/chat/${hits[1]!.at}/o`, { do: "show", hit: hits[1], words: "o" }]);
 });
 
+test.each([["arrow"], ["pointer"]])("changing the words drops a choice made by %s", async (how) => {
+  const old = [hit("w_dark", "first *cart*"), hit("w_dark", "second *cart* total")];
+  const best = hit("w_dark", "best *cart total*");
+  const fresh = [best, hit("w_dark", "second *cart total*")];
+  find = async ({ query }) => results({ hits: query === "cart" ? old : fresh });
+  await open();
+  await search("cart");
+  if (how === "arrow") await page.press("ArrowDown");
+  else await page.point(rows()[1]!);
+  expect(active()).toEqual(["second cart total"]);
+  await search("cart total");
+  expect(active()).toEqual(["best cart total"]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did.at(-1)).toEqual({ do: "show", hit: best, words: "cart total" });
+});
+
+test.each([[true], [false]])("new results keep the chosen hit only if it is still there (%s)", async (stays) => {
+  const old = [hit("w_dark", "*one* two"), hit("w_dark", "*one* and two"), hit("w_dark", "last *one*")];
+  const fresh = [hit("w_dark", "first *two*"), hit("w_dark", "second *two*")];
+  const chosen = hit("w_dark", "one and *two*", { at: old[1]!.at });
+  if (stays) fresh.push(chosen);
+  let finish: (r: SearchResults) => void = () => {};
+  find = (p) => p.query === "one" ? Promise.resolve(results({ hits: old })) : new Promise((done) => { finish = done; });
+  await open();
+  await search("one");
+  await search("two");
+  await page.press("ArrowUp");
+  await page.press("ArrowUp");
+  expect(active()).toEqual(["one and two"]);
+  finish(results({ hits: fresh }));
+  await page.pass(0);
+  const picked = stays ? chosen : fresh[0]!;
+  expect(active()).toEqual([stays ? "one and two" : "first two"]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did.at(-1)).toEqual({ do: "show", hit: picked, words: "two" });
+});
+
 test("a hit can be pressed, and the pointer marks it", async () => {
   const hits = [hit("w_dark", "one"), hit("w_dark", "two")];
   find = async () => results({ hits });
@@ -164,6 +204,60 @@ test("what was found stays, greyed, until there is an answer for the new words",
   await page.pass(250);
   expect(rows()[0]!.textContent).toContain("for two");
   expect(list().classList.contains("stale")).toBe(false);
+});
+
+test("an emptied field has no hits, names none, and Enter does nothing", async () => {
+  find = async () => results({ hits: [hit("w_dark", "one"), hit("w_dark", "two")] });
+  await open();
+  await search("one");
+  await page.type(input(), "");
+  const nothing = () => {
+    expect(rows()).toEqual([]);
+    expect(input().getAttribute("aria-expanded")).toBe("false");
+    expect(input().getAttribute("aria-activedescendant")).toBeNull();
+    expect(page.get("[role=status]").textContent).toBe("");
+    expect(list().textContent).toStartWith("Type words");
+  };
+  nothing();
+  await page.press("Enter");
+  await page.pass(1000);
+  nothing();
+  expect(did).toEqual([]);
+  // Nor do they come back with the next words.
+  await page.type(input(), "two");
+  expect(rows()).toEqual([]);
+});
+
+test("an emptied field also forgets why the last search didn't work", async () => {
+  find = async () => { throw new Error("no answer"); };
+  await open();
+  await search("one");
+  await page.type(input(), "");
+  expect(list().textContent).not.toContain("no answer");
+});
+
+test("while newer words are searched, Enter takes no hit of the old ones unless somebody went to it", async () => {
+  const hits = [hit("w_dark", "one"), hit("w_dark", "two"), hit("w_dark", "three")];
+  find = async () => results({ hits });
+  await open();
+  await search("o");
+  await page.type(input(), "other");
+  expect(rows()).toHaveLength(3);
+  expect(input().getAttribute("aria-activedescendant")).toBeNull();
+  expect(active()).toEqual([]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did).toEqual([]);
+  // The arrows start at the ends.
+  await page.press("ArrowUp");
+  expect(active()).toEqual(["three"]);
+  expect(input().getAttribute("aria-activedescendant")).toBe(rows()[2]!.id);
+  await page.type(input(), "others");
+  await page.press("ArrowDown");
+  expect(active()).toEqual(["one"]);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did).toEqual(["closed", `/w/w_dark/chat/${hits[0]!.at}/o`, { do: "show", hit: hits[0], words: "o" }]);
 });
 
 test("a late answer for words that have changed since is no answer", async () => {
@@ -262,7 +356,7 @@ describe("the search of one conversation", () => {
     expect(list().hasAttribute("hidden")).toBe(true);
     expect(input().getAttribute("aria-expanded")).toBe("false");
     expect(input().getAttribute("aria-activedescendant")).toBeNull();
-    expect(page.get("[role=status]").textContent).toBe("1 of 3");
+    expect(page.get("[role=status]").textContent).toBe("1 of 3. Agent, message: one");
     await page.press("ArrowDown");
     expect(list().hasAttribute("hidden")).toBe(false);
     expect(input().getAttribute("aria-activedescendant")).toBe(rows()[1]!.id);
@@ -282,6 +376,20 @@ describe("the search of one conversation", () => {
     expect(went()).toEqual([place(0)]);
   });
 
+  test("an emptied field leaves Enter and the arrows with nothing to go to", async () => {
+    await open({ workspaceId: "w_dark" });
+    await search("o");
+    await page.type(input(), "");
+    await page.press("Enter");
+    await page.press("Enter", { shiftKey: true });
+    await page.press("ArrowDown");
+    await page.pass(1000);
+    expect(did).toEqual([]);
+    expect(rows()).toEqual([]);
+    expect(count()).toBe("");
+    expect(input().getAttribute("aria-expanded")).toBe("false");
+  });
+
   test("when there are more than are listed, the count says so", async () => {
     find = async () => results({ hits, more: 5 });
     await open({ workspaceId: "w_dark" });
@@ -294,19 +402,21 @@ describe("the search of one conversation", () => {
     await search("o");
     await page.press("ArrowDown");
     await page.press("Enter");
-    const back: unknown[] = [];
+    const back: Left[] = [];
     const Back = ({ id }: { id?: string }) => { useLeft(id, (left) => back.push(left)); return null; };
     await page.show(() => <><Back /><Back id="w_metrics" /></>);
     expect(back).toEqual([]);
     await page.show(() => <Back id="w_dark" />);
-    const left = { words: "o", where: "everywhere" as const, at: 1, workspaceId: "w_dark" };
-    expect(back).toEqual([left]);
+    expect(back).toEqual([expect.objectContaining({ words: "o", where: "everywhere", workspaceId: "w_dark" })]);
+    const [left] = back;
     visits++;
     await page.redraw();
     expect(back).toHaveLength(1);
+    find = async () => results({ hits: [hits[1]!, hits[0]!, hits[2]!] });
     await page.show(() => <ConversationSearch workspaceId="w_dark" left={left} onClose={() => {}} />);
     await page.pass(250);
-    expect(count()).toBe("2 of 3");
+    expect(active()).toEqual(["two"]);
+    expect(count()).toBe("1 of 3");
   });
 });
 
@@ -365,4 +475,21 @@ describe("what a screen reader is told", () => {
     await page.type(input(), "");
     expect(said()).toBe("");
   });
+});
+
+test("the pointer over a heading reaches no hit of what was found before", async () => {
+  find = async () => results({ hits: [hit("w_dark", "old")] });
+  await open();
+  await search("old");
+  find = () => new Promise(() => {});
+  await search("new");
+  await page.point(page.get("#talk-list h4"));
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did).toEqual([]);
+  // Over the hit itself is another matter.
+  await page.point(rows()[0]!);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did[0]).toBe("closed");
 });

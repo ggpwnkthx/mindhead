@@ -29,7 +29,7 @@ export function sayTo(app: AppState, w: Workspace): Say {
     now,
     label: now ? "Send" : "Queue",
     placeholder: now ? "Message the agent" : q?.paused ? "Message the agent. The queue is paused." : q?.held ? `Message the agent. ${q.held}` : "Message the agent when it has finished this turn",
-    why: q?.paused ? "Paused. Nothing goes out until you resume." : q?.held ? `Holding: ${q.held}` : q?.items.length && !now ? "Waiting for it to finish this turn." : undefined,
+    why: q?.paused ? "Queue paused." : q?.held ? `Holding: ${q.held}` : q?.items.length && !now ? "Waiting for it to finish this turn." : undefined,
     async send(text, to) {
       const said = text.trim();
       // A blank left in a template would reach the agent as it is.

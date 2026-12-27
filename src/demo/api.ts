@@ -21,7 +21,7 @@ import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shar
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
 import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
-import { atPrompt, AtPrompt, promptLine } from "../shared/prompt.ts";
+import { atPrompt, AtPrompt, type Force, promptLine } from "../shared/prompt.ts";
 import { demoIssues } from "./issues.ts";
 import { demoPublicSkill } from "./public-skills.ts";
 import { search } from "./search.ts";
@@ -60,10 +60,12 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     if (w && item.kind === "ask") w.agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
   });
   const queue = (workspaceId: string) => (demo.state().queued[workspaceId] ??= { items: [], ready: false });
-  const queued = (id: string) => {
+  const queued = (id: string, own?: string) => {
     for (const [workspaceId, q] of Object.entries(demo.state().queued)) {
       const item = q.items.find((m) => m.id === id);
-      if (item) return { workspaceId, q, item };
+      if (!item) continue;
+      if (own !== undefined && own !== workspaceId) throw new Error("that message is in another agent's queue");
+      return { q, item };
     }
     throw new Error("that message has gone out already");
   };
@@ -127,13 +129,18 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return force ? [] : gone.filter((w) => w.changes).map((w) => `refs/mindhead/${w.id}/snapshot`);
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
-  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
-  /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
-  const mayType = (id: string, force?: boolean) => {
-    const { agent } = demo.workspace(id);
-    if (force !== true && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+  const told = (p: { projectId: string; goal?: string; force?: Force }) => {
+    const lead = leadOf(p.projectId);
+    if (lead?.state === "running" && p.goal?.trim()) say(lead.id, p.goal, p.force);
+    return lead;
   };
-  const say = (id: string, text: string, force?: boolean) => {
+  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn; force?: Force }) => told(p) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
+  /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
+  const mayType = (id: string, force?: Force) => {
+    const { agent } = demo.workspace(id);
+    if (!force && atPrompt(agent)) throw new AtPrompt(promptLine(agent));
+  };
+  const say = (id: string, text: string, force?: Force) => {
     mayType(id, force);
     conversations.say(id, text);
     edit(id, { agent: { state: "working", since: Date.now(), turn: { at: Date.now() } } });
@@ -309,7 +316,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       q.items.push(item);
       return item;
     }),
-    "queue.update": (p) => change(() => Object.assign(queued(p.id).item, { text: p.text })),
+    "queue.update": (p) => change(() => Object.assign(queued(p.id, p.workspaceId).item, { text: p.text })),
     "queue.hold": (p) => change((s) => {
       const windows = editors.get(p.id) ?? new Set();
       editors.set(p.id, windows);
@@ -321,19 +328,28 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       }
     }),
     "queue.move": (p) => change(() => {
-      const { q, item } = queued(p.id);
+      const { q, item } = queued(p.id, p.workspaceId);
       const rest = q.items.filter((m) => m !== item);
       q.items = rest.toSpliced(p.to, 0, item).map((m, pos) => ({ ...m, pos }));
     }),
-    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id); const line = q.items.map((m) => m.id); drop(q.items, p.id); back.delete(p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
+    "queue.delete": (p) => change(() => { const { q, item } = queued(p.id, p.workspaceId); const line = q.items.map((m) => m.id); drop(q.items, p.id); back.delete(p.id); (q.gone ??= {})[p.id] = "removed"; return { items: [item], line }; }),
     "queue.clear": (p) => change(() => { const q = queue(p.workspaceId); const { items } = q; q.items = []; for (const m of items) { back.delete(m.id); (q.gone ??= {})[m.id] = "removed"; } return { items, line: items.map((m) => m.id) }; }),
-    "queue.putBack": (p) => change(() => { const q = queue(p.workspaceId); const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length); const again = p.items.filter((m) => !back.has(m.id) && !q.items.some((x) => x.id === m.id)); if (!again.length) return; for (const m of again) { back.add(m.id); delete q.gone?.[m.id]; } q.items = [...q.items, ...again].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos })); }),
+    "queue.putBack": (p) => change(() => {
+      if (p.items.some((m) => m.workspaceId !== p.workspaceId)) throw new Error("that message is in another agent's queue");
+      const q = queue(p.workspaceId);
+      const place = (m: { id: string }) => (p.line.includes(m.id) ? p.line.indexOf(m.id) : p.line.length);
+      const again = p.items.filter((m) => !back.has(m.id) && !q.items.some((x) => x.id === m.id));
+      if (!again.length) return;
+      for (const m of again) { back.add(m.id); delete q.gone?.[m.id]; }
+      q.items = [...q.items, ...again].sort((a, b) => place(a) - place(b)).map((m, pos) => ({ ...m, pos }));
+    }),
     "queue.pause": (p) => change(() => void Object.assign(queue(p.workspaceId), { paused: p.paused, pausedBy: undefined })),
     "queue.send": (p) => change(() => {
+      const waiting = p.id ? queued(p.id, p.workspaceId) : undefined;
       mayType(p.workspaceId, p.force);
-      const text = p.text ?? queue(p.workspaceId).items.find((m) => m.id === p.id)?.text;
+      const text = waiting ? waiting.item.text : p.text;
       if (text) conversations.say(p.workspaceId, text);
-      if (p.id) { const q = queue(p.workspaceId); drop(q.items, p.id); (q.gone ??= {})[p.id] = "sent"; }
+      if (waiting) { const { q, item } = waiting; drop(q.items, item.id); (q.gone ??= {})[item.id] = "sent"; }
       demo.workspace(p.workspaceId).agent = { state: "working", since: Date.now(), turn: { at: Date.now() } };
       return "sent" as const;
     }),
@@ -446,7 +462,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const lead = leadOf(p.projectId);
       if (!lead) return begin({ projectId: p.projectId, goal });
       if (lead.state === "creating") throw new Error("it is just starting; tell it in a moment");
-      say(lead.id, goal);
+      say(lead.id, goal, p.force);
       return demo.workspace(lead.id);
     },
     "task.drop": (p) => change((s) => {

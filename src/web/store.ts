@@ -260,7 +260,7 @@ export async function attempt<T>(job: () => Promise<T>, done?: string | ((r: T) 
 }
 
 /** What to say once something was sent: it is typed at once, except into an agent that is still starting. */
-export const sentWords = (words: string) => (how: SentHow): string => (how === "later" ? "It is still starting; it gets this after its task" : how === "started" ? "It wasn't running; started it with this" : words);
+export const sentWords = (words: string) => (how: SentHow): string => (how === "later" ? "It is still starting; it gets this after its task" : how === "started" ? "It wasn't running; started it with this" : how === "unsure" ? "Its workspace hasn't answered yet, so this waits in the queue. It goes in once, not twice" : how === "maybe" ? "Its workspace didn't answer and can't write down what was typed, so this may not have arrived. Look in its terminal before you send it again. It stays in the queue until then" : words);
 
 // ── What to make of a workspace ──────────────────────────────────────────
 
