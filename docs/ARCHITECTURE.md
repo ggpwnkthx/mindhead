@@ -64,7 +64,8 @@ can't know from there. Both are done next to the board.
 **Terminals belong to the supervisor.** It keeps a headless copy of every screen
 and sends that to whoever attaches, followed by what comes after. The copy also
 answers the questions programs ask their terminal, so an agent starts fine with
-nobody watching.
+nobody watching. One of them is whether anybody wants to know how the program stands
+(OSC 7501). Pi asks it, and then says when one of its dialogs waits for somebody.
 
 **Containers are disposable, volumes aren't.** Starting a stopped workspace makes
 its containers again, with current images. Code, home and nested images are
@@ -246,6 +247,7 @@ without the workspace.
 | What an agent may ask | [core/agents.ts](../src/core/agents.ts); its command line is [guest/cli.ts](../src/guest/cli.ts), its manual [images/skill.md](../images/skill.md) |
 | The orchestrator | [core/orchestrators.ts](../src/core/orchestrators.ts); its manual is [images/orchestrator.md](../images/orchestrator.md); what keeps it from being reset [shared/lead.ts](../src/shared/lead.ts) |
 | What a person lines up for an agent, one message per turn | [core/queue.ts](../src/core/queue.ts), in the window [web/agent/lined.tsx](../src/web/agent/lined.tsx) |
+| When nothing may be typed into an agent, since it waits at a prompt | [shared/prompt.ts](../src/shared/prompt.ts), the question in the window [web/at-prompt.tsx](../src/web/at-prompt.tsx) |
 | Which models an orchestrator's agents may use | [core/allowed.ts](../src/core/allowed.ts), picked in [web/allowed.tsx](../src/web/allowed.tsx) |
 | Mirrors, publishing | [core/repos.ts](../src/core/repos.ts) |
 | Noticing what changed in a repository | [guest/changes.ts](../src/guest/changes.ts), [guest/repo.ts](../src/guest/repo.ts) |

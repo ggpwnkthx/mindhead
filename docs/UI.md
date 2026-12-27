@@ -395,7 +395,9 @@ const say = useSay(w);                       // the message box's way to talk to
 if (await say.send(text)) setText("");       // sent now or lined up: say.label says which it will be
 ```
 
-`say.send` goes through the queue, so nothing is typed over an agent that is at work.
+`say.send` goes through the queue, so nothing is typed over an agent that is at work. What
+is typed at once all the same goes through `typeInto()` ([at-prompt.tsx](../src/web/at-prompt.tsx)):
+while the agent waits at a prompt in its terminal the server refuses, and it asks first.
 
 What is typed and not sent is in [drafts.ts](../src/web/drafts.ts), not in the box: a map by
 key (`message <workspaceId>`, `answer <id>`), read with `useDraft(key)`. So it is still

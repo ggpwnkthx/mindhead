@@ -365,10 +365,10 @@ export class Controller {
   }
 
   /** All notes that weren't sent yet, as one message to the agent. */
-  async sendNotes(workspaceId: string, extra?: string): Promise<SentHow> {
+  async sendNotes(workspaceId: string, extra?: string, force = false): Promise<SentHow> {
     const notes = this.store.notes.all().filter((n) => n.workspaceId === workspaceId && !n.sentAt);
     if (!notes.length && !extra?.trim()) throw new Error("there are no notes to send");
-    const how = await this.queue.say(workspaceId, reviewPrompt(notes, extra));
+    const how = await this.queue.say(workspaceId, reviewPrompt(notes, extra), "person", force);
     for (const note of notes) this.store.notes.put({ ...note, sentAt: Date.now() });
     this.changed();
     return how;

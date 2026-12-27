@@ -270,6 +270,13 @@ looked at in a browser, dragging and Alt+↑/↓ included. No real agent has
 received a queued message, and whether a turn is seen as finished in time for
 every harness is as untested as the rest of what is read from the terminal.
 
+That nothing is typed at a prompt was tried with the real Pi 1.12.0 and an extension that asks
+something: Mindhead took it for idle before it answered Pi's question about OSC 7501, and
+knows of the dialog since. The real Claude Code 2.1.358, with a scripted model, reported its
+permission prompt 6 seconds after showing it. The end-to-end test passed on a real container
+with a scripted harness that asks as Pi does, with a local shim for this environment's Podman
+(see the search above). Not tried: a prompt of Codex or of any other harness.
+
 Pinning and archiving were tried on the controller alone: unit tests with stand-ins
 for hosts and links cover the order of the pinned ones, what is and isn't sent to an
 archived workspace, what an orchestrator and its agents see of it, and what is

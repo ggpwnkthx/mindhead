@@ -9,6 +9,7 @@
 
 import { Terminal as Screen } from "@xterm/headless";
 import { SerializeAddon } from "@xterm/addon-serialize";
+import { isBlank, typable } from "../shared/plain.ts";
 import type { TerminalInfo } from "../shared/types.ts";
 
 const SCROLLBACK = 5000;
@@ -38,6 +39,14 @@ export interface TerminalEvents {
   activity(terminal: Terminal, solicited: boolean): void;
   /** The program rang the bell or sent a desktop notification. */
   attention(terminal: Terminal, message: string | undefined): void;
+  /** The program said itself how it stands. */
+  status?(terminal: Terminal, status: ProgramStatus): void;
+}
+
+/** What a program says of itself with OSC 7501, the Program Status Protocol. Pi does: "blocked" is a dialog that waits for somebody. */
+export interface ProgramStatus {
+  state: "idle" | "working" | "blocked" | "done" | "error" | "clear";
+  message?: string;
 }
 
 type Listener = (data: Uint8Array) => void;
@@ -95,6 +104,14 @@ export class Terminal {
     this.screen.parser.registerOscHandler(777, (data) => {
       const [what, title, ...body] = data.split(";");
       if (what === "notify") events.attention(this, body.join(";") || title);
+      return true;
+    });
+
+    // A program tells how it stands only to a terminal that says it wants to know, and the answer to that is the question itself.
+    if (this.kind === "agent") this.screen.parser.registerOscHandler(7501, (data) => {
+      const status = programStatus(data);
+      if (data.startsWith("?")) this.pty.write("\x1b]7501;?\x1b\\");
+      else if (status) events.status?.(this, status);
       return true;
     });
 
@@ -220,8 +237,9 @@ export class Terminal {
 
   private typing?: Promise<void>;
 
-  /** Give a program text as if somebody pasted it, and press Enter. One at a time, or two texts become one. */
+  /** Give a program text as if somebody pasted it, and press Enter. One at a time, or two texts become one. A text with nothing in it isn't typed, or it would be the Enter alone. */
   async type(text: string, submit: boolean): Promise<void> {
+    if (isBlank(text)) return;
     while (this.typing) await this.typing;
     this.typing = this.typeNow(text, submit).finally(() => { this.typing = undefined; });
     return this.typing;
@@ -229,8 +247,7 @@ export class Terminal {
 
   private async typeNow(text: string, submit: boolean): Promise<void> {
     const paste = this.screen.modes.bracketedPasteMode;
-    // Whatever this quotes, it doesn't get to press keys.
-    const clean = text.replaceAll("\r\n", "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+    const clean = typable(text);
     this.draft = 0;
     this.write(paste ? `\x1b[200~${clean}\x1b[201~` : clean.replaceAll("\n", " "));
     if (!submit) return;
@@ -284,6 +301,14 @@ export class Terminal {
       for (const listener of this.listeners) listener(chunk);
     });
   }
+}
+
+/** `state=blocked:app=pi:msg=<base64>`. The message is cut where it is shown. */
+export function programStatus(data: string): ProgramStatus | undefined {
+  const pairs = new Map(data.slice(0, 4000).split(":").map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)] as const));
+  const state = ["idle", "working", "blocked", "done", "error", "clear"].find((s) => s === pairs.get("state")) as ProgramStatus["state"] | undefined;
+  const message = Buffer.from(pairs.get("msg") ?? "", "base64").toString("utf8");
+  return state && { state, ...(message ? { message } : {}) };
 }
 
 /** How long what somebody is typing would be after these keys. Roughly: it only has to tell something from nothing. */

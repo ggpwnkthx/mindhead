@@ -277,6 +277,39 @@ what comes out of a workspace is shown to you but never trusted. It is checked
 for shape and size, and the commits you publish are read from the mirror, not
 from what the workspace says.
 
+## Prompts in a harness's terminal
+
+A harness can ask something on its own screen: whether a command may run, whether a folder
+is trusted. Mindhead starts harnesses so that they don't ask for permission, but an
+extension, a plugin or a setting can bring such a prompt back. Whatever is typed then may
+be the answer, and Enter alone takes what the list suggests, often "yes". So while Mindhead
+knows that an agent waits at a prompt, it types nothing there: the queue holds, and what is
+sent at once is refused until somebody says that it is meant (`--force`, or "Type it there"
+in the window). A text with nothing in it that can be seen is never typed, since only its
+Enter would be left. An agent can use `--force` too, but only on the agents it started.
+
+**This is only as good as what Mindhead knows, and it doesn't know of every prompt:**
+
+| Harness | How Mindhead learns of a prompt | What it misses |
+| --- | --- | --- |
+| Claude Code | its hooks | A question or a plan is known at once. A permission prompt is reported about 6 seconds after it is on the screen (measured with 2.1.358); until then the agent counts as at work. What it asks before a conversation begins, like whether to trust a folder, isn't reported. |
+| Pi | it reports its dialogs (OSC 7501, tried with 1.12.0) | A Pi from before it had these reports, and an extension that draws a question of its own without saying that it blocks. |
+| Codex | a bell or a desktop notification from its terminal, if it sends one | Its hook only says that a turn is over. Its prompts were not tried. |
+| All others | a bell or a desktop notification from the terminal, if they send one | Every prompt that comes without one. |
+
+A prompt that is missed looks like an agent at work, and once the screen has been still for
+a few seconds, like an idle one (for Claude Code that takes longer than its report). Then
+the guard doesn't help, and the queue sends its next message there as well. After a bell, a
+screen that goes on moving counts as work again, too. If you let a harness ask for
+permission, look at its terminal before you send it something.
+
+It also errs the other way. Claude Code still counts as waiting while a command runs that
+you allowed, after you turned one down, and after a turn that failed. Sending something then
+asks you once more than it has to.
+
+What a harness says of itself comes out of the workspace. An agent can fake a prompt or
+hide one; neither gets it more than it has in there anyway.
+
 ## The server on your machine
 
 It listens on loopback. Every request needs a token, which is sent in a header

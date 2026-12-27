@@ -1,21 +1,29 @@
 /** The person's command line, run as it is against a stand-in for the server. */
 
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { demoState } from "../../src/demo/state.ts";
+import { AtPrompt, failure } from "../../src/shared/prompt.ts";
 import type { AppState, SentHow } from "../../src/shared/types.ts";
 
 const home = mkdtempSync(join(tmpdir(), "mindhead-cli-"));
 let state: AppState;
 let how: SentHow = "sent";
 let made: unknown[] = [];
+/** What was to be typed at once, into an agent at a prompt. */
+let atPrompt: [string, any][] | undefined;
 const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   async fetch(req) {
     const { pathname } = new URL(req.url);
     if (pathname === "/api/workspace.create") { made.push(await req.json()); return Response.json({ result: state.workspaces.find((w) => w.state === "running") }); }
+    if (atPrompt && /agent\.say|queue\.send/.test(pathname)) {
+      const p = await req.json();
+      atPrompt.push([pathname.slice(5), p]);
+      return p.force ? Response.json({ result: "sent" }) : Response.json(failure(new AtPrompt("Allow this?")), { status: 400 });
+    }
     if (pathname === "/health") return new Response("mindhead");
     return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : undefined });
   },
@@ -25,11 +33,16 @@ writeFileSync(join(home, "state/server.json"), JSON.stringify({ url: `http://127
 afterAll(() => { server.stop(true); rmSync(home, { recursive: true, force: true }); });
 beforeEach(() => { state = demoState(); });
 
-async function run(...args: string[]): Promise<string> {
+async function ran(...args: string[]): Promise<{ out: string; err: string; code: number }> {
   const child = Bun.spawn([process.execPath, join(import.meta.dir, "../../src/cli/main.ts"), ...args], { env: { ...process.env, MINDHEAD_HOME: home }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  return { out: out.trimEnd(), err: err.trimEnd(), code: await child.exited };
+}
+
+async function run(...args: string[]): Promise<string> {
+  const { out, err } = await ran(...args);
   expect(err).toBe("");
-  return out.trimEnd();
+  return out;
 }
 
 test("new --template leaves the branch to the controller, and only asks for the other blanks", async () => {
@@ -74,4 +87,20 @@ test("tasks --problems lists what doesn't add up, or says that nothing does", as
   expect(await run("tasks", "--project", "storefront", "--problems")).toBe("Nothing stands out.");
   state.tasks = state.tasks.filter((t) => t.name !== "payments");
   expect(await run("tasks", "--project", "storefront", "--problems")).toBe("No task points at workspace payments (w_payments), which is the orchestrator's (running).");
+});
+
+describe("at a prompt in its terminal", () => {
+  const ways: [string, string[], string][] = [["agent.say", ["send", "checkout-ui", "go on"], "Sent."], ["agent.say", ["say", "checkout-ui", "go on"], "Sent."], ["queue.send", ["queue", "now", "checkout-ui", "1"], "Sent to checkout-ui now."]];
+
+  test("what is sent at once is refused with what the prompt says, and --force sends it", async () => {
+    atPrompt = [];
+    try {
+      const refused = await Promise.all(ways.map(([, args]) => ran(...args)));
+      for (const r of refused) expect(r).toEqual({ out: "", code: 1, err: 'mindhead: it waits at a prompt in its terminal ("Allow this?"), and Enter could answer that. Nothing was typed. Answer it there first, or add --force to type this there all the same' });
+      expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", undefined], ["agent.say", undefined], ["queue.send", undefined]]);
+      atPrompt = [];
+      expect(await Promise.all(ways.map(([, args]) => run(...args, "--force")))).toEqual(ways.map(([, , answer]) => answer));
+      expect(atPrompt.map(([, p]) => p.force)).toEqual([true, true, true]);
+    } finally { atPrompt = undefined; }
+  });
 });

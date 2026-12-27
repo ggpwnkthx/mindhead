@@ -197,6 +197,29 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       expect(seen).not.toMatch(/sees \/host\/home\/(?!\*|engine|agent)/);
     }, 300_000);
 
+    test("a message sent at once doesn't answer a prompt of its harness, unless somebody says so", async () => {
+      // Like Pi: it tells how it stands only to a terminal that says it wants to know. Then it takes the next line for the answer.
+      const id = await make("prompted", [
+        `printf '\\033]7501;?\\033\\\\'; IFS= read -rsd '\\' -t 10 q </dev/tty && printf '\\033]7501;state=blocked:kind=permission:msg=${Buffer.from("Allow this?").toString("base64")}\\033\\\\'; read -r a </dev/tty; echo "GRANTED-BY-[$a]"; printf '\\033]7501;state=idle\\033\\\\'`,
+      ]);
+      await until("it waits at its prompt", () => state(id).agent.state === "waiting", 20_000);
+      expect(state(id).agent).toMatchObject({ message: "Allow this?" });
+      const [first] = ["$ echo ONE-WAS-HEARD", "$ echo TWO-WAS-HEARD"].map((text) => app.queue.add(id, text));
+      await expect(app.queue.send({ workspaceId: id, id: first!.id })).rejects.toThrow('it waits at a prompt in its terminal ("Allow this?")');
+      // Its supervisor refuses by itself, should the controller not know yet.
+      const terminal = state(id).terminals.find((t) => t.kind === "agent")!.id;
+      expect(await app.workspaces.link(id).call<unknown>("term.type", { id: terminal, text: "no", notAtPrompt: true })).toEqual({ atPrompt: { line: "Allow this?" } });
+      // Long enough for the queue to have tried.
+      await Bun.sleep(3000);
+      expect(app.queue.view(id)).toMatchObject({ held: "It waits in its terminal: Allow this?", items: [{ text: "$ echo ONE-WAS-HEARD" }, { text: "$ echo TWO-WAS-HEARD" }] });
+      expect(await screen(id)).not.toContain("GRANTED");
+      expect(await app.queue.send({ workspaceId: id, text: "yes", force: true })).toBe("sent");
+      await until("it has its answer", async () => (await screen(id)).includes("GRANTED-BY-[yes]"));
+      // It is over, and what was lined up goes in.
+      await until("the queue goes on", async () => (await screen(id)).includes("\nONE-WAS-HEARD"), 60_000);
+      await app.workspaces.remove(id, { force: true, by: "person" });
+    }, 300_000);
+
     test("ports of an agent on this machine: like local ones, with addresses that last", async () => {
       // Speaks first, answers after the client is done, sends a lot, and speaks WebSocket.
       const server = `const net=require("net");net.createServer({allowHalfOpen:true},s=>{let n=0;s.on("error",()=>{});s.write("name:"+process.argv[2]+"\\n");s.on("data",d=>n+=d.length);s.on("end",()=>s.end("got "+n))}).listen(8701,"127.0.0.1");Bun.serve({port:8702,hostname:"127.0.0.1",fetch(q,v){if(v.upgrade(q))return;return new Response(Buffer.alloc(8e6,"0123456789"))},websocket:{message(w,m){w.send("echo "+m)}}})`;

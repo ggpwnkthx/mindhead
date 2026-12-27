@@ -51,7 +51,9 @@ if there is a terminal, and refused if there is none. What you type after
 `mindhead new` or `mindhead send` is added to the template's text.
 
 `mindhead send --template` types it in at once, whatever the agent is doing, as
-`mindhead send` does without a template. That interrupts an agent at work. To line
+`mindhead send` does without a template. That interrupts an agent at work. While the
+agent waits at a prompt in its terminal it is refused, unless you add `--force`: the
+text could be taken as the answer. To line
 something up from a command line, use `mindhead queue add`, which takes a text and
 no template.
 

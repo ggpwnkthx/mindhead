@@ -224,7 +224,9 @@ mindhead show <name> --history       what happened to it: each start, message, q
 mindhead diff <name>                 what it changed
 mindhead read <name> [--lines 80]    its terminal, as text
 mindhead send <name> "<text>"        tell it something, or send its work back; says whether it got it now,
-                                     gets it after its task, or was started with it
+                                     gets it after its task, or was started with it. While it waits at a
+                                     prompt in its terminal nothing is typed, since your text could answer it:
+                                     read that first, then add --force if you mean to
 mindhead accept <name>               merge its commits into your branch, and finish the task
           --no-merge                 finish it without merging (a review, or work you took over by hand)
 mindhead retry <name> [--harness h] [--model m] [--host h]   throw its work away and start it over

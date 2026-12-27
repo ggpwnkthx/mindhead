@@ -1,6 +1,7 @@
 /** Saying something to an agent: now if it is idle, and after the turn it is in otherwise. */
 
 import type { AppState, Workspace } from "../shared/types.ts";
+import { typeInto } from "./at-prompt.tsx";
 import { blanksLeft } from "./snippets.tsx";
 import { attempt, rpc, sentWords, useApp } from "./store.ts";
 
@@ -34,7 +35,7 @@ export function sayTo(app: AppState, w: Workspace): Say {
       // A blank left in a template would reach the agent as it is.
       if (!said || blanksLeft(said)) return false;
       // Idle: it goes in at once. At work: it waits for the turn to end. The button says which of the two it is.
-      return (now ? await attempt(() => rpc("queue.send", { workspaceId: w.id, text: said }), to && sentWords(`Sent to ${to}`)) : await attempt(() => rpc("queue.add", { workspaceId: w.id, text: said }), to ? `Queued for ${to}` : "Queued")).ok;
+      return (now ? await typeInto(w.id, (force) => rpc("queue.send", { workspaceId: w.id, text: said, force }), to && sentWords(`Sent to ${to}`)) : await attempt(() => rpc("queue.add", { workspaceId: w.id, text: said }), to ? `Queued for ${to}` : "Queued")).ok;
     },
   };
 }

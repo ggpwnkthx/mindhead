@@ -262,6 +262,14 @@ work), remove it, or pause the queue. The menu beside Pause has Clear, which rem
 all of them. What was removed can be put back at its place with Undo, for as long as the
 notice is there.
 
+While an agent waits at a prompt in its terminal ("Allow this command?"), sending something
+at once asks you first, since the text or the Enter after it could be taken as the answer.
+The question shows the prompt's line, if Mindhead knows it, and has "Open terminal" next to
+"Type it there". Until you choose that, nothing is typed: a queued message stays at its
+place, and what you wrote stays in its box. The same goes for review notes and for a pull
+request's feedback. Mindhead doesn't notice every prompt:
+[SECURITY.md](SECURITY.md#prompts-in-a-harnesss-terminal) says which it knows of.
+
 A message you are editing doesn't go out: the one after it goes first, or the queue
 waits for you. That ends when you save or cancel, and a few minutes after its page was
 closed. If somebody sends or removes the message from elsewhere, what you wrote stays,
@@ -289,14 +297,15 @@ what is lined up for it, paused: nothing is typed into it when it is started
 again, until you resume its queue.
 
 ```sh
-mindhead say api "run the tests again"        # typed now, whatever the agent is doing
+mindhead say api "run the tests again"        # typed now, whatever the agent is doing, but refused at a prompt
+mindhead say api "yes" --force                # typed there, too
 mindhead say api --queue "then update the docs"   # lined up; it goes in when the turn is over
 mindhead queue                                # what is lined up for every agent, and why it waits
 mindhead queue add api "and then the changelog"
 mindhead queue api                            # the same, for one agent
 mindhead queue move api 3 1                   # put the third message first
 mindhead queue edit api 1 "update the README instead"
-mindhead queue now api 2                      # send the second one at once
+mindhead queue now api 2                      # send the second one at once; takes --force as well
 mindhead queue rm api 2
 mindhead queue pause api                      # nothing more goes out until "resume"
 mindhead queue clear api

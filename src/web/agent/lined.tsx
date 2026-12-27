@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, Ellipsis, GripVertical, ListPlus, Pause, Play, Trash2, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
 import type { AppState, QueuedMessage, TakenOut, Workspace } from "../../shared/types.ts";
+import { typeInto } from "../at-prompt.tsx";
 import { canOnlyRead } from "../attention.ts";
 import { clearDraft, draftOf, setDraft, useDraft } from "../drafts.ts";
 import { useSay } from "../say.ts";
@@ -203,7 +204,7 @@ function Queued({ m, n, last, editing, gone, move, w }: { m: QueuedMessage; n: n
         : editing ? <><Button kind="primary" onClick={() => void save()}>Save</Button><IconButton icon={X} label="Cancel" onClick={cancel} /></> : <>
           <IconButton icon={ArrowUp} label="Move up" disabled={n === 0} onClick={() => step(n - 1)} />
           <IconButton icon={ArrowDown} label="Move down" disabled={n === last} onClick={() => step(n + 1)} />
-          {w.state === "running" && <IconButton icon={Zap} label={w.agent.state === "working" ? "Send now: interrupts what it is doing" : "Send now"} onClick={() => void attempt(() => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id }), sentWords("Sent"))} />}
+          {w.state === "running" && <IconButton icon={Zap} label={w.agent.state === "working" ? "Send now: interrupts what it is doing" : "Send now"} onClick={() => void typeInto(m.workspaceId, (force) => rpc("queue.send", { workspaceId: m.workspaceId, id: m.id, force }), sentWords("Sent"))} />}
           <IconButton icon={Trash2} label="Remove" onClick={() => void takeOut(m.workspaceId, () => rpc("queue.delete", { id: m.id }))} />
         </>}
     </li>
