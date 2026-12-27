@@ -12,7 +12,7 @@ export type AgentFilter = (typeof AGENT_FILTERS)[number];
 
 /** `rest` is what comes after the tab, and only the tab knows what it means. */
 export type Route =
-  | { page: "overview" } | { page: "projects" } | { page: "hosts" } | { page: "usage" }
+  | { page: "overview" } | { page: "projects" } | { page: "usage" }
   | { page: "inbox"; item?: string } | { page: "agents"; filter: AgentFilter }
   | { page: "project"; id: string; tab: ProjectTab; rest: string[] }
   | { page: "workspace"; id: string; tab: AgentTab; reading?: Reading; rest: string[] }
@@ -30,7 +30,8 @@ export function parseRoute(hash: string): Route {
   switch (page) {
     case "inbox": return a ? { page, item: a } : { page };
     case "agents": return { page, filter: one(AGENT_FILTERS, a) ?? "all" };
-    case "projects": case "hosts": case "usage": return { page };
+    case "projects": case "usage": return { page };
+    case "hosts": return { page: "settings", section: "hosts" };
     case "p": {
       if (!a) break;
       const tab = one(PROJECT_TABS, b);
@@ -45,7 +46,6 @@ export function parseRoute(hash: string): Route {
     }
     case "settings":
       if (a === "projects") return b && b !== "new" ? { page: "project", id: b, tab: "settings", rest: more } : { page: "projects" };
-      if (a === "hosts") return { page: "hosts" };
       if (a === "shortcuts") return { page, section: "general", item: "shortcuts" };
       return b ? { page, section: a!, item: b } : { page, section: a ?? "general" };
   }
@@ -60,7 +60,7 @@ export function pathOf(route: Route): string {
   const parts = (): string[] => {
     switch (route.page) {
       case "overview": return [];
-      case "projects": case "hosts": case "usage": return [route.page];
+      case "projects": case "usage": return [route.page];
       case "inbox": return ["inbox", route.item ?? ""];
       case "agents": return ["agents", route.filter === "all" ? "" : route.filter];
       case "project": return ["p", route.id, route.tab === "overview" && !route.rest.length ? "" : route.tab, ...route.rest];

@@ -246,12 +246,14 @@ The task waits for the result. What follows from it:
 ## Public repositories
 
 In Settings > Skills, add a public git repository by its GitHub name or an
-`https://host/owner/repo` URL. The suggestions are just names. Mindhead ships
-none of those skills and fetches nothing until you add a repository.
+`https://host/owner/repo` URL. The suggestions there are just names: nothing is
+fetched from one until you click it. [Three repositories](#the-three-that-come-with-mindhead)
+are in the list from the start.
 
 ```sh
 mindhead skill repo add anthropics/skills --project shop
 mindhead skill repo ls
+mindhead skill repo guide                       # which of the three to choose
 mindhead skill show anthropics/skills/webapp-testing
 mindhead skill add anthropics/skills/webapp-testing --project shop
 mindhead skill repo share anthropics/skills --project shop --off
@@ -278,3 +280,67 @@ mindhead skill repo rm anthropics/skills
 - **Update.** The repository stays at the commit you added until you ask for
   an update. Mindhead tells you which skills are new, changed or gone.
   Updating or removing a repository leaves copies and running agents alone.
+
+### The three that come with Mindhead
+
+| If your harness priority is… | Choose |
+| --- | --- |
+| Maximum portability | Matt Pocock |
+| Autonomous development | Superpowers |
+| Consistent engineering discipline | Superpowers |
+| Long-term project maintainability | Compound Engineering |
+| Building your own harness | Matt Pocock |
+| Multiple clients and repositories | Matt Pocock + Compound Engineering |
+| One framework with minimal customization | Superpowers |
+
+The same table is in Settings > Skills under "Which one to choose", and
+`mindhead skill repo guide` prints it.
+
+| Name | Repository | Pinned to | Skills | Left out |
+| --- | --- | --- | --- | --- |
+| Matt Pocock | `mattpocock/skills` | `a4351dd7ce` | 27 | `skills/in-progress`, `skills/misc` |
+| Superpowers | `obra/superpowers` | `522986dabe` | 15 | nothing |
+| Compound Engineering | `EveryInc/compound-engineering-plugin` | `3caca6887f` | 36 | `.agents`, `tests` |
+
+All three repositories have the MIT license. It is in a file at their top and not in each
+skill, so the lists say that a skill gives no license.
+
+- **What Mindhead fetches by itself.** Its release has none of these skills in it, only the
+  three addresses and a commit for each. After it starts, it fetches exactly those commits
+  from GitHub, in the background. That happens once for each repository, also in an
+  installation from before Mindhead had them. If you had added one of them yourself, yours
+  stays as it is.
+- **No project has them.** An orchestrator can't give their skills to a task until you pick
+  its project at the repository, or with `mindhead skill repo share`.
+- **Until one is fetched** it is in the list without skills, as "Not fetched yet". If that
+  didn't work, say without a network, the entry says so. Mindhead tries again the next time it
+  starts, and **Try again** or `mindhead skill repo update <owner/repo>` does so at once.
+  After that, an update takes the newest commit, as with any repository.
+- **Removing one is for good.** Remove it in Settings > Skills or with `mindhead skill repo rm`.
+  No start or update of Mindhead brings it back. It is then among the suggestions, and adding it
+  takes the newest commit. To never get them, set `defaultSkillRepos` to `false` in
+  [config.json](CONFIGURATION.md#configmindheadconfigjson) before the first start.
+- **What is left out** is what the authors' own plugins don't give to users: in Matt Pocock's
+  repository drafts that may change or go without notice and tools that are no longer looked after,
+  and in Compound Engineering a skill for work on the plugin itself (`ce-skill-work`) and a
+  fixture of its tests. This holds after an update, too, and a skill whose folder has such a
+  folder in it comes without those files. If you added the repository before Mindhead left these
+  out, you keep them until you update it.
+
+These repositories are made to be installed whole, as plugins. Mindhead gives an agent single
+skills, and none of a plugin's commands, agents or hooks. So a skill may refer to things that
+aren't there:
+
+- Most name others of the same repository, as `/tdd`, `superpowers:writing-plans` or
+  `/ce-work`. Give a task those as well if it should go that far. Without the plugin their names
+  have no `superpowers:` or `compound-engineering:` in front.
+- In Superpowers, `executing-plans` and `writing-skills` point to files of other skills next to
+  them, such as `../subagent-driven-development/scripts/`. A hook of the plugin loads
+  `using-superpowers` in each session; here that happens only if the agent decides to.
+- Several skills of Matt Pocock's expect what `setup-matt-pocock-skills` writes into a project: its
+  issue tracker, labels and documents.
+- Compound Engineering's reviewers and researchers are prompts inside its skills, so they come
+  along. Its skills are written for harnesses that can start agents of their own, and some
+  want `gh`, a browser or Python.
+- Skills with `disable-model-invocation: true` are meant to be started by a person. Claude Code
+  doesn't pick them by itself.

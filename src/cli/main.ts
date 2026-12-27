@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { DEFAULT_REPOS, GUIDE, GUIDE_HEAD, notFetched, repoName } from "../shared/default-repos.ts";
 import { type AppState, type Begun, type Crew, crewOf, newest, type ProviderUsage, type SentHow, type SearchHit, type SkillInfo, STAGES_ALL, type Workspace } from "../shared/types.ts";
 import { isBack, pinned } from "../shared/organizing.ts";
 import { byNeed, inWords, isLimited, limitedSays, SOURCE, usageRefreshText, windowText } from "../shared/usage.ts";
@@ -112,6 +113,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
 
   mindhead usage [--now]                   how much of each plan or key is used up, and whether a service
                        is turning requests away; --now asks every service that can tell
+  mindhead usage bias <provider> less|more|none   tell orchestrators which services to spare or prefer
+  mindhead usage bias --reset               clear preferences for all services
   mindhead login                            who is signed in, and what that is for
   mindhead login anthropic|openai|google    sign in once, for every agent that can use it, on every host
                        [--device]           with a code to enter in any browser, where there is that
@@ -133,7 +136,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        for every project or for some; they are kept here and given to every harness
   mindhead skill add <folder | SKILL.md> [--name n] [--project p]   keep one, read from this machine
   mindhead skill repo add <owner/repo> [--project p]   pin a public repository
-  mindhead skill repo ls
+  mindhead skill repo ls                    three come with Mindhead, shared with no project until you say so
+  mindhead skill repo guide                 which of those three to choose
   mindhead skill repo share <owner/repo> --project p [--off]
   mindhead skill repo update <owner/repo>
   mindhead skill repo rm <owner/repo>
@@ -537,7 +541,7 @@ async function main(): Promise<void> {
       const { saved } = await call("workspace.remove", { id: (await workspace(args[0])).id, force: flags.force });
       return console.log(saved ? `Removed. Its work, uncommitted files included, is kept as ${saved} in the project's mirror.` : "Removed.");
     }
-    case "usage": return usage(flags.now ?? false);
+    case "usage": return usage(args);
     case "login": {
       if (args[0] === "add") {
         const name = args.slice(1).join(" ");
@@ -862,12 +866,22 @@ async function create(prompt: string): Promise<void> {
 }
 
 /** How much of each plan or key is used up, and whether a service is turning requests away. */
-async function usage(now: boolean): Promise<void> {
+async function usage(args: string[]): Promise<void> {
+  const [action, provider, bias] = args;
+  if (args.length || flags.reset) {
+    if (action === "bias" && flags.reset && args.length === 1) await call("usage.resetBias");
+    else if (action === "bias" && !flags.reset && args.length === 3 && provider && (bias === "less" || bias === "more" || bias === "none")) {
+      await call("usage.bias", { provider, bias });
+    } else throw new Error("mindhead usage bias <provider> less|more|none or mindhead usage bias --reset");
+  }
   const s = await state();
-  const refresh = now ? await call("usage.refresh") : undefined;
+  const refresh = flags.now ? await call("usage.refresh") : undefined;
   const all = refresh?.usage ?? s.usage;
   if (refresh?.skipped.length) console.log(usageRefreshText(refresh));
-  const name = (id: string) => s.logins.find((l) => l.id === id)?.name ?? id;
+  const name = (id: string) => {
+    const label = s.logins.find((l) => l.id === id)?.name;
+    return label && label !== id ? `${label} (${id})` : id;
+  };
   const ago = (at: number) => { const since = inWords(Date.now() - at); return at ? since === "now" ? ", just now" : `, ${since} ago` : ""; };
   if (!all.length) return console.log("Nothing is known yet. Mindhead asks a service once something runs on it. Ask now with: mindhead usage --now");
   const rows = [...all].sort(byNeed).flatMap((u) => {
@@ -875,9 +889,10 @@ async function usage(now: boolean): Promise<void> {
       ? `turning requests away${u.limitedUntil ? ` for ${inWords(u.limitedUntil - Date.now())}` : ""} (${u.limitedBy === "seen" ? `seen by Mindhead${u.why ? `: "${u.why}"` : ""}` : limitedSays(u)})`
       : [SOURCE[u.source] + ago(u.at), u.problem, u.inUse ? "" : "not in use"].filter(Boolean).join("; ");
     const windows = u.windows.map((w) => [w.label, windowText(w), w.resetsAt ? (w.resetsAt > Date.now() ? `in ${inWords(w.resetsAt - Date.now())}` : "now") : ""]);
-    return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), "", "", "", state]];
+    const preference = u.bias ? `Use ${u.bias}` : "No preference";
+    return windows.length ? windows.map((row, i) => [i ? "" : name(u.provider), i ? "" : preference, ...row, i === windows.length - 1 ? state : ""]) : [[name(u.provider), preference, "", "", "", state]];
   });
-  table([["PROVIDER", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
+  table([["PROVIDER", "BIAS", "WINDOW", "USED", "STARTS OVER", ""], ...rows]);
 }
 
 /** What was said, by workspace, newest first. */
@@ -1089,6 +1104,12 @@ async function skill([what, target, id]: string[]): Promise<void> {
     if (result.why) throw new Error(`Saved the change for ${w.name}. ${result.why}`);
     return console.log(what === "give" ? `Gave ${target} to ${w.name}. ${result.when}` : `Took ${target} from ${w.name}.`);
   }
+  if (what === "repo" && target === "guide") {
+    table([[...GUIDE_HEAD], ...GUIDE.map((row) => [...row])]);
+    console.log();
+    for (const r of DEFAULT_REPOS) console.log(`${r.name} is ${r.id}`);
+    return;
+  }
   const s = await state();
   const named = async (key: string) => (await byName(s.skills.map((x) => ({ id: x.id, name: x.id, skill: x })), key, "skill")).skill;
   /** Who has a skill, in words: every project, the projects' names, or nobody. */
@@ -1107,18 +1128,21 @@ async function skill([what, target, id]: string[]): Promise<void> {
     if (target === "ls") {
       if (!s.skillRepos.length) return console.log("Add a repository with mindhead skill repo add <owner/repo>");
       for (const r of s.skillRepos) {
-        console.log(`${r.id} at ${r.commit} · orchestrators for ${who(r.projects)}`);
+        const name = repoName(r);
+        console.log(`${name ? `${name}, ` : ""}${r.id} at ${r.commit} · orchestrators for ${who(r.projects)}`);
+        if (r.waiting) console.log(`  ${notFetched(r)}${r.waiting.problem ? ` To try now: mindhead skill repo update ${r.id}` : ""}`);
         for (const k of r.skills) console.log(`  ${k.id}  ${k.why ?? k.description}  (${k.license ?? "no license given"})`);
       }
       return;
     }
-    if (!id) throw new Error("mindhead skill repo add|update|share|rm <owner/repo>");
+    if (!id) throw new Error("mindhead skill repo add|update|share|rm <owner/repo>, or mindhead skill repo ls|guide");
     if (target === "add") {
       const r = await call("skill.repo.add", { id, projects: flags.project ? [(await project(s)).id] : [] });
       return console.log(`${r.id} at ${r.commit}, ${r.skills.length} skills. See mindhead skill repo ls`);
     }
     if (target === "update") {
       const diff = await call("skill.repo.update", { id });
+      if (s.skillRepos.find((r) => r.id === id)?.waiting) return console.log(`${id} at ${diff.commit}, ${diff.added.length} skills. See mindhead skill repo ls`);
       return console.log(`${id} at ${diff.commit}\n${skillChanges(diff)}`);
     }
     if (target === "rm") {

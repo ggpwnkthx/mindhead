@@ -15,6 +15,7 @@ export const PAGES: readonly { title: string; pages: readonly { to: string; labe
     { to: "general", label: "General" },
     { to: "logins", label: "Logins and keys" },
     { to: "harnesses", label: "Harnesses" },
+    { to: "hosts", label: "Hosts" },
     { to: "skills", label: "Skills" },
     { to: "snippets", label: "Templates" },
     { to: "schedules", label: "Schedules" },
@@ -43,7 +44,7 @@ export const SETTINGS: readonly Setting[] = [
   { label: "Terminal commands", to: "snippets/commands", words: "saved shell snippets run by itself" },
   { label: "Hosts", to: "hosts", words: "machines ssh server podman docker engine images clean up" },
   { label: "Logins may be used here", to: "hosts", words: "trust host" },
-  { label: "Usage", to: "usage", words: "quota limits plan subscription credit requests" },
+  { label: "Usage", to: "usage", words: "quota limits plan subscription credit requests bias preference preferred spare use less more" },
   { label: "Harnesses", to: "harnesses", words: "versions update claude code codex opencode gemini models prices" },
   { label: "Schedules", to: "schedules", words: "cron repeat every day automatic" },
   { label: "Add a project", to: "projects/new", words: "repository clone new" },
@@ -83,11 +84,11 @@ export const PROJECT_SETTINGS: readonly Setting[] = [
 export interface Found { label: string; where: string; href: string }
 
 const pageOf = (to: string) => {
-  if (to === "hosts" || to === "usage") return "Hosts and usage";
+  if (to === "usage") return "Usage";
   return PAGES.flatMap((g) => [...g.pages]).find((p) => p.to === to.split("/")[0])?.label ?? "Projects";
 };
 
-const hrefOf = (to: string) => (to === "hosts" || to === "usage" ? `#/${to}` : `#/settings/${to}`);
+const hrefOf = (to: string) => (to === "usage" ? "#/usage" : `#/settings/${to}`);
 
 /** Every word has to be there. What it is called counts for more than what else it is known by. `here` is the project one is looking at. */
 export function findSettings(query: string, projects: readonly { id: string; name: string }[], here?: string): Found[] {
@@ -110,7 +111,6 @@ export function findSettings(query: string, projects: readonly { id: string; nam
 export function settingsAt(hash: string): { section: string; item?: string; spot?: string } {
   const [, , section = "", a, b] = hash.split("/");
   if (section === "projects") return { section, item: a || "new", spot: b || undefined };
-  if (section === "hosts") return { section, spot: undefined };
   if (Object.hasOwn(MOVED, section)) return { ...MOVED[section]! };
   const known = PAGES.some((g) => g.pages.some((p) => p.to === section));
   return { section: known ? section : "general", spot: (known && a) || undefined };

@@ -142,6 +142,13 @@ rule it out. The workspace link offers no way to browse, copy or manage
 these skills. A project's orchestrator can only name one for a task, out of the
 repositories you picked for that project.
 
+**Three repositories are there without a click.** After a start the controller fetches
+[those that come with Mindhead](SKILLS.md#the-three-that-come-with-mindhead) from GitHub, once each,
+at commits this release names: what is pushed there later isn't fetched until you update them.
+They are strangers' skills like all others. They are shared with no project, so no agent gets
+one before you pick a project or give it one yourself. `"defaultSkillRepos": false` in
+[config.json](CONFIGURATION.md#configmindheadconfigjson) turns this off.
+
 Read the instructions and review the files before copying. The checks on
 names, paths and sizes say nothing about what a skill asks an agent to do.
 A copy goes into your library and can reach running agents at once, without

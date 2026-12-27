@@ -24,7 +24,7 @@ import { AtPrompt } from "../shared/prompt.ts";
 import { noteBeside, removalLine } from "../shared/removals.ts";
 import { skillOrigin } from "../shared/skills.ts";
 import { signalsOf, tripped } from "../shared/signals.ts";
-import { usageLine } from "../shared/usage.ts";
+import { biasHint, usageLine } from "../shared/usage.ts";
 import { wideLine } from "../shared/wide.ts";
 import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
@@ -309,7 +309,7 @@ export class AgentApi {
       const named = models.filter((m) => !m.includes("<") && m !== provider).map((m) => (m.startsWith(`${provider}/`) ? m.slice(provider.length + 1) : m));
       const which = by.size > 1 && named.length ? ` (${named.length > 3 ? `${named.length} models` : named.join(", ")})` : "";
       const n = busy.filter((w) => this.app.usage.serving(w)?.id === provider).length;
-      return [`${name}${which}`, `${usageLine(usage)}; ${n} agent${n === 1 ? "" : "s"} running or waiting on it`];
+      return [`${name}${which}`, `${usageLine(usage)}; ${n} agent${n === 1 ? "" : "s"} running or waiting on it${biasHint(usage)}`];
     }));
   }
 

@@ -1,7 +1,7 @@
 /** What one presses, switches and drags. */
 
 import { ChevronDown, LoaderCircle, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { alongRow } from "./keys.ts";
 import "./controls.css";
 
@@ -42,8 +42,15 @@ export function Pick({ icon: Icon, children, className = "", ...rest }: ButtonHT
   return <button type="button" className={`pick ${className}`} {...rest}>{Icon && <Icon />}<span>{children}</span><ChevronDown className="chev" /></button>;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; icon?: LucideIcon }[]; onChange(value: T): void; label: string }) {
-  return <div className="segmented" role="radiogroup" aria-label={label} onKeyDown={alongRow}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === value} data-tip={o.icon ? o.label : undefined} aria-label={o.label} onClick={() => onChange(o.value)}>{o.icon ? <o.icon /> : o.label}</button>)}</div>;
+/** One of a few. With `follow` it is a radio group to the keyboard: one stop for Tab, and the arrows pick. Without, they only go along, for where a pick takes the keyboard elsewhere. */
+export function Segmented<T extends string>({ value, options, onChange, label, follow }: { value: T; options: { value: T; label: string; icon?: LucideIcon }[]; onChange(value: T): void; label: string; follow?: boolean }) {
+  const pickAlong = (e: KeyboardEvent<HTMLElement>) => {
+    alongRow(e, { upDown: true });
+    const to = [...e.currentTarget.children].indexOf(document.activeElement!);
+    // By where the keyboard went and not by `value`, which may be a keypress behind.
+    if (to >= 0 && document.activeElement !== e.target) onChange(options[to]!.value);
+  };
+  return <div className="segmented" role="radiogroup" aria-label={label} onKeyDown={follow ? pickAlong : alongRow}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={follow ? (o.value === value ? 0 : -1) : undefined} data-tip={o.icon ? o.label : undefined} aria-label={o.label} onClick={() => onChange(o.value)}>{o.icon ? <o.icon /> : o.label}</button>)}</div>;
 }
 
 export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange(on: boolean): void; label: string; disabled?: boolean }) {

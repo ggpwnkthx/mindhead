@@ -90,6 +90,7 @@ export class Controller {
     this.forwards.start();
     this.previews.start();
     this.devices.start();
+    void this.skillRepos.start();
     this.forgesChanged();
   }
 
@@ -101,6 +102,7 @@ export class Controller {
   /** Leaves every workspace running; only the links are closed. */
   stop(): void {
     this.assessments.stop();
+    this.skillRepos.stop();
     this.versions.stop();
     this.logins.stop();
     this.usage.stop();

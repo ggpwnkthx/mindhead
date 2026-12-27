@@ -8,7 +8,8 @@ import { findFiles, findFilesNow, WALK } from "../../src/guest/files.ts";
 import { merge, transcript } from "../../src/core/activity.ts";
 import { Controller } from "../../src/core/controller.ts";
 import { createApi } from "../../src/server/api.ts";
-import { eventId } from "../../src/shared/activity.ts";
+import { eventId, type ActivityEvent } from "../../src/shared/activity.ts";
+import { groupTurns, rowsOf, withoutTwins } from "../../src/web/views/chat/turns.ts";
 
 const t = Date.UTC(2025, 2, 1);
 const row = (ms: number, data: object) => JSON.stringify({ timestamp: new Date(t + ms).toISOString(), ...data }) + "\n";
@@ -100,6 +101,32 @@ test("only bounded transcript fields pass the controller", () => {
   expect(transcript(Array(200).fill(raw))).toHaveLength(100);
   expect(merge([{ id: "1", at: t, kind: "message", by: "agent", text: "hello" }],
     [2, 3].map(i => ({ id: String(i), at: t + i, kind: "person", text: "hello" })))).toHaveLength(2);
+});
+
+test.each([
+  ["a direct message", { kind: "person", text: "Check the login.\nAdd a test." }, 'Check the login.\n<pasted_content id="7e72">\nAdd a test.\n</pasted_content id="7e72">'],
+  ["a queued message", { kind: "person", text: "Check the logs.\nFix the error." }, '<pasted_content id="1234">\nCheck the logs.\nFix the error.\n</pasted_content id="1234">'],
+  ["a Mindhead notification", { kind: "message", by: "mindhead", text: "[Mindhead] Review complete.\n\n[Mindhead] Tests passed." }, '<pasted_content id="Ab_12">\n[Mindhead] Review complete.\n\n[Mindhead] Tests passed.\n</pasted_content id="Ab_12">'],
+  ["a message that mentions the tag", { kind: "person", text: 'Why does the chat show <pasted_content id="7e72"> here?' }, 'Why does the chat show <pasted_content id="7e72"> here?'],
+  ["a wrapped message that mentions the tag", { kind: "person", text: 'Why does the chat show <pasted_content id="7e72"> here?' }, '<pasted_content id="1234">\nWhy does the chat show <pasted_content id="7e72"> here?\n</pasted_content id="1234">'],
+  ["a paste that begins like a command", { kind: "person", text: "<command-line>x</command-line> fails, why?" }, '<pasted_content id="7e72">\n<command-line>x</command-line> fails, why?\n</pasted_content id="7e72">'],
+] as const)("the controller and Claude transcript copies of %s give one chat row", (_name, saved, wrapped) => {
+  const held: ActivityEvent = { ...saved, id: eventId(t + 10, "said"), at: t + 10 };
+  const session = new Session("abc", "claude");
+  session.line(claude(5, "user", wrapped), 0);
+  const written = transcript(session.events).filter(e => e.kind === "person");
+  expect(written).toHaveLength(1);
+  const copy = written[0];
+  if (copy?.kind !== "person") throw new Error("Missing Claude transcript message");
+  // Only the wrapper is gone: a tag the person wrote is still there.
+  expect(copy.text.replace(/\s+/g, " ")).toBe(saved.text.replace(/\s+/g, " "));
+
+  expect(merge([held], written)).toEqual([{ ...held, text: copy.text }]);
+
+  // The browser can have the transcript copy from a poll before the controller saved its own.
+  const folded = withoutTwins([...written, held]);
+  expect(folded).toEqual([held]);
+  expect(rowsOf(groupTurns(folded), false)).toMatchObject([{ type: "said", event: held }]);
 });
 
 test("activity.list keeps the sender, combines local records and works offline", async () => {

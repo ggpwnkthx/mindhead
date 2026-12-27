@@ -160,11 +160,13 @@ project.
 
 Mindhead shows how much of each plan or key is used up, when it starts over, and
 whether a service is turning requests away: on each card under Logins and keys, under
-Hosts and usage, and with `mindhead usage`. See [USAGE.md](USAGE.md).
+Usage, and with `mindhead usage`. See [USAGE.md](USAGE.md).
 
 A project's orchestrator sees the same in `mindhead status`, for the harnesses and
 models it may use, and goes by it when it picks one for a task: it spreads tasks over
-the services, and a task on a service that is limited waits until the limit ends. See
+the services, and a task on a service that is limited waits until the limit ends.
+Where several would do and have room, `mindhead usage bias` tells orchestrators which
+to prefer or spare. This leaves your own choice of harness and model alone. See
 [ORCHESTRATION.md](ORCHESTRATION.md).
 
 ## Git

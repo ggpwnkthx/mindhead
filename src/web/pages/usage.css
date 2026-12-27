@@ -1,0 +1,3 @@
+.usage-page .ask-again { display: inline-flex; flex: none; }
+.usage-page .ask-again button:disabled { pointer-events: none; }
+.usage-page .page-in { overflow-wrap: anywhere; }

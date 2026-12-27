@@ -3,8 +3,9 @@
 How much of each plan or key is used up, when it starts over, and whether a
 service is turning requests away right now.
 
-- **Under Hosts and usage, in the Usage tab**: every service, with all of its limits.
+- **Under Usage**, in the navigation: every service, with all of its limits.
   Amber from 80% on, red when the service turns requests away. "Ask again" asks them all.
+  Next to its name you say whether orchestrators should [prefer or spare it](#prefer-or-spare-a-service).
 - **On Overview**, under "Room": each service that something runs on, with its fullest limit.
   It stands out when it is nearly used up, or turns requests away.
 - **In Settings, Logins and keys**, on each provider's card: the same meters with their reset
@@ -12,12 +13,30 @@ service is turning requests away right now.
 - **On the command line**:
 
 ```sh
-mindhead usage            # what is known
+mindhead usage            # what is known and which services you prefer or spare
 mindhead usage --now      # ask every service that can tell, then show it
 ```
 
 Mindhead says where each number comes from: *measured by the service*, *told by
 Claude Code*, *seen by Mindhead*, or *nothing known*.
+
+## Prefer or spare a service
+
+On the Usage page, each service that is signed in or has a key has three choices: "Use less",
+"No preference" and "Use more". The one you pick is saved at once, and one that isn't "No
+preference" is in blue. "Reset preferences" sets all back to no preference; it can't be pressed
+while none is set. On the command line, with the provider's id:
+
+```sh
+mindhead usage bias openai more       # prefer OpenAI
+mindhead usage bias anthropic less    # spare Anthropic
+mindhead usage bias openai none       # no preference for OpenAI
+mindhead usage bias --reset           # no preference for any service
+```
+
+[Orchestrators](ORCHESTRATION.md) in all projects prefer or spare these services when they
+choose a harness and model, among what the project allows. Your defaults and what you pick by
+hand stay as they are, and no model is ever switched because of it.
 
 ## What the services tell
 

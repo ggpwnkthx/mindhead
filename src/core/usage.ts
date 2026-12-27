@@ -21,8 +21,9 @@
  * reached doesn't take the numbers away.
  */
 
-import { crewOf, type Provider, type ProviderUsage, type UsageWindow, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Provider, type ProviderUsage, type UsageBias, type UsageWindow, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
+import { loadConfig, saveUsageBias } from "./config.ts";
 import type { Controller } from "./controller.ts";
 import { ask } from "./forges.ts";
 import { harness as harnessOf } from "./harnesses.ts";
@@ -366,7 +367,20 @@ export class Usage {
   /** The limit line last seen on each agent's screen, so that one that stays there isn't taken for a new one. */
   private readonly lines = new Map<string, string>();
 
-  constructor(private readonly app: Controller) {}
+  private biases = new Map<string, UsageBias>();
+
+  constructor(private readonly app: Controller) {
+    try {
+      this.biases = new Map(Object.entries(loadConfig().usageBias ?? {}));
+    } catch {
+      // Biases are optional at startup. Writing them still requires a readable config.
+    }
+  }
+
+  setBias(change?: { provider: string; bias: UsageBias | "none" }): void {
+    this.biases = saveUsageBias(change);
+    this.app.changed();
+  }
 
   start(): void {
     this.timer = setInterval(() => void this.tick(), MINUTE);
@@ -377,11 +391,11 @@ export class Usage {
     clearInterval(this.timer);
   }
 
-  /** What is known, for every provider in use and every one that has been asked. */
+  /** What is known, for every provider in use, asked about or given a preference. */
   all(): ProviderUsage[] {
     const used = this.inUse();
     const known = this.app.store.usage.all();
-    return [...new Set([...used, ...known.map((k) => k.id)])].map((id) => this.view(known.find((k) => k.id === id) ?? this.fresh(id), used.has(id)));
+    return [...new Set([...used, ...this.biases.keys(), ...known.map((k) => k.id)])].map((id) => this.view(known.find((k) => k.id === id) ?? this.fresh(id), used.has(id)));
   }
 
   /** What is known about the provider that would serve this harness and model in this project. None when no provider would: a gateway of the project's own, a harness that works with many, or a model whose key isn't there. */
@@ -540,8 +554,10 @@ export class Usage {
     const by = told ? "agent" : "service";
     // That it refuses the login is no trouble while agents tell.
     const problem = told && k.refused ? undefined : k.problem;
+    const bias = this.biases.get(k.id);
     return {
       provider: k.id,
+      ...(bias ? { bias } : {}),
       windows: said.windows,
       ...(limited || seen ? { limited: true, limitedBy: limited ? by : "seen", ...(until ? { limitedUntil: until } : {}), ...(seen ? { why: seen.why } : {}) } : {}),
       source: said.at ? by : seen ? "seen" : "unknown",

@@ -239,6 +239,10 @@ export interface SkillRepo {
   commit: string;
   projects: string[];
   skills: RepoSkill[];
+  /** One that came with Mindhead and has yet to be fetched, at `commit`; and why the last try came to nothing. */
+  waiting?: { problem?: string };
+  /** The folders that were left out when `skills` was made. Reading one of them leaves out the same. */
+  without?: string[];
 }
 
 /** A public skill as a task and its workspace keep it: where it is from, and which content it was then. */
@@ -476,6 +480,8 @@ export interface LoginInfo {
   models?: boolean;
   /** Kept for git alone: no harness gets it for models. Only for a provider that has a git host and models on its account. */
   gitOnly?: boolean;
+  /** One harness's own sign-in and not a service, so there is no usage of it to prefer or spare. */
+  harnessOnly?: boolean;
   /** Whose agents get it. For git hosts and other services; a model provider's login goes to every agent that can use it. */
   projects?: "all" | string[];
   files?: string[];
@@ -488,10 +494,14 @@ export interface LoginInfo {
 
 // ── Usage ────────────────────────────────────────────────────────────────
 
+export type UsageBias = "less" | "more";
+
 /** How much of a plan or a key is used up, and whether its service turns requests away right now. */
 export interface ProviderUsage {
   /** Whose: a provider's id. */
   provider: string;
+  /** A hint for orchestrators across all projects. Absent when the person has no preference. */
+  bias?: UsageBias;
   /** What is used up, each with when it starts over. */
   windows: UsageWindow[];
   /** The service turns requests away right now. */

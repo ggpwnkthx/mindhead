@@ -24,12 +24,17 @@ export function shortcut(e: Pick<KeyboardEvent, "preventDefault">, run: () => vo
   if (over || !covered()) run();
 }
 
-/** Arrows go along a row of links or choices, Home and End to its ends. Enter opens the one that has the keyboard. */
-export function alongRow(e: Pressed<HTMLElement>): void {
+/**
+ * Arrows go along a row of links or choices, Home and End to its ends. Enter opens the one that has the keyboard.
+ * Up and Down scroll the page, except with `upDown`, for a radio group, which takes all four.
+ */
+export function alongRow(e: Pressed<HTMLElement>, { upDown = false } = {}): void {
   if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const all = [...e.currentTarget.children] as HTMLElement[];
   const at = all.indexOf(e.target as HTMLElement);
-  const to = { ArrowRight: (at + 1) % all.length, ArrowLeft: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
+  const next = (at + 1) % all.length;
+  const last = (at - 1 + all.length) % all.length;
+  const to = { ArrowRight: next, ArrowLeft: last, Home: 0, End: all.length - 1, ...(upDown ? { ArrowDown: next, ArrowUp: last } : {}) }[e.key];
   if (at < 0 || to === undefined) return;
   e.preventDefault();
   all[to]!.focus();

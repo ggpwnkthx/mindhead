@@ -62,6 +62,6 @@ export function tempDir(prefix: string): string {
 process.env.MINDHEAD_HOME = tempDir("mindhead-test-");
 
 /** Nor does any of them ask a public server for something. */
-export const OFFLINE = JSON.stringify({ modelCatalog: "", build: { registry: "http://127.0.0.1:9" } });
+export const OFFLINE = JSON.stringify({ modelCatalog: "", defaultSkillRepos: false, build: { registry: "http://127.0.0.1:9" } });
 mkdirSync(join(process.env.MINDHEAD_HOME, "config"));
 writeFileSync(join(process.env.MINDHEAD_HOME, "config/config.json"), OFFLINE);

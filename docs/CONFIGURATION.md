@@ -34,12 +34,26 @@ stays and you are told which. The repository itself isn't touched.
   "baseImage": "docker.io/library/ubuntu:26.04",
   "build": { "network": "host", "caFile": "/etc/ssl/corp-ca.pem", "registry": "https://npm.corp.example" },
   "allow": ["registry.npmjs.org", "pypi.org"],
-  "modelCatalog": "https://models.dev/api.json"
+  "usageBias": { "openai": "more", "anthropic": "less" },
+  "modelCatalog": "https://models.dev/api.json",
+  "defaultSkillRepos": true
 }
 ```
 
 Harnesses are installed from `registry`, if there is one, and asked for there. With an
 empty `modelCatalog`, Mindhead reads none, and the notes stay as they came with it.
+
+`usageBias` tells orchestrators in every project which services to prefer (`more`)
+or spare (`less`). Leave a provider out for no preference. Mindhead ignores unknown
+provider ids and values other than `more` and `less`. [`mindhead usage bias`](USAGE.md)
+changes only the entry for the named provider, preserving ignored entries for other
+providers. Deleting a custom service removes its entry. The `--reset` option clears
+the whole setting.
+
+With `defaultSkillRepos` set to `false`, Mindhead neither adds nor fetches the
+[three public skill repositories that come with it](SKILLS.md#the-three-that-come-with-mindhead).
+Those it has added already stay until you remove them. Which ones an installation was given is kept
+in its database, not here.
 
 ## `~/.config/mindhead/harnesses.json`
 

@@ -9,3 +9,8 @@
 
 .repo-offers { flex-wrap: wrap; }
 .repo-changes { white-space: pre-wrap; }
+
+.repo-guide { border-collapse: collapse; margin: var(--space-2) 0; }
+.repo-guide :is(th, td) { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: inherit; }
+.repo-guide thead th { color: var(--faint); font-size: var(--size-s); }
+.settings .skill-card > header > h2.grow { overflow: visible; white-space: normal; }

@@ -40,7 +40,7 @@ export function Overview() {
               const look = hostLook(h);
               const failed = failedStarts(h);
               const name = plain(h.name, 120);
-              return <li key={h.id}><a className="room-cell" href="#/hosts" data-tone={h.state === "offline" ? look.tone : undefined}>
+              return <li key={h.id}><a className="room-cell" href="#/settings/hosts" data-tone={h.state === "offline" ? look.tone : undefined}>
                 <span className="room-name"><StatusDot look={look} quiet /><b title={name}>{name}</b><span className="room-value">{look.label}</span></span>
                 <small>{plural(agents, "agent")}</small>
                 {failed && <small title={failed}>{failed}</small>}

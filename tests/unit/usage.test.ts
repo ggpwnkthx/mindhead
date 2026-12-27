@@ -1,12 +1,15 @@
 /** Usage: what each service says, what Mindhead sees, and how often it asks. Stand-ins answer for every service. */
 
 import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { linkSync, lstatSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { paths } from "../../src/core/paths.ts";
-import { addresses, turnedAway } from "../../src/core/usage.ts";
+import { createApi } from "../../src/server/api.ts";
+import { addresses, turnedAway, Usage } from "../../src/core/usage.ts";
 import { fullest, inWords, levelOf, limitedSays, SOURCE, usageLine, windowText } from "../../src/shared/usage.ts";
 import type { ProviderUsage, WorkspaceConfig } from "../../src/shared/types.ts";
+import { tempDir } from "../home.ts";
 
 const { Controller } = await import("../../src/core/controller.ts");
 
@@ -119,6 +122,82 @@ afterEach(() => {
 const usage = (id: string): ProviderUsage => app.usage.all().find((u) => u.provider === id)!;
 const tick = () => (app.usage as any).tick();
 const between = (a: number, b: number) => (n: number | undefined) => { expect(n).toBeGreaterThan(a); expect(n).toBeLessThan(b); };
+
+test("usage preferences survive a restart, reject bad input and clear without changing other settings", () => {
+  const file = paths.configFile();
+  const original = readFileSync(file);
+  const api = createApi(app);
+  const saved = () => JSON.parse(readFileSync(file, "utf8"));
+  const other = { allow: ["example.org"], build: { network: "host" } };
+  try {
+    const ignored = { mygw: "more", opnai: "less", github: "never" };
+    writeFileSync(file, JSON.stringify({ ...other, usageBias: { ...ignored, openai: "less" } }));
+    expect(new Usage(app).all().map((u) => [u.provider, u.bias])).toEqual([["openai", "less"]]);
+    api["usage.bias"]({ provider: "anthropic", bias: "more" });
+    expect(saved()).toEqual({ ...other, usageBias: { ...ignored, openai: "less", anthropic: "more" } });
+    expect(app.usage.all().map((u) => u.provider)).toEqual(["openai", "anthropic"]);
+    expect(new Usage(app).all()).toEqual(app.usage.all());
+    expect(usage("anthropic").bias).toBe("more");
+    expect(() => api["usage.bias"]({ provider: "nobody", bias: "less" })).toThrow("no provider");
+    expect(() => api["usage.bias"]({ provider: "openai", bias: "always" as never })).toThrow("less, more or none");
+    expect(usage("openai").bias).toBe("less");
+    api["usage.bias"]({ provider: "openai", bias: "none" });
+    expect(saved().usageBias).toEqual({ ...ignored, anthropic: "more" });
+    api["usage.bias"]({ provider: "github", bias: "less" });
+    api["usage.resetBias"]();
+    expect(saved()).toEqual(other);
+    expect(new Usage(app).all()).toEqual([]);
+    expect(app.usage.all()).toEqual([]);
+  } finally {
+    writeFileSync(file, original);
+  }
+});
+
+test("saving a usage bias atomically replaces the target of a linked config", () => {
+  const file = paths.configFile();
+  const original = readFileSync(file, "utf8");
+  const dir = tempDir("dotfiles-");
+  const target = join(dir, "config.json");
+  const previous = join(dir, "previous.json");
+  const link = relative(paths.config(), target);
+  writeFileSync(target, original);
+  linkSync(target, previous);
+  try {
+    rmSync(file);
+    symlinkSync(link, file);
+    app.usage.setBias({ provider: "openai", bias: "more" });
+    expect(lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(file)).toBe(link);
+    expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ ...JSON.parse(original), usageBias: { openai: "more" } });
+    expect(readFileSync(previous, "utf8")).toBe(original);
+  } finally {
+    rmSync(file, { force: true });
+    writeFileSync(file, original);
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("deleting a service clears its saved usage bias, including when it is added back", async () => {
+  const file = paths.configFile();
+  const original = readFileSync(file, "utf8");
+  const api = createApi(app);
+  const service = { name: "My gateway", speaks: "chat" as const, url: "https://gw.example/v1", models: ["model"], key: "test-key" };
+  try {
+    const { id } = await api["service.put"](service);
+    api["usage.bias"]({ provider: id, bias: "less" });
+    expect(usage(id).bias).toBe("less");
+    expect(JSON.parse(readFileSync(file, "utf8")).usageBias).toEqual({ [id]: "less" });
+    api["service.delete"]({ id });
+    expect(app.usage.all()).toEqual([]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(JSON.parse(original));
+    expect((await api["service.put"](service)).id).toBe(id);
+    expect(app.usage.all()).toEqual([]);
+    expect(new Usage(app).all()).toEqual([]);
+    api["service.delete"]({ id });
+  } finally {
+    writeFileSync(file, original);
+  }
+});
 
 test("every service that tells is read in its own words", async () => {
   signedIn();

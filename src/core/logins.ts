@@ -261,7 +261,7 @@ export class Logins {
         signedIn: !!stored, account: stored?.account, at: stored?.at,
         expiresAt: stored?.expiresAt ?? (stored?.token && spec?.token?.days ? stored.at + spec.token.days * DAY : life?.ends),
         renews: !!life, renewedAt: stored?.renewedAt, problem: stored?.problem, note: stored?.note,
-        keyName: p.keys?.[0], keyNote: p.keyNote, keyPage: p.keyPage, key, use, harnesses: users, models: stored?.models, gitOnly: only || undefined,
+        keyName: p.keys?.[0], keyNote: p.keyNote, keyPage: p.keyPage, key, use, harnesses: users, models: stored?.models, gitOnly: only || undefined, harnessOnly: !services().has(p.id) || undefined,
         projects: p.git ? (stored?.projects ?? []) : undefined,
         files: stored?.files && Object.keys(stored.files), own: stored ? [] : this.ownOf(p.id),
         git: p.git ? { kind: "github", host: new URL(p.git).host, url: p.git } : undefined, mine: p.own,
@@ -488,6 +488,7 @@ export class Logins {
     if (!p?.own) throw new Error("there is no such service");
     const user = this.app.usesModel((model) => split(model).provider?.id === id);
     if (user) throw new Error(`${user} still works with it`);
+    this.app.usage.setBias({ provider: id, bias: "none" });
     deleteOwn(id);
     this.app.secrets.delete("all", p.keys![0]!);
     void this.keysChanged();
