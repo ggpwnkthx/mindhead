@@ -299,6 +299,19 @@ describe("in the workspace", () => {
     expect(s.state).toBe("starting");
   });
 
+  test("a Codex turn-complete hook leaves a reported permission dialog waiting", () => {
+    const terminal = { kind: "agent" } as Terminal;
+    const s = new AgentStatus(() => {}, "codex");
+    s.launched("codex");
+    s.program(terminal, programStatus("state=blocked:app=codex:kind=permission")!);
+    s.hook("codex", { type: "agent-turn-complete", "last-assistant-message": '{"title":"Request approval"}' });
+    expect(s.state).toBe("waiting");
+    s.program(terminal, programStatus("state=working:app=codex")!);
+    expect(s.state).toBe("working");
+    s.hook("codex", { type: "agent-turn-complete", "last-assistant-message": "Finished." });
+    expect(s).toMatchObject({ state: "idle", message: "Finished." });
+  });
+
   test("the supervisor looks once more before it types, and types all the same when it is told to", async () => {
     const s = new Supervisor({ id: "w1", name: "api", seed: {} }) as any;
     s.checkpoint = async () => {};
