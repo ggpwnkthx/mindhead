@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { fill, LATER } from "../shared/snippets.ts";
 import type { SkillPick } from "../shared/skills.ts";
 import type { AppState } from "../shared/types.ts";
+import { typeInto } from "./at-prompt.tsx";
 import { AgentRows, CrewRows, crewWords, startWords } from "./agent-settings.tsx";
 import { chosen, differing, type Own, startOf } from "./levels.ts";
 import { loginNote, loginsOf } from "./login-words.ts";
@@ -131,7 +132,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
   };
   const begin = async (hostId: string) => {
     if (leading) {
-      const r = await attempt(() => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true }));
+      const r = await typeInto(lead?.id ?? "", (force) => rpc("orchestrator.begin", { projectId: project.id, goal: text.trim() || undefined, fillIn: true, force }));
       if (!r.ok) return;
       setPrefs({ lastProject: project.id });
       setText("");

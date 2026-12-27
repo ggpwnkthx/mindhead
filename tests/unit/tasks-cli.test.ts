@@ -21,10 +21,10 @@ const server = Bun.serve({
   async fetch(req) {
     const { pathname } = new URL(req.url);
     if (pathname === "/api/workspace.create") { made.push(await req.json()); return Response.json({ result: state.workspaces.find((w) => w.state === "running") }); }
-    if (atPrompt && /agent\.say|queue\.send/.test(pathname)) {
+    if (atPrompt && /agent\.say|queue\.send|orchestrator\.(begin|issues)/.test(pathname)) {
       const p = await req.json();
       atPrompt.push([pathname.slice(5), p]);
-      return p.force ? Response.json({ result: "sent" }) : Response.json(failure(new AtPrompt("Allow this?")), { status: 400 });
+      return p.force ? Response.json({ result: pathname.includes("orchestrator") ? state.workspaces.find((w) => w.id === "w_lead") : "sent" }) : Response.json(failure(new AtPrompt("Allow this?")), { status: 400 });
     }
     if (pathname === "/health") return new Response("mindhead");
     return Response.json({ result: pathname === "/api/state" ? state : pathname === "/api/agent.say" ? how : pathname === "/api/workspace.archive" ? back : undefined });
@@ -117,17 +117,18 @@ test("ls has the pinned ones first, marked, in the order they were pinned", asyn
 });
 
 describe("at a prompt in its terminal", () => {
-  const ways: [string, string[], string][] = [["agent.say", ["send", "checkout-ui", "go on"], "Sent."], ["agent.say", ["say", "checkout-ui", "go on"], "Sent."], ["queue.send", ["queue", "now", "checkout-ui", "1"], "Sent to checkout-ui now."]];
+  const ways: [string, string[], string][] = [["agent.say", ["send", "checkout-ui", "go on"], "Sent."], ["agent.say", ["say", "checkout-ui", "go on"], "Sent."], ["queue.send", ["queue", "now", "checkout-ui", "1"], "Sent to checkout-ui now."],
+    ["orchestrator.begin", ["orchestrate", "--project", "storefront", "Build the cart"], "Told storefront-lead."], ["orchestrator.issues", ["orchestrate", "--project", "storefront", "--issue", "12"], "Told storefront-lead."]];
 
   test("what is sent at once is refused with what the prompt says, and --force sends it", async () => {
     atPrompt = [];
     try {
       const refused = await Promise.all(ways.map(([, args]) => ran(...args)));
       for (const r of refused) expect(r).toEqual({ out: "", code: 1, err: 'mindhead: it waits at a prompt in its terminal ("Allow this?"), and Enter could answer that. Nothing was typed. Answer it there first, or add --force to type this there all the same' });
-      expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", undefined], ["agent.say", undefined], ["queue.send", undefined]]);
+      expect(atPrompt.map(([m, p]) => [m, p.force]).sort()).toEqual([["agent.say", undefined], ["agent.say", undefined], ["orchestrator.begin", undefined], ["orchestrator.issues", undefined], ["queue.send", undefined]]);
       atPrompt = [];
       expect(await Promise.all(ways.map(([, args]) => run(...args, "--force")))).toEqual(ways.map(([, , answer]) => answer));
-      expect(atPrompt.map(([, p]) => p.force)).toEqual([true, true, true]);
+      expect(atPrompt.map(([, p]) => p.force)).toEqual([true, true, true, true, true]);
     } finally { atPrompt = undefined; }
   });
 });

@@ -173,6 +173,48 @@ describe("what the controller types", () => {
     expect(app.queue.view(lead.id).items.map((m) => m.text)).toEqual(["Build the shop"]);
   });
 
+  test("a goal for an orchestrator that waits at a prompt is refused, and goes in with force", async () => {
+    app.store.workspaces.put({ ...lead, role: "orchestrator" });
+    app.issues = async () => [{ number: 12, title: "Cents", body: "", url: "https://x/12", labels: [] }];
+    const api = createApi(app);
+    const ways = [(force?: any) => api["orchestrator.begin"]({ projectId: project.id, goal: "Build the shop", force }), (force?: any) => api["orchestrator.issues"]({ projectId: project.id, numbers: [12], force })];
+    const at = (app.workspaces as any).live.get(lead.id);
+    app.orchestrators.pause(project.id, "person");
+    try {
+      for (const give of ways) {
+        // One that the controller knows of, and one that only the supervisor does.
+        at.agent = { state: "waiting", since: 1, message: "Allow this?" };
+        for (const force of [undefined, false, "true", 1]) expect(await thrownBy(give(force))).toMatchObject({ line: "Allow this?" });
+        expect(typed()).toEqual([]);
+        at.agent = { state: "working", since: 1 };
+        answer = { atPrompt: { line: "And this?" } };
+        expect(await thrownBy(give())).toMatchObject({ line: "And this?" });
+        expect(await thrownBy(give())).toBeInstanceOf(AtPrompt);
+        // It wasn't told anything, so a project that is paused still is, and nothing waits to go in later.
+        expect(app.project(project.id).orchestrator?.paused).toBe("person");
+        expect(app.queue.view(lead.id).items).toEqual([]);
+        answer = undefined;
+        calls = [];
+      }
+      at.agent = { state: "waiting", since: 1, message: "Allow this?" };
+      for (const give of ways) expect(await give(true)).toMatchObject({ id: lead.id });
+      expect(typed()).toEqual(["Build the shop", expect.stringContaining("#12")]);
+      expect(calls.filter((c) => c.method === "term.type").map((c) => c.p.notAtPrompt)).toEqual([false, false]);
+      expect(app.project(project.id).orchestrator?.paused).toBeUndefined();
+    } finally { app.store.projects.put(project); }
+  });
+
+  test("force is for the prompt somebody saw: one that comes up as a stopped orchestrator starts isn't answered", async () => {
+    app.store.workspaces.put({ ...lead, role: "orchestrator" });
+    const at = (app.workspaces as any).live.get(lead.id);
+    at.state = "stopped";
+    app.workspaces.start = async () => { Object.assign(at, { state: "running", agent: { state: "waiting", since: 1 } }); return undefined as never; };
+    await app.orchestrators.begin(project.id, "Build the shop", { force: true });
+    await Bun.sleep(5);
+    expect(typed()).toEqual([]);
+    expect(app.queue.view(lead.id).items.map((m) => m.text)).toEqual(["Build the shop"]);
+  });
+
   test("a prompt that only the supervisor knows of yet refuses as well", async () => {
     const one = app.queue.add(config.id, "one");
     answer = { atPrompt: { line: "Trust this folder?\x1b[2J" } };

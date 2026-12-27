@@ -61,16 +61,24 @@ export class Messenger {
     const w = this.app.store.workspaces.get(to);
     if (!w) return this.app.store.messages.deleteWhere((m) => m.to === to);
     if (!this.app.workspaces.listens(to) || this.app.orchestrators.isPaused(w)) return;
-    const batch = this.app.store.messages.all().filter((m) => m.to === to);
+    const waiting = this.app.store.messages.all().filter((m) => m.to === to);
+    // What got no answer may have gone in. It is tried again as it was, without what came since, so that the workspace knows it.
+    const tried = waiting.find((m) => m.sending)?.sending;
+    const batch = tried ? waiting.filter((m) => m.sending === tried) : waiting;
     // The person's own queue has a say in when: see queue.ts.
     if (!this.app.queue.take(to, Math.min(...batch.map((m) => m.at)))) return;
     this.busy.add(to);
-    let told = false;
+    let told: number | undefined;
     try {
       const text = this.app.orchestrators.envelope(w, batch.map((m) => m.text));
-      const { taken } = await this.app.workspaces.link(to).call<{ taken: boolean }>("agent.tell", { text }, 20_000);
-      if (taken !== true) return;
-      told = true;
+      const sending = tried ?? newId();
+      for (const m of batch) this.app.store.messages.put({ ...m, sending });
+      const { taken, at } = await this.app.workspaces.tell(to, text, sending);
+      if (!taken) {
+        for (const m of batch) if (this.app.store.messages.get(m.id)) this.app.store.messages.put({ ...m, sending: undefined });
+        return;
+      }
+      told = at;
       this.app.search.keep(to, { by: "mindhead" }, text);
       for (const m of batch) this.app.store.messages.delete(m.id);
       this.resting.set(to, Date.now() + PAUSE_MS);

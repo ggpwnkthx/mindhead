@@ -57,6 +57,10 @@ writeFileSync(join(home, "config/harnesses.json"), JSON.stringify([{
   // Codex in name only, on OpenAI's service: it works for a moment, says its turn is over, and keeps a record of the conversation.
   id: "recorded", name: "Recorded", bin: "recorded", prompt: { via: "arg" }, resume: ["--continue"], status: "codex", native: "openai", secrets: [], domains: [],
   install: `cat > $PREFIX/bin/recorded <<'EOS'\n#!/bin/bash\n[ "$1" = --version ] && { echo recorded 1; exit; }\nwhile IFS= read -r l; do for i in 1 2 3 4; do echo ".$i"; sleep 0.5; done; mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"There"}'; done\nEOS\nchmod 755 $PREFIX/bin/recorded`,
+}, {
+  // One that has its task typed, and asks something on its own screen the first time it is started.
+  id: "asker", name: "Asker", bin: "asker", prompt: { via: "type" }, resume: ["--continue"], secrets: [], domains: [],
+  install: `cat > $PREFIX/bin/asker <<'EOS'\n#!/bin/bash\n[ "$1" = --version ] && { echo asker 1; exit; }\necho "start $*" >> ~/heard\nif [ ! -e ~/asked ]; then touch ~/asked; printf '\\033]7501;?\\033\\\\'; IFS= read -rsd '\\' -t 10 q; printf '\\033]7501;state=blocked\\033\\\\'; fi\nwhile IFS= read -r l; do echo "heard $l" >> ~/heard; done\nEOS\nchmod 755 $PREFIX/bin/asker`,
 }]));
 
 const { Controller } = await import("../../src/core/controller.ts");
@@ -219,6 +223,23 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await until("the queue goes on", async () => (await screen(id)).includes("\nONE-WAS-HEARD"), 60_000);
       await app.workspaces.remove(id, { force: true, by: "person" });
     }, 300_000);
+
+    test("a task that is typed goes in once: after a restart if it still waited, and not again after the next", async () => {
+      const { id } = await app.workspaces.create({ projectId, hostId, harness: "asker", name: "asker", prompt: "Build the API" });
+      await until("it waits at its prompt", () => state(id).state === "running" && state(id).agent.state === "waiting", 900_000);
+      const heard = async () => Buffer.from((await app.workspaces.link(id).call<{ data: string }>("fs.read", { path: "/home/agent/heard" })).data, "base64").toString().trim().split("\n").map((l) => l.trim());
+      const restart = async () => { await app.workspaces.stop(id); await app.workspaces.start(id); };
+      await Bun.sleep(3000);
+      expect(await heard()).toEqual(["start"]);
+      await restart();
+      await until("it hears its task", async () => (await heard()).length > 2);
+      expect(await heard()).toEqual(["start", "start", "heard Build the API"]);
+      await restart();
+      // Longer than a program that reads lines is waited for.
+      await Bun.sleep(7000);
+      expect(await heard()).toEqual(["start", "start", "heard Build the API", "start --continue"]);
+      await app.workspaces.remove(id, { force: true, by: "person" });
+    }, 900_000);
 
     test("ports of an agent on this machine: like local ones, with addresses that last", async () => {
       // Speaks first, answers after the client is done, sends a lot, and speaks WebSocket.

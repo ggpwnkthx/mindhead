@@ -127,7 +127,12 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return force ? [] : gone.filter((w) => w.changes).map((w) => `refs/mindhead/${w.id}/snapshot`);
   });
   const leadOf = (projectId: string) => demo.state().workspaces.find((w) => w.projectId === projectId && w.role);
-  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn }) => leadOf(p.projectId) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
+  const told = (p: { projectId: string; goal?: string; force?: boolean }) => {
+    const lead = leadOf(p.projectId);
+    if (lead?.state === "running" && p.goal?.trim()) say(lead.id, p.goal, p.force);
+    return lead;
+  };
+  const begin = (p: { projectId: string; goal?: string; hostId?: string; fillIn?: FillIn; force?: boolean }) => told(p) ?? create({ projectId: p.projectId, name: `${project(p.projectId).name}-lead`, prompt: p.goal, fillIn: p.fillIn, role: "orchestrator", hostId: p.hostId });
   /** As the controller does: at a prompt in its terminal nothing is typed without a word more. */
   const mayType = (id: string, force?: boolean) => {
     const { agent } = demo.workspace(id);
@@ -446,7 +451,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       const lead = leadOf(p.projectId);
       if (!lead) return begin({ projectId: p.projectId, goal });
       if (lead.state === "creating") throw new Error("it is just starting; tell it in a moment");
-      say(lead.id, goal);
+      say(lead.id, goal, p.force);
       return demo.workspace(lead.id);
     },
     "task.drop": (p) => change((s) => {

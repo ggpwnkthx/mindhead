@@ -35,6 +35,8 @@ export interface Hello {
   devices: boolean;
   /** What Claude Code in there last told about its plan, unchecked: Usage takes only the numbers. */
   limits?: unknown;
+  /** The last start of its agent whose task was typed, by its terminal. An older supervisor doesn't say. */
+  toldTask?: string;
 }
 
 export interface LinkEvents {
@@ -50,6 +52,8 @@ export interface LinkEvents {
   turn?(text: string): void;
   /** Claude Code told how much of its plan is used. Unchecked: Usage takes only the numbers. */
   limits?(told: unknown): void;
+  /** The task of the agent in this terminal was typed. */
+  told?(task: string): void;
   /** The agent used its `mindhead` command. */
   request(command: string, params: any): Promise<unknown>;
   /** A program in there connects to a device on this machine. */
@@ -266,6 +270,7 @@ export class Link {
           confirms: raw.confirms === true,
           devices: raw.devices === true,
           limits: raw.limits,
+          toldTask: typeof raw.toldTask === "string" ? raw.toldTask.slice(0, 100) : undefined,
         };
         this.hello = hello;
         this.peer = peer;
@@ -331,6 +336,7 @@ export class Link {
         return;
       }
       case "limits": return this.events.limits?.(data);
+      case "told": return this.events.told?.(String(data?.task));
       case "turn": return this.events.turn?.(untrusted.plain(data?.text, 4000));
       case "terminal.screen": {
         // Output that comes after this frame belongs on top of this screen.

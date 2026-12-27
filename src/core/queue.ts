@@ -31,7 +31,7 @@ import { isBlank } from "../shared/plain.ts";
 import { atPrompt, promptLine } from "../shared/prompt.ts";
 import type { AppState, SentHow, QueuedMessage, Said, TakenOut, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
-import { newId } from "./names.ts";
+import { delivery, newId } from "./names.ts";
 
 interface Turn {
   /** It has been seen working since the message went in. */
@@ -237,8 +237,10 @@ export class Queue {
     // Out of the line first, so that it isn't typed twice; back in if it couldn't be typed at all.
     if (item) this.app.store.queued.delete(item.id);
     try {
-      const how = await this.say(p.workspaceId, item?.text ?? said(p.text ?? ""), item?.by, p.force);
-      if (item) this.went(item, "sent");
+      const how = await this.say(p.workspaceId, item?.text ?? said(p.text ?? ""), item?.by, p.force, item?.id);
+      // Kept for later, or because no answer came, it is in the line again, as itself.
+      if (item && this.app.store.queued.get(item.id)) this.isBack(item);
+      else if (item) this.went(item, "sent");
       return how;
     } catch (err) {
       if (item) this.app.store.queued.put(item);
@@ -248,13 +250,13 @@ export class Queue {
   }
 
   /** Said now, as the person asked: it interrupts, and starts a turn that the queue waits out. Kept for later, it starts none. */
-  async say(workspaceId: string, text: string, by: Said["by"] = "person", force = false): Promise<SentHow> {
+  async say(workspaceId: string, text: string, by: Said["by"] = "person", force = false, message?: string): Promise<SentHow> {
     const at = Date.now();
     this.saying.set(workspaceId, (this.saying.get(workspaceId) ?? 0) + 1);
     try {
-      const how = await this.app.workspaces.say(workspaceId, text, by, force);
+      const how = await this.app.workspaces.say(workspaceId, text, by, force, message);
       // Only what went in starts a turn. Until then, and if it didn't, what was waited for before still is.
-      if (how !== "later") this.beginTurn(workspaceId, at);
+      if (how !== "later" && how !== "unsure") this.beginTurn(workspaceId, at);
       // What an orchestrator says goes into the history with what else that changes; see its send().
       if (by === "person") this.app.orchestrators.heard(workspaceId, text, how);
       return how;
@@ -272,11 +274,11 @@ export class Queue {
     if (!now || now.sentAt <= at) this.turns.set(workspaceId, { began: false, sentAt: at });
   }
 
-  /** Keeps what can't be typed yet, behind what was kept like this before and ahead of what was lined up. */
-  keep(workspaceId: string, text: string, by: Said["by"]): void {
+  /** Keeps what can't be typed yet, or may not have been, behind what was kept like this before and ahead of what was lined up. */
+  keep(workspaceId: string, text: string, by: Said["by"], id: string = newId()): void {
     const items = this.items(workspaceId);
     const at = items.findLastIndex((m) => m.first) + 1;
-    items.splice(at, 0, { id: newId(), workspaceId, text: said(text), pos: at, at: Date.now(), first: true, ...(by === "person" ? {} : { by }) });
+    items.splice(at, 0, { id, workspaceId, text: said(text), pos: at, at: Date.now(), first: true, ...(by === "person" ? {} : { by }) });
     items.forEach((m, pos) => this.app.store.queued.put({ ...m, pos }));
     this.app.changed();
   }
@@ -330,10 +332,10 @@ export class Queue {
     return true;
   }
 
-  /** It may type again. What was said started a turn, which the queue waits out; what wasn't, changed nothing. */
-  release(to: string, told: boolean): void {
+  /** It may type again. What was said, at `told`, started a turn, which the queue waits out; what wasn't, changed nothing. */
+  release(to: string, told: number | undefined): void {
     this.speaking.delete(to);
-    if (told) this.beginTurn(to, Date.now());
+    if (told !== undefined) this.beginTurn(to, told);
   }
 
   // ── Saying them ────────────────────────────────────────────────────────
@@ -374,11 +376,12 @@ export class Queue {
     if (this.app.store.messages.all().some((m) => m.to === id && m.at <= head.at)) return;
     this.speaking.add(id);
     this.going.add(head.id);
-    const at = Date.now();
+    const now = Date.now();
     try {
-      const { taken } = await this.app.workspaces.link(id).call<{ taken: boolean }>("agent.tell", { text: head.text }, 20_000);
-      if (taken !== true) return;
-      this.beginTurn(id, at);
+      const { taken, at } = await this.app.workspaces.tell(id, head.text, delivery(head.id, head.text));
+      if (!taken) return;
+      // Typed just now, or at an earlier try that got no answer.
+      this.beginTurn(id, Math.min(now, at));
       this.app.store.queued.delete(head.id);
       this.went(head, "sent");
       // Kept, so that it can be found again: see search.ts.
@@ -387,7 +390,7 @@ export class Queue {
       if (!head.by && !head.first) this.app.orchestrators.heard(id, head.text, "sent");
       this.app.changed();
     } catch {
-      // It went away in the meantime. The message is still here.
+      // It went away in the meantime. The message is still here, and if it went in all the same, the next try finds out.
     } finally {
       this.speaking.delete(id);
       this.going.delete(head.id);

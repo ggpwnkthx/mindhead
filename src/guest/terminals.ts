@@ -252,15 +252,16 @@ export class Terminal {
    * time, or two texts become one. A text with nothing in it isn't typed, or it
    * would be the Enter alone. `may` is asked right before each of the two is
    * written: there is a wait before both, and a prompt can come up in it.
+   * `sending` is called right before the Enter: from then on it is sent.
    */
-  async type(text: string, submit: boolean, may?: MayType): Promise<Typed> {
+  async type(text: string, submit: boolean, may?: MayType, sending?: () => void): Promise<Typed> {
     if (isBlank(text)) return "typed";
     while (this.typing) await this.typing;
-    this.typing = this.typeNow(text, submit, may).finally(() => { this.typing = undefined; });
+    this.typing = this.typeNow(text, submit, may, sending).finally(() => { this.typing = undefined; });
     return this.typing;
   }
 
-  private async typeNow(text: string, submit: boolean, may?: MayType): Promise<Typed> {
+  private async typeNow(text: string, submit: boolean, may?: MayType, sending?: () => void): Promise<Typed> {
     const clean = typable(text);
     // It was typed before, up to its Enter. If it still stands there, only that is missing. Where somebody cleared it, or a prompt swallowed it, it goes in again.
     const stands = !!may && submit && this.half === clean.trim() && shows(await this.visible(), clean);
@@ -284,6 +285,7 @@ export class Terminal {
       return "half";
     }
     this.half = undefined;
+    sending?.();
     this.write("\r");
     await Bun.sleep(paste ? 80 : 20);
     return "typed";
