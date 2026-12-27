@@ -2,7 +2,7 @@
 
 import { DEFAULTS } from "../core/skill-repos.ts";
 import { whatRuns } from "../core/skill-runs.ts";
-import type { PublicSkill, SkillAssessment, SkillDecision, SkillRepo } from "../shared/types.ts";
+import type { PublicSkill, RepoSkill, SkillAssessment, SkillDecision, SkillRepo } from "../shared/types.ts";
 
 const repository = "example/agent-skills";
 const commit = "4b1c6d0e9f7a2b3c5d8e1f0a6b7c9d2e3f4a5b6c";
@@ -53,6 +53,12 @@ export const demoAssessment = (at: number): SkillAssessment => ({
   id: wish.skill.rev, harness: "claude", model: "haiku", verdict: "found", at,
   findings: [{ kind: "downloads", file: "scripts/audit.sh", line: 2, quote: "npx --yes axe-core-cli \"$1\"", why: "It downloads a package without a fixed version and runs it, so what runs can change." }],
 });
+
+/** The SKILL.md of any skill in the demo's repositories. */
+export function demoSkillText({ rev, name, description }: RepoSkill): string {
+  const own = [wish, approved, refused].find((m) => m.skill.rev === rev)?.files["SKILL.md"];
+  return own ? Buffer.from(own, "base64").toString() : `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\n${description}\n`;
+}
 
 export function demoPublicSkill(rev: string) {
   // One that was added in the demo has no content of its own.

@@ -69,6 +69,14 @@ test("a group is one stop for Tab, and the arrows pick in it", async () => {
   expect(page.document.activeElement).toBe(radio("OpenAI", "Use less"));
 });
 
+test("Up and Down pick like Left and Right, and go around at the ends", async () => {
+  await show();
+  radio("OpenAI", "No preference").focus();
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp"]) await page.press(key);
+  expect(calls.map(([, p]) => (p as { bias: string }).bias)).toEqual(["more", "less", "more", "none"]);
+  expect(page.document.activeElement).toBe(radio("OpenAI", "No preference"));
+});
+
 test("one action takes all back, only while something is set, and keeps the keyboard", async () => {
   await show();
   const reset = () => page.button("Reset preferences");

@@ -23,7 +23,7 @@ import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { atPrompt, AtPrompt, type Force, promptLine } from "../shared/prompt.ts";
 import { demoIssues } from "./issues.ts";
-import { demoFetched, demoPublicSkill } from "./public-skills.ts";
+import { demoFetched, demoPublicSkill, demoSkillText } from "./public-skills.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
 import { auditOf, sha, summaryOf, terminal } from "./state.ts";
@@ -72,12 +72,17 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   /** The windows that have a message open, and what was put back already, by its id: as in core/queue.ts. */
   const editors = new Map<string, Set<string>>();
   const back = new Set<string>();
+  const repoSkill = (id: string, commit?: string) => {
+    const skill = demo.state().skillRepos.flatMap((r) => r.skills).find((k) => k.id === id && (commit === undefined || k.commit === commit));
+    if (!skill) throw new Error("Choose a skill at the current commit");
+    return skill;
+  };
   const pickSkill = (pick: SkillPick) => {
     const id = typeof pick === "string" ? pick : pick.id;
     const s = demo.state();
     if (id.includes("/")) {
-      const skill = s.skillRepos.flatMap((r) => r.skills).find((k) => k.id === id && (typeof pick === "string" || k.commit === pick.commit));
-      if (!skill || skill.why) throw new Error(skill?.why ?? "Choose a skill at the current commit");
+      const skill = repoSkill(id, typeof pick === "string" ? undefined : pick.commit);
+      if (skill.why) throw new Error(skill.why);
       const { name, rev, repository, commit, path } = skill;
       return { id: name, pick: id, rev, source: { repository, commit, path } };
     }
@@ -502,8 +507,12 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     }),
     "skill.repo.delete": ({ id }) => change((s) => drop(s.skillRepos, id)),
     "skill.repo.share": ({ id, projects }) => change((s) => { const repo = s.skillRepos.find((r) => r.id === id); if (repo) repo.projects = projects; }),
-    "skill.repo.get": () => "---\nname: example\ndescription: A demo skill.\n---\n",
-    "skill.repo.copy": (p) => change((s) => put(s.skills, { id: p.name ?? "example", description: "A demo skill.", source: { repository: p.id.split("/").slice(0, 2).join("/"), path: "example", commit: p.commit }, projects: p.projects ?? "all", at: Date.now(), files: [{ path: "SKILL.md", size: 60 }] })),
+    "skill.repo.get": ({ id, commit }) => demoSkillText(repoSkill(id, commit)),
+    "skill.repo.copy": (p) => change((s) => {
+      const { name, description, repository, path, commit, files, why } = repoSkill(p.id, p.commit);
+      if (why) throw new Error(why);
+      return put(s.skills, { id: p.name ?? name, description, source: { repository, path, commit }, projects: p.projects ?? "all", at: Date.now(), files: structuredClone(files) });
+    }),
     "skill.public.get": ({ rev }) => demoPublicSkill(rev),
     "skill.public.decide": ({ projectId, rev, approve, reason }) => change((s) => {
       const said = s.skillDecisions.find((d) => d.projectId === projectId && d.skill.rev === rev);
@@ -575,15 +584,14 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "login.renew": () => true,
     "login.out": (p) => change((s) => { const login = s.logins.find((l) => l.id === p.id); if (login) Object.assign(login, { signedIn: false, problem: undefined, account: undefined }); }),
     "usage.bias": ({ provider, bias }) => change((s) => {
-      if (!s.usage.some((u) => u.provider === provider)) {
-        // One that nothing has run on yet is only among the logins.
-        if (!s.logins.some((l) => l.id === provider)) throw new Error(`there is no provider "${provider}"`);
-        s.usage.push({ provider, windows: [], source: "unknown", at: 0 });
-      }
-      const usage = s.usage.find((u) => u.provider === provider)!;
+      // Of the git hosts only GitHub has models. Other logins, and a harness's own, are no services.
+      if (!s.logins.some((l) => l.id === provider && !l.harnessOnly && (l.group === "models" || l.id === "github"))) throw new Error(`there is no provider "${provider}"`);
+      if (bias !== "less" && bias !== "more" && bias !== "none") throw new Error("usage bias must be less, more or none");
+      let usage = s.usage.find((u) => u.provider === provider);
+      // One that nothing has run on yet is only among the logins.
+      if (!usage) s.usage.push(usage = { provider, windows: [], source: "unknown", at: 0 });
       if (bias === "none") delete usage.bias;
-      else if (bias === "less" || bias === "more") usage.bias = bias;
-      else throw new Error("usage bias must be less, more or none");
+      else usage.bias = bias;
     }),
     "usage.resetBias": () => change((s) => { for (const u of s.usage) delete u.bias; }),
     "usage.refresh": ({ provider }) => {

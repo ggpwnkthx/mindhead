@@ -26,6 +26,9 @@ export function repoName(r: Pick<SkillRepo, "id" | "url">): string | undefined {
   return r.url.replace(/\.git$/, "") === `https://github.com/${r.id}` ? DEFAULT_REPOS.find((d) => d.id === r.id)?.name : undefined;
 }
 
+/** How the error of a failed first fetch starts when its entry says so, too. */
+export const fetchFailed = (id: string): string => `${id} couldn't be fetched yet: `;
+
 /** What to say of one that has no skills yet because it wasn't fetched. */
 export function notFetched(r: Pick<SkillRepo, "waiting">): string | undefined {
   if (!r.waiting) return undefined;

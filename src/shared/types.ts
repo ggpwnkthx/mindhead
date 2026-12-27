@@ -241,6 +241,8 @@ export interface SkillRepo {
   skills: RepoSkill[];
   /** One that came with Mindhead and has yet to be fetched, at `commit`; and why the last try came to nothing. */
   waiting?: { problem?: string };
+  /** The folders that were left out when `skills` was made. Reading one of them leaves out the same. */
+  without?: string[];
 }
 
 /** A public skill as a task and its workspace keep it: where it is from, and which content it was then. */

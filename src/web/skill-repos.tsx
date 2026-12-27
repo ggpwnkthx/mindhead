@@ -1,11 +1,11 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { DEFAULT_REPOS, GUIDE, GUIDE_HEAD, notFetched, repoName } from "../shared/default-repos.ts";
+import { DEFAULT_REPOS, fetchFailed, GUIDE, GUIDE_HEAD, notFetched, repoName } from "../shared/default-repos.ts";
 import { copyNotice, skillChanges } from "../shared/skills.ts";
 import type { RepoSkill, SkillInfo, SkillRepo } from "../shared/types.ts";
 import { ProjectsPick, Rare } from "./agent-settings.tsx";
 import { sizeText } from "./skills-data.ts";
-import { attempt, plural, rpc, useApp } from "./store.ts";
+import { attempt, message, plural, rpc, useApp } from "./store.ts";
 import { Act, Button, Confirm, IconButton, Row, Switch } from "./ui.tsx";
 
 const suggestions = ["anthropics/skills", "openai/skills", "vercel-labs/agent-skills"];
@@ -57,10 +57,12 @@ function Repository({ repo: r }: { repo: SkillRepo }) {
     await attempt(() => rpc("skill.repo.share", { id: r.id, projects: on ? [...r.projects, id] : r.projects.filter((p) => p !== id) }));
     setSaving(false);
   };
+  // A fetch that failed shows at the entry. Anything else, such as a server that doesn't answer, has to be said.
+  const fetchNow = () => attempt(() => rpc("skill.repo.update", { id: r.id }).catch((err) => { if (!message(err).startsWith(fetchFailed(r.id))) throw err; }));
   return (
     <section className="card skill-card">
       <header><h2 className="grow">{name ? <>{name} <small className="muted">{r.id}</small></> : r.id}</h2>
-        {r.waiting ? <Act run={() => rpc("skill.repo.update", { id: r.id }).catch(() => { /* The entry says so itself. */ })}>{r.waiting.problem ? "Try again" : "Fetch now"}</Act> : <Act run={() => attempt(async () => setChanges(skillChanges(await rpc("skill.repo.update", { id: r.id }))))}>Update</Act>}
+        {r.waiting ? <Act run={fetchNow}>{r.waiting.problem ? "Try again" : "Fetch now"}</Act> : <Act run={() => attempt(async () => setChanges(skillChanges(await rpc("skill.repo.update", { id: r.id }))))}>Update</Act>}
         <IconButton icon={Trash2} label={`Remove ${r.id}`} onClick={() => setRemoving(true)} />
       </header>
       <small>{r.url} at <code>{r.commit}</code></small>
