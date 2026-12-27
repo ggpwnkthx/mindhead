@@ -286,3 +286,14 @@ test("the archived list: newest first, and a search looks at name, project and b
   expect(pinned(list).map((w) => w.id)).toEqual(["w33333"]);
 });
 
+
+test("a turn that failed is over, so archiving cuts none short", async () => {
+  startsOf();
+  put("w11111", "api");
+  host();
+  app.workspaces.collect = async () => { throw new Error("no work"); };
+  (app.workspaces as any).connect = () => ({ waitUp: async () => {} });
+  Object.assign(live("w11111"), { state: "running", agent: { state: "waiting", failed: true, since: 1 }, link: { hello: { ready: true }, close() {} } });
+  await app.workspaces.archive("w11111");
+  expect(app.workspaces.unarchive("w11111")).toEqual({ started: true, cut: false });
+});

@@ -15,8 +15,8 @@ export interface Back {
   cut?: boolean;
 }
 
-/** At work, about to be, or waiting for a word in the middle of it. */
-export const inTurn = (agent: Pick<Workspace["agent"], "state">): boolean => ["starting", "working", "waiting"].includes(agent.state);
+/** At work, about to be, or waiting for a word in the middle of it. A turn that failed is over, though the agent waits then. */
+export const inTurn = ({ state, asks, failed }: Pick<Workspace["agent"], "state" | "asks" | "failed">): boolean => state === "starting" || state === "working" || (state === "waiting" && (!failed || !!asks));
 export const midTurn = (w: Pick<Workspace, "state" | "agent">): boolean => w.state === "running" && inTurn(w.agent);
 
 export const isBack = (name: string, { cut }: Back): string => `${name} is back${cut ? ". The turn it was in was cut short." : ""}`;

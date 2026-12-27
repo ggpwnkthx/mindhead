@@ -2,6 +2,7 @@
 
 import { BookmarkPlus, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { inTurn } from "../shared/organizing.ts";
 import { type Checkpoint, STAGES_ALL, type Workspace } from "../shared/types.ts";
 import type { ApiResult } from "../server/api.ts";
 import { ChangesTab, type Diff, useViewed } from "./changes.tsx";
@@ -121,7 +122,7 @@ export function RestoreDialog({ w, n, onClose, onDone }: { w: Workspace; n: numb
   const [branch, setBranch] = useState(false);
   const [tell, setTell] = useState(true);
   const [anyway, setAnyway] = useState(false);
-  const busy = w.agent.state === "working" || w.agent.state === "waiting";
+  const busy = w.agent.state !== "starting" && inTurn(w.agent);
   useEffect(() => { rpc("checkpoint.plan", { id: w.id, n }).then(setPlan, (e) => setError(message(e))); }, [w.id, n]);
   const commits = plan?.commits.length ?? 0;
   const run = async () => {

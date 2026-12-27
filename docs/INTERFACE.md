@@ -372,7 +372,8 @@ of a deleted text file brings the file back.
 
 Restore checks the current diff for the same file, the same line range in the
 base version, and the same hunk text, including its displayed context. It
-refuses if that hunk is gone or Git cannot apply the reverse patch. An edit
+compares a short checksum of that text as shown, so control characters don't
+count. It refuses if that hunk is gone or Git cannot apply the reverse patch. An edit
 elsewhere can shift working-tree line numbers without preventing the restore.
 **Undo** in the notice applies the patch again. Git refuses if it no longer
 fits. The workspace keeps up to 20 undo patches in memory until it restarts.

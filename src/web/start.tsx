@@ -232,5 +232,5 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
 export function StartDialog({ onClose, ...rest }: { onClose(): void; project?: string; host?: string; several?: boolean }) {
   // On a phone the box fills the screen, and there is no Escape and nothing beside it to press.
   const narrow = useNarrow();
-  return <Dialog size="top" title={narrow ? "New agent" : undefined} onClose={onClose}><StartBox {...rest} autoFocus={!narrow} onDone={onClose} /></Dialog>;
+  return <Dialog size="top" title={narrow ? "New agent" : undefined} label="New agent" onClose={onClose}><StartBox {...rest} autoFocus={!narrow} onDone={onClose} /></Dialog>;
 }

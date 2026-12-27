@@ -434,3 +434,20 @@ describe("what a screen reader is told", () => {
     expect(said()).toBe("");
   });
 });
+
+test("the pointer over a heading reaches no hit of what was found before", async () => {
+  find = async () => results({ hits: [hit("w_dark", "old")] });
+  await open();
+  await search("old");
+  find = () => new Promise(() => {});
+  await search("new");
+  await page.point(page.get("#talk-list h4"));
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did).toEqual([]);
+  // Over the hit itself is another matter.
+  await page.point(rows()[0]!);
+  await page.press("Enter");
+  await page.pass(0);
+  expect(did[0]).toBe("closed");
+});

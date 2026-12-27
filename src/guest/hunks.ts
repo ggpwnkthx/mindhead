@@ -30,10 +30,11 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const NEWLINE = encoder.encode("\n");
 
-/** Short and steady: the same lines get the same name on both sides, whatever they are made of. The window is sent the diff as plain text, so what it isn't shown is no part of the name. */
+/** Short and steady: the same lines get the same name on both sides, whatever they are made of. Every code unit counts, both of a character that takes two. The window is sent the diff as plain text, so what it isn't shown is no part of the name. */
 function hashOf(lines: string[]): string {
   let h = 0x811c9dc5;
-  for (const c of lines.map((line) => `${withoutControls(line)}\n`).join("")) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  const text = lines.map((line) => `${withoutControls(line)}\n`).join("");
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(36);
 }
 
