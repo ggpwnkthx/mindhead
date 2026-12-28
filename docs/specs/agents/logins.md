@@ -69,6 +69,17 @@ A converted ChatGPT login gives the same access token to one of these harnesses:
 - Pi
 - Crush
 
+A person or a program that gets a refresh token can renew the access for a long time.
+Thus a refresh token of an account stays with the controller, and only a room gets it for a short time.
+A workspace is not a room.
+
+Some harnesses accept an account sign-in only together with the refresh token, for example Gemini CLI.
+Such a harness gets no account login. It operates with an API key until its maker gives a different way.
+
+A person can also sign in to a harness in a workspace. The harness then writes a refresh token there by itself.
+After an import, the controller has the original login, and the workspace needs only the usual copy.
+The files of a project login come from the person, and the controller does not know the purpose of each value in them.
+
 ### Selection and transfer
 
 The controller selects logins for the harness and gives project logins only to the projects in their scope.
@@ -127,6 +138,10 @@ After the controller saves the new credentials, it can send new workspace copies
 - **LGN-17** For a host with `logins: false`, the controller must exclude account logins from the environment of each new harness process.
 - **LGN-18** For a host with `logins: false`, the controller must exclude account and project credentials from `login.put` requests.
 - **LGN-19** For a host with `logins: false`, the controller must still select keys for the harness.
+- **LGN-43** The controller must not send the refresh token of an account to a workspace.
+- **LGN-44** If a harness needs the refresh token in its workspace, the controller must select only an API key for it.
+- **LGN-45** If only an API key operates with a harness, each client must tell the cause before a sign-in.
+- **LGN-46** After an import, the controller must replace the login in that workspace with a copy without the refresh token.
 
 ### Transfer to workspaces
 
@@ -176,6 +191,9 @@ After the controller saves the new credentials, it can send new workspace copies
 | LGN-10 | Start Claude Code with a selected Claude account. Examine the harness process environment. Expect the account token in `CLAUDE_CODE_OAUTH_TOKEN`. |
 | LGN-11, LGN-12, LGN-14, LGN-15 | Configure a GitHub login and a different `COPILOT_GITHUB_TOKEN` key. Start Copilot CLI. Expect the key. Remove the key and start Copilot CLI again. Expect the full account token. Simulate a GitHub response with no Copilot models. Start a different harness that accepts GitHub logins. Expect no GitHub model login. Restore model access and mark the login for Git only. Start each harness again. Expect no GitHub model login. |
 | LGN-13, LGN-16 | Share a Git login with one of two projects. Start one workspace in each project. Expect only the selected project's workspace to receive the Git credential file. Expect the user name and full token in that file. |
+| LGN-43 | Set up an account of each provider with a different refresh token. Start each harness. Examine the files, the process environment and the link messages of each workspace. Expect no refresh token. |
+| LGN-44, LGN-45 | Set up a Google account and an API key. Start Gemini CLI. Expect the API key and no account login. Remove the API key. Expect a refusal of the start with the cause. Start a sign-in for Gemini CLI. Expect the client to tell that only an API key operates. |
+| LGN-46 | Sign in to a harness in a workspace. Import the sign-in. Examine the account file of the workspace. Expect the access token and an empty refresh field. If the harness needs the refresh token, expect no account login in the workspace. |
 | LGN-17, LGN-18, LGN-19 | Configure a project login and an account login. Add a key for the harness. Set the host to `logins: false`. Start the workspace on that host. Expect no account login in the new process environment. Expect neither login in `login.put`. Expect the selected key in the process environment. |
 
 ### Transfer to workspaces
@@ -196,14 +214,3 @@ After the controller saves the new credentials, it can send new workspace copies
 | LGN-32, LGN-33, LGN-34, LGN-35, LGN-36 | Start renewal with an eligible local host and two eligible remote hosts. Expect a separate room on the local host. Examine the home and work mounts of the room. Expect `tmpfs`. Observe the login transfer and the renewal command. Expect the original refresh token in the room before the command starts. Repeat with the local host unavailable. Expect the room on the first eligible remote host. |
 | LGN-37, LGN-41 | Return renewal files for a different account. Expect the controller to refuse the files. Repeat for the same account with a new token that expires 30 seconds before the current token. Expect the controller to refuse the renewal. |
 | LGN-38, LGN-39 | Complete a renewal for a login that workspaces use. Expect the controller to save the new original before it sends copies. Expect a removal request for the room after the attempt. Repeat with a failed renewal. Expect a removal request for the room after that attempt. |
-
-## 7. Open items
-
-### Google refresh token
-
-Gemini CLI can use the Google refresh token to renew its access in the workspace.
-A process that gets this token can also renew account access after the access token expires.
-
-- Option A. Send the refresh token to Gemini CLI and let it renew access in the workspace.
-- Option B. Keep the refresh token in the controller and renew access in a separate room.
-- Recommendation. Select option B if Gemini CLI accepts new access tokens from the controller without a refresh token.

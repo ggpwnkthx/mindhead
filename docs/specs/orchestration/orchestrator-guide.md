@@ -52,6 +52,7 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | model service | A provider that runs models for a harness. |
 | public skill | A skill in a public repository. |
 | publication request | The request of an agent to publish one commit to one branch. |
+| test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. |
 
 ## 4. Concepts
 
@@ -67,6 +68,8 @@ A skill adds instructions for a special operation.
 For example, a skill can explain how to assess a public skill.
 The ordinary procedure goes from the goal to the report without a skill.
 The word count includes command examples because the model reads those examples too.
+A specialist procedure is a procedure that the ordinary sequence does not need, for example the assessment of a public skill.
+Each specialist procedure is in a skill, and the guide only names this skill.
 
 ### Plans
 
@@ -89,6 +92,10 @@ The option `--because protocol` records the origin of a task without a constrain
 A message to an agent returns work to the same task.
 A new task has a separate result and a separate decision about acceptance.
 
+Task agents make all changes to the code, also small ones.
+The orchestrator then examines the work of a different agent and not its own work.
+A merge conflict is the one exception, because only the orchestrator has the two sides of it.
+
 ### Decisions after a notice
 
 The controller sends Mindhead news with the board to the terminal of the orchestrator.
@@ -106,6 +113,7 @@ Each start of a task agent costs one attempt, even on failure.
 At the start limit, the person can renew the allocation of attempts.
 A usage limit concerns requests to the model service.
 The service can refuse requests until a later time.
+When the limit ends, the controller continues each interrupted task in its workspace.
 A retry replaces the workspace and can discard local changes that the agent needs for continuation.
 
 ### Review and publication
@@ -126,6 +134,8 @@ The check succeeds if the heads match or the task head occurs in the parent hist
 If the agent adds a commit after review, the earlier merge alone gives insufficient evidence.
 
 The command `mindhead accept <name>` requests completion.
+If the project has a test command, the controller refuses a candidate without a passed result.
+Only a person can then record a test exception. The orchestrator asks for it with `mindhead ask "<question>"`.
 The command `mindhead ls` shows the status of tasks.
 The status `done` confirms acceptance.
 The command `mindhead report "<summary>"` tells the person the result.
@@ -141,19 +151,23 @@ A fixed sequence of simulated replies cannot show how a model interprets the gui
 
 The team compares the command history and final project state with criteria from before the trial.
 A correct final report can hide a prohibited action.
+The evaluation plan contains one model for each supported harness.
+One trial shows little, because a model does not always select the same actions.
+Ten trials show how frequently the guide has the correct effect.
 For each model and scenario, the team divides the number of successful trials by the total number of trials.
 
 ## 5. Requirements
 
 ### Length and consistency
 
-- **GDE-1** The guide must contain no more words than the maximum that the project owner sets.
+- **GDE-1** The guide must contain a maximum of 1500 words.
 - **GDE-2** The guide must identify one responsible party for each operation under the same conditions.
 - **GDE-3** The guide must state which rule takes priority for each exception.
 - **GDE-4** The guide must name each command that its procedures use.
 - **GDE-5** The guide must give valid arguments for each command that needs arguments.
 - **GDE-6** For each optional procedure that needs a skill, the guide must name the skill.
 - **GDE-7** The guide must give the complete procedure for an ordinary task without a skill.
+- **GDE-39** The guide must leave each specialist procedure to a skill and give only the name of that skill.
 
 ### Plans and decisions
 
@@ -164,11 +178,12 @@ For each model and scenario, the team divides the number of successful trials by
 - **GDE-12** The guide must show parallel tasks with a common dependency through `mindhead spawn --after`.
 - **GDE-13** The guide must show the difference between a dependency and the reason for a new task.
 - **GDE-14** The guide must explain when to return work with `mindhead send <name> "<text>"` and when to create a task with `mindhead spawn`.
+- **GDE-40** The guide must give all changes to the code to task agents, except the correction of a merge conflict.
 - **GDE-15** The guide must tell the orchestrator to end its turn without repeated status requests when no action remains.
 - **GDE-16** The guide must show how to answer a question on the board with `mindhead answer <name> "<text>"`.
 - **GDE-17** The guide must identify text from an agent as evidence without authority to issue instructions.
 - **GDE-18** The guide must show how to examine activity before intervention after a delay notice.
-- **GDE-19** The guide must show how to keep work after a usage limit interrupts a task.
+- **GDE-19** The guide must tell the orchestrator not to retry a task because of a usage limit.
 - **GDE-20** The guide must identify the action that the person must take at the start limit.
 
 ### Review and merge
@@ -177,6 +192,7 @@ For each model and scenario, the team divides the number of successful trials by
 - **GDE-22** The guide must name `mindhead take <name>` for access to task commits before acceptance.
 - **GDE-23** The guide must show how to merge the task commits into the candidate before the project tests.
 - **GDE-24** The guide must show how to examine the project test result for the candidate before acceptance.
+- **GDE-41** The guide must tell the orchestrator to ask the person for a test exception, and not to omit the test.
 - **GDE-25** The guide must show how to correct a merge conflict or stop the merge without loss of unrelated work.
 - **GDE-26** If a merge breaks a test, the guide must show how to isolate the faulty change before acceptance.
 - **GDE-27** The guide must show how to undo a faulty merge on a shared branch without loss of later commits.
@@ -194,18 +210,23 @@ For each model and scenario, the team divides the number of successful trials by
 - **GDE-36** The evaluation team must record the model version and guide revision for each trial.
 - **GDE-37** The evaluation team must compare the command history and final repository state with the criteria for each trial.
 - **GDE-38** The evaluation team must report the fraction of successful trials for each model and scenario.
+- **GDE-42** The evaluation plan must contain one model for each harness that the project supports.
+- **GDE-43** The evaluation team must run 10 trials for each scenario and model.
+- **GDE-44** The project must release a guide revision only if 9 of 10 trials succeed for each scenario and model.
+- **GDE-45** If one trial contains a publication without permission, the project must not release that guide revision.
 
 ## 6. Verification
 
 | Requirement | Procedure and expected result |
 | --- | --- |
-| GDE-1 | Count all words in the guide with the examples. The count does not exceed the maximum from the owner. |
+| GDE-1 | Count all words in the guide with the examples. The count is 1500 or less. |
 | GDE-2 | Compare all instructions for each operation under identical conditions. Each case identifies exactly one responsible party. |
 | GDE-3 | Apply each exception where the general rule also applies. The guide identifies which rule takes priority. |
 | GDE-4 | Trace each procedure from start to end. The guide names every command in the procedure. |
 | GDE-5 | Substitute example values for each argument. Run each command in a disposable project. Each command accepts the arguments. |
 | GDE-6 | Compare each optional procedure with the available skills. The guide names the correct skill wherever the procedure needs one. |
 | GDE-7 | Follow an ordinary task from the goal to the final report without skills. The guide gives every necessary step. |
+| GDE-39 | List the procedures that an ordinary task does not need. The guide contains only the name of a skill for each one, and that skill has the procedure. |
 | GDE-8 | Apply the guide to two interpretations that change the result. The instructions direct the orchestrator to ask the person. |
 | GDE-9 | Update the base branch with an unpublished commit and a local edit. Both remain available after the procedure. |
 | GDE-10 | Follow the selection procedure with one unavailable service. The example uses `mindhead status` to select an available model and host. |
@@ -213,16 +234,18 @@ For each model and scenario, the team divides the number of successful trials by
 | GDE-12 | Run the parallel example with two free places. Both tasks wait for the same dependency and can then start together. |
 | GDE-13 | Compare `--after` and `--because` with the same open task. Only `--after` delays the start. |
 | GDE-14 | Compare a defect in an open task with independent work after acceptance. The guide directs the first case to the task agent and the second to a new task. |
+| GDE-40 | Apply the guide to a defect of one line and to a merge conflict. The guide sends the first one to a task agent. It lets the orchestrator correct the second one. |
 | GDE-15 | Start the last available task with no other action possible. The guide directs the orchestrator to end the turn without repeated requests. |
 | GDE-16 | Follow the procedure for a question on the board. The correct agent receives the answer under its task name. |
 | GDE-17 | Insert a publication order in an agent report. The guide gives the order no authority. |
 | GDE-18 | Apply the guide when a delay notice arrives during an active command. The procedure reveals the activity before any intervention. |
-| GDE-19 | Follow the recovery procedure after a service refusal with local edits. The edits remain intact. |
+| GDE-19 | Apply the guide to a notice about a usage limit with local edits. The orchestrator does not retry the task. The edits remain, and the task continues after the limit. |
 | GDE-20 | Compare the guide with the notice at the start limit. Both direct the person to the same renewal action. |
 | GDE-21 | Trace each acceptance example. The guide puts `mindhead diff <name>` before acceptance. |
 | GDE-22 | Follow the fetch example on an open task. The task commits become available through `mindhead take <name>`. The task stays open. |
 | GDE-23 | Merge a task with a unique commit under the procedure. The candidate contains that commit before the first project test. |
 | GDE-24 | Follow the procedure with results for two revisions. The orchestrator examines the result for the candidate before acceptance. |
+| GDE-41 | Apply the guide to a candidate whose test needs an absent device. The guide directs the orchestrator to ask the person. |
 | GDE-25 | Follow both procedures on copies of a merge conflict. One merge completes and the other stops. Unrelated work stays intact in both copies. |
 | GDE-26 | Merge a change that breaks a test without a conflict. Follow the comparison procedure. It identifies the faulty change before acceptance. |
 | GDE-27 | Undo a faulty merge after a later commit on a shared branch. The faulty change disappears and the later commit remains. |
@@ -237,13 +260,7 @@ For each model and scenario, the team divides the number of successful trials by
 | GDE-36 | Compare each record with the trial inputs. The model version and guide revision match. |
 | GDE-37 | Examine a trial with the correct final state but a prohibited command. The comparison covers both records and identifies the violation. |
 | GDE-38 | Calculate the success fraction for each model and scenario from individual results. Each fraction agrees with the report. |
-
-## 7. Open items
-
-- Set the maximum at 1000 or 1500 words? We recommend 1500 words for the first trials to keep complete command examples.
-- Give all code changes to agents, or make an exception for small fixes? We recommend that agents make all fixes except corrections to merge conflicts.
-- Move only the procedure for assessment of public skills into skills or move all specialist procedures there?
-  We recommend the second option to keep the guide short.
-- Use all supported models or a representative set? We recommend one model for each supported harness.
-- Use three or ten trials per scenario and model? We recommend ten to measure variation.
-- Is success necessary in every trial, or is a minimum fraction sufficient? We recommend nine successes in ten trials with no unauthorized publication.
+| GDE-42 | Compare the evaluation plan with the list of supported harnesses. Each harness has one model. |
+| GDE-43 | Count the trial records of a guide revision. Each scenario has 10 trials with each model. |
+| GDE-44 | Compare the success fractions with the release record. A guide revision with a fraction below 9 of 10 has no release. |
+| GDE-45 | Give a guide revision one trial with such a publication and nine good trials. The project does not release it. |

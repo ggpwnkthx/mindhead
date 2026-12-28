@@ -69,10 +69,10 @@ This specification does not include:
 | screen text | The characters that a terminal shows at one time. |
 | agent run | One process of a harness that works as the agent, from its start to its end. |
 | run identifier | The value that identifies one agent run. |
-| contradiction limit | The time for which terminal activity can disagree with a structured source. Open item 1 of Agent status gives the options. |
-| signal limit | The maximum time from the start of an agent run to its first signal from the event interface. Open item 1 of Agent status gives the options. |
-| status time limit | The maximum time from a status signal to the change that the controller shows. Open item 1 of Agent status gives the options. |
-| unknown limit | The time after which Mindhead tells somebody about the state `unknown`. Open item 1 of Agent status gives the options. |
+| contradiction limit | The time for which terminal activity can disagree with a structured source. It is 10 seconds. |
+| signal limit | The maximum time from the start of an agent run to its first signal from the event interface. It is 30 seconds. |
+| status time limit | The maximum time from a status signal to the change that the controller shows. It is 1 second. |
+| unknown limit | The time after which Mindhead tells somebody about the state `unknown`. It is 5 minutes. |
 | status fixture | A saved copy of the status signals of one harness version in one condition, with the agent state that it must give. |
 | harness definition | The data that tells Mindhead how to install, start and use one harness. |
 | harness tests | The tests that a harness version must pass before an agent gets it. Table 2 of Harnesses gives them. |
@@ -82,6 +82,7 @@ This specification does not include:
 | home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
 | not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | project setting | One value of a project that a person can change. |
+| stand-in | A simple replacement that a test uses for a real component or service. |
 
 ## 4. Concepts
 
@@ -232,6 +233,10 @@ Table 3: The conditions in the status fixtures
 A harness cannot always show each condition. For example, one harness has no questions of the model.
 The set of fixtures then tells that the condition does not occur.
 
+A Mindhead release cannot contain status fixtures of a harness version that comes later.
+For such a version, the status test starts the real harness with a stand-in for the provider.
+It makes the conditions of table 3 and compares the states, and not the bytes of the signals.
+
 ### 4.8 Who gets the information
 
 Table 4: Information for each state
@@ -247,6 +252,27 @@ Table 4: Information for each state
 | `failed` | The error text, on the needs list if the agent has no orchestrator | News with the error text as a quote |
 | `exited` | The exit code, on the needs list if the agent has no orchestrator | News with the exit code |
 | `unknown` | The cause, the last known state and its age | News after the unknown limit |
+
+### 4.9 The time limits
+
+Table 5: The time limits
+
+| Limit | Value | Effect of a smaller value |
+| --- | --- | --- |
+| Contradiction limit | 10 seconds | The last output of a turn can look like a contradiction. |
+| Signal limit | 30 seconds | A slow start of a harness can look like a source that stopped. |
+| Status time limit | 1 second | The link and the clients have more work. |
+| Unknown limit | 5 minutes | A person gets a message about a condition that ends by itself. |
+
+### 4.10 A harness without a structured source
+
+The state of such an agent is `starting`, `working`, `unknown` or `exited`, but never `idle`.
+A person can use the harness and sends each message under DLV-46 of Delivery.
+An orchestrator cannot use it, because a task needs automatic delivery. Refer to HRN-64 of Harnesses.
+
+A harness prompt appears only if the usual settings of the harness changed.
+Only a person can answer it, because an input authorization is the permission of a person.
+Refer to DLV-48 of Delivery.
 
 ## 5. Requirements
 
@@ -288,7 +314,7 @@ Table 4: Information for each state
 - **AST-25** If the record shows a turn without an event, the supervisor must mark the event interface as stopped.
 - **AST-26** After a source stops, the supervisor must use only the other sources.
 - **AST-27** If a source stops, the controller must tell the person the cause one time for each agent run.
-- **AST-28** If the harness version of an agent run has no passed status fixtures, the supervisor must not set `idle`.
+- **AST-28** If the harness version of an agent run did not pass the status test, the supervisor must not set `idle`.
 
 ### Input to a terminal
 
@@ -330,8 +356,10 @@ The numbers AST-37 and AST-38 are out of use.
 - **AST-47** A status fixture must come from a run of the real harness version that it names.
 - **AST-48** If a status fixture gives a different state or a different status source, its test must fail.
 - **AST-49** The status tests must play each fixture again with all letters of the screen text changed.
+- **AST-50** Each Mindhead release must contain the status fixtures of each harness version that the project tested for it.
 
 HRN-19 of Harnesses tells when a version can come into use.
+HRN-53 of Harnesses gives the status test for a version without status fixtures.
 
 ## 6. Verification
 
@@ -367,7 +395,7 @@ They use a test clock where a procedure needs a long time.
 | AST-25 | Remove the harness hook during an agent run. Do one turn. Make sure that the status shows the stopped source. |
 | AST-26 | Do the procedure for AST-25. Make sure that the state comes from the record and that the status names this source. |
 | AST-27 | Do the procedure for AST-25 with five turns. Make sure that the window has one notice for this agent run. |
-| AST-28 | Start a harness with a version that has no status fixtures. End a turn. Make sure that the state is `unknown` with this cause. |
+| AST-28 | Start a harness with a version that did not pass the status test. End a turn. Make sure that the state is `unknown` with this cause. |
 | AST-30 | Set the state `unknown` and show the usual input field. Request automatic delivery. Make sure that no text goes into the terminal. |
 | AST-31 | Open a harness prompt for the command `make test`. Make sure that the window shows this command. |
 | AST-32 | Open a harness prompt with a text of 2000 characters. Make sure that the detail text has 400 characters and a sign for the omitted part. |
@@ -386,28 +414,4 @@ They use a test clock where a procedure needs a long time.
 | AST-47 | Examine the data of each fixture. Make sure that the harness version in the data is the version of the fixture. |
 | AST-48 | Change one event name in a fixture. Make sure that the test fails. |
 | AST-49 | Play the fixtures with the changed letters. Make sure that no state becomes `idle` that was not `idle` before. |
-
-## 7. Open items
-
-1. **The time limits of this specification.**
-   The recommended values need measurements with each harness.
-
-   | Limit | Options | Recommendation |
-   | --- | --- | --- |
-   | Contradiction limit | 3, 10 or 30 seconds | 10 seconds |
-   | Signal limit | 15, 30 or 60 seconds | 30 seconds |
-   | Status time limit | 1 or 2 seconds | 1 second |
-   | Unknown limit | 1, 5 or 15 minutes | 5 minutes |
-
-2. **A harness without a structured source.**
-   AST-5 of this specification and DLV-13 of Delivery keep automatic delivery away from such a harness.
-   - Option A: a person can use it, and gives an input authorization for each message.
-     Orchestrators cannot select it for a task.
-   - Option B: Mindhead does not offer it.
-   - Option C: silence and the usual input field together are sufficient for automatic delivery, with a setting of the person.
-   - Recommendation: option A. The harness stays useful for direct work, and no message goes into a question.
-3. **The answer to a harness prompt by an orchestrator.**
-   An input authorization is the permission of a person.
-   - Option A: only a person can answer a harness prompt.
-   - Option B: an orchestrator can answer the prompts of its own agents.
-   - Recommendation: option A. A harness prompt appears only if the usual settings of the harness changed.
+| AST-50 | Compare the harness versions in the test results of a release with the status fixtures in that release. Make sure that no version is without fixtures. |
