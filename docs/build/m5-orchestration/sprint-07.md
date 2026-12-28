@@ -43,7 +43,7 @@ Expected: `M5-S6` with `done`; exit code 0; `true`.
 - Read: docs/specs/agents/harnesses.md section 4.2; docs/specs/interfaces/data-model.md table 10
 - Files: change `src/controller/harnesses/definitions.ts`; create `src/controller/harnesses/definitions-watch.ts`; change `src/controller/data-model/harness-file.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/harnesses/definitions-watch.test.ts`; change `src/controller/data-model/harness-file.test.ts`
 - Gives:
-  - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness-not-known" | "harness-not-complete">; ids(): string[]; refused: { id: string; element: string; cause: string }[]; fileProblem?: string }`
+  - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness_not_known" | "harness_not_complete">; all(): KnownHarness[]; ids(): string[]; refused: { id: string; element: string; cause: string }[]; fileProblem?: string }`
   - `watchDefinitions` in `src/controller/harnesses/definitions-watch.ts`: `watchDefinitions(deps: { path: string; clock: Clock; builtIn: BuiltInHarness[]; onChange(set: HarnessSet): void }): { present(): HarnessSet; close(): void }`
   - `harnessSet` in `src/controller/components/start-controller.ts`: `Controller.harnessSet(): HarnessSet`
 - Uses:
@@ -53,7 +53,7 @@ Expected: `M5-S6` with `done`; exit code 0; `true`.
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories) // one path or path function for each row of table 9 of docs/specs/interfaces/data-model.md` (M0-S3-T12)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T08)
   - `BUILT_IN_HARNESSES` in `src/controller/harnesses/definitions.ts`: `const BUILT_IN_HARNESSES: BuiltInHarness[]` (M3-S3-T01)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** One bad item in `harnesses.json` is refused with its element and its cause, and all other definitions stay in use.
@@ -83,7 +83,7 @@ bun test src/controller/harnesses/definitions-watch.test.ts src/controller/data-
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] A text search for `"harnesses.json"` in `src/controller/` finds one file.
@@ -142,10 +142,10 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S7-T01, M5-S7-T01b
 - Implements: HRN-13, HRN-14
 - Read: docs/specs/controller/store.md requirement STO-24
-- Files: change `src/controller/harnesses/start-agent.ts`; change `src/controller/lifecycle/start.ts`; change `src/shared/records/runs.ts`; create `src/controller/harnesses/missing-definition.test.ts`
+- Files: change `src/controller/lifecycle/agent-start.ts`; change `src/controller/lifecycle/start.ts`; change `src/shared/records/runs.ts`; create `src/controller/harnesses/missing-definition.test.ts`
 - Gives:
-  - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<{ harnessVersion: string; model?: string; provider?: string; account?: string; definition?: HarnessDefinition; startedAt: number; endedAt?: number }> // key: [workspaceId, runId]`
-  - `runDefinition` in `src/controller/harnesses/start-agent.ts`: `runDefinition(store: Store, workspaceId: string): Found<HarnessDefinition>`
+  - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<{ workspaceId: string; runId: string; harness: string; harnessVersion: string; model?: string; provider?: string; account?: string; definition?: HarnessDefinition; startedAt: number; endedAt?: number; hasAccountToken?: boolean }> // key: [workspaceId, runId]`
+  - `runDefinition` in `src/controller/lifecycle/agent-start.ts`: `runDefinition(store: Store, workspaceId: string): Found<HarnessDefinition>`
 - Uses:
   - `harnessSet` in `src/controller/components/start-controller.ts`: `Controller.harnessSet(): HarnessSet` (M5-S7-T01)
   - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: { projectId: string; hostId: string; name?: string; taskPrompt: string }): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
@@ -198,6 +198,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `fetchCatalog` in `src/controller/harnesses/public-catalog.ts`: `fetchCatalog(url: string, clock: Clock): Promise<Outcome<ModelFact[], "server_error" | "too_large" | "not_readable">>`
   - `readCatalogCopy` in `src/controller/harnesses/public-catalog.ts`: `readCatalogCopy(path: string): Promise<Found<CatalogCopy>>`
   - `setCatalog` in `src/testing/provider-server.ts`: `ProviderServer.setCatalog(answer: unknown): void`
+  - `refreshCatalog` in `src/controller/harnesses/public-catalog.ts`: `refreshCatalog(deps: { url: string; path: string; clock: Clock }): Promise<CatalogCopy>`
 - Uses:
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories) // one path or path function for each row of table 9 of docs/specs/interfaces/data-model.md` (M0-S3-T12)
@@ -294,17 +295,19 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: HRN-43
 - Secondary: CLI-16, HRN-39, HRN-42
 - Read: docs/specs/agents/harnesses.md section 4.6; docs/specs/agents/delivery.md requirement DLV-37
-- Files: create `src/cli/commands/model.ts`; change `src/cli/commands/workspaces.ts`; change `src/cli/command.ts`; change `src/controller/agent-command/resources.ts`; change `src/controller/agent-command/resources.test.ts`; create `src/cli/commands/model.test.ts`
+- Files: create `src/cli/commands/model.ts`; change `src/cli/commands/workspaces.ts`; change `src/cli/command.ts`; change `src/controller/harnesses/model-catalog.ts`; change `src/controller/agent-command/resources.ts`; change `src/controller/agent-command/resources.test.ts`; create `src/cli/commands/model.test.ts`
 - Gives:
   - `MODEL_COMMANDS` in `src/cli/commands/model.ts`: `const MODEL_COMMANDS: CommandSpec[]`
   - `mindhead model` in `src/cli/commands/model.ts`: `mindhead model [--harness <id>]`
+  - `quoteForOrchestrator` in `src/controller/harnesses/model-catalog.ts`: `quoteForOrchestrator(view: ModelView): string | undefined // absent without a description`
+  - `readResources` in `src/controller/agent-command/resources.ts`: `readResources(ctx: AgentCommandContext, caller: AgentCaller): Outcome<{ limits: ResourceLimits; network: { mode: string; allow: string[] }; hosts?: { name: string; state: string }[]; models?: { harness: string; model: string; lines: string[]; quote?: string }[] }>`
 - Uses:
   - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
   - `modelLines` in `src/shared/model-facts.ts`: `modelLines(view: ModelView, now: number): string[]` (M5-S7-T04)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
-  - `readResources` in `src/controller/agent-command/resources.ts`: `readResources(ctx: AgentCommandContext, caller: Caller): Promise<Outcome<ResourceAnswer>>` (M5-S1-T12)
+  - `readResources` in `src/controller/agent-command/resources.ts`: `readResources(ctx: AgentCommandContext, caller: AgentCaller): Outcome<{ limits: { memoryMb?: number; cpus?: number; pids?: number }; network: { mode: string; allow: string[] }; hosts?: { name: string; state: string }[]; models?: { harness: string; model: string }[] }>` (M5-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
 **Goal.** A person and an orchestrator read the permitted models with the facts about them, and the orchestrator gets a description only as a quote.
@@ -313,8 +316,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `src/cli/commands/model.ts`, export `MODEL_COMMANDS` with the command `model` and the option `--harness <id>`. Remove the command `model` from `WORKSPACE_COMMANDS`, and add `MODEL_COMMANDS` to `COMMANDS`.
 2. Without positionals, take `objects.model` from `state`. Print the `id` of each model, then each line of `modelLines` with two spaces before it. The line `description` goes through `inlineOutside` of `src/cli/quote.ts`.
 3. With `--harness`, print only the models of a provider that a login of this harness has. A provider without a login gives no line. An empty result prints `No model is known.`
-4. In `readResources` of `resources.ts`, add to each item of `models` the fields `lines: string[]` with the result of `modelLines` without the line `description`, and `quote?: string`.
-5. `quote` has the first line `From the public model catalog:` and then each line of the description with `> ` before it (HRN-43). The answer never has the description as a separate field.
+4. In `readResources` of `resources.ts`, add to each item of `models` the fields `lines: string[]` with the result of `modelLines` without the line `description`, and `quote` with the result of `quoteForOrchestrator`. Export the type of its field `limits` as `ResourceLimits`.
+5. In `model-catalog.ts`, export `quoteForOrchestrator`: the first line `From the public model catalog:` and then each line of the description with `> ` before it (HRN-43). The answer never has the description as a separate field.
 
 **Tests**
 
@@ -341,7 +344,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S7-T04b
 - Implements: HRN-45
 - Read: docs/specs/controller/projects.md section 4.2 row "Model" and requirement PRJ-13
-- Files: create `src/shared/model-choice.ts`; change `src/cli/commands/workspaces.ts`; create `src/shared/model-choice.test.ts`; create `src/cli/commands/workspaces.test.ts`
+- Files: create `src/shared/model-choice.ts`; change `src/cli/commands/workspaces.ts`; create `src/shared/model-choice.test.ts`; change `src/cli/commands/workspaces.test.ts`
 - Gives:
   - `modelChoice` in `src/shared/model-choice.ts`: `modelChoice(input: { workspace?: string; project?: string; harnessProvider: string }): { provider: string; model: string | null; from: "workspace" | "project" | "harness" }`
   - `newProviderText` in `src/shared/model-choice.ts`: `newProviderText(provider: string): string`
@@ -374,7 +377,7 @@ bun test src/shared/model-choice.test.ts src/cli/commands/workspaces.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `modelChoice` is the one function that finds the provider of a model name.
@@ -394,8 +397,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `providerOf` in `src/controller/usage/agent-provider.ts`: `providerOf(definition: HarnessDefinition, model: string | undefined): string` (M5-S6-T04)
   - `modelChoice` in `src/shared/model-choice.ts`: `modelChoice(input: { workspace?: string; project?: string; harnessProvider: string }): { provider: string; model: string | null; from: "workspace" | "project" | "harness" }` (M5-S7-T05)
-  - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Outcome<Crew>` (M5-S2-T04)
-  - `runDefinition` in `src/controller/harnesses/start-agent.ts`: `runDefinition(store: Store, workspaceId: string): Found<HarnessDefinition>` (M5-S7-T02)
+  - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Crew` (M5-S2-T04)
+  - `runDefinition` in `src/controller/lifecycle/agent-start.ts`: `runDefinition(store: Store, workspaceId: string): Found<HarnessDefinition>` (M5-S7-T02)
   - `agentView` in `src/controller/agent-status/view.ts`: `agentView(controller: Controller, workspaceId: string): AgentView | undefined` (M3-S4-T08)
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
   - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
@@ -444,7 +447,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 - Implements: HRN-49
 - Secondary: CLI-16, HRN-46
 - Read: docs/specs/interfaces/server-interface.md table 7 row `workspace.model`; docs/specs/interfaces/command-line.md section "Confirmation and force"
-- Files: create `src/controller/harnesses/calls.ts`; change `src/cli/commands/model.ts`; change `src/cli/commands/model.test.ts`; create `tests/e2e/model-change.test.ts`
+- Files: change `src/controller/harnesses/calls.ts`; change `src/cli/commands/model.ts`; change `src/cli/commands/model.test.ts`; create `tests/e2e/model-change.test.ts`
 - Gives:
   - `mindhead model` in `src/cli/commands/model.ts`: `mindhead model [--harness <id>] | mindhead model <workspace> <model>`
 - Uses:
@@ -594,7 +597,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: HRN-32
 - Read: docs/specs/agents/harnesses.md section 4.5 with table 3; docs/specs/interfaces/link-messages.md row `others`
-- Files: change `src/shared/link/catalog.ts`; change `src/supervisor/others.ts`; create `src/supervisor/others.test.ts`
+- Files: change `src/shared/link/catalog.ts`; change `src/supervisor/others.ts`; change `src/supervisor/others.test.ts`
 - Gives:
   - `OthersAnswer` in `src/shared/link/catalog.ts`: `type OthersAnswer = { processes: string[]; drafts: string[]; lastInputAgoMs: number }`
 - Uses:
@@ -620,7 +623,7 @@ bun test src/supervisor/others.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `processes` and `drafts` of the answer are unchanged.
@@ -639,7 +642,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `collectMoveFacts` in `src/controller/harnesses/move-conditions.ts`: `collectMoveFacts(controller: Controller, workspaceId: string): Promise<MoveFacts>`
 - Uses:
   - `agentView` in `src/controller/agent-status/view.ts`: `agentView(controller: Controller, workspaceId: string): AgentView | undefined` (M3-S4-T08)
-  - `runDefinition` in `src/controller/harnesses/start-agent.ts`: `runDefinition(store: Store, workspaceId: string): Found<HarnessDefinition>` (M5-S7-T02)
+  - `runDefinition` in `src/controller/lifecycle/agent-start.ts`: `runDefinition(store: Store, workspaceId: string): Found<HarnessDefinition>` (M5-S7-T02)
   - `mayMoveWithoutCommand` in `src/controller/images/move.ts`: `mayMoveWithoutCommand(input: { newerImages: boolean; age: Known<"current" | "older">; activity: AgentActivity }): Outcome<true, "not_permitted_by_project" | "no_newer_image" | "agent_works" | "not_known">` (M1-S4-T08)
 
 **Goal.** One pure function tells if an agent can move, and an unknown fact always gives no.
@@ -682,7 +685,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S7-T08b
 - Implements: HRN-35
 - Read: docs/specs/agents/harnesses.md section 4.5; docs/specs/interfaces/data-model.md table 9 rows of the home volume
-- Files: create `src/supervisor/harness-record-copy.ts`; create `src/container/main.ts`; change `src/supervisor/main.ts`; create `src/supervisor/harness-record-copy.test.ts`; create `src/supervisor/main.test.ts`
+- Files: create `src/supervisor/harness-record-copy.ts`; change `src/container/main.ts`; change `src/supervisor/main.ts`; create `src/supervisor/harness-record-copy.test.ts`; create `src/supervisor/main.test.ts`
 - Gives:
   - `saveRecord` in `src/supervisor/harness-record-copy.ts`: `saveRecord(home: string, moveId: string, paths: string[]): Promise<Outcome<true, "copy_failed" | "no_record">>`
   - `restoreRecord` in `src/supervisor/harness-record-copy.ts`: `restoreRecord(home: string, moveId: string): Promise<Outcome<true, "copy_failed" | "no_copy">>`
@@ -745,7 +748,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** An agent gets the new version with its conversation, or it has the old version and the old conversation again.
 
 **Steps**
-1. In `harness-definition.ts`, export `recordPaths`, relative to the home directory: `[".claude/projects"]` for the status interface `claude`, `[".codex/sessions"]` for `codex`, and `[".scripted"]` for the identifier `scripted`. Each other definition gives `[]`, and `moveAgent` then gives `copy_failed` (addition to the specification).
+1. In `harness-definition.ts`, export `recordPaths`, relative to the home directory: `[".claude/projects"]` for the status interface `claude`, and `[".scripted"]` for the identifier `scripted`. Each other definition gives `[]`, and `moveAgent` then gives `copy_failed` (addition to the specification).
 2. In `scheduler.ts`, add `hold(workspaceId: string): () => void` to `DeliveryScheduler`. No automatic delivery goes to this workspace until the returned function runs.
 3. In `move-agent.ts`, export `moveAgent`. Do it in `runOperation` with the steps `checked`, `copied`, `restarted` and `complete`. First hold the deliveries. Then call `collectMoveFacts` and `moveDecision` again (HRN-34). `move: false` gives `condition` with its name.
 4. Save the copy with `HostEngine.change(["exec", <main container>, <container program>, "record", "save", <moveId>, ...recordPaths])`. A result other than `success` gives `copy_failed`, and the harness still operates. The `moveId` is the operation identifier.
@@ -911,7 +914,7 @@ bun test src/controller/lifecycle/calls.test.ts src/cli/commands/workspaces.test
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `27 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No code stores a request for a later move.
@@ -1004,7 +1007,7 @@ bun test src/window/harnesses/model-select.test.tsx src/window/navigation/new-ag
 bun run check
 ```
 
-Expected: `7 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `model-select.tsx` contains no text about a source, an age or a model choice. These come from `src/shared/`.
@@ -1016,10 +1019,9 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: HRN-12, HRN-37, NAV-44
 - Read: docs/specs/window/navigation.md section 4.1 row "Settings"
-- Files: create `src/window/harnesses/harness-settings.tsx`; change `src/window/navigation/setting-places.ts`; change `src/window/main.tsx`; change `src/testing/window-pages.ts`; create `src/window/harnesses/harness-settings.test.tsx`; change `src/window/search/timeline-steps.test.ts`
+- Files: change `src/window/navigation/harness-settings.tsx`; change `src/window/navigation/setting-places.ts`; change `src/window/main.tsx`; change `src/testing/window-pages.ts`; change `src/window/navigation/harness-settings.test.tsx`; change `src/window/search/timeline-steps.test.ts`
 - Gives:
-  - `HarnessSettings` in `src/window/harnesses/harness-settings.tsx`: `HarnessSettings(): ReactNode`
-  - `ModelSettings` in `src/window/harnesses/harness-settings.tsx`: `ModelSettings(): ReactNode`
+  - `ModelSettings` in `src/window/navigation/harness-settings.tsx`: `ModelSettings(): ReactNode`
 - Uses:
   - `RefusedHarness` in `src/controller/server-interface/state.ts`: `type RefusedHarness = { id: string; refused: { element: string; cause: string } } // an object of the kind harness in the state` (M5-S7-T01b)
   - `setting.put` in `src/shared/api/state.ts`: `setting.put({ name: string; value: unknown }): { name: string; value: unknown }` (M4-S1-T07)
@@ -1028,32 +1030,33 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `fullState` in `src/testing/window-pages.ts`: `const fullState: StateObjects` (M4-S11-T01)
   - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactNode` (M4-S3-T11)
   - `toSteps` in `src/window/search/timeline-steps.ts`: `toSteps(events: readonly unknown[]): Step[]` (M4-S10-T11)
+  - `HarnessSettings` in `src/window/navigation/harness-settings.tsx`: `HarnessSettings(): ReactNode` (M4-S12-T10)
 
 **Goal.** The parts Harnesses and Models of the settings page show the versions, the refused definitions, the moves and the model facts.
 
 **Steps**
-1. In `harness-settings.tsx`, export `HarnessSettings`. It shows each object of the kind `harness` with its name, its versions and its last registry answer, and each `RefusedHarness` as `Refused: <id>, element <element>: <cause>`.
+1. In `harness-settings.tsx`, extend `HarnessSettings` of M4-S12-T10: below the harnesses, show each `RefusedHarness` as `Refused: <id>, element <element>: <cause>`.
 2. Add a checkbox `Move idle agents automatically`. It sends `setting.put` with `name: "automaticMoves"` and the new value. Below it, show each workspace with `moveWaitsFor` as `<name> has an old version and waits for: <condition>`.
 3. Export `ModelSettings`: a list of the objects of the kind `model` with `modelLines`, and the value of `modelCatalog` with the time of the copy.
-4. In `main.tsx`, register the two with `registerSettingsPart("harnesses", HarnessSettings)` and `registerSettingsPart("models", ModelSettings)`. In `setting-places.ts`, the rows `automaticMoves` and `modelCatalog` have the addresses `#/settings/harnesses` and `#/settings/models` and the method `setting.put`.
+4. In `main.tsx`, register `ModelSettings` with `registerSettingsPart("models", ModelSettings)`. `harnesses` has its registration from M4-S12-T10. In `setting-places.ts`, the rows `automaticMoves` and `modelCatalog` have the addresses `#/settings/harnesses` and `#/settings/models` and the method `setting.put`.
 5. In `window-pages.ts`, add one refused harness and two models, one without a price, to `fullState`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HRN-12: the settings page shows refused definitions` | `src/window/harnesses/harness-settings.test.tsx` | Two refusals, one with the cause `<b>x</b>`: the page contains the identifiers, the elements and the causes as characters, and no element `b`. |
+| `HRN-12: the settings page shows refused definitions` | `src/window/navigation/harness-settings.test.tsx` | Two refusals, one with the cause `<b>x</b>`: the page contains the identifiers, the elements and the causes as characters, and no element `b`. |
 | `NAV-44: the parts harnesses and models are in the settings` | same | `SettingsPage` with the part `harnesses` contains the checkbox `Move idle agents automatically`, and with the part `models` the text `price: not known`. The two do not contain `This part comes in a later version.` A click on the checkbox gives one request `setting.put` with `automaticMoves`. |
 | `HRN-37: the timeline shows the two versions` | `src/window/search/timeline-steps.test.ts` | `toSteps` for the event `{ kind: "start", text: "Moved from version 1.0.0 to 1.1.0." }` gives one step of the kind `mindhead` whose title contains `1.0.0` and `1.1.0`. |
 
 **Acceptance**
 
 ```sh
-bun test src/window/harnesses/harness-settings.test.tsx src/window/search/timeline-steps.test.ts
+bun test src/window/navigation/harness-settings.test.tsx src/window/search/timeline-steps.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `harness-settings.tsx` uses `modelLines` for each fact.
@@ -1067,7 +1070,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m5-s7.ts`; create `scripts/dev/demo-m5-s7.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
   - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: ProviderMode }): Promise<ProviderServer>` (M5-S6-T01)

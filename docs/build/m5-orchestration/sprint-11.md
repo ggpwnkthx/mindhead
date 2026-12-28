@@ -93,7 +93,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/prompts.md section 4.3 with table 2; docs/specs/interfaces/data-model.md table 6 row "Schedule"; docs/specs/interfaces/server-interface.md table 26 rows `schedule.put` and `schedule.next`
 - Files: create `src/controller/prompts/schedules.ts`; change `src/controller/prompts/calls.ts`; change `src/shared/records/texts.ts`; create `src/controller/prompts/schedules.test.ts`; change `src/controller/prompts/calls.test.ts`
 - Gives:
-  - `ScheduleRecord` in `src/shared/records/texts.ts`: `type ScheduleRecord = { name: string; projectId: string; cron?: string; at?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; on: boolean; offCause?: string; countFrom: number; lastWorkspaceId?: string }`
+  - `ScheduleRecord` in `src/shared/records/texts.ts`: `type ScheduleRecord = { id: string; name: string; projectId: string; cron?: string; at?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; on: boolean; offCause?: string; countFrom: number; lastWorkspaceId?: string }`
   - `ScheduleInput` in `src/controller/prompts/schedules.ts`: `type ScheduleInput = { id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }`
   - `putSchedule` in `src/controller/prompts/schedules.ts`: `putSchedule(controller: Controller, input: ScheduleInput, zone: string): Promise<Outcome<{ id: string; schedule: ScheduleRecord; next: number[] }, ScheduleReason>>`
   - `ScheduleReason` in `src/controller/prompts/schedules.ts`: `type ScheduleReason = "bad_name" | "name_in_use" | "bad_time" | "never" | "too_frequent" | "in_the_past" | "unknown_field" | "empty" | "too_long" | "too_many" | "not_released" | "no_workspace" | "no_structured_source" | "not_found"`
@@ -253,7 +253,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/prompts.md section 4.4; docs/specs/interfaces/data-model.md table 6 row "Schedule run"
 - Files: create `src/controller/prompts/schedule-runs.ts`; change `src/controller/lifecycle/start.ts`; change `src/shared/records/texts.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/prompts/calls.ts`; create `src/controller/prompts/schedule-runs.test.ts`; create `tests/e2e/schedule.test.ts`
 - Gives:
-  - `ScheduleRunRecord` in `src/shared/records/texts.ts`: `type ScheduleRunRecord = { state: "open" | "ended"; result?: "started" | "failed" | "skipped" | "not known"; cause?: string; rule?: string; missed: number; workspaceId?: string; endedAt?: number }`
+  - `ScheduleRunRecord` in `src/shared/records/texts.ts`: `type ScheduleRunRecord = { projectId: string; scheduleId: string; at: number; state: "open" | "ended"; result?: "started" | "failed" | "skipped" | "not known"; cause?: string; rule?: string; missed: number; workspaceId?: string; endedAt?: number }`
   - `ScheduleTimer` in `src/controller/prompts/schedule-runs.ts`: `class ScheduleTimer { constructor(deps: ScheduleTimerDeps); start(): void; stop(): void; tick(): Promise<void>; runNow(scheduleId: string): Promise<Outcome<ScheduleRunRecord & { at: number }, "not_found">> }`
   - `ScheduleTimerDeps` in `src/controller/prompts/schedule-runs.ts`: `type ScheduleTimerDeps = { store: Store; clock: Clock; zone(): string; startWork(input: ScheduledWork): Promise<Outcome<{ workspaceId: string }, string>> }`
   - `ScheduledWork` in `src/controller/prompts/schedule-runs.ts`: `type ScheduledWork = { projectId: string; harness?: string; model?: string; text: string; scheduleRun: string }`
@@ -601,7 +601,7 @@ bun test tests/e2e/command-line.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The transaction of the removal deletes all or nothing.
@@ -616,6 +616,7 @@ Expected: `8 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/prompts/scheduled-text.ts`; change `src/controller/prompts/schedules.ts`; change `src/controller/prompts/schedule-runs.ts`; change `src/controller/delivery/queue.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/prompts/schedules.test.ts`; create `src/controller/prompts/scheduled-text.test.ts`; change `tests/e2e/schedule.test.ts`
 - Gives:
   - `sendScheduledText` in `src/controller/prompts/scheduled-text.ts`: `sendScheduledText(controller: Controller, input: { workspaceId: string; scheduleId: string; scheduleRun: string; text: string }): Promise<Outcome<{ entry: string }, "not_running" | "earlier_text_waits" | "queue_full">>`
+  - `ScheduleTimerDeps` in `src/controller/prompts/schedule-runs.ts`: `type ScheduleTimerDeps = { store: Store; clock: Clock; zone(): string; startWork(input: ScheduledWork): Promise<Outcome<{ workspaceId: string }, string>>; addText(input: { workspaceId: string; scheduleId: string; scheduleRun: string; text: string }): Promise<Outcome<{ entry: string }, string>> }`
 - Uses:
   - `RELEASED_ACTIONS` in `src/controller/prompts/schedules.ts`: `const RELEASED_ACTIONS: readonly ("start" | "send")[]` (M5-S11-T02)
   - `putSchedule` in `src/controller/prompts/schedules.ts`: `putSchedule(controller: Controller, input: ScheduleInput, zone: string): Promise<Outcome<{ id: string; schedule: ScheduleRecord; next: number[] }, ScheduleReason>>` (M5-S11-T02)
@@ -633,7 +634,7 @@ Expected: `8 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 3. In `queue.ts`, give `MessageQueue.add` the optional parameter `origin?: { scheduleId: string; scheduleRun: string }`, and store it with the entry (addition to the specification). An entry with the same `scheduleRun` is not added a second time.
 4. In `scheduled-text.ts`, export `sendScheduledText`. A workspace that is not `running` gives `not_running`, and nothing starts it (TPL-42). An entry that waits with the same `scheduleId` gives `earlier_text_waits` (TPL-41).
 5. Else fill the known fields with the values of the workspace, and add the text at the end as an ordinary entry (TPL-40). It has no input authorization.
-6. In `schedule-runs.ts`, call `ScheduleTimerDeps.sendText` for the action `send`, without the rule of the last agent. `not_running` and `queue_full` give `failed`. `earlier_text_waits` gives `skipped` with the rule `An earlier text of this schedule waits.`
+6. In `schedule-runs.ts`, add `addText` to `ScheduleTimerDeps`, and call it for the action `send` without the rule of the last agent. In `start-controller.ts`, it is `sendScheduledText`. `not_running` and `queue_full` give `failed`. `earlier_text_waits` gives `skipped` with the rule `An earlier text of this schedule waits.`
 
 **Tests**
 
@@ -736,7 +737,7 @@ bun test src/cli/commands/inbox.test.ts src/window/navigation/failure-entries.te
 bun run check
 ```
 
-Expected: `6 pass`, `0 fail`; exit code 0.
+Expected: `12 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Each entry has one action at least that ends it.
@@ -752,7 +753,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/demo/m5.sh`; create `scripts/demo/m5-server.ts`; create `scripts/demo/m5-steps.ts`; create `scripts/demo/m5.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)

@@ -51,6 +51,7 @@ Expected: `M5-S5` with `done`; exit code 0; `true`.
   - `ProviderInterface` in `src/controller/usage/provider-interfaces.ts`: `interface ProviderInterface { provider: string; documented: boolean; url: string; headers(credential: Secret): Record<string, string>; read(answer: unknown): Outcome<ProviderFigure[]> }`
   - `PROVIDER_INTERFACES` in `src/controller/usage/provider-interfaces.ts`: `const PROVIDER_INTERFACES: ProviderInterface[]`
   - `askProvider` in `src/controller/usage/ask-provider.ts`: `askProvider(entry: ProviderInterface, account: string, credential: Secret, clock: Clock): Promise<Outcome<UsageFigure[], "refused_credential" | "provider_error">>`
+  - `ProviderMode` in `src/testing/provider-server.ts`: `type ProviderMode = "ok" | "silent" | "error" | "damaged" | "unauthorized"`
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -62,7 +63,7 @@ Expected: `M5-S5` with `done`; exit code 0; `true`.
 3. In `usage.ts`, export `UsageSource` and `UsageFigure`. `null` means that the value is not known. `account` is the account that the figure is about. `period` is the name of the limit period, for example `5h`, and `periodMs` its length.
 4. In `provider-interfaces.ts`, export `ProviderInterface`, `type ProviderFigure = Omit<UsageFigure, "account" | "source" | "at">` and `PROVIDER_INTERFACES` with one entry: the provider `openrouter`, `documented: true`, the address `https://openrouter.ai/api/v1/key` and the header `Authorization: Bearer <key>`. A comment names its public description `https://openrouter.ai/docs/api-reference/limits`.
 5. The `read` of `openrouter` reads `limit`, `limit_reset`, `limit_remaining` and `usage` of `data` with a `zod` schema, in which each value can be `null`. `period` is `limit_reset`, or `all` for `null`. `periodMs` is 86400000 for `daily`, 604800000 for `weekly`, 2592000000 for `monthly`, else `null`. `unit` is `USD`, `left` is `limit_remaining`, `used` is `usage`, and `endsAt` is `null`.
-6. For a `limit` above 0, `usedPercent` is `100 * (limit - limit_remaining) / limit`. Else it is `null`. Data that the schema refuses gives `unknown("not_readable", "The answer of <provider> is not readable.")`.
+6. For a `limit` above 0, `usedPercent` is `100 * (limit - limit_remaining) / limit`. Else it is `null`. Data that the schema refuses gives `unknown("bad_answer", "The answer of <provider> is not readable.")`.
 7. In `ask-provider.ts`, export `askProvider`. It sends one `GET` with `fetch` and gives each figure the source `provider`, or `provider_undocumented` for `documented: false`, and `at: clock.now()`. The status 401 or 403 gives `failure("refused_credential", "<provider> refused the credential.")`, each other status above 299 `failure("provider_error", "<provider> answered with the status <n>.")`.
 8. At `USAGE_QUESTION_LIMIT_MS = 10000 // USG-14` of `clock.after`, abort the request and give `unknown("timeout", "<provider> did not answer in 10 seconds.")`. A connection that breaks gives `unknown("connection_lost", "The connection to <provider> ended.")`.
 
@@ -71,7 +72,7 @@ Expected: `M5-S5` with `done`; exit code 0; `true`.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `USG-14: a provider without an answer in 10 seconds gives not known` | `src/controller/usage/ask-provider.test.ts` | The entry is `{ ...PROVIDER_INTERFACES[0], url: server.url + "/api/v1/key" }`, and the server is `silent`. After `TestClock.advance(9999)` the promise of `askProvider` is open. After `advance(1)` more it is `unknown` with the cause `timeout`. |
-| `USG-14 USG-18: each bad answer has its own result` | same | The modes `error` and `unauthorized` give a `failure` with `provider_error` and `refused_credential`. The mode `damaged` gives `unknown` with the cause `not_readable`. A server that was closed before the call gives `unknown` with `connection_lost`. |
+| `USG-14 USG-18: each bad answer has its own result` | same | The modes `error` and `unauthorized` give a `failure` with `provider_error` and `refused_credential`. The mode `damaged` gives `unknown` with the cause `bad_answer`. A server that was closed before the call gives `unknown` with `connection_lost`. |
 | `USG-18: one damaged answer does not stop the other providers` | same | Two servers, the first one `damaged`. `Promise.all` of two calls of `askProvider` gives `unknown` for the first one, and for the second one a `success` with 1 figure. |
 | `USG-18: the documented answer gives one figure` | same | The answer of the mode `ok` gives 1 figure with `usedPercent: 20`, `left: 400`, `unit: "USD"`, `period: "weekly"` and `source: "provider"`. `setUsage({ data: { limit: null, limit_reset: null, limit_remaining: null, usage: 3 } })` gives `usedPercent: null` and `period: "all"`. |
 
@@ -98,10 +99,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S6-T01
 - Implements: USG-6, USG-7, USG-8, USG-9
 - Read: docs/specs/agents/usage.md section 4.2 table 1 and section 4.3; docs/specs/interfaces/data-model.md table 5 row "Usage"
-- Files: create `src/controller/usage/figures.ts`; change `src/shared/usage.ts`; change `src/shared/records/credentials.ts`; change `src/controller/data-model/other-records.test.ts`; create `src/controller/usage/figures.test.ts`
+- Files: create `src/controller/usage/figures.ts`; change `src/shared/usage.ts`; change `src/shared/records/credentials.ts`; change `src/controller/data-model/credential-records.test.ts`; create `src/controller/usage/figures.test.ts`
 - Gives:
   - `UsageView` in `src/shared/usage.ts`: `type UsageView = ProviderUsage & { nextTryAt?: number; interface?: "none" | "off" | "on" }`
-  - `usageKind` in `src/shared/records/credentials.ts`: `const usageKind: RecordKind<{ account: string; figures: UsageFigure[] }> // key: [provider, period]; at most one figure for each source`
+  - `usageKind` in `src/shared/records/credentials.ts`: `const usageKind: RecordKind<{ provider: string; period: string; account: string; figures: UsageFigure[] }> // key: [provider, period]; at most one figure for each source`
   - `recordFigures` in `src/controller/usage/figures.ts`: `recordFigures(store: Store, figures: UsageFigure[]): Promise<Outcome<true, string>>`
   - `selectFigure` in `src/controller/usage/figures.ts`: `selectFigure(figures: UsageFigure[], now: number): Found<UsageFigure>`
   - `readUsage` in `src/controller/usage/figures.ts`: `readUsage(store: Store, now: number, problems?: ReadonlyMap<string, string>): UsageView[]`
@@ -115,7 +116,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The store keeps the newest figure of each source, and one function gives the figure that is in effect now.
 
 **Steps**
-1. In `credentials.ts`, change the value of `usageKind` to `{ account, figures }` with a `zod` schema for `UsageFigure` of `src/shared/usage.ts`. In `other-records.test.ts`, change the sample value of the kind `usage` to this form.
+1. In `credentials.ts`, change the value of `usageKind` to `{ provider, period, account, figures }` with a `zod` schema for `UsageFigure` of `src/shared/usage.ts`. In `credential-records.test.ts`, change the sample value of the kind `usage` to this form.
 2. In `src/shared/usage.ts`, export `UsageView`: the type `ProviderUsage` of table 16 with two optional fields that M5-S6-T10 and M5-S6-T13b fill (addition to the specification). Do not change `providerUsageSchema`: a test compares it with table 16, and it keeps unknown fields.
 3. In `figures.ts`, export `recordFigures`. In one `store.transact`, it replaces the figure of the same provider, period and source if the new `at` is later. If the `account` of the record is different, it first removes all figures of the record.
 4. Export the pure function `selectFigure` with `FIGURE_GOOD_MS = 3600000 // USG-6`. It first drops each figure whose `endsAt` is `now` or earlier (USG-8).
@@ -272,7 +273,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `providerOf` in `src/controller/usage/agent-provider.ts`: `providerOf(definition: HarnessDefinition, model: string | undefined): string`
   - `presentAccount` in `src/controller/usage/agent-provider.ts`: `presentAccount(store: Store, provider: string): Found<string>`
   - `usageCredential` in `src/controller/usage/agent-provider.ts`: `usageCredential(provider: string): Promise<Outcome<Found<Secret>, "unreadable">>`
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>`
 - Uses:
   - `loginKind` in `src/shared/records/credentials.ts`: `const loginKind: RecordKind<LoginRecord> // key: [loginId, providerId]; the row Login of table 5 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
   - `readKeys` in `src/controller/logins/credential-files.ts`: `readKeys(): Promise<Outcome<Map<string, Secret>, "unreadable">>` (M3-S7-T02)
@@ -438,6 +439,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `readGenericEvent` in `src/supervisor/agent-status/generic.ts`: `readGenericEvent(body: string, at: number): StatusSignal` (M3-S3-T07)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { readonly runId: string; readonly startedAt: number; status(): AgentStatus }` (M3-S3-T05)
+  - `notReady` in `src/shared/link/catalog.ts`: `const notReady: z.ZodType` (M2-S5-T02)
 
 **Goal.** A figure that a harness reports in its structured source leaves the workspace as one link event. Words on the screen do not.
 
@@ -477,9 +479,9 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S6-T02, M5-S6-T04, M5-S6-T06
 - Implements: USG-19, USG-20, USG-21
 - Read: docs/specs/agents/usage.md section 4.2 "Figures from a harness"
-- Files: create `src/controller/usage/harness-figures.ts`; change `src/shared/records/runs.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/transport/state-events.ts`; create `src/controller/usage/harness-figures.test.ts`
+- Files: create `src/controller/usage/harness-figures.ts`; change `src/shared/records/runs.ts`; change `src/controller/lifecycle/agent-start.ts`; change `src/controller/transport/state-events.ts`; create `src/controller/usage/harness-figures.test.ts`
 - Gives:
-  - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<{ harnessVersion: string; model?: string; provider?: string; account?: string; startedAt: number; endedAt?: number }> // key: [workspaceId, runId]`
+  - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<{ workspaceId: string; runId: string; harness: string; harnessVersion: string; model?: string; provider?: string; account?: string; startedAt: number; endedAt?: number; hasAccountToken?: boolean }> // key: [workspaceId, runId]`
   - `checkHarnessFigure` in `src/controller/usage/harness-figures.ts`: `checkHarnessFigure(raw: unknown, runAccount: string | undefined, present: Found<string>, now: number): Outcome<UsageFigure, "bad_form" | "bad_percent" | "bad_end_time" | "other_account">`
 - Uses:
   - `providerOf` in `src/controller/usage/agent-provider.ts`: `providerOf(definition: HarnessDefinition, model: string | undefined): string` (M5-S6-T04)
@@ -493,7 +495,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 **Goal.** A correct figure of a harness reaches the store. An impossible figure and a figure of an old account do not.
 
 **Steps**
-1. In `runs.ts`, add the optional fields `provider` and `account` to `agentRunKind`. In `start-agent.ts`, fill them at the start of the agent run with `providerOf` and `presentAccount`.
+1. In `runs.ts`, add the optional fields `provider` and `account` to `agentRunKind`. In `agent-start.ts`, fill them at the start of the agent run with `providerOf` and `presentAccount`.
 2. In `harness-figures.ts`, export the pure function `checkHarnessFigure`. Read `raw` with `usageReportSchema`; a refusal gives `failure("bad_form", ...)`. A `usedPercent` that is not a finite number from 0 to 100 gives `bad_percent` (USG-19).
 3. A `leftMs` that is not a finite number above 0, or that is above `periodMs`, gives `bad_end_time` (USG-20). A `runAccount` that is absent, a `present` with `found: false`, or two different accounts give `other_account` (USG-21).
 4. A `success` has the source `harness`, `at: now`, `endsAt: now + leftMs`, the present account, and `null` for `used`, `limit`, `left` and `unit`.
@@ -562,7 +564,7 @@ bun test src/supervisor/agent-status/machine.test.ts src/testing/scripted-harnes
 bun run check
 ```
 
-Expected: `22 pass`, `0 fail`; exit code 0.
+Expected: `23 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `limitEndsAt` is in the supervisor only. The status on the link has `limitLeftMs`.
@@ -636,19 +638,20 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/orchestration/supervision.md requirements SUP-29 and SUP-30
 - Files: create `src/controller/usage/agent-turns.ts`; change `src/controller/supervision/usage-limits.ts`; change `src/controller/agent-command/dispatch.ts`; change `src/controller/components/start-controller.ts`; change `src/testing/agent-bench.ts`; create `src/controller/usage/agent-turns.test.ts`
 - Gives:
-  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; news: NewsSender; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices; limits: UsageLimits }`
+  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; live: LiveStates; news: AgentNews; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices; limits: UsageLimits }`
   - `LimitEvent` in `src/controller/supervision/usage-limits.ts`: `type LimitEvent = { kind: "started" | "time_changed" | "ended"; provider: string; endsAt?: number; nextTryAt?: number }`
   - `watchAgentTurns` in `src/controller/usage/agent-turns.ts`: `watchAgentTurns(ctx: AgentCommandContext): () => void`
 - Uses:
   - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: AgentStatus) => void): () => void` (M3-S4-T07)
-  - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<{ harnessVersion: string; model?: string; provider?: string; account?: string; startedAt: number; endedAt?: number }> // key: [workspaceId, runId]` (M5-S6-T06b)
+  - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<{ workspaceId: string; runId: string; harness: string; harnessVersion: string; model?: string; provider?: string; account?: string; startedAt: number; endedAt?: number; hasAccountToken?: boolean }> // key: [workspaceId, runId]` (M5-S6-T06b)
   - `UsageLimits` in `src/controller/usage/limits.ts`: `class UsageLimits implements LimitSource { constructor(deps: { store: Store; clock: Clock }); start(): Promise<void>; onRefusal(provider: string, account: string, leftMs?: number): Promise<void>; onAnswer(provider: string, account: string): Promise<void> }` (M5-S6-T07b)
   - `agentStatusLimits` in `src/controller/supervision/usage-limits.ts`: `agentStatusLimits(ctx: AgentCommandContext): LimitSource` (M5-S3-T06)
   - `LimitSource` in `src/controller/supervision/usage-limits.ts`: `interface LimitSource { subscribe(listener: (event: LimitEvent) => void): () => void; current(provider: string): { endsAt?: number } | undefined }` (M5-S3-T06)
   - `onLimitEvent` in `src/controller/supervision/usage-limits.ts`: `onLimitEvent(ctx: AgentCommandContext, event: LimitEvent): Promise<void>` (M5-S3-T06)
-  - `limitAgent` in `src/testing/agent-bench.ts`: `AgentBench.limitAgent(workspace: string, endsAt?: number): Promise<void>` (M5-S3-T06)
+  - `limitAgent` in `src/testing/agent-bench.ts`: `limitAgent(workspace: string, endsAt?: number): Promise<void> // a member of AgentBench; endsAt is a time in milliseconds` (M5-S3-T06)
   - `usageLimitKind` in `src/shared/records/credentials.ts`: `const usageLimitKind: RecordKind<LimitState> // key: [provider]` (M5-S6-T07b)
   - `readUsage` in `src/controller/usage/figures.ts`: `readUsage(store: Store, now: number, problems?: ReadonlyMap<string, string>): UsageView[]` (M5-S6-T02)
+  - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
 
 **Goal.** The provider status comes from the structured status of all agents, and an orchestrator gets its notices from the provider status.
 
@@ -656,7 +659,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 1. In `agent-turns.ts`, export `watchAgentTurns`. It listens with `subscribe` of `src/controller/agent-status/receive.ts`, and takes the provider and the account from the newest record of `agentRunKind` of the workspace. The returned function ends it.
 2. A change into the state `limited` with the source `event` or `record` calls `ctx.limits.onRefusal` with `limitLeftMs` of the status. No other state calls it (USG-26).
 3. A change from `working` to `idle` with the source `event` or `record` is a turn that got its answer: call `ctx.limits.onAnswer`.
-4. In `dispatch.ts`, add `limits` to `AgentCommandContext`. In `start-controller.ts`, make one `UsageLimits`, put it into the context, and call `start()` and `watchAgentTurns` after the store is open. In `agent-bench.ts`, do the same with the clock of the bench.
+4. In `dispatch.ts`, add `limits` to `AgentCommandContext`. In `start-controller.ts`, make one `UsageLimits`, put it into the context, and call `start()` and `watchAgentTurns` after the store is open. In `agent-bench.ts`, do the same with the clock of the bench. `limitAgent` of the bench now also gives the status `limited` with `limitLeftMs` to the listeners of `subscribe`.
 5. In `usage-limits.ts`, add `nextTryAt` to `LimitEvent`, delete `agentStatusLimits`, and use `ctx.limits` as the `LimitSource` of `onLimitEvent`.
 6. In `onLimitEvent`, add the sentence `Next try: <time>.` to the text of `started` and `time_changed` if the event has `nextTryAt`. The time has the form of the other times of this text.
 
@@ -664,8 +667,8 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `USG-22 SUP-29: the notice has the end time of the provider status` | `src/controller/usage/agent-turns.test.ts` | `limitAgent("api-1", <now + 3600000>)` of the bench: the record of `usageLimitKind` has this `endsAt`, and `deliveredNews("lead-shop")` has one item with `refuses requests because of a usage limit` and the date and time of this end. |
-| `SUP-30: the end of the provider status gives one notice` | same | After it, `ctx.limits.onAnswer` for the provider and the account of `api-1`: `deliveredNews("lead-shop")` has exactly one more item of the kind `limit`. |
+| `USG-22 SUP-29: the notice has the end time of the provider status` | `src/controller/usage/agent-turns.test.ts` | `limitAgent("api-1", <now + 3600000>)` of the bench: the record of `usageLimitKind` has this `endsAt`, and `deliverNews("lead-shop")` has one time `refuses requests because of a usage limit`, with the date and time of this end. |
+| `SUP-30: the end of the provider status gives one notice` | same | After it, `ctx.limits.onAnswer` for the provider and the account of `api-1`: the next `deliverNews("lead-shop")` has one time `ended.`, and one more call has no text about the limit. |
 | `USG-24: a turn of a second agent ends the limit` | same | `limitAgent("api-1")`, then `solo` with the same account goes from `working` to `idle`: the record of `usageLimitKind` is absent. With a different account in its agent run, the record stays. |
 | `USG-26: no other state sets a limit` | same | The statuses `working`, `failed`, `idle` and `unknown` of `api-1` one after the other: `readUsage` gives no `limited`. |
 
@@ -693,17 +696,18 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `holdReason` in `src/controller/usage/held-tasks.ts`: `holdReason(task: { id: string; provider: string }, usage: UsageView[]): Found<UsageView>`
   - `taskProvider` in `src/controller/usage/held-tasks.ts`: `taskProvider(ctx: AgentCommandContext, projectId: string, taskId: string): Outcome<string, "task_not_known">`
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[] }>>`
 - Uses:
-  - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Outcome<Crew>` (M5-S2-T04)
+  - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Crew` (M5-S2-T04)
   - `providerOf` in `src/controller/usage/agent-provider.ts`: `providerOf(definition: HarnessDefinition, model: string | undefined): string` (M5-S6-T04)
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
   - `readUsage` in `src/controller/usage/figures.ts`: `readUsage(store: Store, now: number, problems?: ReadonlyMap<string, string>): UsageView[]` (M5-S6-T02)
-  - `beginAttempt` in `src/controller/supervision/attempts.ts`: `beginAttempt(ctx: AgentCommandContext, taskId: string): Promise<Outcome<AttemptRecord>>` (M5-S2-T02)
-  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): void` (M5-S2-T04)
-  - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Promise<Outcome<BoardRow[]>>` (M5-S2-T10)
+  - `beginAttempt` in `src/controller/supervision/attempts.ts`: `beginAttempt(ctx: AgentCommandContext, projectId: string, taskId: string): Promise<Outcome<{ number: number; record: AttemptRecord }>>` (M5-S2-T02)
+  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
+  - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Outcome<BoardRow[]>` (M5-S2-T10)
   - `limitText` in `src/shared/usage-text.ts`: `limitText(limit: { limitedUntil?: number; nextTryAt?: number }, zone: string): string` (M5-S6-T07b)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: unknown): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02b)
   - `usageLines` in `src/shared/usage-text.ts`: `usageLines(usage: UsageView, now: number): string[]` (M5-S6-T03)
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<{ hostId: string; harness: string; model?: string; skills: string[]; result?: string; workspaceId?: string }> // key: [taskId, number]` (M0-S3-T06)
 
@@ -750,7 +754,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: USG-29, USG-34, USG-44
 - Secondary: DLV-45, SUP-31, SUP-58
 - Read: docs/specs/agents/usage.md section 4.4; docs/specs/agents/delivery.md requirements DLV-32 and DLV-45; docs/specs/orchestration/supervision.md requirements SUP-31, SUP-48 and SUP-58
-- Files: create `src/controller/usage/continue-work.ts`; change `src/controller/usage/held-tasks.ts`; change `src/controller/usage/agent-turns.ts`; change `src/controller/supervision/continue-after-limit.ts`; change `src/controller/delivery/scheduler.ts`; create `src/controller/usage/continue-work.test.ts`
+- Files: create `src/controller/usage/continue-work.ts`; change `src/controller/usage/held-tasks.ts`; change `src/controller/usage/agent-turns.ts`; change `src/controller/supervision/continue-after-limit.ts`; create `src/controller/usage/continue-work.test.ts`
 - Gives:
   - `firstWork` in `src/controller/usage/continue-work.ts`: `firstWork(interrupted: { workspaceId: string; since: number }[], held: { taskId: string; at: number }[]): Found<{ workspaceId: string } | { taskId: string }>`
   - `continueFirst` in `src/controller/usage/continue-work.ts`: `continueFirst(ctx: AgentCommandContext, provider: string, since: number): Promise<void>`
@@ -758,13 +762,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `holdReason` in `src/controller/usage/held-tasks.ts`: `holdReason(task: { id: string; provider: string }, usage: UsageView[], probe?: { workspaceId?: string; taskId?: string }): Found<UsageView | { provider: string }>`
   - `continueAgent` in `src/controller/supervision/continue-after-limit.ts`: `continueAgent(ctx: AgentCommandContext, workspaceId: string, since: number): Promise<Outcome<true>>`
 - Uses:
-  - `continueAfterLimit` in `src/controller/supervision/continue-after-limit.ts`: `continueAfterLimit(ctx: AgentCommandContext, provider: string): Promise<void>` (M5-S3-T07)
+  - `continueAfterLimit` in `src/controller/supervision/continue-after-limit.ts`: `continueAfterLimit(ctx: AgentCommandContext, provider: string, number: number): Promise<void>` (M5-S3-T07)
   - `usageProbeKind` in `src/shared/records/credentials.ts`: `const usageProbeKind: RecordKind<{ workspaceId?: string; taskId?: string; since: number; at: number }> // key: [provider]` (M5-S6-T07b)
-  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): void` (M5-S2-T04)
+  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
   - `usageLimitKind` in `src/shared/records/credentials.ts`: `const usageLimitKind: RecordKind<LimitState> // key: [provider]` (M5-S6-T07b)
   - `LimitInfo` in `src/controller/delivery/scheduler.ts`: `interface LimitInfo { ended(workspaceId: string): boolean }` (M3-S5-T08)
   - `watchAgentTurns` in `src/controller/usage/agent-turns.ts`: `watchAgentTurns(ctx: AgentCommandContext): () => void` (M5-S6-T07c)
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<{ hostId: string; harness: string; model?: string; skills: string[]; result?: string; workspaceId?: string }> // key: [taskId, number]` (M0-S3-T06)
+  - `setLimitInfo` in `src/controller/delivery/scheduler.ts`: `setLimitInfo(controller: Controller, info: LimitInfo): void` (M5-S3-T07)
 
 **Goal.** When a limit ends, one interrupted agent or held task goes first, and the others follow only after it gets an answer.
 
@@ -772,7 +777,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `continue-work.ts`, export the pure function `firstWork`. It gives the interrupted agent with the lowest `since`, else the held task with the lowest `at`, else `ABSENT`.
 2. In `continue-after-limit.ts`, move the text for one agent into `continueAgent`, with the delivery key `continue:<workspace>:<since>`. `continueAfterLimit` now only calls `continueFirst`.
 3. Export `continueFirst`. In one transaction it selects the work with `firstWork` and writes the record of `usageProbeKind`. Then it calls `continueAgent` for an agent, or `onSupervisionEvent` for a task. An existing record of `usageProbeKind` stays, thus a restart selects no second one.
-4. Export `limitEnded`. If a record of `usageProbeKind` exists, it gives `true` only for its `workspaceId`. Else it gives `true` if no record of `usageLimitKind` exists. In `scheduler.ts`, replace the stand-in of `LimitInfo` by this function (DLV-45, USG-29).
+4. Export `limitEnded`. If a record of `usageProbeKind` exists, it gives `true` only for its `workspaceId`. Else it gives `true` if no record of `usageLimitKind` exists. `watchAgentTurns` gives `setLimitInfo` a `LimitInfo` whose `ended` calls it with the provider of the newest agent run (DLV-45, USG-29). It takes the place of the earlier `LimitInfo`.
 5. `holdReason` gets the parameter `probe`: a task with the `taskId` of the probe is not held, and each other task of this provider is held as long as a probe exists.
 6. In `agent-turns.ts`, when the agent of the probe gets its answer, delete the record, then call `continueAgent` for each other interrupted agent and `onSupervisionEvent` for each project (USG-44).
 7. When the agent of the probe is `limited` again, delete the record before `onRefusal`. If its agent run ends, or its state is `unknown` for `PROBE_UNKNOWN_LIMIT_MS = 900000` (addition to the specification), delete the record and call `continueFirst` again.
@@ -814,10 +819,10 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Files: create `src/testing/jump-clock.ts`; change `src/testing/e2e-target.ts`; create `src/testing/jump-clock.test.ts`; create `tests/e2e/usage-limit.test.ts`
 - Gives:
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }`
-  - `restartController` in `src/testing/e2e-target.ts`: `E2eTarget.restartController(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>`
+  - `restartTarget` in `src/testing/e2e-target.ts`: `E2eTarget.restartTarget(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>`
 - Uses:
   - `E2eTarget` in `src/testing/e2e-target.ts`: `interface E2eTarget { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; controller: Controller; cleanup(): Promise<void> }` (M3-S3-T02)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `agentView` in `src/controller/agent-status/view.ts`: `agentView(controller: Controller, workspaceId: string): AgentView | undefined` (M3-S4-T08)
@@ -828,8 +833,8 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `jump-clock.ts`, export `JumpClock`. `now()` is the time of `base` plus the sum of all jumps. `after(ms, run)` waits on `base`. `jump(ms)` adds to the sum and runs each waiting timer whose time has come, in the sequence of their times. The operations of a real workspace thus continue in real time.
-2. In `e2e-target.ts`, add `restartController` to `E2eTarget`. It stops the controller of the target, starts it again on the same `home` with `startController` and the given options, and puts it into `controller`. An option that is absent has its usual default.
-3. In the test, call `target.restartController({ clock })` with `clock = new JumpClock(systemClock)`. Start two workspaces with `startScriptedWorkspace` and the prompt `$ !refuse 60`, and wait until `agentView` gives `limited` for each one.
+2. In `e2e-target.ts`, add `restartTarget` to `E2eTarget`. It stops the controller of the target, starts it again on the same `home` with `startController` and the given options, and puts it into `controller`. An option that is absent has its usual default.
+3. In the test, call `target.restartTarget({ clock })` with `clock = new JumpClock(systemClock)`. Start two workspaces with `startScriptedWorkspace` and the prompt `$ !refuse 60`, and wait until `agentView` gives `limited` for each one.
 4. Read the two terminals for 5 seconds of real time: a comment gives the reason for the wait. Then call `clock.jump(3660000)`.
 
 **Tests**
@@ -863,13 +868,14 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Gives:
   - `nextTryAt` in `src/controller/usage/limit-try.ts`: `nextTryAt(refusedAt: number, tries: number): number`
 - Uses:
-  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; news: NewsSender; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices; limits: UsageLimits }` (M5-S6-T07c)
+  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; live: LiveStates; news: AgentNews; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices; limits: UsageLimits }` (M5-S6-T07c)
   - `continueFirst` in `src/controller/usage/continue-work.ts`: `continueFirst(ctx: AgentCommandContext, provider: string, since: number): Promise<void>` (M5-S6-T09)
   - `watchAgentTurns` in `src/controller/usage/agent-turns.ts`: `watchAgentTurns(ctx: AgentCommandContext): () => void` (M5-S6-T07c)
   - `UsageView` in `src/shared/usage.ts`: `type UsageView = ProviderUsage & { nextTryAt?: number; interface?: "none" | "off" | "on" }` (M5-S6-T02)
   - `usageLimitKind` in `src/shared/records/credentials.ts`: `const usageLimitKind: RecordKind<LimitState> // key: [provider]` (M5-S6-T07b)
   - `limitText` in `src/shared/usage-text.ts`: `limitText(limit: { limitedUntil?: number; nextTryAt?: number }, zone: string): string` (M5-S6-T07b)
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<{ hostId: string; harness: string; model?: string; skills: string[]; result?: string; workspaceId?: string }> // key: [taskId, number]` (M0-S3-T06)
+  - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
 
 **Goal.** If the provider gives no end time, the controller sends one careful request at growing intervals and shows its time as a plan.
 
@@ -888,7 +894,7 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 | `USG-45 USG-46: tries come after 15, 30, 60 and 60 minutes` | `src/controller/usage/limit-try.test.ts` | `api-1` is `limited` without an end time, and each text makes it `limited` again. On the clock of the bench, its terminal gets texts at 15, 45, 105 and 165 minutes after the first refusal, and at no other time. |
 | `USG-45: a missed try occurs one time after a restart` | same | After the first refusal, a new context starts 180 minutes later on the same store. The terminal of `api-1` gets exactly 1 text. |
 | `USG-47: an interrupted agent gets the try` | same | `api-1` is `limited` and one task is held. After 15 minutes `api-1` got 1 text, the task is `planned`, and the number of records of `attemptKind` is the same as before. |
-| `SUP-30: the notice has the time of the next try` | same | `deliveredNews("lead-shop")` contains `Next try: ` with the time 15 minutes after the refusal, and the words `End: not known.` |
+| `SUP-30: the notice has the time of the next try` | same | `deliverNews("lead-shop")` contains `Next try: ` with the time 15 minutes after the refusal, and the words `End: not known.` |
 | `USG-48: the next try is not an end time` | `src/shared/usage-text.test.ts` | `limitText({ nextTryAt: 0 }, "UTC")` gives `end time not known, next try at 1970-01-01 00:00`, which does not contain `ends at`. |
 
 **Acceptance**
@@ -948,7 +954,7 @@ bun test src/controller/usage/limit-entries.test.ts src/window/navigation/failur
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `8 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `mindhead inbox` prints the entry without new code for this kind.
@@ -971,8 +977,8 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `usage.bias` in `src/shared/api/accounts.ts`: `usage.bias({ provider: string; bias: "more" | "less" | "none" }): { provider: string; bias: string }` (M4-S1-T09)
   - `usage.resetBias` in `src/shared/api/accounts.ts`: `usage.resetBias({}): null` (M4-S1-T09)
   - `readUsage` in `src/controller/usage/figures.ts`: `readUsage(store: Store, now: number, problems?: ReadonlyMap<string, string>): UsageView[]` (M5-S6-T02)
-  - `batchEnd` in `src/controller/supervision/news.ts`: `batchEnd(ctx: AgentCommandContext, workspaceId: string): Promise<string>` (M5-S3-T01)
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
+  - `boardForBatch` in `src/controller/supervision/news.ts`: `boardForBatch(ctx: AgentCommandContext, workspaceId: string): string | undefined` (M5-S3-T01)
 
 **Goal.** A person sets a preference for each provider, each orchestrator gets it as advice, and it changes no selection.
 
@@ -981,14 +987,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 2. In `preferences.ts`, export `setPreference`. An `actor.kind` other than `person` gives `failure("not_a_person", "Only a person can change a preference.")`. Else it writes the changed object with `SettingsFile.set` for the setting `usageBias`. `none` removes the name. A failure of the write gives `not_saved`.
 3. Export `resetPreferences(settings: SettingsFile, actor: Actor)` with the same result type, which writes `{}`, and `readPreferences`, which gives the present object.
 4. In `calls.ts`, add the handlers `usage.bias` and `usage.resetBias` with the actor `{ kind: "person", via: "window" }`. A provider without a login, a definition or a figure gives the error `parameter-not-valid`. In `figures.ts`, `readUsage` takes the preferences as an additional optional parameter for `bias`.
-5. In `batchEnd` of `news.ts`, add below the board of an orchestrator one line for each preference: `The person prefers to use <provider> more.` or `The person prefers to use <provider> less.`
+5. In `boardForBatch` of `news.ts`, add below the board of an orchestrator one line for each preference: `The person prefers to use <provider> more.` or `The person prefers to use <provider> less.`
 6. Do not read a preference in code that selects a harness, a model or a host (USG-38).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `USG-36: a preference stays after a restart in all projects` | `src/controller/usage/preferences.test.ts` | On the bench, set `more` for `scripted`, and open the settings file again. `batchEnd` for `lead-shop` and for `lead-blog` contains `The person prefers to use scripted more.` |
+| `USG-36: a preference stays after a restart in all projects` | `src/controller/usage/preferences.test.ts` | On the bench, set `more` for `scripted`, and open the settings file again. `boardForBatch` for `lead-shop` and for `lead-blog` contains `The person prefers to use scripted more.` |
 | `USG-37: the reset sets each preference to none` | same | Two preferences and one reset: the file has `"usageBias": {}`, and its other setting `keptTextDays` has the same value as before. |
 | `USG-38: a preference does not change a selection` | same | With `less` for `scripted`, `mindhead spawn --harness scripted` of `lead-shop` makes an attempt with `harness: "scripted"`. |
 | `USG-39: an agent cannot change a preference` | same | `setPreference` with `{ kind: "agent", workspaceId: "api-1" }` and with `{ kind: "orchestrator", workspaceId: "lead-shop" }` gives `failure` with `not_a_person`, and `readPreferences` gives `{}`. `dispatchAgentRequest` with the method `agent.usage.bias` gives a `failure`. |
@@ -1164,14 +1170,14 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m5-s6.ts`; change `tests/e2e/usage-limit.test.ts`
 - Gives: none
 - Uses:
-  - `restartController` in `src/testing/e2e-target.ts`: `E2eTarget.restartController(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>` (M5-S6-T09b)
+  - `restartTarget` in `src/testing/e2e-target.ts`: `E2eTarget.restartTarget(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>` (M5-S6-T09b)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
   - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: ProviderMode }): Promise<ProviderServer>` (M5-S6-T01)
   - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(access: EngineAccess, args: string[], options?: { timeoutMs?: number }): Promise<Outcome<string>>` (M1-S1-T07)
-  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text: string, options: { crew?: Crew; hostId?: string }): Promise<Outcome<{ workspaceId: string; started: boolean }>>` (M5-S2-T01)
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: unknown): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02)
+  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text?: string, hostId?: string): Promise<Outcome<{ workspaceId: string; started: boolean }>>` (M5-S2-T01)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[] }>>` (M5-S6-T08)
   - `listContainers` in `src/controller/engine-results/container-list.ts`: `listContainers(access: EngineAccess): Promise<Outcome<EngineContainer[]>>` (M1-S1-T09)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `mindhead usage` in `src/cli/commands/usage.ts`: `mindhead usage [--now]` (M5-S6-T03b)
   - `mindhead usage bias` in `src/cli/commands/usage.ts`: `mindhead usage bias <provider> <more/less/none> | mindhead usage bias --reset` (M5-S6-T12b)
@@ -1180,7 +1186,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 **Goal.** An end-to-end test shows that usage questions never go through a workspace, and one script shows the deliveries.
 
 **Steps**
-1. In the first test, call `target.restartController({ clock, providerInterfaces })` with a `JumpClock` and the entry of `openrouter` with `provider: "scripted"` and the address of a server of `startProviderServer`. Store a key for `scripted` with `login.token`. Start one scripted workspace in the mode `public` and call `clock.jump(360000)`.
+1. In the first test, call `target.restartTarget({ clock, providerInterfaces })` with a `JumpClock` and the entry of `openrouter` with `provider: "scripted"` and the address of a server of `startProviderServer`. Store a key for `scripted` with `login.token`. Start one scripted workspace in the mode `public` and call `clock.jump(360000)`.
 2. Read the log of the gate container of the workspace with `readEngine(target.engine, ["logs", <gate container>])`.
 3. In the second test, start an orchestrator with `beginGoal` and let it run `$ !refuse 60`. Then plan a task with `planTask` for `lead`, and list the containers with `listContainers`.
 4. `demo-m5-s6.ts` starts a controller with `startController` and `serveController` in its own process, on a temporary `MINDHEAD_HOME`, with a `JumpClock` and a server of `startProviderServer`. All other steps use the `mindhead` command in a child process.

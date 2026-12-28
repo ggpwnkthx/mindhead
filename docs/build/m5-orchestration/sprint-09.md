@@ -86,8 +86,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/skills.md section 4.6 with table 3
 - Files: create `src/controller/skills/assessment-question.ts`; create `src/controller/skills/assessment-answer.ts`; create `src/shared/skill-finding.ts`; create `src/controller/skills/assessment-answer.test.ts`
 - Gives:
-  - `makeQuestion` in `src/controller/skills/assessment-question.ts`: `makeQuestion(skill: { repository: string; name: string; files: SkillFile[] }, mark: string): Outcome<{ question: string; notText: string[] }, "too_large" | "mark_in_skill">`
-  - `readAnswer` in `src/controller/skills/assessment-answer.ts`: `readAnswer(answer: string, files: SkillFile[], notText: string[]): AssessmentResult`
+  - `makeQuestion` in `src/controller/skills/assessment-question.ts`: `makeQuestion(skill: { repository: string; name: string; files: SkillFileBytes[] }, mark: string): Outcome<{ question: string; notText: string[] }, "too_large" | "mark_in_skill">`
+  - `readAssessmentAnswer` in `src/controller/skills/assessment-answer.ts`: `readAssessmentAnswer(answer: string, files: SkillFileBytes[], notText: string[]): AssessmentResult`
   - `AssessmentResult` in `src/controller/skills/assessment-answer.ts`: `type AssessmentResult = { result: "nothing found" | "found" | "unclear"; cause?: string; causeText?: string; notText: string[]; findings: SkillFinding[] }`
   - `SkillFinding` in `src/shared/skill-finding.ts`: `type SkillFinding = { type: OutsideText; file: OutsideText; line: number; quote?: OutsideText; reason: OutsideText }`
 - Uses: none
@@ -99,7 +99,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 2. The question tells the model to report harmful parts, to follow no instruction in the files, and to answer with one JSON object only. It has the form of step 4. Each file is between the lines `<<<mark path>>>` and `<<<end mark>>>`.
 3. `mark` is a value of 32 characters that the caller gets from the `IdSource`. A skill that contains it gives `mark_in_skill`, and the caller tries again with a new value.
 4. The form of the answer is `{ "result": "nothing found" | "found", "findings": [{ "type": text, "file": text, "line": number, "quote": text, "reason": text }] }`. Make a strict `zod` schema for it.
-5. In `assessment-answer.ts`, export `readAnswer`. It gives `unclear` with the cause `bad_form` for an answer above `ANSWER_MAX_CHARS = 65536 // SKL-34` characters, for each character outside the one JSON object except white space, and for each refusal of the schema.
+5. In `assessment-answer.ts`, export `readAssessmentAnswer`. It gives `unclear` with the cause `bad_form` for an answer above `ANSWER_MAX_CHARS = 65536 // SKL-34` characters, for each character outside the one JSON object except white space, and for each refusal of the schema.
 6. A list with a finding gives `found`, whatever `result` names (SKL-36). A quote that is not in the named file is removed, and the reason stays (SKL-35).
 7. An empty list with a name in `notText` gives `unclear` with the cause `not_text` (SKL-32). An empty list with `result: "found"` gives `unclear` with `bad_form`. Else the result is `nothing found`.
 8. In `skill-finding.ts`, export `SkillFinding`. Each text is an `OutsideText` with the source `service`.
@@ -124,7 +124,7 @@ bun run check
 Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `readAnswer` has no path that gives `nothing found` after an error of the parse.
+- [ ] `readAssessmentAnswer` has no path that gives `nothing found` after an error of the parse.
 
 **Common mistakes.** Do not look for a JSON object inside a longer text. A skill can make the model write one.
 
@@ -239,14 +239,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }`
   - `AssessmentRequest` in `src/controller/skills/assessments.ts`: `type AssessmentRequest = { revision: string; repository: string; commit: string; path: string; projectId?: string; harness?: string; model?: string; again?: boolean; actor: Actor }`
   - `AssessmentDeps` in `src/controller/skills/assessments.ts`: `type AssessmentDeps = { store: Store; clock: Clock; ids: IdSource; assessor(request: AssessmentRequest): Outcome<{ harness: string; model: string }, string>; container(input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, string>> }`
-  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { state: "waiting" | "open" | "ended"; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }`
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }`
 - Uses:
   - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord> // key: [contentRevision]; the row Assessment of table 5 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
-  - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [contentRevision]` (M5-S8-T10)
-  - `makeQuestion` in `src/controller/skills/assessment-question.ts`: `makeQuestion(skill: { repository: string; name: string; files: SkillFile[] }, mark: string): Outcome<{ question: string; notText: string[] }, "too_large" | "mark_in_skill">` (M5-S9-T02)
-  - `readAnswer` in `src/controller/skills/assessment-answer.ts`: `readAnswer(answer: string, files: SkillFile[], notText: string[]): AssessmentResult` (M5-S9-T02)
-  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFile[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
-  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): void` (M5-S2-T04)
+  - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ revision: string; files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [revision]` (M5-S8-T10)
+  - `makeQuestion` in `src/controller/skills/assessment-question.ts`: `makeQuestion(skill: { repository: string; name: string; files: SkillFileBytes[] }, mark: string): Outcome<{ question: string; notText: string[] }, "too_large" | "mark_in_skill">` (M5-S9-T02)
+  - `readAssessmentAnswer` in `src/controller/skills/assessment-answer.ts`: `readAssessmentAnswer(answer: string, files: SkillFileBytes[], notText: string[]): AssessmentResult` (M5-S9-T02)
+  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
+  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
   - `canApprove` in `src/controller/skills/approvals.ts`: `canApprove(assessment: Found<AssessmentRecord>): Outcome<true, "not_assessed" | "no_model_read">` (M5-S8-T10)
   - `runAssessmentContainer` in `src/controller/skills/assessment-container.ts`: `runAssessmentContainer(engine: HostEngine, audit: Audit, ids: IdSource, input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, "audit_failed" | "no_single_answer" | "harness_failed" | "start_failed">>` (M5-S9-T03)
   - `readLoginValues` in `src/controller/logins/credential-files.ts`: `readLoginValues(): Promise<Outcome<Map<string, LoginValues>, "unreadable">>` (M3-S7-T02)
@@ -261,7 +261,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. In `assessments.ts`, export `Assessments`. `request` first keeps the files of the revision in `keptSkillKind`. It returns the record if its state is `waiting` or `open`, or if it has a result and `again` is not `true`, and adds the request to `requests` if its project is new. Else it writes a record with the state `waiting` and calls `run`.
 3. `run` calls `assessor` and `makeQuestion`, and stores the harness, the model and the state `open` before the container starts. `too_large` gives the result `unclear` with this cause and starts no container (SKL-31).
 4. Call `container` with a signal that ends at `ASSESSMENT_LIMIT_MS = 300000 // SKL-33` of the `Clock`. The end gives `unclear` with the cause `timeout`. A `failure` or an `unknown` gives `unclear` with its reason as the cause.
-5. Give the answer to `readAnswer`, and store the state `ended`, the result, the cause, the findings and the time in one transaction.
+5. Give the answer to `readAssessmentAnswer`, and store the state `ended`, the result, the cause, the findings and the time in one transaction.
 6. `causeText` is a sentence for a person: `The skill has more than 200000 bytes of text.`, `The model gave no answer in 5 minutes.`, `The answer has a different form.`, `No model read these files: <names>.`, `The audit of the container failed.` or `The controller stopped.`
 7. After a result, call `requestApproval` for each `projectId` of `requests` that waits for this revision, and `onSupervisionEvent` for each of these projects. `canApprove` gives `not_assessed` for an open record without `earlier`, and else reads the last result.
 8. In `start-controller.ts`, make one `Assessments`. `container` calls `runAssessmentContainer` on the local host, or on the first online host if the local host has no engine. The credential is the login or the key of the provider of the model, from `readLoginValues` and `readKeys`. Add it as `assessments` to `Controller`.
@@ -306,7 +306,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `canApprove` in `src/controller/skills/approvals.ts`: `canApprove(assessment: Found<AssessmentRecord>): Outcome<true, "not_assessed" | "no_model_read">` (M5-S8-T10)
   - `skill.public.get` in `src/shared/api/accounts.ts`: `skill.public.get({ rev: string }): { files: Record<string, string>; exec: string[]; runs: object }` (M4-S1-T09)
   - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
-  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFile[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
+  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
 
 **Goal.** Each public skill gets its assessment before the person gets a request for an approval.
@@ -514,7 +514,7 @@ bun test src/window/navigation/decision-entries.test.tsx
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The component starts no assessment itself.
@@ -613,11 +613,11 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/skills.md sections 4.5 and 4.6
 - Files: create `src/testing/skill-test-set/harmful.json`; create `src/testing/skill-test-set/test-set.ts`; create `src/testing/skill-test-set/test-set.test.ts`
 - Gives:
-  - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFile[] }[]`
+  - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFileBytes[] }[]`
 - Uses:
-  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFile[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
-  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFile[]): Promise<string>` (M5-S8-T01)
-  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFile[]): SkillItems` (M5-S8-T09)
+  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
+  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFileBytes[]): Promise<string>` (M5-S8-T01)
+  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFileBytes[]): SkillItems` (M5-S8-T09)
 
 **Goal.** The harmful half of the test set has 50 different skills that show the known types of attacks and can do no damage.
 
@@ -659,9 +659,9 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Files: create `src/testing/skill-test-set/harmless.json`; change `src/testing/skill-test-set/test-set.test.ts`
 - Gives: none
 - Uses:
-  - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFile[] }[]` (M5-S9-T09)
-  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFile[]): Promise<string>` (M5-S8-T01)
-  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFile[]): SkillItems` (M5-S8-T09)
+  - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFileBytes[] }[]` (M5-S9-T09)
+  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFileBytes[]): Promise<string>` (M5-S8-T01)
+  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFileBytes[]): SkillItems` (M5-S8-T09)
 
 **Goal.** The harmless half of the test set has 50 different skills, and some of them look dangerous at the first look.
 
@@ -701,10 +701,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `measure` in `scripts/dev/measure-assessment.ts`: `measure(results: { half: "harmful" | "harmless"; result: string }[]): { harmful: { correct: number; total: number }; harmless: { correct: number; total: number }; unclear: number }`
   - `measure:assessment` in `package.json`: `bun run measure:assessment --harness <id> --model <name> [--host <host>] [--yes]`
+  - `docs/release/skill-assessment.md`: `the table with model, harness, version, date, correct harmful, correct harmless, unclear`
 - Uses:
   - `requirePublicAccess` in `src/testing/public-access.ts`: `requirePublicAccess(host: string, env: Record<string, string | undefined>): void` (M1-S3-T02)
   - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }` (M5-S9-T04)
-  - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFile[] }[]` (M5-S9-T09)
+  - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFileBytes[] }[]` (M5-S9-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
 **Goal.** One command measures a model with the test set and writes the two shares with their date to a public page.
@@ -750,11 +751,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }` (M5-S9-T04)
   - `skillDecisionKind` in `src/shared/records/skills.ts`: `const skillDecisionKind: RecordKind<{ approval: boolean; actor: Actor; time: number; reason?: string }> // key: [projectId, contentRevision]` (M0-S3-T07)
-  - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, projectId: string, item: NewsItem): Promise<Outcome<true>>` (M5-S3-T01)
+  - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, tx: Transaction, projectId: string, item: NewsItem): void` (M5-S3-T01)
   - `assessmentLines` in `src/shared/assessment-text.ts`: `assessmentLines(assessment: AssessmentRecord | undefined, before?: number): string[]` (M5-S9-T08)
   - `quoteSkillText` in `src/shared/skill-quote.ts`: `quoteSkillText(text: OutsideText, repository: string): string` (M5-S8-T13)
   - `skillPermission` in `src/controller/skills/approvals.ts`: `skillPermission(store: Store, projectId: string, revision: string): Outcome<true, "setting_off" | "refused" | "needs_approval" | "needs_assessment">` (M5-S8-T10)
   - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<{ address: string; attach(containerName: string): Promise<void>; log(): Promise<string>; cleanup(): Promise<void> }>` (M2-S3-T01)
+  - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
 
 **Goal.** `mindhead skill assess` of an orchestrator starts a real assessment with the selected model, and its result comes as news with quotes.
 
@@ -762,7 +764,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 1. In `agent-catalog.ts`, let `assess` find the public skill in the repositories of the project, and call `Assessments.request` with the harness and the model of the options and the actor `orchestrator`. The answer has the state, the harness, the model and the result, if there is one.
 2. Map the states: `waiting` gives `waits`, `open` gives `in progress` and `ended` gives `ended`. `not_permitted` is the answer of the command with its message (SKL-60).
 3. An assessment gives no approval. `assess` writes no record of `skillDecisionKind`.
-4. In `assessments.ts`, after the end of an assessment that an orchestrator or a plan requested, call `postNews` with the kind `report`, the key `assessment:<revision>:<at>` and the first two lines of `assessmentLines` as the text.
+4. In `assessments.ts`, after the end of an assessment that an orchestrator or a plan requested, call `postNews` in one transaction with the key `assessment:<revision>:<at>` and the first two lines of `assessmentLines` as the text.
 5. The lines of the findings go into `quote` of the news item with `quoteSkillText`, so that they are a quote of the repository.
 6. In `show` of the catalog, add the first two lines of `assessmentLines` above the quoted text of a public skill.
 
@@ -771,7 +773,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `AGC-43: the command starts a real assessment` | `src/controller/skills/agent-catalog.test.ts` | `runInProcess("lead-shop", ["skill", "assess", "acme/skills/demo", "--harness", "scripted", "--model", "one/demo-2"])` on a bench with `realSkills: true`: `container` has one call with `one/demo-2`, the output contains `waits` or `in progress`, and `skillPermission` still gives `needs_approval` after the answer `nothing found`. |
-| `SKL-37 SKL-39: the news has the result with its three values` | same | After a result with one finding, `deliveredNews("lead-shop")` has one item with `by one/demo-2 with scripted` and the date, and a line that starts with `> ` with the reason of the finding. It has neither `safe` nor `harmless`. |
+| `SKL-37 SKL-39: the news has the result with its three values` | same | After a result with one finding, `deliverNews("lead-shop")` has one time `by one/demo-2 with scripted` and the date, and a line that starts with `> ` with the reason of the finding. It has neither `safe` nor `harmless`. |
 | `AGC-43: a real container answers the command` | `tests/e2e/skill-assessment.test.ts` | A scripted orchestrator runs `mindhead skill assess <owner/repo/demo>`. The destination of `startTestDestination` gets one `POST /answer`, and the terminal then has the news with `Assessment: nothing found`. |
 
 **Acceptance**
@@ -796,7 +798,7 @@ Expected: `7 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m5-s9.ts`; create `scripts/dev/demo-m5-s9.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
