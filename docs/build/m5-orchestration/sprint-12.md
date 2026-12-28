@@ -46,7 +46,7 @@ Expected: exit code 0; `30`, the number of carried rows for this sprint.
   - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
   - `AgentRequest` in `src/shared/agent-requests.ts`: `type AgentRequest = { method: string; params: unknown; operationId: string }` (M5-S1-T01)
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
-  - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
+  - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<AgentMethod, AgentHandler>` (M5-S4-T13)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T08)
   - `harnessSet` in `src/controller/components/start-controller.ts`: `Controller.harnessSet(): HarnessSet` (M5-S7-T01)
 
@@ -91,7 +91,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `tryAsAgent` in `src/testing/agent-attempts.ts`: `tryAsAgent(bench: AgentBench, workspace: string, method: string, params: unknown): Promise<Outcome<unknown>>` (M5-S12-T01)
   - `RecordingEngine` in `src/testing/recording-engine.ts`: `class RecordingEngine implements HostEngine` (M2-S1-T01)
-  - `AGENT_COMMAND_RUNNERS` in `src/agentcmd/run.ts`: `const AGENT_COMMAND_RUNNERS: Record<string, (args: string[], io: AgentCommandIo) => Promise<number>>` (M5-S1-T01)
+  - `AGENT_COMMAND_RUNNERS` in `src/agentcmd/run.ts`: `const AGENT_COMMAND_RUNNERS: Record<string, (args: string[], io: AgentCommandIo) => Promise<number>>` (M5-S1-T01b)
 
 **Goal.** An agent cannot confirm a loss of work, delete saved work, give up a host or give an input authorization.
 
@@ -129,14 +129,17 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Secondary: PRJ-62, AGC-19
 - Read: docs/specs/controller/projects.md requirements PRJ-60 to PRJ-62; docs/specs/interfaces/agent-command.md requirement AGC-19 with table 3
 - Files: change `src/controller/supervision/plan.ts`; change `src/controller/agent-command/children.ts`; change `src/agentcmd/commands/spawn.ts`; change `src/controller/supervision/plan.test.ts`; change `src/controller/agent-command/children.test.ts`; change `tests/e2e/orchestration.test.ts`
-- Gives: none
+- Gives:
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[]; secretsNotSent?: string[] }>>`
 - Uses:
   - `skillDeliveryKind` in `src/shared/records/skills.ts`: `const skillDeliveryKind: RecordKind<{ delivered: { name: string; revision: string; way: string }[]; exceptions: { name: string; cause: string }[] }> // key: [workspaceId]` (M5-S8-T04)
+  - `secretsNotSent` in `src/controller/projects/select-secrets.ts`: `secretsNotSent(controller: Controller, projectId: string, harnessId: string, hostId: string): Outcome<string[], "not_readable">` (M3-S8-T10)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[] }>>` (M5-S6-T08)
 
 **Goal.** The answer of `spawn` names the secrets that the new agent does not get, and `--skill` puts real files into its workspace.
 
 **Steps**
-1. In `plan.ts` and `children.ts`, add `secretsNotSent: string[]` to the value of the answer (addition to the specification). It comes from the field with this name that the start of a workspace gives. For a task that waits, calculate it with the host and the harness of the plan.
+1. In `plan.ts` and `children.ts`, add `secretsNotSent?: string[]` to the value of the answer (addition to the specification). It is the result of `secretsNotSent` for the project, the harness and the host. A result other than `success` omits the field and prints `It is not known which secrets the new agent does not get.`
 2. In `spawn.ts` of the agent command, print for a list that is not empty the line `Secrets that the new agent does not get: <names>.` after the line with the name and the status. Never print a value.
 3. In the end-to-end test, share the library skill `lint` with the project, and let a scripted orchestrator run `mindhead spawn "$ cat <skill directory>/lint/SKILL.md" --name db --skill lint`.
 
@@ -170,15 +173,15 @@ Expected: `10 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/agent-status.md requirements AST-40 and AST-42; docs/specs/interfaces/agent-command.md requirement AGC-21
 - Files: change `src/controller/supervision/board.ts`; change `src/controller/supervision/board.test.ts`
 - Gives:
-  - `lastState` in `src/controller/supervision/board.ts`: `BoardRow.agent.last?: { state: string; ageMs: number }`
+  - `BoardRow` in `src/controller/supervision/board.ts`: `type BoardRow = { name: string; status: string; hold?: string; dependsOn: string[]; agent?: { state: string; source: string; ageMs: number; cause?: string; last?: { state: string; ageMs: number } }; shown?: string; activity?: string; workspace?: string; host?: string; attempts: number }`
 - Uses:
-  - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Promise<Outcome<BoardRow[]>>` (M5-S2-T10)
+  - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Outcome<BoardRow[]>` (M5-S2-T10)
   - `agentView` in `src/controller/agent-status/view.ts`: `agentView(controller: Controller, workspaceId: string): AgentView | undefined` (M3-S4-T08)
   - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
   - `renderBoard` in `src/controller/supervision/board.ts`: `renderBoard(rows: BoardRow[], options: { now: boolean; wide: boolean }): string` (M5-S2-T10)
   - `UsageLimits` in `src/controller/usage/limits.ts`: `class UsageLimits implements LimitSource { constructor(deps: { store: Store; clock: Clock }); start(): Promise<void>; onRefusal(provider: string, account: string, leftMs?: number): Promise<void>; onAnswer(provider: string, account: string): Promise<void> }` (M5-S6-T07b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `limitAgent` in `src/testing/agent-bench.ts`: `AgentBench.limitAgent(workspace: string, endsAt?: number): Promise<void>` (M5-S3-T06)
+  - `limitAgent` in `src/testing/agent-bench.ts`: `limitAgent(workspace: string, endsAt?: number): Promise<void> // a member of AgentBench; endsAt is a time in milliseconds` (M5-S3-T06)
 
 **Goal.** The board gives for each task the state, the source and the age, also if the workspace is not reachable or the provider is at its limit.
 
@@ -194,7 +197,7 @@ Expected: `10 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `AST-40: the board shows the last known state` | `src/controller/supervision/board.test.ts` | `api-1` is `working`, then its host is `offline` for 300000 ms of the `TestClock`. `runInProcess("lead-shop", ["ls"])` contains `unknown (last: working, 5m ago)`. |
 | `AST-42: each task has its three values` | same | `readBoard` for `shop` gives for `api` an `agent` with `state: "working"`, a `source` that is not empty and `ageMs` equal to the time of the `TestClock` since the status. |
-| `AGC-21: the activity has the provider and the end time` | same | After `limitAgent("api-1")` with an end at 1970-01-01T01:00Z, `ls --now` contains `waits for scripted until` and `01:00`. |
+| `AGC-21: the activity has the provider and the end time` | same | After `limitAgent("api-1", 3600000)`, an end at 1970-01-01T01:00Z, `ls --now` contains `waits for scripted until` and `01:00`. |
 
 **Acceptance**
 
@@ -329,7 +332,7 @@ bun test tests/e2e/skills.test.ts
 bun run check
 ```
 
-Expected: `13 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `16 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `approve` has no option that omits the text.
@@ -346,9 +349,8 @@ Expected: `13 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `guideSkills` in `src/supervisor/guide-skills.ts`: `guideSkills(): Promise<SkillPut[]>`
   - `skill.guide` in `src/shared/link/catalog.ts`: `skill.guide({ directory: string }): { delivered: string[]; exceptions: { name: string; cause: string }[] }`
 - Uses:
-  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFile[]): Promise<string>` (M5-S8-T01)
+  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFileBytes[]): Promise<string>` (M5-S8-T01)
   - `SkillCopies` in `src/supervisor/skills.ts`: `class SkillCopies { constructor(options: { home: string }); repair(): Promise<void>; plan(input: SkillPlan): Promise<SkillPlanAnswer>; put(input: SkillPut): Promise<SkillPutAnswer> }` (M5-S8-T03)
-  - `readGuideSkill` in `src/testing/guide-text.ts`: `readGuideSkill(name: string): string` (M5-S5-T11)
 
 **Goal.** The supervisor has the two skills of the guide and puts them into the skill directory on a request.
 
@@ -362,7 +364,7 @@ Expected: `13 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GDE-39: the supervisor puts the two skills` | `src/supervisor/guide-skills.test.ts` | `skill.guide` with `.scripted/skills` gives `delivered: ["find-skills", "mindhead"]`, and each file `SKILL.md` has the bytes of `readGuideSkill` for its name. |
+| `GDE-39: the supervisor puts the two skills` | `src/supervisor/guide-skills.test.ts` | `skill.guide` with `.scripted/skills` gives `delivered: ["find-skills", "mindhead"]`, and each file `SKILL.md` has the bytes of `src/supervisor/skills/<name>/SKILL.md`. |
 | `GDE-39: a changed copy stays` | same | After the agent changed `mindhead/SKILL.md`, a second request gives one exception with `mindhead`, and the file has the text of the agent. |
 
 **Acceptance**
@@ -391,7 +393,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `skill.guide` in `src/shared/link/catalog.ts`: `skill.guide({ directory: string }): { delivered: string[]; exceptions: { name: string; cause: string }[] }` (M5-S12-T08)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `skillDeliveryKind` in `src/shared/records/skills.ts`: `const skillDeliveryKind: RecordKind<{ delivered: { name: string; revision: string; way: string }[]; exceptions: { name: string; cause: string }[] }> // key: [workspaceId]` (M5-S8-T04)
-  - `readGuideSkill` in `src/testing/guide-text.ts`: `readGuideSkill(name: string): string` (M5-S5-T11)
+  - `readGuideSkill` in `src/testing/guide-text.ts`: `readGuideSkill(name: string): Guide` (M5-S5-T11)
 
 **Goal.** Each orchestrator has the skills `find-skills` and `mindhead` before its first turn, and no other agent gets them.
 
@@ -406,7 +408,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GDE-39: only an orchestrator gets the two skills` | `src/controller/skills/delivery.test.ts` | `deliverSkills` for `lead-shop` records one `skill.guide`. For `api-1` and `solo`, it records none. |
-| `GDE-39: a real orchestrator reads the skill` | `tests/e2e/orchestration.test.ts` | The prompt `$ cat <skill directory>/find-skills/SKILL.md` of a scripted orchestrator prints the text of `readGuideSkill("find-skills")`. |
+| `GDE-39: a real orchestrator reads the skill` | `tests/e2e/orchestration.test.ts` | The prompt `$ cat <skill directory>/find-skills/SKILL.md` of a scripted orchestrator prints each line of `readGuideSkill("find-skills").text`. |
 
 **Acceptance**
 
@@ -431,11 +433,11 @@ Expected: `6 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/agent-command/questions.ts`; change `src/controller/agent-command/answers.ts`; change `src/controller/agent-command/reports.ts`; change `src/controller/supervision/plan.ts`; change `src/controller/agent-command/change-task.ts`; create `src/controller/agent-command/kept-texts.test.ts`; change `src/controller/supervision/plan.test.ts`; change `tests/e2e/orchestration.test.ts`
 - Gives: none
 - Uses:
-  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: Caller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
-  - `answerQuestion` in `src/controller/agent-command/answers.ts`: `answerQuestion(ctx: AgentCommandContext, by: Caller | "person", params: { target: string; text: string }): Promise<Outcome<{ id: string }>>` (M5-S1-T08)
-  - `recordReport` in `src/controller/agent-command/reports.ts`: `recordReport(ctx: AgentCommandContext, caller: Caller, params: { summary: string }): Promise<Outcome<{ number: number }>>` (M5-S1-T09)
+  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: AgentCaller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
+  - `answerQuestion` in `src/controller/agent-command/answers.ts`: `answerQuestion(ctx: AgentCommandContext, by: AgentCaller | "person", params: { target: string; text: string }): Promise<Outcome<{ id: string; at: number }, "question_not_known" | "question_not_unique" | "question_ended">>` (M5-S1-T08)
+  - `recordReport` in `src/controller/agent-command/reports.ts`: `recordReport(ctx: AgentCommandContext, caller: AgentCaller, params: { summary: string }): Promise<Outcome<{ number: number; receiver: string }>>` (M5-S1-T09)
   - `keepText` in `src/controller/search/kept-text.ts`: `keepText(store: Store, input: { workspaceId: string; key: string; kind: KeptKind; by: string; at: number; text: string }): Outcome<null, "no_workspace">` (M4-S10-T01)
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: unknown): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[] }>>` (M5-S6-T08)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage>>` (M4-S6-T01)
   - `toSteps` in `src/window/search/timeline-steps.ts`: `toSteps(events: readonly unknown[]): Step[]` (M4-S10-T11)
@@ -479,9 +481,9 @@ Expected: `7 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/server-interface/state.ts`; change `src/window/navigation/board-view.tsx`; change `src/controller/server-interface/state.test.ts`; create `src/window/navigation/board-view.test.tsx`; create `tests/browser/orchestration.browser.ts`
 - Gives: none
 - Uses:
-  - `BoardRow` in `src/controller/supervision/board.ts`: `type BoardRow = { name: string; status: string; hold?: string; dependsOn: string[]; agent?: { state: string; source: string; ageMs: number }; shownState?: string; activity?: string; workspace?: string; host?: string; attempts: number }` (M5-S2-T10)
-  - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Promise<Outcome<BoardRow[]>>` (M5-S2-T10)
-  - `limitAgent` in `src/testing/agent-bench.ts`: `AgentBench.limitAgent(workspace: string, endsAt?: number): Promise<void>` (M5-S3-T06)
+  - `BoardRow` in `src/controller/supervision/board.ts`: `type BoardRow = { name: string; status: string; hold?: string; dependsOn: string[]; agent?: { state: string; source: string; ageMs: number; cause?: string; last?: { state: string; ageMs: number } }; shown?: string; activity?: string; workspace?: string; host?: string; attempts: number }` (M5-S12-T04)
+  - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Outcome<BoardRow[]>` (M5-S2-T10)
+  - `limitAgent` in `src/testing/agent-bench.ts`: `limitAgent(workspace: string, endsAt?: number): Promise<void> // a member of AgentBench; endsAt is a time in milliseconds` (M5-S3-T06)
   - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
 
 **Goal.** The window shows for each waiting task the real cause: a dependency, a full host, an `offline` host or a usage limit.
@@ -508,7 +510,7 @@ bun test tests/browser/orchestration.browser.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The window calculates no cause itself.
@@ -597,7 +599,7 @@ bun test src/window/usage/usage-page.test.tsx src/window/navigation/setting-plac
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] A text search for `This part comes in a later version` in `src/` finds nothing.
@@ -611,7 +613,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m5-s12.ts`; create `scripts/dev/demo-m5-s12.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `skill.give` in `src/shared/api/accounts.ts`: `skill.give({ id: string; skill: SkillPick }): { when?: string; why?: string }` (M4-S1-T09)

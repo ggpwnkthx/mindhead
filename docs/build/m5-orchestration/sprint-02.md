@@ -46,7 +46,7 @@ Expected: exit code 0; `true`; the line `TASK M5-S2-T01 ...`.
 - Files: change `src/shared/records/tasks.ts`; change `src/shared/records/projects.ts`; create `src/controller/supervision/goals.ts`; change `src/controller/agent-command/workspace-operations.ts`; create `src/controller/supervision/orchestrator.ts`; create `src/controller/supervision/goals.test.ts`
 - Gives:
   - `StartInput` in `src/controller/agent-command/workspace-operations.ts`: `type StartInput = { projectId: string; prompt: string; workspaceId?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; skills: string[]; parentId?: string; role?: "orchestrator" | "task" }`
-  - `GoalRecord` in `src/shared/records/tasks.ts`: `type GoalRecord = { text: string; at: number; progress: "active" | "ended" }`
+  - `GoalRecord` in `src/shared/records/tasks.ts`: `type GoalRecord = { projectId: string; id: string; text: string; at: number; progress: "active" | "ended" }`
   - `activeGoals` in `src/controller/supervision/goals.ts`: `activeGoals(ctx: AgentCommandContext, projectId: string): { id: string; record: GoalRecord }[]`
   - `addGoal` in `src/controller/supervision/goals.ts`: `addGoal(ctx: AgentCommandContext, projectId: string, text: string): Promise<Outcome<{ id: string }>>`
   - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text?: string, hostId?: string): Promise<Outcome<{ workspaceId: string; started: boolean }>>`
@@ -170,8 +170,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `TaskOptions` in `src/shared/records/tasks.ts`: `type TaskOptions = { from?: string; hostId?: string; harness?: string; model?: string; skills: string[]; expectMs?: number; why?: string }`
   - `TaskHold` in `src/shared/records/tasks.ts`: `type TaskHold = { cause: "start_failed" | "start_limit" | "host_full" | "host_not_known" | "removal" | "host_lost"; text: string; at: number }`
-  - `TaskRecord` in `src/shared/records/tasks.ts`: `type TaskRecord = { name: string; prompt: string; status: string; position: number; dependencies: string[]; reasons: string[]; currentAttempt?: number; historyCut?: boolean; options?: TaskOptions; hold?: TaskHold; goalId?: string }`
-  - `AttemptRecord` in `src/shared/records/tasks.ts`: `type AttemptRecord = { hostId: string; harness: string; model?: string; skills: string[]; workspaceId: string; at: number; result?: "started" | "failed"; cause?: string } // no result: the start is open`
+  - `TaskRecord` in `src/shared/records/tasks.ts`: `type TaskRecord = { projectId: string; id: string; name: string; prompt: string; status: string; position: number; dependencies: string[]; reasons: string[]; currentAttempt?: number; historyCut?: boolean; options?: TaskOptions; hold?: TaskHold; goalId?: string }`
+  - `AttemptRecord` in `src/shared/records/tasks.ts`: `type AttemptRecord = { projectId: string; taskId: string; number: number; hostId: string; harness: string; model?: string; skills: string[]; workspaceId: string; at: number; result?: "started" | "failed"; cause?: string } // no result: the start is open`
   - `startEnd` in `src/controller/agent-command/workspace-operations.ts`: `startEnd(workspaceId: string): Promise<Outcome<true, "start_failed">> // a member of WorkspaceOperations; the end of the state "creating"`
   - `beginAttempt` in `src/controller/supervision/attempts.ts`: `beginAttempt(ctx: AgentCommandContext, projectId: string, taskId: string): Promise<Outcome<{ number: number; record: AttemptRecord }>>`
   - `endAttemptStart` in `src/controller/supervision/attempts.ts`: `endAttemptStart(ctx: AgentCommandContext, projectId: string, taskId: string, number: number, result: Outcome<unknown>): Promise<Outcome<true>>`
@@ -236,7 +236,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/supervision/plan.ts`; change `src/controller/agent-command/dispatch.ts`; change `src/agentcmd/commands/spawn.ts`; create `src/controller/supervision/plan.test.ts`
 - Gives:
   - `PlanInput` in `src/controller/supervision/plan.ts`: `type PlanInput = { prompt: string; name?: string; from?: string; after?: string[]; because?: string; why?: string; host?: string; harness?: string; model?: string; expect?: string; skills?: string[] }`
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>`
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>`
 - Uses:
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
   - `TaskOptions` in `src/shared/records/tasks.ts`: `type TaskOptions = { from?: string; hostId?: string; harness?: string; model?: string; skills: string[]; expectMs?: number; why?: string }` (M5-S2-T02)
@@ -247,7 +247,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `nameFromText` in `src/controller/data-model/names.ts`: `nameFromText(text: string): string` (M0-S3-T04)
   - `appendTaskEvent` in `src/controller/data-model/task-history.ts`: `appendTaskEvent(tx: Transaction, taskId: string, event: { time: number; actor: string; type: string; evidence?: unknown; testException: boolean }): number` (M0-S3-T10)
   - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
-  - `Caller` in `src/controller/agent-command/dispatch.ts`: `type Caller = { workspaceId: string; workspaceName: string; projectId: string; role: "orchestrator" | "task" | "independent"; taskId?: string; taskName?: string }` (M5-S1-T01)
+  - `AgentCaller` in `src/controller/agent-command/dispatch.ts`: `type AgentCaller = { workspaceId: string; workspaceName: string; projectId: string; role: "orchestrator" | "task" | "independent"; taskId?: string; taskName?: string }` (M5-S1-T01)
   - `runSpawn` in `src/agentcmd/commands/spawn.ts`: `runSpawn(args: string[], io: AgentCommandIo): Promise<number>` (M5-S1-T10b)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
 
@@ -297,8 +297,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `openDependencies` in `src/controller/supervision/dependencies.ts`: `openDependencies(ctx: AgentCommandContext, projectId: string, taskId: string): { id: string; name: string; status: string }[]`
   - `setTaskDone` in `src/testing/agent-bench.ts`: `setTaskDone(name: string): Promise<void> // a member of AgentBench; sets the status "done" and runs the task queue`
 - Uses:
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02b)
-  - `changeTask` in `src/controller/agent-command/change-task.ts`: `changeTask(ctx: AgentCommandContext, caller: Caller, params: { name: string; prompt: string; after?: string[] }): Promise<Outcome<{ name: string }, "task_not_known" | "task_started" | "not_available">>` (M5-S1-T14)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02b)
+  - `changeTask` in `src/controller/agent-command/change-task.ts`: `changeTask(ctx: AgentCommandContext, caller: AgentCaller, params: { name: string; prompt: string; after?: string[] }): Promise<Outcome<{ name: string }, "task_not_known" | "task_started" | "not_available">>` (M5-S1-T14)
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
   - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T }[]; put<T>(kind: RecordKind<T>, parts: string[], value: T): void; delete(kind: RecordKind<unknown>, parts: string[]): void }` (M0-S2-T03)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
@@ -361,7 +361,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed`
 - Uses:
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02b)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02b)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord> // key [projectId]` (M0-S3-T02)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<AttemptRecord> // key [taskId, number]; hostId, harness, model, skills, result?, workspaceId?` (M0-S3-T06)
@@ -431,7 +431,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord> // key [projectId]` (M0-S3-T02)
   - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T }[]; put<T>(kind: RecordKind<T>, parts: string[], value: T): void; delete(kind: RecordKind<unknown>, parts: string[]): void }` (M0-S2-T03)
   - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; live: LiveStates; news: AgentNews; workspaces: WorkspaceOperations; skills: SkillCatalog }` (M5-S1-T13)
-  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: Caller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
+  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: AgentCaller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
   - `newsOf` in `src/testing/agent-bench.ts`: `newsOf(workspace: string): string[] // a member of AgentBench; the texts of the news that wait` (M5-S1-T08)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
@@ -607,7 +607,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `recoverAttempts` in `src/controller/supervision/recover.ts`: `recoverAttempts(ctx: AgentCommandContext, hostId: string, workspaceIds: Outcome<string[]>): Promise<void>` (M5-S2-T06)
   - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
   - `attemptsLeft` in `src/controller/supervision/start-limit.ts`: `attemptsLeft(tx: { list: Transaction["list"]; get: Transaction["get"] }, projectId: string): { used: number; left: number }` (M5-S2-T05)
-  - `TaskRecord` in `src/shared/records/tasks.ts`: `type TaskRecord = { name: string; prompt: string; status: string; position: number; dependencies: string[]; reasons: string[]; currentAttempt?: number; historyCut?: boolean; options?: TaskOptions; hold?: TaskHold; goalId?: string }` (M5-S2-T02)
+  - `TaskRecord` in `src/shared/records/tasks.ts`: `type TaskRecord = { projectId: string; id: string; name: string; prompt: string; status: string; position: number; dependencies: string[]; reasons: string[]; currentAttempt?: number; historyCut?: boolean; options?: TaskOptions; hold?: TaskHold; goalId?: string }` (M5-S2-T02)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
   - `appendTaskEvent` in `src/controller/data-model/task-history.ts`: `appendTaskEvent(tx: Transaction, taskId: string, event: { time: number; actor: string; type: string; evidence?: unknown; testException: boolean }): number` (M0-S3-T10)
   - `WorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `interface WorkspaceOperations { start(input: StartInput): Promise<Outcome<{ id: string; name: string }>>; remove(workspaceId: string, by: string, reason?: string): Promise<Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }>> }` (M5-S1-T10)
@@ -676,7 +676,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `told` in `src/testing/agent-bench.ts`: `told: { key: string; what: string; cause: string; nextStep: string }[] // a member of AgentBench; the notices for the person` (M5-S2-T05b)
   - `newsOf` in `src/testing/agent-bench.ts`: `newsOf(workspace: string): string[] // a member of AgentBench; the texts of the news that wait` (M5-S1-T08)
   - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
 
 **Goal.** If a removal for a retry can delete work, the old workspace stops and stays, and the task continues in a new workspace.
 
@@ -686,7 +686,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 3. Then call `stopKeepVolumes`, and wait at most 60000 ms for its answer (addition to the specification). `failure`, `unknown` and the end of this time do not hold the task (SUP-40).
 4. In one transaction, send one news message to the orchestrator with the key `kept:<old workspace identifier>`: `The old workspace <name> of the task <task> stays: <cause>.`, then each omitted path and its cause through `quoteAgentText`.
 5. Call `ctx.person.tell` with the same key, `what` `The old workspace <name> of the task <task> stays.`, the cause with each omitted path, and `nextStep` `mindhead rm <name>`. If the stop did not succeed, the cause also has `It is not known if <name> stopped.`.
-6. Remove `retry` and the hold, and call `onSupervisionEvent`. The new attempt gets a new workspace identifier, and `createWorkspace` gives its name a suffix because the old name is in use.
+6. Remove `retry` and the hold, and call `onSupervisionEvent`. The new attempt gets a new workspace identifier, and the start gives its name a suffix because the old name is in use.
 
 **Tests**
 
@@ -906,7 +906,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `sendAgentRequest` in `src/agentcmd/run.ts`: `sendAgentRequest(io: AgentCommandIo, method: string, params: unknown): Promise<Outcome<unknown>>` (M5-S1-T01b)
   - `AGENT_COMMAND_RUNNERS` in `src/agentcmd/run.ts`: `const AGENT_COMMAND_RUNNERS: Record<string, (args: string[], io: AgentCommandIo) => Promise<number>>` (M5-S1-T01b)
   - `printOutcome` in `src/agentcmd/run.ts`: `printOutcome(io: AgentCommandIo, outcome: Outcome<unknown>, text: (value: unknown) => string): number` (M5-S1-T04)
-  - `recordReport` in `src/controller/agent-command/reports.ts`: `recordReport(ctx: AgentCommandContext, caller: Caller, params: { summary: string }): Promise<Outcome<{ number: number; receiver: string }>>` (M5-S1-T09)
+  - `recordReport` in `src/controller/agent-command/reports.ts`: `recordReport(ctx: AgentCommandContext, caller: AgentCaller, params: { summary: string }): Promise<Outcome<{ number: number; receiver: string }>>` (M5-S1-T09)
   - `retryTask` in `src/controller/supervision/retry.ts`: `retryTask(ctx: AgentCommandContext, projectId: string, taskId: string, by: string, changes: RetryChanges): Promise<Outcome<{ state: "starts" | "waits_for_removal" | "waits"; oldWorkspace?: string }, "task_done">>` (M5-S2-T07)
   - `appendTaskEvent` in `src/controller/data-model/task-history.ts`: `appendTaskEvent(tx: Transaction, taskId: string, event: { time: number; actor: string; type: string; evidence?: unknown; testException: boolean }): number` (M0-S3-T10)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
@@ -953,12 +953,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `readDiff` in `src/controller/agent-command/workspace-operations.ts`: `readDiff(workspaceId: string): Promise<Outcome<{ text: string; files: number; cut: boolean }>> // a member of WorkspaceOperations`
   - `readTerminal` in `src/controller/agent-command/workspace-operations.ts`: `readTerminal(workspaceId: string, lines: number): Promise<Outcome<{ text: string; cut: boolean }>> // a member of WorkspaceOperations`
-  - `findTarget` in `src/controller/agent-command/look.ts`: `findTarget(ctx: AgentCommandContext, caller: Caller, name: string): Outcome<{ workspaceId: string; label: string; taskId?: string }, "task_not_known" | "not_started" | "not_your_agent">`
+  - `findTarget` in `src/controller/agent-command/look.ts`: `findTarget(ctx: AgentCommandContext, caller: AgentCaller, name: string): Outcome<{ workspaceId: string; label: string; taskId?: string }, "task_not_known" | "not_started" | "not_your_agent">`
   - `READ_LINES_MAX` in `src/controller/agent-command/look.ts`: `const READ_LINES_MAX = 1000 // lines, AGC-25`
   - `READ_LINES_DEFAULT` in `src/controller/agent-command/look.ts`: `const READ_LINES_DEFAULT = 80 // lines, AGC-24`
 - Uses:
   - `findTask` in `src/controller/agent-command/change-task.ts`: `findTask(tx: { list: Transaction["list"] }, projectId: string, name: string): Outcome<{ id: string; record: TaskRecord }, "task_not_known">` (M5-S1-T14)
-  - `findChild` in `src/controller/agent-command/children.ts`: `findChild(ctx: AgentCommandContext, caller: Caller, name: string): Outcome<{ id: string; record: WorkspaceRecord }, "not_your_agent">` (M5-S1-T10)
+  - `findChild` in `src/controller/agent-command/children.ts`: `findChild(ctx: AgentCommandContext, caller: AgentCaller, name: string): Outcome<{ id: string; record: WorkspaceRecord }, "not_your_agent">` (M5-S1-T10)
   - `openLink` in `src/controller/transport/workspace-link.ts`: `openLink(controller: Controller, workspaceId: string): Outcome<Found<WorkspaceLink>> // the link in the state "open"` (M2-S8-T10)
   - `WorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `interface WorkspaceOperations { start(input: StartInput): Promise<Outcome<{ id: string; name: string }>>; remove(workspaceId: string, by: string, reason?: string): Promise<Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }>> }` (M5-S1-T10)
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<AttemptRecord> // key [taskId, number]; hostId, harness, model, skills, result?, workspaceId?` (M0-S3-T06)
@@ -1064,7 +1064,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `permitInput` in `src/controller/agent-command/input-authorizations.ts`: `permitInput(workspaceId: string, terminalId: string): void`
   - `takeAuthorization` in `src/controller/agent-command/input-authorizations.ts`: `takeAuthorization(workspaceId: string, terminalId: string): boolean // true one time for the permitted terminal`
 - Uses:
-  - `findTarget` in `src/controller/agent-command/look.ts`: `findTarget(ctx: AgentCommandContext, caller: Caller, name: string): Outcome<{ workspaceId: string; label: string; taskId?: string }, "task_not_known" | "not_started" | "not_your_agent">` (M5-S2-T11)
+  - `findTarget` in `src/controller/agent-command/look.ts`: `findTarget(ctx: AgentCommandContext, caller: AgentCaller, name: string): Outcome<{ workspaceId: string; label: string; taskId?: string }, "task_not_known" | "not_started" | "not_your_agent">` (M5-S2-T11)
   - `sendNow` in `src/controller/delivery/send-now.ts`: `sendNow(controller: Controller, params: { workspaceId: string; id?: string; text?: string; force?: string }, context: CallContext): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T10)
   - `agentTerminalId` in `src/controller/delivery/say.ts`: `agentTerminalId(controller: Controller, workspaceId: string): Found<string>` (M3-S5-T01)
   - `LiveStates` in `src/controller/agent-command/live-states.ts`: `interface LiveStates { shown(workspaceId: string): ShownState | undefined; agent(workspaceId: string): AgentView | undefined; onChange(run: () => void): () => void }` (M5-S1-T08)
@@ -1333,15 +1333,15 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S2-T10
 - Implements: SUP-2
 - Read: docs/specs/orchestration/supervision.md section 4 "Goals and workspaces"
-- Files: change `src/controller/supervision/orchestrator.ts`; change `src/controller/supervision/plan.ts`; change `src/controller/harnesses/start-agent.ts`; create `src/controller/supervision/continue-goals.test.ts`
+- Files: change `src/controller/supervision/orchestrator.ts`; change `src/controller/supervision/plan.ts`; change `src/controller/lifecycle/agent-start.ts`; create `src/controller/supervision/continue-goals.test.ts`
 - Gives:
   - `continueText` in `src/controller/supervision/orchestrator.ts`: `continueText(ctx: AgentCommandContext, projectId: string): string`
-  - `firstPrompt` in `src/controller/harnesses/start-agent.ts`: `firstPrompt(controller: Controller, workspaceId: string, newConversation: boolean): string // the text for a harness that does not continue a conversation`
+  - `firstPrompt` in `src/controller/lifecycle/agent-start.ts`: `firstPrompt(controller: Controller, workspaceId: string, newConversation: boolean): string // the text for a harness that does not continue a conversation`
 - Uses:
   - `activeGoals` in `src/controller/supervision/goals.ts`: `activeGoals(ctx: AgentCommandContext, projectId: string): { id: string; record: GoalRecord }[]` (M5-S2-T01)
   - `orchestratorPrompt` in `src/controller/supervision/orchestrator.ts`: `orchestratorPrompt(goals: { id: string; record: GoalRecord }[]): string` (M5-S2-T01)
   - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Outcome<BoardRow[]>` (M5-S2-T10)
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02b)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02b)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
   - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
   - `agentCommandContext` in `src/controller/agent-command/dispatch.ts`: `agentCommandContext(controller: Controller): AgentCommandContext` (M5-S1-T01)
@@ -1355,7 +1355,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 1. In `planTask`, store `goalId`: the goal of the first task of `after`, else of `because`, else the newest active goal. Add no option for it, because table 3 of Agent command is complete.
 2. In `orchestrator.ts`, export `continueText`. It starts with `[Mindhead] You start a new conversation. Run "mindhead guide" first.`. For each active goal it has `Goal <id>:`, its text, and below it one line `- <task>: <status>` for each task of this goal. Tasks without a goal come last below `Tasks without a goal:`.
 3. If `readBoard` is not a `success`, `continueText` has the goals without tasks and the sentence `The state of the tasks is not known. Run mindhead ls.`.
-4. In `start-agent.ts`, export `firstPrompt`. For a workspace with the role `orchestrator` whose `agentStartMark` is not `none`, it returns `continueText`. Each other workspace gets its task prompt.
+4. In `agent-start.ts`, export `firstPrompt`. For a workspace with the role `orchestrator` whose `agentStartMark` is not `none`, it returns `continueText`. Each other workspace gets its task prompt.
 5. `startAgent` uses `firstPrompt` in each place where it gives a prompt to a new conversation: a first start, `resume: false` of `mindhead launch --new`, and a harness that did not continue (LFC-22). A conversation that continues gets no text.
 
 **Tests**

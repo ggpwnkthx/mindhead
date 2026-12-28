@@ -56,8 +56,8 @@ Expected: exit code 0; `true`; the line `TASK M5-S3-T01 ...`.
   - `orchestratorOf` in `src/controller/supervision/orchestrator.ts`: `orchestratorOf(ctx: AgentCommandContext, projectId: string): string | undefined // the workspace of the orchestrator` (M5-S2-T01)
   - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Outcome<BoardRow[]>` (M5-S2-T10)
   - `renderBoard` in `src/controller/supervision/board.ts`: `renderBoard(rows: BoardRow[], options: { now: boolean; wide: boolean }): string` (M5-S2-T10)
-  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: Caller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
-  - `recordReport` in `src/controller/agent-command/reports.ts`: `recordReport(ctx: AgentCommandContext, caller: Caller, params: { summary: string }): Promise<Outcome<{ number: number; receiver: string }>>` (M5-S1-T09)
+  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: AgentCaller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
+  - `recordReport` in `src/controller/agent-command/reports.ts`: `recordReport(ctx: AgentCommandContext, caller: AgentCaller, params: { summary: string }): Promise<Outcome<{ number: number; receiver: string }>>` (M5-S1-T09)
   - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S5-T13)
   - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T }[]; put<T>(kind: RecordKind<T>, parts: string[], value: T): void; delete(kind: RecordKind<unknown>, parts: string[]): void }` (M0-S2-T03)
   - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; live: LiveStates; news: AgentNews; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices }` (M5-S2-T05b)
@@ -111,7 +111,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `SupervisionChange` in `src/controller/supervision/watch.ts`: `type SupervisionChange = { projectId: string; workspaceId: string; taskId?: string; attempt?: number; shown?: ShownState; agent?: AgentView; turnEndedAt?: number } // turnEndedAt only for the first look after the end of a turn`
   - `SUPERVISION_WATCHERS` in `src/controller/supervision/watch.ts`: `const SUPERVISION_WATCHERS: ((ctx: AgentCommandContext, change: SupervisionChange) => Promise<void>)[]`
   - `watchSupervision` in `src/controller/supervision/watch.ts`: `watchSupervision(ctx: AgentCommandContext): () => void`
-  - `settle` in `src/testing/agent-bench.ts`: `settle(): Promise<void> // a member of AgentBench; resolves when each started watcher ended`
+  - `settleWatchers` in `src/testing/agent-bench.ts`: `settleWatchers(): Promise<void> // a member of AgentBench; resolves when each started watcher ended`
 - Uses:
   - `LiveStates` in `src/controller/agent-command/live-states.ts`: `interface LiveStates { shown(workspaceId: string): ShownState | undefined; agent(workspaceId: string): AgentView | undefined; onChange(run: () => void): () => void }` (M5-S1-T08)
   - `ShownState` in `src/shared/shown-state.ts`: `type ShownState = { state: StoredState | "unreachable"; stored: StoredState; cause: string | null; lastAnswerAt: number | null; adopted: boolean; networkFault: { cause: string } | null }` (M2-S7-T14)
@@ -134,14 +134,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 3. One run makes one change for the workspace of `orchestratorOf` of each project, and one for the present attempt of each `started` task. It gives the change to each function of `SUPERVISION_WATCHERS`, one after the other.
 4. A turn ended if the agent state is `idle`. Its time is `ctx.clock.now() - ageMs`. If this time is more than 1000 ms after `turnEndedAt` of the record, or the record has none, set `turnEndedAt` in the change and, after the watchers, in the record.
 5. A second change during a run starts one more run after it. An error of one watcher goes to the log and does not stop the others.
-6. In `connectAgentCommands`, call `setBatchEnd(controller, (id) => boardForBatch(ctx, id))` and `watchSupervision(ctx)`. The bench also calls it, after a start and after `restartController()`, and `settle` waits for the end of its runs.
+6. In `connectAgentCommands`, call `setBatchEnd(controller, (id) => boardForBatch(ctx, id))` and `watchSupervision(ctx)`. The bench also calls it, after a start and after `restartController()`, and `settleWatchers` waits for the end of its runs.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `one end of a turn gives one change with its time` | `src/controller/supervision/watch.test.ts` | `setLive("api-1", { agent: { state: "working" } })`, then `idle` with `ageMs` 0, then two more changes of other agents. A watcher of the test got `turnEndedAt` one time for `api-1`. |
-| `a restart does not give the end of a turn a second time` | same | After the first test, `stopController()`, `restartController()` and `settle()`. The watcher got no `turnEndedAt`. |
+| `a restart does not give the end of a turn a second time` | same | After the first test, `stopController()`, `restartController()` and `settleWatchers()`. The watcher got no `turnEndedAt`. |
 | `an error of one watcher does not stop the next one` | same | The first watcher throws. The second one got the change of `api-1`. |
 
 **Acceptance**
@@ -178,7 +178,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `taskHistoryKind` in `src/shared/records/tasks.ts`: `const taskHistoryKind: RecordKind<TaskEventRecord> // key [taskId, number]; time, actor, type, evidence?, testException` (M0-S3-T10)
   - `orchestratorOf` in `src/controller/supervision/orchestrator.ts`: `orchestratorOf(ctx: AgentCommandContext, projectId: string): string | undefined // the workspace of the orchestrator` (M5-S2-T01)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
-  - `settle` in `src/testing/agent-bench.ts`: `settle(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
+  - `settleWatchers` in `src/testing/agent-bench.ts`: `settleWatchers(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord> // key [receiverId, messageId]; text, source, time, group?` (M0-S3-T06)
@@ -197,7 +197,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SUP-21: two reports without action give one reminder each` | `src/controller/supervision/reminders.test.ts` | `api-1` and the task `web` report. Three times: `deliverNews("lead-shop")`, then the orchestrator is `working` and then `idle`, then `settle()`. The texts of all batches have `Reminder: the report of api` one time and `Reminder: the report of web` one time. |
+| `SUP-21: two reports without action give one reminder each` | `src/controller/supervision/reminders.test.ts` | `api-1` and the task `web` report. Three times: `deliverNews("lead-shop")`, then the orchestrator is `working` and then `idle`, then `settleWatchers()`. The texts of all batches have `Reminder: the report of api` one time and `Reminder: the report of web` one time. |
 | `SUP-21: an action ends the need for a reminder` | same | `api-1` asks, and `deliverNews` gives the question. `answer api "3000"` runs before the end of the turn. No later batch has `Reminder:`. |
 | `SUP-21: a restart does not repeat a reminder` | same | After the first reminder, `stopController()`, `restartController()` and one more turn. The batches have one reminder in total. |
 | `SUP-20: a delay notice comes one time with the board` | same | `web` has `expectMs` 1200000 and an agent with the state `working`. After `advance(1260000)`, one batch has `web is active for longer than its estimate.` and `Board:`. After `advance(3600000)`, there is no second notice. |
@@ -235,7 +235,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `queueEntryKind` in `src/shared/records/messages.ts`: `const queueEntryKind: RecordKind<QueueEntryRecord> // key [workspaceId, entryId]; text, source, position, time, sendNow, deliveryId?, deliveryStatus` (M0-S3-T06)
   - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord> // key [receiverId, messageId]; text, source, time, group?` (M0-S3-T06)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
-  - `settle` in `src/testing/agent-bench.ts`: `settle(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
+  - `settleWatchers` in `src/testing/agent-bench.ts`: `settleWatchers(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
@@ -351,7 +351,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
   - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts // the records and live values of the needs list, and now: number` (M4-S4-T03)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
-  - `settle` in `src/testing/agent-bench.ts`: `settle(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
+  - `settleWatchers` in `src/testing/agent-bench.ts`: `settleWatchers(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
 
 **Goal.** The orchestrator and the needs list learn that Mindhead has no contact with a task, for each loss one time.
@@ -492,14 +492,15 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S3-T01b
 - Implements: SUP-29, SUP-30
 - Read: docs/specs/orchestration/supervision.md section 4 "Interruptions"; docs/specs/agents/usage.md section 4.4
-- Files: change `src/shared/records/projects.ts`; change `src/controller/agent-status/view.ts`; create `src/controller/supervision/usage-limits.ts`; change `src/controller/supervision/watch.ts`; create `src/controller/supervision/usage-limits.test.ts`
+- Files: change `src/shared/records/projects.ts`; change `src/controller/agent-status/view.ts`; create `src/controller/supervision/usage-limits.ts`; change `src/controller/supervision/watch.ts`; change `src/testing/agent-bench.ts`; create `src/controller/supervision/usage-limits.test.ts`
 - Gives:
-  - `AgentView` in `src/controller/agent-status/view.ts`: `type AgentView = { state: AgentState; source: StatusSource; ageMs: number; lastKnown?: AgentState; cause?: string; message?: string; background?: number; exitCode?: number; signal?: string; limitEndsAt?: number }`
+  - `AgentView` in `src/controller/agent-status/view.ts`: `type AgentView = Omit<AgentStatus, "runId"> & { runId: string; lastKnown?: AgentState; limitEndsAt?: number }`
   - `LimitEvent` in `src/controller/supervision/usage-limits.ts`: `type LimitEvent = { kind: "started" | "time_changed" | "ended"; provider: string; endsAt?: number }`
   - `LimitSource` in `src/controller/supervision/usage-limits.ts`: `interface LimitSource { subscribe(listener: (event: LimitEvent) => void): () => void; current(provider: string): { endsAt?: number } | undefined }`
   - `agentStatusLimits` in `src/controller/supervision/usage-limits.ts`: `agentStatusLimits(ctx: AgentCommandContext): LimitSource`
   - `onLimitEvent` in `src/controller/supervision/usage-limits.ts`: `onLimitEvent(ctx: AgentCommandContext, event: LimitEvent): Promise<void>`
-  - `providerOf` in `src/controller/supervision/usage-limits.ts`: `providerOf(ctx: AgentCommandContext, workspaceId: string): string // the identifier of its harness until M5-S6`
+  - `workspaceProvider` in `src/controller/supervision/usage-limits.ts`: `workspaceProvider(ctx: AgentCommandContext, workspaceId: string): string // the identifier of its harness until M5-S6`
+  - `limitAgent` in `src/testing/agent-bench.ts`: `limitAgent(workspace: string, endsAt?: number): Promise<void> // a member of AgentBench; endsAt is a time in milliseconds`
 - Uses:
   - `SupervisionChange` in `src/controller/supervision/watch.ts`: `type SupervisionChange = { projectId: string; workspaceId: string; taskId?: string; attempt?: number; shown?: ShownState; agent?: AgentView; turnEndedAt?: number } // turnEndedAt only for the first look after the end of a turn` (M5-S3-T01b)
   - `SUPERVISION_WATCHERS` in `src/controller/supervision/watch.ts`: `const SUPERVISION_WATCHERS: ((ctx: AgentCommandContext, change: SupervisionChange) => Promise<void>)[]` (M5-S3-T01b)
@@ -507,7 +508,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<AttemptRecord> // key [taskId, number]; hostId, harness, model, skills, result?, workspaceId?` (M0-S3-T06)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
-  - `settle` in `src/testing/agent-bench.ts`: `settle(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
+  - `settleWatchers` in `src/testing/agent-bench.ts`: `settleWatchers(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `restartController` in `src/testing/agent-bench.ts`: `restartController(): Promise<void> // a member of AgentBench; opens the same store and new links` (M5-S1-T04)
@@ -518,18 +519,18 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `projects.ts`, add `limits?: Record<string, { number: number; endsAt?: number; open: boolean }>` to `ProjectRecord`, with the provider as the key (addition to the specification). It keeps what the orchestrator already knows.
-2. In `usage-limits.ts`, export the two types and `agentStatusLimits`. It is a stand-in for the provider status of M5-S6 and reads each `SupervisionChange`. An agent state `limited` starts the limit of `providerOf`, with the end time of the agent view. In `view.ts`, add `limitEndsAt` to `AgentView`. M5-S6 fills it from the refusal of the provider; until then only the bench sets it.
+2. In `usage-limits.ts`, export the two types and `agentStatusLimits`. It is a stand-in for the provider status of M5-S6 and reads each `SupervisionChange`. An agent state `limited` starts the limit of `workspaceProvider`, with the end time of the agent view. In `view.ts`, add `limitEndsAt` to `AgentView`. M5-S6 fills it from the refusal of the provider; until then only the bench sets it.
 3. A different end time gives `time_changed`. The limit ends when `endsAt` of `ctx.clock` comes, or when an agent of the provider gets the state `working` after it was `limited`. An absent end time stays absent: do not calculate one.
 4. Export `onLimitEvent`. For each project with an orchestrator and a `started` task or an orchestrator of this provider, compare the event with `limits` of the record. An event that changes nothing posts nothing. Else write the record and post one item in one transaction. `started` adds 1 to `number`.
 5. The key is `limit:<provider>:<number>:<started, or time and the end time, or ended>`. The text of `started` is `<provider> refuses requests because of a usage limit. End: <time>. Interrupted tasks: <names>. Do not retry these tasks. They continue in their workspaces.`. Without a time, the text has `End: not known.`.
 6. `time_changed` has `The usage limit of <provider> has a new end: <time>.`, and `ended` has `The usage limit of <provider> ended. The interrupted tasks continue.`. A time has the form `2026-01-31 12:00` with the time zone of the machine, for example `CET`.
-7. Subscribe `onLimitEvent` to `agentStatusLimits` in `watchSupervision`.
+7. Subscribe `onLimitEvent` to `agentStatusLimits` in `watchSupervision`. Add `limitAgent` to `AgentBench`: it calls `setLive` with the agent state `limited` and `limitEndsAt`, and then waits for `settleWatchers()`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SUP-29: the notice has the end time or not known` | `src/controller/supervision/usage-limits.test.ts` | `api-1` becomes `limited` with `limitEndsAt` 90000000, and in a second bench without one. The batch has `End:` with the date and the time of this instant, and in the second case `End: not known.`. |
+| `SUP-29: the notice has the end time or not known` | `src/controller/supervision/usage-limits.test.ts` | `limitAgent("api-1", 90000000)`, and in a second bench `limitAgent("api-1")`. The batch has `End:` with the date and the time of this instant, and in the second case `End: not known.`. |
 | `SUP-30: each change arrives in sequence` | same | A limit without a time, a time, a different time, and the state `working`. The batches have `End: not known.`, `has a new end:` two times and `ended.`, in this sequence. |
 | `SUP-29: one limit of two agents gives one notice` | same | `api-1` and the workspace of `web` become `limited`. The batches have one text with `refuses requests`. The notice at the time of the first agent names `api`. |
 | `SUP-30: a restart repeats no notice` | same | `restartController()` during the limit. No further batch has `refuses requests`. |
@@ -563,7 +564,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LimitInfo` in `src/controller/delivery/scheduler.ts`: `interface LimitInfo { ended(workspaceId: string): boolean }` (M3-S5-T08)
   - `onLimitEvent` in `src/controller/supervision/usage-limits.ts`: `onLimitEvent(ctx: AgentCommandContext, event: LimitEvent): Promise<void>` (M5-S3-T06)
-  - `providerOf` in `src/controller/supervision/usage-limits.ts`: `providerOf(ctx: AgentCommandContext, workspaceId: string): string // the identifier of its harness until M5-S6` (M5-S3-T06)
+  - `workspaceProvider` in `src/controller/supervision/usage-limits.ts`: `workspaceProvider(ctx: AgentCommandContext, workspaceId: string): string // the identifier of its harness until M5-S6` (M5-S3-T06)
   - `AgentNews` in `src/controller/agent-command/answers.ts`: `interface AgentNews { send(tx: Transaction, workspaceId: string, key: string, text: string): void } // one Mindhead news message; a key is sent one time` (M5-S1-T08)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // key [workspaceId]` (M0-S3-T02)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
@@ -592,7 +593,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `SUP-31 SUP-49: a task continues in the same workspace and costs no attempt` | `src/controller/supervision/continue-after-limit.test.ts` | `api-1` becomes `limited`, and the limit ends. `deliverNews("api-1")` has `The usage limit ended. Continue your task.` one time. `operations.calls` has no `start`, `stop` or `remove`, and `used` of `attemptsLeft` is the same. |
 | `SUP-58: an orchestrator without news gets one message` | same | `lead-shop` becomes `limited`, and its limit ends. `deliverNews("lead-shop")` has `The usage limit ended. Continue your work.`. |
 | `SUP-58: news and the continuation go in one delivery` | same | One report waits for `lead-shop`. One call of `deliverNews("lead-shop")` has `> ready` and `Continue your work.`. |
-| `SUP-31: a restart after the end repeats no message` | same | After the first `deliverNews("api-1")`, `restartController()` and `settle()`. The next `deliverNews("api-1")` gives `undefined`. |
+| `SUP-31: a restart after the end repeats no message` | same | After the first `deliverNews("api-1")`, `restartController()` and `settleWatchers()`. The next `deliverNews("api-1")` gives `undefined`. |
 | `SUP-31: only an ended limit opens the delivery` | same | `ended(id("api-1"))` of the `LimitInfo` is `false` during the limit and `true` after its end. |
 
 **Acceptance**
@@ -626,12 +627,12 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `told` in `src/testing/agent-bench.ts`: `told: { key: string; what: string; cause: string; nextStep: string }[] // a member of AgentBench; the notices for the person` (M5-S2-T05b)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
   - `readInboxFacts` in `src/controller/navigation/inbox-entries.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
-  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
-  - `settle` in `src/testing/agent-bench.ts`: `settle(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
+  - `settleWatchers` in `src/testing/agent-bench.ts`: `settleWatchers(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
   - `START_LIMIT` in `src/controller/supervision/start-limit.ts`: `const START_LIMIT = 30 // attempts, SUP-44` (M5-S2-T05)
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
+  - `failureEntries` in `src/controller/navigation/failure-entries.ts`: `failureEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T03)
 
 **Goal.** The person learns how to continue an orchestrator whose turn failed, and no news is lost.
 
@@ -640,7 +641,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 2. `what` is `A turn of the orchestrator <workspace> failed.`. `cause` is the cause of the agent view after `stripControlCharacters`, or `not known`. `nextStep` is `mindhead say <workspace> "Continue."` for `failed`, and `mindhead launch <workspace>` for `exited`.
 3. When the state becomes `working`, call `ctx.person.end` with this key. The states `limited` and `unknown` do not end it and do not start it.
 4. In `failureEntries`, the kind `orchestrator-turn` has one entry for an orchestrator in the state `failed` or `exited`, with the cause and with the time of this state. It ends with the state.
-5. The news stay in the store during `failed`: `isEligible` of the scheduler refuses each automatic delivery in this state. After the recovery, `nextBatch` gives all of them in one batch with the present board. Add no code for it, only the test.
+5. The news stay in the store during `failed`: the scheduler of M3-S5-T08 refuses each automatic delivery in this state. After the recovery, `nextBatch` gives all of them in one batch with the present board. Add no code for it, only the test.
 
 **Tests**
 
@@ -673,7 +674,6 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/command-line.md table 9; docs/specs/window/navigation.md table 2
 - Files: change `src/cli/commands/inbox.ts`; create `src/cli/commands/needs-list.test.ts`
 - Gives:
-  - `INBOX_COMMANDS` in `src/cli/commands/inbox.ts`: `const INBOX_COMMANDS: CommandSpec[]`
   - `readEntries` in `src/cli/commands/inbox.ts`: `readEntries(client: ApiClient): Promise<Outcome<InboxEntry[], ErrorCode>>`
   - `selectEntry` in `src/cli/commands/inbox.ts`: `selectEntry(id: string, entries: InboxEntry[]): Outcome<InboxEntry, "absent" | "ambiguous">`
 - Uses:
@@ -684,10 +684,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, ErrorCode>>` (M3-S2-T02)
   - `ApiClient` in `src/cli/api-client.ts`: `class ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: Caller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
+  - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: AgentCaller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
   - `serveBench` in `src/testing/agent-bench.ts`: `serveBench(): Promise<{ bench: AgentBench; home: string; call(method: string, params: unknown): Promise<{ status: number; body: unknown }>; setLosses(workspace: string, causes: string[]): void; stop(): Promise<void> }> // the seeded bench behind a real server` (M5-S1-T08c)
+  - `INBOX_COMMANDS` in `src/cli/commands/inbox.ts`: `const INBOX_COMMANDS: CommandSpec[]` (M3-S9-T12b)
 
 **Goal.** A person sees the same open entries in the terminal as in the window and answers a question.
 
@@ -733,7 +734,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `approveEntry` in `src/cli/commands/inbox.ts`: `const approveEntry: Record<string, (entry: InboxEntry, client: ApiClient, context: CliContext) => Promise<CommandResult>> // one function for each kind that a person can approve`
 - Uses:
-  - `INBOX_COMMANDS` in `src/cli/commands/inbox.ts`: `const INBOX_COMMANDS: CommandSpec[]` (M5-S3-T09)
+  - `INBOX_COMMANDS` in `src/cli/commands/inbox.ts`: `const INBOX_COMMANDS: CommandSpec[]` (M3-S9-T12b)
   - `selectEntry` in `src/cli/commands/inbox.ts`: `selectEntry(id: string, entries: InboxEntry[]): Outcome<InboxEntry, "absent" | "ambiguous">` (M5-S3-T09)
   - `readEntries` in `src/cli/commands/inbox.ts`: `readEntries(client: ApiClient): Promise<Outcome<InboxEntry[], ErrorCode>>` (M5-S3-T09)
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number }` (M4-S3-T04)
@@ -797,7 +798,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `INBOX_COMMANDS` in `src/cli/commands/inbox.ts`: `const INBOX_COMMANDS: CommandSpec[]` (M5-S3-T09)
+  - `INBOX_COMMANDS` in `src/cli/commands/inbox.ts`: `const INBOX_COMMANDS: CommandSpec[]` (M3-S9-T12b)
   - `ApiClient` in `src/cli/api-client.ts`: `class ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T09)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
   - `serveBench` in `src/testing/agent-bench.ts`: `serveBench(): Promise<{ bench: AgentBench; home: string; call(method: string, params: unknown): Promise<{ status: number; body: unknown }>; setLosses(workspace: string, causes: string[]): void; stop(): Promise<void> }> // the seeded bench behind a real server` (M5-S1-T08c)
@@ -845,7 +846,6 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `TAKEOVER_COMMANDS` in `src/cli/commands/takeover.ts`: `const TAKEOVER_COMMANDS: CommandSpec[]`
 - Uses:
   - `planTakeover` in `src/controller/store/takeover.ts`: `planTakeover(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<TakeoverPlan>> // owner { controllerId, controllerName } | null, revision, ownerConnected: Outcome<boolean>, effect` (M2-S9-T07)
-  - `planTakeoverAll` in `src/controller/store/takeover-all.ts`: `planTakeoverAll(deps: LifecycleDeps, controllerId: string): Promise<{ plans: TakeoverPlan[]; hostsNotKnown: { hostId: string; cause: string }[] }>` (M2-S9-T12)
   - `takeOver` in `src/controller/store/takeover.ts`: `takeOver(deps: LifecycleDeps, command: { workspaceId: string; by: "person"; expected: { controllerId: string; revision: number } | "absent" }): Promise<Outcome<{ earlierOwner: string | null }, TakeoverRefusal>>` (M2-S9-T06)
   - `lifecycleDeps` in `src/controller/lifecycle/start.ts`: `lifecycleDeps(controller: Controller): LifecycleDeps` (M2-S7-T01)
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
@@ -856,13 +856,14 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T04)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string>>` (M3-S2-T09b)
 
 **Goal.** A person sees the owner of each workspace before the command gets control of it.
 
 **Steps**
 1. In `calls.ts`, register the effect of `workspace.takeover` with `productEffects(controller).register`. For each identifier, it has an item of the kind `workspace` with the workspace name and the action `replace`, and an item of the kind `owner`. The name of the second one is the owner name and then `with a link now`, `without a link` or `its link is not known`, from `planTakeover`.
 2. Add the handler of `workspace.takeover`. It calls `check` with the `effect` and then `takeOver` for each identifier with `by: "person"`. Each result has `earlierOwner` or `error`; a failure of one does not stop the next.
-3. In `takeover.ts`, export `TAKEOVER_COMMANDS` with `takeover <workspace>` and `takeover --owner <identifier>`, and add it to `COMMANDS`. `--owner` selects each workspace of the state whose owner has this identifier (`planTakeoverAll` gives them to the state).
+3. In `takeover.ts`, export `TAKEOVER_COMMANDS` with `takeover <workspace>` and `takeover --owner <identifier>`, and add it to `COMMANDS`. `--owner` selects each workspace of the state whose owner has this identifier.
 4. Read `effect.get`, and print one line for each workspace with its name, its host, its owner and the text about the link. An owner that cannot be read shows as `not known`.
 5. Ask `Take over <n> workspaces? [y/N]`. Only `y` sends `workspace.takeover` with the effect identifier. Print `<name>: taken over from <owner>` or `<name>: <cause>` for each result. If one failed, return 1.
 6. Without a terminal, send `confirmation.add` through `confirmEffect` and return 3.
@@ -896,7 +897,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S3-T11
 - Implements: CLI-56
 - Read: docs/specs/interfaces/command-line.md table 1, row `host lost`; docs/specs/workspaces/snapshot.md requirements SNP-58 to SNP-60
-- Files: change `src/cli/commands/host-lost.ts`; change `src/cli/commands/host-lost.test.ts`
+- Files: change `src/cli/commands/host.ts`; change `src/cli/commands/host-lost.test.ts`
 - Gives: none
 - Uses:
   - `host.lost` in `src/shared/api/hosts.ts`: `host.lost({ id: string; effect: string; loss: true }): { removed: Removal[] }` (M3-S13-T10)
@@ -910,7 +911,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** A person sees each workspace of a lost host with its saved work, and confirms the loss with the name of the host.
 
 **Steps**
-1. `host-lost.ts` of M3-S13-T11 already reads the effect and prints one row for each workspace. Make sure that each row has the workspace name, the last saved commit with its time or `none`, and the git reference.
+1. The command `host lost` that M3-S13-T11 made in `host.ts` already reads the effect and prints one row for each workspace. Make sure that each row has the workspace name, the last saved commit with its time or `none`, and the git reference.
 2. In the place of `[y/N]`, ask `Type the name of the host to confirm:`. Only the exact name sends `host.lost` with `loss: true` and the effect identifier. Each other answer prints `Nothing changed.` and returns 1.
 3. For `effect-changed`, print the new rows and ask again.
 4. Correct each test of M3-S13-T11 in this file that gives the answer `y`: it now gives the name of the host.

@@ -44,18 +44,18 @@ Expected: `M5-S7` with `done`; exit code 0; `true`.
 - Read: docs/specs/agents/skills.md section 4.1 with table 1; docs/specs/README.md "Design rules" 9
 - Files: create `src/shared/skill-files.ts`; create `src/controller/skills/read-directory.ts`; create `src/shared/skill-files.test.ts`; create `src/controller/skills/read-directory.test.ts`
 - Gives:
-  - `SkillFile` in `src/shared/skill-files.ts`: `type SkillFile = { path: string; bytes: Uint8Array; executable: boolean }`
-  - `CheckedSkill` in `src/shared/skill-files.ts`: `type CheckedSkill = { name: string; description: OutsideText; text: string; allowedTools?: string; files: SkillFile[]; revision: string }`
-  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFile[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">`
+  - `SkillFileBytes` in `src/shared/skill-files.ts`: `type SkillFileBytes = { path: string; bytes: Uint8Array; executable: boolean }`
+  - `CheckedSkill` in `src/shared/skill-files.ts`: `type CheckedSkill = { name: string; description: OutsideText; text: string; allowedTools?: string; files: SkillFileBytes[]; revision: string }`
+  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">`
   - `checkSkillPath` in `src/shared/skill-files.ts`: `checkSkillPath(path: string): boolean`
-  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFile[]): Promise<string>`
-  - `readSkillDirectory` in `src/controller/skills/read-directory.ts`: `readSkillDirectory(path: string): Promise<Outcome<{ files: SkillFile[]; omitted: string[] }, "not_a_directory" | "no_permission" | "too_large">>`
+  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFileBytes[]): Promise<string>`
+  - `readSkillDirectory` in `src/controller/skills/read-directory.ts`: `readSkillDirectory(path: string): Promise<Outcome<{ files: SkillFileBytes[]; omitted: string[] }, "not_a_directory" | "no_permission" | "too_large">>`
 - Uses: none
 
 **Goal.** One pure check decides if a set of files is a skill, and gives it a content revision.
 
 **Steps**
-1. In `skill-files.ts`, export `SkillFile` and `CheckedSkill`. `text` is the part of `SKILL.md` below its first block.
+1. In `skill-files.ts`, export `SkillFileBytes` and `CheckedSkill`. `text` is the part of `SKILL.md` below its first block.
 2. Export the constants `SKILL_FILES_MAX = 200`, `SKILL_FILE_MAX_BYTES = 1048576`, `SKILL_MAX_BYTES = 4194304`, `SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/` and `RESERVED_SKILL_NAMES = ["mindhead", "find-skills"]`, each with the comment `SKL-1`.
 3. Export `checkSkill` with the checks of table 1. The message names the file and the limit, for example `big.txt has 1048577 bytes. The limit is 1048576.` The parameter `name` wins over the name in `SKILL.md`.
 4. Export `checkSkillPath`. It gives `false` for an absolute path, an empty part, the parts `.` and `..`, a backslash and a control character (SKL-2).
@@ -94,14 +94,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/server-interface.md table 26 rows `skill.get` to `skill.delete`
 - Files: create `src/controller/skills/library.ts`; create `src/controller/skills/calls.ts`; change `src/controller/server-interface/state.ts`; change `src/shared/records/skills.ts`; create `src/controller/skills/library.test.ts`; create `src/controller/skills/calls.test.ts`
 - Gives:
-  - `LibrarySkill` in `src/controller/skills/library.ts`: `type LibrarySkill = { name: string; description: OutsideText; files: SkillFile[]; revision: string; projects: "all" | string[]; source?: { repository: string; commit: string; path: string }; at: number }`
-  - `putSkill` in `src/controller/skills/library.ts`: `putSkill(store: Store, clock: Clock, input: { name?: string; files: SkillFile[]; projects: "all" | string[]; source?: LibrarySkill["source"]; actor: Actor }): Promise<Outcome<LibrarySkill, string>>`
+  - `LibrarySkill` in `src/controller/skills/library.ts`: `type LibrarySkill = { name: string; description: OutsideText; files: SkillFileBytes[]; revision: string; projects: "all" | string[]; source?: { repository: string; commit: string; path: string }; at: number }`
+  - `putSkill` in `src/controller/skills/library.ts`: `putSkill(store: Store, clock: Clock, input: { name?: string; files: SkillFileBytes[]; projects: "all" | string[]; source?: LibrarySkill["source"]; actor: Actor }): Promise<Outcome<LibrarySkill, string>>`
   - `getSkill` in `src/controller/skills/library.ts`: `getSkill(store: Store, name: string): Promise<Outcome<LibrarySkill, "no_skill" | "not_readable">>`
   - `listSkills` in `src/controller/skills/library.ts`: `listSkills(store: Store): Promise<{ name: string; skill?: LibrarySkill; problem?: string }[]>`
   - `skillHandlers` in `src/controller/skills/calls.ts`: `skillHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
   - `librarySkillKind` in `src/shared/records/skills.ts`: `const librarySkillKind: RecordKind<LibrarySkillRecord> // key: [name]; the row Library skill of table 5 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
-  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFile[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
+  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
   - `skill.get` in `src/shared/api/accounts.ts`: `skill.get({ id: string }): { skill: Skill; content: Record<string, string>; exec: string[] }` (M4-S1-T09)
   - `skill.put` in `src/shared/api/accounts.ts`: `skill.put({ name?: string; files: Record<string, string>; exec?: string[]; projects?: "all" | string[] }): { skill: Skill; omitted: string[] }` (M4-S1-T09)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
@@ -155,7 +155,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `visibleParts` in `src/shared/visible-text.ts`: `visibleParts(text: string): ({ text: string } | { mark: string })[]` (M4-S6-T10)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `readSkillDirectory` in `src/controller/skills/read-directory.ts`: `readSkillDirectory(path: string): Promise<Outcome<{ files: SkillFile[]; omitted: string[] }, "not_a_directory" | "no_permission" | "too_large">>` (M5-S8-T01)
+  - `readSkillDirectory` in `src/controller/skills/read-directory.ts`: `readSkillDirectory(path: string): Promise<Outcome<{ files: SkillFileBytes[]; omitted: string[] }, "not_a_directory" | "no_permission" | "too_large">>` (M5-S8-T01)
   - `skill.put` in `src/shared/api/accounts.ts`: `skill.put({ name?: string; files: Record<string, string>; exec?: string[]; projects?: "all" | string[] }): { skill: Skill; omitted: string[] }` (M4-S1-T09)
   - `confirmation.add` in `src/shared/api/effects.ts`: `confirmation.add({ method: string; params: object; effect: string }): { id: string; expiresAt: number }` (M3-S2-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -208,8 +208,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SkillPutAnswer` in `src/shared/link/catalog.ts`: `type SkillPutAnswer = { done: boolean; exception?: "changed_by_agent" | "other_directory" | "not_a_skill" }`
 - Uses:
   - `checkSkillPath` in `src/shared/skill-files.ts`: `checkSkillPath(path: string): boolean` (M5-S8-T01)
-  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFile[]): Promise<string>` (M5-S8-T01)
-  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFile[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
+  - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFileBytes[]): Promise<string>` (M5-S8-T01)
+  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
 
 **Goal.** The supervisor puts complete skill copies in place and never touches a copy that the agent changed.
 
@@ -252,7 +252,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S8-T02, M5-S8-T02b, M5-S8-T03
 - Implements: SKL-5, SKL-40, SKL-43, SKL-46, SKL-65
 - Read: docs/specs/agents/skills.md section 4.3 with table 2
-- Files: create `src/controller/skills/delivery.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/shared/records/skills.ts`; change `src/shared/records/all-kinds.ts`; change `src/controller/skills/calls.ts`; create `src/controller/skills/delivery.test.ts`
+- Files: create `src/controller/skills/delivery.ts`; change `src/controller/lifecycle/agent-start.ts`; change `src/shared/records/skills.ts`; change `src/shared/records/all-kinds.ts`; change `src/controller/skills/calls.ts`; create `src/controller/skills/delivery.test.ts`
 - Gives:
   - `SkillRef` in `src/controller/skills/delivery.ts`: `type SkillRef = { name: string; revision: string; way: "agent" | "task" | "project" }`
   - `selectSkills` in `src/controller/skills/delivery.ts`: `selectSkills(input: { agent: SkillRef[]; task: SkillRef[]; project: SkillRef[] }): { send: SkillRef[]; hidden: { ref: SkillRef; by: SkillRef }[] }`
@@ -265,7 +265,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<{ hostId: string; harness: string; model?: string; skills: string[]; result?: string; workspaceId?: string }> // key: [taskId, number]` (M0-S3-T06)
   - `listSkills` in `src/controller/skills/library.ts`: `listSkills(store: Store): Promise<{ name: string; skill?: LibrarySkill; problem?: string }[]>` (M5-S8-T02)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, projectId: string, item: NewsItem): Promise<Outcome<true>>` (M5-S3-T01)
+  - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, tx: Transaction, projectId: string, item: NewsItem): void` (M5-S3-T01)
   - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
 
 **Goal.** Each agent has the skills of its project before its first turn, and a skill that cannot go in does not stop it.
@@ -275,7 +275,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. In `delivery.ts`, export the pure function `selectSkills`. For one name, the first one in the sequence agent, task, project goes into `send`, and each other one into `hidden` (SKL-46).
 3. Export `deliverSkills`. `agent` comes from `givenSkillKind`, `task` from the present record of `attemptKind`, and `project` from `listSkills` with `projects` equal to `all` or with this project (SKL-5). A damaged library skill of the project is an exception with its `problem`.
 4. Send `skill.plan` and then `skill.put` for each name in `needed` with `requestChange`. The operation identifier is `skill:<workspace>:<run>:<name>:<revision>`. After `unknown`, send the same request one more time. If it stays `unknown`, the exception has the cause `The result is not known.`
-5. Write the result to `skillDeliveryKind`. Each new pair of name and cause gives one notice: `postNews` with the kind `problem` for the agent of a task, else `ctx.person.tell`. The text is `The agent <workspace> did not get the skill <name>: <cause>`. The key is `skill:<workspace>:<name>:<cause>`, thus a repeat gives no second notice (SKL-43).
+5. Write the result to `skillDeliveryKind`. Each new pair of name and cause gives one notice: `postNews` in this transaction for the agent of a task, else `ctx.person.tell`. The text is `The agent <workspace> did not get the skill <name>: <cause>`. The key is `skill:<workspace>:<name>:<cause>`, thus a repeat gives no second notice (SKL-43).
 6. The texts of the causes are: `changed_by_agent` `The agent changed its copy.`, `other_directory` `The agent has a different directory with this name.` and `no_skill_directory` `This harness has no skill directory.`
 7. In `startAgent`, call `deliverSkills` after the files of `seed` and before `term.open`, and wait for it (SKL-40). A `failure` or an exception of a skill of the project does not stop the start (SKL-65).
 8. In `calls.ts`, `skill.delete` gives as `workspaces` each workspace whose record of `skillDeliveryKind` has the name.
@@ -441,7 +441,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S8-T01
 - Implements: SKL-8, SKL-9
 - Read: docs/specs/agents/skills.md section 4.4; docs/specs/workspaces/git-flow.md requirements GIT-7 to GIT-9
-- Files: create `src/controller/skills/public-repository.ts`; create `src/testing/https-front.ts`; change `src/controller/git/run-git.ts`; create `src/controller/skills/public-repository.test.ts`
+- Files: create `src/controller/skills/public-repository.ts`; create `src/testing/https-front.ts`; create `src/controller/skills/public-repository.test.ts`
 - Gives:
   - `startHttpsFront` in `src/testing/https-front.ts`: `startHttpsFront(target: string): Promise<{ url: string; caFile: string; requests: { method: string; path: string; headers: Record<string, string> }[]; breakNext(): void; close(): Promise<void> }>`
   - `parseRepositoryAddress` in `src/controller/skills/public-repository.ts`: `parseRepositoryAddress(text: string): Outcome<string, "not_https" | "has_credential" | "bad_address">`
@@ -459,7 +459,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 3. A different scheme gives `not_https`, a user or a password gives `has_credential`, and each other text gives `bad_address`.
 4. Export `fetchCommit`. It makes an empty bare repository in `directory` with `git init --bare`, and runs `git fetch --depth 1 --no-tags --no-recurse-submodules <address> HEAD` with `runGit`.
 5. Give git these settings with `-c`: `core.hooksPath=/dev/null`, `credential.helper=`, `protocol.allow=never`, `protocol.https.allow=always`, `http.followRedirects=false`. The environment has `GIT_TERMINAL_PROMPT=0` and, for a `caFile`, `GIT_SSL_CAINFO`.
-6. In `run-git.ts`, add the option `signal?: AbortSignal`, which ends the process group with `SIGKILL`. M5-S8-T07 uses it for the limits. The commit is the output of `git rev-parse FETCH_HEAD`.
+6. The commit is the output of `git rev-parse FETCH_HEAD`. `runGit` has the option `signal`, which ends the process group with `SIGKILL`. M5-S8-T07 uses it for the limits.
 
 **Tests**
 
@@ -497,7 +497,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `runGit` in `src/controller/git/run-git.ts`: `runGit(args: string[], options: { cwd?: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: Uint8Array; stderr: string }>>` (M1-S5-T01)
   - `checkSkillPath` in `src/shared/skill-files.ts`: `checkSkillPath(path: string): boolean` (M5-S8-T01)
-  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFile[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
+  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
 
 **Goal.** The controller lists the skills of one commit from git objects, and one bad skill does not hide the others.
 
@@ -687,7 +687,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives:
   - `SkillItems` in `src/shared/skill-items.ts`: `type SkillItems = { programs: string[]; commands: SkillPlace[]; allowedTools?: string; hooks: string[]; invisible: SkillPlace[]; addresses: SkillPlace[]; notText: string[] }`
   - `SkillPlace` in `src/shared/skill-items.ts`: `type SkillPlace = { file: string; line: number; text: string }`
-  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFile[]): SkillItems`
+  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFileBytes[]): SkillItems`
   - `itemLines` in `src/shared/skill-items.ts`: `itemLines(items: SkillItems): string[]`
 - Uses:
   - `visibleText` in `src/shared/visible-text.ts`: `visibleText(text: string): string` (M5-S8-T02b)
@@ -738,9 +738,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `putAssessmentRecord` in `src/testing/skills/assessment-record.ts`: `putAssessmentRecord(store: Store, revision: string, result: "nothing found" | "found" | "unclear", options?: { cause?: string; notText?: string[]; findings?: unknown[]; at?: number }): Promise<void>`
   - `canApprove` in `src/controller/skills/approvals.ts`: `canApprove(assessment: Found<AssessmentRecord>): Outcome<true, "not_assessed" | "no_model_read">`
   - `skillPermission` in `src/controller/skills/approvals.ts`: `skillPermission(store: Store, projectId: string, revision: string): Outcome<true, "setting_off" | "refused" | "needs_approval" | "needs_assessment">`
-  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFile[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>`
+  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>`
   - `decideSkill` in `src/controller/skills/approvals.ts`: `decideSkill(ctx: AgentCommandContext, input: { projectId: string; revision: string; approve: boolean | null; reason?: string; actor: Actor }): Promise<Outcome<SkillDecision | null, "not_a_person" | "no_request" | "needs_assessment">>`
-  - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [contentRevision]`
+  - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ revision: string; files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [revision]`
 - Uses:
   - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord> // key: [contentRevision]; the row Assessment of table 5 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
   - `skillDecisionKind` in `src/shared/records/skills.ts`: `const skillDecisionKind: RecordKind<{ approval: boolean; actor: Actor; time: number; reason?: string }> // key: [projectId, contentRevision]` (M0-S3-T07)
@@ -828,7 +828,7 @@ bun test src/cli/commands/inbox.test.ts src/cli/commands/skill.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `approve` never sends a revision that it did not print.
@@ -846,13 +846,13 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `skillsReady` in `src/controller/skills/task-skills.ts`: `skillsReady(ctx: AgentCommandContext, projectId: string, taskId: string): Outcome<true, "needs_approval" | "needs_assessment" | "setting_off" | "refused" | "same_name" | "other_directory">`
 - Uses:
   - `SkillRef` in `src/controller/skills/delivery.ts`: `type SkillRef = { name: string; revision: string; way: "agent" | "task" | "project" }` (M5-S8-T04)
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: unknown): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02)
-  - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [contentRevision]` (M5-S8-T10)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[] }>>` (M5-S6-T08)
+  - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ revision: string; files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [revision]` (M5-S8-T10)
   - `skillPermission` in `src/controller/skills/approvals.ts`: `skillPermission(store: Store, projectId: string, revision: string): Outcome<true, "setting_off" | "refused" | "needs_approval" | "needs_assessment">` (M5-S8-T10)
-  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFile[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
+  - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
-  - `beginAttempt` in `src/controller/supervision/attempts.ts`: `beginAttempt(ctx: AgentCommandContext, taskId: string): Promise<Outcome<AttemptRecord>>` (M5-S2-T02)
-  - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, projectId: string, item: NewsItem): Promise<Outcome<true>>` (M5-S3-T01)
+  - `beginAttempt` in `src/controller/supervision/attempts.ts`: `beginAttempt(ctx: AgentCommandContext, projectId: string, taskId: string): Promise<Outcome<{ number: number; record: AttemptRecord }>>` (M5-S2-T02)
+  - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, tx: Transaction, projectId: string, item: NewsItem): void` (M5-S3-T01)
   - `deliverSkills` in `src/controller/skills/delivery.ts`: `deliverSkills(ctx: AgentCommandContext, workspaceId: string): Promise<Outcome<DeliveryReport, "no_skill_directory" | "link_failed">>` (M5-S8-T04)
   - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
   - `giveSkill` in `src/controller/skills/given-skills.ts`: `giveSkill(ctx: AgentCommandContext, workspaceId: string, skill: SkillPick, actor: Actor): Promise<Outcome<{ when: string }, "not_a_person" | "no_skill" | "no_approval" | "changed_by_agent" | "other_directory" | "no_skill_directory">>` (M5-S8-T05)
@@ -865,7 +865,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 2. For a public skill, write its files to `keptSkillKind` in the same transaction as the task (SKL-19). `refused` and `setting_off` refuse the plan with the message of `skillPermission`. `needs_approval` and `needs_assessment` let the plan pass.
 3. Call `requestApproval` for a planned skill with `needs_approval`, so that the person gets the entry. For `needs_assessment`, M5-S9 starts the assessment.
 4. Export `skillsReady`. Two planned skills with one name give `same_name`. Else it gives the first refusal of `skillPermission`. `runTaskQueue` calls it immediately before `beginAttempt`. A refusal makes no attempt, and the next task gets its turn (SKL-64).
-5. At the first refusal for each cause, call `postNews` with the kind `problem`, the key `skill-hold:<task>:<cause>` and the text `The task <task> waits: <cause>`. The board shows the same text as `hold`.
+5. At the first refusal for each cause, call `postNews` in one transaction with the key `skill-hold:<task>:<cause>` and the text `The task <task> waits: <cause>`. The board shows the same text as `hold`.
 6. In `deliverSkills`, call `skillPermission` again for each public skill with the way `task` or `agent` before the first request (SKL-25). Add `mustHave: SkillRef[]` with the skills of the task: a refusal or an exception for one of them gives `failure("task_skill", ...)`.
 7. In `startAgent`, `task_skill` ends the start before `term.open`. The task gets the status `planned` again, and `skillsReady` gives `other_directory` for it until its plan changes.
 8. In `giveSkill`, replace the fixed `no_approval` by the result of `skillPermission` for the project of the workspace.
@@ -953,7 +953,7 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `readPinned` in `src/controller/skills/repositories.ts`: `readPinned(deps: RepositoryDeps, address: string): Promise<Outcome<{ commit: string; skills: PublicSkillEntry[] }, "absent" | "not_readable">>` (M5-S8-T07)
   - `canApprove` in `src/controller/skills/approvals.ts`: `canApprove(assessment: Found<AssessmentRecord>): Outcome<true, "not_assessed" | "no_model_read">` (M5-S8-T10)
   - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord> // key: [contentRevision]; the row Assessment of table 5 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
-  - `putSkill` in `src/controller/skills/library.ts`: `putSkill(store: Store, clock: Clock, input: { name?: string; files: SkillFile[]; projects: "all" | string[]; source?: LibrarySkill["source"]; actor: Actor }): Promise<Outcome<LibrarySkill, string>>` (M5-S8-T02)
+  - `putSkill` in `src/controller/skills/library.ts`: `putSkill(store: Store, clock: Clock, input: { name?: string; files: SkillFileBytes[]; projects: "all" | string[]; source?: LibrarySkill["source"]; actor: Actor }): Promise<Outcome<LibrarySkill, string>>` (M5-S8-T02)
   - `skill.public.get` in `src/shared/api/accounts.ts`: `skill.public.get({ rev: string }): { files: Record<string, string>; exec: string[]; runs: object }` (M4-S1-T09)
   - `skill.repo.copy` in `src/shared/api/accounts.ts`: `skill.repo.copy({ id: string; commit: string; rev: string; name?: string; projects?: "all" | string[] }): Skill` (M4-S1-T09)
   - `listSkills` in `src/controller/skills/library.ts`: `listSkills(store: Store): Promise<{ name: string; skill?: LibrarySkill; problem?: string }[]>` (M5-S8-T02)
@@ -1044,13 +1044,13 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `skillCatalogOf` in `src/controller/skills/agent-catalog.ts`: `skillCatalogOf(controller: Controller): SkillCatalog`
 - Uses:
   - `visibleText` in `src/shared/visible-text.ts`: `visibleText(text: string): string` (M5-S8-T02b)
-  - `SkillCatalog` in `src/controller/agent-command/skill-catalog.ts`: `interface SkillCatalog // list(projectId), find(projectId, words), show(projectId, name), assess(projectId, id, options, by); each gives a Promise<Outcome<...>>` (M5-S1-T13)
-  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFile[]): SkillItems` (M5-S8-T09)
+  - `SkillCatalog` in `src/controller/agent-command/skill-catalog.ts`: `interface SkillCatalog { list(id: string): Promise<Outcome<SkillEntry[]>>; find(id: string, words: string): Promise<Outcome<SkillEntry[]>>; show(id: string, name: string): Promise<Outcome<SkillText>>; assess(id: string, name: string, o: AssessOptions): Promise<Outcome<SkillAssessment>> }` (M5-S1-T13)
+  - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFileBytes[]): SkillItems` (M5-S8-T09)
   - `skillPermission` in `src/controller/skills/approvals.ts`: `skillPermission(store: Store, projectId: string, revision: string): Outcome<true, "setting_off" | "refused" | "needs_approval" | "needs_assessment">` (M5-S8-T10)
   - `canApprove` in `src/controller/skills/approvals.ts`: `canApprove(assessment: Found<AssessmentRecord>): Outcome<true, "not_assessed" | "no_model_read">` (M5-S8-T10)
-  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; news: NewsSender; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices; limits: UsageLimits }` (M5-S6-T07c)
+  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; live: LiveStates; news: AgentNews; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices; limits: UsageLimits }` (M5-S6-T07c)
   - `absentSkillCatalog` in `src/controller/agent-command/skill-catalog.ts`: `const absentSkillCatalog: SkillCatalog` (M5-S1-T13)
-  - `fakeSkillCatalog` in `src/testing/skill-catalog.ts`: `fakeSkillCatalog(): SkillCatalog & { assessed: { id: string; harness?: string; model?: string }[] }` (M5-S1-T13)
+  - `fakeSkillCatalog` in `src/testing/skill-catalog.ts`: `fakeSkillCatalog(): SkillCatalog & { assessed: AssessOptions[]; listResult?: Outcome<SkillEntry[]> }` (M5-S1-T13)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `skillDecisionKind` in `src/shared/records/skills.ts`: `const skillDecisionKind: RecordKind<{ approval: boolean; actor: Actor; time: number; reason?: string }> // key: [projectId, contentRevision]` (M0-S3-T07)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key: [projectId, taskId]; the row Task of table 4 of docs/specs/interfaces/data-model.md` (M0-S3-T06)
@@ -1202,7 +1202,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m5-s8.ts`; create `scripts/dev/demo-m5-s8.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
   - `startHttpsFront` in `src/testing/https-front.ts`: `startHttpsFront(target: string): Promise<{ url: string; caFile: string; requests: { method: string; path: string; headers: Record<string, string> }[]; breakNext(): void; close(): Promise<void> }>` (M5-S8-T06)

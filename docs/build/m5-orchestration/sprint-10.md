@@ -238,16 +238,18 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S10-T01, M5-S10-T02, M5-S10-T03
 - Implements: TPL-10, TPL-15, TPL-16
 - Read: docs/specs/interfaces/server-interface.md table 14 row `workspace.create`, table 21 row `orchestrator.begin` and table 28 row `template-field-empty`; docs/specs/agents/prompts.md table 1
-- Files: create `src/controller/prompts/use-template.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/supervision/orchestrator.ts`; create `src/controller/prompts/use-template.test.ts`
+- Files: create `src/controller/prompts/use-template.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/create-workspace.ts`; change `src/controller/supervision/orchestrator.ts`; create `src/controller/prompts/use-template.test.ts`
 - Gives:
   - `resolveTemplate` in `src/controller/prompts/use-template.ts`: `resolveTemplate(store: Store, input: { templateId: string; projectId: string; values: Record<string, string>; known: KnownFields }): Outcome<{ fill(record: { branch: string; name: string }): string }, "template_field_empty" | "unknown_field" | "blank_value" | "not_in_project" | "not_found">`
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string | ((record: WorkspaceRecord) => string); role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; values?: Partial<WorkspaceValues>; known?: KnownValues }`
+  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text?: string | ((record: WorkspaceRecord) => string), hostId?: string): Promise<Outcome<{ workspaceId: string; started: boolean }>>`
 - Uses:
   - `findOffered` in `src/controller/prompts/items.ts`: `findOffered(store: Store, kind: "template" | "command", id: string, projectId: string): Outcome<PromptItem, "not_found" | "not_in_project">` (M5-S10-T01)
   - `fillTemplate` in `src/shared/fill-template.ts`: `fillTemplate(text: string, known: KnownFields, given: Record<string, string>): Outcome<string, "field_without_value" | "blank_value" | "unknown_field" | "bad_field">` (M5-S10-T03)
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; template?: { id: string; values: Record<string, string> }; name?: string; base?: string; hostId?: string; harness?: string; model?: string; ... }): Workspace // table 14 has all fields` (M3-S2-T08)
   - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: { projectId: string; hostId: string; name?: string; taskPrompt: string }): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
   - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord // the fields of the row Workspace of table 2 of docs/specs/interfaces/data-model.md` (M0-S3-T02)
-  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text: string, options: { crew?: Crew; hostId?: string }): Promise<Outcome<{ workspaceId: string; started: boolean }>>` (M5-S2-T01)
+  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text?: string, hostId?: string): Promise<Outcome<{ workspaceId: string; started: boolean }>>` (M5-S2-T01)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // key: [workspaceId]` (M0-S3-T02)
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<{ hostId: string; harness: string; model?: string; skills: string[]; result?: string; workspaceId?: string }> // key: [taskId, number]` (M0-S3-T06)
 
@@ -257,7 +259,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `use-template.ts`, export `resolveTemplate` with `findOffered` and `fillTemplate`. It checks all fields before an action. For `branch` and `workspace` without a value, it uses a stand-in value only for the check.
 2. `fill` gives the full text with the branch and the name of the workspace record. It uses the template text and the values of the check, not a new read of the template.
 3. In the handler of `workspace.create` in `src/controller/lifecycle/calls.ts`, call `resolveTemplate` before a record, a branch or an attempt exists (TPL-15, TPL-16). `template_field_empty` gives the status 400 and the code `template-field-empty`. Each other reason gives `parameter-not-valid`. `prompt` and `template` together also give `parameter-not-valid`.
-4. In `start.ts`, let the field `taskPrompt` of the input of `createWorkspace` also be a function `(record: WorkspaceRecord) => string`. Call it in the transaction that stores the record, and store only its text. A restart uses this text.
+4. In `create-workspace.ts`, let the field `taskPrompt` of `CreateInput` also be a function `(record: WorkspaceRecord) => string`. Call it in the transaction that stores the record, and store only its text. A restart uses this text.
 5. In `orchestrator.ts`, let the parameter `text` of `beginGoal` also be such a function, and connect `template` of `orchestrator.begin` in the same way.
 
 **Tests**
@@ -829,7 +831,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m5-s10.ts`; create `scripts/dev/demo-m5-s10.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
