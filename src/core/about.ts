@@ -12,6 +12,7 @@
  * such: anybody can propose a change there.
  */
 
+import { contextSize, dollars } from "../shared/model-format.ts";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { CatalogModel, Provider } from "../shared/types.ts";
 import { loadConfig } from "./config.ts";
@@ -273,9 +274,8 @@ const says = (f: Fact): Words => [f.description && `The catalog says: "${f.descr
 
 /** "$1.40 in, $4.40 out per million tokens, 1M context", as far as it is known. */
 export function facts({ price, context }: Pick<Fact, "price" | "context">): string {
-  const dollars = (x: number) => `$${Number.isInteger(x) ? x : x.toFixed(2).length < String(x).length ? Number(x.toFixed(3)) : x.toFixed(2)}`;
   const cost = price && (price[0] || price[1]) ? `${dollars(price[0])} in, ${dollars(price[1])} out per million tokens` : "";
-  const size = context ? `${context >= 950_000 ? `${Math.round(context / 100_000) / 10}M` : `${Math.round(context / 1000)}k`} context` : "";
+  const size = context ? contextSize(context) : "";
   return [cost, size].filter(Boolean).join(", ");
 }
 

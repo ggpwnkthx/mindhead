@@ -12,6 +12,7 @@
  * between them and their own service.
  */
 
+import { providerTag, route } from "../shared/routing.ts";
 import type { Harness, Provider } from "../shared/types.ts";
 import { CLAUDE_SETTINGS, harness, harnesses } from "./harnesses.ts";
 import { services } from "./providers.ts";
@@ -30,12 +31,10 @@ export const reaches = (harnessId: string, p: Provider): boolean => !!p.keys && 
 /** What a service goes by in front of a model, in this harness. */
 export const calledIn = (harnessId: string, p: Provider): string => (harnessId === "opencode" || harnessId === "pi" ? p.called?.[harnessId] : undefined) ?? p.id;
 
-/**
- * Is this one of a service's many models to offer in this harness? Claude Code is only
- * offered what the service's documentation stands behind. OpenRouter's does that for
- * Anthropic's models; another one goes through by its name, and may not work well.
- */
-export const offers = (harnessId: string, p: Provider, id: string): boolean => (harnessId === "claude" ? !!p.claude && !p.claude.model && (!!p.claude.any || id.startsWith("anthropic/")) : harnessId === "opencode" || harnessId === "pi");
+/** OpenRouter accepts a full id as well as Claude Code's own names. */
+export const allMakers = (p: Provider) => p.id === "openrouter" || !!p.claude?.any;
+
+export const offers = (harnessId: string, p: Provider, id: string): boolean => (harnessId === "claude" ? !!p.claude && !p.claude.model && (allMakers(p) || id.startsWith("anthropic/")) : harnessId === "opencode" || harnessId === "pi");
 
 /** "minimax/MiniMax-M4" and just "minimax" are MiniMax's. */
 export function split(model: string | undefined): { provider?: Provider; name?: string } {
@@ -75,8 +74,22 @@ export function elsewhere(harnessId: string, model: string | undefined): Provide
 }
 
 /** The harness as it runs with this model, and what is left to tell it on its command line. */
-export function fitted(w: { harness: string; model?: string }): { h: Harness; model?: string } {
+export function fitted(w: { harness: string; model?: string }): { h: Harness; model?: string; part?: { file: string; at: string; value: unknown } } {
   const h = harness(w.harness);
+  if (w.model) {
+    const { base, order } = route(w.model);
+    if (order && (!["pi", "opencode"].includes(h.id) || order.some((tag) => !providerTag.test(tag)) || !split(base).name)) throw new Error("This provider order needs OpenCode or Pi and valid OpenRouter provider slugs");
+    if (base !== w.model && (h.id === "pi" || h.id === "opencode")) {
+      // Register shortcut ids too. Both harnesses look up the id in a local catalog.
+      const model = order ? base : w.model;
+      const id = split(model).name!;
+      const provider = order && { order, only: order, allow_fallbacks: false };
+      const part = h.id === "pi"
+        ? { file: ".pi/agent/models.json", at: "providers.openrouter", value: { api: "openai-completions", models: [{ id, compat: { openRouterRouting: provider } }] } }
+        : { file: ".config/opencode/opencode.json", at: "provider.openrouter", value: { models: { [id]: { name: id, options: { provider } } } } };
+      return { h, model, part };
+    }
+  }
   const p = elsewhere(w.harness, w.model);
   if (!p) return { h, model: named(w.harness, w.model) };
   return h.id === "claude" ? asClaude(h, p, split(w.model).name) : asCodex(h, p, split(w.model).name);

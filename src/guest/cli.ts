@@ -368,7 +368,11 @@ export function library(skills: { name: string; description: string; runs: boole
 }
 
 /** What `mindhead models` prints: two lines for each, and how many more there are. */
-export function modelHits({ among, found, models }: ModelHits): string {
+export function modelHits({ notices = [], ...hits }: ModelHits): string {
+  return [...notices, hitLines(hits)].join("\n");
+}
+
+function hitLines({ among, found, models }: ModelHits): string {
   if (!among) return "There is no service with more models than mindhead status lists, or none of them may be used here.";
   if (!models.length) return `None of the ${among} models matches. Try fewer or other words, like the maker's name.`;
   return [

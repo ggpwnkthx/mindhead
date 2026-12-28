@@ -12,6 +12,7 @@
  * (skill-question.ts). Whatever goes wrong is "unclear", and a person looks.
  */
 
+import { catalogId } from "../shared/routing.ts";
 import type { Engine } from "../engine/engine.ts";
 import { LABEL } from "../engine/engine.ts";
 import { assessedBy, FINDING_WORDS, runsWords, verdictWords } from "../shared/assessments.ts";
@@ -112,7 +113,7 @@ export class Assessments {
   }
 
   private cost({ harness, model }: Assessor): number {
-    const { provider, name } = split(model?.replace(/\[1m\]$/, ""));
+    const { provider, name } = split(model && catalogId(model).replace(/\[1m\]$/, ""));
     const service = provider ?? services().get(harnessOf(harness).native ?? "");
     if (!service || !name) return Infinity;
     // Claude Code has names for the newest of a kind.

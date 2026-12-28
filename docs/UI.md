@@ -283,6 +283,11 @@ for the chosen service, then draw at most 60 rows. Descriptions belong to the se
 Show them as plain text in `<q>` after removing control characters.
 
 In the demo, open New agent, Change, Model, then **All 84 models of OpenRouter**.
+The key leaves 63. In Claude Code, check that the warning about other makers is there.
+With **Choose providers** ticked, picking a model opens its providers. Shift+Enter
+does the same without the tick. Only then ask for `models.endpoints`. Escape takes
+you back to the same search. Try OpenCode and tick two providers in reverse order.
+The numbers follow the ticks. Provider names and quantizations are quoted plain text.
 The search box has the keyboard. Check that ↓ reads one model and Enter picks it.
 In storefront's settings under **Only these models**, Enter changes the tick and leaves
 the list open. The active row and a tick are different things. Tab to **Picked only**

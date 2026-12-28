@@ -8,7 +8,7 @@ import { standIn } from "./fake-store.ts";
 
 const app = demoState();
 const calls: unknown[] = [];
-standIn({ useApp: () => app, rpc: async (...args: unknown[]) => { calls.push(args); return [{ ...router, models }]; } });
+standIn({ useApp: () => app, rpc: async (...args: unknown[]) => { calls.push(args); return args[0] === "models.endpoints" ? [{ name: "<Alpha>", tag: "a", price: [0.16, 0.8], context: 1000000 }, { name: "Beta", tag: "b" }] : [{ ...router, models, notice: "Key limited" }]; } });
 const page = openPage();
 const { catalogItems, CatalogView, matching, pickModel } = await import("../../src/web/catalog.tsx");
 const { AllowedModels, toggled } = await import("../../src/web/allowed.tsx");
@@ -82,6 +82,7 @@ test("open the catalog from the model menu and pick with the keyboard", async ()
   const box = page.get("input[role=combobox]");
   expect(page.document.activeElement === box).toBe(true);
   await page.type(box, "nothing");
+  expect(page.text()).toContain("OpenRouter guarantees only Anthropic’s models");
   expect(page.text()).toContain("No models match");
   await page.type(box, "code one");
   await page.press("Enter");
@@ -108,4 +109,34 @@ test("allowed models stay open across several picks", async () => {
   expect(page.all(".catalog [aria-checked=true]")).toHaveLength(2);
   await page.click(page.button("Done"));
   expect(page.buttons("Models for Claude Code: Only One +1")).toHaveLength(1);
+});
+
+test("a provider order in the window keeps the order of the ticks", async () => {
+  let picked = "";
+  await page.show(() => <ModelPick projectId="p_shop" harnesses={["opencode"]} there value={{}} onChange={(_, id) => { picked = id; }} />);
+  await page.click(page.button("Model: Default model"));
+  await page.click(page.button("All 84 models of OpenRouter"));
+  expect(page.text()).toContain("Key limited");
+  await page.press("Enter", { shiftKey: true });
+  expect(page.text()).toContain("$0.16 in, $0.80 out · 1M context");
+  expect(page.text()).toContain("<Alpha>");
+  const [first, second] = page.all(".endpoint input");
+  await page.click(second!);
+  await page.click(first!);
+  await page.click(page.button("Use only these in order"));
+  expect(picked).toBe(b.id + "~via~b~via~a");
+  expect(modelName(app, "p_shop", "opencode", picked)).toBe("Two via «b» → «a»");
+});
+
+test("Claude Code explains provider order, goes back to the search and accepts a shortcut", async () => {
+  let picked = "";
+  await page.show(() => <CatalogView {...props} models={models} onPick={(id) => { picked = id; }} />);
+  await page.press("Enter", { shiftKey: true });
+  expect(page.text()).toContain("can’t send a provider order");
+  expect(page.all(".endpoint input")).toHaveLength(0);
+  await page.click(page.button("Back"));
+  expect(page.document.activeElement === page.get("input[role=combobox]")).toBe(true);
+  await page.press("Enter", { shiftKey: true });
+  await page.click(page.button("Prefer speed"));
+  expect(picked).toBe(b.id + ":nitro");
 });

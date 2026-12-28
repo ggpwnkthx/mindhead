@@ -1,5 +1,6 @@
 /** Which models an orchestrator's agents may use, per harness. Nothing picked: any that there is a login for. */
 
+import { route, sameModel } from "../shared/routing.ts";
 import { useState } from "react";
 import { modelName, NameDialog, noteOn } from "./models.tsx";
 import { useApp } from "./store.ts";
@@ -16,7 +17,8 @@ interface Props {
 }
 
 export function toggled(picked: string[], model: string) {
-  return picked.includes(model) ? picked.filter((id) => id !== model) : [...picked, model];
+  const rest = picked.filter((id) => !sameModel(id, model));
+  return picked.includes(model) || (rest.length < picked.length && route(model).base === model) ? rest : [...rest, model];
 }
 
 /** A button for each harness that can be told which model to use. It stays open while things are picked, and can be searched when there are many. */
