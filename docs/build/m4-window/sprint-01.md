@@ -5,7 +5,7 @@ Sprint: M4-S1
 Depends on: M3-S16
 Requirements: API 19-26, 31-33, 37-57
 Specifications: docs/specs/interfaces/server-interface.md
-Tasks: 23
+Tasks: 24
 New dependencies: none
 
 ## Goal
@@ -108,6 +108,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>`
   - `controllerStateSource` in `src/controller/server-interface/state.ts`: `controllerStateSource(controller: Controller): StateSource`
   - `onCommit` in `src/controller/store/store.ts`: `onCommit(store: Store, run: () => void): () => void`
+  - `onStateChange` in `src/controller/server-interface/state.ts`: `onStateChange(controller: Controller, run: () => void): () => void`
 - Uses:
   - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: AgentStatus) => void): () => void` (M3-S4-T07)
   - `createHostRecord` in `src/controller/data-model/create.ts`: `createHostRecord(store: Store, input: HostInput): Promise<Outcome<{ hostId: string }, string>>` (M0-S3-T02)
@@ -123,14 +124,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. In `src/shared/api/state.ts`, change `objects` in the result of the method `state` to one list for each kind of `STATE_KINDS`.
 3. In `src/controller/store/store.ts`, export `onCommit`. It calls `run` one time after each successful `transact` and returns a function that ends this.
 4. In `src/controller/server-interface/state.ts`, export `controllerStateSource`. `read` calls each reader.
-5. Its `onChange` calls `run` after `onCommit`, after `subscribe` for an agent status, and each 1000 ms through `controller.clock`, because host and link values are only in memory. The caller compares the objects, thus a call without a difference has no effect.
+5. Export `onStateChange` and use it for the source’s `onChange`. It calls `run` after `onCommit`, after `subscribe` for an agent status, and each 1000 ms through `controller.clock`, because host and link values are only in memory. The caller compares the objects, thus a call without a difference has no effect.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `API-23: the state has one list for each kind` | `src/controller/server-interface/state.test.ts` | With one host, one project and one workspace in the store, the keys of `objects` of the method `state` are exactly `STATE_KINDS`. `host`, `project` and `workspace` have one object with the identifier of the record, and `task` is `[]`. |
-| `API-23: a commit tells the listener of the state source` | same | `run` counts its calls. One `renameWorkspace` gives 1 call. After the function that `onChange` returned, a second one gives no more calls. |
+| `API-23: a commit tells the listener of the state source` | same | Subscribe with `onStateChange` and count calls. One `renameWorkspace` gives 1 call. After the unsubscribe function, a second one gives no more calls. |
 | `API-23: a live value without a commit tells the listener in one second` | same | Without a commit, `clock.advance(1000)` gives exactly 1 call. |
 
 **Acceptance**
@@ -158,25 +159,27 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/server-interface.md section 4 "The state connection"; docs/build/conventions.md section 5.5
 - Files: change `src/shared/api/state.ts`; create `src/server/state-feed.ts`; change `src/server/serve.ts`; change `src/testing/test-server.ts`; create `src/server/state-feed.test.ts`
 - Gives:
-  - `ServerMessage` in `src/shared/api/state.ts`: `type ServerMessage = { type: "state"; revision: string; objects: StateObjects } | { type: "state"; from: string; revision: string; changes: StateChange[] } | { type: "revision"; revision: string; recovery?: true } | { type: "announce"; text: string }`
-  - `StateChange` in `src/shared/api/state.ts`: `type StateChange = { action: "add" | "replace"; kind: StateKind; id: string; object: { id: string } } | { action: "delete"; kind: StateKind; id: string }`
+  - `ServerMessage` in `src/shared/api/state.ts`: `type ServerMessage = { type: "state"; revision: string; objects: StateObjects } | { type: "state"; from: string; revision: string; changes: StateObjectChange[] } | { type: "revision"; revision: string; recovery?: true } | { type: "announce"; text: string }`
+  - `StateObjectChange` in `src/shared/api/state.ts`: `type StateObjectChange = { action: "add" | "replace"; kind: StateKind; id: string; object: { id: string } } | { action: "delete"; kind: StateKind; id: string }`
   - `ClientMessage` in `src/shared/api/state.ts`: `type ClientMessage = { type: "follow"; revision: string | null }`
   - `StateFeed` in `src/server/state-feed.ts`: `class StateFeed { constructor(source: StateSource, clock: Clock, ids: IdSource); present(): { revision: string; objects: StateObjects }; subscribe(listener: (message: ServerMessage) => void): () => void }`
   - `eventsRoute` in `src/server/state-feed.ts`: `eventsRoute(feed: StateFeed, clock: Clock): SocketRoute`
   - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; closed: Promise<number>; close(): void }`
   - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: string; clock: TestClock; controller: Controller; engine: FakeEngine; call(method: string, params?: object, headers?: object): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }`
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }`
 - Uses:
+  - `StateObjects` in `src/shared/api/state.ts`: `type StateObjects = Record<StateKind, { id: string }[]>` (M4-S1-T01)
   - `renameWorkspace` in `src/controller/data-model/create.ts`: `renameWorkspace(store: Store, workspaceId: string, name: string): Promise<Outcome<true, string>>` (M0-S3-T03)
 
 **Goal.** A client that opens `/ws/events` gets all objects, and then one update for each change. This is the thin slice of the sprint.
 
 **Steps**
-1. In `src/shared/api/state.ts`, export zod schemas and types for `ServerMessage` (`serverMessageSchema`), `StateChange` (`stateChangeSchema`) and `ClientMessage` (`clientMessageSchema`).
+1. In `src/shared/api/state.ts`, export zod schemas and types for `ServerMessage` (`serverMessageSchema`), `StateObjectChange` (`stateChangeSchema`) and `ClientMessage` (`clientMessageSchema`).
 2. In `state-feed.ts`, export `StateFeed`. A revision is `<history>.<number>`: `history` is `ids.randomId(8)`, made one time for each `StateFeed`, and `number` starts at 1 and increases by 1 for each update.
 3. After `onChange` of the source, wait 50 ms with `clock.after`, then read the source one time. Calls in these 50 ms start no second wait.
 4. Compare each object with the last one by its JSON text and send one update with all differences: a new identifier gives `add`, a different text `replace`, an absent identifier `delete`. No difference sends nothing and keeps the revision.
 5. Export `eventsRoute`. The first message of a client must be `follow`. Then send the full state and subscribe, without an `await` between the two. A different first message, or none after 10000 ms, closes the socket with the code 1008. The end of the socket ends the subscription.
-6. In `src/server/serve.ts`, make one `StateFeed` and register `/ws/events` in the `sockets` of the server. Replace the handler of `state` by one that gives `feed.present()`.
+6. In `src/server/serve.ts`, make one `StateFeed` and register `/ws/events` in the `sockets` of the server. Replace the handler of `state` by one that gives `feed.present()`. Its shared result schema is the one from T01b.
 7. In `test-server.ts`, add `openEvents` to `TestServer`. It opens `/ws/events` with the subprotocols `mindhead` and the token, sends `follow` with `revision` (`null` if absent) and returns an `EventsProbe`. `closed` gives the close code. `next` fails after 5000 ms.
 
 **Tests**
@@ -268,10 +271,11 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Files: create `src/shared/api/version.ts`; create `src/server/hello.ts`; change `src/server/calls.ts`; change `src/server/server.ts`; change `src/server/serve.ts`; create `src/server/hello.test.ts`
 - Gives:
   - `API_VERSIONS` in `src/shared/api/version.ts`: `const API_VERSIONS: readonly number[]`
-  - `selectVersion` in `src/shared/api/version.ts`: `selectVersion(client: readonly number[], server: readonly number[]): Outcome<number, "no_common_version">`
+  - `selectApiVersion` in `src/shared/api/version.ts`: `selectApiVersion(client: readonly number[], server: readonly number[]): Outcome<number, "no_common_version">`
   - `refusedNeeds` in `src/shared/api/version.ts`: `refusedNeeds(needs: readonly string[]): string[]`
   - `checkVersion` in `src/server/hello.ts`: `checkVersion(value: string | null, versions: readonly number[]): Outcome<number, "version-not-supported">`
   - `answerHello` in `src/server/hello.ts`: `answerHello(body: { versions: number[] }, versions: readonly number[], request: string): Response`
+  - `src/server/hello.ts`: `POST /api/hello returns result with version, versions, product and demo`
 - Uses:
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { token: TokenState; target: CallTarget; clock: Clock; ids: IdSource; logger: Logger }): Promise<Response>` (M3-S1-T03)
@@ -283,7 +287,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 **Goal.** The server selects one API version with `POST /api/hello`, and it refuses each later request that does not name a version of the server. The client of the command line follows in T03b.
 
 **Steps**
-1. In `version.ts`, export `API_VERSIONS = [1]` with the comment `// API-46: at most two, successive, the newest last`, and `selectVersion`, which gives the highest common number.
+1. In `version.ts`, export `API_VERSIONS = [1]` with the comment `// API-46: at most two, successive, the newest last`, and `selectApiVersion`, which gives the highest common number.
 2. Export `refusedNeeds`. It gives each name that is not in `const FUNCTIONS: readonly string[] = []` of the same file.
 3. In `hello.ts`, export `answerHello` for `POST /api/hello`. The answer has `result` with `version`, `versions`, `product` (`PRODUCT_VERSION`) and `demo: false`. Without a common version, answer with the status 409, the code `version-not-supported` and `details: { versions }`.
 4. Export `checkVersion`. A text that is not a number of `versions`, and `null`, give `version-not-supported`.
@@ -568,19 +572,66 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Common mistakes.** Do not turn an unknown `reason` into a success or into an empty `result`.
 
-### M4-S1-T07 Describe state, host, project and workspace methods
+### M4-S1-T06b Define the account and diagnostic schemas
 
-- Size: medium
+- Size: small
 - Depends on: M4-S1-T06
 - Implements: none
 - Secondary: API-49
-- Read: docs/specs/interfaces/server-interface.md section 4 "Types of the parameters and the results" with tables 15 and 16
-- Files: create `src/shared/api/types.ts`; change `src/shared/api/method.ts`; change `src/shared/api/method.test.ts`; create `src/shared/api/types.test.ts`
+- Read: docs/specs/interfaces/server-interface.md section 4, tables 15 and 16
+- Files: create `src/shared/api/types.ts`; create `src/shared/api/types.test.ts`
 - Gives:
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>`
-  - `Host` in `src/shared/api/types.ts`: `type Host = z.infer<typeof hostSchema>`
+  - `Device` in `src/shared/api/types.ts`: `type Device = z.infer<typeof deviceSchema>`
+  - `ApiHostFacts` in `src/shared/api/types.ts`: `type ApiHostFacts = z.infer<typeof hostFactsSchema>`
+  - `ProviderUsage` in `src/shared/api/types.ts`: `type ProviderUsage = z.infer<typeof providerUsageSchema>`
+  - `PublicSkill` in `src/shared/api/types.ts`: `type PublicSkill = z.infer<typeof publicSkillSchema>`
+  - `Schedule` in `src/shared/api/types.ts`: `type Schedule = z.infer<typeof scheduleSchema>`
+  - `Skill` in `src/shared/api/types.ts`: `type Skill = z.infer<typeof skillSchema>`
+  - `Step` in `src/shared/api/types.ts`: `type Step = z.infer<typeof stepSchema>`
+  - `SkillPick` in `src/shared/api/types.ts`: `type SkillPick = string | { id: string; commit: string }`
+- Uses: none
+
+**Goal.** The account and diagnostic types have shared schemas before the catalog uses them.
+
+**Steps**
+1. In `types.ts`, export the schemas for Text, Number, Integer, Boolean, Id, Time, Projects and SkillPick. Name each schema with the row in camelCase plus `Schema`, and export the inferred type with the row name.
+2. Export the schemas and inferred types for Device, HostFacts, ProviderUsage, PublicSkill, Schedule, Skill and Step with the fields and optional marks of table 16. Use `ApiHostFacts` as the TypeScript name for HostFacts. Object schemas use `z.looseObject`. T07 adds the other schemas and the registry.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `API-49: host facts preserve optional and unknown fields` | `src/shared/api/types.test.ts` | `hostFactsSchema` accepts `{ cpus: 4, extra: true }` unchanged and refuses `{ cpus: "four" }`. |
+
+**Acceptance**
+
+```sh
+bun test src/shared/api/types.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The account and diagnostic schemas use the shared primitive schemas.
+- [ ] Host facts allow a field to be absent when it is unknown.
+
+### M4-S1-T07 Describe state, host, project and workspace methods
+
+- Size: medium
+- Depends on: M4-S1-T06b
+- Implements: none
+- Secondary: API-49
+- Read: docs/specs/interfaces/server-interface.md section 4 "Types of the parameters and the results" with tables 15 and 16
+- Files: change `src/shared/api/types.ts`; change `src/shared/api/state.ts`; change `src/shared/api/method.ts`; change `src/shared/api/method.test.ts`; change `src/shared/api/types.test.ts`
+- Gives:
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>`
   - `methodEntry` in `src/shared/api/method.ts`: `methodEntry(name: string): Found<MethodDefinition>`
+  - `Note` in `src/shared/api/types.ts`: `type Note = z.infer<typeof noteSchema>`
+  - `TestRun` in `src/shared/api/types.ts`: `type TestRun = z.infer<typeof testRunSchema>`
+  - `TestCase` in `src/shared/api/types.ts`: `type TestCase = z.infer<typeof testCaseSchema>`
+  - `ApiOmittedItem` in `src/shared/api/types.ts`: `type ApiOmittedItem = { path: string; type: string; size?: number; cause: string }`
+  - `MethodDefinition` in `src/shared/api/method.ts`: `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string; unanswered?: ErrorCode; outside?: Record<string, OutsideSource>; continues?: boolean; needsWorkspace?: boolean; secretParams?: readonly string[] }`
 - Uses:
   - `MethodDefinition` in `src/shared/api/method.ts`: `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string }` (M3-S1-T03)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
@@ -588,12 +639,13 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 **Goal.** Each type of tables 15 and 16 has one schema, and a method definition can say that it continues, that it needs the supervisor and which parameters are secret.
 
 **Steps**
-1. In `types.ts`, export one zod schema for each row of table 15: `textSchema`, `integerSchema`, `numberSchema`, `booleanSchema`, `valueSchema`, `idSchema`, `timeSchema`, `base64Schema`, `projectsSchema` and `skillPickSchema`.
-2. Export one zod schema for each row of table 16 with the name of the row in `camelCase` and the suffix `Schema`, for example `workspaceSchema`, and its type with the name of the row, for example `Workspace`. The schemas keep unknown fields (`z.looseObject`). If a file of `src/shared/api/` has a schema for one of these types, move it here and import it there.
-3. Export `API_TYPES` from the name of the row (`Text`, `Host`, `QueueEntry`) to its schema.
-4. In `method.ts`, add the optional fields `continues`, `needsWorkspace` and `secretParams` to `MethodDefinition`. `continues` is `true` if the column "Result" of tables 5 to 14 says "continues". `needsWorkspace` is `true` if the supervisor gives the data of a read.
-5. Export `methodEntry`, which looks in `METHODS`.
-6. Let `defineMethod` throw a `Bug` for a name in `secretParams` that is not a field of `params`.
+1. In `types.ts`, complete the schemas of table 15 using the row in camelCase plus `Schema`. Export the schema and matching type of each row of table 16 still absent, with its row name in camelCase plus `Schema` for the schema.
+2. Reuse the schemas of Host, Project, Workspace, AgentStatus and TerminalInfo from "src/shared/api/state.ts". For an existing type without a schema, add its schema in `types.ts` against the original type. Use `ApiOmittedItem` for the wire row OmittedItem.
+3. Make the object schemas in `types.ts` and `src/shared/api/state.ts` loose.
+4. Export `API_TYPES` from the name of the row (`Text`, `Host`, `QueueEntry`) to its schema.
+5. Keep the existing error and outside-text fields. In `method.ts`, add the optional fields `continues`, `needsWorkspace` and `secretParams` to `MethodDefinition`. `continues` is `true` if the column "Result" of tables 5 to 14 says "continues". `needsWorkspace` is `true` if the supervisor gives the data of a read.
+6. Export `methodEntry`, which looks in `METHODS`.
+7. Let `defineMethod` throw a `Bug` for a name in `secretParams` that is not a field of `params`.
 
 **Tests**
 
@@ -611,7 +663,7 @@ bun test src/shared/api/types.test.ts src/shared/api/method.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Each type of tables 15 and 16 has one exported schema and no second form in `src/`.
@@ -631,6 +683,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Files: change `src/shared/api/state.ts`; change `src/shared/api/effects.ts`; change `src/shared/api/hosts.ts`; change `src/shared/api/projects.ts`; create `src/shared/api/all-methods.ts`; create `src/shared/api/tables.test.ts`
 - Gives:
   - `ALL_METHODS` in `src/shared/api/all-methods.ts`: `const ALL_METHODS: ReadonlyMap<string, MethodDefinition>`
+  - `setting.put` in `src/shared/api/state.ts`: `setting.put({ name: string; value: string | number | boolean | string[] }): { name: string; value: string | number | boolean | string[] }`
 - Uses:
   - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
@@ -678,7 +731,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: API-49
 - Read: docs/specs/interfaces/server-interface.md section 4, tables 8 and 20
 - Files: change `src/shared/api/workspaces.ts`; change `src/shared/api/all-methods.ts`; change `src/shared/api/tables.test.ts`
-- Gives: none
+- Gives:
+  - `workspace.takeover` in `src/shared/api/workspaces.ts`: `workspace.takeover({ ids: string[]; effect: string }): { workspaces: { id: string; earlierOwner?: string; error?: ApiError }[] }`
+  - `workspace.model` in `src/shared/api/workspaces.ts`: `workspace.model({ id: string; model?: string }): Workspace`
 - Uses:
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>` (M4-S1-T07)
@@ -692,7 +747,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. `workspace.fromIssue` has the parameters of `workspace.create` without `prompt` and `template`, and `number`. `workspace.fromRemoval` has them without `projectId` and `base`, and `removedId`. Make the two with `omit` and `extend`.
 4. Set the defaults of the table: `archived` of `workspace.archive` and `pinned` of `workspace.pin` are `true`. The result of `removal.list` is `removalSchema` with `bytes`.
 5. Set `needsWorkspace: true` and `unanswered: "workspace-no-answer"` for `workspace.others`.
-6. If you made a new file, add it to `all-methods.ts`.
+6. Keep the existing workspace catalog imported in `all-methods.ts`.
 
 **Tests**
 
@@ -727,12 +782,13 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>` (M4-S1-T07)
   - `ALL_METHODS` in `src/shared/api/all-methods.ts`: `const ALL_METHODS: ReadonlyMap<string, MethodDefinition>` (M4-S1-T07b)
+  - `command.run` in `src/shared/api/agent-view.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M3-S10-T14)
 
 **Goal.** `METHODS` has each method of tables 21 and 22. Tests, ports and devices follow in T08b.
 
 **Steps**
 1. In `tables.test.ts`, add `[9, 21]` and `[10, 22]` to `DONE_TABLES` and run the file. It prints the absent methods.
-2. Define each absent method of table 21: `agent.launch` in `messages.ts`, `queue.*` in `queue.ts`, `terminal.*` and `command.run` in `terminals.ts`. The class comes from table 9.
+2. Define each absent method of table 21: `agent.launch` in `messages.ts`, `queue.*` in `queue.ts`, `terminal.*` in `terminals.ts`. Keep `command.run` in `src/shared/api/agent-view.ts`. The class comes from table 9.
 3. Define each absent method of table 22 (`file.*`, `repo.*`, `checkpoint.*`, `note.*`) in `files.ts`. The class comes from table 10. A method that is there stays in its file; complete its fields.
 4. Use the schemas of `types.ts` for each type of table 16. `force` is optional text: the terminal that the person saw. `effect` is text. `data` is `base64Schema`.
 5. Set `needsWorkspace: true` and `unanswered: "workspace-no-answer"` for each method of the class Read of table 10.
@@ -760,13 +816,17 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 
 ### M4-S1-T08b Describe the test, port, preview and device methods
 
-- Size: small
+- Size: medium
 - Depends on: M4-S1-T08
 - Implements: none
 - Secondary: API-49
 - Read: docs/specs/interfaces/server-interface.md section 4, tables 11 and 23
-- Files: create `src/shared/api/test-runs.ts`; create `src/shared/api/ports.ts`; change `src/shared/api/all-methods.ts`; change `src/shared/api/tables.test.ts`
-- Gives: none
+- Files: create `src/shared/api/test-runs.ts`; create `src/shared/api/ports.ts`; create `src/shared/api/accounts.ts`; change `src/shared/api/all-methods.ts`; change `src/shared/api/tables.test.ts`
+- Gives:
+  - `usage.refresh` in `src/shared/api/accounts.ts`: `usage.refresh({ provider?: string }): { usage: ProviderUsage[] }`
+  - `usage.interface` in `src/shared/api/accounts.ts`: `usage.interface({ provider: string; on: boolean }): { provider: string; on: boolean }`
+  - `usage.bias` in `src/shared/api/accounts.ts`: `usage.bias({ provider: string; bias: "more" | "less" | "none" }): { provider: string; bias: string }`
+  - `usage.resetBias` in `src/shared/api/accounts.ts`: `usage.resetBias({}): null`
 - Uses:
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>` (M4-S1-T07)
@@ -778,13 +838,15 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 1. In `tables.test.ts`, add `[11, 23]` to `DONE_TABLES` and run the file. It prints the absent methods.
 2. Define `tests.list`, `tests.run`, `tests.cancel` and `tests.get` in `test-runs.ts`. The runs of `tests.list` are `testRunSchema` without `cases` and `output`. Set `needsWorkspace: false` for the two reads, because the controller keeps the test runs.
 3. Define `port.*`, `preview.*` and `device.*` in `ports.ts` with the types of `types.ts`. The class comes from table 11.
-4. Add the two files to `all-methods.ts`.
+4. In `accounts.ts`, define the four `usage.*` methods of table 25, with the classes of table 13.
+5. Add the three files to `all-methods.ts`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `API-49: the rows of tests, ports and devices parse` | `src/shared/api/tables.test.ts` | `tests.list` with a run that has `cases` gives a run without `cases`. `port.open` accepts a result with and without `moved` and refuses `moved` without `localPort`. `device.share` without `on` fails. |
+| `API-49: usage bias rejects a value outside the three choices` | same | `usage.bias` accepts "more", "less" and "none" and refuses "auto". |
 
 **Acceptance**
 
@@ -793,7 +855,7 @@ bun test src/shared/api/tables.test.ts
 bun run check
 ```
 
-Expected: `9 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The first test of the file passes with the new pair.
@@ -806,17 +868,31 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Secondary: API-49
 - Read: docs/specs/interfaces/server-interface.md section 4, tables 12 and 24
 - Files: change `src/shared/api/effects.ts`; create `src/shared/api/tasks.ts`; change `src/shared/api/all-methods.ts`; change `src/shared/api/tables.test.ts`
-- Gives: none
+- Gives:
+  - `inbox.answer` in `src/shared/api/tasks.ts`: `inbox.answer({ id: string; answer: string }): { id: string; answer: string; at: number }`
+  - `orchestrator.begin` in `src/shared/api/tasks.ts`: `orchestrator.begin({ projectId: string; goal?: string; template?: { id: string; values: Record<string, string> }; crew?: Crew; hostId?: string; force?: string }): { workspace: Workspace; delivery?: Delivery }`
+  - `orchestrator.pause` in `src/shared/api/tasks.ts`: `orchestrator.pause({ projectId: string; paused: boolean }): null`
+  - `task.drop` in `src/shared/api/tasks.ts`: `task.drop({ id: string; effect: string; loss?: boolean }): null`
+  - `orchestrator.issues` in `src/shared/api/tasks.ts`: `orchestrator.issues({ projectId: string; numbers: number[]; force?: string }): { workspace: Workspace; delivery?: Delivery }`
+  - `orchestrator.update` in `src/shared/api/tasks.ts`: `orchestrator.update({ projectId: string; crew: Crew }): Crew`
+  - `orchestrator.reset` in `src/shared/api/tasks.ts`: `orchestrator.reset({ projectId: string; effect: string; loss?: boolean }): Workspace`
+  - `orchestrator.remove` in `src/shared/api/tasks.ts`: `orchestrator.remove({ projectId: string; agents?: boolean; effect: string; loss?: boolean }): { removed: Removal[] }`
+  - `inbox.confirm` in `src/shared/api/effects.ts`: `inbox.confirm({ id: string; approve: boolean; effect: string; loss?: boolean; reason?: string }): { approved: boolean; at: number }`
+  - `task.except` in `src/shared/api/tasks.ts`: `task.except({ id: string; commit: string; reason: string }): { at: number }`
+  - `task.accept` in `src/shared/api/tasks.ts`: `task.accept({ id: string }): Delivery`
+  - `inbox.skill` in `src/shared/api/tasks.ts`: `inbox.skill({ id: string; rev: string; approve: boolean; reason?: string }): SkillDecision`
 - Uses:
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>` (M4-S1-T07)
   - `ALL_METHODS` in `src/shared/api/all-methods.ts`: `const ALL_METHODS: ReadonlyMap<string, MethodDefinition>` (M4-S1-T07b)
+  - `inbox.publish` in `src/shared/api/inbox.ts`: `inbox.publish({ id: string; commit: string; approve: boolean; reason?: string }): { approved: boolean; at: number }` (M3-S9-T09b)
+  - `inbox.address` in `src/shared/api/inbox.ts`: `inbox.address({ id: string; approve: boolean; reason?: string }): { approved: boolean; at: number }` (M3-S10-T04)
 
 **Goal.** `METHODS` has each method of table 24. The logins, skills and schedules follow in T09b.
 
 **Steps**
 1. In `tables.test.ts`, add `[12, 24]` to `DONE_TABLES` and run the file. It prints the absent methods.
-2. Define `confirmation.add` and `inbox.confirm` in `effects.ts`, and each other absent method of table 24 in `tasks.ts`, with the class of table 12. A method that is there stays in its file; complete its fields and its `continues`.
+2. Define `confirmation.add` and `inbox.confirm` in `effects.ts`, and each other absent method of table 24 in `tasks.ts`, with the class of table 12. Keep the existing `inbox.address` and `inbox.publish` definitions in `src/shared/api/inbox.ts`.
 3. Use `crewSchema`, `removalSchema`, `pullRequestSchema`, `skillDecisionSchema` and `deliverySchema` of `types.ts`.
 4. `numbers` of `orchestrator.issues` has 1 to 10 items. `effect` of `inbox.confirm` and `confirmation.add` is text.
 5. Add `tasks.ts` to `all-methods.ts`.
@@ -834,7 +910,7 @@ bun test src/shared/api/tables.test.ts
 bun run check
 ```
 
-Expected: `10 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The first test of the file passes with the new pair.
@@ -847,8 +923,20 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: API-49
 - Read: docs/specs/interfaces/server-interface.md section 4, tables 13, 14, 25 and 26
-- Files: create `src/shared/api/accounts.ts`; create `src/shared/api/library.ts`; change `src/shared/api/all-methods.ts`; change `src/server/calls.ts`; change `src/shared/api/tables.test.ts`
-- Gives: none
+- Files: change `src/shared/api/accounts.ts`; create `src/shared/api/library.ts`; change `src/shared/api/all-methods.ts`; change `src/server/calls.ts`; change `src/shared/api/tables.test.ts`
+- Gives:
+  - `skill.get` in `src/shared/api/library.ts`: `skill.get({ id: string }): { skill: Skill; content: Record<string, string>; exec: string[] }`
+  - `skill.put` in `src/shared/api/library.ts`: `skill.put({ name?: string; files: Record<string, string>; exec?: string[]; projects?: "all" | string[] }): { skill: Skill; omitted: string[] }`
+  - `skill.give` in `src/shared/api/library.ts`: `skill.give({ id: string; skill: SkillPick }): { when?: string; why?: string }`
+  - `skill.take` in `src/shared/api/library.ts`: `skill.take({ id: string; skill: string }): { removed: boolean; why?: string }`
+  - `skill.public.get` in `src/shared/api/library.ts`: `skill.public.get({ rev: string }): { files: Record<string, string>; exec: string[]; runs: object }`
+  - `skill.public.decide` in `src/shared/api/library.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }`
+  - `skill.repo.copy` in `src/shared/api/library.ts`: `skill.repo.copy({ id: string; commit: string; rev: string; name?: string; projects?: "all" | string[] }): Skill`
+  - `template.put` in `src/shared/api/library.ts`: `template.put({ id?: string; name: string; body: string; projects?: "all" | string[] }): { id: string; name: string; body: string; projects: "all" | string[]; at: number }`
+  - `command.put` in `src/shared/api/library.ts`: `command.put({ id?: string; name: string; command: string; projects?: "all" | string[]; onStart?: boolean }): { id: string; name: string; command: string; projects: "all" | string[]; onStart: boolean; at: number }`
+  - `schedule.put` in `src/shared/api/library.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }`
+  - `schedule.next` in `src/shared/api/library.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }`
+  - `schedule.run` in `src/shared/api/library.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }`
 - Uses:
   - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { token: TokenState; target: CallTarget; clock: Clock; ids: IdSource; logger: Logger }): Promise<Response>` (M3-S1-T03)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
@@ -863,7 +951,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 3. Use `roomSchema`, `loginSchema`, `providerUsageSchema`, `skillSchema`, `publicSkillSchema`, `skillRepositorySchema`, `skillDecisionSchema` and `scheduleSchema` of `types.ts`.
 4. Set `secretParams`: `value` of `secret.set`, `token` of `login.token` and `git.login`, `key` of `service.put`, `files` of `login.put`, `text` of `login.send`. If the row of `login.token` has a different name for the value, use the name of the row.
 5. Look at the log entry of a call in `src/server/calls.ts`: it contains the method and no parameter. If it has parameters, leave the names of `secretParams` out.
-6. Add the two files to `all-methods.ts`.
+6. Add `library.ts` to `all-methods.ts`; the accounts catalog is already imported.
 
 **Tests**
 
@@ -880,7 +968,7 @@ bun test src/shared/api/tables.test.ts
 bun run check
 ```
 
-Expected: `13 pass`, `0 fail`; exit code 0.
+Expected: `14 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `DONE_TABLES` has all ten pairs of tables 5 to 14 and 17 to 26.
@@ -1064,6 +1152,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `effectsOf` in `src/controller/server-interface/effects.ts`: `effectsOf(controller: Controller): Effects`
   - `EffectCheck` in `src/controller/server-interface/effects.ts`: `type EffectCheck = { effect: string; loss?: boolean }`
   - `checkEffect` in `src/controller/server-interface/effects.ts`: `checkEffect(effects: Effects, method: string, params: unknown, confirmed: EffectCheck): Promise<Outcome<true, ErrorCode> & { details?: Record<string, unknown> }>`
+  - `readControllerEffect` in `src/controller/server-interface/effects.ts`: `readControllerEffect(controller: Controller, method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>`
 - Uses:
   - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(parts: { items: readonly EffectItem[]; losses: readonly OmittedItem[] }): string` (M3-S2-T09)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
@@ -1077,12 +1166,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `effects.ts`, export `effectsOf`, which gives the one `Effects` object of a controller (a `WeakMap`), and use it where the handlers of `state.ts` make or get this object.
-2. Export `EffectCheck` and `checkEffect`. It gets the present effect with `Effects.get`. A different identifier gives `failure("effect-changed", ...)` with `details: { effect: <the present Effect> }`. An `unknown` read gives `unknown` with its cause.
-3. In `effects.ts`, sort the items by kind and identifier and the losses by path before `effectIdentifier` gets them.
-4. In `checkEffect`, an equal identifier with one loss or more, or with a text in `failure` of the effect, and without `loss: true`, gives `failure("loss-not-confirmed", ...)` with `details: { losses }`. The message has the path of each loss.
-5. In `call-target.ts`, call `checkEffect` with `effectsOf(controller)` for each method whose parameters have the field `effect` and that is not `confirmation.add` or `inbox.confirm`. Do this in the same operation, immediately before `run` of the handler. If `runChange` has a recorded result, no check occurs.
-6. Remove a comparison of the effect that a handler has already. The `details` go into the error of the answer.
-7. In `state.ts`, make sure that each method with `effect` that has a handler is registered with `Effects.register`: `workspace.remove`, `workspace.renew`, `workspace.takeover`, `project.remove`, `host.lost`, `removal.delete`, `record.delete`, `checkpoint.restore`. Register each absent one with the objects that its operation deletes or replaces.
+2. Export `readControllerEffect` as `effectsOf(controller).get(method, params)` and use it in the handler of `effect.get`.
+3. Export `EffectCheck` and `checkEffect`. It gets the present effect with `Effects.get`. A different identifier gives `failure("effect-changed", ...)` with `details: { effect: <the present Effect> }`. An `unknown` read gives `unknown` with its cause.
+4. In `effects.ts`, sort the items by kind and identifier and the losses by path before `effectIdentifier` gets them.
+5. In `checkEffect`, an equal identifier with one loss or more, or with a text in `failure` of the effect, and without `loss: true`, gives `failure("loss-not-confirmed", ...)` with `details: { losses }`. The message has the path of each loss.
+6. In `call-target.ts`, call `checkEffect` with `effectsOf(controller)` for each method whose parameters have the field `effect` and that is not `confirmation.add` or `inbox.confirm`. Do this in the same operation, immediately before `run` of the handler. If `runChange` has a recorded result, no check occurs.
+7. Remove a comparison of the effect that a handler has already. The `details` go into the error of the answer.
+8. In `state.ts`, make sure that each method with `effect` that has a handler is registered with `Effects.register`: `workspace.remove`, `workspace.renew`, `workspace.takeover`, `project.remove`, `host.lost`, `removal.delete`, `record.delete`, `checkpoint.restore`. Register each absent one with the objects that its operation deletes or replaces.
 
 **Tests**
 
@@ -1092,7 +1182,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `API-45: an effect that is not known refuses the deletion` | same | The registered read gives `unknown("connection_lost", "x")`. The call gives `outcome` `not known` and 0 runs. |
 | `API-55: a loss without a confirmation names each loss` | same | The effect has the losses `a.txt` and `b/c.bin`. The call without `loss` gives 409, `loss-not-confirmed`, and `details.losses` has the two paths. |
 | `API-56: a loss confirmation needs the present effect` | same | With `loss: true` and an old identifier the call gives `effect-changed`. With `loss: true` and the present one it gives 200 and 1 run. |
-| `API-45: the same objects in a different sequence have the same identifier` | same | Two registered reads give the same two items and two losses in opposite sequence. `Effects.get` gives one identifier. |
+| `API-45: the same objects in a different sequence have the same identifier` | same | Two registered reads give the same two items and two losses in opposite sequence. `readControllerEffect` gives the same identifier for both reads. |
 | `API-45: each method with an effect is registered` | same | For each method of `ALL_METHODS` with the parameter `effect` and a handler in `productHandlers`, except `confirmation.add` and `inbox.confirm`, `effect.get` does not give `parameter-not-valid` with `details.name` `method`. |
 
 **Acceptance**

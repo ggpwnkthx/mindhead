@@ -207,7 +207,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `xtermDisplay` in `src/window/client-state/terminal-display.ts`: `xtermDisplay(element: HTMLElement): TerminalDisplay`
   - `memoryDisplay` in `src/window/client-state/terminal-display.ts`: `memoryDisplay(): TerminalDisplay`
   - `TerminalStatus` in `src/window/client-state/terminal-connection.ts`: `type TerminalStatus = { status: "connecting" | "live" | "lost" | "ended" | "closed"; since: number; cause?: string; exitCode?: number }`
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }`
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }`
 - Uses:
   - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
@@ -218,7 +218,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Steps**
 1. Run `bun add --exact @xterm/xterm`.
 2. In `terminal-display.ts`, export `type Size = { cols: number; rows: number }`, `TerminalDisplay` and `xtermDisplay` with `@xterm/xterm`. `lines` gives all lines of the buffer, history first, without spaces at the end; a wrapped line is one line. Export `memoryDisplay`, which keeps lines of text and calls `done` at once, for the unit tests.
-3. In `terminal-connection.ts`, export `TerminalStatus` and `TerminalConnection`. `start` opens `/ws/terminal?workspace=&terminal=&version=&client=` with `env.openSocket` and the protocols of `StateConnection`.
+3. In `terminal-connection.ts`, export `TerminalStatus` and `WindowTerminalConnection`. `start` opens `/ws/terminal?workspace=&terminal=&version=&client=` with `env.openSocket` and the protocols of `StateConnection`.
 4. `reset` goes to `display.reset`. The status is `live` only after the display called `done` for the `reset` of the present connection. Output before that waits.
 5. `send` writes one binary message and gives `true` only in the status `live`. Else it gives `false` and keeps nothing.
 6. `resize` sends `{ type: "size", cols, rows }` in the status `live`. A display that fits a new area calls it 100 ms after the last change.
@@ -242,7 +242,7 @@ bun run check
 Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] Only `TerminalConnection.send` writes input to a socket.
+- [ ] Only `WindowTerminalConnection.send` writes input to a socket.
 
 **Out of scope.** The loss of a connection (M4-S5-T04), much output (M4-S5-T05, M4-S5-T06) and the text copy (M4-S5-T07).
 
@@ -257,10 +257,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement`
 - Uses:
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `xtermDisplay` in `src/window/client-state/terminal-display.ts`: `xtermDisplay(element: HTMLElement): TerminalDisplay` (M4-S5-T03)
   - `memoryDisplay` in `src/window/client-state/terminal-display.ts`: `memoryDisplay(): TerminalDisplay` (M4-S5-T03)
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: AgentViewProps) => ReactNode): void` (M4-S3-T03)
   - `TouchKeys` in `src/window/navigation/touch-keys.tsx`: `TouchKeys(props: { disabled: boolean; applicationCursor?: boolean; onBytes(bytes: Uint8Array): void }): ReactElement` (M4-S3-T14b)
   - `PtyTerminals` in `src/testing/pty-terminals.ts`: `class PtyTerminals implements TerminalSource { constructor(clock: Clock); open(workspaceId: string, argv?: string[]): Promise<{ terminal: string; pid: number }>; lag(terminal: string): void; loseLink(why: "contact-lost" | "link-closed"): void; restoreLink(): void; failInput(): void; stop(): void }` (M4-S5-T01)
@@ -272,7 +272,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** The view `terminal` of an agent shows its screen, and it accepts input only when this screen is there.
 
 **Steps**
-1. In `terminal-view.tsx`, export `TerminalView`. It makes one display and one `TerminalConnection` for its terminal, and stops them when it goes away. `display` is `xtermDisplay` if it is absent.
+1. In `terminal-view.tsx`, export `TerminalView`. It makes one display and one `WindowTerminalConnection` for its terminal, and stops them when it goes away. `display` is `xtermDisplay` if it is absent.
 2. For a status other than `live`, it shows "Input is not available." with the cause, and sets the keyboard, the paste, the file drop and `TouchKeys` to off. The keys and a paste go to `send`.
 3. Register the view `terminal` with `registerView`. The terminal of the agent is the entry of `terminals` with `kind` `agent`. The item `terminal` of the address selects a different one. Without a terminal, show "This workspace has no agent terminal."
 4. Remove the disabled `TouchKeys` of `AgentPage`: `TerminalView` shows them below the terminal, with `applicationCursor` from the mode of `@xterm/xterm`.
@@ -313,7 +313,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Files: change `src/window/client-state/terminal-connection.ts`; change `src/window/client-state/terminal-view.tsx`; create `src/window/client-state/terminal-lifecycle.test.tsx`
 - Gives: none
 - Uses:
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `TerminalStatus` in `src/window/client-state/terminal-connection.ts`: `type TerminalStatus = { status: "connecting" | "live" | "lost" | "ended" | "closed"; since: number; cause?: string; exitCode?: number }` (M4-S5-T03)
   - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
   - `memoryDisplay` in `src/window/client-state/terminal-display.ts`: `memoryDisplay(): TerminalDisplay` (M4-S5-T03)
@@ -373,10 +373,10 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Gives:
   - `FrameParts` in `src/window/client-state/environment.ts`: `interface FrameParts { frame(run: () => void): () => void; workTime(): number }`
   - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }`
-  - `TerminalOutput` in `src/window/client-state/terminal-output.ts`: `class TerminalOutput { constructor(parts: FrameParts, display: TerminalDisplay, onOverflow: () => void); push(bytes: Uint8Array): void; waiting(): number; clear(): void; stop(): void }`
+  - `WindowTerminalOutput` in `src/window/client-state/terminal-output.ts`: `class WindowTerminalOutput { constructor(parts: FrameParts, display: TerminalDisplay, onOverflow: () => void); push(bytes: Uint8Array): void; waiting(): number; clear(): void; stop(): void }`
 - Uses:
   - `TerminalDisplay` in `src/window/client-state/terminal-display.ts`: `interface TerminalDisplay { reset(snapshot: string, cols: number, rows: number, done: () => void): void; write(bytes: Uint8Array, done: () => void): void; lines(): string[]; focus(): void; blur(): void; size(): Size; onInput(run: (bytes: Uint8Array) => void): void; dispose(): void }` (M4-S5-T03)
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
   - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
   - `PtyTerminals` in `src/testing/pty-terminals.ts`: `class PtyTerminals implements TerminalSource { constructor(clock: Clock); open(workspaceId: string, argv?: string[]): Promise<{ terminal: string; pid: number }>; lag(terminal: string): void; loseLink(why: "contact-lost" | "link-closed"): void; restoreLink(): void; failInput(): void; stop(): void }` (M4-S5-T01)
@@ -387,11 +387,11 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `environment.ts`, export `FrameParts` and add it to `WindowEnvironment`: `frame` is `requestAnimationFrame`, and `workTime` is `performance.now`. In `page.tsx`, `testEnvironment` gives a `frame` that runs at the next `clock.advance` of 16 ms, and `workTime` from a number that a test display increases.
-2. In `terminal-output.ts`, export `FRAME_BUDGET_MS = 4 // CLS-24`, `OUTPUT_LIMIT_BYTES = 262144 // CLS-25` and `TerminalOutput`.
+2. In `terminal-output.ts`, export `FRAME_BUDGET_MS = 4 // CLS-24`, `OUTPUT_LIMIT_BYTES = 262144 // CLS-25` and `WindowTerminalOutput`.
 3. In each frame, write parts of 4096 bytes in the sequence of arrival with `display.write`. Start the next part only after `done`. Stop if the work time of this frame plus the time of the largest part so far is above `FRAME_BUDGET_MS`. Continue in the next frame.
 4. If one part alone needs more than 4 ms, use half its size for the next parts, down to 256 bytes. Double it again after 10 frames below 2 ms, up to 4096.
 5. If a `push` makes `waiting()` larger than `OUTPUT_LIMIT_BYTES`, do not keep the new bytes, and call `onOverflow` one time until `clear`. M4-S5-T06 handles it.
-6. `TerminalConnection` gives all output to one `TerminalOutput`. A hidden page has no frames: after 1000 ms with `document.hidden`, close the connection, and open it again when the page is visible.
+6. `WindowTerminalConnection` gives all output to one `WindowTerminalOutput`. A hidden page has no frames: after 1000 ms with `document.hidden`, close the connection, and open it again when the page is visible.
 
 **Tests**
 
@@ -400,7 +400,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 | `CLS-24: output is written in its sequence in at most 4 ms of a frame` | `src/window/client-state/terminal-output.test.ts` | With a display that needs 1 ms for 4096 bytes, 200 KiB of numbered lines come out equal to the input, and the work time of each frame is at most 4 ms. |
 | `CLS-24: a slow display gets smaller parts` | same | With a display that needs 6 ms for 4096 bytes, the first part has 4096 bytes and the second 2048. From the second frame, the work time of each frame is at most 4 ms. |
 | `CLS-25: at most 256 KiB wait` | same | Push 1 MiB without a frame. `waiting()` is never above 262144, and `onOverflow` ran one time. |
-| `CLS-24 CLS-39: the window reacts during a burst` | `tests/browser/terminal-burst.test.ts` | A program writes 1 MiB in each second for 5 seconds. Of 100 clicks on a tab of the agent, 95 change `aria-selected` in at most 100 ms. Of 100 measured frames, 95 use at most 4 ms for `TerminalOutput`. |
+| `CLS-24 CLS-39: the window reacts during a burst` | `tests/browser/terminal-burst.test.ts` | A program writes 1 MiB in each second for 5 seconds. Of 100 clicks on a tab of the agent, 95 change `aria-selected` in at most 100 ms. Of 100 measured frames, 95 use at most 4 ms for `WindowTerminalOutput`. |
 
 **Acceptance**
 
@@ -425,8 +425,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Files: change `src/window/client-state/terminal-connection.ts`; change `src/window/client-state/terminal-view.tsx`; create `src/window/client-state/terminal-gap.test.tsx`
 - Gives: none
 - Uses:
-  - `TerminalOutput` in `src/window/client-state/terminal-output.ts`: `class TerminalOutput { constructor(parts: FrameParts, display: TerminalDisplay, onOverflow: () => void); push(bytes: Uint8Array): void; waiting(): number; clear(): void; stop(): void }` (M4-S5-T05)
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
+  - `WindowTerminalOutput` in `src/window/client-state/terminal-output.ts`: `class WindowTerminalOutput { constructor(parts: FrameParts, display: TerminalDisplay, onOverflow: () => void); push(bytes: Uint8Array): void; waiting(): number; clear(): void; stop(): void }` (M4-S5-T05)
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
   - `memoryDisplay` in `src/window/client-state/terminal-display.ts`: `memoryDisplay(): TerminalDisplay` (M4-S5-T03)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
@@ -470,10 +470,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/quality/accessibility.md section 4.6
 - Files: create `src/window/client-state/text-copy.tsx`; change `src/window/client-state/terminal-view.tsx`; change `src/window/client-state/terminal-connection.ts`; change `src/window/window.css`; create `src/window/client-state/text-copy.test.tsx`; create `tests/browser/text-copy.test.ts`
 - Gives:
-  - `TextCopy` in `src/window/client-state/text-copy.tsx`: `TextCopy(props: { connection: TerminalConnection; display: TerminalDisplay }): ReactElement`
-  - `onDrawn` in `src/window/client-state/terminal-connection.ts`: `onDrawn(connection: TerminalConnection, run: () => void): () => void`
+  - `TextCopy` in `src/window/client-state/text-copy.tsx`: `TextCopy(props: { connection: WindowTerminalConnection; display: TerminalDisplay }): ReactElement`
+  - `onDrawn` in `src/window/client-state/terminal-connection.ts`: `onDrawn(connection: WindowTerminalConnection, run: () => void): () => void`
 - Uses:
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `TerminalDisplay` in `src/window/client-state/terminal-display.ts`: `interface TerminalDisplay { reset(snapshot: string, cols: number, rows: number, done: () => void): void; write(bytes: Uint8Array, done: () => void): void; lines(): string[]; focus(): void; blur(): void; size(): Size; onInput(run: (bytes: Uint8Array) => void): void; dispose(): void }` (M4-S5-T03)
   - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
   - `memoryDisplay` in `src/window/client-state/terminal-display.ts`: `memoryDisplay(): TerminalDisplay` (M4-S5-T03)
@@ -527,12 +527,12 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `Announcer` in `src/window/accessibility/announcer.tsx`: `Announcer(): ReactElement`
   - `announce` in `src/window/accessibility/announcer.tsx`: `announce(text: string, kind: "polite" | "assertive"): void`
-  - `SpokenOutput` in `src/window/client-state/spoken-output.tsx`: `SpokenOutput(props: { connection: TerminalConnection; display: TerminalDisplay }): ReactElement`
+  - `SpokenOutput` in `src/window/client-state/spoken-output.tsx`: `SpokenOutput(props: { connection: WindowTerminalConnection; display: TerminalDisplay }): ReactElement`
 - Uses:
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `TerminalDisplay` in `src/window/client-state/terminal-display.ts`: `interface TerminalDisplay { reset(snapshot: string, cols: number, rows: number, done: () => void): void; write(bytes: Uint8Array, done: () => void): void; lines(): string[]; focus(): void; blur(): void; size(): Size; onInput(run: (bytes: Uint8Array) => void): void; dispose(): void }` (M4-S5-T03)
   - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
-  - `onDrawn` in `src/window/client-state/terminal-connection.ts`: `onDrawn(connection: TerminalConnection, run: () => void): () => void` (M4-S5-T07)
+  - `onDrawn` in `src/window/client-state/terminal-connection.ts`: `onDrawn(connection: WindowTerminalConnection, run: () => void): () => void` (M4-S5-T07)
   - `memoryDisplay` in `src/window/client-state/terminal-display.ts`: `memoryDisplay(): TerminalDisplay` (M4-S5-T03)
   - `PtyTerminals` in `src/testing/pty-terminals.ts`: `class PtyTerminals implements TerminalSource { constructor(clock: Clock); open(workspaceId: string, argv?: string[]): Promise<{ terminal: string; pid: number }>; lag(terminal: string): void; loseLink(why: "contact-lost" | "link-closed"): void; restoreLink(): void; failInput(): void; stop(): void }` (M4-S5-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
@@ -595,7 +595,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person opens and ends shells of a workspace. The file drop follows in T09b and T09c.
@@ -640,7 +640,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/server-interface.md tables 10 and 22, row `file.write`; docs/specs/interfaces/link-messages.md section 4, row `fs.write`, and LNK-28
 - Files: create `src/controller/files/calls.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/files/calls.test.ts`; create `tests/e2e/drop.test.ts`
 - Gives:
-  - `fileHandlers` in `src/controller/files/calls.ts`: `fileHandlers(controller: Controller): Map<string, Handler>`
+  - `controllerFileHandlers` in `src/controller/files/calls.ts`: `controllerFileHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T01)
@@ -649,10 +649,10 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
 
-**Goal.** The method `file.write` stores a file in a workspace, and never replaces a file that the client did not read.
+**Goal.** The thin form of `file.write` stores a file in a workspace, and never replaces a file that the client did not read.
 
 **Steps**
-1. In `calls.ts`, export `fileHandlers` with `file.write`, and add it to `productHandlers`. M4-S7 adds the other methods of files to this file. The definition is in `ALL_METHODS`.
+1. In `calls.ts`, export `controllerFileHandlers` with `file.write`, and add it to `productHandlers`. M4-S7 adds file reads and replaces this thin handler when it adds the editor. The definition is in `ALL_METHODS`.
 2. The handler sends `fs.write` on the link of the workspace with the path, the data and the save version. A call without a version sends the version of an absent file, so that the supervisor refuses it if the file exists.
 3. Map the refusal of the supervisor to `file-conflict`, a link that is not open to `workspace-no-answer`, and an answer that does not come to `unknown`.
 
@@ -690,9 +690,9 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `CallResult` in `src/window/client-state/calls.ts`: `type CallResult<T> = Outcome<T, ErrorCode> & { error?: ApiError }` (M4-S2-T10)
   - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
-  - `TerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class TerminalConnection { constructor(env: WindowEnvironment, workspace: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
+  - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 

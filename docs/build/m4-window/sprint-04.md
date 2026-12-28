@@ -38,12 +38,14 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
 - Size: medium
 - Depends on: none
 - Implements: NAV-16
+- Secondary: NAV-10
 - Read: docs/specs/window/navigation.md section 4.3 with table 2; docs/specs/interfaces/server-interface.md table 24, row `inbox.publish`
 - Files: create `src/controller/navigation/inbox-entries.ts`; create `src/controller/navigation/inbox-facts.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/navigation/inbox-entries.test.ts`
 - Gives:
   - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts = { now: number; objects: StateObjects; confirmations: { id: string }[]; questions: QuestionFact[]; addresses: AddressFact[]; files: ReadonlyMap<string, Outcome<ChangedFile[], string>>; since: ReadonlyMap<string, number> }`
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]`
   - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }`
+  - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts`
 - Uses:
   - `StateObjects` in `src/shared/api/state.ts`: `type StateObjects = Record<StateKind, { id: string }[]>` (M4-S1-T01)
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
@@ -63,7 +65,8 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
 4. Each of `confirmations` gives its object with the kind `confirmation` and group 2.
 5. In `inbox-facts.ts`, export `InboxFactReader`. For each open publication request, it calls `readRequestView` one time for each commit and keeps the result in memory. Until it is there, the result is the failure "Mindhead reads the changed files." Questions and addresses come from their records.
 6. `since` has the time at which this reader first saw a live condition, with the key `<kind>:<identifier>`. An absent condition removes its key. T02 and T03 name the conditions.
-7. In `state.ts`, make one `InboxFactReader` for each controller. The reader of the kind `inboxEntry` gives the result of `inboxEntries`. It uses the open confirmation requests that the present reader gives. The state source reads each 1000 ms, thus a file list arrives without a message of its own.
+7. In `inbox-facts.ts`, export `readInboxFacts` over one `InboxFactReader` per controller. Read the other state kinds and the open confirmations from the existing readers.
+8. The reader for `inboxEntry` returns `inboxEntries(readInboxFacts(controller))`. The next state read sees a newly available changed-file list.
 
 **Tests**
 
@@ -72,6 +75,7 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
 | `NAV-16: a publication request has its branch, destination and files` | `src/controller/navigation/inbox-entries.test.ts` | A `makeGitRepository` project with a request for a commit that changes two files. After the second read, the entry has the branch, the source address and the two files with the numbers of `git diff --numstat`. |
 | `NAV-16: files that cannot be read are not an empty list` | same | `inboxEntries` with a failure `mirror broken` in `files` gives `filesUnknown` `mirror broken`, and the entry has no key `files`. |
 | `NAV-16: a login in the destination is not shown` | same | A project with the source `https://u:p@h.test/r.git` gives the destination `https://h.test/r.git`. |
+| `NAV-10: the facts reader supplies the state inbox` | same | With an open confirmation fixture and no other entries, `inboxEntries(readInboxFacts(controller))` and the reader for `inboxEntry` both give the one confirmation identifier. |
 
 **Acceptance**
 
@@ -80,7 +84,7 @@ bun test src/controller/navigation/inbox-entries.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `inboxEntries` has no read of a file, a host or a clock.
@@ -108,17 +112,17 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
-  - `AbsentItem` in `src/window/navigation/absent-item.tsx`: `AbsentItem(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactElement | null` (M4-S3-T05)
+  - `AbsentItemView` in `src/window/navigation/absent-item.tsx`: `AbsentItemView(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactElement | null` (M4-S3-T05)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person reads and answers a publication request in the window. This is the thin slice.
 
 **Steps**
 1. In `inbox-page.tsx`, export `InboxPage`: the list with the heading "Needs you", and the open entry. Export `EntryProps`, `registerEntry` and `entryWords`. A kind without a component shows its words, its cause and its project. Unknown words are the kind itself.
-2. Each entry shows its type in words, the cause, the names of the project and of the agents, and its actions. The address `#/inbox/<entry>` opens the entry. Without an entry in the address, the first one is open. An absent entry shows `AbsentItem`. An empty list shows "Nothing needs you."
+2. Each entry shows its type in words, the cause, the names of the project and of the agents, and its actions. The address `#/inbox/<entry>` opens the entry. Without an entry in the address, the first one is open. An absent entry shows `AbsentItemView`. An empty list shows "Nothing needs you."
 3. In `publication-entry.tsx`, register the kind `publication` with the words "Request to publish a branch". It shows the branch, the destination, the commit, the title, and each changed file with its added and deleted lines, or "The changed files are not known: <filesUnknown>".
 4. "Approve" sends `inbox.publish` with `id` (the part after the first `:` of the entry identifier), the shown `commit` and `approve: true`. It is off while the files are not known. "Refuse" sends `approve: false` with the reason of a `DraftField` with the key `refusal:<entry>`.
 5. For the error `commit-changed`, show "The workspace has a newer commit. Read the new request." and `ActionResult`. The new request comes with the state.
@@ -211,7 +215,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
   - `entryWords` in `src/window/navigation/inbox-page.tsx`: `entryWords(kind: string): string` (M4-S4-T01b)
@@ -317,7 +321,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** Each entry of the groups 3 and 4 has the control of its action, or tells that it ends by itself.
@@ -364,7 +368,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `CONTACT_LOSS_COUNT_MS` in `src/shared/inbox.ts`: `const CONTACT_LOSS_COUNT_MS: number` (M4-S4-T03)
   - `InboxPage` in `src/window/navigation/inbox-page.tsx`: `InboxPage(props: { entry?: string }): ReactElement` (M4-S4-T01b)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `useNeedsCount` in `src/window/navigation/needs.tsx`: `useNeedsCount(): number` (M4-S3-T04)
 
@@ -414,11 +418,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts = { now: number; objects: StateObjects; confirmations: { id: string }[]; questions: QuestionFact[]; addresses: AddressFact[]; files: ReadonlyMap<string, Outcome<ChangedFile[], string>>; since: ReadonlyMap<string, number> }` (M4-S4-T01)
   - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }` (M4-S4-T01)
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
   - `useObject` in `src/window/client-state/client-store.ts`: `useObject<T extends { id: string }>(kind: StateKind, id: string): T | undefined` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A question stays open during a loss of contact, and the person sees what an answer can do now.
@@ -469,7 +473,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
@@ -521,9 +525,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Drafts` in `src/window/navigation/drafts.ts`: `class Drafts { constructor(env: WindowEnvironment); read(key: string): string; write(key: string, text: string): void; remove(key: string): void; unsaved(): boolean }` (M4-S3-T07)
   - `QuestionEntry` in `src/window/navigation/question-entry.tsx`: `QuestionEntry(props: EntryProps): ReactElement` (M4-S4-T06)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
-  - `AbsentItem` in `src/window/navigation/absent-item.tsx`: `AbsentItem(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactElement | null` (M4-S3-T05)
+  - `AbsentItemView` in `src/window/navigation/absent-item.tsx`: `AbsentItemView(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactElement | null` (M4-S3-T05)
 
 **Goal.** After an entry ends, the person sees the next one, or learns that a different client was faster.
 
@@ -532,7 +536,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. If the open entry ends and is in `answered`, `show` is the entry that was after it in the last list and is still there. If there is none, it is the first one of the present list, or `null`. `InboxPage` changes the address with `go` and `replace: true`.
 3. If the open entry ends and is not in `answered`, `show` stays, `last` has its last contents, and `notice` is `ended-elsewhere`. The page shows "A different client answered this entry, or it ended by itself."
 4. Below the notice, the page shows the saved text of `Drafts` with "Copy" and "Delete the text", and "Next entry", which opens the result of `next`.
-5. A new entry does not change the open one. An address of an entry that this window never had shows `AbsentItem`.
+5. A new entry does not change the open one. An address of an entry that this window never had shows `AbsentItemView`.
 
 **Tests**
 
@@ -576,7 +580,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person who archives an agent sees which open entries wait for them.
@@ -676,7 +680,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `finishedEntries` in `src/window/navigation/finished-list.tsx`: `finishedEntries(workspaces: readonly Workspace[], marks: readonly SeenMark[]): FinishedEntry[]`
   - `FinishedList` in `src/window/navigation/finished-list.tsx`: `FinishedList(): ReactElement`
 - Uses:
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `SeenMark` in `src/shared/inbox.ts`: `type SeenMark = { id: string; seenTurn: number; completedTurn: number; completedAt?: number }` (M4-S3-T04)
   - `hasUnseenResult` in `src/shared/inbox.ts`: `hasUnseenResult(mark: SeenMark | undefined): boolean` (M4-S3-T04)
   - `InboxPage` in `src/window/navigation/inbox-page.tsx`: `InboxPage(props: { entry?: string }): ReactElement` (M4-S4-T01b)
@@ -685,7 +689,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The finished list has one entry for each agent with a new result, the same in each browser.
@@ -738,7 +742,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
 
 **Goal.** A hidden window tells the person about each new entry, and all windows of one browser together tell it one time.

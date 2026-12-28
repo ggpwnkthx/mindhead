@@ -98,7 +98,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CHT-49
 - Read: docs/specs/window/chat.md section 4 "The record of a harness", the paragraph about messages that the controller knows; docs/specs/agents/delivery.md section 4.2
-- Files: change `src/controller/harnesses/start-agent.ts`; change `src/controller/delivery/say.ts`; change `src/controller/delivery/scheduler.ts`; create `src/controller/chat/kept-messages.test.ts`; create `tests/e2e/chat.test.ts`
+- Files: change `src/controller/harnesses/start-command.ts`; change `src/controller/delivery/say.ts`; change `src/controller/delivery/scheduler.ts`; create `src/controller/chat/kept-messages.test.ts`; create `tests/e2e/chat.test.ts`
 - Gives: none
 - Uses:
   - `keepEvent` in `src/controller/search/kept-events.ts`: `keepEvent(store: Store, workspaceId: string, event: { kind: string; at: number; approximate?: boolean; data: object }): Promise<Outcome<null, "no_workspace">>` (M4-S6-T01)
@@ -111,7 +111,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** The task prompt and each delivered message are activity events with their source.
 
 **Steps**
-1. In `start-agent.ts`, after a start with a task prompt succeeded, call `keepEvent` with the kind `person` and `{ text }`. A start with a continued conversation keeps nothing.
+1. In `start-command.ts`, after a start with a task prompt succeeded, call `keepEvent` with the kind `person` and `{ text }`. A start with a continued conversation keeps nothing.
 2. In `say.ts`, after the status `sent`, keep the text with the kind `person`.
 3. In `scheduler.ts`, after the delivery of an entry is `submitted`, keep its text in the same way. An entry with the source of a person has the kind `person`. A Mindhead news message has the kind `message` with `by: "mindhead"`, and a message of an agent has `by: "agent"`.
 4. A delivery with the status `maybe`, `waits` or `failed` keeps nothing.
@@ -156,7 +156,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `useWindow` in `src/window/client-state/client-store.ts`: `useWindow(): WindowParts` (M4-S2-T04)
   - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The view `chat` of an agent shows the newest messages. This is the thin slice.
@@ -198,14 +198,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `Composer` in `src/window/chat/composer.tsx`: `Composer(props: { workspace: Workspace }): ReactElement`
   - `deliveryWords` in `src/window/chat/composer.tsx`: `deliveryWords(delivery: { status: string; position?: number; cause?: string }): string`
 - Uses:
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
   - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `ChatView` in `src/window/chat/chat-view.tsx`: `ChatView(props: AgentViewProps): ReactElement` (M4-S6-T01c)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person sends a message to the agent from the chat, and sees what happened with it. The queue follows in T02b.
@@ -248,16 +248,16 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/server-interface.md section 4, tables 9 and 21, rows `queue.*`
 - Files: create `src/window/chat/message-queue.tsx`; change `src/window/chat/chat-view.tsx`; create `src/window/chat/message-queue.test.tsx`
 - Gives:
-  - `MessageQueue` in `src/window/chat/message-queue.tsx`: `MessageQueue(props: { workspace: Workspace }): ReactElement`
+  - `MessageQueueView` in `src/window/chat/message-queue.tsx`: `MessageQueueView(props: { workspace: Workspace }): ReactElement`
 - Uses:
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `deliveryWords` in `src/window/chat/composer.tsx`: `deliveryWords(delivery: { status: string; position?: number; cause?: string }): string` (M4-S6-T02)
   - `ChatView` in `src/window/chat/chat-view.tsx`: `ChatView(props: AgentViewProps): ReactElement` (M4-S6-T01c)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `useWindow` in `src/window/client-state/client-store.ts`: `useWindow(): WindowParts` (M4-S2-T04)
   - `Composer` in `src/window/chat/composer.tsx`: `Composer(props: { workspace: Workspace }): ReactElement` (M4-S6-T02)
@@ -265,7 +265,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** A person sees each message that waits with its cause, and changes the queue.
 
 **Steps**
-1. In `message-queue.tsx`, export `MessageQueue`. It shows the objects `queueEntry` of the workspace by `position` with text, status in `deliveryWords`, and cause. `ChatView` shows it above the `Composer`, if there is an entry.
+1. In `message-queue.tsx`, export `MessageQueueView`. It shows the objects `queueEntry` of the workspace by `position` with text, status in `deliveryWords`, and cause. `ChatView` shows it above the `Composer`, if there is an entry.
 2. Each entry has "Send now" (`queue.send` with `id`), "Up" and "Down" (`queue.move` with `to` and `revision`) and "Delete" (`queue.delete` with `revision`).
 3. "Edit" sends `queue.hold` with `on: true` and opens a text field with the text. "Save" sends `queue.update` with `revision` and `text`. "Save" and "Cancel" then send `queue.hold` with `on: false`. Two holds of the same entry never overlap in one window.
 4. "Pause" and "Continue" send `queue.pause`. "Delete all" sends `queue.clear` with the largest `revision` of the entries, and then offers "Put back", which sends `queue.putBack` with the `items` and the `order` of the answer.
@@ -517,7 +517,7 @@ Expected: `3 pass`, `0 fail`; exit code 0, and `conversation.jsonl` and `tools.j
 **Steps**
 1. In `first-record.ts`, export `firstRecordReader`. It takes each field name from the facts of M4-S6-T05. Check the type of each value with `zod` before its use. An absent or different field gives no event, never an exception and never a success.
 2. A text of the role of the model gives `agent`, a text of the role of the person gives `person`. A part with thoughts gives nothing. A line with the helper mark gives nothing: the tool call that started the helper shows its task and its result.
-3. A tool call gives `tool` with `name`, `input` as JSON text, and the type of `toolTypes`, or `other`. A tool result gives `resultOf`. `ok` is `false` only if the error field is `true`.
+3. A tool call gives `tool` with `name`, `input` as JSON text, and the type of `toolTypes`, or `other`. A tool result gives the local result parser. `ok` is `false` only if the error field is `true`.
 4. `title` is the text of the input field that `titleFields` gives for the tool, else the name. For the type `edit`, make `added`, `removed` and `diff` from the old and the new text of the input, whose field names are in the schema of `tools.json`. The fact `editFields` has the two names.
 5. In `record-reader.ts`, register the reader in `RECORD_READERS` with the identifier `claude`, the directory of the fact `transcripts` and the pattern `**/*.jsonl`.
 
@@ -881,7 +881,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `ChatView` in `src/window/chat/chat-view.tsx`: `ChatView(props: AgentViewProps): ReactElement` (M4-S6-T01c)
   - `EventPage` in `src/shared/activity.ts`: `type EventPage = { events: ActivityEvent[]; cursor: string; more: boolean; coverage: "full" | "messages"; why?: string }` (M4-S6-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
@@ -1047,7 +1047,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `findHit` in `src/window/chat/find-hit.ts`: `findHit(conversation: Conversation, hit: { at: number; words: string }, readOlder: (before: string) => Promise<CallResult<EventPage>>, stopped: () => boolean): Promise<HitResult>` (M4-S6-T14)
   - `ChatView` in `src/window/chat/chat-view.tsx`: `ChatView(props: AgentViewProps): ReactElement` (M4-S6-T01c)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)

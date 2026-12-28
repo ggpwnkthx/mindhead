@@ -47,16 +47,16 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
   - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; step?: string; cause: string; next?: string; output?: string } }`
   - `stateFacts` in `src/controller/server-interface/state-facts.ts`: `stateFacts(controller: Controller): { host(id: string): HostFactsMore; project(id: string): ProjectFactsMore; workspace(id: string): WorkspaceFactsMore }`
 - Uses:
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
   - `HostLoad` in `src/controller/hosts/load.ts`: `type HostLoad = { processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number>; startsInProgress: number; failedStarts: number }` (M1-S2-T11)
   - `imageAge` in `src/controller/images/move.ts`: `imageAge(usedName: string | undefined, currentName: string): Known<"current" | "older">` (M1-S4-T08)
   - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: { records: ProjectRecords; clock: Clock; ids: IdSource; directories: Directories }): ProjectService` (M1-S5-T04)
   - `failedStartKind` in `src/shared/records/runs.ts`: `const failedStartKind: RecordKind<FailedStartRecord>` (M0-S3-T05)
   - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(host: HostRoute, workspaceId: string): Promise<Outcome<Found<{ controllerId: string; controllerName: string }>>>` (M2-S9-T01)
-  - `Host` in `src/shared/api/types.ts`: `type Host = z.infer<typeof hostSchema>` (M4-S1-T07)
-  - `Project` in `src/shared/api/types.ts`: `type Project = z.infer<typeof projectSchema>` (M4-S1-T07)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
+  - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16` (M3-S1-T10)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
 
 **Goal.** The state has each fact about hosts, projects and workspaces that the pages of this sprint show, and a value that is not known says so.
 
@@ -103,12 +103,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode`
   - `HostFactsView` in `src/window/navigation/host-facts.tsx`: `HostFactsView(props: { host: Host }): ReactNode`
 - Uses:
-  - `Host` in `src/shared/api/types.ts`: `type Host = z.infer<typeof hostSchema>` (M4-S1-T07)
+  - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
   - `HostFactsMore` in `src/shared/api/types.ts`: `type HostFactsMore = { load?: { at: number; processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number> } }` (M4-S12-T01)
-  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactNode` (M4-S3-T12)
+  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactElement` (M4-S3-T12)
   - `showKnown` in `src/shared/known.ts`: `showKnown<T>(value: Known<T>, format: (value: T) => string): string` (M1-S2-T13)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
 
 **Goal.** A person sees the load, the nested engine and the containers of each host, with the time and the cause of what is not known.
@@ -155,14 +155,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `LoginPolicy` in `src/window/navigation/add-host.tsx`: `LoginPolicy(props: { value: boolean | undefined; onChange: (value: boolean) => void }): ReactNode`
 - Uses:
   - `Field` in `src/window/accessibility/field.tsx`: `Field(props: { label: string; help?: string; error?: string; children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode }): ReactNode` (M4-S11-T08b)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactNode` (M4-S3-T12)
-  - `OverviewPage` in `src/window/navigation/overview-page.tsx`: `OverviewPage(): ReactNode` (M4-S3-T04)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `Host` in `src/shared/api/types.ts`: `type Host = z.infer<typeof hostSchema>` (M4-S1-T07)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactElement` (M4-S3-T12)
+  - `OverviewPage` in `src/window/navigation/overview-page.tsx`: `OverviewPage(): ReactElement` (M4-S3-T04c)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
 
 **Goal.** A person who adds a host decides about the logins, and a person without an engine finds this form.
 
@@ -189,7 +189,7 @@ bun test src/window/navigation/add-host.test.tsx src/window/navigation/overview-
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The window sends `logins` with each `host.add`.
@@ -205,17 +205,17 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Gives:
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode`
 - Uses:
-  - `Effect` in `src/shared/api/types.ts`: `type Effect = z.infer<typeof effectSchema>` (M4-S1-T07)
-  - `OmittedItem` in `src/shared/api/types.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M4-S1-T07)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
+  - `Effect` in `src/shared/effect.ts`: `type Effect = EffectContent & { effect: string }` (M3-S2-T09)
+  - `ApiOmittedItem` in `src/shared/api/types.ts`: `type ApiOmittedItem = { path: string; type: string; size?: number; cause: string }` (M4-S1-T07)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
   - `WINDOW_COMMANDS` in `src/window/navigation/commands.tsx`: `const WINDOW_COMMANDS: readonly WindowCommand[]` (M4-S10-T10)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `CallResult` in `src/window/client-state/calls.ts`: `type CallResult<T> = Outcome<T, ErrorCode> & { error?: ApiError }` (M4-S2-T10)
 
 **Goal.** One dialog shows the effect of a deletion and each loss before it accepts a confirmation.
@@ -263,14 +263,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; step?: string; cause: string; next?: string; output?: string } }` (M4-S12-T01)
-  - `Host` in `src/shared/api/types.ts`: `type Host = z.infer<typeof hostSchema>` (M4-S1-T07)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactNode` (M4-S3-T12)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactElement` (M4-S3-T12)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** Before a person gives up a host or takes a workspace, the window shows the work and the owner.
 
@@ -363,14 +363,14 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `SourceLook` in `src/shared/api/types.ts`: `type SourceLook = { name: string; branches: string[]; fromDirectory: boolean; defaultBranch?: string; allowlist: string[] }` (M4-S12-T06)
   - `directoryLines` in `src/shared/project-view.ts`: `directoryLines(branches: readonly string[]): string[]` (M1-S5-T14)
   - `Field` in `src/window/accessibility/field.tsx`: `Field(props: { label: string; help?: string; error?: string; children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode }): ReactNode` (M4-S11-T08b)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person sees which branches the agents can read before the project exists.
 
@@ -416,10 +416,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): { mode: "public" | "allowlist"; text: string; destinations: string[]; selected: boolean }[]` (M1-S5-T14)
   - `AddProject` in `src/window/navigation/add-project.tsx`: `AddProject(): ReactNode` (M4-S12-T06b)
   - `SourceLook` in `src/shared/api/types.ts`: `type SourceLook = { name: string; branches: string[]; fromDirectory: boolean; defaultBranch?: string; allowlist: string[] }` (M4-S12-T06)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactNode` (M4-S3-T13)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement` (M4-S3-T13)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person selects the network and the harness with the facts that matter for the decision.
 
@@ -458,21 +458,21 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: GIT-4, PRJ-17, PRJ-63, IMG-13
 - Read: docs/specs/controller/git-flow.md, the line of GIT-4; docs/specs/controller/projects.md, the lines of PRJ-17 and PRJ-63; docs/specs/hosts/images.md, the line of IMG-13
-- Files: create `src/window/navigation/project-facts.tsx`; change `src/window/navigation/project-page.tsx`; change `src/window/navigation/settings-page.tsx`; create `src/window/navigation/project-facts.test.tsx`; change `src/window/navigation/settings-page.test.tsx`
+- Files: create `src/window/navigation/project-facts.tsx`; change `src/window/navigation/project-page.tsx`; change `src/window/navigation/project-settings.tsx`; create `src/window/navigation/project-facts.test.tsx`; change `src/window/navigation/settings-page.test.tsx`
 - Gives:
   - `ProjectFacts` in `src/window/navigation/project-facts.tsx`: `ProjectFacts(props: { project: Project }): ReactNode`
 - Uses:
-  - `Project` in `src/shared/api/types.ts`: `type Project = z.infer<typeof projectSchema>` (M4-S1-T07)
+  - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16` (M3-S1-T10)
   - `ProjectFactsMore` in `src/shared/api/types.ts`: `type ProjectFactsMore = { refresh?: { at?: number; cause?: string }; problems: { setting: string; value: string; cause: string }[] }` (M4-S12-T01)
-  - `ProjectPage` in `src/window/navigation/project-page.tsx`: `ProjectPage(props: { project: Project; view: string; item: Record<string, string> }): ReactNode` (M4-S3-T08)
+  - `ProjectPage` in `src/window/navigation/project-page.tsx`: `ProjectPage(props: { id: string; view: string }): ReactElement` (M4-S3-T08b)
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
   - `publishWarning` in `src/shared/project-view.ts`: `publishWarning(setting: "ask" | "allow" | "deny"): Found<string>` (M1-S5-T14)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** The page of a project shows an old mirror, a setting that is no longer correct, and the custom image.
 
@@ -481,7 +481,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. With `refresh.cause`, show "The last refresh failed: <cause>. The last successful refresh was at <time>." Without `refresh.at`, show "There was no successful refresh." The cause goes through `VisibleText`.
 3. For each entry of `problems`, show "The setting <setting> has the value <value>, which is not correct: <cause>" with a link to the view `settings` of the project.
 4. With `image`, show its name, `imageDigest` and "Got at <time>" with `imageAt`. If one of them is absent, use `KnownValue`. The button "Get the image again" sends `project.image`.
-5. In `ProjectSettings` of `settings-page.tsx`, a selection of `allow` for publications shows the text of `publishWarning("allow")`. "Save" sends it only after "Yes, publish without my approval" in a `Dialog`.
+5. In `ProjectSettings` of `project-settings.tsx`, a selection of `allow` for publications shows the text of `publishWarning("allow")`. "Save" sends it only after "Yes, publish without my approval" in a `Dialog`.
 
 **Tests**
 
@@ -516,16 +516,16 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `IssuesView` in `src/window/navigation/issues-view.tsx`: `IssuesView(props: { project: Project; item: Record<string, string> }): ReactNode`
   - `GitCause` in `src/window/navigation/git-cause.tsx`: `GitCause(props: { cause: string; source: string }): ReactNode`
 - Uses:
-  - `ProjectPage` in `src/window/navigation/project-page.tsx`: `ProjectPage(props: { project: Project; view: string; item: Record<string, string> }): ReactNode` (M4-S3-T08)
+  - `ProjectPage` in `src/window/navigation/project-page.tsx`: `ProjectPage(props: { id: string; view: string }): ReactElement` (M4-S3-T08b)
   - `ProjectFacts` in `src/window/navigation/project-facts.tsx`: `ProjectFacts(props: { project: Project }): ReactNode` (M4-S12-T08)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
   - `DataTable` in `src/window/accessibility/data-table.tsx`: `DataTable<T>(props: { caption: string; columns: DataColumn<T>[]; items: { id: string; name: string; item: T }[] }): ReactNode` (M4-S11-T13)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person goes through all issues, and sees if the list is not complete or not known.
 
@@ -568,23 +568,23 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `HarnessVersions` in `src/shared/api/harness-versions.ts`: `type HarnessVersions = z.infer<typeof harnessVersionsSchema>`
   - `harnessVersionsSchema` in `src/shared/api/harness-versions.ts`: `const harnessVersionsSchema: z.ZodType<HarnessVersions>`
-  - `HarnessSettings` in `src/window/navigation/harness-settings.tsx`: `HarnessSettings(): ReactNode`
+  - `HarnessSelectionSettings` in `src/window/navigation/harness-settings.tsx`: `HarnessSelectionSettings(): ReactNode`
 - Uses:
   - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
 
 **Goal.** A person sees which version each harness has, why a newer one is not in use, and how old this knowledge is.
 
 **Steps**
 1. In `harness-versions.ts`, export the schema of the object `harness` of the state, as M3-S6-T15 makes it: `id`, `current?`, `newest?`, `versions: { version, state, waitUntil?, test?, cause? }[]`, `pin?`, `hosts: { hostId, version?, cause? }[]`, `lastAnswerAt?` and `lastFailure?: { at, cause }`.
-2. In `harness-settings.tsx`, export `HarnessSettings`, call `registerSettingsPart("harnesses", HarnessSettings)` and import the file in `src/window/main.tsx`. Parse each object with the schema. An object that does not match shows its `id` and "Mindhead cannot read the versions of this harness."
+2. In `harness-settings.tsx`, export `HarnessSelectionSettings`, call `registerSettingsPart("harnesses", HarnessSelectionSettings)` and import the file in `src/window/main.tsx`. Parse each object with the schema. An object that does not match shows its `id` and "Mindhead cannot read the versions of this harness."
 3. For each harness, show the present version, and "Last answer of the registry at <time>" or "The registry never answered". With `lastFailure`, add "A later request failed at <time>: <cause>".
 4. For each version in the state `failed`, show the version, the test and the cause. For `waiting`, show the end of the wait and "Test it now", which sends `harness.except` after a `Dialog`.
 5. With `pin`, show "Pinned to <pin>. The newest version is <newest>." or that the newest one is not known.
@@ -624,11 +624,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, find: (params: unknown) => Promise<Outcome<Effect, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
   - `secretsNotSent` in `src/controller/projects/select-secrets.ts`: `secretsNotSent(projectId: string, harness: string, hostId: string): Promise<Outcome<string[], "unreadable">>` (M3-S8-T10)
-  - `Effect` in `src/shared/api/types.ts`: `type Effect = z.infer<typeof effectSchema>` (M4-S1-T07)
-  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactNode` (M4-S3-T13)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `Effect` in `src/shared/effect.ts`: `type Effect = EffectContent & { effect: string }` (M3-S2-T09)
+  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement` (M4-S3-T13)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
 
 **Goal.** Before a start on a host with the login policy off, the person sees the names of the secrets that stay behind.
@@ -654,7 +654,7 @@ bun test src/controller/projects/start-effect.test.ts src/window/navigation/new-
 bun run check
 ```
 
-Expected: `6 pass`, `0 fail`; exit code 0.
+Expected: `7 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No value of a secret is in the effect.
@@ -670,20 +670,20 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives:
   - `OldSecretList` in `src/window/navigation/old-secret-list.tsx`: `OldSecretList(props: { scope: string; name: string }): ReactNode`
 - Uses:
-  - `LoginSettings` in `src/window/navigation/login-settings.tsx`: `LoginSettings(): ReactNode` (M4-S3-T12)
-  - `SecretSettings` in `src/window/navigation/secret-settings.tsx`: `SecretSettings(): ReactNode` (M4-S3-T12)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
+  - `LoginSettings` in `src/window/navigation/login-settings.tsx`: `LoginSettings(): ReactElement` (M4-S3-T12b)
+  - `SecretSettings` in `src/window/navigation/secret-settings.tsx`: `SecretSettings(): ReactElement` (M4-S3-T12b)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
 
 **Goal.** A person knows before a sign-in that only a key operates, and which agents still have an old secret.
 
 **Steps**
-1. `LoginSettings`: the object `provider` of the state has the harnesses and the ways to sign in. For a harness for which only an API key operates, show above the sign-in "Only an API key operates with <harness>: <cause>" and only the field for the key. Do not show the command `mindhead login`.
+1. `LoginSettings`: the object `provider` of the state has the harnesses and the ways to sign in. When the provider declares a harness for which only an API key operates, show above the sign-in "Only an API key operates with <harness>: <cause>" and only the field for the key. Do not show the command `mindhead login`.
 2. In `old-secret-list.tsx`, export `OldSecretList`. It takes each `running` workspace whose field `oldSecrets` in the state contains the name, in the range of the secret.
 3. It shows "These agents still have the old value of <name>:" and a link to each one, with the button "Restart", which sends `workspace.renew` through `EffectQuestion`. A workspace with the mark `not known` has the text "It is not known if this agent has the old value."
 4. `SecretSettings` shows the list below each secret, thus also after `secret.set` and `secret.delete`. Without such a workspace, there is no text.
@@ -692,7 +692,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LGN-45: the cause is there before the sign-in` | `src/window/navigation/login-settings.test.tsx` | The page has "Only an API key operates with codex: " with the cause, one password field, and no `mindhead login`. |
+| `LGN-45: the cause is there before the sign-in` | `src/window/navigation/login-settings.test.tsx` | A test provider lists the harness "scripted", only a key and the cause "Sign-in unavailable". The page has "Only an API key operates with scripted: Sign-in unavailable", one password field, and no `mindhead login`. |
 | `PRJ-38: the agents with the old value are listed` | `src/window/navigation/old-secret-list.test.tsx` | After `secret.set` and a state with `oldSecrets: ["DB_PASSWORD"]` for `red`, the page has a link to `red` and not to `blue`. After the state without the field, the list is gone. |
 
 **Acceptance**
@@ -716,27 +716,27 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/controller/snapshots.md, the line of SNP-62; docs/specs/controller/projects.md, the line of PRJ-59
 - Files: create `src/window/navigation/saved-work.tsx`; change `src/window/main.tsx`; change `src/window/navigation/setting-places.ts`; change `src/testing/window-pages.ts`; create `src/window/navigation/saved-work.test.tsx`; change `tests/browser/accessibility-pages.test.ts`
 - Gives:
-  - `SavedWork` in `src/window/navigation/saved-work.tsx`: `SavedWork(): ReactNode`
+  - `SavedWorkView` in `src/window/navigation/saved-work.tsx`: `SavedWorkView(): ReactNode`
   - `showBytes` in `src/window/navigation/saved-work.tsx`: `showBytes(bytes: number): string`
 - Uses:
   - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
-  - `SETTINGS_PARTS` in `src/window/navigation/setting-places.ts`: `const SETTINGS_PARTS: readonly string[]` (M4-S3-T11)
+  - `SETTINGS_PARTS` in `src/window/navigation/setting-places.ts`: `const SETTINGS_PARTS: readonly { part: string; name: string }[]` (M4-S3-T11)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `DataTable` in `src/window/accessibility/data-table.tsx`: `DataTable<T>(props: { caption: string; columns: DataColumn<T>[]; items: { id: string; name: string; item: T }[] }): ReactNode` (M4-S11-T13)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
-  - `Removal` in `src/shared/api/types.ts`: `type Removal = z.infer<typeof removalSchema>` (M4-S1-T07)
+  - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // the fields of table 16` (M3-S2-T11)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person finds the work of each removed agent and each mirror that takes disk space.
 
 **Steps**
 1. Add the part `saved-work` with the name "Saved work" to `SETTINGS_PARTS` in `setting-places.ts`.
-2. In `saved-work.tsx`, export `SavedWork`, call `registerSettingsPart("saved-work", SavedWork)` and import the file in `src/window/main.tsx`. The first table comes from `removal.list`: the workspace, the project, the time, the size and the reference `saved`. A removal without `saved` has "no saved work".
+2. In `saved-work.tsx`, export `SavedWorkView`, call `registerSettingsPart("saved-work", SavedWorkView)` and import the file in `src/window/main.tsx`. The first table comes from `removal.list`: the workspace, the project, the time, the size and the reference `saved`. A removal without `saved` has "no saved work".
 3. Export `showBytes` with the units B, kB, MB and GB in steps of 1000 and one digit after the point, for example `12.3 MB`.
 4. Each row has "Start an agent on this work", which opens `#/new` with the item `removed`, and "Delete", which uses `EffectQuestion` with the method `removal.delete` and `{ id, work: true }`.
 5. The second table comes from `project.removed`: the name, the path, the size and the number of saved works. Its empty text is "There is no mirror of a removed project."
@@ -777,15 +777,15 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `AgentFacts` in `src/window/navigation/agent-facts.tsx`: `AgentFacts(props: { workspace: Workspace }): ReactNode`
   - `Explanation` in `src/window/navigation/explanation.tsx`: `Explanation(props: { workspace: Workspace }): ReactNode`
 - Uses:
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; step?: string; cause: string; next?: string; output?: string } }` (M4-S12-T01)
-  - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace }): ReactNode` (M4-S2-T09)
-  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { address: Address }): ReactNode` (M4-S3-T03)
+  - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace; unseenResult?: boolean }): ReactElement` (M4-S2-T09)
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { id: string; view: string; item: Record<string, string> }): ReactElement` (M4-S3-T03)
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** The page of an agent tells where its state comes from, why it failed, and what a start does now.
@@ -830,17 +830,17 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `EnvironmentView` in `src/window/environment/environment-view.tsx`: `EnvironmentView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode`
   - `NetworkPart` in `src/window/environment/network-part.tsx`: `NetworkPart(props: { workspace: Workspace }): ReactNode`
 - Uses:
-  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: { workspace: Workspace; item: Record<string, string> }) => ReactNode): void` (M4-S3-T03)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace }): ReactNode` (M4-S2-T09)
+  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: AgentViewProps) => ReactNode): void` (M4-S3-T03)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace; unseenResult?: boolean }): ReactElement` (M4-S2-T09)
   - `DataTable` in `src/window/accessibility/data-table.tsx`: `DataTable<T>(props: { caption: string; columns: DataColumn<T>[]; items: { id: string; name: string; item: T }[] }): ReactNode` (M4-S11-T13)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The page of each agent has the view Environment, and it shows what the network of the workspace permits and blocked.
 
@@ -887,13 +887,13 @@ Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Uses:
   - `EnvironmentView` in `src/window/environment/environment-view.tsx`: `EnvironmentView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S12-T14)
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
   - `DataTable` in `src/window/accessibility/data-table.tsx`: `DataTable<T>(props: { caption: string; columns: DataColumn<T>[]; items: { id: string; name: string; item: T }[] }): ReactNode` (M4-S11-T13)
-  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactNode` (M4-S2-T08)
+  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactElement` (M4-S2-T08)
   - `showBytes` in `src/window/navigation/saved-work.tsx`: `showBytes(bytes: number): string` (M4-S12-T12)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
 
 **Goal.** A person sees the use of the machine and each check of the isolation, and never a zero for a value that nobody read.
 
@@ -937,7 +937,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)

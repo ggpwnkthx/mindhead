@@ -53,12 +53,12 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
 - Uses:
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
-  - `Checkpoint` in `src/shared/api/types.ts`: `type Checkpoint = { n: number; why: "before" | "after" | "hand" | "undo"; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M4-S1-T07)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
+  - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
@@ -103,7 +103,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S8-T01
 - Implements: REV-29, REV-30
 - Read: docs/specs/window/review.md section 4.6 "Checkpoints in the window"; docs/specs/interfaces/server-interface.md table 22 rows `checkpoint.plan` and `checkpoint.restore`, and section "Effects and confirmations"
-- Files: create `src/controller/review/restore.ts`; create `src/window/review/restore-dialog.tsx`; change `src/controller/review/calls.ts`; change `src/window/review/checkpoint-list.tsx`; change `src/window/review/undo-controls.tsx`; create `src/window/review/restore-dialog.test.tsx`; create `src/controller/review/restore.test.ts`
+- Files: create `src/controller/review/restore.ts`; create `src/window/review/restore-dialog.tsx`; change `src/controller/snapshot/checkpoint-calls.ts`; change `src/window/review/checkpoint-list.tsx`; change `src/window/review/undo-controls.tsx`; create `src/window/review/restore-dialog.test.tsx`; create `src/controller/review/restore.test.ts`
 - Gives:
   - `RestoreInput` in `src/controller/review/restore.ts`: `type RestoreInput = { id: string; n: number; effect: string; branch?: boolean; tell?: boolean; anyway?: boolean }`
   - `RestoreAnswer` in `src/controller/review/restore.ts`: `type RestoreAnswer = { undo: Checkpoint; moved: boolean; stayed: string[]; told?: { ok: boolean; why?: string } }`
@@ -113,14 +113,13 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `changeWorkspace` in `src/controller/review/calls.ts`: `changeWorkspace(controller: Controller, workspaceId: string, method: string, params: object, op: string, codes: Record<string, ErrorCode>): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T06c)
   - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>` (M3-S4-T07)
-  - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `UndoControls` in `src/window/review/undo-controls.tsx`: `UndoControls(props: { workspace: Workspace; file: ChangedFile; hunk?: DiffHunk; base: string; onChanged: () => void }): ReactNode` (M4-S7-T07)
   - `CheckpointList` in `src/window/review/checkpoint-list.tsx`: `CheckpointList(props: { workspace: Workspace }): ReactNode` (M4-S8-T01)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
-  - `Checkpoint` in `src/shared/api/types.ts`: `type Checkpoint = { n: number; why: "before" | "after" | "hand" | "undo"; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M4-S1-T07)
+  - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
 
 **Goal.** The person sees which files and commits a restore concerns, and a restore during a turn needs one more confirmation.
@@ -128,7 +127,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `restore.ts`, export `restoreForPerson`. First ask for a new plan with `askWorkspace` and `checkpoint.plan`. If its `effect` is not `input.effect`, give `failure("effect-changed", "The files changed after you saw the plan.")`.
 2. Read the agent state with `lastAgentStatus`. For `working`, `starting`, `unknown` and an absent status, without `anyway: true`, give `failure("confirmation-necessary", "The agent is at work.")`. Send no change to the supervisor.
-3. Then send `checkpoint.restore` one time with `changeWorkspace`. In `reviewHandlers`, set the handler `checkpoint.restore` to `restoreForPerson`. It replaces the one of M3-S10-T13. The command `mindhead restore` uses the same method.
+3. Then send `checkpoint.restore` one time with `changeWorkspace`. In `checkpoint-calls.ts`, replace the thin `checkpoint.restore` handler with a call to `restoreForPerson`, using the operation identifier of the handler context. Keep this one registration for the window and CLI.
 4. In `restore-dialog.tsx`, export `RestoreDialog` with `Dialog`. It reads `checkpoint.plan` and shows the number and the time, the path and status of each file, the subject of each commit after "These commits come after the checkpoint", and each omitted item with its cause.
 5. "Restore" sends `checkpoint.restore` with the `effect` of the plan. It is disabled until the plan is there. On the code `effect-changed`, read the plan again and show "The files changed. Look at the new list."
 6. On the code `confirmation-necessary`, show "The agent is at work. A restore changes files under it." with "Restore now" and "Stop". Only "Restore now" sends the call with `anyway: true`. "Stop" closes the dialog.
@@ -294,7 +293,7 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 4. Keep the last 32768 bytes of the standard output and the standard error together, in the sequence of their arrival. Call `deps.send` at the start, at most one time in 1000 ms of `clock` during the run, and at the end.
 5. The exit code 0 gives `passed`, each other code `failed`, `cancel` gives `cancelled`. `stopAll` gives `not completed` with the cause `The workspace stopped during the test run.` A program that does not start gives `not completed` with the cause of the system.
 6. Only the first end of a run counts. A `cancel` after the end gives the run as it is. `cancel` and `stopAll` send `SIGTERM` to the process group.
-7. Replace the `notReady` schemas of `tests.run` (`{ op, command, by }`, answer `LinkTestRun`) and `tests.cancel` (`{ op, id }`) in `LINK_CATALOG`. Set the two handlers in `startSupervisor`, send each run with `StateEvents.publish("tests", new Map([[run.id, run]]))`, and call `stopAll` at `SIGTERM`.
+7. Replace the placeholder schemas of `tests.run` (`{ op, command, by }`, answer `LinkTestRun`) and `tests.cancel` (`{ op, id }`) in `LINK_CATALOG`. Set the two handlers in `startSupervisor`, send each run with `StateEvents.publish("tests", new Map([[run.id, run]]))`, and call `stopAll` at `SIGTERM`.
 
 **Tests**
 
@@ -469,13 +468,13 @@ Expected: `7 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/window/review.md section 4.7 "The test run"
 - Files: create `src/supervisor/review/test-report.ts`; change `src/shared/test-runs.ts`; change `src/supervisor/review/test-run.ts`; create `src/shared/test-runs.test.ts`; create `src/supervisor/review/test-report.test.ts`; change `src/supervisor/review/test-run.test.ts`
 - Gives:
-  - `parseReport` in `src/supervisor/review/test-report.ts`: `parseReport(name: string, text: string): Outcome<TestCase[], "not_readable">`
+  - `parseTestReport` in `src/supervisor/review/test-report.ts`: `parseTestReport(name: string, text: string): Outcome<TestCase[], "not_readable">`
   - `limitCases` in `src/shared/test-runs.ts`: `limitCases(cases: TestCase[]): { cases: TestCase[]; cut: boolean }`
   - `limitOutput` in `src/shared/test-runs.ts`: `limitOutput(output: Uint8Array): { text: string; cut: boolean }`
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }`
 - Uses:
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
-  - `TestCase` in `src/shared/api/types.ts`: `type TestCase = { name: string; suite?: string; file?: string; line?: number; state: "passed" | "failed" | "skipped"; durationMs?: number; message?: string }` (M4-S1-T07)
+  - `TestCase` in `src/shared/api/types.ts`: `type TestCase = z.infer<typeof testCaseSchema>` (M4-S1-T07)
   - `TestRunState` in `src/shared/test-runs.ts`: `type TestRunState = "in progress" | "passed" | "failed" | "cancelled" | "not completed"` (M4-S8-T05)
 
 **Goal.** A result has its failed tests first, at most 500 tests, and never a count that hides a failure.
@@ -484,7 +483,7 @@ Expected: `7 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 1. In `test-runs.ts`, export `limitCases` with `TEST_CASES_LIMIT = 500 // REV-54`: the failed tests first, then the others in their sequence, each `message` cut to 2000 characters. Export `limitOutput` with `OUTPUT_LIMIT_BYTES = 32768 // REV-54`: the last bytes, from the start of a full character.
 2. `TestRuns.start` makes the empty directory "/tmp/mindhead-tests/<run identifier>" and gives its path to the command in `MINDHEAD_TEST_REPORT_DIR` (addition to the specification). After the end, it reads each regular file there with the ending `.xml`, `.tap` or `.json`, at most 16 MiB together, follows no link, and deletes the directory.
 3. Without such a file, an output with a line that starts with `TAP version ` is the report.
-4. In `test-report.ts`, export `parseReport`. For `.xml`, read each element `testcase` with `name`, `classname` (`suite`), `file`, `line` and `time`, and its child `failure`, `error` or `skipped`. Resolve only the five entities of XML and numbers.
+4. In `test-report.ts`, export `parseTestReport`. For `.xml`, read each element `testcase` with `name`, `classname` (`suite`), `file`, `line` and `time`, and its child `failure`, `error` or `skipped`. Resolve only the five entities of XML and numbers.
 5. For `.tap`, read the lines `ok` and `not ok` with their description. `# SKIP` and `# TODO` give `skipped`. The indented block after a failure is the message. For `.json`, read `testResults[].assertionResults[]` with `fullName`, `status` and `failureMessages`.
 6. Give `totals` only if a report has at least one test, and count before the limit. A failed test in the report gives the state `failed`, also with the exit code 0. For an exit code other than 0 and no failed test, set `noFailedTest: true` (addition to the specification).
 7. A report that is not readable gives no `totals` and the text "The test report <name> is not readable." in `reportProblem`. `cut` is `true` if tests or output are absent, and `casesCut` only if tests are absent (additions to the specification).
@@ -527,7 +526,7 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
-  - `TestCase` in `src/shared/api/types.ts`: `type TestCase = { name: string; suite?: string; file?: string; line?: number; state: "passed" | "failed" | "skipped"; durationMs?: number; message?: string }` (M4-S1-T07)
+  - `TestCase` in `src/shared/api/types.ts`: `type TestCase = z.infer<typeof testCaseSchema>` (M4-S1-T07)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
 
@@ -574,6 +573,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 - Gives:
   - `TestRunStore` in `src/controller/review/test-runs.ts`: `class TestRunStore { constructor(store: Store, clock: Clock); record(workspaceId: string, run: unknown): Promise<Outcome<true, "not_valid" | "no_workspace">>; list(workspaceId: string): LinkTestRun[]; endLost(workspaceId: string, active: string[]): Promise<number> }`
   - `isForOlderFiles` in `src/controller/review/test-runs.ts`: `isForOlderFiles(run: LinkTestRun, changes: ChangeSummary | undefined): "same" | "older" | "not known"`
+  - `startTestRun` in `src/controller/review/test-runs.ts`: `startTestRun(controller: Controller, workspaceId: string, command: string, operationId: string): Promise<Outcome<{ run: string }, ErrorCode>>`
 - Uses:
   - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
   - `testRunKind` in `src/shared/records/messages.ts`: `const testRunKind: RecordKind<TestRunRecord>` (M0-S3-T06)
@@ -583,7 +583,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }` (M4-S7-T05)
   - `changeSummary` in `src/controller/review/change-summary.ts`: `changeSummary(workspaceId: string): Found<ChangeSummary>` (M4-S7-T05b)
   - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `RunRecord` in `src/supervisor/review/run-record.ts`: `class RunRecord { constructor(file: string); load(): Promise<LinkTestRun[]>; save(runs: LinkTestRun[]): Promise<Outcome<true, "not_saved">> }` (M4-S8-T08)
 
@@ -592,7 +592,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `test-runs.ts`, export `TestRunStore`. `record` checks the run with the schema of `LinkTestRun`, applies `limitCases` and `limitOutput` again, because the supervisor is not a trusted source, and writes it with `testRunKind`. Extend the schema of `testRunKind` to the fields of `LinkTestRun`.
 2. Keep `TEST_RUNS_LIMIT = 20 // REV-41` for each workspace. In the same transaction, delete the oldest ended run above the limit, and never one with `in progress`.
-3. Call `record` for each value of the event `tests` through `onStateEvent("tests", ...)`. The handler `tests.run` calls it also with the run of the answer.
+3. Call `record` for each value of the event `tests` through `onStateEvent("tests", ...)`. Export `startTestRun` in `test-runs.ts`: move the link request of the existing `tests.run` handler into it, retaining the deadline, initiator and operation identifier. Record the successful answer, then return its run identifier. The handler and orchestration call this function.
 4. At its start, the supervisor publishes each run of its `RunRecord` (M4-S8-T08). After the first event of a new link, call `endLost`. Each stored run `in progress` that is not in `active` gets `not completed` with the cause `The workspace stopped during the test run.`
 5. Export `isForOlderFiles`. It compares `run.tree` with `changes.version`. Without a summary, for example in a stopped workspace, it gives `not known`.
 6. In `reviewHandlers`, add `tests.list`: the runs from the store, newest first, without `cases` and `output`, each with the field `files` of `isForOlderFiles` (addition to the specification). Add `tests.get`: the full run. Neither sends a link request.
@@ -606,6 +606,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 | `REV-40: a change after the run makes its result older` | same | An equal version gives `same`, a different one `older`, and an absent summary `not known`. |
 | `REV-54: the controller applies the limits again` | same | A run with 600 tests and 40000 bytes of output is stored with 500 tests, 32768 bytes and `cut: true`. An object without `state` gives `failure` with `not_valid`, and the list is the same. |
 | `REV-41: a run of a lost workspace does not stay in progress` | same | `endLost(id, [])` gives the stored run the state `not completed` and the cause of step 4. A run in `active` stays `in progress`. |
+| `REV-41: starting through the shared operation records the run` | same | A recording link answers with a run `r1` in progress. `startTestRun` sends one `tests.run` with the supplied operation identifier, returns `{ run: "r1" }` and stores `r1` for the workspace. |
 
 **Acceptance**
 
@@ -614,7 +615,7 @@ bun test src/controller/review/test-runs.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `tests.list` and `tests.get` read only the store.
@@ -642,7 +643,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. A script `test` in "package.json" gives `bun run test` if "bun.lock" is there, else `npm test`. "Cargo.toml" gives `cargo test`. "go.mod" gives `go test ./...`.
 3. "pyproject.toml" or "pytest.ini" gives `python3 -m pytest`. A line that starts with `test:` in "Makefile" gives `make test`.
 4. No match gives `ABSENT`. A file that is there and cannot be read, or a "package.json" that is not JSON, gives `failure("not_readable", <name of the file>)`.
-5. Replace the `notReady` schemas of `tests.command` in `LINK_CATALOG` (no parameters, answer `{ command: string | null }`) and set the handler in `startSupervisor`.
+5. Replace the placeholder schemas of `tests.command` in `LINK_CATALOG` (no parameters, answer `{ command: string | null }`) and set the handler in `startSupervisor`.
 
 **Tests**
 
@@ -676,17 +677,17 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `TestsView` in `src/window/review/tests-view.tsx`: `TestsView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode`
   - `TEST_SOURCE_TEXT` in `src/window/review/tests-view.tsx`: `const TEST_SOURCE_TEXT = "This result comes from the workspace of the agent. The agent can change the tests and their result."`
 - Uses:
-  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: { workspace: Workspace; item: Record<string, string> }) => ReactNode): void` (M4-S3-T03)
+  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: AgentViewProps) => ReactNode): void` (M4-S3-T03)
   - `findTestCommand` in `src/supervisor/review/find-test-command.ts`: `findTestCommand(repo: string): Promise<Outcome<Found<string>, "not_readable">>` (M4-S8-T10)
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactNode` (M4-S2-T08)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactElement` (M4-S2-T08)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `TestRunStore` in `src/controller/review/test-runs.ts`: `class TestRunStore { constructor(store: Store, clock: Clock); record(workspaceId: string, run: unknown): Promise<Outcome<true, "not_valid" | "no_workspace">>; list(workspaceId: string): LinkTestRun[]; endLost(workspaceId: string, active: string[]): Promise<number> }` (M4-S8-T09)
 
 **Goal.** The person starts the tests and reads a result that tells what it does not show.
@@ -736,11 +737,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `quoteBlock` in `src/shared/quote.ts`: `quoteBlock(text: OutsideText): string` (M4-S7-T10)
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
-  - `TestCase` in `src/shared/api/types.ts`: `type TestCase = { name: string; suite?: string; file?: string; line?: number; state: "passed" | "failed" | "skipped"; durationMs?: number; message?: string }` (M4-S1-T07)
+  - `TestCase` in `src/shared/api/types.ts`: `type TestCase = z.infer<typeof testCaseSchema>` (M4-S1-T07)
   - `TestsView` in `src/window/review/tests-view.tsx`: `TestsView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S8-T10b)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** The person selects failed tests, and the agent gets them as data in one short message.
 
@@ -795,7 +796,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `changes.ts`, set `LISTED_COMMITS_LIMIT = 200` and export `listCommits`. Run `git log -z --format=%H%x1f%s%x1f%ct -n 201 <base>..HEAD` with `runSafeGit`. `at` is the time in milliseconds.
 2. Give the first 200 commits, newest first. `more` is `true` if there is one more. A command that fails gives `git_failed`, and one that reaches 50 seconds gives `unknown("timeout", ...)`.
-3. In `LINK_CATALOG`, replace the `notReady` schemas of `repo.log` by the parameters `{ base: string; mainBranch: string }` and the answer of `listCommits`. Set the handler in `startSupervisor`. It takes the base from `findBase`, as `repo.diff` does.
+3. In `LINK_CATALOG`, replace the placeholder schemas of `repo.log` by the parameters `{ base: string; mainBranch: string }` and the answer of `listCommits`. Add the first concrete handler in `startSupervisor`. It takes the base from `findBase`, as `repo.diff` does.
 
 **Tests**
 
@@ -875,17 +876,17 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `Comparison` in `src/window/review/comparison.tsx`: `Comparison(props: { project: Project; item: Record<string, string> }): ReactNode`
   - `compareLines` in `src/window/review/compare-lines.ts`: `compareLines(first: string, second: string): { kind: "same" | "first" | "second"; text: string }[]`
 - Uses:
-  - `ProjectPage` in `src/window/navigation/project-page.tsx`: `ProjectPage(props: { project: Project; view: string; item: Record<string, string> }): ReactNode` (M4-S3-T08)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactNode` (M4-S2-T08)
+  - `ProjectPage` in `src/window/navigation/project-page.tsx`: `ProjectPage(props: { id: string; view: string }): ReactElement` (M4-S3-T08b)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactElement` (M4-S2-T08)
   - `workspaceSign` in `src/window/client-state/signs.ts`: `workspaceSign(shown: string): Sign` (M4-S2-T08)
-  - `agentSign` in `src/window/client-state/signs.ts`: `agentSign(agent: AgentStatus | undefined, unseenResult: boolean): Sign` (M4-S2-T08)
+  - `agentSign` in `src/window/client-state/signs.ts`: `agentSign(agent: { state: string; waitsFor?: "person" | "agent" }, unseenResult: boolean): Sign` (M4-S2-T08)
   - `TEST_SOURCE_TEXT` in `src/window/review/tests-view.tsx`: `const TEST_SOURCE_TEXT = "This result comes from the workspace of the agent. The agent can change the tests and their result."` (M4-S8-T10b)
   - `readAgainst` in `src/controller/review/against.ts`: `readAgainst(controller: Controller, input: { id: string; other: string; path: string }): Promise<Outcome<{ first: Side; second: Side }, ErrorCode>>` (M4-S8-T12b)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** One page shows two to four agents of a project next to each other, with unknown values shown as unknown.
 
@@ -934,13 +935,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `ComparisonActions` in `src/window/review/comparison-actions.tsx`: `ComparisonActions(props: { project: Project; agents: Workspace[] }): ReactNode`
 - Uses:
   - `Comparison` in `src/window/review/comparison.tsx`: `Comparison(props: { project: Project; item: Record<string, string> }): ReactNode` (M4-S8-T12c)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number }` (M4-S3-T04)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `Project` in `src/shared/api/types.ts`: `type Project = z.infer<typeof projectSchema>` (M4-S1-T07)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16` (M3-S1-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
@@ -1036,7 +1037,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `RestoreDialog` in `src/window/review/restore-dialog.tsx`: `RestoreDialog(props: { workspace: Workspace; n: number; onClose: () => void }): ReactNode` (M4-S8-T02)
