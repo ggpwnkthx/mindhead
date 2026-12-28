@@ -5,7 +5,7 @@ Sprint: M4-S11
 Depends on: M4-S10
 Requirements: ACC 1-31, 37-50, 53-57
 Specifications: docs/specs/quality/accessibility.md
-Tasks: 15
+Tasks: 23
 New dependencies: axe-core (the automatic accessibility checker, table of conventions.md section 2)
 
 ## Goal
@@ -17,34 +17,30 @@ The exit demonstration of M4 exists.
 ## Prerequisites
 
 Rootless Podman and a Chromium browser are on the machine.
-
-The cards use these exported names of earlier sprints. The `grep` commands show that each one exists.
+The `grep` commands show that the main names of earlier sprints exist.
 
 ```sh
 bun run check
 MINDHEAD_E2E_REQUIRE_BROWSER=1 bun run test:browser
-grep -c "windowCommands" src/window/navigation/commands.ts
-ls src/window/navigation/shell.tsx src/window/navigation/board-view.tsx src/window/navigation/task-graph.tsx
-grep -c "\bbrowserSuite\b" src/testing/browser.ts
-grep -c "\bstartWindowServer\b" src/testing/window-server.ts
-grep -c "\bErrorMessage\b" src/window/client-state/error-message.tsx
-grep -c "\bTerminalView\b" src/window/client-state/terminal-view.tsx
-grep -c "\bagentViews\b" src/window/navigation/agent-page.tsx
-grep -c "\bDialog\b" src/window/navigation/dialog.tsx
-grep -c "\bpages\b" src/window/navigation/router.ts
-grep -c "\breadPreference\b" src/window/navigation/view-preferences.ts
+grep -c "WINDOW_COMMANDS" src/window/navigation/commands.tsx
+grep -c "PAGES" src/window/navigation/addresses.ts
+grep -c "AGENT_VIEWS" src/window/navigation/agent-views.ts
+grep -c "announce" src/window/accessibility/announcer.tsx
+grep -c "SignView" src/window/client-state/sign.tsx
+grep -c "Dialog" src/window/navigation/dialog.tsx
+grep -c "readPreference" src/window/navigation/view-preferences.ts
 ```
 
-Expected: `bun run check` exits with 0; `ls` prints the three paths; each `grep` prints a count above 0.
+Expected: the first two commands exit with 0; each `grep` prints a count above 0.
 
 ## Deliveries
 
-- D1: Each page passes the automatic checker in each theme, and a fault that the test adds makes the check fail (M4-S11-T01).
-- D2: Each function works with the keyboard alone, with a visible focus that never gets lost (M4-S11-T02, M4-S11-T03, M4-S11-T04, M4-S11-T05, M4-S11-T06, M4-S11-T07, M4-S11-T11, M4-S11-T14).
-- D3: Each control has a name, a role and a state, each status has a word or a shape, and changes are announced by table 1 (M4-S11-T08, M4-S11-T09, M4-S11-T10).
-- D4: Text size, contrast, motion, touch targets and narrow tables obey their limits (M4-S11-T11, M4-S11-T12, M4-S11-T13).
+- D1: Each page passes the automatic checker in each theme, and a fault that the test adds makes the check fail (M4-S11-T01, M4-S11-T14).
+- D2: A person can use each function with the keyboard alone, with a visible focus that never gets lost (M4-S11-T02, M4-S11-T03, M4-S11-T04, M4-S11-T05, M4-S11-T05b, M4-S11-T06, M4-S11-T06b, M4-S11-T07, M4-S11-T07b).
+- D3: Each control has a name, a role and a state, each status has a word or a shape, and changes are announced by table 1 (M4-S11-T08, M4-S11-T08b, M4-S11-T09, M4-S11-T10).
+- D4: Text size, contrast, motion, touch targets and narrow tables obey their limits (M4-S11-T11, M4-S11-T11b, M4-S11-T12, M4-S11-T12b, M4-S11-T13, M4-S11-T13b).
 - D5: The keyboard tasks of table 2 run in `bun run test:browser` (M4-S11-T14).
-- D6: `sh scripts/demo/m4.sh` passes, and the records of the examinations have a form that a check reads (M4-S11-T15).
+- D6: `sh scripts/demo/m4.sh` passes, and the records of the examinations have a form that a check reads (M4-S11-T15, M4-S11-T15b).
 
 ## Tasks
 
@@ -54,39 +50,53 @@ Expected: `bun run check` exits with 0; `ls` prints the three paths; each `grep`
 - Depends on: none
 - Implements: ACC-47
 - Read: docs/specs/quality/accessibility.md sections 4.1 "The accessibility target" and 4.9 "The tests"
-- Files: create `src/testing/window-pages.ts`; create `src/testing/check-accessibility.ts`; create `tests/browser/accessibility-pages.test.ts`; change `package.json`; change `bun.lock`; change the window files that the checker names
+- Files: create `src/testing/window-pages.ts`; create `src/testing/check-accessibility.ts`; create `src/testing/known-faults.ts`; change `package.json`; change `bun.lock`; create `tests/browser/accessibility-pages.test.ts`
+- Gives:
+  - `WindowPage` in `src/testing/window-pages.ts`: `type WindowPage = { name: string; address: string; open?: (page: Page) => Promise<void> }`
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]`
+  - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects`
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget`
+  - `Fault` in `src/testing/check-accessibility.ts`: `type Fault = { rule: string; selector: string; text: string }`
+  - `checkPage` in `src/testing/check-accessibility.ts`: `checkPage(page: Page): Promise<Outcome<Fault[], "checker_failed">>`
+  - `KNOWN_FAULTS` in `src/testing/known-faults.ts`: `const KNOWN_FAULTS: readonly { page: string; rule: string; selector: string }[]`
+- Uses:
+  - `PAGES` in `src/window/navigation/addresses.ts`: `const PAGES: readonly string[]` (M4-S3-T01)
+  - `AGENT_VIEWS` in `src/window/navigation/agent-views.ts`: `const AGENT_VIEWS: { view: string; name: string; needsRunning: boolean; orchestratorOnly: boolean }[]` (M4-S3-T03)
+  - `StateObjects` in `src/shared/api/state.ts`: `type StateObjects = { [K in StateKind]: StateObjectOf<K>[] }` (M4-S1-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
 
-**Goal.** One browser test opens each page and each view in the dark and the light theme and fails for each fault that a program can find.
+**Goal.** One browser test opens each page and each view in the dark and the light theme, and finds each fault that a program can find.
 
 **Steps**
 1. Run `bun add --exact --dev axe-core`.
-2. In `window-pages.ts`, export `windowPages(state): { name: string; address: string }[]`. It makes one address for each entry of `pages: readonly PageDefinition[]` of `src/window/navigation/router.ts` (M4-S3) and each entry of the table `agentViews` of `src/window/navigation/agent-page.tsx` (M4-S3), plus the sign-in screen, the quick search, one open dialog and one open Inbox entry. If a page needs an item, take one from the state. A page without an address in this list makes the function throw a `Bug`. Thus a page of a later sprint cannot be forgotten.
-3. In the same file, export `fullState`: two projects, one agent for each row of tables 1 and 2 of Client state, one Inbox entry for each group, a diff, a test run with failures, and a conversation. The texts are fictional.
-4. In `check-accessibility.ts`, export `checkPage(page: Page): Promise<Outcome<Fault[], "checker_failed">>`. It puts the text of `axe-core` into the page and runs the rules with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa`. `Fault` has the rule, the selector and the text. A check that did not run is a failure and never an empty list. "Incomplete" results are printed.
-5. In the test, open each page with `browserSuite(subject: string, tests: (browser: Browser) => void)` of `src/testing/browser.ts` (M4-S2) and `startWindowServer(options: { state: object; methods: Record<string, unknown> })` of `src/testing/window-server.ts` (M4-S2), in each theme at 1280 by 800 pixels, wait for its main heading, and expect no fault.
-6. Correct the faults in the window files. Each correction uses a native element first (`button`, `a`, `label`, `table`), and `aria-*` only if there is no such element. Do not switch off a rule.
-7. If the corrections need more than 400 changed lines, correct the first pages, write a question with the list of the others, and stop.
+2. In `window-pages.ts`, export `fullState`: two projects, one agent for each row of tables 1 and 2 of Client state, one Inbox entry for each group, and one task of each state. `fullTarget` answers each read of the window with fictional data: a diff, a test run with failures, a conversation of 20 events and one search hit.
+3. Export `windowPages`. It makes one address for each entry of `PAGES` and of `AGENT_VIEWS`, plus the sign-in page, the quick search, the dialog of a removal and one open Inbox entry. `open` does the presses that such a part needs. An entry without an address throws a `Bug`, so that a later sprint cannot forget its page.
+4. In `check-accessibility.ts`, export `checkPage`. It puts the text of the package into the page and runs the rules with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa`. A check that did not run is `checker_failed` or `unknown`, and never an empty list. Print each result "incomplete".
+5. In `known-faults.ts`, export `KNOWN_FAULTS`. In the test, open each page with `BrowserTarget` in each theme at 1280 by 800 pixels, wait for its `h1`, and compare the faults with the list.
+6. Run the test one time, and put each fault that it finds into `KNOWN_FAULTS`. Correct no window file in this card. The cards M4-S11-T02 to M4-S11-T13b remove the entries that they correct, and M4-S11-T14 makes the list empty.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-47: each page has no fault in the two themes` | `tests/browser/accessibility-pages.test.ts` | For each entry of `windowPages` and each theme, `checkPage` gives an empty list. |
+| `ACC-47: each page has only the known faults` | `tests/browser/accessibility-pages.test.ts` | For each entry of `windowPages` and each theme, the faults of `checkPage` are exactly the entries of `KNOWN_FAULTS` for this page. An entry without a fault also fails. |
 | `ACC-47: a removed name and a low contrast each fail the check` | same | The test removes the name of one button, and then sets one text color to a contrast of 2:1. Each change gives a fault with the rule `button-name` and `color-contrast`. |
-| `ACC-47: a checker that does not run is not a pass` | same | With a page that closes during the check, `checkPage` gives `failure` or `unknown`. |
+| `ACC-47: a checker that does not run is not a pass` | same | With a page that closes during the check, the result of `checkPage` is not `success`. |
 
 **Acceptance**
 
 ```sh
-bun test tests/browser/accessibility-pages.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-pages.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `bun run test:browser` exits with 0; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No rule of the checker is off, and no element is outside the check except the frame of the preview.
-- [ ] `windowPages` has no list of addresses of its own beside `pages` and `agentViews`, except the four named additions.
+- [ ] `windowPages` has no list of addresses beside `PAGES` and `AGENT_VIEWS`, except the four named additions.
 
 ### M4-S11-T02 Give each page its structure
 
@@ -94,37 +104,51 @@ Expected: `3 pass`, `0 fail`; `bun run test:browser` exits with 0; exit code 0.
 - Depends on: M4-S11-T01
 - Implements: ACC-7, ACC-13, ACC-14, ACC-22
 - Read: docs/specs/quality/accessibility.md sections 4.2 "The keyboard" and 4.3 "The focus"
-- Files: create `src/window/accessibility/page-frame.tsx`; create `src/window/accessibility/page-frame.test.tsx`; change `src/window/navigation/shell.tsx`; change `src/window/navigation/router.ts`; create `tests/browser/accessibility-focus.test.ts`
+- Files: create `src/window/accessibility/page-heading.tsx`; change `src/window/navigation/shell.tsx`; change `src/window/navigation/agent-page.tsx`; change `src/window/navigation/project-page.tsx`; change `src/testing/known-faults.ts`; create `src/window/accessibility/page-heading.test.tsx`; create `tests/browser/accessibility-focus.test.ts`
+- Gives:
+  - `PageHeading` in `src/window/accessibility/page-heading.tsx`: `PageHeading(props: { title: string }): ReactNode`
+  - `focusHeading` in `src/window/accessibility/page-heading.tsx`: `focusHeading(document: Document): void`
+- Uses:
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+  - `useAddress` in `src/window/navigation/addresses.ts`: `useAddress(env: WindowEnvironment): Address` (M4-S3-T01)
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `KNOWN_FAULTS` in `src/testing/known-faults.ts`: `const KNOWN_FAULTS: readonly { page: string; rule: string; selector: string }[]` (M4-S11-T01)
 
 **Goal.** Each page has a title, one main heading and named regions, and the focus starts at the heading.
 
 **Steps**
-1. Create `PageFrame({ title, children })`. It makes one `h1` with `tabIndex={-1}`, inside `main` with the identifier `contents`. It sets `document.title` to "<title> · Mindhead", with the number of the needs list in front, as NAV-8 needs it.
-2. Use it in each page and each view. No page has a second `h1`. The parts below use `h2` and `h3` without a skipped level.
-3. The shell has `nav` with the name "Mindhead" and `main` with the name of the page. Further regions, for example the short list of agents, are `section` elements with a name.
-4. The first control of each page is the link "Go to the contents". It is visible when it has the focus, and it moves the focus to the `h1`.
-5. After a change to a different page or view, the router gives the focus to the `h1` when the page is there. A change of only the parameters of the address does not move the focus. The first load of the window does not move it.
+1. In `page-heading.tsx`, export `PageHeading`. It makes one `h1` with `tabIndex={-1}` and sets `document.title` to "<title> · Mindhead", with the number of the needs list in front as "(<n>) " if it is above 0. It is the only place that sets the title.
+2. `Shell` draws `PageHeading` one time for each page, inside `main` with the identifier `contents`. `AgentPage` and `ProjectPage` give the name of the agent or project and of the view as the title, and have no `h1` of their own. Their parts start with `h2`.
+3. `Shell` has `nav` with the name "Mindhead" and `main` with the name of the page. The short list of agents is a `section` with the name "Agents".
+4. The first control of each page is the link "Go to the contents". It is visible when it has the focus, and it calls `focusHeading`.
+5. After a change to a different page, view or identifier, `Shell` calls `focusHeading` when the page is there. A change of only the items of the address and the first load do not move the focus.
 6. After "Back", give the focus to the element that had it, if it has an `id` and is there, else to the `h1`.
-7. The sequence of the elements in the document is the sequence in which a person reads. Do not use a positive `tabIndex` and no CSS `order` for a control.
+7. Use no positive `tabIndex` and no CSS `order` in the four window files. Remove the corrected entries from `KNOWN_FAULTS`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-22: each page has a title, one main heading and named regions` | `src/window/accessibility/page-frame.test.tsx` | For each entry of `windowPages`, there is one `h1`, one `main` and one `nav` with a name, and the title contains the text of the `h1`. |
-| `ACC-7: one Tab and Enter go past the navigation` | `tests/browser/accessibility-focus.test.ts` | On each page, the first Tab shows the link. After Enter, the next Tab is on the first control of the contents. |
+| `ACC-22: each page has a title, one main heading and named regions` | `src/window/accessibility/page-heading.test.tsx` | `PageHeading` with "Inbox" and 3 needs gives the title `(3) Inbox · Mindhead` and one `h1` with "Inbox". |
+| `ACC-22: each page of the window has one heading` | `tests/browser/accessibility-focus.test.ts` | For each entry of `windowPages`, there is one `h1`, one `main` and one `nav`, each with a name, and the title contains the text of the `h1`. |
+| `ACC-7: one Tab and Enter go past the navigation` | same | On each page, the first Tab shows the link. After Enter, the next Tab is on the first control of the contents. |
 | `ACC-14: a page change moves the focus to its heading` | same | From the navigation, each page has the focus on its `h1`. A new filter parameter leaves the focus in the filter. |
 | `ACC-13: the focus goes through a page in the reading sequence` | same | At 320 and 1440 pixels, the controls that Tab reaches are in the sequence of their text in the document, and from top to bottom in each region. |
 
 **Acceptance**
 
 ```sh
-bun test src/window/accessibility/page-frame.test.tsx
-bun test tests/browser/accessibility-focus.test.ts
+bun test src/window/accessibility/page-heading.test.tsx
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-focus.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `document.title` is set in one place.
@@ -132,43 +156,53 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 ### M4-S11-T03 Hold the focus in dialogs
 
-- Size: small
+- Size: medium
 - Depends on: M4-S11-T02
 - Implements: ACC-15, ACC-16
 - Read: docs/specs/quality/accessibility.md section 4.3 "The focus"
-- Files: change `src/window/navigation/dialog.tsx`; create `src/window/navigation/dialog.test.tsx`; change `tests/browser/accessibility-focus.test.ts`
+- Files: create `src/window/navigation/dialog.tsx`; change `src/window/navigation/archive-question.tsx`; change `src/window/review/restore-dialog.tsx`; change `src/window/navigation/commands.tsx`; change `src/window/search/quick-search.tsx`; change `tests/browser/accessibility-focus.test.ts`; create `src/window/navigation/dialog.test.tsx`
+- Gives: none
+- Uses:
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
+  - `focusHeading` in `src/window/accessibility/page-heading.tsx`: `focusHeading(document: Document): void` (M4-S11-T02)
+  - `QuickSearch` in `src/window/search/quick-search.tsx`: `QuickSearch(props: { onClose: () => void }): ReactNode` (M4-S10-T10)
+  - `RestoreDialog` in `src/window/review/restore-dialog.tsx`: `RestoreDialog(props: { workspace: Workspace; n: number; onClose: () => void }): ReactNode` (M4-S8-T02)
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
 
 **Goal.** A dialog gets the focus, keeps it, and gives it back.
 
 **Steps**
-1. Make `Dialog` of `src/window/navigation/dialog.tsx` (M4-S3) with the native element `dialog` and `showModal()`. Give it `aria-labelledby` with its heading.
+1. Make `Dialog` with the native element `dialog` and `showModal()`. Give it `aria-labelledby` with its heading.
 2. At the start, put the focus on the heading of the dialog, or on its first field if it is a form. Never put it on a control that deletes or replaces something.
 3. Tab from the last control goes to the first one, and Shift+Tab from the first one to the last one. The page behind it gets no focus and no pointer event.
-4. Remember the element that had the focus before. When the dialog closes with a control, with Escape or because its condition ended, give this element the focus. If it is absent, use `nearestFocus` of M4-S11-T04 when it exists, and the `h1` of the page until then.
-5. Escape closes a dialog without an effect. During a call that is in progress, the dialog stays open and shows the progress.
-6. Replace each other part of the window that opens in front of the page, for example menus and the quick search, with this component or with the native `popover`. For a menu, Escape gives the focus back to its control.
+4. Remember the element that had the focus before. When the dialog closes with a control, with Escape or because its condition ended, give this element the focus. If it is absent, call `focusHeading`.
+5. Escape closes a dialog without an effect. During a call that is in progress, the dialog stays open and shows the progress. A press outside of a dialog does not close it.
+6. Replace the `<dialog>` elements in `archive-question.tsx`, `restore-dialog.tsx` and `commands.tsx` with `Dialog`. `QuickSearch` also uses `Dialog`, with its field as the first focus.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-15: Tab stays in each dialog` | `tests/browser/accessibility-focus.test.ts` | For each dialog of `windowPages`, Tab goes around to the first control and never to an element behind it. |
-| `ACC-16: the focus goes back to the control that opened the dialog` | same | After a close with Escape, with "Stop" and after a success, the focus is on the first control. |
-| `ACC-15 ACC-16: the first focus is not on a dangerous control` | `src/window/navigation/dialog.test.tsx` | In the dialogs for a removal, a restore and an archive, the focus is on the heading. |
+| `ACC-15: Tab stays in each dialog` | `tests/browser/accessibility-focus.test.ts` | In the dialog of a removal and in the quick search, Tab goes from the last control to the first one. 50 presses never reach an element behind the dialog. |
+| `ACC-16: the focus goes back to the control that opened the dialog` | same | After a close with Escape, with "Cancel" and after a success, `document.activeElement` is the control that opened the dialog. |
+| `ACC-15 ACC-16: the first focus is not on a dangerous control` | `src/window/navigation/dialog.test.tsx` | In the dialogs for a removal, a restore and an archive, the focus is on the heading. After the opener left the page, the close gives the focus to the `h1`. |
 
 **Acceptance**
 
 ```sh
-bun test tests/browser/accessibility-focus.test.ts
 bun test src/window/navigation/dialog.test.tsx
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-focus.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `src/window/` has one component for dialogs.
-- [ ] No dialog closes because of a press outside of it while it has typed text.
+- [ ] A search for `<dialog` in `src/window/` finds only `dialog.tsx`.
 
 ### M4-S11-T04 Keep the focus when the state changes
 
@@ -176,24 +210,38 @@ Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S11-T03
 - Implements: ACC-17, ACC-18
 - Read: docs/specs/quality/accessibility.md section 4.3 "The focus"
-- Files: create `src/window/accessibility/keep-focus.ts`; create `src/window/accessibility/keep-focus.test.tsx`; change `src/window/navigation/shell.tsx`; change `src/window/navigation/dialog.tsx`; change `tests/browser/accessibility-focus.test.ts`
+- Files: create `src/window/accessibility/keep-focus.ts`; change `src/window/navigation/shell.tsx`; change `src/window/navigation/dialog.tsx`; change `src/window/navigation/inbox-page.tsx`; change `src/window/navigation/board-view.tsx`; create `src/window/accessibility/keep-focus.test.tsx`; change `tests/browser/accessibility-focus.test.ts`
+- Gives:
+  - `FocusPath` in `src/window/accessibility/keep-focus.ts`: `type FocusPath = { parent: HTMLElement; index: number }[]`
+  - `nearestFocus` in `src/window/accessibility/keep-focus.ts`: `nearestFocus(path: FocusPath, document: Document): HTMLElement`
+  - `useKeepFocus` in `src/window/accessibility/keep-focus.ts`: `useKeepFocus(env: WindowEnvironment): void`
+- Uses:
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
+  - `focusHeading` in `src/window/accessibility/page-heading.tsx`: `focusHeading(document: Document): void` (M4-S11-T02)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `useAddress` in `src/window/navigation/addresses.ts`: `useAddress(env: WindowEnvironment): Address` (M4-S3-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
 
 **Goal.** An update of the state never moves the focus, except from an element that goes away, and then to the nearest one that stays.
 
 **Steps**
-1. Export `nearestFocus(path: FocusPath): HTMLElement`. `FocusPath` is the list of the parents of the element, with its index in the nearest list. The sequence is: the same index in the list, the one before it, the heading of the list or region, the `h1`.
-2. Export `useKeepFocus()` for the shell. It records the `FocusPath` at each `focusin`. A `MutationObserver` on the page finds that the element with the focus is not in the document any more, and calls `nearestFocus` before the next frame.
+1. In `keep-focus.ts`, export `nearestFocus`. `FocusPath` has the parents of the element from the inside to the outside, with the index of the child in each one. The sequence is: the same index in the nearest list, the one before it, the heading of the list or region, the `h1`.
+2. Export `useKeepFocus`, and call it in `Shell`. It records the `FocusPath` at each `focusin`. A `MutationObserver` finds that the element with the focus is not in the document any more, and calls `nearestFocus` before the next frame.
 3. Do not act if the person moved the focus, if the page address changed, or if the focus is in the frame of the preview.
-4. Give each row, card and entry a `key` with the identifier of its object, and never the index in the list. The Agents page, the board view, the Inbox, the queue, the notes and the hits need this.
-5. A row that goes to a different place in a list keeps its element, or gets the focus again after the move. A card that goes to a different column does the same.
-6. A control that is off after an update keeps the focus: use `aria-disabled` and no `disabled` for a control that has the focus.
-7. If the open Inbox entry ends in a different client, the focus goes to the heading of the next entry, and the text that the person typed stays as NAV-21 says.
+4. `Dialog` uses `nearestFocus` in the place of `focusHeading` for an opener that is absent.
+5. In `inbox-page.tsx` and `board-view.tsx`, give each entry and card a `key` with the identifier of its object. A card that goes to a different column gets the focus again after the move.
+6. A control that is off after an update keeps the focus: use `aria-disabled`, and no `disabled`, in these two files.
+7. If the open Inbox entry ends in a different client, the focus goes to the heading of the next entry. The text that the person typed stays as NAV-21 says.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-17: the focus goes to the nearest element that stays` | `src/window/accessibility/keep-focus.test.tsx` | An entry in the middle, the last one and the only one go away. The focus is on the next one, the one before and the heading of the list. |
+| `ACC-17: the focus goes to the nearest element that stays` | `src/window/accessibility/keep-focus.test.tsx` | A middle entry, the last one and the only one go away. The focus is on the next entry, the one before, and the heading of the list. |
 | `ACC-17: a row and a card that go away give their focus to the next one` | `tests/browser/accessibility-focus.test.ts` | On the Agents page and the board view, an update removes the object with the focus. `document.activeElement` is never `body`. |
 | `ACC-18: 100 updates do not move the focus` | same | Updates of other rows, of the same row and of the sort order leave the focus on the same agent. A text field keeps its text and its cursor position. |
 
@@ -201,451 +249,875 @@ Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 ```sh
 bun test src/window/accessibility/keep-focus.test.tsx
-bun test tests/browser/accessibility-focus.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-focus.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] No `key` in `src/window/` is an index of a changing list.
 - [ ] `keep-focus.ts` is the only place that gives the focus after an update.
+- [ ] No `key` in `src/window/navigation/` is an index of a changing list.
 
-### M4-S11-T05 Move with the arrow keys and leave each part
+### M4-S11-T05 Move with the arrow keys in tables, trees and tabs
 
 - Size: medium
-- Depends on: M4-S11-T04
-- Implements: ACC-4, ACC-5
+- Depends on: M4-S11-T01
+- Implements: ACC-4
 - Read: docs/specs/quality/accessibility.md section 4.2 "The keyboard"
-- Files: create `src/window/accessibility/arrow-keys.ts`; create `src/window/accessibility/arrow-keys.test.tsx`; change the components with a table, a tree or tabs; create `tests/browser/accessibility-keys.test.ts`
+- Files: create `src/window/accessibility/arrow-keys.ts`; change `src/window/navigation/agents-page.tsx`; change `src/window/navigation/agent-page.tsx`; change `src/window/review/file-tree.tsx`; change `src/window/review/changes-view.tsx`; create `src/window/accessibility/arrow-keys.test.tsx`; create `tests/browser/accessibility-keys.test.ts`
+- Gives:
+  - `ArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `type ArrowKeys = { containerProps: { role?: string; onKeyDown(event: KeyboardEvent): void }; itemProps(id: string): { id: string; tabIndex: 0 | -1; ref(element: HTMLElement | null): void } }`
+  - `ArrowOptions` in `src/window/accessibility/arrow-keys.ts`: `type ArrowOptions = { ids: string[]; expanded?: ReadonlySet<string>; parentOf?: (id: string) => string | undefined; onOpen?: (id: string) => void; onExpand?: (id: string, expanded: boolean) => void }`
+  - `useArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options: ArrowOptions): ArrowKeys`
+- Uses:
+  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(): ReactNode` (M4-S3-T02)
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { address: Address }): ReactNode` (M4-S3-T03)
+  - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
+  - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
 
-**Goal.** A table, a tree and a set of tabs each have one Tab stop, and no part of the window catches the keyboard.
+**Goal.** A table, a tree and a set of tabs each have one Tab stop, and the arrow keys move between their items.
 
 **Steps**
-1. Export `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options)`. One item has `tabIndex` 0 and the others -1. The arrow keys move, Home and End go to the ends, and the item keeps its place when the person comes back.
+1. In `arrow-keys.ts`, export `useArrowKeys`. One item has `tabIndex` 0 and the others -1. The arrow keys move the focus, Home and End go to the ends, and the item keeps its place when the person comes back. If this item goes away, the item at the same index gets `tabIndex` 0.
 2. Table: up and down go through the rows, left and right through the controls of a row. Use the roles `grid`, `row` and `gridcell` only for a table with controls. A table without controls stays a `table` and is not a Tab stop.
-3. Tree: right opens or goes to the first child, left closes or goes to the parent. Use the roles `tree`, `treeitem` and `group`, with `aria-expanded` and `aria-level`. Tabs: left and right go to the next tab, and Enter opens it.
-4. Use the function in the Agents page, the board view, the file tree, the list of changed files, the lines of a diff, the checkpoints, the tests, the hits, the steps of the timeline and the views of an agent. Remove other handlers of arrow keys there.
-5. The editor: Tab puts in a tab character only after the person switched this on. Escape and then Tab always leaves the editor, and the name of the editor tells this.
-6. The preview: a control "Leave the preview" is directly after the frame, and the shortcuts of PRV-17 operate inside of it. The terminal: the shortcut of ACC-6 leaves it.
+3. Tree: right opens or goes to the first child, left closes or goes to the parent. Use the roles `tree`, `treeitem` and `group`, with `aria-expanded` and `aria-level`. Tabs: left and right go to the next tab, and Enter opens it. List: up and down.
+4. Use the function for the table of `AgentsPage`, the tabs of `AgentPage`, the file tree, and the list of changed files. Remove the other handlers of arrow keys in these files.
+5. An item of a list that draws only a part of its rows has `aria-setsize` and `aria-posinset`, or `aria-rowindex`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-4: arrow keys move in each table, tree and set of tabs` | `src/window/accessibility/arrow-keys.test.tsx` | For each kind, the keys give the expected item, and exactly one item has `tabIndex` 0 after each key and after a removal of this item. |
+| `ACC-4: arrow keys move in each table, tree and set of tabs` | `src/window/accessibility/arrow-keys.test.tsx` | For the four kinds with three items, ArrowDown or ArrowRight, End and Home move the focus to the items 2, 3 and 1. Exactly one item has `tabIndex` 0 after each key, and after a removal of this item. |
+| `ACC-4: a tree opens and closes with the keys` | same | ArrowRight on a closed item sets `aria-expanded` to `true`, a second one goes to its child, and ArrowLeft goes back to the parent. |
 | `ACC-4: each table, tree and set of tabs is one Tab stop` | `tests/browser/accessibility-keys.test.ts` | With 60 agents, Tab goes into the table one time and out of it with the next press. |
-| `ACC-5: each part can be left with the keyboard` | same | From the terminal, the editor, the frame of the preview and a dialog, the test comes to the navigation with the keys only. |
 
 **Acceptance**
 
 ```sh
 bun test src/window/accessibility/arrow-keys.test.tsx
-bun test tests/browser/accessibility-keys.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-keys.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
+Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] Only `arrow-keys.ts` changes `tabIndex` in a list.
-- [ ] Each item of a virtual list has `aria-setsize` and `aria-posinset`, or `aria-rowindex`.
+- [ ] In the four window files, only `useArrowKeys` sets `tabIndex` of an item.
 
-### M4-S11-T06 List and switch off the shortcuts
+### M4-S11-T05b Leave each part with the keyboard
 
 - Size: medium
 - Depends on: M4-S11-T05
-- Implements: ACC-6, ACC-8, ACC-9, ACC-10
+- Implements: ACC-5
+- Secondary: ACC-4
 - Read: docs/specs/quality/accessibility.md section 4.2 "The keyboard"
-- Files: create `src/window/accessibility/shortcuts.ts`; create `src/window/accessibility/shortcuts.test.ts`; create `src/window/accessibility/shortcut-list.tsx`; change `src/window/navigation/shell.tsx`; change `src/window/client-state/terminal-view.tsx`; change `tests/browser/accessibility-keys.test.ts`
+- Files: change `src/window/review/checkpoint-list.tsx`; change `src/window/review/tests-view.tsx`; change `src/window/search/search-results.tsx`; change `src/window/review/open-file.tsx`; change `src/window/preview/preview-view.tsx`; change `tests/browser/accessibility-keys.test.ts`
+- Gives: none
+- Uses:
+  - `useArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options: ArrowOptions): ArrowKeys` (M4-S11-T05)
+  - `CheckpointList` in `src/window/review/checkpoint-list.tsx`: `CheckpointList(props: { workspace: Workspace }): ReactNode` (M4-S8-T01)
+  - `TestsView` in `src/window/review/tests-view.tsx`: `TestsView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S8-T10b)
+  - `SearchResults` in `src/window/search/search-results.tsx`: `SearchResults(props: { answer: SearchAnswer; selected?: number; onOpen: (index: number) => void }): ReactNode` (M4-S10-T08)
+  - `OpenFile` in `src/window/review/open-file.tsx`: `OpenFile(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
+  - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
 
-**Goal.** One table has all shortcuts, the person sees and switches them off, and no shortcut takes a key from typed text.
+**Goal.** No part of the window holds the keyboard, and the lists of the review and of the search have one Tab stop each.
 
 **Steps**
-1. Export `shortcuts: readonly Shortcut[]` with `type Shortcut = { id: string; keys: string; macKeys: string; name: string; part: "window" | "terminal" | "diff" | "editor" | "list"; run(context): void }`. Move each shortcut of the window into it. Remove each other global key handler.
-2. One handler on `document` finds the shortcut. A shortcut with the part `window` needs Ctrl or ⌘. A shortcut with one character operates only if the focus is in an element with `data-shortcut-part="<part>"`.
-3. In a text field, the editor and the terminal, do nothing for keys that type or edit text there. `Ctrl+Shift+;`, or `⌘;` on a Mac, has the function "Leave the terminal" and operates there also.
-4. Do nothing during the input of a composed character (`event.isComposing`), and do not act on a key that the browser or a screen reader handled.
-5. Keep the identifiers of the shortcuts that are off with `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` and `writePreference(name: string, value: unknown): void` of `src/window/navigation/view-preferences.ts` (M4-S3), name `shortcuts-off`. The preview gets the same list, so that PRV-17 obeys it.
-6. Create `ShortcutList` on the settings page, and in a dialog that the quick search opens with "Show the shortcuts". Each row has the name, the keys of this system and a switch.
-7. `TerminalView` of `src/window/client-state/terminal-view.tsx` (M4-S5) gets a description for a screen reader: "Terminal of <agent>. Press <keys> to leave it." with the keys of this system. If the person switched this shortcut off, warn first: "The terminal then has no key that leaves it." and keep a control "Leave the terminal" before and after the terminal in the Tab sequence.
+1. Use `useArrowKeys` with the kind `list` for the checkpoints, the test cases and the hits. Remove other handlers of arrow keys there.
+2. The editor of `OpenFile`: Tab moves the focus. The button "Tab makes a tab character" with `aria-pressed` changes this. Escape and then Tab always leaves the editor.
+3. The accessible description of the editor is "Press Escape and then Tab to leave the editor."
+4. `PreviewView` has the button "Leave the preview" directly after the frame. It gives the focus to the first tab of the agent page. The shortcuts that the page sends (PRV-17) stay as they are.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-8: the list has each shortcut, and off means off` | `src/window/accessibility/shortcuts.test.ts` | Each entry has a row. After a switch, its keys do nothing, also after a new start of the window. |
-| `ACC-9: a shortcut with one character needs the focus in its part` | same | The key for "Add a note" operates on a line of the diff, and not with the focus on the navigation. |
-| `ACC-10: typed text starts no shortcut` | `tests/browser/accessibility-keys.test.ts` | Each combination of the table is pressed in a text field, the editor and the terminal. Only the ones that do not type or edit there have an effect. |
-| `ACC-6: the terminal tells its exit` | same | The accessible description of the terminal has the shortcut, and the keys move the focus out of it. |
+| `ACC-5: each part can be left with the keyboard` | `tests/browser/accessibility-keys.test.ts` | From the editor with the tab character on, from the frame of the preview and from a dialog, the test comes to the navigation with at most 60 presses. |
+| `ACC-4: the lists of the review are one Tab stop` | same | With 30 checkpoints, 30 test cases and 30 hits, Tab goes into each list one time and out of it with the next press after the controls of one row. |
 
 **Acceptance**
 
 ```sh
-bun test src/window/accessibility/shortcuts.test.ts
-bun test tests/browser/accessibility-keys.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-keys.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] Each of the five files keeps its present tests without a failure.
+
+### M4-S11-T06 List and switch off the shortcuts
+
+- Size: medium
+- Depends on: M4-S11-T05
+- Implements: ACC-6, ACC-8, ACC-10
+- Read: docs/specs/quality/accessibility.md section 4.2 "The keyboard"
+- Files: create `src/window/accessibility/shortcuts.ts`; create `src/window/accessibility/shortcut-list.tsx`; change `src/window/navigation/shell.tsx`; change `src/window/client-state/terminal-view.tsx`; change `src/window/navigation/settings-page.tsx`; create `src/window/accessibility/shortcuts.test.tsx`; change `tests/browser/accessibility-keys.test.ts`
+- Gives:
+  - `Shortcut` in `src/window/accessibility/shortcuts.ts`: `type Shortcut = { id: string; keys: string; macKeys: string; name: string; part: "window" | "terminal" | "diff" | "editor" | "list"; run(context: ShortcutContext): void }`
+  - `ShortcutContext` in `src/window/accessibility/shortcuts.ts`: `type ShortcutContext = { env: WindowEnvironment; target: Element; openQuickSearch(): void; showShortcuts(): void }`
+  - `SHORTCUTS` in `src/window/accessibility/shortcuts.ts`: `const SHORTCUTS: readonly Shortcut[]`
+  - `handleKey` in `src/window/accessibility/shortcuts.ts`: `handleKey(event: KeyboardEvent, context: ShortcutContext, off: readonly string[]): boolean`
+  - `ShortcutList` in `src/window/accessibility/shortcut-list.tsx`: `ShortcutList(): ReactNode`
+- Uses:
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
+  - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string }): ReactNode` (M4-S5-T03)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+  - `QuickSearch` in `src/window/search/quick-search.tsx`: `QuickSearch(props: { onClose: () => void }): ReactNode` (M4-S10-T10)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+
+**Goal.** One table has all shortcuts, the person sees and switches them off, and no shortcut takes a key from typed text.
+
+**Steps**
+1. In `shortcuts.ts`, export `SHORTCUTS` with the shortcuts "Find a page or a command" (Ctrl+Shift+K, ⌘K) and "Leave the terminal" (Ctrl+Shift+;, ⌘;), and `handleKey`. `Shell` has the one `keydown` handler on `document`, and it calls `handleKey`. Remove the other handlers for these keys.
+2. A shortcut with the part `window` needs Ctrl or ⌘. In a text field, the editor and the terminal, `handleKey` gives `false` for keys that type or edit text there. "Leave the terminal" operates in the terminal and gives the focus to the first tab of the agent page.
+3. Do nothing if `event.isComposing` or `event.defaultPrevented` is `true`.
+4. Keep the identifiers that are off with `readPreference` and `writePreference` under the name `shortcuts-off`.
+5. In `shortcut-list.tsx`, export `ShortcutList`: one row for each shortcut with its name, the keys of this system and a switch. `SettingsPage` draws it in the part `window`, and `Shell` in a dialog that the command "Show the shortcuts" opens.
+6. `TerminalView` gets the accessible description "Terminal of <agent>. Press <keys> to leave it." with the keys of this system.
+7. If the person switches "Leave the terminal" off, warn first: "The terminal then has no key that leaves it." Then show a button "Leave the terminal" before and after the terminal in the Tab sequence.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-8: the list has each shortcut, and off means off` | `src/window/accessibility/shortcuts.test.tsx` | Each entry of `SHORTCUTS` has a row. After its switch, `handleKey` gives `false` for its keys, also after a new render with the same storage. |
+| `ACC-10: typed text starts no shortcut` | `tests/browser/accessibility-keys.test.ts` | Ctrl+A, Ctrl+Z, `;` and `K` in a text field and in the editor open nothing. Ctrl+Shift+K opens the quick search in the two. |
+| `ACC-6: the terminal tells its exit` | same | The accessible description of the terminal contains `Ctrl+Shift+;`. The keys move the focus to the first tab. |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/shortcuts.test.tsx
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-keys.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `addEventListener("keydown"` on `document` is in `shell.tsx` only.
+- [ ] A test shows that two entries of `SHORTCUTS` never have the same keys in the same part.
+
+### M4-S11-T06b Limit shortcuts with one character to their part
+
+- Size: small
+- Depends on: M4-S11-T06
+- Implements: ACC-9
+- Secondary: ACC-8
+- Read: docs/specs/quality/accessibility.md section 4.2 "The keyboard"
+- Files: change `src/window/accessibility/shortcuts.ts`; change `src/window/review/file-diff.tsx`; change `src/window/preview/preview-view.tsx`; change `src/window/accessibility/shortcuts.test.tsx`; change `tests/browser/accessibility-keys.test.ts`
+- Gives: none
+- Uses:
+  - `SHORTCUTS` in `src/window/accessibility/shortcuts.ts`: `const SHORTCUTS: readonly Shortcut[]` (M4-S11-T06)
+  - `handleKey` in `src/window/accessibility/shortcuts.ts`: `handleKey(event: KeyboardEvent, context: ShortcutContext, off: readonly string[]): boolean` (M4-S11-T06)
+  - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
+  - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+
+**Goal.** A key without Ctrl or ⌘ has an effect only in the part that shows it.
+
+**Steps**
+1. Add the shortcuts "Add a note" (`c`), "Next change" (`n`) and "Previous change" (`p`) with the part `diff` to `SHORTCUTS`. A shortcut with one character operates only if `event.target` is in an element with `data-shortcut-part` of its part.
+2. `FileDiff` sets `data-shortcut-part="diff"` on the list of its lines. "Add a note" opens the note editor for the line with the focus. The other two move the focus to the first line of the next or previous change.
+3. `PreviewView` accepts a `shortcut` of the page only if its entry is not in the preference `shortcuts-off`.
+4. Show the key next to the button "Add a note" as text, and set `aria-keyshortcuts` on it.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-9: a shortcut with one character needs the focus in its part` | `src/window/accessibility/shortcuts.test.tsx` | `c` on a line of the diff calls `run` one time. `c` with the focus on the navigation, and `c` in the text field of a note, call it 0 times. |
+| `ACC-9: the keys go through the changes of a diff` | `tests/browser/accessibility-keys.test.ts` | In a diff with three changes, `n` two times and `p` one time give the focus to the first line of the change 2. |
+| `ACC-8: a shortcut that is off is also off in the preview` | `src/window/accessibility/shortcuts.test.tsx` | With `quick-search` in `shortcuts-off`, a `shortcut` message of the page for K opens nothing. |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/shortcuts.test.tsx
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-keys.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No other file in `src/window/review/` handles a key with one character for the whole view.
+
+### M4-S11-T07 Give each drag a second control
+
+- Size: medium
+- Depends on: M4-S11-T05
+- Implements: ACC-3
+- Read: docs/specs/quality/accessibility.md section 4.2 "The keyboard"
+- Files: create `src/window/accessibility/move-menu.tsx`; change `src/window/navigation/board-view.tsx`; change `src/window/chat/message-queue.tsx`; change `src/window/review/file-diff.tsx`; change `src/window/review/file-tree.tsx`; create `src/window/accessibility/move-menu.test.tsx`; create `tests/browser/accessibility-pointer.test.ts`
+- Gives:
+  - `MovePlace` in `src/window/accessibility/move-menu.tsx`: `type MovePlace = { id: string; name: string; refused?: string }`
+  - `MoveMenu` in `src/window/accessibility/move-menu.tsx`: `MoveMenu(props: { name: string; places: MovePlace[]; onMove: (id: string) => void }): ReactNode`
+- Uses:
+  - `moveCard` in `src/window/navigation/board-moves.ts`: `moveCard(card: Card, from: Column, to: Column, facts: BoardFacts): { kind: "do"; method: MethodName; params: object; words: string } | { kind: "refuse"; cause: string }` (M4-S3-T09)
+  - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
+  - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
+  - `useArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options: ArrowOptions): ArrowKeys` (M4-S11-T05)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+
+**Goal.** A person who cannot drag can move, select and add the same things.
+
+**Steps**
+1. In `move-menu.tsx`, export `MoveMenu`: a button "Move <name>" with a menu of the places. A place with `refused` is in the menu with `aria-disabled` and its cause, and calls nothing.
+2. `BoardView` uses `MoveMenu` in the place of its menu "Move". The drag and the menu call the same function with `moveCard`.
+3. Each entry of the message queue has a `MoveMenu` with the places "Up", "Down" and "First". They send `queue.move` with the function that the present buttons call.
+4. Lines of a diff: Shift and ArrowUp or ArrowDown select more lines. A press on a line and a second press with the button "Select to here" do the same without a drag. The button "Add a note" has the text "Add a note to <n> lines".
+5. The file tree accepts dropped files. If it has a drop handler, give it the button "Add a file" with a file selection that calls the same function.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-3: a card moves without a drag` | `src/window/accessibility/move-menu.test.tsx` | A press on a place calls `onMove` one time with its identifier. A place with `refused` shows its cause and calls nothing. |
+| `ACC-3: lines and queue can be used without a drag` | `tests/browser/accessibility-pointer.test.ts` | With the keys, and then with single presses only, the test selects three lines (the button has "Add a note to 3 lines") and moves the last queue entry to the first place (`queue.move`). |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/move-menu.test.tsx
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-pointer.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] Each function with a drag has one implementation and two controls.
+
+### M4-S11-T07b Show each control without a pointer
+
+- Size: medium
+- Depends on: M4-S11-T07
+- Implements: ACC-44
+- Secondary: ACC-3
+- Read: docs/specs/quality/accessibility.md section 4.2 "The keyboard"
+- Files: create `src/window/accessibility/part-width.tsx`; change `src/window/navigation/agent-page.tsx`; change `src/window/window.css`; change `src/window/navigation/layout.css`; change `src/window/review/review.css`; change `tests/browser/accessibility-pointer.test.ts`
+- Gives:
+  - `PartWidth` in `src/window/accessibility/part-width.tsx`: `PartWidth(props: { value: number; min: number; max: number; onChange: (value: number) => void }): ReactNode`
+- Uses:
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { address: Address }): ReactNode` (M4-S3-T03)
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
+
+**Goal.** No control needs a pointer above it to be visible, and the width of adjacent parts changes without a drag.
+
+**Steps**
+1. In `part-width.tsx`, export `PartWidth`: a `separator` with the focus, `aria-valuenow`, `aria-valuemin`, `aria-valuemax` and the name "Width of the conversation". ArrowLeft and ArrowRight change the value by 2, Home and End set the limits. The buttons "Wider" and "Narrower" are next to it, and a drag calls the same `onChange`.
+2. `AgentPage` uses it between the conversation and the adjacent view, from 25 to 75 percent, and keeps the value with `writePreference` under the name `conversation-width`.
+3. In the three CSS files, find each rule with `:hover` that makes a control visible. Add `:focus-visible` and `:focus-within` to it, and show the control always in `@media (hover: none)`.
+4. For each text that is only in a `title`, use the same text in `aria-label` or as visible text.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-44: controls of a pointer show at the focus and on a touch screen` | `tests/browser/accessibility-pointer.test.ts` | For each page of `windowPages`, the set of visible controls with a pointer above each row is equal to the set at the focus of each row, and to the set of a page with `touch: true`. |
+| `ACC-3: the width changes without a drag` | same | From 50, ArrowRight gives `aria-valuenow` 52, and one press on "Narrower" gives 50. After a reload, the value is the same. |
+
+**Acceptance**
+
+```sh
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-pointer.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No CSS rule in `src/window/` hides a control only with `:hover`.
+
+### M4-S11-T08 Name each control
+
+- Size: medium
+- Depends on: M4-S11-T01
+- Implements: ACC-19, ACC-20, ACC-21
+- Read: docs/specs/quality/accessibility.md section 4.4 "Names, roles and status"
+- Files: create `src/testing/list-controls.ts`; change `src/window/navigation/shell.tsx`; change `src/window/navigation/agents-page.tsx`; change `src/window/chat/message-queue.tsx`; change `src/window/navigation/host-settings.tsx`; create `tests/browser/accessibility-names.test.ts`
+- Gives:
+  - `Control` in `src/testing/list-controls.ts`: `type Control = { role: string; name: string; states: string[]; row?: string }`
+  - `listControls` in `src/testing/list-controls.ts`: `listControls(page: Page): Promise<Outcome<Control[], "not_readable">>`
+- Uses:
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(): ReactNode` (M4-S3-T02)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+
+**Goal.** A person who hears only the names knows what each control does and to which object it applies.
+
+**Steps**
+1. In `list-controls.ts`, export `listControls`. Read the accessibility tree of the browser through its debug protocol (`Accessibility.getFullAXTree`). `row` is the name of the nearest row or list item.
+2. In the test, make the list of each page of `windowPages`. A name is wrong if it is empty, if it has no letter, or if two controls of one page have the same role and name in different rows.
+3. Correct the four window files: each control in a row has the name of its item, for example "Remove shop-login". Use visible text plus hidden text, so that the visible words are the start of the name.
+4. State: use `aria-pressed` for a switch button, `aria-expanded` with a part that opens, `aria-selected` for tabs and items, `aria-current="page"` for the navigation, and `aria-busy` during a call. Use a check box for a check box.
+5. Write the list of all controls to "dist/controls.txt" with one part for each page, so that a person can read it.
+6. If a wrong name is in a different window file, correct this file also, and write its path into the commit message. If this needs more than five other files, write a question with the list.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-19: each control has a name that is not only a sign` | `tests/browser/accessibility-names.test.ts` | The list of wrong names of each page is empty. |
+| `ACC-20: each control of a row names its item` | same | On the Agents page, the Inbox, the queue, the changed files and the hosts, `name` of each control with a `row` contains the name of the item. |
+| `ACC-21: roles and states are in the accessibility tree` | same | Before and after a press, a tab has `selected` false and true, "Pause" has `pressed` false and true, a tree item has `expanded` false and true. The present link of the navigation has `current`. |
+
+**Acceptance**
+
+```sh
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-names.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] "dist/controls.txt" has a part for each page.
+- [ ] No control has a name that hides its visible text.
+
+### M4-S11-T08b Connect each error with its field
+
+- Size: medium
+- Depends on: none
+- Implements: ACC-26
+- Read: docs/specs/quality/accessibility.md section 4.4 "Names, roles and status"
+- Files: create `src/window/accessibility/field.tsx`; change `src/window/navigation/new-agent-page.tsx`; change `src/window/navigation/settings-page.tsx`; change `src/window/navigation/host-settings.tsx`; change `src/window/client-state/use-action.tsx`; create `src/window/accessibility/field.test.tsx`
+- Gives:
+  - `Field` in `src/window/accessibility/field.tsx`: `Field(props: { label: string; help?: string; error?: string; children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode }): ReactNode`
+  - `fieldError` in `src/window/accessibility/field.tsx`: `fieldError(state: ActionState, field: string): string | undefined`
+- Uses:
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
+  - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "none" } | { kind: "busy" } | { kind: "done" } | { kind: "failure"; cause: string } | { kind: "unknown" }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+
+**Goal.** A person hears which field is wrong and why, and is in this field.
+
+**Steps**
+1. In `field.tsx`, export `Field`. It connects the label, the help text and the error with `for`, `aria-describedby` and `aria-invalid`. The error text starts with the label: "Name: use at most 40 characters."
+2. Export `fieldError`. For the code `parameter-not-valid`, the field name in the error details selects the field. Else it gives `undefined`. If `ActionState` does not have the error, add `error?: ErrorBody` to its member `failure`.
+3. Use `Field` in the forms of `NewAgentPage`, the settings page and the hosts.
+4. After a refused form, put the focus on the first field with an error. If no field has the name of the details, show the error with `ActionResult` at the start of the form.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-26: an error names its field and is connected to it` | `src/window/accessibility/field.test.tsx` | An error gives `aria-invalid="true"`, and the element of `aria-describedby` has the text "Name: use at most 40 characters." |
+| `ACC-26: a refused form moves the focus to the wrong field` | same | `workspace.create` gives `parameter-not-valid` for `name`: the focus is on the field "Name". For a field that the form does not have, the error is at the start of the form. |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/field.test.tsx
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The three forms have no error text without a field, except the one of `ActionResult`.
+
+### M4-S11-T09 Show each status without color
+
+- Size: medium
+- Depends on: M4-S11-T01
+- Implements: ACC-23, ACC-24, ACC-25
+- Read: docs/specs/quality/accessibility.md section 4.4 "Names, roles and status"; docs/specs/window/client-state.md section 4 "Signs for states"
+- Files: create `src/window/accessibility/data-text.tsx`; change `src/window/client-state/sign.tsx`; change `src/window/review/file-diff.tsx`; change `src/window/navigation/task-graph-view.tsx`; change `src/window/review/comparison.tsx`; create `src/window/client-state/sign-words.test.tsx`; create `tests/browser/accessibility-status.test.ts`
+- Gives:
+  - `DataText` in `src/window/accessibility/data-text.tsx`: `DataText(props: { title: string; columns: string[]; rows: string[][] }): ReactNode`
+- Uses:
+  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactNode` (M4-S2-T08)
+  - `Sign` in `src/window/client-state/signs.ts`: `type Sign = { word: string; shape: Shape; color: "blue" | "green" | "amber" | "red" | "gray" }` (M4-S2-T08)
+  - `agentSign` in `src/window/client-state/signs.ts`: `agentSign(agent: AgentStatus | undefined, unseenResult: boolean): Sign` (M4-S2-T08)
+  - `workspaceSign` in `src/window/client-state/signs.ts`: `workspaceSign(shown: string): Sign` (M4-S2-T08)
+  - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
+  - `TaskGraphView` in `src/window/navigation/task-graph-view.tsx`: `TaskGraphView(props: { tasks: Task[] }): ReactNode` (M4-S3-T10)
+  - `TaskList` in `src/window/navigation/task-graph-view.tsx`: `TaskList(props: { tasks: Task[] }): ReactNode` (M4-S3-T10)
+  - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+
+**Goal.** Each status, line of a diff and picture of data gives the same information without color and without sight.
+
+**Steps**
+1. `SignView` always has the word as text. Its property `small` hides the word on the screen, and the shape stays and has `aria-hidden`. The word shows at the focus and under a pointer.
+2. `FileDiff`: each added line has `+` and the hidden word "added", each deleted line has `-` and "deleted". A selected line has a bar at its side, not only a background.
+3. The two versions in the comparison have the names of their agents in the heading of each column.
+4. In `data-text.tsx`, export `DataText`: a table with a caption, below the button "Show as text" with `aria-expanded`. Write in its comment: each picture of data has a `DataText` with the same values.
+5. `TaskGraphView` has `role="img"` with the name "Task graph of <project>". `TaskList` is always in the page for a screen reader, and visible after "Show as text". It gets the same array of tasks as the picture.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-23: each state has its own word and shape` | `src/window/client-state/sign-words.test.tsx` | All rows of tables 1 and 2 of Client state show their word. In one table, two rows with an equal word are only those for which the table gives equal words. |
+| `ACC-23: no status depends on its color` | `tests/browser/accessibility-status.test.ts` | With the CSS filter `grayscale(1)`, each sign of the Agents page has a word, or a shape with a contrast of at least 3:1. |
+| `ACC-24: each changed line has a sign and a word` | same | In the accessibility tree, each added line of the diff starts with "added", and each deleted line with "deleted". |
+| `ACC-25: the task graph has the same data as text` | same | For a project with 12 tasks and 15 dependencies, the text has the 12 names with their states and the 15 relations of the state object. |
+
+**Acceptance**
+
+```sh
+bun test src/window/client-state/sign-words.test.tsx
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-status.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No file in `src/window/` makes a status mark without `SignView`.
+
+### M4-S11-T10 Announce what table 1 names
+
+- Size: medium
+- Depends on: none
+- Implements: ACC-27, ACC-28, ACC-29, ACC-30, ACC-31
+- Read: docs/specs/quality/accessibility.md section 4.5 "Announcements" with table 1
+- Files: create `src/window/accessibility/announce-state.ts`; change `src/window/navigation/shell.tsx`; change `src/window/client-state/use-action.tsx`; change `src/window/navigation/settings-page.tsx`; change `src/window/client-state/stale-mark.tsx`; create `src/window/accessibility/announce-state.test.ts`; create `tests/browser/accessibility-speech.test.ts`; create `src/window/accessibility/action-result.test.tsx`
+- Gives:
+  - `Occurrence` in `src/window/accessibility/announce-state.ts`: `type Occurrence = { kind: "action-failed" | "connection-lost" | "connection-back" | "new-entry" | "action-result" | "terminal-input-lost" | "result-count" | "turn-ended"; text: string }`
+  - `Announcements` in `src/window/accessibility/announce-state.ts`: `class Announcements { constructor(env: WindowEnvironment, say: (text: string, kind: "polite" | "assertive") => void); occurred(occurrence: Occurrence): void }`
+  - `connectAnnouncements` in `src/window/accessibility/announce-state.ts`: `connectAnnouncements(store: ClientStore, announcements: Announcements, openConversation: () => string | undefined): () => void`
+- Uses:
+  - `announce` in `src/window/accessibility/announcer.tsx`: `announce(text: string, kind: "polite" | "assertive"): void` (M4-S5-T08)
+  - `Announcer` in `src/window/accessibility/announcer.tsx`: `Announcer(): ReactNode` (M4-S5-T08)
+  - `ClientStore` in `src/window/client-state/client-store.ts`: `class ClientStore { state: { objects: StateObjects; revision: string | null; connection: ConnectionStatus }; subscribe(run: () => void): () => void; apply(message: ServerMessage): Accepted }` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
+
+**Goal.** A screen reader says what the person must know at that time, and nothing else.
+
+**Steps**
+1. In `announce-state.ts`, export `Announcements`. `action-failed` and `connection-lost` are assertive, and all others are polite. It calls `say`, which is `announce`.
+2. `new-entry`: collect for 5 seconds after the first one, measured with the `Clock`. One entry gives "<agent>: <type>". More give "<n> new entries in the Inbox".
+3. Export `connectAnnouncements`, and call it in `Shell`. It compares each state with the one before. The first full state and a recovery announce no old entry. A loss gives one text at its start.
+4. `turn-ended` applies only to the conversation that is open and visible. `result-count` comes 1 second after the last change of the search or a filter.
+5. `useAction` calls `occurred` for each result of a change. `ActionResult` stays until the person closes it or its cause ends. An error never goes away after a time. A message of a success goes away after 10 seconds.
+6. Remove `aria-live`, `role="status"` and `role="alert"` from `stale-mark.tsx` and `use-action.tsx`. The two regions of `Announcer` are the only ones. The spoken terminal output (ACC-34) and the elements of a pick (PRV-36) use them through `announce`.
+7. `SettingsPage` has the switches "Announce new entries" and "Announce the end of a turn" in the part `window`, both on at the start. Keep them under the names `announce-entries` and `announce-turns`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-27: each row of table 1 gives its text and its type` | `src/window/accessibility/announce-state.test.ts` | Each of the eight kinds gives one call of `say` with the type of table 1. 300 state updates of working agents give none. |
+| `ACC-28: eight entries in 5 seconds are one announcement` | same | With a `TestClock`, the text is "8 new entries in the Inbox". One more entry after 6 seconds gives a second text. |
+| `ACC-29: chat, timers and terminal output are silent` | `tests/browser/accessibility-speech.test.ts` | 100 chat events, 10 seconds of a timer and 100 lines of terminal output leave the two regions empty. The page has exactly one `aria-live="polite"` and one `aria-live="assertive"`. |
+| `ACC-30: an error stays` | `src/window/accessibility/action-result.test.tsx` | After 120000 ms of the `TestClock`, the message is on the page. It goes away after "Close". A success goes away after 10000 ms. |
+| `ACC-31: the two switches stop only their announcement` | `src/window/accessibility/announce-state.test.ts` | With each switch off, its kind gives 0 calls of `say`, and the other seven give one each. |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/announce-state.test.ts src/window/accessibility/action-result.test.tsx
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-speech.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The announcements have no text of an agent except its name.
+
+### M4-S11-T11 Set the colors and the focus sign
+
+- Size: medium
+- Depends on: none
+- Implements: ACC-11, ACC-39, ACC-40
+- Read: docs/specs/quality/accessibility.md section 4.7 "Text, contrast and motion"
+- Files: create `src/window/accessibility/contrast.ts`; change `src/window/window.css`; change `src/window/navigation/layout.css`; change `src/window/search/search.css`; create `src/window/accessibility/colors.css`; create `src/window/accessibility/contrast.test.ts`; create `tests/browser/accessibility-colors.test.ts`
+- Gives:
+  - `contrast` in `src/window/accessibility/contrast.ts`: `contrast(first: string, second: string): number`
+  - `ColorPair` in `src/window/accessibility/contrast.ts`: `type ColorPair = { front: string; back: string; use: "text" | "sign" | "edge" | "focus" }`
+  - `COLOR_PAIRS` in `src/window/accessibility/contrast.ts`: `const COLOR_PAIRS: readonly ColorPair[]`
+- Uses:
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+
+**Goal.** Text, signs and the focus are visible in the dark theme, the light theme and the colors of the system.
+
+**Steps**
+1. Put all colors as custom properties into `colors.css`, one set for each theme, and import it with `@import` at the start of `window.css`. The names are `--text`, `--text-quiet`, `--surface`, `--surface-selected`, `--edge`, `--focus`, `--blue`, `--green`, `--amber`, `--red`, `--gray`, and a `-text` and a `-surface` form of the five.
+2. In `contrast.ts`, export `contrast` by the formula of WCAG 2.2 for colors in the form `#rrggbb` and `#rgb`, and `COLOR_PAIRS` with the names of each pair that the window uses.
+3. `text` needs at least 4.5, the others at least 3. A quiet text and a text on a selected row are `text`. The five colors of the syntax of code and the 16 colors of the terminal are pairs also.
+4. Replace each color value of `window.css`, `layout.css` and `search.css` with a custom property.
+5. Focus: `:focus-visible` has an outline of 2 CSS pixels in `--focus` with a gap of 2 pixels in `--surface`. Remove each `outline: none` without such a replacement. In the terminal and the frame of the preview, the part around it has the outline.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-39 ACC-40: each pair has its contrast` | `src/window/accessibility/contrast.test.ts` | `contrast("#000", "#fff")` is 21. The test reads `colors.css`: all pairs of the two themes reach their limit. |
+| `ACC-11: the focus has a visible sign` | `tests/browser/accessibility-colors.test.ts` | For each control of the navigation in the two themes, the focused element has an outline of 2 pixels, and `contrast` of its color with the surface is at least 3. |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/contrast.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-colors.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `window.css`, `layout.css` and `search.css` have no color value.
+
+### M4-S11-T11b Use the colors in each view
+
+- Size: medium
+- Depends on: M4-S11-T01, M4-S11-T11
+- Implements: ACC-12, ACC-41
+- Secondary: ACC-39, ACC-40
+- Read: docs/specs/quality/accessibility.md section 4.7 "Text, contrast and motion"
+- Files: change `src/window/review/review.css`; change `src/window/preview/preview.css`; change `src/window/preview/screenshot/editor.css`; change `src/window/accessibility/colors.css`; change `src/window/accessibility/contrast.ts`; change `tests/browser/accessibility-colors.test.ts`; change `src/window/accessibility/contrast.test.ts`
+- Gives: none
+- Uses:
+  - `contrast` in `src/window/accessibility/contrast.ts`: `contrast(first: string, second: string): number` (M4-S11-T11)
+  - `COLOR_PAIRS` in `src/window/accessibility/contrast.ts`: `const COLOR_PAIRS: readonly ColorPair[]` (M4-S11-T11)
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+
+**Goal.** Text, signs, selection and focus are visible on each page, also with the colors of the system.
+
+**Steps**
+1. Replace each color value of `review.css`, `preview.css` and `editor.css` with a custom property of `colors.css`. A color that is not in the list gets a name there and a pair in `COLOR_PAIRS`.
+2. Give each region that scrolls a `scroll-padding` with the height of its fixed bars. A message at the edge of the window takes its own place in the layout.
+3. In `@media (forced-colors: active)` of `colors.css`, use the names of the system: `Highlight` for the selection, `CanvasText` for signs and edges. A selected item also has a border of 2 pixels. The shapes of the signs use `currentColor`.
+4. The browser test reads the computed colors of each text and each edge of a control on each page of `windowPages` in each theme, with the real background behind it.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-39 ACC-40: the drawn colors reach the limits` | `tests/browser/accessibility-colors.test.ts` | On each page and in each theme, no text has a contrast below 4.5, and no text of 24 pixels or more, sign or edge of a control is below 3. |
+| `ACC-12: the focus is not covered` | same | At 320 and 1440 pixels, Tab goes through each page. The element at the center point of each focused element is this element or a part of it. |
+| `ACC-41: the colors of the system keep focus, selection and status` | same | With emulated forced colors, the focused element and the selected row have a border or an outline that their neighbors do not have, and each sign has its word or shape. |
+| `ACC-39: only one file has colors` | `src/window/accessibility/contrast.test.ts` | A search for `#[0-9a-f]{3,8}` in all CSS files of `src/window/` finds colors only in `colors.css`. |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/contrast.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-colors.test.ts
 bun run check
 ```
 
 Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `addEventListener("keydown"` for the whole window is in `shortcuts.ts` only.
-- [ ] Two entries of the table never have the same keys in the same part.
+- [ ] No `outline: none` stays without its own focus sign.
 
-### M4-S11-T07 Give each drag a second control
+### M4-S11-T12 Follow the text size of the person
 
 - Size: medium
-- Depends on: M4-S11-T05
-- Implements: ACC-3, ACC-44
-- Read: docs/specs/quality/accessibility.md section 4.2 "The keyboard"
-- Files: create `src/window/accessibility/move-menu.tsx`; create `src/window/accessibility/move-menu.test.tsx`; change `src/window/navigation/board-view.tsx`; change `src/window/review/file-diff.tsx`; change `src/window/navigation/shell.tsx`; create `tests/browser/accessibility-pointer.test.ts`
+- Depends on: M4-S11-T01
+- Implements: ACC-53, ACC-54, ACC-55
+- Read: docs/specs/quality/accessibility.md section 4.7 "Text, contrast and motion"
+- Files: create `src/window/accessibility/text-size.ts`; change `src/window/window.css`; change `src/window/main.tsx`; change `src/window/navigation/settings-page.tsx`; change `src/window/client-state/terminal-display.ts`; create `src/window/accessibility/text-size.test.ts`; create `tests/browser/accessibility-size.test.ts`
+- Gives:
+  - `TEXT_SIZES` in `src/window/accessibility/text-size.ts`: `const TEXT_SIZES: readonly number[]`
+  - `setTextSize` in `src/window/accessibility/text-size.ts`: `setTextSize(env: WindowEnvironment, percent: number): Outcome<number, "not_valid">`
+  - `startTextSize` in `src/window/accessibility/text-size.ts`: `startTextSize(env: WindowEnvironment): void`
+- Uses:
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
+  - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
 
-**Goal.** A person who cannot drag or point can do the same work, and no control is hidden from them.
+**Goal.** A person makes all texts larger with the browser or with a setting.
 
 **Steps**
-1. Create `MoveMenu({ name, places, onMove })`: a button "Move <name>" with a menu of the possible places. A place that refuses the card is in the menu with `aria-disabled` and its cause.
-2. Put it on each card of the board view and each entry of the message queue, where "Up", "Down" and "First" are the places. The drag and the menu call the same function.
-3. Lines of a diff: Shift and the arrow keys select more lines, and "Add a note" uses the last one. The number of selected lines is in the text of the control.
-4. The width of two adjacent parts: the line between them is a `separator` with the focus, `aria-valuenow` and arrow keys. Two buttons "Wider" and "Smaller" are next to it for a touch screen.
-5. The tree and the terminal accept dropped files. Give each of them a button "Add a file" with a file selection, for the same function.
-6. Find each CSS rule with `:hover` that makes a control visible. Add `:focus-visible` and `:focus-within` to it, and show the control always in `@media (hover: none)`.
+1. Give the root element `font-size: calc(100% * var(--text-scale, 1))` in `window.css`, and each text size there in `rem`. The smallest size is 0.75 rem, which is 12 CSS pixels (ACC-53).
+2. In `text-size.ts`, export `TEXT_SIZES` from 100 to 200 in steps of 10 (`// ACC-55`), and `setTextSize`. It sets `--text-scale` and keeps the value with `writePreference` under the name `text-size`.
+3. Export `startTextSize`. `src/window/main.tsx` calls it before the first render, so that the page does not jump.
+4. `SettingsPage` has "Text size" with "Smaller", "Larger", the present value and "Usual size" in the part `window`.
+5. `terminal-display.ts` takes its size in pixels from the computed size of the root element, multiplied by 0.875 and at least 12. When the root size changes, it changes the size and sends the new number of columns and rows.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-3: a card moves without a drag` | `src/window/accessibility/move-menu.test.tsx` | The menu calls the same function as a drag. A place that refuses the card shows its cause and calls nothing. |
-| `ACC-3: lines, width and queue work without a drag` | `tests/browser/accessibility-pointer.test.ts` | With the keys, and then with single presses only, the test selects three lines, changes the width and moves a queue entry. |
-| `ACC-44: controls of a pointer show at the focus and on a touch screen` | same | For each page, the test compares the visible controls under a pointer with the ones at the focus and with the ones of a touch screen. The sets are equal. |
+| `ACC-55: the setting goes from 100 to 200 in steps of 10` | `src/window/accessibility/text-size.test.ts` | The eleven values give `success`. 95, 105 and 210 give `not_valid`. After `startTextSize` with the same storage, `--text-scale` has the last value. |
+| `ACC-53: no text is below 12 pixels` | `tests/browser/accessibility-size.test.ts` | At the usual size, the computed `font-size` of each text on each page of `windowPages` is at least 12 pixels. |
+| `ACC-54: all texts grow together` | same | With 32 pixels as the text size of the browser in the place of 16, each text of the navigation, the settings page and the terminal has two times its size, with a difference of at most 1 pixel. |
 
 **Acceptance**
 
 ```sh
-bun test src/window/accessibility/move-menu.test.tsx
-bun test tests/browser/accessibility-pointer.test.ts
+bun test src/window/accessibility/text-size.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-size.test.ts
 bun run check
 ```
 
 Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] Each function with a drag has one implementation and two controls.
-- [ ] Text that only a pointer shows, for example a `title`, also exists in a form for the keyboard.
+- [ ] `window.css` has no `font-size` in pixels.
 
-### M4-S11-T08 Name each control
-
-- Size: medium
-- Depends on: M4-S11-T01
-- Implements: ACC-19, ACC-20, ACC-21, ACC-26
-- Read: docs/specs/quality/accessibility.md section 4.4 "Names, roles and status"
-- Files: create `src/testing/list-controls.ts`; create `tests/browser/accessibility-names.test.ts`; create `src/window/accessibility/field.tsx`; create `src/window/accessibility/field.test.tsx`; change the window files that the test names
-
-**Goal.** A person who hears only the names knows what each control does and to which object it applies.
-
-**Steps**
-1. In `list-controls.ts`, export `listControls(page: Page): Promise<Outcome<Control[], "not_readable">>` with `type Control = { role: string; name: string; states: string[]; row?: string }`. Read it from the accessibility tree of the browser through its debug protocol.
-2. The test makes the list of each page of `windowPages`. A name is wrong if it is empty, if it is only a sign, or if two controls of one page have the same role and name and a different function.
-3. Each control in a row has the name of its item, for example "Remove shop-login". Use visible text plus hidden text, so that the visible words are the start of the name.
-4. State: use `aria-pressed` for a switch button, `aria-expanded` with a part that opens, `aria-selected` for tabs and items, `aria-current="page"` for the navigation, and `aria-busy` during a call. Use a check box for a check box.
-5. Create `Field({ label, help, error, children })`. It connects the label, the help text and the error with `for`, `aria-describedby` and `aria-invalid`. The error text starts with the name of the field: "Name: use at most 40 characters."
-6. Use `Field` in each form. After a refused form, put the focus on the first wrong field. For the code `parameter-not-valid`, `details` of the error names the field. If no field has this name, show the error at the start of the form.
-7. Write the list of all controls to `dist/controls.txt`, so that a person can read it without the page.
-
-**Tests**
-
-| Test name | File | Asserts |
-| --- | --- | --- |
-| `ACC-19: each control has a name that is not only a sign` | `tests/browser/accessibility-names.test.ts` | The list of each page has no wrong name. |
-| `ACC-20: each control of a row names its item` | same | On the Agents page, the Inbox, the queue, the notes, the files and the hosts, each control in a row contains the name of the row. |
-| `ACC-21: roles and states are in the accessibility tree` | same | A tab, a switch, a tree item, a menu and the navigation have the expected state before and after a press. |
-| `ACC-26: an error names its field and is connected to it` | `src/window/accessibility/field.test.tsx` | A refused value gives `aria-invalid` and a description with the field name and the cause. The focus is on this field. |
-
-**Acceptance**
-
-```sh
-bun test tests/browser/accessibility-names.test.ts
-bun test src/window/accessibility/field.test.tsx
-bun run check
-```
-
-Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
-
-**Done when**
-- [ ] `dist/controls.txt` has a part for each page.
-- [ ] No control has a name that hides its visible text.
-
-### M4-S11-T09 Show each status without color
-
-- Size: medium
-- Depends on: M4-S11-T08
-- Implements: ACC-23, ACC-24, ACC-25
-- Read: docs/specs/quality/accessibility.md section 4.4 "Names, roles and status"; docs/specs/window/client-state.md section 4 "Signs for states"
-- Files: create `src/window/accessibility/sign.tsx`; create `src/window/accessibility/sign.test.tsx`; change `src/window/navigation/task-graph.tsx`; create `src/window/accessibility/data-text.tsx`; create `tests/browser/accessibility-status.test.ts`; change the window files that the test names
-
-**Goal.** Each status, line of a diff and picture of data gives the same information without color and without sight.
-
-**Steps**
-1. `Sign({ word, shape, color, small })` is the one component for a status. It always has the word as text. With `small`, the word is hidden on the screen, and the shape and a text at the focus stay. The shape has `aria-hidden`.
-2. Replace each other status mark of the window: states of tables 1 and 2 of Client state, statuses of notes, queue entries, test runs, steps, tasks, hosts and logins.
-3. Add a unit test that reads the list of all states and expects a different pair of word and shape for each state of one table.
-4. Diff: each added line has `+` and the hidden word "added", each deleted line `-` and "deleted". A selected line has a mark at its side, not only a background. Two versions in the comparison have the names of their agents.
-5. Create `DataText({ title, columns, rows })`: a table with a caption, below a control "Show as text". It gives the same data as the picture next to it.
-6. Task graph: the list of tasks with their state and "waits for <task>, <task>" and "comes from <task>" is always in the page for a screen reader, and visible after the control. The picture has `role="img"` with a name.
-7. Export the rule for later sprints in the comment of `DataText`: a picture of data always has a `DataText` with the same values.
-
-**Tests**
-
-| Test name | File | Asserts |
-| --- | --- | --- |
-| `ACC-23: each state has its own word and shape` | `src/window/accessibility/sign.test.tsx` | All rows of tables 1 and 2 of Client state show their word. No two rows of one table have the same word and the same shape, except where the table gives equal words. |
-| `ACC-23: no status depends on its color` | `tests/browser/accessibility-status.test.ts` | With all colors removed by a gray filter, each element with a status has a text or a shape in a contrast of 3:1. |
-| `ACC-24: each changed line has a sign and a word` | same | In the accessibility tree, each added and deleted line of the diff starts with its word. |
-| `ACC-25: the task graph has the same data as text` | same | For a project with 12 tasks and 15 dependencies, the text has each task, state and relation of the state object. |
-
-**Acceptance**
-
-```sh
-bun test src/window/accessibility/sign.test.tsx
-bun test tests/browser/accessibility-status.test.ts
-bun run check
-```
-
-Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
-
-**Done when**
-- [ ] `src/window/` has one component for a status.
-- [ ] `DataText` gets the same data object as its picture, and not a copy.
-
-### M4-S11-T10 Announce what table 1 names
-
-- Size: medium
-- Depends on: M4-S11-T04
-- Implements: ACC-27, ACC-28, ACC-29, ACC-30, ACC-31
-- Read: docs/specs/quality/accessibility.md section 4.5 "Announcements" with table 1
-- Files: create `src/window/accessibility/announcer.ts`; create `src/window/accessibility/announcer.test.ts`; create `src/window/accessibility/announce-state.ts`; create `src/window/accessibility/announce-state.test.ts`; change `src/window/client-state/error-message.tsx`; change `src/window/navigation/shell.tsx`
-
-**Goal.** A screen reader says what the person must know at that time, and nothing else.
-
-**Steps**
-1. Export `class Announcer` with the constructor `(clock: Clock, write: (type: "polite" | "assertive", text: string) => void)` and `announce(occurrence: Occurrence): void`. `Occurrence` has one kind for each row of table 1: `action-failed`, `connection-lost`, `connection-back`, `new-entry`, `action-result`, `terminal-input-lost`, `result-count` and `turn-ended`. The table gives the type of each one.
-2. The shell has two empty regions: `role="status"` and `role="alert"`. They are there from the first load. An equal text two times gets a change that a screen reader speaks, for example an empty text for 50 ms.
-3. `new-entry`: collect for 5 seconds after the first one. One entry gives "<agent>: <type>". More give "<n> new entries in the Inbox".
-4. In `announce-state.ts`, export `connectAnnouncements(store, announcer)`. It compares each state with the one before. After the first full state and after a recovery, it does not announce old entries as new. A loss gives one text at its start, however long it lasts.
-5. `turn-ended` applies only to the conversation that is open and visible. `result-count` comes 1 second after the last change of the search or the filter.
-6. Remove `aria-live`, `role="status"` and `role="alert"` from all other parts: the chat, timers, the terminal output with ACC-34 off, progress and the stale mark. Two exceptions stay: the new output of the terminal with ACC-34 on, and the element of a pick in the preview, because the person gave a command for the two.
-7. `ErrorMessage` of `src/window/client-state/error-message.tsx` (M4-S2) stays until the person closes it or its cause ends. No error goes away after a time. A message of a success can go away after 10 seconds.
-8. Put two switches on the settings page: "Announce new entries" and "Announce the end of a turn", both on at the start. Keep them with `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` and `writePreference(name: string, value: unknown): void` of `src/window/navigation/view-preferences.ts` (M4-S3).
-
-**Tests**
-
-| Test name | File | Asserts |
-| --- | --- | --- |
-| `ACC-27: each row of table 1 gives its text and its type` | `src/window/accessibility/announce-state.test.ts` | Each occurrence gives one text with the type of the table. 5 minutes of state updates of working agents give none. |
-| `ACC-28: eight entries in 5 seconds are one announcement` | `src/window/accessibility/announcer.test.ts` | With a test clock, the text has the number 8. One more entry after 6 seconds gives a second text. |
-| `ACC-29: chat, timers and terminal output are silent` | `src/window/accessibility/announce-state.test.ts` | 100 chat events, 60 seconds of a timer and terminal output give no text. The page has only the two regions and the two exceptions. |
-| `ACC-30: an error stays` | `src/window/accessibility/announcer.test.ts` | After 2 minutes of the test clock, the message is on the page. It goes away after the person closes it, and in a second case after its cause ends. |
-| `ACC-31: the two switches stop only their announcement` | same | With each switch off, its occurrence gives no text and all others do. |
-
-**Acceptance**
-
-```sh
-bun test src/window/accessibility/announce-state.test.ts
-bun test src/window/accessibility/announcer.test.ts
-bun run check
-```
-
-Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
-
-**Done when**
-- [ ] `role="alert"` is one time in `src/window/`.
-- [ ] The announcements have no text of an agent except its name.
-
-### M4-S11-T11 Set the colors and the focus sign
-
-- Size: medium
-- Depends on: M4-S11-T09
-- Implements: ACC-11, ACC-12, ACC-39, ACC-40, ACC-41
-- Read: docs/specs/quality/accessibility.md section 4.7 "Text, contrast and motion"
-- Files: create `src/window/accessibility/colors.css`; create `src/window/accessibility/contrast.ts`; create `src/window/accessibility/contrast.test.ts`; create `tests/browser/accessibility-colors.test.ts`; change the CSS files of `src/window/`
-
-**Goal.** Text, signs and the focus are visible in the dark theme, the light theme and the colors of the system.
-
-**Steps**
-1. Put all colors as custom properties into `colors.css`, one set for each theme. Each name tells its use: `--text`, `--text-quiet`, `--surface`, `--edge`, `--focus`, `--blue`, `--green`, `--amber`, `--red`, `--gray`, and a `-text` and a `-surface` form of the five. No other CSS file has a color value.
-2. In `contrast.ts`, export `contrast(first: string, second: string): number` by the formula of WCAG 2.2, and `colorPairs: { front: string; back: string; use: "text" | "sign" | "edge" | "focus" }[]` with each pair that the window uses.
-3. `text` needs at least 4.5, the others at least 3. A quiet text and a text on a selected row are `text`. Colors for the syntax of code and the 16 colors of the terminal are pairs also.
-4. Focus: `:focus-visible` has an outline of 2 CSS pixels in `--focus` with a gap of 2 pixels in `--surface`. Remove each `outline: none` without such a replacement. In the terminal and the frame of the preview, the part around it has the outline.
-5. Give each region that scrolls a `scroll-padding` with the height of its fixed bars. A message at the edge of the window takes its own place in the layout, or moves the focused element into the visible part.
-6. In `@media (forced-colors: active)`, use the names of the system: `Highlight` for the selection, `CanvasText` for signs and edges. A selected item also has a border or a mark. The shapes of the signs use `currentColor`.
-7. The browser test reads the computed colors of each text and control on each page of `windowPages` in each theme, with the real background behind it, and compares each pair with the limits.
-
-**Tests**
-
-| Test name | File | Asserts |
-| --- | --- | --- |
-| `ACC-39 ACC-40: each pair has its contrast` | `src/window/accessibility/contrast.test.ts` | `contrast("#000", "#fff")` is 21. All pairs of the two themes reach their limit. |
-| `ACC-39 ACC-40: the drawn colors reach the limits` | `tests/browser/accessibility-colors.test.ts` | On each page and in each theme, no text is below 4.5, and no large text, sign or edge of a control is below 3. |
-| `ACC-11 ACC-12: the focus is visible and not covered` | same | At 320 and 1440 pixels, Tab goes through each page. Each focused element has the outline with 3:1 against its two neighbors, and the element at its center point is this element or a part of it. |
-| `ACC-41: the colors of the system keep focus, selection and status` | same | With emulated forced colors, the focused element, the selected row and each sign differ from the elements next to them. |
-
-**Acceptance**
-
-```sh
-bun test src/window/accessibility/contrast.test.ts
-bun test tests/browser/accessibility-colors.test.ts
-bun run check
-```
-
-Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
-
-**Done when**
-- [ ] A search for `#[0-9a-f]{3,8}` in the CSS files finds colors only in `colors.css`.
-- [ ] No `outline: none` stays without its own focus sign.
-
-### M4-S11-T12 Follow the text size and the width
-
-- Size: medium
-- Depends on: M4-S11-T11
-- Implements: ACC-37, ACC-38, ACC-53, ACC-54, ACC-55
-- Read: docs/specs/quality/accessibility.md section 4.7 "Text, contrast and motion"
-- Files: create `src/window/accessibility/text-size.ts`; create `src/window/accessibility/text-size.test.ts`; create `src/window/accessibility/text-size.css`; create `tests/browser/accessibility-size.test.ts`; change the CSS files of `src/window/`
-
-**Goal.** A person makes the text larger with the browser or with a setting, and no text is cut.
-
-**Steps**
-1. Give the root element `font-size: calc(100% * var(--text-scale, 1))`, and each text size in `rem`. The smallest size is 0.75 rem, which is 12 CSS pixels (ACC-53). A lint test reads the CSS files and refuses a `font-size` in `px` and one below 0.75 rem.
-2. The terminal and the editor get their size in pixels from the computed size of the root element, at least 12, and change it when the root size changes. The terminal then sends its new number of columns and rows.
-3. In `text-size.ts`, export `TEXT_SIZES` from 100 to 200 in steps of 10 (`// ACC-55`), and `setTextSize(percent: number): Outcome<number, "not_valid">`. Keep the value with `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` and `writePreference(name: string, value: unknown): void` of `src/window/navigation/view-preferences.ts` (M4-S3), name `text-size`. Read it before the first render, so that the page does not jump.
-4. The settings page has "Text size" with "Smaller", "Larger", the present value and "Usual size".
-5. Give no fixed height to an element with text: use `min-height` and line heights without a unit. Long words and paths break with `overflow-wrap: anywhere`. A cut with dots is only for a text that is complete at another place that the keyboard reaches.
-6. At a width of 320 CSS pixels, only elements with `data-wide` scroll sideways: a table, a diff, code, the terminal, the task graph and a picture. Each one has a name and `tabIndex={0}`, so that the keys can scroll it.
-7. The widths of table 5 of Navigation decide by the CSS width, so that a zoom of 200 % at 1280 pixels gives the layout for 640.
-
-**Tests**
-
-| Test name | File | Asserts |
-| --- | --- | --- |
-| `ACC-53 ACC-54: no text is below 12 pixels, and all grow together` | `tests/browser/accessibility-size.test.ts` | At the usual size, no text on a page of `windowPages` is below 12 pixels. With 32 pixels as the size of the browser, each one is two times as large, also in the terminal and the editor. |
-| `ACC-55: the setting goes from 100 to 200 in steps of 10` | `src/window/accessibility/text-size.test.ts` | Eleven values are accepted, 95, 105 and 210 are refused, and the value stays after a new start. |
-| `ACC-37 ACC-55: nothing is cut at 200 %` | `tests/browser/accessibility-size.test.ts` | With a zoom of 200 % at 1280 pixels, and with the setting at 200 %, no element with text has a `scrollHeight` or a `scrollWidth` above its box without a way to scroll, and no two controls overlap. |
-| `ACC-38: the page does not scroll sideways at 320 pixels` | same | On each page, the width of the document is at most 320. Only elements with `data-wide` are wider inside. |
-
-**Acceptance**
-
-```sh
-bun test tests/browser/accessibility-size.test.ts
-bun test src/window/accessibility/text-size.test.ts
-bun run check
-```
-
-Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
-
-**Done when**
-- [ ] No CSS file of `src/window/` has a `font-size` in pixels.
-- [ ] The list of the elements with `data-wide` has only the six kinds of step 6.
-
-### M4-S11-T13 Stop motion, enlarge targets and name card values
+### M4-S11-T12b Cut no text at 200 percent and at 320 pixels
 
 - Size: medium
 - Depends on: M4-S11-T12
-- Implements: ACC-42, ACC-43, ACC-45, ACC-46
-- Read: docs/specs/quality/accessibility.md sections 4.7 "Text, contrast and motion" and 4.8 "Tables on a narrow screen"
-- Files: create `src/window/accessibility/data-table.tsx`; create `src/window/accessibility/data-table.test.tsx`; create `src/window/accessibility/motion.css`; create `tests/browser/accessibility-layout.test.ts`; change the window files that have a table; change the CSS files with `transition` or `animation`
+- Implements: ACC-37, ACC-38
+- Secondary: ACC-53
+- Read: docs/specs/quality/accessibility.md section 4.7 "Text, contrast and motion"
+- Files: change `src/window/navigation/layout.css`; change `src/window/review/review.css`; change `src/window/preview/preview.css`; change `src/window/preview/screenshot/editor.css`; change `src/window/search/search.css`; change `tests/browser/accessibility-size.test.ts`; change `src/window/accessibility/text-size.test.ts`
+- Gives: none
+- Uses:
+  - `setTextSize` in `src/window/accessibility/text-size.ts`: `setTextSize(env: WindowEnvironment, percent: number): Outcome<number, "not_valid">` (M4-S11-T12)
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
 
-**Goal.** The window is calm for a person who asks for it, each control can be hit, and a table stays a table on a small screen.
+**Goal.** Large text and a narrow screen need no sideways scroll of the page, and hide nothing.
 
 **Steps**
-1. `DataTable({ caption, columns, rows, narrow })` draws a `table` with `caption` and `th scope="col"`. Each column has a `name` and `important: boolean`.
-2. At 760 CSS pixels or less, each row is a card, made by CSS from the same elements. Set the roles `table`, `row` and `cell` explicitly, because a changed `display` removes them. Each value has its column name as visible text before it.
-3. A card shows the important values and one control "Show all <n> values of <item>" with `aria-expanded`. Nothing is absent without this control.
-4. Use `DataTable` for the Agents page, hosts, projects, logins, the test results, usage and the settings lists. Keep the sort control in `th` with `aria-sort`, and show it as a selection above the cards.
-5. `motion.css`: in `@media (prefers-reduced-motion: reduce)`, set `animation: none`, `transition: none` and `scroll-behavior: auto` for all elements. A script that scrolls smoothly asks the same condition. Only a progress sign without a text next to it can move, with the class `progress-only`.
-6. Replace each moving sign that has a word next to it by a sign that does not move in this condition.
-7. Each control has at least 24 by 24 CSS pixels, or a distance that gives a circle of 24 pixels around its center without another control. A link in a sentence is the exception of WCAG.
+1. Write each text size of the five CSS files in `rem`, at least 0.75 rem.
+2. Give no fixed height to an element with text: use `min-height` and line heights without a unit. Long words and paths break with `overflow-wrap: anywhere`. A cut with dots is only for a text that is complete at another place that the keyboard reaches.
+3. At a width of 320 CSS pixels, only elements with `data-wide` scroll sideways: a table, a diff, code, the terminal, the task graph and a picture. If such an element has no `data-wide`, no name or no `tabIndex={0}`, add them in its component.
+4. The widths of table 5 of Navigation stay in CSS pixels, so that a zoom of 200 % at 1280 pixels gives the layout for 640.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-45 ACC-46: each value on a card has its name and can be reached` | `src/window/accessibility/data-table.test.tsx` | A row with ten columns gives a card with the names. After the control, all ten values are there with the same text as in the row. |
-| `ACC-45: the table keeps its roles at 320 pixels` | `tests/browser/accessibility-layout.test.ts` | The accessibility tree of the Agents page has a table with rows, and each cell has the name of its column. |
-| `ACC-42: reduced motion stops all movement` | same | With the emulated condition, `document.getAnimations()` is empty on each page of `windowPages`, except elements with `progress-only`. A jump to the newest row is immediate. |
-| `ACC-43: each control has its area` | same | For each page at 320 and 1280 pixels, the test measures each control and the distance to its neighbors, and prints each one that fails. |
+| `ACC-37: nothing is cut at 200 %` | `tests/browser/accessibility-size.test.ts` | At 640 pixels with a device scale of 2, and at 1280 pixels with `setTextSize` 200, no element with text has a `scrollHeight` or a `scrollWidth` more than 1 pixel above its box without a way to scroll, and no two controls overlap. |
+| `ACC-38: the page does not scroll sideways at 320 pixels` | same | On each page, `scrollWidth` of the document is at most 320. Only elements with `data-wide` are wider inside. |
+| `ACC-53: the CSS files have no small text` | `src/window/accessibility/text-size.test.ts` | In all CSS files of `src/window/`, there is no `font-size` in `px` and none below 0.75 rem. |
+
+**Acceptance**
+
+```sh
+bun test src/window/accessibility/text-size.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-size.test.ts
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The elements with `data-wide` are only of the six kinds of step 3.
+
+### M4-S11-T13 Keep a table a table on a narrow screen
+
+- Size: medium
+- Depends on: M4-S11-T05
+- Implements: ACC-45, ACC-46
+- Read: docs/specs/quality/accessibility.md section 4.8 "Tables on a narrow screen"
+- Files: create `src/window/accessibility/data-table.tsx`; change `src/window/navigation/agents-page.tsx`; change `src/window/navigation/host-settings.tsx`; change `src/window/navigation/login-settings.tsx`; change `src/window/window.css`; create `src/window/accessibility/data-table.test.tsx`; create `tests/browser/accessibility-layout.test.ts`
+- Gives:
+  - `DataColumn` in `src/window/accessibility/data-table.tsx`: `type DataColumn<T> = { name: string; important: boolean; cell: (item: T) => ReactNode; sort?: { direction: "ascending" | "descending" | "none"; onSort: () => void } }`
+  - `DataTable` in `src/window/accessibility/data-table.tsx`: `DataTable<T>(props: { caption: string; columns: DataColumn<T>[]; items: { id: string; name: string; item: T }[] }): ReactNode`
+- Uses:
+  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(): ReactNode` (M4-S3-T02)
+  - `useArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options: ArrowOptions): ArrowKeys` (M4-S11-T05)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+
+**Goal.** Each value of a row has its column name on a card, and no value is absent.
+
+**Steps**
+1. In `data-table.tsx`, export `DataTable`. It draws a `table` with `caption` and `th scope="col"`.
+2. At 760 CSS pixels or less, each row is a card, made by CSS in `window.css` from the same elements. Set the roles `table`, `row` and `cell` explicitly, because a changed `display` removes them. Each value has its column name as visible text before it.
+3. A card shows the important values and one button "Show all <n> values of <name>" with `aria-expanded`. Without other values, there is no button.
+4. Use `DataTable` for the Agents page, the hosts and the logins. Keep the sort control in `th` with `aria-sort`, and show it as a selection "Sort by" above the cards. Remove the rules for the cards of the Agents page that `DataTable` replaces.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-45 ACC-46: each value on a card has its name and can be reached` | `src/window/accessibility/data-table.test.tsx` | A row with ten columns, four of them important, has the button "Show all 10 values of shop-login". After a press, all ten values are there with their column names. |
+| `ACC-45: the table keeps its roles at 320 pixels` | `tests/browser/accessibility-layout.test.ts` | The accessibility tree of the Agents page has one `table` and one `row` for each agent, and the text of each cell starts with the name of its column. |
 
 **Acceptance**
 
 ```sh
 bun test src/window/accessibility/data-table.test.tsx
-bun test tests/browser/accessibility-layout.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-layout.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `src/window/` has one component for a table with data.
-- [ ] Each hidden value of a card has exactly one control that shows it.
+- [ ] Later sprints use `DataTable` for a table with data. The comment of `DataTable` says so.
 
-### M4-S11-T14 Do the tasks with the keyboard only
+### M4-S11-T13b Stop motion and enlarge targets
 
 - Size: medium
-- Depends on: M4-S11-T06, M4-S11-T07, M4-S11-T10, M4-S11-T13
-- Implements: ACC-2, ACC-48
-- Read: docs/specs/quality/accessibility.md section 6 table 2
-- Files: create `tests/browser/accessibility-tasks.test.ts`; create `tests/browser/accessibility-functions.test.ts`; create `src/testing/keyboard.ts`; change the window files that the tests name
+- Depends on: M4-S11-T13
+- Implements: ACC-42, ACC-43
+- Read: docs/specs/quality/accessibility.md section 4.7 "Text, contrast and motion"
+- Files: create `src/window/accessibility/motion.css`; change `src/window/main.tsx`; change `src/window/window.css`; change `src/window/navigation/layout.css`; change `src/window/chat/chat-view.tsx`; change `tests/browser/accessibility-layout.test.ts`
+- Gives: none
+- Uses:
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
 
-**Goal.** A browser test does each task of table 2, and each function of the window, without a pointer.
+**Goal.** The window is calm for a person who asks for it, and a finger can hit each control.
 
 **Steps**
-1. In `keyboard.ts`, export `class Keyboard` with `press(keys: string)`, `type(text: string)`, `focus(): Promise<{ role: string; name: string }>` and `goTo(name: string, role: string)`. `goTo` presses Tab and the arrow keys until the element has the focus, at most 200 times, and fails with the list of what it passed.
-2. Block the pointer: the test puts a listener in the capture phase that throws for each `pointerdown` and `mousedown` with `isTrusted: true`. The tests call no `click()` and no `focus()` of the page.
-3. Write one test for each of the nine tasks of table 2, with its steps in their sequence: sign in (also with a refused code), start an agent (with one wrong field), answer, read, terminal, review, edit, search and remove (stop it at the end).
-4. Use `startWindowServer(options: { state: object; methods: Record<string, unknown> })` of `src/testing/window-server.ts` (M4-S2) with `fullState` of `src/testing/window-pages.ts`. Each test compares the calls that reach the server with the expected ones, and where the focus is at the end.
-5. For the functions, take `windowCommands` of `src/window/navigation/commands.ts` and the controls of `listControls` of `src/testing/list-controls.ts`. Each command starts from the quick search. Each control of each page gets the focus with the keys.
-6. Correct each part that a test cannot reach. The correction is a control or a key in the table of `src/window/accessibility/shortcuts.ts`, and never a special case for the test.
+1. Create `motion.css`, and import it last in `src/window/main.tsx`. In `@media (prefers-reduced-motion: reduce)`, set `animation: none`, `transition: none` and `scroll-behavior: auto` with `!important` for all elements except those with the class `progress-only`.
+2. Only a progress sign without a text next to it can have the class `progress-only`.
+3. In `chat-view.tsx`, "Jump to newest" scrolls smoothly only if `matchMedia("(prefers-reduced-motion: reduce)")` does not match.
+4. In `window.css` and `layout.css`, give each button, link in a list, check box and tab at least 24 by 24 CSS pixels, or a distance that gives a circle of 24 pixels around its center without another control. A link in a sentence is the exception of WCAG.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ACC-48: sign in, start an agent and answer` | `tests/browser/accessibility-tasks.test.ts` | The three tasks end with the calls `workspace.create` and the answer of the entry. The refused code shows its cause, and the wrong field gets the focus. |
-| `ACC-48: read, use the terminal and leave it` | same | The last message and the view get the focus. The typed line reaches the terminal, and the next key after the shortcut goes to the navigation. |
-| `ACC-48: review, edit, search and stop a removal` | same | The calls are `note.add`, `note.send`, `file.write` and `search`, and there is no `workspace.remove`. |
-| `ACC-2: each control and each command can be used with the keys` | `tests/browser/accessibility-functions.test.ts` | For each page of `windowPages`, the set of controls that the keys reach is the set of `listControls`. Each command opens its first step. |
+| `ACC-42: reduced motion stops all movement` | `tests/browser/accessibility-layout.test.ts` | With the emulated condition, `document.getAnimations()` is empty on each page of `windowPages`, except for elements with `progress-only`. "Jump to newest" ends in one frame. |
+| `ACC-43: each control has its area` | same | For each page at 320 and 1280 pixels, the list of controls with less than 24 by 24 pixels and another control in the circle is empty. The test prints each entry of the list. |
 
 **Acceptance**
 
 ```sh
-bun test tests/browser/accessibility-tasks.test.ts
-bun test tests/browser/accessibility-functions.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-layout.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No CSS file has an animation of a sign that has a word next to it.
+
+### M4-S11-T14 Do the tasks with the keyboard only
+
+- Size: medium
+- Depends on: M4-S11-T04, M4-S11-T05b, M4-S11-T06b, M4-S11-T07b, M4-S11-T08, M4-S11-T08b, M4-S11-T09, M4-S11-T10, M4-S11-T11b, M4-S11-T12b, M4-S11-T13b
+- Implements: ACC-2, ACC-48
+- Secondary: ACC-47
+- Read: docs/specs/quality/accessibility.md section 6 table 2
+- Files: create `src/testing/keyboard.ts`; change `src/testing/known-faults.ts`; create `tests/browser/accessibility-tasks.test.ts`; create `tests/browser/accessibility-functions.test.ts`; change `tests/browser/accessibility-pages.test.ts`
+- Gives:
+  - `Keyboard` in `src/testing/keyboard.ts`: `class Keyboard { constructor(page: Page); press(keys: string): Promise<void>; type(text: string): Promise<void>; focus(): Promise<{ role: string; name: string }>; goTo(name: string, role: string): Promise<void> }`
+- Uses:
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
+  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
+  - `listControls` in `src/testing/list-controls.ts`: `listControls(page: Page): Promise<Outcome<Control[], "not_readable">>` (M4-S11-T08)
+  - `WINDOW_COMMANDS` in `src/window/navigation/commands.tsx`: `const WINDOW_COMMANDS: readonly WindowCommand[]` (M4-S10-T10)
+  - `KNOWN_FAULTS` in `src/testing/known-faults.ts`: `const KNOWN_FAULTS: readonly { page: string; rule: string; selector: string }[]` (M4-S11-T01)
+  - `checkPage` in `src/testing/check-accessibility.ts`: `checkPage(page: Page): Promise<Outcome<Fault[], "checker_failed">>` (M4-S11-T01)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `SHORTCUTS` in `src/window/accessibility/shortcuts.ts`: `const SHORTCUTS: readonly Shortcut[]` (M4-S11-T06)
+
+**Goal.** A browser test does each task of table 2, and each function of the window, without a pointer.
+
+**Steps**
+1. In `keyboard.ts`, export `Keyboard`. `goTo` presses Tab and the arrow keys until the element has the focus, at most 200 times, and throws an error with the list of what it passed.
+2. Block the pointer: the test puts a listener in the capture phase that throws for each `pointerdown` and `mousedown` with `isTrusted: true`. The tests call no `click()` and no `focus()` of the page.
+3. Write one test part for each of the nine tasks of table 2, with its steps in their sequence and with its name: sign in, start an agent, answer, read, terminal, review, edit, search and remove.
+4. Use `BrowserTarget` with `fullTarget`. Compare the recorded calls with those in the table of the tests, and the name of the element that has the focus at the end.
+5. For the functions, start each entry of `WINDOW_COMMANDS` from the quick search. Give each control of `listControls` on each page the focus with the keys.
+6. Correct each part that a test cannot reach with a control or a key of `SHORTCUTS`, and never with a special case for the test. Correct each fault that is in `KNOWN_FAULTS`, until the list is empty.
+7. Such a correction can change a window file that is not in the list of this card. Write each path into the commit message. If the corrections need more than 5 window files or 400 changed lines, write a question with the list of the others, and stop.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-48: sign in, start an agent and answer` | `tests/browser/accessibility-tasks.test.ts` | A refused code shows its cause. A wrong name gives the focus to the field "Name". The calls are `workspace.create` with the corrected name and the answer call of the open entry. |
+| `ACC-48: read, use the terminal and leave it` | same | The last message and the tab "Terminal" get the focus. The typed line reaches the terminal, and after Ctrl+Shift+; the focus is on the first tab. |
+| `ACC-48: review, edit, search and stop a removal` | same | The calls are `note.add`, `note.send`, `file.write` and `search`, and there is no `workspace.remove`. |
+| `ACC-2: each control and each command can be used with the keys` | `tests/browser/accessibility-functions.test.ts` | For each page of `windowPages`, the set of controls that the keys reach is the set of `listControls`. Each command opens its first step. |
+| `ACC-47: no known fault is left` | `tests/browser/accessibility-pages.test.ts` | `KNOWN_FAULTS` is an empty list, and `checkPage` gives an empty list for each page and each theme. |
+
+**Acceptance**
+
+```sh
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-tasks.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-functions.test.ts
+MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/accessibility-pages.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Each task of table 2 has its name in one test, so that a reader can compare the lists.
 - [ ] The tests set no focus by a call of the page.
 
-### M4-S11-T15 Write the records and the exit demonstration of M4
+### M4-S11-T15 Write the records of the examinations
 
-- Size: medium
-- Depends on: M4-S11-T14
+- Size: small
+- Depends on: none
 - Implements: ACC-1, ACC-50, ACC-56, ACC-57
-- Read: docs/specs/quality/accessibility.md sections 4.1 "The accessibility target" and 4.9 "The tests", and section 6 table 2; docs/build/roadmap.md section "M4 window" (exit demonstration)
-- Files: create `docs/accessibility/wcag.md`; create `docs/accessibility/examinations.md`; create `scripts/check-accessibility-records.ts`; create `scripts/check-accessibility-records.test.ts`; create `scripts/demo/m4.sh`; create `docs/build/m4-window/demo.md`
+- Read: docs/specs/quality/accessibility.md sections 4.1 "The accessibility target" and 4.9 "The tests", and section 6 table 2
+- Files: create `scripts/check-accessibility-records.ts`; create `docs/accessibility/wcag.md`; create `docs/accessibility/examinations.md`; create `scripts/check-accessibility-records.test.ts`
+- Gives:
+  - `checkWcag` in `scripts/check-accessibility-records.ts`: `checkWcag(text: string): string[]`
+  - `ExaminationNeed` in `scripts/check-accessibility-records.ts`: `type ExaminationNeed = { kind: "release" | "yearly"; version?: string; now: number }`
+  - `checkExaminations` in `scripts/check-accessibility-records.ts`: `checkExaminations(text: string, need: ExaminationNeed): string[]`
+- Uses: none
 
-**Goal.** The results of each criterion and of each examination have one place and one form, and a person can run the exit demonstration.
+**Goal.** The result of each criterion and of each examination has one place and one form that a program reads.
 
 **Steps**
 1. Write `docs/accessibility/wcag.md`: one table row for each criterion of level A and AA of WCAG 2.2, which are 55 (31 of level A and 24 of level AA, without 4.1.1). The columns are number, name, level, result, date, and the test or the reason. The results are `pass`, `fail`, `does not apply` and `not examined`. Name the browser test for each criterion that one shows. A person examines the others.
 2. Write `docs/accessibility/examinations.md` with the empty table `Kind | Date | Product version | Screen reader | Browser | System | Person | Task | Result | Notes`. The kind is `release` (ACC-50) or `yearly` (ACC-56). Above it, tell the nine tasks of table 2 and how to add rows. Tell that `Person` can be a role in the place of a name.
-3. In `check-accessibility-records.ts`, export `checkWcag(text: string): string[]` and `checkExaminations(text: string, need: { kind: "release" | "yearly"; version?: string; now: number }): string[]`. Each returns a list of problems. A `release` needs nine rows with this product version, one for each task. A `yearly` needs nine rows that are at most 366 days old. An empty table is a problem.
+3. In `check-accessibility-records.ts`, export the two functions. Each returns a list of problems. A `release` needs nine rows with this product version, one for each task. A `yearly` needs nine rows that are at most 366 days old. An empty table is a problem.
 4. The main part takes `--release <version>` and exits with 1 for a problem. Without an argument it examines only the form of the two files. Release sprint M6-S9 calls it with the argument.
-5. Create `scripts/demo/m4.sh`. It runs `MINDHEAD_E2E_REQUIRE_BROWSER=1 bun run test:browser`, and exits with 1 if this fails. Then it makes a temporary `MINDHEAD_HOME`, starts `mindhead serve` with one workspace of the scripted harness, and prints the sign-in link and `M4 DEMO READY`. Ctrl+C removes the workspace and the directory. With `--check`, it does the same and ends itself after `M4 DEMO READY`.
-6. Write `docs/build/m4-window/demo.md` with the manual steps 2 to 7 of the roadmap. Each step has the action, the keys for the second pass, and what the person must see. Step 5 has the text to send to the scripted agent: `$ python3 -m http.server 8000`.
-7. Fill the results in `wcag.md` from the tests of this sprint. Leave `not examined` where only a person can tell it.
+5. Fill the results in `wcag.md` from the tests of this sprint. Leave `not examined` where only a person can tell it.
 
 **Tests**
 
@@ -660,17 +1132,54 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 ```sh
 bun test scripts/check-accessibility-records.test.ts
 bun scripts/check-accessibility-records.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0; exit code 0.
+
+**Done when**
+- [ ] No row claims a result that nobody examined.
+
+**Out of scope.** The examination itself by a person before the first release (M6-S9).
+
+### M4-S11-T15b Write the exit demonstration of M4
+
+- Size: small
+- Depends on: M4-S11-T14, M4-S11-T15
+- Implements: none
+- Secondary: ACC-1, ACC-48
+- Read: docs/build/roadmap.md section "M4 window" (exit demonstration)
+- Files: create `scripts/demo/m4.sh`; create `docs/build/m4-window/demo.md`; create `tests/e2e/demo-m4.test.ts`
+- Gives: none
+- Uses:
+  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+
+**Goal.** A person can run the exit demonstration of M4 with one command and one list of steps.
+
+**Steps**
+1. Create `scripts/demo/m4.sh`. It runs `MINDHEAD_E2E_REQUIRE_BROWSER=1 bun run test:browser` and `bun scripts/check-accessibility-records.ts`, and exits with 1 if one of them fails.
+2. Then it makes a temporary `MINDHEAD_HOME`, starts `mindhead serve` with one workspace of the scripted harness, and prints the sign-in link and `M4 DEMO READY` as the last line. Ctrl+C removes the workspace and the directory.
+3. With `--check`, it does the same and ends itself after `M4 DEMO READY`, with the same removal. With `--no-tests`, it omits the first step.
+4. Write `docs/build/m4-window/demo.md` with the manual steps 2 to 7 of the roadmap. Each step has the action, the keys for the second pass, and what the person must see. Step 5 has the text to send to the scripted agent: `$ python3 -m http.server 8000`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ACC-1 ACC-48: the demonstration ends without a rest` | `tests/e2e/demo-m4.test.ts` | `sh scripts/demo/m4.sh --check --no-tests` exits with 0, and its last line is `M4 DEMO READY`. After it, the engine has no container of its workspace, and the directory is absent. |
+
+**Acceptance**
+
+```sh
+bun test tests/e2e/demo-m4.test.ts
 sh scripts/demo/m4.sh --check
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; the record check prints `0 problems`; the script prints `M4 DEMO READY` with a link; exit code 0.
+Expected: `1 pass`, `0 fail`; the last line is `M4 DEMO READY`; exit code 0.
 
 **Done when**
-- [ ] No row claims a result that nobody examined.
 - [ ] `scripts/demo/m4.sh` leaves no process, container or directory after Ctrl+C.
-
-**Out of scope.** The examination itself by a person before the first release (M6-S9).
 
 ## Carried
 

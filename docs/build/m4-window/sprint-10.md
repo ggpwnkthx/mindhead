@@ -614,7 +614,7 @@ Expected: `9 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Implements: SRC-20, SRC-21, SRC-23, SRC-24, SRC-25, SRC-26, SRC-27
 - Secondary: SRC-4
 - Read: docs/specs/window/search.md sections 4.2 "The query" and 4.3 "Limits"
-- Files: create `src/window/search/search-page.tsx`; create `src/window/search/search-results.tsx`; change `src/window/navigation/addresses.ts`; change `src/window/navigation/shell.tsx`; create `src/window/search/search-page.test.tsx`
+- Files: create `src/window/search/search-page.tsx`; create `src/window/search/search-results.tsx`; change `src/window/navigation/addresses.ts`; change `src/window/navigation/shell.tsx`; create `src/window/search/search.css`; create `src/window/search/search-page.test.tsx`
 - Gives:
   - `SearchPage` in `src/window/search/search-page.tsx`: `SearchPage(): ReactNode`
   - `SearchAnswer` in `src/window/search/search-results.tsx`: `type SearchAnswer = ResultOf<"search">`
