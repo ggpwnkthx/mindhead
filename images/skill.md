@@ -71,6 +71,14 @@ containers.
 - `--privileged`, Kubernetes in Docker and memory limits per container don't
   work.
 
+# Virtual machines
+
+Check `virtualMachines` in `mindhead status`. When enabled, run `qemu-img`,
+`genisoimage` and `qemu-system-x86_64` or `qemu-system-aarch64` under
+`/workspace`. Only that directory is shared. Use `-accel kvm` when available,
+otherwise plan short tests. User networking can forward ports to localhost.
+Set the same proxy URLs inside the guest for gated networks.
+
 # Working with other agents
 
 Each one gets a workspace, a branch and a harness of its own.

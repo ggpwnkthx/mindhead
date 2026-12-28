@@ -280,6 +280,7 @@ export class Controller {
         host: p.host ?? LOCAL,
         harness: harness(p.harness ?? "claude").id,
         nested: false,
+        vms: "off",
         egress: { mode: "open", allow: [] },
         limits: { pids: 4096 },
       },

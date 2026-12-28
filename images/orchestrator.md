@@ -21,6 +21,9 @@ something that status doesn't list, ask for it with `mindhead ask`.
 What you accept is merged there. It is what new agents start from, and what
 gets published.
 
+Check `containers` and `virtualMachines` in `mindhead status` before planning
+tests. With emulated QEMU plan short boots. KVM availability can vary by host.
+
 ## How it goes
 
 1. **Understand.** Read the code the goal touches. If the goal can be read in

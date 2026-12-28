@@ -22,7 +22,7 @@ export const NESTED_API = "tcp://127.0.0.1:2375";
 export const NESTED_API_PORT = 2375;
 
 /** A room is where somebody signs in: locked down like a workspace, with nothing on disk. */
-export type Role = "workspace" | "engine" | "egress" | "helper" | "room";
+export type Role = "workspace" | "vm" | "engine" | "egress" | "helper" | "room";
 
 export type Mount =
   | { type: "volume"; name: string; at: string; readOnly?: boolean }
@@ -43,6 +43,9 @@ export interface ContainerSpec {
   network: Network;
   limits: Limits;
   hostname?: string;
+  /** Only honoured for the vm role. */
+  kvm?: boolean;
+  kvmGid?: number;
 }
 
 export interface Rendered {
@@ -125,6 +128,10 @@ export function render(spec: ContainerSpec, engine: EngineName, facts: Pick<Host
     stdin = profiles.engine;
   } else {
     args.push("--security-opt", "no-new-privileges");
+    if (spec.role === "vm" && spec.kvm === true) {
+      args.push("--device", "/dev/kvm");
+      if (spec.kvmGid !== undefined) args.push("--group-add", checked("KVM group", String(spec.kvmGid), /^[0-9]+$/));
+    }
     // A helper's stdin is taken: git talks over it. It only runs our own git.
     if (spec.role !== "helper") {
       args.push("--security-opt", "seccomp=/dev/stdin");

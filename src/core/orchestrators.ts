@@ -11,6 +11,7 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
+import { effectiveVms } from "../shared/vms.ts";
 import { crewOf, type Begun, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type PublicSkill, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { adoptedLine, doing, since } from "../shared/adopted.ts";
 import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempts.ts";
@@ -946,7 +947,7 @@ export class Orchestrators {
           if (barred) throw new Barred(barred);
           made = await this.app.workspaces.create({
             projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
-            prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
+            prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, vms: effectiveVms(lead), egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
           });
           this.put(task.id, { attempts: this.madeIn(task.id, startedAt, made) }, startedIn(made));
           // Dropped in the meantime, or even started over? Then it isn't needed.

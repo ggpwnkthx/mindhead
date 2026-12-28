@@ -1,6 +1,7 @@
 /** Finds out what a host has, without leaving anything on it. */
 
 import type { EngineName, HostConfig, HostFacts } from "../shared/types.ts";
+import { AGENT_UID } from "./spec.ts";
 import { Engine } from "./engine.ts";
 import { LocalTransport, PodmanMachineTransport, shellQuote, SshTransport, type Transport } from "./transport.ts";
 
@@ -11,6 +12,8 @@ echo "os=$( (. /etc/os-release && echo "$PRETTY_NAME") 2>/dev/null || uname -s)"
 echo "cgroup=$(stat -fc %T /sys/fs/cgroup 2>/dev/null)"
 echo "selinux=$(getenforce 2>/dev/null)"
 echo "apparmor=$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)"
+if [ -c /dev/kvm ]; then echo "kvm=$(stat -c '%a %u %g' /dev/kvm)"; fi
+if grep -qw hypervisor /proc/cpuinfo && ! grep -qwE 'vmx|svm' /proc/cpuinfo; then echo "noNested=1"; fi
 echo "tun=$(stat -c %a /dev/net/tun 2>/dev/null)"
 echo "fuse=$(stat -c %a /dev/fuse 2>/dev/null)"
 echo "userns=$(cat /proc/sys/user/max_user_namespaces 2>/dev/null)"
@@ -25,14 +28,19 @@ export function transportFor(host: HostConfig): Transport {
   return new LocalTransport();
 }
 
-export async function connect(host: HostConfig): Promise<Engine> {
-  const direct = transportFor(host);
+async function readHost(direct: Transport) {
   const { stdout } = await direct.exec(["sh", "-c", SCRIPT], { timeoutMs: 25_000 });
   const found: Record<string, string> = {};
   for (const line of stdout.split("\n")) {
     const at = line.indexOf("=");
     if (at > 0) found[line.slice(0, at)] = line.slice(at + 1).trim();
   }
+  return found;
+}
+
+export async function connect(host: HostConfig): Promise<Engine> {
+  const direct = transportFor(host);
+  const found = await readHost(direct);
 
   const candidates = (host.engine ? [host.engine] : (["podman", "docker"] as const)).filter((name) => found[name]);
   if (!candidates.length) {
@@ -46,7 +54,7 @@ export async function connect(host: HostConfig): Promise<Engine> {
   for (const name of candidates) {
     try {
       const transport = name === "podman" && !host.ssh && process.platform === "darwin" ? new PodmanMachineTransport() : direct;
-      const facts = name === "podman" ? await podmanFacts(transport, found) : await dockerFacts(transport, found);
+      const facts = name === "podman" ? await podmanFacts(transport, transport === direct ? found : await readHost(transport)) : await dockerFacts(transport, found);
       const engine = new Engine(transport, name, facts);
       if (name === "docker" || facts.rootless || candidates.length === 1) return engine;
       fallback = engine;
@@ -81,6 +89,7 @@ async function podmanFacts(transport: Transport, found: Record<string, string>):
     memoryBytes: Number(info.host?.memTotal ?? 0),
     seccomp: Boolean(info.host?.security?.seccompEnabled),
     apparmor: Boolean(info.host?.security?.apparmorEnabled),
+    kvm: kvmAccess(found, rootless),
     nesting: nesting(found),
     volumes: folder(info.store?.volumePath),
   };
@@ -109,6 +118,7 @@ async function dockerFacts(transport: Transport, found: Record<string, string>):
     memoryBytes: Number(info.MemTotal ?? 0),
     seccomp: has("seccomp"),
     apparmor: has("apparmor"),
+    kvm: kvmAccess(elsewhere ? {} : found, rootless || has("userns")),
     nesting: elsewhere ? { ok: true } : nesting(found),
     volumes: elsewhere ? undefined : folder(info.DockerRootDir),
   };
@@ -150,4 +160,20 @@ export function nesting(found: Record<string, string>): HostFacts["nesting"] {
     if ((Number(mode.at(-1)) & 6) !== 6) return { ok: false, reason: `${path} can't be opened by everyone (mode ${mode}); most distributions have it at 666` };
   }
   return { ok: true };
+}
+
+/** Remapped containers can't acquire the host's kvm group with --group-add. */
+export function kvmAccess(found: Record<string, string>, remapped: boolean): NonNullable<HostFacts["kvm"]> {
+  if (!found.kvm) return { ok: false, reason: found.noNested ? "nested virtualization is off" : "/dev/kvm missing or not visible to the probe" };
+  const match = /^([0-7]{3,4}) (\d+) (\d+)$/.exec(found.kvm);
+  if (match) {
+    const mode = Number.parseInt(match[1]!, 8);
+    const owner = !remapped && Number(match[2]) === AGENT_UID;
+    const gid = Number(match[3]);
+    const group = !remapped && gid === AGENT_UID;
+    const needed = owner ? 0o600 : group ? 0o060 : 0o006;
+    if ((mode & needed) === needed) return { ok: true };
+    if (!remapped && !owner && (mode & 0o060) === 0o060 && Number.isSafeInteger(gid)) return { ok: true, gid };
+  }
+  return { ok: false, reason: `no read/write access to /dev/kvm for user ${AGENT_UID}${remapped ? " with remapped ids" : ""}` };
 }

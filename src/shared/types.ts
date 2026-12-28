@@ -4,6 +4,9 @@ import type { SignalKind, Vitals } from "./signals.ts";
 import type { PersonalSkill, SkillRefresh } from "./skills.ts";
 import type { TestRunSummary } from "./tests.ts";
 
+export type VmMode = "off" | "emulated" | "kvm";
+export type KvmAccess = { ok: true; gid?: number } | { ok: false; reason: string };
+
 export type EngineName = "podman" | "docker";
 
 // ── Hosts ────────────────────────────────────────────────────────────────
@@ -35,6 +38,7 @@ export interface HostFacts {
   seccomp: boolean;
   apparmor: boolean;
   selinux: boolean;
+  kvm?: KvmAccess;
   /** Can nested engines work here? With the reason when they can't. */
   nesting: { ok: boolean; reason?: string };
   /** Where the engine keeps volumes, on the host. Left out when that is inside of a virtual machine. */
@@ -92,7 +96,7 @@ export interface ProjectConfig {
   setup?: string;
   /** The command the test panel runs in the workspace. */
   testCommand?: string;
-  defaults: { host: string; harness: string; /** For that harness. */ model?: string; nested: boolean; egress: EgressPolicy; limits: Limits };
+  defaults: { host: string; harness: string; /** For that harness. */ model?: string; nested: boolean; vms?: VmMode; egress: EgressPolicy; limits: Limits };
   /** Ports that open on this machine by themselves once something listens on them. */
   ports?: number[];
   /** May an agent publish its branch by itself? */
@@ -655,6 +659,10 @@ export interface WorkspaceConfig {
   role?: "orchestrator";
   issue?: { number: number; title: string; url: string };
   nested: boolean;
+  /** Missing on older workspaces means off. */
+  vms?: VmMode;
+  /** Actual grant at last start when KVM was requested. */
+  kvm?: KvmAccess;
   egress: EgressPolicy;
   limits: Limits;
   image: string;
@@ -744,7 +752,7 @@ export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
 export interface Blocked { at: string; host: string; port: number; why: string }
 
 export interface ContainerUsage {
-  role: "workspace" | "engine" | "egress";
+  role: "workspace" | "engine" | "vm" | "egress";
   /** Percent of one CPU. */
   cpu: number;
   memoryBytes: number;
@@ -792,7 +800,7 @@ export interface AuditCheck {
 export interface AuditReport {
   at: number;
   ok: boolean;
-  containers: { name: string; role: "workspace" | "engine" | "egress"; checks: AuditCheck[] }[];
+  containers: { name: string; role: ContainerUsage["role"]; checks: AuditCheck[] }[];
 }
 
 // ── Git ──────────────────────────────────────────────────────────────────

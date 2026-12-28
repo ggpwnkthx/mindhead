@@ -35,6 +35,7 @@ async function check(host: Host, deep: boolean): Promise<boolean> {
   console.log(`  ok    ${f.engine} ${f.engineVersion}, ${f.rootless ? "rootless" : "rootful"}, cgroup ${f.cgroup}, on ${f.os} (${f.arch}, ${f.cpus} CPUs, ${Math.round(f.memoryBytes / 2 ** 30)} GB)`);
   console.log(`  ${mark(f.seccomp)}  system call filter (seccomp)`);
   console.log(`  ${f.userns ? "ok  " : "note"}  ${f.userns ? "container ids are not host ids" : "container ids are host ids; workspaces run as 59000, which is nobody's, and never as root"}`);
+  console.log(`  ${f.kvm?.ok ? "ok    KVM should work" : "note  KVM unavailable: " + (f.kvm?.reason ?? "not probed")} (QEMU can always emulate)`);
   console.log(`  ${f.nesting.ok ? "ok  " : "note"}  nested containers ${f.nesting.ok ? "should work" : `won't work: ${f.nesting.reason}`}`);
   if (!deep) return f.seccomp;
   if (!f.nesting.ok) return false;

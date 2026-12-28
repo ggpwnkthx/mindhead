@@ -92,3 +92,40 @@ test("the kernel's word counts too", () => {
   expect(auditKernel({ ...facts, seccomp: "0" }, true)[1]!.ok).toBe(false);
   expect(auditKernel({}, true).every((c) => !c.ok)).toBe(true);
 });
+
+test("only vm can receive KVM and its numeric group", () => {
+  for (const engine of ["docker", "podman"] as const) {
+    for (const role of ["vm", "workspace", "engine", "egress", "helper", "room"] as const) {
+      for (const kvm of [true, false]) {
+        const { args, stdin } = render(spec(role, { kvm, kvmGid: 108 }), engine, { apparmor: true }, profiles);
+        const granted = role === "vm" && kvm;
+        expect(args.includes("/dev/kvm")).toBe(granted);
+        expect(args.join(" ").includes("--group-add 108")).toBe(granted);
+        if (role !== "vm") continue;
+        expect(stdin).toBe("W");
+        expect(args).toContain("no-new-privileges");
+        expect(args).not.toContain("--cap-add");
+        expect(args.filter((_, i) => args[i - 1] === "--device")).toEqual(kvm ? ["/dev/kvm"] : []);
+      }
+    }
+  }
+});
+
+test("the VM audit checks the actual grant, network, groups and volumes", () => {
+  const code = { ...good.Mounts[0], Name: "code" };
+  const device = { PathOnHost: "/dev/kvm", PathInContainer: "/dev/kvm" };
+  const grant = { ok: true as const, gid: 108 };
+  const accelerated = { Devices: [device], GroupAdd: ["108"] };
+  const check = (host: object, kvm?: typeof grant, mounts: object[] = [code]) =>
+    auditContainer("vm", { ...good, Mounts: mounts, HostConfig: { ...good.HostConfig, NetworkMode: "container:main", ...host } }, { code: "code", network: ["main"], kvm }).filter(c => !c.ok).map(c => c.id);
+  expect(check({})).toEqual([]);
+  expect(check(accelerated, grant)).toEqual([]);
+  expect(check(accelerated)).toContain("devices");
+  expect(check({}, grant)).toContain("devices");
+  expect(check({ ...accelerated, GroupAdd: ["109"] }, grant)).toContain("groups");
+  expect(check({ ...accelerated, Devices: [device, { PathOnHost: "/dev/fuse" }] }, grant)).toContain("devices");
+  expect(check({ CapAdd: ["SYS_ADMIN"] })).toContain("caps");
+  expect(check({ NetworkMode: "container:elsewhere" })).toContain("vm-network");
+  expect(check({}, undefined, [code, { Type: "volume", Name: "extra", Destination: "/x" }])).toContain("vm-mounts");
+  expect(check({ Tmpfs: { "/extra": "" } })).toContain("vm-mounts");
+});

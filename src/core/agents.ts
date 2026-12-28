@@ -12,6 +12,7 @@
  * results are told to it.
  */
 
+import { effectiveVms, vmStatus } from "../shared/vms.ts";
 import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { doing, since } from "../shared/adopted.ts";
 import { attemptLines, reasonLines } from "../shared/attempts.ts";
@@ -334,6 +335,7 @@ export class AgentApi {
       harness: caller.harness,
       ...(caller.model ? { model: caller.model } : {}),
       startedBy: parent?.role ? "the project's orchestrator" : caller.parentId ? (parent?.name ?? "an agent whose workspace is gone") : "a person",
+      virtualMachines: vmStatus(caller),
       containers: caller.nested ? "docker, podman and docker compose work" : "not available here",
       network: caller.egress.mode === "open" ? "open" : caller.egress.mode === "public" ? "public internet only, through the proxy in the environment" : { onlyThroughProxyTo: caller.egress.allow, plus: "what the harness and the common package registries need" },
       publish: { ask: "somebody has to approve it", allow: "allowed", deny: "not allowed" }[project.publish],
@@ -367,6 +369,7 @@ export class AgentApi {
       base,
       prompt: `${prompt}\n\n(Another agent gave you this task. Commit your work, then run: mindhead report "<what you did and how you checked it>". If you need a decision, run: mindhead ask "<question>".)`,
       nested: caller.nested,
+      vms: effectiveVms(caller),
       egress: caller.egress,
       limits: caller.limits,
       image: caller.image,

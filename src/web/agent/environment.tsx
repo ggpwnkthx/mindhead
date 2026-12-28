@@ -44,6 +44,7 @@ export function useUsage(w: Workspace, on: boolean): ContainerUsage[] | undefine
 const ROLE: Record<ContainerUsage["role"], { name: string; note: string; icon: LucideIcon }> = {
   workspace: { name: "The agent", note: "The harness, its terminals and the code", icon: Bot },
   engine: { name: "Container engine", note: "Runs the containers the agent starts. It is this agent's own", icon: Box },
+  vm: { name: "Virtual machines", note: "Runs QEMU for this agent", icon: Box },
   egress: { name: "Network gate", note: "The only way out. It lets through what is allowed", icon: ShieldCheck },
 };
 
