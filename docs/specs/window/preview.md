@@ -1,13 +1,13 @@
 # The preview and its bridge
 
-Group: As-built
+Domain: Window
 Identifier: PRV
 
 ## 1. Purpose
 
 The preview shows a person what an agent built, next to the agent.
 The person can point at an element and see the errors of the page.
-The page is code that an agent wrote, thus the window does not trust it.
+The page is code that an agent wrote, so the window does not trust it.
 
 ## 2. Scope
 
@@ -19,12 +19,12 @@ This specification includes:
 - how a person picks an element
 - the messages between the window and the page.
 
-It does not include:
+It does not include these subjects:
 
-- the forwarded connections on the link. Refer to `as-built/transport.md`.
-- the local listener of a forward. No specification includes it.
-- the screenshot editor, except for PRV-34 and PRV-35. No specification includes it.
-- how the controller sends a message to an agent. Refer to `as-built/delivery.md`.
+- The forwarded connections on the link. Transport includes them.
+- The local listener of a forward. No specification includes it.
+- The screenshot editor, except for PRV-34 and PRV-35. No specification includes it.
+- How the controller sends a message to an agent. Delivery includes it.
 
 ## 3. Terms
 
@@ -32,6 +32,7 @@ It does not include:
 | --- | --- |
 | controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
 | window | The Mindhead user interface in a browser tab. |
+| server token | The secret value that a window sends to the server with each request. |
 | workspace | The containers, the volumes and the network of one agent. |
 | host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
 | link | The data connection between the controller and one supervisor. |
@@ -45,8 +46,122 @@ It does not include:
 | bridge request | A message of the window that needs an answer from the script, for example `pick` or `capture`. |
 | page frame | An HTML frame in the page that the preview shows. |
 | workspace server | A program in a workspace that answers HTTP requests on a port. |
+| pick | The selection of an element of the page by the person. |
+| source map | A file that gives the place in the source code for a place in the built code. |
 
-## 4. Requirements
+## 4. Concepts
+
+### The preview, the forward and the preview proxy
+
+An agent can start a workspace server, for example a web development server on port 3000.
+A forward is a port on the machine of the person that leads to that port in the workspace.
+The person can open a forward in a browser tab.
+
+The preview shows the same page in an HTML frame inside the window.
+The window and the page have different origins, so the browser keeps the window out of the page.
+To pick an element or to read errors, Mindhead needs code of its own inside the page.
+
+The preview proxy is a second local port in front of the forward.
+It adds one script element to each HTML document.
+All other data goes through, also WebSocket traffic.
+The forward stays as it is for other tools, for example `curl`.
+
+### The script that the preview proxy adds
+
+The script element points to the path `/__mindhead/preview.js` on the preview address.
+The preview proxy answers this path itself.
+The element goes before all other elements in the `head` of the document.
+Thus the script runs first and sees the first error.
+
+A page can have a `Content-Security-Policy`, which limits what a browser loads and runs.
+The policy of the page can block the script, or the frame in the window.
+Thus the preview proxy adds exceptions for these three things only:
+
+- the script
+- `data:` images, which the script needs to draw a picture of the page
+- the window addresses, as parents of the frame.
+
+The header `X-Frame-Options` also blocks frames, so the preview proxy replaces its effect.
+
+### What the script and the window trust
+
+The script runs in the same browser context as the page.
+The page can change the script, read its messages and send false messages in its name.
+Thus each message is only a claim.
+The window checks each value, cuts it to a limit and shows it as text.
+
+A claim cannot make the window do an action.
+The script can tell the window about a key press, but only for shortcuts that show something.
+These shortcuts are Ctrl+Shift or ⌘ with B, Y, U, K, J, G, backslash or semicolon.
+
+The script does nothing unless a window of Mindhead frames the page.
+The controller learns the window addresses from requests that carry the server token.
+The preview proxy gives these addresses to the script.
+
+The preview is on the host name `localhost` and on a port of its own.
+Thus the page cannot read the storage of the window.
+
+### The bridge and a bridge request
+
+The window and the script send messages with the browser function `postMessage`.
+The bridge is the part of the window at its end.
+
+The script sends some messages by itself:
+
+- a first message when a page loads, and a last message when it goes away
+- the address of the page when it changes
+- new errors.
+
+A bridge request is a message that needs an answer, for example `pick` or `capture`.
+The page can go away, hang or refuse to answer.
+The bridge must then end the request, so that the window does not wait forever.
+
+### Page errors and source maps
+
+The script records what goes wrong from the time it starts.
+Examples are uncaught errors, failed requests and messages on the console.
+It records one entry with a count for a repeated error.
+
+A build tool often turns source files into one bundled script.
+An error stack then names a line of the bundle, not a line that somebody wrote.
+A source map tells the original file and line for a place in the bundle.
+The script reads the source map from the workspace server and reports the original place.
+
+The path that the page gives is a claim.
+The window looks for that file in the workspace before it makes a link.
+
+### Errors from page frames
+
+A page can contain page frames.
+The preview proxy also adds the script to a page frame that an open preview of the workspace serves.
+In a page frame, the script only collects errors and gives them to the script of the page.
+It cannot watch a page frame from another place, so the window names that place.
+
+### Pick an element
+
+In a pick, the person selects one element of the page, to tell the agent about it.
+The person can use the mouse, or the arrow keys and Enter.
+The page does not see the click or the keys, so a pick does not push a button of the page.
+
+The script makes a selector for the element.
+A selector is a text in CSS syntax that leads to one element.
+The script also reads the text, the HTML, the style values and the position of the element.
+
+The person writes a note about each element and sends the message to the agent.
+The message marks page text as data, so the agent does not take it for instructions of the person.
+
+### Pictures
+
+The script can draw a picture of the visible page or of one element.
+The window shows it in an editor, where the person can draw on it and black out parts.
+The person can download the picture or send it to the agent.
+
+### Cookies
+
+A browser sends the cookies of a host name to all ports of that name.
+Thus a cookie of another program on `localhost` also goes to a preview on `localhost`.
+
+## 5. Requirements
 
 ### The preview proxy
 
@@ -57,20 +172,32 @@ It does not include:
 - **PRV-5** The preview proxy must pass WebSocket traffic in both directions.
 - **PRV-6** The preview proxy must send the parts of a page when they arrive, and hold back at most 128 KiB.
 - **PRV-7** If the workspace server redirects to its own port, the preview proxy must keep the browser in the preview.
-- **PRV-8** The preview proxy must add only the necessary exceptions for Mindhead to the `Content-Security-Policy` of a page.
+- **PRV-8** The preview proxy must change a `Content-Security-Policy` only to permit these:
+
+  - the script
+  - `data:` images
+  - the window addresses as frame parents.
 - **PRV-9** If the workspace server ends an answer too early, the preview proxy must break the connection to the browser.
 - **PRV-10** When the forward closes, the preview proxy must close the preview.
 - **PRV-11** When the forward opens again, the preview proxy must use the same preview address if that port is free.
+- **PRV-38** The preview proxy must answer the path `/__mindhead/preview.js` with the script, and not pass the request on.
+- **PRV-39** If a page forbids frames with `X-Frame-Options`, the preview proxy must permit only window addresses as parents.
+- **PRV-37** The preview must not give the cookies of other `localhost` sites to the workspace server or its pages.
 
 ### The script and the bridge
 
 - **PRV-12** The script must send messages only to a parent window at an address of Mindhead.
 - **PRV-13** The bridge must accept messages only from the preview origin and the HTML frame that it made.
-- **PRV-14** The window must examine each message from the page and cut its values to fixed limits.
+- **PRV-14** The window must examine each message from the page and cut its values to these limits:
+
+  - 300 errors, 4000 characters of message and 8000 characters of stack for each error
+  - 2000 characters for an address
+  - 1000 characters of element text and 8000 characters of element HTML
+  - 20 other hosts of page frames.
 - **PRV-15** If the page goes away, the bridge must end each incomplete bridge request with an error.
 - **PRV-16** When a person cancels a pick, the bridge must end it immediately, also without an answer.
 - **PRV-17** The bridge must accept a shortcut from the page only if the preview frame has the keyboard focus.
-- **PRV-18** If a loaded page is silent for 2.5 seconds and none connected before, the window must use the forward.
+- **PRV-18** If a loaded page sends nothing for 2.5 seconds and no page connected before, the window must show the forward.
 
 ### Errors
 
@@ -83,9 +210,9 @@ It does not include:
 - **PRV-20** The script must keep one entry with a count for a repeated error, and at most 300 different errors.
 - **PRV-21** When a page goes away, the script must send the errors that it did not send yet.
 - **PRV-22** The script must collect errors from a page frame only if an open preview of the workspace serves it.
-- **PRV-23** The script must give an error from a page frame the origin that the browser reports for that page frame.
+- **PRV-23** The script must give an error from a page frame the origin that the browser reports for that frame.
 - **PRV-24** The window must send errors to an agent by itself only if the person switched this on.
-- **PRV-25** The window must not send errors by itself unless the agent is idle and no message waits.
+- **PRV-25** The window must send errors by itself only if the agent is idle and no message waits.
 
 ### Source files
 
@@ -99,104 +226,75 @@ It does not include:
 - **PRV-30** The script must let the person pick with the mouse, or with the arrow keys and Enter.
 - **PRV-31** When the person presses Escape in a pick, the script must end the pick without an element.
 - **PRV-32** The script must make a selector that leads only to the picked element at the time of the pick.
+- **PRV-36** In a pick with the arrow keys, the preview must tell a screen reader which element the keys reached.
 
 ### What goes to the agent
 
 - **PRV-33** In a message to the agent, the window must quote page text so that the text cannot end the quote.
-- **PRV-34** The window must refuse a picture that is not a PNG with at most 8192 pixels on each side.
+- **PRV-34** The window must refuse a picture that is not a PNG with these limits:
+
+  - at most 8192 pixels on each side
+  - at most 32 million pixels in total
+  - at most 64 MiB.
 - **PRV-35** In the PNG that a person downloads, the window must not include the pixels that the person blacked out.
 
-## 5. Verification
+## 6. Verification
 
-| Requirement | Test |
+Use a test workspace server with pages and scripts that you control.
+
+| Requirement | Procedure |
 | --- | --- |
-| PRV-1 | `tests/unit/preview-proxy.test.ts:333`. No test for the loopback addresses. |
-| PRV-2 | `tests/unit/preview-proxy.test.ts:104` |
-| PRV-3 | `tests/unit/preview-proxy.test.ts:53`, `tests/unit/preview-proxy.test.ts:259` |
-| PRV-4 | `tests/unit/preview-proxy.test.ts:104`, `tests/unit/preview-proxy.test.ts:125` |
-| PRV-5 | `tests/unit/preview-proxy.test.ts:196` |
-| PRV-6 | `tests/unit/preview-proxy.test.ts:92`. No test for the limit of 128 KiB. |
-| PRV-7 | `tests/unit/preview-proxy.test.ts:220` |
-| PRV-8 | `tests/unit/preview-proxy.test.ts:232`, `tests/unit/preview-proxy.test.ts:245` |
-| PRV-9 | `tests/unit/preview-proxy.test.ts:210` |
-| PRV-10 | `tests/unit/preview-proxy.test.ts:277`, `tests/unit/preview-proxy.test.ts:333` |
-| PRV-11 | `tests/unit/preview-proxy.test.ts:277` |
-| PRV-12 | No test for the script. `tests/unit/preview-proxy.test.ts:277` is a test of the list of origins. |
-| PRV-13 | `tests/unit/preview-bridge.test.ts:77` |
-| PRV-14 | `tests/unit/preview-bridge.test.ts:45` |
-| PRV-15 | `tests/unit/preview-bridge.test.ts:126` |
-| PRV-16 | `tests/unit/preview-bridge.test.ts:151` |
-| PRV-17 | `tests/unit/preview-bridge.test.ts:236`, `tests/e2e/preview.test.ts:420` |
-| PRV-18 | No test |
-| PRV-19 | `tests/e2e/preview.test.ts:224` |
-| PRV-20 | `tests/unit/preview-bridge.test.ts:251` |
-| PRV-21 | `tests/unit/preview-bridge.test.ts:108`, `tests/e2e/preview.test.ts:340` |
-| PRV-22 | `tests/unit/preview-bridge.test.ts:395`, `tests/e2e/preview.test.ts:347` |
-| PRV-23 | `tests/unit/preview-bridge.test.ts:388` |
-| PRV-24 | `tests/unit/preview-web.test.ts:169` |
-| PRV-25 | `tests/unit/preview-web.test.ts:130` |
-| PRV-26 | No test |
-| PRV-27 | `tests/unit/preview-bridge.test.ts:364` |
-| PRV-28 | `tests/unit/preview-web.test.ts:242` |
-| PRV-29 | `tests/e2e/preview.test.ts:273` |
-| PRV-30 | `tests/e2e/preview.test.ts:273`, `tests/e2e/preview.test.ts:291` |
-| PRV-31 | `tests/e2e/preview.test.ts:291` |
-| PRV-32 | `tests/unit/preview-bridge.test.ts:332` |
-| PRV-33 | `tests/unit/preview-web.test.ts:46`, `tests/unit/preview-web.test.ts:60` |
-| PRV-34 | `tests/unit/preview-bridge.test.ts:45` |
-| PRV-35 | `tests/e2e/preview.test.ts:458` |
-
-## 6. Sources
-
-| Requirement | Source |
-| --- | --- |
-| PRV-1 | `src/core/preview.ts:145`, `src/core/forwards.ts:194` |
-| PRV-2 | `src/core/preview.ts:274`, `src/core/preview.ts:298` |
-| PRV-3 | `src/core/preview.ts:591` |
-| PRV-4 | `src/core/preview.ts:246`, `src/core/preview.ts:282` |
-| PRV-5 | `src/core/preview.ts:266` |
-| PRV-6 | `src/core/preview.ts:567` |
-| PRV-7 | `src/core/preview.ts:505` |
-| PRV-8 | `src/core/preview.ts:538` |
-| PRV-9 | `src/core/preview.ts:290` |
-| PRV-10 | `src/core/preview.ts:127` |
-| PRV-11 | `src/core/preview.ts:112`, `src/core/preview.ts:145` |
-| PRV-12 | `src/preview/inject.ts:31`, `src/preview/inject.ts:151`, `src/server/server.ts:123`, `src/server/server.ts:205` |
-| PRV-13 | `src/web/preview-bridge.ts:142` |
-| PRV-14 | `src/shared/preview.ts:261` |
-| PRV-15 | `src/web/preview-bridge.ts:203` |
-| PRV-16 | `src/web/preview-bridge.ts:89` |
-| PRV-17 | `src/web/preview-bridge.ts:197` |
-| PRV-18 | `src/web/views/preview.tsx:114`, `src/web/views/preview.tsx:242` |
-| PRV-19 | `src/preview/errors.ts:134` |
-| PRV-20 | `src/preview/errors.ts:34`, `src/shared/preview.ts:23` |
-| PRV-21 | `src/preview/inject.ts:99` |
-| PRV-22 | `src/preview/frames.ts:100`, `src/preview/inject.ts:143` |
-| PRV-23 | `src/preview/frames.ts:103` |
-| PRV-24 | `src/web/views/preview/telling.ts:34`, `src/web/views/preview.tsx:98` |
-| PRV-25 | `src/web/views/preview/errors.ts:115` |
-| PRV-26 | `src/preview/source-map.ts:53`, `src/preview/source-map.ts:64` |
-| PRV-27 | `src/preview/source-map.ts:11`, `src/preview/source-map.ts:65` |
-| PRV-28 | `src/web/views/preview/places.ts:39`, `src/web/views/preview/place.tsx:17` |
-| PRV-29 | `src/preview/pick.ts:24`, `src/preview/pick.ts:65` |
-| PRV-30 | `src/preview/pick.ts:68`, `src/preview/pick.ts:75` |
-| PRV-31 | `src/preview/pick.ts:76` |
-| PRV-32 | `src/preview/selector.ts:49` |
-| PRV-33 | `src/web/views/preview/message.ts:74` |
-| PRV-34 | `src/shared/preview.ts:244` |
-| PRV-35 | `src/web/views/preview/shot-export.ts:87` |
+| PRV-1 | Open a preview. Compare its port with the forward port. Try to connect from another machine and make sure that it fails. |
+| PRV-2 | Load an HTML page, a page frame, a fetched HTML part, a download and a script. Look for the script element only in the first two. |
+| PRV-3 | Load a page with a script as the first element of its `head`. Make sure that the Mindhead script comes first. |
+| PRV-4 | Get binary data and other text through the preview. Compare each byte with the answer of the workspace server. |
+| PRV-5 | Open a WebSocket through the preview and send data in each direction. |
+| PRV-6 | Send a page in slow parts. Look for each part before the end. Send 200 KiB without a `body` element and look for output. |
+| PRV-7 | Redirect to `http://localhost:` with the port of the server. Make sure that the browser stays on the preview address. |
+| PRV-8 | Load pages with strict policies, in headers and in `meta` elements. Compare the policy before and after. |
+| PRV-9 | Close the connection of the server before the full answer. Make sure that the browser gets an error. |
+| PRV-10, PRV-11 | Close the forward and then open it again. Make sure that the preview closes and then has the same address. |
+| PRV-38 | Get `/__mindhead/preview.js` from the preview. Make sure that the workspace server gets no request. |
+| PRV-39 | Send `X-Frame-Options: DENY`. Show the page in the preview, then in a frame of another site, and compare. |
+| PRV-37 | Set a cookie for another program on `localhost`. Open a preview. Read the request at the server and the cookies in the page. |
+| PRV-12 | Put the page in a frame of another site. Make sure that the frame parent gets no message. |
+| PRV-13 | Send messages from another origin and from another frame. Make sure that the window ignores them. |
+| PRV-14 | Send messages with too many items and too long values. Compare what the window keeps with the limits. |
+| PRV-15 | Start a bridge request and leave the page. Look for an error. |
+| PRV-16 | Make the page hang. Start a pick and cancel it. Make sure that the pick ends. |
+| PRV-17 | Send a shortcut message with the focus outside the frame, then inside. |
+| PRV-18 | Show a picture as the first page. Make sure that the window shows it through the forward after 2.5 seconds. |
+| PRV-19 | Cause each kind of error. Look for each one in the list. |
+| PRV-20 | Repeat one error 1000 times, then cause 301 different errors. Count the entries. |
+| PRV-21 | Cause an error and leave the page immediately. Look for the error. |
+| PRV-22, PRV-23 | Load a page with a frame from an open preview and one from another site. Cause errors in both. Look at the list and the origin. |
+| PRV-24, PRV-25 | Cause an error with the switch off, then on. Repeat with a busy agent and with a queued message. |
+| PRV-26 | Point a source map to another origin. Make sure that the script sends no request there. |
+| PRV-27 | Throw an error in bundled code with a source map. Look for the original file and line. |
+| PRV-28 | Report a file that is in the workspace and one that is not. Look for a link only for the first. |
+| PRV-29, PRV-30 | Pick a button with the mouse, then with the keys. Make sure that the button gets no click and no key. |
+| PRV-31 | Press Escape in a pick. Make sure that no element comes back. |
+| PRV-32 | Pick one of several equal elements. Run the selector on the page and count the results. |
+| PRV-33 | Give a page text with quote marks and code fences. Send a message and check the quoted blocks. |
+| PRV-34 | Send a picture that is not a PNG, and PNG headers that claim too large a size. Look for refusal. |
+| PRV-35 | Black out a part with a known color. Download the PNG and look for that color. |
+| PRV-36 | Pick with the arrow keys and a screen reader. Make sure that it says the element after each key. |
 
 ## 7. Open items
 
-1. The preview sends the cookies of `localhost` to the workspace server.
-   The preview proxy sends the head of each request without a change (`src/core/preview.ts:246`).
-   A browser sends the cookies of `localhost` to all ports of that name.
-   A cookie of a different program on the machine of the person can thus reach the code of an agent.
-   `docs/SECURITY.md:514` gives this browser rule for the decision that the Mindhead token is not a cookie.
-   A person must decide if the preview proxy must remove cookies, or use a different host name for each preview.
+### How to keep cookies of other sites out of a preview
 
-2. A pick with the arrow keys gives a screen reader no feedback about the element that waits.
-   The highlight box and its label have `aria-hidden` (`src/preview/pick.ts:126`, `src/preview/pick.ts:129`).
-   The key handler and the draw function send no message to a live region (`src/preview/pick.ts:75`, `src/preview/pick.ts:91`).
+PRV-37 gives the behavior. A person must select the method.
+A workspace server often needs cookies of its own, for example for a sign-in of the app.
+The page can also read cookies that are not `HttpOnly`, so a change in the preview proxy alone does not do PRV-37.
 
-3. No test shows that the script stays silent for a parent that is not a Mindhead window. Refer to PRV-12.
+- Option A: give each preview its own host name, for example a name under `localhost`.
+  The browser then keeps the cookies apart. Some browsers do not resolve such names.
+- Option B: the preview proxy removes the `Cookie` header from each request.
+  Apps with cookie sign-in then fail, and page code can still read cookies.
+- Option C: the preview proxy passes only cookies that the workspace server set.
+  It cannot see cookies that page code sets.
+
+Recommendation: option A, with option C as a fallback for browsers that cannot resolve the names.
+
+The same decision applies to a page that the window shows directly from the forward, as in PRV-18.

@@ -1,6 +1,6 @@
 # The chat view
 
-Group: As-built
+Domain: Window
 Identifier: CHT
 
 ## 1. Purpose
@@ -18,14 +18,13 @@ This specification includes:
 - the scroll position
 - how the chat goes to a hit.
 
-It does not include:
+It does not include these subjects:
 
-- how the controller reads the record of a harness
-- how the controller sends a message to an agent. Refer to `as-built/delivery.md`.
-- the text format of messages and steps
-- the search itself and the Timeline view.
-
-No specification includes the record of a harness, the text format, the search or the Timeline view.
+- How the controller sends a message to an agent. Delivery includes it.
+- How the window gets the state of workspaces. Client state includes it.
+- How the controller reads the record of a harness. No specification includes it.
+- The text format of messages and steps. No specification includes it.
+- The search and the Timeline view. No specification includes them.
 
 ## 3. Terms
 
@@ -34,10 +33,14 @@ No specification includes the record of a harness, the text format, the search o
 | controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
 | window | The Mindhead user interface in a browser tab. |
 | server | The HTTP server in the controller process. It serves the window and the CLI. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 | harness | The program that connects a model to its tools, for example Claude Code or Codex. |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | conversation | The history that a harness keeps and can continue after a new start. |
+| record of a harness | The files in which a harness writes its conversation. |
 | activity event | One item of the record of an agent, with an identifier and a time. |
+| Inbox | The list of items from agents that need a person, for example a question or a report. |
+| message queue | The messages of a person that wait for an agent, in sequence. |
 | event page | One answer to `activity.list`, with activity events, a cursor and a flag `more`. |
 | cursor | The value that tells the server which changes the window has. |
 | look | One request for the activity events that are new or changed. |
@@ -48,7 +51,110 @@ No specification includes the record of a harness, the text format, the search o
 | anchor | The activity event and the distance that the chat keeps at the same place in the view. |
 | hit | The message that a search result or an address names. |
 
-## 4. Requirements
+## 4. Concepts
+
+### Activity events
+
+The chat does not show the text of the terminal.
+It shows a list of activity events that the server builds.
+
+Each activity event has an identifier and a time.
+The identifier sorts in the order of time.
+The kind of an activity event is one of these:
+
+- a message of the person, of Mindhead or of another agent
+- text of the agent
+- a tool call, for example a command or an edit, with its result
+- the start or the end of a turn
+- a question, an answer, a report or a request to publish a branch
+- a note, a checkpoint, a restore, a publish, a task change
+- a start, an exit or a sign-out of the agent.
+
+A tool call has no result when it starts.
+Later the same activity event, with the same identifier, gets its result.
+Thus a window must replace an activity event that it has, not only add new ones.
+
+### The record of a harness
+
+Some harnesses write each step of a conversation into files in the home volume of the workspace.
+The supervisor reads these files and gives the steps to the controller.
+Claude Code, Codex, Pi and Copilot write a record that Mindhead can read.
+For other harnesses, Mindhead has no record.
+
+The controller also knows some messages itself.
+Examples are the task prompt, the messages that it typed to the agent and the questions of the agent.
+
+The coverage of an event page tells which case applies:
+
+- With `full`, the record of the harness is part of the page.
+- With `messages`, the page has only what the controller knows.
+
+Reasons for `messages` are, for example, a stopped agent, a harness without a readable record or an error.
+The record can be unreadable for a short time and readable again later.
+
+One message can be in both sources, with slightly different times.
+The chat must show such a message only one time.
+
+### Event pages, cursor and look
+
+The window asks the server for activity events with the method `activity.list`.
+A request can ask for these:
+
+- the newest activity events
+- the changes after a cursor
+- the activity events before a given one, which is older history.
+
+A page has at most 100 activity events.
+The flag `more` tells that the server has more than the page.
+The cursor marks how far the changes go.
+
+A record can get an event a moment after the time that the event has.
+Thus a look starts a little before the cursor, to find such late events.
+
+The window keeps the activity events that it has in memory.
+If it was away for a long time, a catch up would need many pages.
+The window then takes the newest page and starts again from there.
+If the new page does not join the old events, the window must not show a hole as if it were complete.
+
+### Rows and the drawn part
+
+The chat shows activity events as rows.
+A row is, for example, one message, one group of consecutive tool calls or one question with its answer.
+
+A long conversation has thousands of rows.
+A browser becomes slow when it draws them all.
+The chat thus draws only the rows near the visible area.
+It keeps empty space of an estimated height for the other rows.
+When a row appears, the chat measures its real height, which changes the positions of the other rows.
+
+A long message is folded: the chat shows its start and a control to show all of it.
+
+### The anchor and the end
+
+When new rows, older rows or new heights appear, a plain scroll position would move the text.
+
+The anchor prevents this.
+It names one activity event on the screen and its distance from the top of the view.
+After each change, the chat sets the scroll position so that this event is at that distance again.
+
+A reader at the end wants to see new rows.
+The chat then has no anchor and follows the end.
+A reader who scrolls up gets an anchor, and new rows do not move the text.
+
+### A hit far back in history
+
+A search result or an address can name one message by its time and its words.
+The message can be older than all the activity events in memory.
+
+The window then reads older pages, one after the other, until it reaches the time of the message.
+It reads at most 10 pages for one request, and then the person decides about more.
+The two sources of a message can differ in time, so the window reads back to 2 minutes before that time.
+
+The window cannot always show the message.
+The record can be unreadable, or the event can have only the start of a very long text.
+An activity event has a maximum of 12000 characters of text.
+
+## 5. Requirements
 
 ### Get and keep the conversation
 
@@ -57,17 +163,17 @@ No specification includes the record of a harness, the text format, the search o
 - **CHT-3** If the agent works or starts, the chat must do a look every 1.5 seconds.
 - **CHT-4** If the agent does not work or start, the chat must do a look every 6 seconds.
 - **CHT-5** If the browser page is not visible, the chat must not read the conversation.
-- **CHT-6** If the state of the agent or its inbox changes, the chat must do a look immediately.
+- **CHT-6** If the agent state, its Inbox items or its message queue change, the chat must do a look immediately.
 - **CHT-7** To catch up, the window must first ask for changes from 5 seconds before its cursor.
 - **CHT-8** If an activity event did not change, the window must keep the same object for it.
 - **CHT-9** If more than 60 seconds passed after the last look, the window must ask for the newest event page.
-- **CHT-10** If more than 10 event pages are necessary to catch up, the window must ask for the newest event page.
-- **CHT-11** If the server says `more` but the cursor does not advance, the window must not ask for more event pages.
-- **CHT-12** If the newest event page does not join the activity events in memory, the window must replace them.
-- **CHT-13** If the window cannot get the `full` record for a time, it must keep its activity events.
+- **CHT-10** If a catch up needs more than 10 event pages, the window must ask for the newest event page.
+- **CHT-11** If the server says `more` but the cursor does not advance, the window must not ask for more pages.
+- **CHT-12** If the newest event page does not join the events in memory, the window must replace them.
+- **CHT-13** If the record of the harness is unreadable for a time, the window must keep its activity events.
 - **CHT-14** If the coverage changes from `messages` to `full`, the window must get the newest event page again.
 - **CHT-15** The window must ask for older activity events only from before the oldest activity event that it has.
-- **CHT-16** If memory contains more than 6000 activity events and nobody reads old history, the window must keep the newest 3000.
+- **CHT-16** If the window has more than 6000 events and the reader is at the end, it must keep the newest 3000.
 - **CHT-17** If two sources record one message less than 2 minutes apart, the window must show it one time.
 
 ### The rows
@@ -75,7 +181,7 @@ No specification includes the record of a harness, the text format, the search o
 - **CHT-18** The chat must draw only the rows that are near the visible area.
 - **CHT-19** When the reader is less than 900 pixels from the top, the chat must ask for older activity events.
 - **CHT-20** If the chat cannot read older activity events, it must show the error with a "Try again" control.
-- **CHT-21** For the last six agents that a person opened, the chat must restore the anchor and open items.
+- **CHT-21** For the last six agents that a person opened, the chat must restore the anchor and unfolded rows.
 
 ### The scroll position
 
@@ -87,95 +193,51 @@ No specification includes the record of a harness, the text format, the search o
 ### Go to a hit
 
 - **CHT-26** For a hit, the window must read back to 2 minutes before its time.
-- **CHT-27** The window must read at most 10 older event pages for each request to find a hit.
-- **CHT-28** If 10 event pages do not reach the hit, the chat must show "Keep looking" and "Stop looking" controls.
+- **CHT-27** For each request to find a hit, the window must read at most 10 older event pages.
+- **CHT-28** If 10 event pages do not reach the hit, the chat must show these controls:
+
+  - "Keep looking in older messages"
+  - "Stop looking".
 - **CHT-29** If the chat cannot show the hit, it must show the reason.
 - **CHT-30** When the chat finds the hit, it must scroll to the hit and mark its words.
 - **CHT-31** The chat must remove the mark of the hit after 3 seconds.
-- **CHT-32** The chat must give the keyboard focus to the hit and give it a name from its words.
-- **CHT-33** If the person moved the focus or typed after the search started, the chat must not take the focus.
+- **CHT-32** The chat must give the keyboard focus to the hit and name it from its words.
+- **CHT-33** If the person moved the focus or typed after the search started, the chat must not take focus.
 - **CHT-34** If a hit is in a long folded message, the chat must show the full message.
 
-## 5. Verification
+## 6. Verification
 
-| Requirement | Test |
+Use a test server that answers `activity.list` with known activity events. Record each request.
+
+| Requirement | Procedure |
 | --- | --- |
-| CHT-1 | `tests/unit/chat.test.ts:224` |
-| CHT-2 | No test |
-| CHT-3 | No test |
-| CHT-4 | No test |
-| CHT-5 | No test |
-| CHT-6 | No test |
-| CHT-7 | `tests/unit/chat.test.ts:239` |
-| CHT-8 | `tests/unit/chat.test.ts:239` |
-| CHT-9 | `tests/unit/chat.test.ts:255` |
-| CHT-10 | No test |
-| CHT-11 | `tests/unit/chat.test.ts:288` |
-| CHT-12 | `tests/unit/chat.test.ts:255` |
-| CHT-13 | `tests/unit/chat.test.ts:269`, `tests/unit/chat.test.ts:299` |
-| CHT-14 | `tests/unit/chat.test.ts:269` |
-| CHT-15 | `tests/unit/chat.test.ts:224` |
-| CHT-16 | No test |
-| CHT-17 | `tests/unit/chat.test.ts:129` |
-| CHT-18 | `tests/unit/chat.test.ts:184`, `tests/unit/chat-web.test.tsx:207` |
-| CHT-19 | `tests/unit/chat.test.ts:197` |
-| CHT-20 | No test |
-| CHT-21 | No test |
-| CHT-22 | No test. `tests/unit/chat.test.ts:184` is a test of the calculation only. |
-| CHT-23 | `tests/unit/chat.test.ts:197` |
-| CHT-24 | `tests/unit/chat.test.ts:197` |
-| CHT-25 | No test |
-| CHT-26 | `tests/unit/chat-web.test.tsx:272` |
-| CHT-27 | `tests/unit/chat.test.ts:315` |
-| CHT-28 | `tests/unit/chat-web.test.tsx:261` |
-| CHT-29 | `tests/unit/chat-web.test.tsx:352` |
-| CHT-30 | `tests/unit/chat-web.test.tsx:272` |
-| CHT-31 | `tests/unit/chat-web.test.tsx:272` |
-| CHT-32 | `tests/unit/chat-web.test.tsx:289` |
-| CHT-33 | `tests/unit/chat-web.test.tsx:299`, `tests/unit/chat-web.test.tsx:316`, `tests/unit/chat-web.test.tsx:329` |
-| CHT-34 | `tests/unit/chat-web.test.tsx:345` |
-
-## 6. Sources
-
-| Requirement | Source |
-| --- | --- |
-| CHT-1 | `src/web/views/chat/conversation.ts:99` |
-| CHT-2 | `src/web/views/chat/conversation.ts:70` |
-| CHT-3 | `src/web/views/chat.tsx:25`, `src/web/views/chat.tsx:110` |
-| CHT-4 | `src/web/views/chat.tsx:26`, `src/web/views/chat.tsx:110` |
-| CHT-5 | `src/web/views/kit.ts:65` |
-| CHT-6 | `src/web/views/chat.tsx:114` |
-| CHT-7 | `src/web/views/chat/conversation.ts:34` |
-| CHT-8 | `src/web/views/chat/conversation.ts:144` |
-| CHT-9 | `src/web/views/chat/conversation.ts:75` |
-| CHT-10 | `src/web/views/chat/conversation.ts:79` |
-| CHT-11 | `src/web/views/chat/conversation.ts:90` |
-| CHT-12 | `src/web/views/chat/conversation.ts:105` |
-| CHT-13 | `src/web/views/chat/conversation.ts:84`, `src/shared/activity.ts:63` |
-| CHT-14 | `src/web/views/chat/conversation.ts:82` |
-| CHT-15 | `src/web/views/chat/conversation.ts:114` |
-| CHT-16 | `src/web/views/chat/conversation.ts:95`, `src/web/views/chat/conversation.ts:153` |
-| CHT-17 | `src/web/views/chat/turns.ts:45` |
-| CHT-18 | `src/web/views/chat/scroll.ts:48`, `src/web/views/chat.tsx:272` |
-| CHT-19 | `src/web/views/chat/scroll.ts:73`, `src/web/views/chat.tsx:164` |
-| CHT-20 | `src/web/views/chat.tsx:270` |
-| CHT-21 | `src/web/views/chat/conversation.ts:55`, `src/web/views/chat/conversation.ts:162` |
-| CHT-22 | `src/web/views/chat.tsx:184`, `src/web/views/chat.tsx:240` |
-| CHT-23 | `src/web/views/chat.tsx:178`, `src/web/views/chat.tsx:251` |
-| CHT-24 | `src/web/views/chat/scroll.ts:61` |
-| CHT-25 | `src/web/views/chat.tsx:277` |
-| CHT-26 | `src/web/views/chat.tsx:84`, `src/web/views/chat/found.ts:16` |
-| CHT-27 | `src/web/views/chat/conversation.ts:129` |
-| CHT-28 | `src/web/views/chat.tsx:86`, `src/web/views/chat.tsx:127` |
-| CHT-29 | `src/web/views/chat.tsx:35`, `src/web/views/chat.tsx:90` |
-| CHT-30 | `src/web/views/chat.tsx:208` |
-| CHT-31 | `src/web/views/chat.tsx:29`, `src/web/views/chat.tsx:191` |
-| CHT-32 | `src/web/views/chat.tsx:200`, `src/web/views/chat.tsx:217` |
-| CHT-33 | `src/web/views/chat.tsx:55` |
-| CHT-34 | `src/web/views/chat/rows.tsx:85` |
-
-## 7. Open items
-
-1. No test shows the scroll behavior of the chat in a browser, for CHT-22 and CHT-25.
-   The unit tests use a page without layout.
-   A person must decide if a browser test is necessary.
+| CHT-1 | Open a new conversation. Make sure that the first request asks for the newest 100 activity events. |
+| CHT-2 | Delay an answer. Cause another look. Make sure that the window sends no second request before the answer. |
+| CHT-3, CHT-4 | Set the agent to busy, then to idle. Measure the time between looks in each state. |
+| CHT-5 | Hide the browser page. Make sure that no request goes out. |
+| CHT-6 | Change the agent state, add an Inbox item and add a queued message. Look for a request after each change. |
+| CHT-7 | Catch up after a cursor. Make sure that the first request starts 5 seconds before the cursor. |
+| CHT-8 | Send the same activity event two times. Compare the two objects in the window. |
+| CHT-9 | Wait 61 seconds between looks, with a test clock. Look for a request for the newest page. |
+| CHT-10 | Make the server answer `more` for 10 pages in sequence. Look for a request for the newest page. |
+| CHT-11 | Answer `more` with a cursor that does not advance. Make sure that the requests stop. |
+| CHT-12 | Give a newest page that does not overlap the events in memory. Make sure that the old events are gone. |
+| CHT-13 | Give `full`, then `messages` with an error as the reason. Make sure that the steps stay on screen. |
+| CHT-14 | Give `messages`, then `full`. Look for a new request for the newest page. |
+| CHT-15 | Scroll up. Make sure that the request names the oldest event in memory. |
+| CHT-16 | Load more than 6000 events with the reader at the end. Count the events in memory. Repeat with the reader in old history. |
+| CHT-17 | Give the same message from the two sources, 1 minute apart. Count the rows with it. |
+| CHT-18 | Load a long conversation. Count the rows in the page. |
+| CHT-19 | Scroll to less than 900 pixels from the top. Look for a request for older events. |
+| CHT-20 | Make the request for older events fail. Look for the error and the "Try again" control. |
+| CHT-21 | Unfold a row and scroll up. Open five other agents, then the first one again. Compare the view. |
+| CHT-22 | Stay at the end in a real browser. Add rows. Make sure that the view shows the last one. |
+| CHT-23, CHT-24 | Scroll up in a real browser. Add new rows, then older rows. Make sure that the text on screen does not move. |
+| CHT-25 | Scroll up and look for the "Jump to newest" control. Go to the end and make sure that it is gone. |
+| CHT-26, CHT-27 | Open an address for an old message. Count the older pages that the window reads and look at their times. |
+| CHT-28 | Put the hit more than 10 pages back. Look for the two controls. |
+| CHT-29 | Open an address for a message that the window cannot get. Look for the reason. |
+| CHT-30, CHT-31 | Open an address for a message. Look for the marked words, and for no mark of the message after 3 seconds. |
+| CHT-32 | Open an address and read the focus and its accessible name. |
+| CHT-33 | Delay the search and type in the composer. Make sure that the focus stays there. |
+| CHT-34 | Open an address for words near the end of a long message. Look for the full message. |
