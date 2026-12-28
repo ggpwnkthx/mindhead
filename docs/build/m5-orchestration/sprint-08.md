@@ -57,7 +57,7 @@ Expected: `M5-S7` with `done`; exit code 0; `true`.
 **Steps**
 1. In `skill-files.ts`, export `SkillFileBytes` and `CheckedSkill`. `text` is the part of `SKILL.md` below its first block.
 2. Export the constants `SKILL_FILES_MAX = 200`, `SKILL_FILE_MAX_BYTES = 1048576`, `SKILL_MAX_BYTES = 4194304`, `SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/` and `RESERVED_SKILL_NAMES = ["mindhead", "find-skills"]`, each with the comment `SKL-1`.
-3. Export `checkSkill` with the checks of table 1. The message names the file and the limit, for example `big.txt has 1048577 bytes. The limit is 1048576.` The parameter `name` wins over the name in `SKILL.md`.
+3. Export `checkSkill` with the checks of table 1. The texts are `<file> has <n> bytes. The limit is 1048576.`, `The skill has <n> files. The limit is 200.` and `The skill has <n> bytes. The limit is 4194304.` The parameter `name` wins over the name in `SKILL.md`.
 4. Export `checkSkillPath`. It gives `false` for an absolute path, an empty part, the parts `.` and `..`, a backslash and a control character (SKL-2).
 5. Read the lines between the first two lines `---` with a small reader: `key: value`, a value in single or double quotes, and `>` or `|` with indented lines below it. Use only the keys `name`, `description` and `allowed-tools`. Do not add a YAML package. A block that the reader cannot read gives `no_description`.
 6. Export `contentRevision`: the SHA-256 value in hexadecimal digits of the files in the byte sequence of their paths, with `crypto.subtle`. For each file, hash the length of the path as 4 bytes, the path, one byte 0 or 1 for the executable mark, the length of the contents as 4 bytes, and the contents.
@@ -67,7 +67,7 @@ Expected: `M5-S7` with `done`; exit code 0; `true`.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-1: each limit of table 1 holds` | `src/shared/skill-files.test.ts` | 200 files, one file of 1048576 bytes and a sum of 4194304 bytes each give a `success`. One more file or byte gives `too_many_files`, `file_too_large` and `skill_too_large`, and the message has the limit. `mindhead` and `find-skills` give `reserved_name`. |
+| `SKL-1: each limit of table 1 holds` | `src/shared/skill-files.test.ts` | 200 files, one file of 1048576 bytes and a sum of 4194304 bytes each give a `success`. One more file or byte gives `too_many_files`, `file_too_large` and `skill_too_large` with the texts of step 3 and `201`, `1048577` and `4194305`. `mindhead` and `find-skills` give `reserved_name`. |
 | `SKL-2: a path outside the directory is refused` | same | `../x`, `/etc/x`, `a//b` and `a\b` give `bad_path`. |
 | `SKL-18: each change gives a different content revision` | same | One changed byte, one changed path and one changed executable mark give three new values. A different sequence of the same files gives the same value. |
 | `SKL-1: the first block is read in its three forms` | same | `description: a`, `description: "a: b"` and `description: >` with two indented lines give the descriptions `a`, `a: b` and the two lines joined by a space. |
@@ -1055,7 +1055,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-54 SKL-17: the result is there before the confirmation` | `src/cli/commands/skill.test.ts` | `runWithAnswer([..., "skill", "add", "acme/skills/demo"], ["n"])` on `startTestServer({ clock: "system" })` with a record of `putAssessmentRecord`: the output has the repository, the first 12 digits of the commit, `Program: run.sh`, `Assessment: nothing found, by test with scripted` and then `[y/N]`. `mindhead skill` then prints `The library has no skill.` |
+| `SKL-54 SKL-17: the result is there before the confirmation` | `src/cli/commands/skill.test.ts` | `runWithAnswer([..., "skill", "add", "acme/skills/demo"], ["n"], { env: { MINDHEAD_HOME: <home of the server> } })` on `startTestServer({ clock: "system" })` with a record of `putAssessmentRecord`: the output has the repository, the first 12 digits of the commit, `Program: run.sh`, `Assessment: nothing found, by test with scripted` and then `[y/N]`. `mindhead skill` then prints `The library has no skill.` |
 | `SKL-54: without a result the CLI asks nothing` | same | Without a record, the output has `This skill has no assessment result.`, no `[y/N]`, and the exit code is 1. |
 
 **Acceptance**

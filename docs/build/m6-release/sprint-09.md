@@ -1243,7 +1243,7 @@ bun run trace M6-S9
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; three lines `STEP <n> OK` and the last line `M6-S9 DEMO PASSED`; `STEP 1 OK` to `STEP 5 OK` and the last line `M6 DEMO PASSED`; `0 requirements without a test`; exit code 0.
+Expected: `2 pass`, `0 fail`; three lines `STEP 1 OK` to `STEP 3 OK` and the last line `M6-S9 DEMO PASSED`; `STEP 1 OK` to `STEP 5 OK` and the last line `M6 DEMO PASSED`; `0 requirements without a test`; exit code 0.
 
 **Done when**
 - [ ] The demonstration leaves no container, volume, network or worktree.

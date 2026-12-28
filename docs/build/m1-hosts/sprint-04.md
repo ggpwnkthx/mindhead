@@ -562,9 +562,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-49: a host with workspaces stays, also with an archived one` | `src/controller/hosts/host-removal.test.ts` | A real store has the workspaces `shop` and `old` (`archived: true`) of the host `aaaaaaaaaa`. The reason is `has_workspaces`, and the message starts with `The host has these workspaces: shop, old (archived).`. For the host `bbbbbbbbbb` the result is `success`. |
-| `HST-50: a host that a project uses stays` | same | A project `web` with `settings.host` `aaaaaaaaaa` gives `used_by_projects`, and the message contains `web`. |
-| `HST-49: a bad record counts as a use` | same | The test closes the store, writes the value `{}` into a workspace row with `bun:sqlite`, and opens the store again. `mayRemoveHost` for `bbbbbbbbbb` gives `has_workspaces`, and the message contains `(record not readable)`. |
+| `HST-49: a host with workspaces stays, also with an archived one` | `src/controller/hosts/host-removal.test.ts` | A real store has the workspaces `shop` and `old` (`archived: true`) of the host `aaaaaaaaaa`. The reason is `has_workspaces` with the text `The host has these workspaces: shop, old (archived).` For the host `bbbbbbbbbb` the result is `success`. |
+| `HST-50: a host that a project uses stays` | same | A project `web` with `settings.host` `aaaaaaaaaa` gives `used_by_projects` with a text that starts with `These projects use the host: web. `. |
+| `HST-49: a bad record counts as a use` | same | The test closes the store, writes the value `{}` into a workspace row with `bun:sqlite`, and opens the store again. `mayRemoveHost` for `bbbbbbbbbb` gives `has_workspaces` with the text `The host has these workspaces: <key of the row> (record not readable).` |
 | `HST-1: the local host stays` | same | `mayRemoveHost("local", { workspaces: [], projects: [], badRecords: [] })` gives `local_host`. |
 
 **Acceptance**

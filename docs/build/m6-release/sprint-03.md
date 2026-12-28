@@ -945,7 +945,7 @@ bun scripts/dev/demo-m6-s3.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; five lines `STEP <n> OK` and `M6-S3 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; five lines `STEP 1 OK` to `STEP 5 OK` and `M6-S3 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] Each command that calls a server has the line, without code in the command.

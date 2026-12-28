@@ -856,7 +856,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 | `AST-1: the column has the state, the source and the age` | `src/cli/agent-column.test.ts` | `idle`, `event`, 12500 ms gives `idle (event, 12 s)`; `working` with 10800000 ms gives `working (event, 3 h)`; `undefined` gives `no agent`. |
 | `AST-1: the state follows the turns of the harness` | `tests/e2e/agent.test.ts` | The prompt `$ !ask go` gives `agent.state: "waiting"` in `workspace()`. After `type("y")`, it becomes `idle` with the source `event`, in at most 10000 ms. |
 | `AST-22: a helper event from the workspace keeps the state` | same | The prompt `$ echo '{"event":"helper-end"}' \| mindhead hook; sleep 3` gives `working` during the 3 seconds, and then `idle`. |
-| `AST-7: ls shows the exit code` | same | The prompt `$ !exit 3` leads to a line of `runCli(["ls"])` with `exited (code 3)`. |
+| `AST-7: ls shows the exit code` | same | The prompt `$ !exit 3` leads to a line of `runCli(["ls"], { home: target.home })` with `exited (code 3)`. |
 
 **Acceptance**
 
@@ -965,8 +965,8 @@ Expected: `19 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `LFC-16: launch sends if the conversation continues` | `src/cli/commands/workspaces.test.ts` | `launch red` gives one `agent.launch` with `resume: true`, and `launch red "go" --new` one with `prompt: "go"` and `resume: false`. |
 | `LFC-16: the harness continues the conversation after a restart` | `tests/e2e/agent.test.ts` | After `workspace.stop` and `workspace.start`, the record has the task prompt 1 time. The next typed prompt gives `MINDHEAD-SCRIPTED-DONE 2`. |
-| `LFC-16: launch starts a harness that ended` | same | After the prompt `$ !exit 0`, `runCli(["launch", <name>])` gives `exitCode` 0. The state becomes `idle`, the `runId` is different, and the record has the first prompt 1 time. |
-| `LFC-15: launch of an agent that runs fails` | same | `runCli(["launch", <name>])` gives `exitCode` 1, and `exec(["pgrep", "-fc", "scripted/main.js"])` gives `1`. |
+| `LFC-16: launch starts a harness that ended` | same | After the prompt `$ !exit 0`, `runCli(["launch", workspace.name], { home: target.home })` gives `exitCode` 0. The state becomes `idle`, the `runId` is different, and the record has the first prompt 1 time. |
+| `LFC-15: launch of an agent that runs fails` | same | `runCli(["launch", workspace.name], { home: target.home })` gives `exitCode` 1, and `exec(["pgrep", "-fc", "scripted/main.js"])` gives `1`. |
 
 **Acceptance**
 

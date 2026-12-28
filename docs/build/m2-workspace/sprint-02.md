@@ -540,7 +540,7 @@ bun scripts/dev/demo-m2-s2.ts
 bun run check
 ```
 
-Expected: four lines `STEP <n> OK`, the last line `M2-S2 DEMO PASSED`; exit code 0.
+Expected: four lines `STEP 1 OK` to `STEP 4 OK`, the last line `M2-S2 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script fails if a weaker container starts.

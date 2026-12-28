@@ -70,7 +70,7 @@ Expected: exit code 0; a version of 27.1 or newer; a list with `name=seccomp` an
 | `HST-16: the facts of a rootful Docker are read` | `src/controller/hosts/docker-facts.test.ts` | The recorded answer gives its `ServerVersion`, `rootless` `false`, `userNamespace` `false`, `seccomp` `true`, and `volumeLocation` equal to `DockerRootDir` with `/volumes`. |
 | `HST-17: an absent security list gives not known` | same | The answer without `SecurityOptions` gives `known: false` for `rootless`, `userNamespace`, `seccomp`, `apparmor` and `selinux`. |
 | `ENG-5: an answer without the engine service is unknown` | same | The answer with `ServerErrors: ["Cannot connect"]` and exit code 0 gives `unknown` with the cause `no_engine_service`. |
-| `PRD-26: Docker 27.0 gets no workspace` | same | `mayStartOn` with `27.0.3` and with `26.1.0` gives `engine_too_old`, and the message contains this version and `27.1`. `27.1.0`, `27.10.0` and `28.0.0` give `success`. |
+| `PRD-26: Docker 27.0 gets no workspace` | same | `mayStartOn` with `27.0.3` and with `26.1.0` gives `engine_too_old` with `Cause: Docker 27.0.3 is older than 27.1.` and `Cause: Docker 26.1.0 is older than 27.1.` `27.1.0`, `27.10.0` and `28.0.0` give `success`. |
 | `HST-10 HST-16: the status shows the selected engine and its version` | `tests/e2e/docker-host.test.ts` | On each target, `mindhead status --json` has the engine of the target, its version and the state `online`. On `docker@local`, the file of the `podman` program has 0 lines. |
 
 **Acceptance**
@@ -313,7 +313,7 @@ Expected: `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `EGR-42: a real network without its isolation option is refused` | `tests/e2e/docker-network.test.ts` | On `docker@local`, `checkNetwork` gives `property_differs`, and the message contains `gateway_mode_ipv4`, `isolated` and `absent`. On `podman@local`, the message contains `dns_enabled`. |
+| `EGR-42: a real network without its isolation option is refused` | `tests/e2e/docker-network.test.ts` | On `docker@local`, `checkNetwork` gives `property_differs` with the text `<name of the network>: the property gateway mode is absent and not isolated`. On `podman@local`, the text is `<name of the network>: the property dns is true and not false`. |
 | `EGR-41: a real network with all options is used again` | same | `checkNetwork` gives `success` with the subnet of the network. |
 
 **Acceptance**
@@ -343,7 +343,7 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `listContainers` in `src/controller/engine-results/container-list.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], never>>` (M1-S1-T09)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } // also hostId, projectId, deps, clock, engine, directory, addWorkspace, read, stop` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } // also hostId projectId deps clock engine directory addWorkspace read stop` (M2-S7-T01b)
   - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[], continueRemoval: ContinueRemoval): Promise<void>` (M2-S8-T05)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
 

@@ -347,7 +347,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `AGC-30: a merge without a conflict gives the new head` | `src/agentcmd/git-merge.test.ts` | A repository with the branches `main` and `other`, each with one commit in a different file. `mergeReference(directory, "other")` gives `merged`, and `head` is the output of `git rev-parse HEAD`. |
 | `AGC-30: the same line in the two branches gives a conflict with the file` | same | The two branches change line 1 of `a.txt`. The result is `conflict` with `["a.txt"]`, and `MERGE_HEAD` exists. A second call gives the same result. |
-| `AGC-30: a changed tracked file prevents the merge` | same | `a.txt` has a change without a commit. The reason is `local_changes`, the message has `a.txt`, and the contents and the head are the same. |
+| `AGC-30: a changed tracked file prevents the merge` | same | `a.txt` has a change without a commit. The result is `failure("local_changes", "These files have changes without a commit: a.txt.")`, and the contents and the head are the same. |
 | `AGC-30: an untracked file stays` | same | An untracked `n.txt` that the reference does not have: the result is `merged`. If the reference has `n.txt`, the reason is `git_failed`, and the file has its contents. |
 | `AGC-30: an unknown reference is not a conflict` | same | `mergeReference(directory, "absent")` gives `git_failed` with the text of git. |
 
@@ -756,7 +756,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-34: an accepted task waits until it is done` | `src/controller/supervision/person-accepts.test.ts` | Each test of this card uses `serveBench` and gives its `home` to `runCli`. `runCli(["task", "accept", "api", "--project", "shop"])` gives the exit code 0. `operations.calls` has one `sendText` for `lead-shop` with `Run mindhead accept api.`. `taskObjects` has `api` with `acceptedAt` and the status `started`. After `accept api` of `lead-shop`, the field is absent and the status is `done`. |
+| `NAV-34: an accepted task waits until it is done` | `src/controller/supervision/person-accepts.test.ts` | Each test of this card uses `serveBench` and gives its `home` to `runCli`. `runCli(["task", "accept", "api", "--project", "shop"], { home })` gives the exit code 0. `operations.calls` has one `sendText` for `lead-shop` with `Run mindhead accept api.`. `taskObjects` has `api` with `acceptedAt` and the status `started`. After `accept api` of `lead-shop`, the field is absent and the status is `done`. |
 | `NAV-34: a delivery that failed is not an acceptance` | same | `sendResult` is `failure("not_running", ...)`. The exit code is not 0, and `acceptedAt` is absent. |
 | `NAV-34: a retry removes the acceptance` | same | After `task accept api` and `retryTask`, `taskObjects` has `api` without `acceptedAt`. |
 | `API-45: each deletion of this specification needs its present effect` | same | With `call`, read the effects of `task.drop` for `api`, and of `orchestrator.reset` and `orchestrator.remove` for `shop`. Then `setLosses` gives `api-1` and `lead-shop` the cause `no space`. Each call with its earlier effect gives `effect-changed`, and the records of `api` and `lead-shop` stay. |
@@ -1252,7 +1252,7 @@ bun scripts/dev/demo-m5-s4.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; six lines `STEP <n> OK` and the last line `M5-S4 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; six lines `STEP 1 OK` to `STEP 6 OK` and the last line `M5-S4 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] Each wait has a limit of 120 seconds and ends with the text or the state that it waits for.

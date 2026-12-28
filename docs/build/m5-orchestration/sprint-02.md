@@ -1434,7 +1434,7 @@ bun scripts/dev/demo-m5-s2.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M5-S2 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M5-S2 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script and the tests wait for each event with a limit of 120 seconds.

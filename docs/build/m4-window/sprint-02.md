@@ -385,7 +385,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 **Goal.** The window tells the person when it has no data yet and when its data can be old, and it finds a silent connection in 15 seconds.
 
 **Steps**
-1. Until the first full state, `app.tsx` shows one screen with "Connecting to Mindhead". For the status `lost`, it also shows the cause and "Next try in <n> seconds." It shows no empty list.
+1. Until the first full state, `app.tsx` shows one screen with "Connecting to Mindhead". For the status `lost`, it also shows `cause` of `ConnectionStatus` and "Next try in <n> seconds." It shows no empty list.
 2. In `state-connection.ts`, set `lost` when the socket closes, and `recovering` when a new one opens or a gap is found. The objects of the store stay.
 3. In `client-store.ts`, `apply` keeps the revision of the message with `recovery: true`. The status becomes `current` when the revision of the store is this revision, and at no other place.
 4. In `stale-mark.tsx`, export `StaleMark`. For each status other than `current` after a first full state, it shows "No contact with Mindhead. This data is old." `app.tsx` shows it at the top of the window.

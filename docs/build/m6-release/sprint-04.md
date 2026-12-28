@@ -145,7 +145,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `HST-32: the exit code follows the engine and seccomp` | `src/cli/commands/doctor.test.ts` | `makeCliBench` has a target that answers `state` and `host.probe`. `run(["doctor", "a"])` with all checks `ok` gives 0. `seccomp` with `fail` gives 1. `engine` with `not known` gives 2. `images` and `nested-engine` with `fail` give 0. |
 | `DGN-25: each check is in the table with its cause` | same | `stdout` has one line for each of the nine identifiers. The line of `clock` has `not known` and `The host gave no answer.` |
 | `CLI-2: a name of a host and a workspace stops the command` | same | A host and a workspace have the name `attic`. The exit code is 1, `stderr` has the two identifiers, and the target got no `host.probe`. |
-| `DGN-27: doctor changes no workspace` | `tests/e2e/doctor.test.ts` | Two workspaces of `startScriptedWorkspace` run. After `runCli(["doctor"])`, the identifiers, the start times and the states of all containers with the label `mindhead.managed=1` are equal to those before it, and `state` gives the same two workspace objects. |
+| `DGN-27: doctor changes no workspace` | `tests/e2e/doctor.test.ts` | Two workspaces of `startScriptedWorkspace` run. After `runCli(["doctor"], { home: target.home })`, the identifiers, the start times and the states of all containers with the label `mindhead.managed=1` are equal to those before it, and `state` gives the same two workspace objects. |
 
 **Acceptance**
 
@@ -339,7 +339,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `DGN-31: the table has each value with its cause` | `src/cli/commands/doctor.test.ts` | The target of `makeCliBench` answers `workspace.examine` with eleven checks, `agent` with `not known` and `No answer in 30 seconds.` `stdout` has eleven lines after the header, the line of `agent` has this cause, and the exit code is 2. |
-| `DGN-31 DGN-27: a real workspace is examined without a change` | `tests/e2e/doctor.test.ts` | `runCli(["doctor", <name>])` prints the eleven identifiers, and the line of `containers` has `running`. The identifiers and the start times of the containers of the workspace are equal before and after it. |
+| `DGN-31 DGN-27: a real workspace is examined without a change` | `tests/e2e/doctor.test.ts` | `runCli(["doctor", workspace.name], { home: target.home })` prints the eleven identifiers, and the line of `containers` has `running`. The identifiers and the start times of the containers of the workspace are equal before and after it. |
 
 **Acceptance**
 
@@ -393,7 +393,7 @@ Expected: `4 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code
 | --- | --- | --- |
 | `DGN-32: the audit reads the containers again` | `src/controller/diagnostics/audit-again.test.ts` | On `startTestController` with a connected `running` workspace, the fake engine answers `inspect` with the good report of M2-S2-T01: each check is `ok`. Then the report has `ReadonlyRootfs: false`. The second call has `read-only-root` with `fail`, and `readLastAudit` has the time of the second call. |
 | `DGN-32: an engine without an answer gives not known` | same | `inspect` hangs up to its time limit. No check is `ok` or `fail`, and the stored state is still `running`. |
-| `DGN-32: a changed container is found` | `tests/e2e/doctor.test.ts` | The test runs `<engine> update --pids-limit 100 <main container>`. `runCli(["audit", <name>])` ends with 1, and the line of the check `pids-limit` has `fail` and `100`. |
+| `DGN-32: a changed container is found` | `tests/e2e/doctor.test.ts` | The test runs `<engine> update --pids-limit 100 <main container>`. `runCli(["audit", workspace.name], { home: target.home })` ends with 1, and the line of the check `pids-limit` has `fail` and `100`. |
 
 **Acceptance**
 
@@ -832,7 +832,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-64: report-fault works without a controller and with one` | `src/cli/commands/report-fault.test.ts` | The directories have a store and a log. `runCli(["report-fault", <file>])` exits with 0, and `tar -tf` gives eight names. With `startController` and `serveController` in the test process, a second file has the same eight names. |
+| `CLI-64: report-fault works without a controller and with one` | `src/cli/commands/report-fault.test.ts` | The directories have a store and a log. `runCli(["report-fault", <file>], { home })` exits with 0, and `tar -tf` gives eight names. With `startController` and `serveController` in the test process, a second file has the same eight names. |
 | `CLI-64 DGN-38: report-fault works with a damaged store` | same | `store.db` has 4096 random bytes. The exit code is 0, and `stdout` has a line that starts with `store.json: absent. Cause: `. |
 | `DGN-36: the command writes only the given file and needs no network` | same | The file has the mode `0600`. `runProgram` runs the command below `unshare --user --map-current-user --net` with a different file name: it exits with 0 too. The hash of each file of the Mindhead directories is equal before and after it. |
 | `DGN-36: a file that exists is not replaced` | same | The exit code is 1, `stderr` has `The file exists.`, the bytes of the file are equal, and there is no `.part` file. |
@@ -894,7 +894,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `CLI-64: logs prints the entries without a controller` | `src/cli/commands/offline-logs.test.ts` | A log file has 3 entries, 2 of them with the request `r1`. `runCli(["logs", "--request", "r1"], { home })`, with the `MINDHEAD_HOME` of the test, prints 2 entries and exits with 0. After it, there is no server contact file. |
 | `CLI-64: logs works with a controller too` | same | With `startController` and `serveController` in the test process, the same command exits with 0, and its output has the same two `event` names. |
 | `DGN-12: an entry of a supervisor has its source` | same | A supervisor entry of the workspace `w1` has the message `hello`. The output has a line with `workspace w1` and a line that starts with `> ` and has `hello`. |
-| `CLI-64: the level needs a controller` | same | `runCli(["logs", "--level", "debug"])` ends with 1, and `stderr` has `No controller runs.` |
+| `CLI-64: the level needs a controller` | same | `runCli(["logs", "--level", "debug"], { home })` ends with 1, and `stderr` has `No controller runs.` |
 
 **Acceptance**
 
@@ -1048,7 +1048,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
 4. Refuse with `member_refused` and the message `The member "<name>" is refused: <reason>.` a name that is empty, starts with `/`, or has a part `..`, a part `.`, an empty part, a backslash or a control character. In the message, write the name with `JSON.stringify`.
 5. Also refuse a type other than `0`, thus each link, device, directory and extended header; a name that comes two times; and a name that is not in `parts` of the description.
 6. `DESCRIPTION_LIMIT_BYTES = 16777216` and `MEMBER_LIMIT_BYTES = 68719476736`. Compare the size of the header before a read of the contents: above the limit, the reader gives `member_refused` and the writer gives `too_large`.
-7. Then compare the size and the SHA-256 of each member with the description. A difference, a file that ends too early, and a part of the description without a member give `part_damaged` with the name in the message.
+7. Then compare the size and the SHA-256 of each member with the description. A difference, a file that ends too early, and a part of the description without a member give `failure("part_damaged", "The part <name> is damaged.")`.
 
 **Tests**
 
@@ -1163,7 +1163,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-65: the command prints a link that gives access` | `src/cli/commands/token.test.ts` | `startTestServer` runs. `runCli(["token", "replace"], { stdin: "y\n" })` exits with 0. `stdout` is one line of the form `http://127.0.0.1:<port>/#code=<24 characters>`, and `POST /login` with this code gives 200. |
+| `CLI-65: the command prints a link that gives access` | `src/cli/commands/token.test.ts` | `startTestServer` runs. `runCli(["token", "replace"], { home, stdin: "y\n" })` exits with 0. `stdout` is one line of the form `http://127.0.0.1:<port>/#code=<24 characters>`, and `POST /login` with this code gives 200. |
 | `CLI-65: the token is not printed` | same | `stdout` and `stderr` do not contain the new token of the server contact file. With `stdin: "n\n"`, the exit code is 1 and the token is the old one. |
 | `CLI-65: the window shows the sign-in screen and the new link works` | `tests/browser/token-replace.test.ts` | A page of `BrowserTarget` shows the shell. After the command, it shows the sign-in screen in 5 seconds or less. `page.goto(<the printed link>)` shows the shell again. |
 
@@ -1318,7 +1318,7 @@ bun scripts/dev/demo-m6-s4.ts
 bun run check
 ```
 
-Expected: six lines `STEP <n> OK` and `M6-S4 DEMO PASSED`; exit code 0.
+Expected: six lines `STEP 1 OK` to `STEP 6 OK` and `M6-S4 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script leaves no container, no volume and no directory.

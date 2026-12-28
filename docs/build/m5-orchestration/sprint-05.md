@@ -881,7 +881,7 @@ bun scripts/dev/demo-m5-s5.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; four lines `STEP <n> OK` and the last line `M5-S5 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; four lines `STEP 1 OK` to `STEP 4 OK` and the last line `M5-S5 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The text of the guide is in one file of the build tree.

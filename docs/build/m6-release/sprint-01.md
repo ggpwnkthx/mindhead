@@ -536,7 +536,7 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail` for each test target; exit code
 | `PRT-6: a control character of a program name is not in the output` | `src/cli/commands/ports.test.ts` | The program name is `vi\u001b[31mte\u0007`. The printed row has no U+001B and no U+0007, and contains `vi^[[31mte^G`. A port without a name has `-` in `PROGRAM`. |
 | `PRT-4: a list that is not known has the words not known` | same | A workspace with `ports` `{ known: false, cause: "no answer" }` gives one row with `not known` in `PORT` and `no answer` in `PROGRAM`. |
 | `PRT-24: the addresses of three forwards are in the table` | same | Three forwards with the local ports 3000, 13000 and 23000 give three rows that end in `http://localhost:3000`, `http://localhost:13000` and `http://localhost:23000`. |
-| `CLI-30: forward opens and closes the exact port` | `tests/e2e/ports.test.ts` | `startWebServer` listens on 3000 with the text `one`. `runCli(["forward", name, "3000"])` has the exit code 0 and prints `Port 3000 of <name> is at http://localhost:<n>.` `GET /who` at `<n>` gives `one`, and `runCli(["ports", name])` contains `http://localhost:<n>`. After `runCli(["forward", name, "3000", "--off"])`, a connection to `<n>` gets `ECONNREFUSED`. |
+| `CLI-30: forward opens and closes the exact port` | `tests/e2e/ports.test.ts` | `startWebServer` listens on 3000 with the text `one`. `runCli(["forward", name, "3000"], { home: target.home })` has the exit code 0 and prints `Port 3000 of <name> is at http://localhost:<n>.` `GET /who` at `<n>` gives `one`, and `runCli(["ports", name], { home: target.home })` contains `http://localhost:<n>`. After `runCli(["forward", name, "3000", "--off"], { home: target.home })`, a connection to `<n>` gets `ECONNREFUSED`. |
 
 **Acceptance**
 
@@ -638,7 +638,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRT-22: the output has the new address of the moved forward` | `src/cli/commands/ports.test.ts` | For `shop` with port 3000 and `moved` `{ workspaceId: "b2", port: 3000, localPort: 13000 }` of the workspace `blog`, the text has exactly two lines: `Port 3000 of shop is at http://localhost:3000.` and `Port 3000 of blog moved to http://localhost:13000.` |
-| `CLI-30 PRT-20: an exact local port is used or refused` | `tests/e2e/ports.test.ts` | `startWebServer` listens on 3000 with the text `one`, and `b` is a free number. `runCli(["forward", name, "3000:<b>"])` has the exit code 0 and `GET /who` at `b` gives `one`. A server of the test holds `c`. `runCli(["forward", name, "3000:<c>"])` has the exit code 1, its `stderr` contains `A different program uses port <c>`, and `GET /who` at `b` still gives `one`. |
+| `CLI-30 PRT-20: an exact local port is used or refused` | `tests/e2e/ports.test.ts` | `startWebServer` listens on 3000 with the text `one`, and `b` is a free number. `runCli(["forward", name, "3000:<b>"], { home: target.home })` has the exit code 0 and `GET /who` at `b` gives `one`. A server of the test holds `c`. `runCli(["forward", name, "3000:<c>"], { home: target.home })` has the exit code 1, its `stderr` contains `A different program uses port <c>`, and `GET /who` at `b` still gives `one`. |
 
 **Acceptance**
 
@@ -694,7 +694,7 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail` for each test target; exit code
 | `PRT-9: a port of the project list opens when a program listens` | `src/controller/ports/project-ports.test.ts` | With `settings.ports` `[3000]`, a list with 3000 and 4000 calls `forwards.open` one time, with port 3000 and `by: "project_list"`. |
 | `PRT-29: a forward that a person closed stays closed` | same | After `forwards.close(id, 3000, "person")`, a list without 3000 and then one with 3000 gives 0 calls of `open`. After `forwards.open` with `by: "person"`, `list()` has the condition `open`. |
 | `PRT-9: a list that is not known opens nothing` | same | The view `{ known: false, cause: "x" }` gives 0 calls of `open` and 0 calls of `close`. |
-| `PRT-9 PRT-29: the project port list opens a forward of a real workspace` | `tests/e2e/ports.test.ts` | After `runCli(["project", "set", projectId, "--ports", "3100"])` with the `projectId` of `workspace.workspace()` and `startWebServer` on 3100, the state has an open forward of 3100 in less than 5 seconds, and `GET /who` answers. After `runCli(["forward", name, "3100", "--off"])`, the end of the server and a new start, the forward has the condition `closed` 5 seconds after the port is in the list again. |
+| `PRT-9 PRT-29: the project port list opens a forward of a real workspace` | `tests/e2e/ports.test.ts` | After `runCli(["project", "set", projectId, "--ports", "3100"], { home: target.home })` with the `projectId` of `workspace.workspace()` and `startWebServer` on 3100, the state has an open forward of 3100 in less than 5 seconds, and `GET /who` answers. After `runCli(["forward", name, "3100", "--off"], { home: target.home })`, the end of the server and a new start, the forward has the condition `closed` 5 seconds after the port is in the list again. |
 
 **Acceptance**
 
@@ -754,7 +754,7 @@ Expected: `3 pass`, `0 fail`; `7 pass`, `0 fail` for each test target; exit code
 | `PRT-28: one failed forward does not stop the others` | same | Of three stored forwards, `listen` gives `listen_failed` with the text `broken` for each number of the first. `list()` has `failed` with a cause that contains `broken` for the first, and `open` for the other two. |
 | `PRT-30: a stop and the archived mark close the listeners` | same | Two `running` workspaces of `makeLifecycleBench({ workspaces: 2 })` with one forward each. `changeState(bench.deps, w1, "T7")` stores `stopping`, and `archiveWorkspace(bench.deps, w2)` archives the second one. A connection to each of the two numbers gets `ECONNREFUSED`, and `store.list(forwardKind)` still has 2 records. |
 | `PRT-34: the removal deletes the records` | same | After `removeWorkspaceRecords(store, removal)` with `id: "w1"` in the removal record, `store.list(forwardKind)` has 0 records with `w1` and 1 record with `w2`. |
-| `PRT-26 PRT-30: the address is the same after each restart` | `tests/e2e/ports.test.ts` | `<n>` is the local port of an open forward. After `runCli(["restart", name])` and a new `startWebServer`, `GET /who` at `<n>` answers. After `target.restartTarget()`, it answers again. After `runCli(["stop", name])`, a connection to `<n>` gets `ECONNREFUSED`. |
+| `PRT-26 PRT-30: the address is the same after each restart` | `tests/e2e/ports.test.ts` | `<n>` is the local port of an open forward. After `runCli(["restart", name], { home: target.home })` and a new `startWebServer`, `GET /who` at `<n>` answers. After `target.restartTarget()`, it answers again. After `runCli(["stop", name], { home: target.home })`, a connection to `<n>` gets `ECONNREFUSED`. |
 
 **Acceptance**
 
@@ -819,7 +819,7 @@ Expected: `5 pass`, `0 fail`; `8 pass`, `0 fail` for each test target; exit code
 | `PRT-16: a port without a program breaks the connection with a cause` | same | `connect` gives `failure("no_listener", ...)`. The client gets `ECONNRESET`. `list()` has the condition `open` and the cause `No program answers on port 3000 in the workspace.` After a connection with a good channel, `cause` is absent. |
 | `PRT-33: the end of a forward resets a download` | same | The channel sends 1 MiB and does not end. `close` of the forward gives the client `ECONNRESET` and no event `end`. |
 | `PRT-31: the listeners stay open when the link is down` | same | The test calls the listener of `onDown`. The open client gets `ECONNRESET`, and a new client connects to `127.0.0.1` and to `::1` without an error. |
-| `PRT-16 PRT-33: a stopped server and a closed forward break real connections` | `tests/e2e/ports.test.ts` | `runPrompt` makes `/tmp/w3000/big` with 200 MiB. A client reads the first 1000 bytes of `GET /big`, then `runCli(["forward", name, "3000", "--off"])` runs: the client gets `ECONNRESET`. After `pkill -f "http.server 3000"` in the workspace and a new forward, a connection gets `ECONNRESET`, and `runCli(["ports", name])` contains `No program answers on port 3000 in the workspace.` |
+| `PRT-16 PRT-33: a stopped server and a closed forward break real connections` | `tests/e2e/ports.test.ts` | `runPrompt` makes `/tmp/w3000/big` with 200 MiB. A client reads the first 1000 bytes of `GET /big`, then `runCli(["forward", name, "3000", "--off"], { home: target.home })` runs: the client gets `ECONNRESET`. After `pkill -f "http.server 3000"` in the workspace and a new forward, a connection gets `ECONNRESET`, and `runCli(["ports", name], { home: target.home })` contains `No program answers on port 3000 in the workspace.` |
 
 **Acceptance**
 
@@ -1046,7 +1046,7 @@ bun scripts/dev/demo-m6-s1.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail` for each test target; five lines `STEP <n> OK` and `M6-S1 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail` for each test target; five lines `STEP 1 OK` to `STEP 5 OK` and `M6-S1 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The demonstration uses only commands of `mindhead`.

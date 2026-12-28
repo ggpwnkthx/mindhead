@@ -1342,7 +1342,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `API-41: each long operation of a workspace answers before its end` | `src/server/progress.test.ts` | For `workspace.create`, `workspace.start`, `workspace.stop` and `workspace.renew`: the answer has 200 while the engine command hangs, and the state shows `creating` or `stopping`. |
 | `API-41: a failure after the answer is in the state` | same | The engine stand-in refuses `create` with exit code 125 and the text `no space`. The workspace object gets the state `error` and a `cause` that contains `no space`. |
 | `API-41: the state shows the steps of a real start` | `tests/e2e/state.test.ts` | Create a workspace. The answer arrives during the shown state `creating`. The updates show at least two steps of `progress`, then `running`. |
-| `API-41: the state shows the cause of a real failed start` | same | The project has the image `127.0.0.1:9/absent:1`. The workspace object gets the state `error` and a `cause` that is not empty. |
+| `API-41: the state shows the cause of a real failed start` | same | The project has the image `127.0.0.1:9/absent:1`. The workspace object gets the state `error` and a `cause` that contains `127.0.0.1:9`. |
 
 **Acceptance**
 
@@ -1354,7 +1354,7 @@ bun scripts/dev/demo-m4-s1.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0; six lines `STEP <n> OK` and the last line `M4-S1 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0; six lines `STEP 1 OK` to `STEP 6 OK` and the last line `M4-S1 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The demonstration leaves no process and no directory.

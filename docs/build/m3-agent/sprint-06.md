@@ -747,7 +747,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `HRN-53: a version without fixtures gets its status test from the stand-in` | `tests/e2e/harness-status-test.test.ts` | Publish the scripted harness as 1.2.0. `statusStep` gives `success` with `passed`. |
-| `HRN-53: a changed event fails the status test` | same | Publish 1.3.0 with `replace: { from: "turn-end", to: "turn-over" }`. The result is `failure`, and the message starts with the identifier of a condition and contains `expected idle, found `. |
+| `HRN-53: a changed event fails the status test` | same | Publish 1.3.0 with `replace: { from: "turn-end", to: "turn-over" }`. The result is `failure` with a text of the form of step 5 that contains `: expected idle, found `, and its part before the first `:` is an identifier of `STATUS_CONDITIONS`. |
 | `HRN-53: a definition without a structured source omits the test` | same | A copy of the definition without `status` gives `success` with `not_applicable`, and no container starts. |
 
 **Acceptance**
@@ -916,7 +916,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. Export `selectVersion`. Without a current version it gives `failure("no_version", "No version of <harness> passed the harness tests.")`. Else it calls `images` for the current version. `success` adds the version to `versions` of the record of this host and harness, sets `lastGoodVersion` and `lastGoodImage`, and removes `failureCause`.
 2. If `images` gives `failure`, store its message as `failureCause`. With a `lastGoodVersion`, call `images` for it and return it with `note` (HRN-25, HRN-26).
-3. Without a `lastGoodVersion`, give `failure("installation_failed", ...)` with the message and the `externalText` of the failed installation (HRN-27). If the images of `lastGoodVersion` also fail, do the same.
+3. Without a `lastGoodVersion`, give `failure("installation_failed", <the message of the failure of images>)` with the same `externalText` (HRN-27). If the images of `lastGoodVersion` also fail, do the same.
 4. An `unknown` of `images` stays `unknown`: it is not a failed installation, and the record does not change. The start can be done again.
 5. Export `versionsToKeep` (HRN-28): the current version and the approved version with the newest `approvedAt` before it.
 6. Export `readHostVersions` for the clients: each host whose record has a `failureCause` and a `lastGoodVersion` that is not the current version, with that version and the cause.
@@ -926,7 +926,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `HRN-25 HRN-26: a host that cannot install uses its last version` | `src/controller/harnesses/version-selection.test.ts` | `images` fails for 1.1.0 on the host `a` with `disk full`. The host `a` used 1.0.0 before. `selectVersion` gives 1.0.0 with the note `{ hostId: "a", version: "1.0.0", cause: "disk full" }` for `a` and 1.1.0 without a note for `b`. `readHostVersions` gives exactly this note. |
-| `HRN-27: a host without an earlier version refuses the start` | same | The same failure on the new host `c` gives `failure` `installation_failed`, and the message is `disk full`. |
+| `HRN-27: a host without an earlier version refuses the start` | same | The same failure on the new host `c` gives `failure("installation_failed", "disk full")`. |
 | `HRN-25: a build without an answer is not a failed installation` | same | `images` gives `unknown("timeout", ...)`. The result is `unknown`, and the record of the host has no `failureCause`. |
 | `HRN-28: the last two versions stay` | same | After `makeCurrent` for 1.0.0, 1.1.0 and 1.2.0 in sequence with increasing `approvedAt`, `versionsToKeep` is `["1.2.0", "1.1.0"]`. |
 

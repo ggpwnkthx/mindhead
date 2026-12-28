@@ -413,7 +413,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. Export `changeSummary`. It checks the value with the schema of `ChangeSummary`. A value that does not agree, and a workspace without a value, give `ABSENT`.
 3. In `state.ts`, the reader `STATE_READERS.workspace` puts a found summary into the field `changes` of the `Workspace`. If it is absent, the field is absent. Never write a summary with 0 files for it.
 4. In `ChangesView`, compare `workspace.changes.version` with the `version` of the shown list. If the two differ, draw a `<p role="status">` (the stale mark) with "The files changed. This list is old." above the list, and call `again()` of `useRead` one time for this version.
-5. Keep the old list on the screen until the new value arrives. If the new read is `failed` or `not-known`, keep the stale mark; `ReadView` shows the cause above the old list.
+5. Keep the old list on the screen until the new value arrives. If the new read is `failed` or `not-known`, keep the stale mark; `ReadView` shows `cause` of `later` (`ReadState`) above the old list.
 6. The same comparison applies to the diff of the open file: a new `hash` of its row reads the diff again.
 7. In `viewed-marks.ts`, export `readViewed` and `setViewed`. They keep the path and `ChangedFile.hash` with `readPreference` and `writePreference` under the name `viewed-<workspaceId>`. Keep the newest 5000 paths. An `undefined` hash removes the path.
 8. Give each row a check box with the label "Viewed". It is on only if the kept hash is equal to the present `hash` of the file. A click calls `setViewed`.
@@ -425,7 +425,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `REV-13: the workspace object has the summary` | `src/controller/review/change-summary.test.ts` | `startTestController` and `connect` with a supervisor of `startTestSupervisor`. It sends the event `changes` with `set: { summary: { version: "v2", files: 3, additions: 4, deletions: 0 } }`. The workspace that `STATE_READERS.workspace` gives has `changes.version` `v2` and `changes.files` 3. |
 | `REV-13: a workspace without a link has no summary, and a new link gives one` | same | The field `changes` is not in the object, and `changeSummary` gives `found: false`. After `connect` with a supervisor that answers `repo.diff` with one file, `files` is 1 without an event. |
 | `REV-13: the stale mark stays until the new diff arrives` | `src/window/review/changes-view.test.tsx` | `sendChange` gives a new `changes.version`, and the answer is held. The page has "The files changed. This list is old." and the old rows. After `releaseAnswers` the text is absent and the new rows are there. |
-| `REV-13: a failed new read keeps the stale mark` | same | The answer with the code `git-failed` leaves the text "This list is old." and the old rows, and shows the cause. |
+| `REV-13: a failed new read keeps the stale mark` | same | The answer with the code `git-failed` leaves the text "This list is old." and the old rows, and shows the `message` of the answer. |
 | `REV-14: a change of one file removes only its viewed mark` | same | The check boxes of `a.ts` and `b.ts` are on. After a new list with a different `hash` of `a.ts`, the box of `a.ts` is off and that of `b.ts` is on. |
 | `REV-14: the viewed marks stay in the storage` | `src/window/review/viewed-marks.test.ts` | `setPreferenceStorage` of "view-preferences.ts" gets a storage in memory. After `setViewed` for two paths, a new call of `readViewed` with the same storage gives the two hashes. `setViewed` with `undefined` removes one. Path 5001 removes the oldest. |
 
@@ -1182,7 +1182,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. Set `VISIBLE_CHECK_MS = 1500` and `HIDDEN_CHECK_MS = 9000`, each with the comment `// CLS-29`. `FileWatch` also reads each open file when this time passed since its last read, because an ignored file has no notice.
 3. Only one read of a path runs at a time. A notice during a read causes one more read after it.
 4. `FilesView` makes one `FileWatch` for its workspace. It calls `notice` with `workspace.changes`, `setHidden` with `document.hidden` at the event `visibilitychange`, and `recovered` when the status of `useConnection` becomes `current` after a loss. `recovered` reads each open file.
-5. `OpenFileView` draws a `<p role="status">` with the text "This file can be old." (the stale mark) from a notice or a connection loss until a read gives a value. A failed read keeps the mark and the old contents and shows the cause.
+5. `OpenFileView` draws a `<p role="status">` with the text "This file can be old." (the stale mark) from a notice or a connection loss until a read gives a value. A failed read keeps the mark and the old contents, and shows the `message` of the result below the mark.
 6. After a new value, show the new contents and keep the scroll position. Give an image a new `blob:` address and release the old one. For the message "The file is absent.", show "The file is absent now." and keep the old contents with the stale mark.
 
 **Tests**

@@ -1325,7 +1325,7 @@ bun scripts/dev/demo-m0-s3.ts
 bun run check
 ```
 
-Expected: five lines `STEP <n> OK` and the last line `M0-S3 DEMO PASSED`; exit code 0.
+Expected: five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M0-S3 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script makes no file outside its temporary directory.

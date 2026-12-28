@@ -1258,8 +1258,8 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-47: a pull changes one branch and nothing else` | `src/controller/git-flow/pull.test.ts` | On `startGitFlowBench`, the SHA-256 of all files, of `.git/index` and of `.git/config` are the same, `git for-each-ref` has one new line, and `.git/FETCH_HEAD` is absent. |
-| `GIT-48: a commit of the person on the branch stays` | same | Add a commit to the branch in the directory and pull again. The result is `has_other_commits`, the message has `has 1 commits`, and the branch has the added commit. |
-| `GIT-49: a branch in use is refused` | same | With a checkout of the branch in the directory, and then in a second worktree, the result is `branch_in_use`, and the message has the path of the checkout. |
+| `GIT-48: a commit of the person on the branch stays` | same | Add a commit to the branch in the directory and pull again. The result is `has_other_commits` with the text `mindhead/<workspace name> in <folder> has 1 commits that the workspace does not have.`, and the branch has the added commit. |
+| `GIT-49: a branch in use is refused` | same | With a checkout of the branch in the directory, and then in a second worktree, the result is `branch_in_use` with the text `mindhead/<workspace name> is in use in <path of the checkout>.` |
 | `GIT-47: a hook of the directory does not run` | same | A hook `reference-transaction` in the directory that writes a file does not write it. |
 
 **Acceptance**
@@ -1311,7 +1311,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `CLI-29 GIT-26: pull gives the branch and does not change the origin` | `tests/e2e/cli-pull.test.ts` | With one changed file without a commit, `pull <workspace> --into <directory>` exits with 0, `git -C <directory> rev-parse mindhead/<workspace name>` prints the commit of the agent, `for-each-ref` of the origin is the same as before, and the output has `1 files have changes that are not in a commit.` |
 | `CLI-29: pull uses the repository of the present directory` | `src/cli/commands/pull.test.ts` | In a directory below the top of a repository, the recorded call has `folder` with the top directory. In a directory without a repository, no call is sent, and the exit code is 1. |
-| `CLI-29: a refusal is a failure with its cause` | same | For the code `object-in-use`, the exit code is 1, and standard error has the message of the server. |
+| `CLI-29: a refusal is a failure with its cause` | same | For the code `object-in-use`, the exit code is 1, and standard error contains the `message` that the answer of the test server has. |
 
 **Acceptance**
 

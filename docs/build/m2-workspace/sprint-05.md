@@ -647,7 +647,7 @@ Expected: `6 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LNK-11 LNK-13: an absent function is refused and not replaced` | `src/shared/link/session.test.ts` | Without `setPeerFunctions`, `devices.put` and `fs.write` of a controller and `device.open` of a supervisor give `function_absent` with `devices`, `file.version` and `devices` as the message. The other end got 0 bytes. |
+| `LNK-11 LNK-13: an absent function is refused and not replaced` | `src/shared/link/session.test.ts` | Without `setPeerFunctions`, `devices.put` and `fs.write` of a controller and `device.open` of a supervisor give `function_absent` with the texts `devices`, `file.version` and `devices`. The other end got 0 bytes. |
 | `LNK-11: a confirmed function goes out` | same | After `setPeerFunctions(["devices", "zz"])` and with a `catalog` that has schemas for `devices.put`, the request arrives one time. `peerSupports("devices")` is `true` and `peerSupports("tcp.confirm")` is `false`. |
 | `LNK-14: an answer without details is true or false` | `src/shared/link/functions.test.ts` | Without details: `true` and `false` give `{ ready: true }` and `{ ready: false }`, and `{ ready: true }`, `null` and `"true"` give `unknown` `bad_answer`. With details: `{ ready: false, cause: "x" }` gives the same object, and `true` gives `unknown` `bad_answer`. |
 
@@ -1188,7 +1188,7 @@ bun scripts/dev/demo-m2-s5.ts
 bun run check
 ```
 
-Expected: five lines `STEP <n> OK`, the last line `M2-S5 DEMO PASSED`; exit code 0.
+Expected: five lines `STEP 1 OK` to `STEP 5 OK`, the last line `M2-S5 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The terminal of step 4 has the output of step 3.

@@ -608,7 +608,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code
 | `DEV-44: a device without a serial number shows what the permission includes` | same | With the identity `socket:1a86:7523:1-2:00` and the answer `n`, the output has the text of step 1 with `1a86:7523` and `1-2` before `[y/N]`, and `RecordingTarget.calls` has no `device.share`. |
 | `DEV-16: a remote host shows the text about its administrator` | same | A workspace on the host `lab` with `ssh` gives `The administrator of the host lab can use this device during a session.` A workspace on a host without `ssh` gives no text and no question. |
 | `DEV-14: a board with its own USB shows the risk before the question` | same | With `ownUsb: true` and the answer `y`, the text `can act as a keyboard` is before `[y/N]`, and the call has `confirmed: true`. Without a terminal, the calls have `confirmation.add` and no `device.share`, and the exit code is 3. |
-| `CLI-31: device share gives and ends a permission of a project` | `tests/e2e/devices.test.ts` | `runWithAnswer(["bun", "src/cli/main.ts", "device", "share", <path>, "--project", <project of dev-a>], ["y"])` has the exit code 0. The program of T06b in `dev-a` reaches the pair, and in `dev-b` of a different project it prints `refused`. After `runCli` with the same words and `--off`, it prints `refused` in `dev-a`, and `runCli(["devices", "--json"])` has `projects` `[]`. |
+| `CLI-31: device share gives and ends a permission of a project` | `tests/e2e/devices.test.ts` | `runWithAnswer(["bun", "src/cli/main.ts", "device", "share", <path>, "--project", <project of dev-a>], ["y"], { env: { MINDHEAD_HOME: target.home } })` has the exit code 0. The program of T06b in `dev-a` reaches the pair, and in `dev-b` of a different project it prints `refused`. After `runCli` with the same words and `--off`, it prints `refused` in `dev-a`, and `runCli(["devices", "--json"], { home: target.home })` has `projects` `[]`. |
 
 **Acceptance**
 
@@ -1089,7 +1089,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `DEV-45: the command tells whose session ended` | `src/cli/commands/devices.test.ts` | With the user `shop`, `mindhead device end CP2102` sends one `device.end` and prints `The session of shop on CP2102 ended. The permission stays.` Without a user it prints `CP2102 has no session.` |
 | `DEV-47 DEV-13: an agent cannot end a session` | `tests/e2e/devices.test.ts` | A program in `dev-a` has the session. `runPrompt` in `dev-b` of `mindhead device end <path>; echo "code $?"` has a last line that is not `code 0`. `user` of the device object still has `dev-a`. |
-| `DEV-40: the device port closes with the permission` | same | After `runCli(["device", "share", <path>, "dev-a", "--off"])`, the text of `/proc/net/tcp` in `dev-a` has no row with `0100007F:08A9` in less than 5 seconds. |
+| `DEV-40: the device port closes with the permission` | same | After `runCli(["device", "share", <path>, "dev-a", "--off"], { home: target.home })`, the text of `/proc/net/tcp` in `dev-a` has no row with `0100007F:08A9` in less than 5 seconds. |
 
 **Acceptance**
 
@@ -1237,7 +1237,7 @@ Expected: `1 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `AGC-39: the user of a device comes from a real session` | `src/controller/agent-command/resources.test.ts` | `api-1` and `posts-1` of `startAgentBench` have a permission for one device that is a serial pair, and `api-1` has a session of `controller.deviceSessions.openerFor`. `mindhead devices` in `posts-1` prints exactly one line, with `rfc2217://localhost:2217` and `in use by api-1`. |
 | `DEV-18: an agent sees only its own devices` | `tests/e2e/devices.test.ts` | Two devices are in the state and one is given to `dev-a`. `runPrompt` of `mindhead devices` in `dev-a` prints one line that contains `rfc2217://`, and in `dev-b` it prints `No device is shared with this workspace.` |
-| `DEV-21 DEV-22: a used device port is told to the person and the agent` | same | `python3 -m http.server 2217 --bind 127.0.0.1` runs in `dev-b` before two devices are given. A program in `dev-b` reaches the second device at 2218. `runPrompt` of `mindhead devices` and `runCli(["devices"])` contain `The port 2217 is in use by a program in the workspace.` |
+| `DEV-21 DEV-22: a used device port is told to the person and the agent` | same | `python3 -m http.server 2217 --bind 127.0.0.1` runs in `dev-b` before two devices are given. A program in `dev-b` reaches the second device at 2218. `runPrompt` of `mindhead devices` and `runCli(["devices"], { home: target.home })` contain `The port 2217 is in use by a program in the workspace.` |
 
 **Acceptance**
 
@@ -1348,7 +1348,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DEV-23: a client with the sequence of a load tool gets its answers` | `tests/e2e/device-tool.test.ts` | The output of `runPrompt` ends with `c00108c0`. `runCli(["devices"])` during the run contains `in use by <workspace>`. |
+| `DEV-23: a client with the sequence of a load tool gets its answers` | `tests/e2e/device-tool.test.ts` | The output of `runPrompt` ends with `c00108c0`. `runCli(["devices"], { home: target.home })` during the run contains `in use by <workspace>`. |
 | `DEV-28 DEV-27: the line changes of the tool reach the controller as pairs` | same | The debug log of the controller has, in this sequence, `dtr=off rts=on`, `dtr=on rts=off` and `dtr=off rts=off`, and no line with `dtr=on rts=on`. |
 
 **Acceptance**
@@ -1359,7 +1359,7 @@ bun scripts/dev/demo-m6-s2.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail` for each test target; five lines `STEP <n> OK` and `M6-S2 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail` for each test target; five lines `STEP 1 OK` to `STEP 5 OK` and `M6-S2 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The client program waits for each answer before the next command.

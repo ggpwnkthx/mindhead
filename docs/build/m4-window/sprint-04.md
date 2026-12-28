@@ -437,7 +437,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. `decisionEntries` never drops a question, a request or a confirmation because its workspace is `unreachable` or `stopped`.
 2. In `inbox-facts.ts`, keep the last agent state of each workspace that was `running`. If the workspace is now `unreachable` and that state was `waiting` or `signed-out`, `decisionEntries` keeps the entry `harness-prompt` or `signed-out` with the same `id` and `at`, and sets `lastKnown: true`.
 3. In `entry-actions.tsx`, export `actionCondition`. `store` is always `now`. `delivery` (an answer that goes to the agent) and `terminal` (an input in the terminal) are `after-contact` for a workspace with `shown` `unreachable`, with its cause.
-4. Export `EntryAction`. For `delivery` after the contact, its control stays on, with the text "Mindhead sends this when the contact comes back." For `terminal` after the contact, it sets the control to off and shows the cause.
+4. Export `EntryAction`. For `delivery` after the contact, its control stays on, with the text "Mindhead sends this when the contact comes back." For `terminal` after the contact, it sets the control to off and shows the `cause` of `actionCondition` below it.
 5. In `decision-entries.tsx`, use `EntryAction` with `terminal` for the link of `harness-prompt`. An entry with `lastKnown: true` shows "Last known before the loss of contact". M4-S4-T06 uses `delivery` for the answer.
 
 **Tests**

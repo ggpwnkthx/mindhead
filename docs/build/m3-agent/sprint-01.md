@@ -605,7 +605,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
   - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, changes: StateChanges): void; view(): LinkStatusView | undefined; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]> }` (M2-S6-T08b)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } // also hostId, projectId, deps, clock, engine, directory, addWorkspace, read, stop` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } // also hostId projectId deps clock engine directory addWorkspace read stop` (M2-S7-T01b)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** A handler reads the last checked status of a workspace, and a test calls a handler on the parts of the lifecycle bench.
@@ -885,7 +885,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `STO-3: a change that the store refuses gives its cause` | `src/server/serve.test.ts` | `agent.seen` gives `failure` with the reason `store-not-writable`. `error.cause` is the message of the store and is not empty, and `state` has no seen mark. |
+| `STO-3: a change that the store refuses gives its cause` | `src/server/serve.test.ts` | `agent.seen` gives `failure` with the reason `store-not-writable`. `error.cause` contains `disk refused the write`, and `state` has no seen mark. |
 | `STO-13: no request is answered before the start ends` | same | `start` waits for a promise of the test, and the option `port` is a port that `listenOnFreePort` gave and closed. Until the test ends the promise, a connection to the port is refused. After it, `state` gives `success`. |
 | `STO-42: a second client is served after an error in one record` | same | The value of one of two workspace records in `store.db` is `{`. The call of the first client gives `failure` with `object-not-known`. The call of the second gives `success` with the other workspace. |
 

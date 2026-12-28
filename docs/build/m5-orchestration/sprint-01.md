@@ -741,7 +741,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `AGC-17: an answer is recorded one time` | `src/controller/agent-command/answers.test.ts` | `api-1` asks. `agent.answer` of `lead-shop` with the identifier and `3000` gives `success`, and `agent.answered` of `api-1` gives `3000`. A second answer `4000` gives `question_ended`, and the record keeps `3000`. |
 | `AGC-17: an answer of a different agent is refused` | same | `agent.answer` of `lead-blog` with the identifier of the question of `api-1` gives `question_not_known`. |
-| `AGC-18: an answer by name needs exactly one open question` | same | `api-1` asks two times. `agent.answer` with the target `api` gives `question_not_unique`, and the message has the two identifiers. After one answer by identifier, the target `api` succeeds. |
+| `AGC-18: an answer by name needs exactly one open question` | same | `api-1` asks two times. `agent.answer` with the target `api` gives `question_not_unique` with `api has 2 open questions: <first identifier>, <second identifier>. Use the identifier.` After one answer by identifier, the target `api` succeeds. |
 | `AGC-18: a name without an open question is refused` | same | The target `api` without a question gives `question_not_unique` with `api has 0 open questions`. |
 
 **Acceptance**
@@ -1445,7 +1445,7 @@ bun scripts/dev/demo-m5-s1.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M5-S1 DEMO PASSED`; exit code 0.
+Expected: `4 pass`, `0 fail`; five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M5-S1 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script waits for each text with a time limit of 120 seconds.

@@ -439,8 +439,8 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DLV-16: send without --force at a question is refused` | `tests/e2e/delivery.test.ts` | After step 6, `runCli(["send", "demo", "y"])` has `exitCode` 1, its `stderr` contains `The harness asks: "go"`, and `waitForText(workspace, "answer:", 2000)` gives `failure` with `not_seen`. |
-| `DLV-16 DLV-17: send --force answers the question of the harness` | same | After step 6, `runCli(["send", "demo", "y", "--force"])` has `exitCode` 0 and its `stderr` contains `The harness asks: "go"`. Then `waitForText(workspace, "answer: y")` gives `success`. |
+| `DLV-16: send without --force at a question is refused` | `tests/e2e/delivery.test.ts` | After step 6, `runCli(["send", "demo", "y"], { home: target.home })` has `exitCode` 1, its `stderr` contains `The harness asks: "go"`, and `waitForText(workspace, "answer:", 2000)` gives `failure` with `not_seen`. |
+| `DLV-16 DLV-17: send --force answers the question of the harness` | same | After step 6, `runCli(["send", "demo", "y", "--force"], { home: target.home })` has `exitCode` 0 and its `stderr` contains `The harness asks: "go"`. Then `waitForText(workspace, "answer: y")` gives `success`. |
 
 **Acceptance**
 

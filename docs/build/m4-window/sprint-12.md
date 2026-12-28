@@ -226,7 +226,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 3. Show the processor load, the free memory and the free volume space, each with `KnownValue` and the time of the read. Without `load`, show "not known: the host was not examined".
 4. For `containersKnown: false` of a host in the state `online`, show "The containers of this host are not known." with the cause of the host.
 5. For `facts.nesting.ok: false`, show "A nested engine is not possible:" and `reason`, which has the condition and the repair of table 2. Without `nesting`, show it as not known.
-6. For the state `offline`, show the cause with `VisibleText`. If the cause contains `mindhead host login`, show the command `mindhead host login <name>` as a code line with the button "Copy". Remove the present line of `HostSettings` with this command.
+6. For the state `offline`, show `cause` of the host object with `VisibleText`. If the cause contains `mindhead host login`, show the command `mindhead host login <name>` as a code line with the button "Copy". Remove the present line of `HostSettings` with this command.
 
 **Tests**
 
@@ -642,7 +642,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. For `more: true`, show "This list is not complete." and the button "More", which reads the next `page` and adds its issues. A failed next page keeps the issues that are there and shows its cause.
 3. Each issue has "Start an agent", which opens `#/new` with the items `project` and `issue`.
 4. For a failure and a result that is not known, show "The issues are not known: <cause>" with "Try again", and no table. An empty answer with success shows "The project has no open issues."
-5. In `git-cause.tsx`, export `GitCause`. It shows the cause. If the cause contains `mindhead login`, it also shows the git host of `source` and the command `mindhead login <scheme>://<host and port>` as a code line with "Copy". Use it here and for `refresh.cause` in `ProjectFacts`.
+5. In `git-cause.tsx`, export `GitCause`. It shows the text `cause` with `VisibleText`. If this text contains `mindhead login`, it also shows the git host of `source` and the command `mindhead login <scheme>://<host and port>` as a code line with "Copy". Use it here and for `refresh.cause` in `ProjectFacts`.
 
 **Tests**
 

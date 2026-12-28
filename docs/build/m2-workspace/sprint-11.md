@@ -71,7 +71,7 @@ Expected: exit code 0; `0 requirements without a test`; `23`, the number of carr
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `IMG-18: an absent certificate file gives its path` | `src/controller/images/product-build.test.ts` | `caFile` `/absent/ca.pem` gives `failure` with `file_not_readable`, and the message contains `/absent/ca.pem`. |
+| `IMG-18: an absent certificate file gives its path` | `src/controller/images/product-build.test.ts` | `caFile` `/absent/ca.pem` gives `failure("file_not_readable", "The certificate file /absent/ca.pem is not readable.")`. |
 | `IMG-18: the build values come from the settings` | same | With `baseImage` `registry.example/ubuntu:1`, `network` `host` and the registry `http://127.0.0.1:9`, `settings` has the three values and an empty list of certificates. With `DEFAULT_GLOBAL_SETTINGS`, `osImage` is `DEFAULT_OS_IMAGE`. |
 | `IMG-18: a start with an absent certificate file starts no build` | `src/controller/lifecycle/start-images.test.ts` | The bench has only one step `images`, which calls the function of `productImages` with a builder that counts its calls. `startWorkspace` with `first_start` gives a `failure` whose message contains `/absent/ca.pem`. The count is 0, and no engine call starts with `create`. |
 
@@ -126,9 +126,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-25: a bad file at the start of the controller refuses a workspace` | `src/controller/lifecycle/settings-refusal.test.ts` | The bench gets a `directory` whose `config.json` has the text `{`. `createWorkspace` gives `failure` with `settings_not_correct`, and the message contains the path of the file. The store has 0 workspaces, and `engine.calls()` is empty. |
+| `PRJ-25: a bad file at the start of the controller refuses a workspace` | `src/controller/lifecycle/settings-refusal.test.ts` | The bench gets a `directory` whose `config.json` has the text `{`. `createWorkspace` gives `failure` with `settings_not_correct`, and the text starts with `The global settings file <bench directory>/config.json is not correct.` The store has 0 workspaces, and `engine.calls()` is empty. |
 | `PRJ-24: a file that became bad keeps the last values for a new workspace` | same | The file has the registry `http://127.0.0.1:9` at first and then the text `{`. `createWorkspace` gives `success`, and `productBuild` with `settings().settings` has the registry `http://127.0.0.1:9`. |
-| `PRJ-18: a project setting that is not correct refuses the start` | same | The project record has the harness `harness-x`, and `known.harnesses` is an empty set. `createWorkspace` gives `failure` with `setting_not_correct`, and the message contains `harness-x`. The store has 0 workspaces, and `engine.calls()` is empty. |
+| `PRJ-18: a project setting that is not correct refuses the start` | same | The project record has the harness `harness-x`, and `known.harnesses` is an empty set. `createWorkspace` gives `failure` with `setting_not_correct`, and the text starts with `harness: harness-x is not correct.` The store has 0 workspaces, and `engine.calls()` is empty. |
 
 **Acceptance**
 

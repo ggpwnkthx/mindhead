@@ -157,7 +157,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. The window component of `harness-prompt` shows the question as a quote through `VisibleText`, with the link to the terminal. Without a question, it shows "The agent waits for an answer in its terminal."
-2. The window components of the two new kinds show the cause, the agent and the next step.
+2. The window components of the two new kinds show `cause` of the entry, the name of its workspace and one next step: "Look at the terminal of the agent." for `status-source`, and "To use it again, take it over on the page of the hosts." for `lost-ownership` (addition to the specification).
 3. Register the kinds `status-source` and `lost-ownership` with `registerEntry` in `failure-entries.tsx`. The second one has a link to the hosts, where the person can take over the workspace again.
 
 **Tests**
@@ -689,7 +689,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `pull-dialog.tsx`, export `PullDialog`. The command "Copy the branch to a directory" in `commands.tsx` opens it. It has the field "Directory of the repository" and the check box "All branches", and sends `workspace.pull`.
 2. Before the call, read `repo.status`. For `dirty: true`, show "<dirtyFiles> files have changes that are not in a commit. They are not copied." If `dirty` is `not_known` or the read failed, show "It is not known if there are changes without a commit."
 3. After the success, show each branch with its commit and the command `git switch <branch>`. For `leftOut: true`, show "Changes that are not in a commit are not copied." also here.
-4. For a failure, show the cause with `ActionResult`, and keep the typed directory.
+4. For a failure, show `ActionResult` with the state of `useAction`, and keep the typed directory.
 
 **Tests**
 

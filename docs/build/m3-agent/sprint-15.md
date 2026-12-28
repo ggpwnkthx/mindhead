@@ -179,7 +179,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | `HST-48: an offline host has the time of the last good check` | same | A report with `state: "offline"` and `lastGoodCheck` 1767225600000 gives a line that contains `last good check: ` and `2026-01-01`. |
 | `HST-22: the warning has the repair` | same | A report with the warning `The containers end at the logout. Run: loginctl enable-linger dev` gives the line `Warning: The containers end at the logout. Run: loginctl enable-linger dev`. |
 | `HST-14 HST-24: the causes and the repairs are in the output` | same | A report with two engine causes and the failed condition `tun` gives a `stdout` with the two causes and the text `Repair: `. |
-| `HST-42: a real host has its free memory with a time` | `tests/e2e/command-output.test.ts` | `runCli(["host", <name of the target host>])` has `exitCode` 0, and three lines of `stdout` contain `(read `. |
+| `HST-42: a real host has its free memory with a time` | `tests/e2e/command-output.test.ts` | `runCli(["host", <name of the target host>], { home: target.home })` has `exitCode` 0, and three lines of `stdout` contain `(read `. |
 
 **Acceptance**
 
@@ -443,7 +443,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `IMG-41: the command prints the last 40 lines` | `src/cli/commands/explanation.test.ts` | The explanation is `buildErrorText` of 100 lines `line 1` to `line 100`. `logs red` prints `line 61` and `line 100`, and does not print `line 60`. |
 | `IMG-42: the command prints that the cause is not known` | same | The explanation is `buildErrorText` with the cause `not_known`. The line of `stdout` with `Cause: ` contains `not known`. |
 | `LFC-39: the command prints the error text of the failed step` | same | The stored explanation is `step text 7`, the error text of a failed step without the other parts. `logs <workspace>` prints `step text 7`. |
-| `IMG-40: a real failed build has its explanation in one command` | `tests/e2e/command-output.test.ts` | After step 5, `runCli(["logs", "red"])` has `exitCode` 0, and `stdout` contains `Cause: ` and `Next step: `. |
+| `IMG-40: a real failed build has its explanation in one command` | `tests/e2e/command-output.test.ts` | After step 5, `runCli(["logs", "red"], { home: target.home })` has `exitCode` 0, and `stdout` contains `Cause: ` and `Next step: `. |
 
 **Acceptance**
 
@@ -655,7 +655,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | `IMG-33: status marks a workspace with an older image` | same | With `olderImage: true`, `run(["status"])` prints `red uses an older image. Run "mindhead restart red" to move it.` |
 | `IMG-39: ls shows the image and the last line` | same | With `building: { type: "base", line: "Get:1 packages" }`, `ls` prints `red: image base: Get:1 packages`. After a change of the line by the test, a second `ls` prints the new line. |
 | `DGN-39: ls gives the command for the explanation` | same | With `shown: "error"`, `ls` prints `red: the start failed. Read the explanation: mindhead logs red`. |
-| `LFC-7: a real workspace without an answer is unreachable` | `tests/e2e/command-output.test.ts` | After step 5, the row of `red` in `runCli(["ls"])` contains `unreachable` and not `stopped`. After `unpause`, it contains `running` again. |
+| `LFC-7: a real workspace without an answer is unreachable` | `tests/e2e/command-output.test.ts` | After step 5, the row of `red` in `runCli(["ls"], { home: target.home })` contains `unreachable` and not `stopped`. After `unpause`, it contains `running` again. |
 
 **Acceptance**
 
@@ -1042,7 +1042,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-11: a refused value has its setting and the permitted values` | `src/cli/commands/project-set.test.ts` | A real store with the project `shop`, through `serveController`. `runCli(["project", "set", "shop", "--cpus", "2", "--memory", "4g"])` has `exitCode` 1. `stderr` contains `--memory`, `4g` and `1024`, and does not contain `--cpus`. |
+| `PRJ-11: a refused value has its setting and the permitted values` | `src/cli/commands/project-set.test.ts` | A real store with the project `shop`, through `serveController`; `home` is the `MINDHEAD_HOME` of its controller. `runCli(["project", "set", "shop", "--cpus", "2", "--memory", "4g"], { home })` has `exitCode` 1. `stderr` contains `--memory`, `4g` and `1024`, and does not contain `--cpus`. |
 | `PRJ-11: one bad value changes nothing` | same | After the same command, the record of `shop` has the same limits as before. |
 | `PRJ-63: allow tells that agents publish without an approval` | same | `project set shop --publish allow` has `exitCode` 0, and `stderr` contains `Agents of this project then publish without a further approval.` |
 | `PRJ-63: ask gives no such text` | same | `project set shop --publish ask` has an empty `stderr`. |
@@ -1089,7 +1089,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-50: the projects that use the host are in the error` | `src/cli/commands/host-rm.test.ts` | A real store with the host `one` and the projects `shop` and `blog` that have it as their default host. `runCli(["host", "rm", "one"])` has `exitCode` 1, `stderr` contains `shop` and `blog`, and the record of `one` stays. |
+| `HST-50: the projects that use the host are in the error` | `src/cli/commands/host-rm.test.ts` | A real store with the host `one` and the projects `shop` and `blog` that have it as their default host, through `serveController`; `home` is the `MINDHEAD_HOME` of its controller. `runCli(["host", "rm", "one"], { home })` has `exitCode` 1, `stderr` contains `shop` and `blog`, and the record of `one` stays. |
 | `HST-60: an object that stays has its cause` | same | `host.remove` answers with `stayed: [{ name: "volume mindhead-repo-ab", cause: "volume is in use" }]`. `stdout` has the line `stays on one: volume mindhead-repo-ab: volume is in use`. |
 | `HST-60: a host without an object says so` | same | With an empty list, `stdout` contains `one has no object of this controller`. |
 

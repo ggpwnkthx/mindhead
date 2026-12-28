@@ -622,7 +622,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `saved-work.ts`, export `listSavedWork`. It runs `for-each-ref --format=%(refname) %(objectname) refs/mindhead/` in the mirror with `runGit`.
 2. Export `bundleSavedWork`. It runs `bundle create <target> --glob=refs/mindhead/*` without an excluded commit, thus the bundle has the full history of these references. A mirror without saved work gives `refs: 0` and no file, because git refuses an empty bundle.
-3. Then it runs `bundle verify <target>` in a new empty bare repository. A failure gives `git_failed` and stops the backup: a backup that leaves out saved work is not a success.
+3. Then it runs `bundle verify <target>` in a new empty bare repository. A failure gives `failure("git_failed", "git cannot read the saved work of the project <project identifier>: <text of git>")` and stops the backup: a backup that leaves out saved work is not a success.
 4. Export `lfsObjects`. It lists the objects with `rev-list --objects --glob=refs/mindhead/*`, gets their sizes with `cat-file --batch-check`, and reads each blob below 1024 bytes with `cat-file --batch`. A blob that starts with `version https://git-lfs.github.com/spec/v1` gives its value of `oid sha256:`.
 5. In `createBackup`, add for each mirror of the data directory the parts `mirrors/<project identifier>.bundle` and `lfs/<oid>`, each `oid` one time. The data is in the directory `gitExtras(<project identifier>)` of `controllerFiles`. Put the `oid` values of each project into `lfsOf`, and an `oid` without data into `absentLfs`.
 6. Do this also for a mirror without a project record (PRJ-59). Take the names of the mirrors from the data directory and not from the store. Give the sum of the references as `savedWorks`.
@@ -636,7 +636,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `INS-28: git reads two saved works from the backup` | `src/controller/installation/saved-work.test.ts` | A mirror has two references below `refs/mindhead/` that are in no branch. After `createBackup`, `git fetch <bundle> 'refs/mindhead/*:refs/mindhead/*'` into an empty bare repository gives the two commits, and `git fsck` exits with 0. `savedWorks` is 2. |
 | `INS-28: a mirror of a removed project is there` | same | A mirror `gone1234` without a project record gives the part `mirrors/gone1234.bundle`. |
 | `INS-28: Git LFS data of the saved work is there` | same | A saved commit has a pointer file. The part `lfs/<oid>` has the SHA-256 `<oid>`, and `lfsOf` has it. After the deletion of the data, `absentLfs` has the `oid`. |
-| `INS-28: a damaged mirror stops the backup` | same | The object file of a saved commit is deleted. The result is `git_failed` with the project identifier in the message, and no backup file is there. |
+| `INS-28: a damaged mirror stops the backup` | same | The object file of a saved commit is deleted. The result is `git_failed`, its text starts with `git cannot read the saved work of the project <project identifier>: `, and no backup file is there. |
 
 **Acceptance**
 
@@ -757,7 +757,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-30: one changed byte refuses the whole file` | `src/controller/installation/recover.test.ts` | For each part, also for `credentials.age` with the correct passphrase, one changed byte gives `part_damaged` with the part name in the message. The hash of each file in the directories is equal, and there is no `.before-recover-` directory. |
+| `INS-30: one changed byte refuses the whole file` | `src/controller/installation/recover.test.ts` | For each part, also for `credentials.age` with the correct passphrase, one changed byte gives `part_damaged` with `The part <name> is damaged.` The hash of each file in the directories is equal, and there is no `.before-recover-` directory. |
 | `INS-30: a refused member changes no file` | same | An archive with the additional member `../x` gives `member_refused`. The parent directory has no new entry. |
 | `INS-32: the earlier data is kept` | same | Directories with a store, a setting and a mirror give three paths in `kept` with equal contents. After the recovery, the store has the records of the backup, and `for-each-ref refs/mindhead/` gives the saved work. |
 | `INS-31: a running controller stops the recovery` | same | The test holds the store with `openStore`. The result is `controller_runs`, and the hash of each file is equal. |
@@ -1316,7 +1316,7 @@ bun scripts/dev/demo-m6-s5.ts
 bun run check
 ```
 
-Expected: exit code 0; five lines `STEP <n> OK` and `M6-S5 DEMO PASSED`; exit code 0.
+Expected: exit code 0; five lines `STEP 1 OK` to `STEP 5 OK` and `M6-S5 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script leaves no container, no volume and no directory.

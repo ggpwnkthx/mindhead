@@ -165,7 +165,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CLI-19 SNP-26: the printed path and reference give the file` | `tests/e2e/rm-output.test.ts` | After `rm` with the answer `y`, `git -C <mirror> show <reference>snapshot:kept.txt` through `runProgram` prints `kept`. The engine has no container of the workspace. |
-| `CLI-55: an omitted item keeps the workspace` | same | `runCli(["rm", <name>])` for the workspace with `closed.txt` has `exitCode` 1. The output contains `closed.txt` and `--force`, and the main container still runs. |
+| `CLI-55: an omitted item keeps the workspace` | same | `runCli(["rm", workspace.name], { home: target.home })` for the workspace with `closed.txt` has `exitCode` 1. The output contains `closed.txt` and `--force`, and the main container still runs. |
 | `CLI-54: a failed snapshot is shown before the question` | same | `runWithAnswer` with `rm <name> --force` and the answer `y`: the `output` has the failure of the snapshot before `[y/N]`. Afterwards the workspace is absent from `ls`. |
 | `CLI-54 CLI-19: the confirmed loss is in the record and in the output` | same | After the same command, `output` contains `Nothing was saved: `, and the object of `mindhead removed --json` has `lossConfirmed: true`. |
 | `SNP-26: the omitted items of a confirmed removal are printed` | same | `rm --force` with `y` for the workspace with `closed.txt` prints `Not saved: closed.txt: ` with a cause that is not empty. |
@@ -863,7 +863,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `TRN-4: the local host starts no ssh` | `src/controller/transport/route-choice.test.ts` | One command to each of the two hosts: the log of the program `ssh` has 1 entry, and it has the target of the remote host. |
-| `HST-6: a second host with the same target and port is refused` | `tests/e2e/two-hosts.test.ts` | After `addSecondHost`, `runCli(["host", "add", <the same target>, "--port", <the same port>, "--name", "third", "--logins", "off"])` has `exitCode` 1, and `status` has no `third`. |
+| `HST-6: a second host with the same target and port is refused` | `tests/e2e/two-hosts.test.ts` | After `addSecondHost`, `runCli(["host", "add", <the same target>, "--port", <the same port>, "--name", "third", "--logins", "off"], { home: target.home })` has `exitCode` 1, and `status` has no `third`. |
 | `HST-8: a host without a connection stays with its cause` | same | With a port where no server listens, `host add` has `exitCode` 0. `mindhead host <name>` prints `offline` and a line that contains `no connection`. |
 | `HST-8: a host that lost its connection stays in the list` | same | After `disconnect` and three host checks, `status` has the row of `second` with `offline`. |
 

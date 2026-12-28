@@ -472,7 +472,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRD-31: the default harness of a new project is supported` | `src/controller/definition/harness-permission.test.ts` | The entry of `PROJECT_SETTINGS` with the option `--harness` has the default `claude`, and its `supportLevel` is `supported`. |
-| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, `runInProcess("lead-shop", ["spawn", "--harness", "scripted", "x"])` ends with 1, has the message of step 2, and makes no task record. With `harnesses: ["claude", "scripted"]`, the task gets its workspace. |
+| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, `runInProcess("lead-shop", ["spawn", "--harness", "scripted", "x"])` ends with 1, prints `scripted is experimental, and the person did not permit it. You can use: claude. A person permits it with: mindhead orchestrate --agents claude,scripted`, and makes no task record. With `harnesses: ["claude", "scripted"]`, the task gets its workspace. |
 | `PRD-32: a removed permission holds a task that waits` | same | A planned task with `scripted` whose permission the person removes makes no call of `start` and has the cause `experimental_not_permitted`. |
 
 **Acceptance**
@@ -1235,7 +1235,7 @@ bun run trace M6-S8
 bun run check
 ```
 
-Expected: five lines `STEP <n> OK` and the last line `M6-S8 DEMO PASSED`; `0 requirements without a test`; exit code 0.
+Expected: five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M6-S8 DEMO PASSED`; `0 requirements without a test`; exit code 0.
 
 **Done when**
 - [ ] The demonstration writes no file below `docs/`.
