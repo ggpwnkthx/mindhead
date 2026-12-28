@@ -163,7 +163,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `GUIDE_EXAMPLES` in `src/testing/guide-text.ts`: `const GUIDE_EXAMPLES: Record<string, string> // the value for each <...> of the guide` (M5-S5-T02)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
-  - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord> // key [hostId]; name, sshTarget?, engine?, loginPolicy, workspaceMaximum?` (M0-S3-T02)
+  - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
 **Goal.** The orchestrator knows when to ask the person, where a task can run and what a task prompt needs.
@@ -253,7 +253,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `setTaskDone` in `src/testing/agent-bench.ts`: `setTaskDone(name: string): Promise<void> // a member of AgentBench; sets the status "done" and runs the task queue` (M5-S2-T03)
   - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
-  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
+  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
 **Goal.** The orchestrator divides work between tasks correctly and changes no code itself.
@@ -300,7 +300,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `readGuide` in `src/testing/guide-text.ts`: `readGuide(): Guide // the guide of the build tree` (M5-S5-T01)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
-  - `questionKind` in `src/shared/records/tasks.ts`: `const questionKind: RecordKind<QuestionRecord> // key [senderId, questionId]` (M0-S3-T06)
+  - `questionKind` in `src/shared/records/messages.ts`: `const questionKind: RecordKind<QuestionRecord>` (M0-S3-T06b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
   - `told` in `src/testing/agent-bench.ts`: `told: { key: string; what: string; cause: string; nextStep: string }[] // a member of AgentBench; the notices for the person` (M5-S2-T05b)
   - `beginAttempt` in `src/controller/supervision/attempts.ts`: `beginAttempt(ctx: AgentCommandContext, projectId: string, taskId: string): Promise<Outcome<{ number: number; record: AttemptRecord }>>` (M5-S2-T02)
@@ -358,7 +358,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `repositoryOf` in `src/testing/agent-bench.ts`: `repositoryOf(workspace: string): string // a member of AgentBench; the directory of its real git repository` (M5-S4-T01)
   - `testRun` in `src/testing/agent-bench.ts`: `testRun(commit: string, state: string, options?: { uncommitted?: boolean; failedTests?: string[] }): Promise<string> // a member of AgentBench; writes a test run of lead-shop` (M5-S4-T05)
   - `testCommand` in `src/testing/agent-bench.ts`: `testCommand: Outcome<Found<string>> // a member of AgentBench; at the start success(ABSENT)` (M5-S4-T05)
-  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
+  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
 **Goal.** The orchestrator examines the changes, merges them and tests exactly the commit that it accepts.
@@ -497,7 +497,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `readGuide` in `src/testing/guide-text.ts`: `readGuide(): Guide // the guide of the build tree` (M5-S5-T01)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
-  - `publicationRequestKind` in `src/shared/records/tasks.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord> // key [workspaceId, requestId]; commit, branch, title, body, decision?, actor?, reason?` (M0-S3-T06)
+  - `publicationRequestKind` in `src/shared/records/messages.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord>` (M0-S3-T06b)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
 **Goal.** The orchestrator tests the final branch, leaves the publication decision to the person, and reports what is done and what is left.
@@ -514,7 +514,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GDE-30: all tests run on the final branch before a publication` | `src/supervisor/guides/publication.test.ts` | The sentence of step 2 is before the first `mindhead publish` of the section. |
-| `GDE-31: only the person decides about a publication` | same | The section has the four sentences of step 3. `runInProcess("lead-shop", ["publish"])` with the setting `ask` prints `The request is open.`, and its record of `publicationRequestKind` has no decision. |
+| `GDE-31: only the person decides about a publication` | same | The section has the four sentences of step 3. `runInProcess("lead-shop", ["publish"])` with the setting `ask` prints `The request is open.`, and its record of `publicationRequestKind` has the `state` `open`. |
 | `GDE-32: a report has the result and the work that is left` | same | The list has the four starts of step 5, and the section has the sentence about a partial result. |
 
 **Acceptance**
@@ -846,21 +846,22 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
-  - `writeScriptedDefinition` in `src/testing/scripted-harness/definition.ts`: `writeScriptedDefinition(configDir: string): Promise<void>` (M3-S3-T02)
+  - `writeScriptedDefinition` in `src/testing/scripted-harness/definition.ts`: `writeScriptedDefinition(directories: MindheadDirectories): Promise<void>` (M3-S3-T02b)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `readGuide` in `src/testing/guide-text.ts`: `readGuide(): Guide // the guide of the build tree` (M5-S5-T01)
   - `ORCHESTRATE_COMMANDS` in `src/cli/commands/orchestrate.ts`: `const ORCHESTRATE_COMMANDS: CommandSpec[]` (M5-S2-T01b)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
+  - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
 
 **Goal.** The workspace image has the guide, and one script shows an orchestrator that follows it.
 
 **Steps**
-1. In `orchestrator-guide.test.ts`, use `forEachTarget("guide", (target) => { ... })`, `serveController` and the harness `scripted`. Start the orchestrator with `runCli(["orchestrate", "$ mindhead guide | wc -w"])`.
-2. Test 2: end the controller. Run `/opt/mindhead/bin/mindhead guide` in the main container with `runProgram` and the engine program of the target: `exec -e MINDHEAD_ROLE=orchestrator <main container> ...`.
-3. In `demo-m5-s5.ts`, start `dist/mindhead serve` on a temporary `MINDHEAD_HOME`. Step 1 starts an orchestrator with a goal and prints its first prompt. Step 2 prints the first 20 lines and the number of words of `mindhead guide` from its terminal.
+1. In `orchestrator-guide.test.ts`, use `forEachTarget("guide", (target) => { ... })`, `startServe(target.home)` and the harness `scripted`. Start the orchestrator with `runCli(["orchestrate", "$ mindhead guide | wc -w"])`.
+2. Test 2: call `stop()` of the server. Run `/opt/mindhead/bin/mindhead guide` in the main container with `runProgram` and the engine program of the target: `exec -e MINDHEAD_ROLE=orchestrator <main container> ...`.
+3. In `demo-m5-s5.ts`, start `dist/mindhead serve` on a temporary `MINDHEAD_HOME`, after `writeScriptedDefinition` for the `resolveDirectories` of this home. Step 1 starts an orchestrator with a goal and prints its first prompt. Step 2 prints the first 20 lines and the number of words of `mindhead guide` from its terminal.
 4. Step 3 sends the orchestrator the commands of the section `Ordinary task` with `mindhead say`, one after the other, for a second scripted agent that makes one commit. Print the board with `done`.
 5. Step 4 runs `bun scripts/guide/check-evaluation.ts` and prints its refusal: no trial exists.
 6. Print `STEP <n> OK: <text>` after each step and `M5-S5 DEMO PASSED` as the last line. Exit with 1 at the first step that fails. Remove all objects at the end, also after a failure.
