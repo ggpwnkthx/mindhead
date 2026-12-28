@@ -5,7 +5,7 @@ Sprint: M6-S4
 Depends on: M6-S3
 Requirements: HST 27-33; CLI 40, 64-65; DGN 25, 27, 30-38, 49
 Specifications: docs/specs/hosts/hosts.md, docs/specs/interfaces/command-line.md, docs/specs/quality/diagnostics.md
-Tasks: 12
+Tasks: 24
 New dependencies: none
 
 ## Goal
@@ -24,16 +24,17 @@ podman info --format '{{.Host.Security.Rootless}}'
 grep -cE '^[0-9a-f]{32}$' /etc/machine-id
 ```
 
-Expected: exit code 0; at least one test for each of the three requirements (the first `mindhead doctor` of M3-S2, the removal of images of M1-S4, the audit of M2-S2); `true`; `1`. In a container, `/etc/machine-id` can be empty. The controller then does not start after M6-S4-T11, thus a person must first give the container a value.
+Expected: exit code 0; at least one test for each of the three requirements (the first `mindhead doctor` of M3-S2, the removal of images of M1-S4, the audit of M2-S2); `true`; `1`. In a container, `/etc/machine-id` can be empty. The variable `MINDHEAD_MACHINE_VALUE` with 32 hexadecimal digits then takes its place (M2-S9-T02b).
 
 ## Deliveries
 
-- D1: `mindhead doctor` gives a check result with its cause for each check, and changes no workspace (M6-S4-T01, M6-S4-T02, M6-S4-T03, M6-S4-T04).
-- D2: `mindhead doctor <host> --deep` does the seven steps with the container options of a workspace, and leaves nothing on the host (M6-S4-T05, M6-S4-T06).
-- D3: The fault report has the parts of table 5 of Diagnostics and no secret (M6-S4-T07, M6-S4-T08, M6-S4-T09).
-- D4: `mindhead prune` removes only old Mindhead objects that no workspace uses (M6-S4-T10).
-- D5: `mindhead logs` and `mindhead report-fault` work without a controller, and `mindhead token replace` prints a new sign-in link (M6-S4-T09, M6-S4-T12). `mindhead recover`, `mindhead downgrade` and `mindhead backup` come in M6-S5 with their part of CLI-63 and CLI-64.
-- D6: Two parts for M6-S5 are ready: a machine identifier that a copy of the directories does not keep, and a safe reader for backup archives (M6-S4-T11, M6-S4-T11).
+- D1: `mindhead doctor` gives a check result with its cause for each check, and changes no workspace (M6-S4-T01, M6-S4-T02, M6-S4-T03, M6-S4-T03b, M6-S4-T03c, M6-S4-T03d, M6-S4-T04).
+- D2: `mindhead doctor <host> --deep` does the seven steps with the container options of a workspace, and leaves nothing on the host (M6-S4-T05, M6-S4-T05b, M6-S4-T06, M6-S4-T06b, M6-S4-T13).
+- D3: The fault report has the parts of table 5 of Diagnostics and no secret (M6-S4-T07, M6-S4-T07b, M6-S4-T08, M6-S4-T09).
+- D4: `mindhead prune` removes only old Mindhead objects that no workspace uses (M6-S4-T10, M6-S4-T10b).
+- D5: `mindhead logs` and `mindhead report-fault` work without a controller, and `mindhead token replace` prints a new sign-in link (M6-S4-T09, M6-S4-T09b, M6-S4-T12, M6-S4-T12b). `mindhead recover`, `mindhead downgrade` and `mindhead backup` come in M6-S5 with their part of CLI-63 and CLI-64.
+- D6: A safe reader and a writer for backup archives are ready for M6-S5 (M6-S4-T11).
+- D7: Each event of table 2 of Diagnostics comes into the log through its subsystem (M6-S4-T14), and one script shows the sprint (M6-S4-T15).
 
 ## Tasks
 
@@ -43,27 +44,46 @@ Expected: exit code 0; at least one test for each of the three requirements (the
 - Depends on: none
 - Implements: DGN-25, DGN-49
 - Read: docs/specs/quality/diagnostics.md section 4.6 with table 3; docs/specs/interfaces/server-interface.md table 16 row `Check`
-- Files: create `src/controller/diagnostics/host-checks.ts`; create `src/controller/diagnostics/host-checks.test.ts`; change the controller file that answers `host.probe`
+- Files: create `src/controller/diagnostics/host-checks.ts`; create `src/controller/diagnostics/host-checks.test.ts`; create `src/controller/diagnostics/host-reads.ts`; change `src/controller/hosts/calls.ts`
+- Gives:
+  - `HOST_CHECKS` in `src/controller/diagnostics/host-checks.ts`: `const HOST_CHECKS: readonly { id: string; label: string }[] // nine entries`
+  - `HostReads` in `src/controller/diagnostics/host-checks.ts`: `type HostReads = { facts: Outcome<HostFacts, string>; nested: NestedEngineAnswer; volumesFreeBytes: Known<number>; images: Outcome<{ missing: string[] }>; hostTime: Outcome<number>; controllerTime: number }`
+  - `hostChecks` in `src/controller/diagnostics/host-checks.ts`: `hostChecks(reads: HostReads): Check[]`
+  - `readHost` in `src/controller/diagnostics/host-reads.ts`: `readHost(controller: Controller, hostId: string): Promise<Outcome<HostReads, "not_found" | "not_supported">>`
+- Uses:
+  - `Check` in `src/shared/api/types.ts`: `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }` (M4-S1-T01)
+  - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; at: number }` (M1-S2-T05)
+  - `hostAccess` in `src/controller/hosts/host-service.ts`: `hostAccess(controller: Controller, hostId: string): Outcome<HostAccess, "not_found" | "not_supported">` (M1-S2-T08)
+  - `examineHost` in `src/controller/hosts/examination.ts`: `examineHost(access: HostAccess, records: HostRecords, hostId: string): Promise<Outcome<HostFacts, "no_engine_answers">>` (M1-S2-T05)
+  - `engineIsOldEnough` in `src/controller/hosts/examination.ts`: `engineIsOldEnough(facts: EngineFacts): Known<boolean> // PRD-26: Podman 4.9, Docker 27.1` (M1-S2-T05)
+  - `readHostProgram` in `src/controller/engine-results/engine.ts`: `readHostProgram(route: HostRoute, clock: Clock, argv: string[], timeoutMs: number): Promise<Outcome<CommandOutput>>` (M1-S1-T07)
+  - `readLoad` in `src/controller/hosts/load.ts`: `readLoad(route: HostRoute, clock: Clock, volumeLocation: Known<string>, starts: { inProgress: number; failedInLastHour: number }): Promise<HostLoad> // freeVolumeBytes: Known<number>` (M1-S2-T11)
+  - `NestedEngineAnswer` in `src/controller/nested-engine/host-conditions.ts`: `type NestedEngineAnswer = { value: "possible" } | { value: "not_possible"; failed: { condition: string; repair: string }[] } | { value: "not_known"; cause: string }` (M2-S10-T10)
+  - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: HostFacts): NestedEngineAnswer` (M2-S10-T10)
+  - `currentImageNames` in `src/controller/images/definitions.ts`: `currentImageNames(controller: Controller, hostId: string): Promise<Outcome<{ always: string[]; projects: string[] }>> // the names of table 1 of Images for the present build inputs` (M1-S3-T12)
+  - `listMindheadImages` in `src/controller/images/image-list.ts`: `listMindheadImages(engine: EngineAccess): Promise<Outcome<MindheadImage[], EngineRefusal>>` (M1-S4-T01)
+  - `hostHandlers` in `src/controller/hosts/calls.ts`: `hostHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T06)
 
 **Goal.** `host.probe` gives nine check results for a host, and a check without an answer is `not known` and never `fail`.
 
 **Steps**
-1. In `host-checks.ts`, export `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }` and `type HostReads = { connection: Outcome<true>; facts: Outcome<HostFacts>; volumesFreeBytes: Outcome<number>; images: Outcome<{ missing: string[]; old: string[] }>; hostTime: Outcome<number>; controllerTime: number }`. Use the present type `HostFacts` of `src/shared/`.
-2. Export the pure function `hostChecks(reads: HostReads): Check[]`. It gives exactly these identifiers in this sequence: `connection`, `engine`, `support-level`, `seccomp`, `user-ids`, `nested-engine`, `resources`, `images`, `clock`.
-3. `unknown` of a read, and an absent field of `HostFacts`, give `not known` with the cause. `failure` gives `fail` with the cause. If `connection` is not `ok`, each other check is `not known` with `The host gave no answer.` Each result, also `ok`, has a cause text with the fact, for example `Podman 5.2.1, rootless`.
-4. `engine` is `fail` below Podman 4.9 or Docker 27.1. `support-level` is `ok` for `supported`, and `fail` with the word `experimental` for each other platform or engine. `nested-engine` uses `nesting` and names the condition and its repair. `images` is `fail` with the names of the missing or old images.
-5. `user-ids` is `ok` when the examination knows the fact. The text is `The user identifiers of a container are those of the host.` or `... are different from those of the host.`
-6. `clock` is `ok` for each known difference. From `CLOCK_WARNING_MS = 60000 // DGN-49`, its cause starts with `Warning:` and gives the difference in seconds and the direction. The controller reads its own time before and after the read of the host and uses the middle.
-7. Make `host.probe` do the host examination of HST-16 again, without a value from memory, and return `checks` and `facts`. Give each read its present time limits (HST-19, HST-20).
+1. In `host-checks.ts`, export `HOST_CHECKS` with these identifiers and labels in this sequence: `connection` `Connection`, `engine` `Engine`, `support-level` `Support level`, `seccomp` `Seccomp`, `user-ids` `User identifiers`, `nested-engine` `Nested engine`, `resources` `Resources`, `images` `Images`, `clock` `Clock`.
+2. Export `HostReads` and the pure function `hostChecks`. If `facts` is not `success`, `connection` is `fail` for `failure` and `not known` for `unknown`, with the cause of the read. Each other check is then `not known` with the cause `The host gave no answer.`
+3. Else `connection` is `ok` with `The host answered.` A value of `HostFacts` with `known: false` gives `not known` with its cause. Each result has a cause, also `ok`. `engine` is `fail` if `engineIsOldEnough` is known as `false`. Its text is `Podman 5.2.1, rootless` or `Docker 28.0.0, with root`.
+4. `support-level`: `ok` with `supported` for `x86_64` with rootless Podman or with Docker as root, else `fail` with `experimental: <processor>, <engine>`. `seccomp`: `ok` if `engine.seccomp` and `system.kernelSeccomp` are known as `true`, `fail` if one is known as `false`.
+5. `user-ids` is `ok` for a known `engine.userNamespace`: `false` gives `The user identifiers of a container are those of the host.` and `true` gives `The user identifiers of a container are different from those of the host.`
+6. `nested-engine`: `possible` is `ok`, `not_possible` is `fail` with `<condition>: <repair>` for each condition, `not_known` is `not known`. `resources` is `ok` with `<n> processors, <n> MiB memory, <n> MiB free for volumes`. `images` is `fail` with `Absent: <names>` if `missing` has a name.
+7. `clock`: `CLOCK_WARNING_MS = 60000 // DGN-49`. A known difference is `ok`. Its cause is `The difference is <n> s.` From 60000 ms, it is `Warning: the clock of the host is <n> s behind.` or `... <n> s ahead.` An `unknown` or a `failure` of `hostTime` or `images` gives `not known`.
+8. In `host-reads.ts`, export `readHost`. It calls `examineHost`, `decideNestedEngine`, `readLoad`, `currentImageNames` with `listMindheadImages`, and `readHostProgram` with `["date", "+%s"]` and 10000 ms. `controllerTime` is the middle of the times before and after `date`. In `calls.ts`, `host.probe` gives `hostChecks` of it as `checks`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-25: each check passes, fails and is not known` | `src/controller/diagnostics/host-checks.test.ts` | One table with three sets of reads for each of the nine identifiers gives the three results, each with a cause that is not empty. |
-| `DGN-25: a host without an answer gives not known for each other check` | same | `connection` `unknown` gives nine results, none is `ok` and none of the last eight is `fail`. |
-| `DGN-49: 60 seconds give a warning and 59 do not` | same | A difference of 59000 ms gives `ok` without `Warning`. 60000 ms, in the two directions, give `ok` with `Warning` and the number 60. |
-| `DGN-25: host.probe reads the host again` | same | With `fake-engine`, a changed version is in the second answer. |
+| `DGN-25: each check passes, fails and is not known` | `src/controller/diagnostics/host-checks.test.ts` | A table has for each of the nine identifiers one set of reads for `ok`, for `fail` and for `not known`. `user-ids`, `resources` and `clock` have no set for `fail`. The 24 results have the expected `result`, and no `cause` is empty. |
+| `DGN-25: a host without an answer gives not known for each other check` | same | `facts` is `unknown("no_answer", "x")`. There are nine results in the sequence of `HOST_CHECKS`, and each one has `not known`. |
+| `DGN-49: 60 seconds give a warning and 59 do not` | same | A difference of 59000 ms gives `ok` with `The difference is 59 s.` The differences 60000 and -60000 ms give `ok` with a cause that starts with `Warning: the clock of the host is 60 s`. |
+| `DGN-25: host.probe reads the host again` | same | `makeFakeEngine` gives the version 5.2.1 for the first `info` command and 5.3.0 for the second one. The cause of `engine` contains `5.2.1` in the first answer of `host.probe` and `5.3.0` in the second one. |
 
 **Acceptance**
 
@@ -75,36 +95,54 @@ bun run check
 Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `hostChecks` runs no command.
-- [ ] The nine identifiers are in one constant list.
+- [ ] `hostChecks` runs no command and reads no clock.
+- [ ] The nine identifiers are in `HOST_CHECKS` only.
 
-**Common mistakes.** An absent field is not a bad value. `seccomp: undefined` is `not known`, `seccomp: false` is `fail`.
+**Common mistakes.** A fact that is not known is not a bad value: `seccomp` with `known: false` is `not known`, and only `value: false` is `fail`.
 
 ### M6-S4-T02 Print the host examination with doctor
 
 - Size: medium
 - Depends on: M6-S4-T01
 - Implements: DGN-27, HST-32
+- Secondary: DGN-25, CLI-2
 - Read: docs/specs/interfaces/command-line.md table 1 rows `doctor`; docs/specs/hosts/hosts.md section 4.6, the last three paragraphs
-- Files: change `src/cli/commands/doctor.ts`; create `src/cli/commands/doctor.test.ts`; create `tests/e2e/doctor.test.ts`
+- Files: create `src/cli/commands/doctor.ts`; create `src/cli/commands/doctor.test.ts`; change `src/cli/commands/host.ts`; change `src/cli/commands/host.test.ts`; change `src/cli/command.ts`; create `tests/e2e/doctor.test.ts`
+- Gives:
+  - `DOCTOR_COMMANDS` in `src/cli/commands/doctor.ts`: `const DOCTOR_COMMANDS: CommandSpec[]`
+  - `checkRows` in `src/cli/commands/doctor.ts`: `checkRows(checks: Check[]): string[][] // identifier, result and cause of each check`
+  - `doctorCode` in `src/cli/commands/doctor.ts`: `doctorCode(checks: Check[], deciding: readonly string[]): 0 | 1 | 2`
+- Uses:
+  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
+  - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
+  - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
+  - `table` in `src/cli/output.ts`: `table(columns: string[], rows: string[][]): string` (M3-S2-T04)
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
+  - `selectHost` in `src/cli/select.ts`: `selectHost(name: string, hosts: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `host.probe` in `src/shared/api/hosts.ts`: `host.probe({ id: string; deep?: boolean }): { checks: Check[]; facts?: HostFacts }` (M3-S2-T06)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
 
 **Goal.** `mindhead doctor` shows each check of each host, ends with a code that a script can use, and changes no workspace.
 
 **Steps**
-1. Without a name, call `host.probe` for each host at the same time and print one table for each host, with the columns `CHECK`, `RESULT`, `CAUSE`. With the name of a host, do it for this host.
-2. If a host and a workspace have the name, print the two and change nothing (CLI-2). The examination of a workspace is a different card: for a workspace name, call `workspace.examine` and print its checks in the same form.
-3. End with 0 only if `engine` and `seccomp` are `ok` for each examined host (HST-32). A `fail` of one of them gives 1. A `not known` of one of them, without a `fail`, gives 2. The other checks do not change the code.
-4. If a call itself fails, print the error one time on standard error with its cause and next step, and use the code of the error.
-5. With `--json`, print `{ "hosts": [{ "id", "name", "checks", "facts" }] }`.
-6. Use only read operations in `host.probe`. The one permitted write is the host mark of HST-18.
+1. In `doctor.ts`, export `DOCTOR_COMMANDS` with `doctor`. Move the command out of `HOST_COMMANDS`, with its tests, and add `DOCTOR_COMMANDS` to `COMMANDS`.
+2. Without a name, call `host.probe` for each host of `state` at the same time. With a name, look for it with `selectHost` and `selectWorkspace`. For each host, print the line `<host name>:` and then `table(["CHECK", "RESULT", "CAUSE"], checkRows(checks))`.
+3. If a host and a workspace have the name, print `"<name>" is a host and a workspace. Next step: give the identifier.` with the two identifiers on standard error, call no method, and end with 1 (CLI-2). For a workspace name, end with 1 and the code `function-not-available` until T03d.
+4. Export `doctorCode`. It gives 1 if a check of `deciding` is `fail`, else 2 if one is `not known` or absent, else 0. Without `--deep`, `deciding` is `["engine", "seccomp"]` (HST-32). For more than one host, 1 comes before 2 and 2 before 0. The other checks do not change the code.
+5. If a call fails, print its error on standard error, continue with the other hosts, and count the host with the code 1 for the outcome `failure` and 2 for `not known`.
+6. With `--json`, print `{ "hosts": [{ "id", "name", "checks", "facts" }] }`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-32: the exit code follows the engine and seccomp` | `src/cli/commands/doctor.test.ts` | A good host gives 0. A host without seccomp gives 1. A host without an answer gives 2. A `fail` of `images` or `nested-engine` gives 0. |
-| `DGN-25: each check is in the table with its cause` | same | The nine labels are in the output, `not known` with its cause. |
-| `DGN-27: doctor changes no workspace` | `tests/e2e/doctor.test.ts` | Two workspaces run. After `mindhead doctor`, the identifiers, the start times and the states of all containers are the same, and the store has the same workspace records. |
+| `HST-32: the exit code follows the engine and seccomp` | `src/cli/commands/doctor.test.ts` | `runCli(["doctor", "a"])` uses a `startServer` with a `RecordingTarget` that answers `host.probe`. All `ok` gives 0. `seccomp` with `fail` gives 1. `engine` with `not known` gives 2. `images` and `nested-engine` with `fail` give 0. |
+| `DGN-25: each check is in the table with its cause` | same | `stdout` has one line for each of the nine identifiers. The line of `clock` has `not known` and `The host gave no answer.` |
+| `CLI-2: a name of a host and a workspace stops the command` | same | A host and a workspace have the name `attic`. The exit code is 1, `stderr` has the two identifiers, and the `RecordingTarget` got no `host.probe`. |
+| `DGN-27: doctor changes no workspace` | `tests/e2e/doctor.test.ts` | Two workspaces of `startScriptedWorkspace` run. After `runCli(["doctor"])`, the identifiers, the start times and the states of all containers with the label `mindhead.managed=1` are equal to those before it, and `state` gives the same two workspace objects. |
 
 **Acceptance**
 
@@ -114,76 +152,237 @@ bun test tests/e2e/doctor.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code 0.
+Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code 0.
 
 **Done when**
 - [ ] The words `ok`, `fail` and `not known` are the same in the table and in the JSON.
-- [ ] No check of `doctor` starts a container without `--deep`.
+- [ ] Without `--deep`, the only write on a host is the host mark of HST-18.
 
-### M6-S4-T03 Examine one workspace
+### M6-S4-T03 Limit the examination of one workspace
 
-- Size: medium
-- Depends on: M6-S4-T02
-- Implements: DGN-30, DGN-31
+- Size: small
+- Depends on: M6-S4-T01
+- Implements: DGN-30
+- Secondary: DGN-31
 - Read: docs/specs/quality/diagnostics.md section 4.6 table 4
-- Files: create `src/controller/diagnostics/workspace-examination.ts`; create `src/controller/diagnostics/workspace-examination.test.ts`; change the file that connects the catalog methods to the controller; change `tests/e2e/doctor.test.ts`
+- Files: create `src/controller/diagnostics/workspace-examination.ts`; create `src/controller/diagnostics/workspace-examination.test.ts`
+- Gives:
+  - `WORKSPACE_CHECKS` in `src/controller/diagnostics/workspace-examination.ts`: `const WORKSPACE_CHECKS: readonly { id: string; label: string }[] // eleven entries`
+  - `ExaminationSources` in `src/controller/diagnostics/workspace-examination.ts`: `type ExaminationSources = Record<string, () => Promise<Outcome<string, "bad_value">>> // one source for each identifier of WORKSPACE_CHECKS`
+  - `examineWorkspace` in `src/controller/diagnostics/workspace-examination.ts`: `examineWorkspace(sources: ExaminationSources, clock: Clock): Promise<Check[]>`
+- Uses:
+  - `Check` in `src/shared/api/types.ts`: `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }` (M4-S1-T01)
 
-**Goal.** `mindhead doctor <workspace>` gives the real condition of one workspace in at most 30 seconds.
+**Goal.** An examination of one workspace ends in at most 30 seconds, and a source without an answer gives `not known`.
 
 **Steps**
-1. Export `examineWorkspace(id: string, sources: ExaminationSources, clock: Clock): Promise<Check[]>`. `ExaminationSources` has one function that returns `Promise<Outcome<string>>` for each row of table 4, so that a test can replace each one.
-2. The identifiers are `stored-state`, `shown-state`, `containers`, `link`, `supervisor-version`, `agent`, `nested-engine`, `gate-route`, `volumes`, `last-start`, `last-audit`.
-3. Start all reads at the same time. At `EXAMINATION_LIMIT_MS = 30000 // DGN-30`, return `not known` with the cause `no answer in 30 seconds` for each read without an answer, and ignore its later answer. A `success` is `ok` with the value as the cause.
-4. `fail` is for a known bad value: a container that does not run in a `running` workspace, a closed link with its last error, a nested engine that answers `false`, a gate that refuses the destination, an audit with a failed check.
-5. For `gate-route`, let the supervisor connect to one permitted destination through the gate: the first destination of the allowlist, or the address of the harness provider. The supervisor sends no data. A workspace without a gate, or without a nested engine, has the value `This workspace has none.` with `ok`.
-6. Connect `workspace.examine` in the catalog. An absent workspace gives `object-not-known`. The examination starts, stops and changes nothing (DGN-27).
+1. Export `WORKSPACE_CHECKS` with these identifiers and labels: `stored-state` `Stored state`, `shown-state` `Shown state`, `containers` `Containers`, `link` `Link`, `supervisor-version` `Supervisor`, `agent` `Agent`, `nested-engine` `Nested engine`, `gate-route` `Connection through the gate`, `volumes` `Volumes`, `last-start` `Last failed start`, `last-audit` `Last audit`.
+2. Export `ExaminationSources` and `examineWorkspace`. It calls all sources at the same time and gives the results in the sequence of `WORKSPACE_CHECKS`.
+3. `success` gives `ok` with the value as the cause. `failure("bad_value", <text>)` gives `fail` with the text. `unknown` gives `not known` with its message. A source that throws gives `not known` with `The examination of this value ended with an error.`
+4. `EXAMINATION_LIMIT_MS = 30000 // DGN-30`. Start one timer with `clock.after` for the whole examination. At its end, each source without an answer gives `not known` with `No answer in 30 seconds.` A later answer has no effect.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-31: each value of table 4 is there` | `src/controller/diagnostics/workspace-examination.test.ts` | With good sources, the eleven identifiers are there, each with its value. |
-| `DGN-30 DGN-31: an engine and a link without an answer give not known` | same | The sources of the engine and the supervisor never answer. After `advance(30000)`, the result is there, these checks are `not known` with a cause, and the values of the store are there. |
-| `DGN-31: a known bad value is fail` | same | A stopped container and a refused destination give `fail` with their causes. |
-| `DGN-31 DGN-27: a real workspace is examined without a change` | `tests/e2e/doctor.test.ts` | `mindhead doctor <name>` prints the container state, the versions and the agent state. The container identifiers are the same after it. |
+| `DGN-31: each value of table 4 is there` | `src/controller/diagnostics/workspace-examination.test.ts` | Each source gives `success("<its identifier>")`. The result has the eleven identifiers in the sequence of `WORKSPACE_CHECKS`, each with `ok` and its identifier as the cause. |
+| `DGN-30: a source without an answer gives not known` | same | The sources `containers` and `agent` never end. After `advance(30000)` the promise ends. These two are `not known` with `No answer in 30 seconds.`, and the other nine are `ok`. |
+| `DGN-30: a late answer changes nothing` | same | The source `agent` ends after the result came. The returned list is equal to its copy from before. |
+| `DGN-31: a known bad value is fail` | same | `failure("bad_value", "The main container does not run.")` of `containers` gives `fail` with this text. |
 
 **Acceptance**
 
 ```sh
 bun test src/controller/diagnostics/workspace-examination.test.ts
-bun test tests/e2e/doctor.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The time limit is for the whole examination and not for each read.
-- [ ] No late answer changes a result that was returned.
+- [ ] The time limit is for the whole examination and not for each source.
 
-### M6-S4-T04 Do the audit again on request
+### M6-S4-T03b Connect through the gate to one destination
 
-- Size: medium
+- Size: small
 - Depends on: M6-S4-T03
-- Implements: DGN-32
-- Read: docs/specs/quality/diagnostics.md requirement DGN-32; docs/specs/interfaces/server-interface.md row `workspace.audit`
-- Files: change the controller file that answers `workspace.audit`; change `src/cli/commands/audit.ts`; create `src/controller/diagnostics/audit-again.test.ts`; change `tests/e2e/doctor.test.ts`
+- Implements: none
+- Secondary: DGN-31
+- Read: docs/specs/quality/diagnostics.md section 4.6 table 4; docs/specs/isolation/network-access.md section 4, the parts about the gate
+- Files: change `src/supervisor/gate/gate-check.ts`; change `src/supervisor/gate/gate-check.test.ts`
+- Gives:
+  - `mindhead gate-check` in `src/supervisor/gate/gate-check.ts`: `mindhead gate-check <address> [--route <host> <port>] // with --route, one line of JSON { "result": "ok" | "refused" | "no_answer", "text": string } and the exit code 0 for each result`
+- Uses:
+  - `runSupervisorProgram` in `src/supervisor/main.ts`: `runSupervisorProgram(argv: string[], env: Record<string, string | undefined>): Promise<number>` (M2-S3-T02)
 
-**Goal.** `mindhead audit <workspace>` reads the containers at this moment and names each check that fails.
+**Goal.** The program of the container tells if a destination is reachable through the gate, and sends no data to it.
 
 **Steps**
-1. `bun run trace CLI-20` shows the present command and `bun run trace ISO-25` the audit. Make `workspace.audit` call the audit of `src/controller/containers/` for the main container, the gate and the engine container, and return `{ at, containers: [{ name, role, checks }] }`. Take no result from the store.
-2. Store the new result as the last audit result of the workspace. Do not change the state of the workspace and stop no container. A failed check calls the function that tells the person one time, with the workspace and the check.
-3. A read that gives `failure` or `unknown` gives `not known` for its checks with the cause, and `outcome` `not known` for the call only if no check has a result.
-4. The command prints one table for each container with `CHECK`, `RESULT`, `CAUSE`. It ends with 0 if each check is `ok`, with 1 for a `fail`, and with 2 if there is a `not known` and no `fail`.
+1. In `gate-check.ts`, give the word `gate-check` the option `--route <host> <port>`. Without the option, the word does the same as before. `runSupervisorProgram` gives all arguments after the word to this file already.
+2. With the option, connect to `<address>:3128`, send `CONNECT <host>:<port> HTTP/1.1`, `Host: <host>:<port>` and an empty line, read the first line of the answer, and close the connection.
+3. The status 200 gives `ok` with `Connected to <host>:<port>.` Each other status gives `refused` with `The gate refused <host>:<port>: <status>.` No connection, or no complete line in 10000 ms, gives `no_answer` with the cause. Take the time from a `Clock`.
+4. A host or a port that is not correct (an empty host, a port outside 1 to 65535) prints `mindhead gate-check <address> [--route <host> <port>]` on standard error and exits with 1.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-32: the audit reads the containers again` | `src/controller/diagnostics/audit-again.test.ts` | With `fake-engine`, the first answer is good. Then the engine report has a changed setting. The second result names that check with `fail`. |
-| `DGN-32: an engine without an answer gives not known` | same | Each engine check is `not known`, no check is `ok`, and the state of the workspace did not change. |
-| `DGN-32: a changed container is found` | `tests/e2e/doctor.test.ts` | The test changes the memory limit of the main container with `<engine> update`. `mindhead audit` ends with 1 and names the check of the limit. |
+| `DGN-31: a permitted destination gives ok` | `src/supervisor/gate/gate-check.test.ts` | A server of the test answers `HTTP/1.1 200 OK`. The result is `ok` with `Connected to example.org:443.`, and the server got no byte after the empty line. |
+| `DGN-31: a refused destination has the status` | same | The answer `HTTP/1.1 403 Forbidden` gives `refused` with `The gate refused example.org:443: 403.` |
+| `DGN-31: a gate without an answer gives no_answer` | same | The server accepts the connection and sends nothing. After `advance(10000)`, the result is `no_answer`. A closed port also gives `no_answer`. |
+
+**Acceptance**
+
+```sh
+bun test src/supervisor/gate/gate-check.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The program sends only the request `CONNECT` and its empty line.
+
+### M6-S4-T03c Read the values of a workspace examination
+
+- Size: medium
+- Depends on: M6-S4-T03b
+- Implements: DGN-31
+- Read: docs/specs/quality/diagnostics.md section 4.6 table 4; docs/specs/interfaces/server-interface.md row `workspace.examine`
+- Files: create `src/controller/diagnostics/workspace-sources.ts`; create `src/controller/diagnostics/workspace-sources.test.ts`; change `src/shared/api/workspaces.ts`; change `src/controller/lifecycle/calls.ts`
+- Gives:
+  - `openExaminationSources` in `src/controller/diagnostics/workspace-sources.ts`: `openExaminationSources(controller: Controller, workspaceId: string): Outcome<ExaminationSources, "not_found">`
+  - `workspace.examine` in `src/shared/api/workspaces.ts`: `workspace.examine({ id: string }): { checks: Check[] }`
+- Uses:
+  - `ExaminationSources` in `src/controller/diagnostics/workspace-examination.ts`: `type ExaminationSources = Record<string, () => Promise<Outcome<string, "bad_value">>> // one source for each identifier of WORKSPACE_CHECKS` (M6-S4-T03)
+  - `examineWorkspace` in `src/controller/diagnostics/workspace-examination.ts`: `examineWorkspace(sources: ExaminationSources, clock: Clock): Promise<Check[]>` (M6-S4-T03)
+  - `WORKSPACE_CHECKS` in `src/controller/diagnostics/workspace-examination.ts`: `const WORKSPACE_CHECKS: readonly { id: string; label: string }[] // eleven entries` (M6-S4-T03)
+  - `Check` in `src/shared/api/types.ts`: `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }` (M4-S1-T01)
+  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition // adds it to METHODS` (M3-S1-T03)
+  - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
+  - `linkOf` in `src/controller/lifecycle/control.ts`: `linkOf(controller: Controller, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
+  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
+  - `mindhead gate-check` in `src/supervisor/gate/gate-check.ts`: `mindhead gate-check <address> [--route <host> <port>] // with --route, one line of JSON { "result": "ok" | "refused" | "no_answer", "text": string } and the exit code 0 for each result` (M6-S4-T03b)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options: object): Promise<LifecycleBench> // store, fake engine, test supervisor, TestClock and the engine commands with their times` (M2-S7-T01)
+
+**Goal.** The method `workspace.examine` gives each value of table 4 of Diagnostics and changes nothing.
+
+**Steps**
+1. In `workspace-sources.ts`, export `openExaminationSources`. `stored-state` and `shown-state` come from `readWorkspaceViews`, `last-start` from the newest record of the kind `failedStart`, and `last-audit` from `readLastAudit`: a failed audit is `failure("bad_value", <names of the failed checks>)`, and no record is `success("none")`.
+2. `containers` reads `inspect` for each name of the workspace: `<name>: running` or `<name>: <state>`. A container that does not run, or is absent, in a `running` workspace is `failure("bad_value", ...)`. `volumes` gives `<name>: <n> MiB` from `system df --verbose --format json` of the engine; a size that is absent is `not known` in the text.
+3. `link` uses `linkOf`: `open, last answer <n> s ago`, or `failure("bad_value", "<state>: <last error>")`. `supervisor-version` gives `Mindhead <version>, protocol <n>` of the answer to `hello`, and `agent` the agent state and the terminal of the workspace status. Without an open link, the two are `unknown`.
+4. `nested-engine` requests `engine.wait` with `{ details: true }`: `ready: false` is a bad value with its cause. `gate-route` runs `mindhead gate-check <address of the gate> --route` with `exec` in the main container: `refused` is a bad value, `no_answer` is `unknown`. The destination is the first one of the allowlist without `*`, else the host of the harness provider, with the port 443.
+5. A workspace without a nested engine, or without a gate, gives `success("This workspace has none.")` for its check.
+6. Define the method `workspace.examine` with the class `read` and the parameters of table 20 of Server interface. Its handler gives the result of `examineWorkspace`. An absent workspace gives `object-not-known`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `DGN-31: the sources read the store, the engine and the supervisor` | `src/controller/diagnostics/workspace-sources.test.ts` | `makeLifecycleBench` has a `running` workspace with a gate. The fake engine answers `gate-check` with `ok`. The eleven checks are `ok`, `stored-state` has `running`, and `last-start` has `none`. |
+| `DGN-31: a stopped container and a refused destination are bad values` | same | `inspect` of the main container gives `exited`, and `gate-check` gives `refused`. `containers` and `gate-route` are `fail`, with `exited` and `The gate refused` in their causes. |
+| `DGN-31: an absent workspace is refused` | same | The handler gives `failure` with `object-not-known`, and `calls()` of the fake engine is empty. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/diagnostics/workspace-sources.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No source sends a command that starts, stops or changes an object.
+
+### M6-S4-T03d Print the examination of one workspace
+
+- Size: small
+- Depends on: M6-S4-T02, M6-S4-T03c
+- Implements: none
+- Secondary: DGN-27, DGN-31
+- Read: docs/specs/interfaces/command-line.md table 1 row `doctor <workspace>`; docs/specs/quality/diagnostics.md requirements DGN-27 and DGN-31
+- Files: change `src/cli/commands/doctor.ts`; change `src/cli/commands/doctor.test.ts`; change `tests/e2e/doctor.test.ts`
+- Gives: none
+- Uses:
+  - `workspace.examine` in `src/shared/api/workspaces.ts`: `workspace.examine({ id: string }): { checks: Check[] }` (M6-S4-T03c)
+  - `DOCTOR_COMMANDS` in `src/cli/commands/doctor.ts`: `const DOCTOR_COMMANDS: CommandSpec[]` (M6-S4-T02)
+  - `checkRows` in `src/cli/commands/doctor.ts`: `checkRows(checks: Check[]): string[][] // identifier, result and cause of each check` (M6-S4-T02)
+  - `doctorCode` in `src/cli/commands/doctor.ts`: `doctorCode(checks: Check[], deciding: readonly string[]): 0 | 1 | 2` (M6-S4-T02)
+  - `WORKSPACE_CHECKS` in `src/controller/diagnostics/workspace-examination.ts`: `const WORKSPACE_CHECKS: readonly { id: string; label: string }[] // eleven entries` (M6-S4-T03)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+
+**Goal.** `mindhead doctor <workspace>` prints the real condition of one workspace and changes nothing.
+
+**Steps**
+1. In `doctor.ts`, call `workspace.examine` for the name of a workspace, in the place of the error `function-not-available`. Print the line `<workspace name>:` and the table with `checkRows`.
+2. End with the code of `doctorCode` with all identifiers of the answer: 1 for a `fail`, else 2 for a `not known`, else 0. This code is an addition to the specification.
+3. `--deep` with the name of a workspace ends with 1 and `--deep examines a host. Next step: give the name of a host.`
+4. With `--json`, print `{ "workspace": { "id", "name", "checks" } }`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `DGN-31: the table has each value with its cause` | `src/cli/commands/doctor.test.ts` | A `RecordingTarget` answers `workspace.examine` with eleven checks, `agent` with `not known` and `No answer in 30 seconds.` `stdout` has eleven lines after the header, the line of `agent` has this cause, and the exit code is 2. |
+| `DGN-31 DGN-27: a real workspace is examined without a change` | `tests/e2e/doctor.test.ts` | `runCli(["doctor", <name>])` prints the eleven identifiers, and the line of `containers` has `running`. The identifiers and the start times of the containers of the workspace are equal before and after it. |
+
+**Acceptance**
+
+```sh
+bun test src/cli/commands/doctor.test.ts
+bun test tests/e2e/doctor.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code 0.
+
+**Done when**
+- [ ] The command sends only `state` and `workspace.examine`.
+
+### M6-S4-T04 Do the audit again on request
+
+- Size: medium
+- Depends on: M6-S4-T03d
+- Implements: DGN-32
+- Read: docs/specs/quality/diagnostics.md requirement DGN-32; docs/specs/interfaces/server-interface.md row `workspace.audit`
+- Files: create `src/controller/diagnostics/audit-again.ts`; create `src/controller/diagnostics/audit-again.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/cli/commands/workspaces.ts`; change `tests/e2e/doctor.test.ts`
+- Gives:
+  - `auditAgain` in `src/controller/diagnostics/audit-again.ts`: `auditAgain(controller: Controller, workspaceId: string): Promise<Outcome<{ at: number; containers: { name: string; role: string; checks: Check[] }[] }, "not_found" | "not_running">>`
+- Uses:
+  - `Check` in `src/shared/api/types.ts`: `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }` (M4-S1-T01)
+  - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: { engine: HostEngine; kernelReport: KernelReportSource; clock: Clock; record: (r: AuditResult) => Promise<Outcome<true>> }): Audit` (M2-S2-T07)
+  - `auditRecorder` in `src/controller/containers/audit-record.ts`: `auditRecorder(store: Store, workspaceId: string): (r: AuditResult) => Promise<Outcome<true>>` (M2-S2-T08)
+  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
+  - `linkKernelReport` in `src/controller/containers/kernel-report.ts`: `linkKernelReport(link: WorkspaceLink): KernelReportSource` (M2-S5-T14)
+  - `linkOf` in `src/controller/lifecycle/control.ts`: `linkOf(controller: Controller, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `goodReport` in `src/testing/engine-reports.ts`: `goodReport(role: ContainerRole, engine: "podman" | "docker"): Record<string, unknown>` (M2-S2-T01)
+  - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05)
+  - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
+  - `checkRows` in `src/cli/commands/doctor.ts`: `checkRows(checks: Check[]): string[][] // identifier, result and cause of each check` (M6-S4-T02)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options: object): Promise<LifecycleBench> // store, fake engine, test supervisor, TestClock and the engine commands with their times` (M2-S7-T01)
+
+**Goal.** `mindhead audit <workspace>` reads the containers at this moment and names each check that fails.
+
+**Steps**
+1. In `audit-again.ts`, export `auditAgain`. It calls the audit of `createAudit` for the main container, the gate and the engine container that the workspace has, with `linkKernelReport` of the open link and with `auditRecorder` as `record`. It takes no result from the store.
+2. Without a `running` workspace, give `failure("not_running", "The workspace does not run. Next step: mindhead start <name>")`.
+3. Convert each check of the audit: `ok: true` gives `ok`. `ok: false` gives `fail`, and `not known` if the read of the container or the kernel report gave no answer. The label is the identifier of the check, and the cause is `<requirement>: <found>`.
+4. For a `fail`, call `tell` of `personNotices` with the key `audit-<workspace identifier>`, what `The audit of "<name>" failed.`, the names of the failed checks as the cause and the next step `mindhead audit <name>`. A result without a `fail` calls `end` with this key. Stop no container and change no state of the workspace.
+5. In `calls.ts`, let the handler of `workspace.audit` call `auditAgain`. `not_found` gives `object-not-known` and `not_running` gives `state-not-permitted`.
+6. In `workspaces.ts`, `audit` prints for each container the line `<name> (<role>):` and the table of T02 with `checkRows`. The exit code is 1 for a `fail`, else 2 for a `not known`, else 0.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `DGN-32: the audit reads the containers again` | `src/controller/diagnostics/audit-again.test.ts` | `makeLifecycleBench` answers `inspect` with `goodReport`: each check is `ok`. Then the report has `ReadonlyRootfs: false`. The second call has `read-only-root` with `fail`, and `readLastAudit` has the time of the second call. |
+| `DGN-32: an engine without an answer gives not known` | same | `inspect` hangs up to its time limit. No check is `ok` or `fail`, and the stored state is still `running`. |
+| `DGN-32: a changed container is found` | `tests/e2e/doctor.test.ts` | The test runs `<engine> update --pids-limit 100 <main container>`. `runCli(["audit", <name>])` ends with 1, and the line of the check `pids-limit` has `fail` and `100`. |
 
 **Acceptance**
 
@@ -196,93 +395,219 @@ bun run check
 Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail` for each test target; exit code 0.
 
 **Done when**
-- [ ] The stored last result has the time of the new audit.
-- [ ] The command and the start of a workspace use the same audit function.
+- [ ] The command and the start of a workspace use the audit of `createAudit`.
 
-### M6-S4-T05 Do the first four steps of a deep examination
+### M6-S4-T05 Do the steps of a deep examination in sequence
 
-- Size: medium
-- Depends on: M6-S4-T02
-- Implements: HST-27, HST-28, HST-29
+- Size: small
+- Depends on: M6-S4-T01
+- Implements: HST-27, HST-29
 - Read: docs/specs/hosts/hosts.md section 4.6 with table 3
-- Files: create `src/controller/hosts/deep-examination.ts`; create `src/controller/hosts/deep-examination.test.ts`; change the controller file that answers `host.probe`; change `src/cli/commands/doctor.ts`; create `tests/e2e/doctor-deep.test.ts`
+- Files: create `src/controller/hosts/deep-examination.ts`; create `src/controller/hosts/deep-examination.test.ts`
+- Gives:
+  - `DEEP_STEPS` in `src/controller/hosts/deep-examination.ts`: `const DEEP_STEPS: readonly { id: string; label: string }[] // step-1 to step-7`
+  - `DeepStep` in `src/controller/hosts/deep-examination.ts`: `type DeepStep = () => Promise<Outcome<string, string>>`
+  - `runDeepSteps` in `src/controller/hosts/deep-examination.ts`: `runDeepSteps(steps: readonly DeepStep[], onStep: (check: Check) => void): Promise<Check[]>`
+- Uses:
+  - `Check` in `src/shared/api/types.ts`: `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }` (M4-S1-T01)
 
-**Goal.** `mindhead doctor <host> --deep` starts temporary containers as for a workspace and reports each step.
+**Goal.** A deep examination has seven steps in a fixed sequence, and each step has a result.
 
 **Steps**
-1. Export `deepExamination(host: HostRef, deps: DeepDeps, onStep: (check: Check) => void): Promise<Check[]>`. `DeepDeps` has one function for each step that returns `Promise<Outcome<string>>`. The identifiers are `step-1` to `step-7` with the texts of table 3 as labels.
-2. Do the steps in sequence. After the first step without a success, do not start the next ones: they get `not known` with `Not done, because step <n> did not succeed.` Thus the client always shows seven results.
-3. Step 1: make the images of a workspace with the image build of `src/controller/images/`. Step 2: create and start the main container, the engine container and the gate with the function that a workspace start uses (`bun run trace ISO-1` shows `createWorkspaceObjects`), with the default settings of a new project and no repository.
-4. Make no second list of container options in this file (HST-28). The workspace identifier is `doctor-<8 random characters>`. Omit the label `mindhead.config`, which the adoption needs (CMP-28), and let the reconciliation ignore each identifier that starts with `doctor-`.
-5. Step 3: run the audit on the containers. Step 4: wait for the nested engine with `engine.wait` for a maximum of 60 seconds. Until the next card, the steps 5 to 7 have `not known` with `Not done yet.`
-6. `host.probe` with `deep: true` does the host checks and then the seven steps, and shows its progress in the state (API-41). `doctor --deep` prints each step when it ends. The call continues after the answer time of usual calls.
-7. Remove the objects at the end with a simple call of the removal functions for containers, volumes and networks. The next card makes this safe.
+1. Export `DEEP_STEPS` with the identifiers `step-1` to `step-7` and these labels: `The host makes the images`, `The main container and the engine container start`, `The containers pass the audit`, `The nested engine answers`, `The nested engine makes an image`, `A nested container shares files at /workspace`, `Root in the nested container is not root in the engine container`.
+2. Export `runDeepSteps`. It does the steps one after the other. `success` gives `ok`, `failure` gives `fail` and `unknown` gives `not known`, each with the text of the result as the cause. A step that throws gives `not known` with `The step ended with an error.`
+3. After the first step that is not `ok`, start no other step. Each step after it is `not known` with `Not done, because step <n> did not succeed.`
+4. Call `onStep` with each of the seven results, in the sequence of `DEEP_STEPS`, when the result is known.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-27 HST-29: seven results come in sequence` | `src/controller/hosts/deep-examination.test.ts` | With steps that all succeed, `onStep` gets `step-1` to `step-7`, all `ok`. |
-| `HST-29: a step without an answer is not known` | same | `unknown` in step 3 gives `ok`, `ok`, `not known`, and then four times `not known` with the text about step 3. `failure` gives `fail` for its step. |
-| `HST-28: the options are those of a workspace` | `tests/e2e/doctor-deep.test.ts` | The engine arguments of `create` in the debug log for a deep examination and for a workspace are equal, after the names, the labels, the volumes and the network names are replaced by one word. |
-| `HST-27: a good host passes the first four steps` | same | `mindhead doctor <host> --deep` prints `ok` for the steps 1 to 4. |
+| `HST-27 HST-29: seven results come in sequence` | `src/controller/hosts/deep-examination.test.ts` | Seven steps give `success`. `onStep` got `step-1` to `step-7`, all `ok`, and each step started after the end of the step before it. |
+| `HST-29: a step without an answer is not known` | same | `unknown` in step 3 gives `ok`, `ok`, and then five times `not known`. The last four have `Not done, because step 3 did not succeed.`, and the steps 4 to 7 did not start. |
+| `HST-29: a refused step is fail` | same | `failure("x", "The audit failed: user")` in step 3 gives `fail` with this text. |
 
 **Acceptance**
 
 ```sh
 bun test src/controller/hosts/deep-examination.test.ts
-bun test tests/e2e/doctor-deep.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `deep-examination.ts` contains no engine option such as `--cap-drop`.
-- [ ] The workspaces of the host have the same containers as before.
+- [ ] The result always has seven entries.
 
-### M6-S4-T06 Complete and clean the deep examination
+### M6-S4-T05b Start the containers of a deep examination
 
 - Size: medium
 - Depends on: M6-S4-T05
-- Implements: HST-30, HST-31, HST-33
-- Read: docs/specs/hosts/hosts.md section 4.6 table 3 rows 5 to 7; docs/specs/isolation/nested-engine.md section 4, the parts about user identifiers
-- Files: change `src/controller/hosts/deep-examination.ts`; create `src/controller/hosts/deep-steps.ts`; create `src/controller/hosts/deep-cleanup.test.ts`; change `src/cli/commands/doctor.ts`; change `tests/e2e/doctor-deep.test.ts`
+- Implements: HST-28
+- Secondary: HST-27
+- Read: docs/specs/hosts/hosts.md section 4.6 with table 3; docs/specs/controller/components.md requirement CMP-28
+- Files: create `src/controller/hosts/deep-steps.ts`; create `src/controller/hosts/deep-steps.test.ts`; change `src/controller/lifecycle/adoption.ts`; change `src/controller/hosts/calls.ts`; change `src/shared/api/types.ts`; change `src/controller/server-interface/state.ts`
+- Gives:
+  - `DeepRun` in `src/controller/hosts/deep-steps.ts`: `type DeepRun = { workspaceId: string; hostId: string; engine: HostEngine; context: StartContext }`
+  - `makeDeepSteps` in `src/controller/hosts/deep-steps.ts`: `makeDeepSteps(controller: Controller, run: DeepRun): DeepStep[]`
+  - `deepExamination` in `src/controller/hosts/deep-steps.ts`: `deepExamination(controller: Controller, hostId: string, onStep: (check: Check) => void): Promise<Check[]>`
+  - `Host.examination` in `src/shared/api/types.ts`: `examination?: Check[] // a member of Host, the steps of a deep examination that ended`
+- Uses:
+  - `DeepStep` in `src/controller/hosts/deep-examination.ts`: `type DeepStep = () => Promise<Outcome<string, string>>` (M6-S4-T05)
+  - `runDeepSteps` in `src/controller/hosts/deep-examination.ts`: `runDeepSteps(steps: readonly DeepStep[], onStep: (check: Check) => void): Promise<Check[]>` (M6-S4-T05)
+  - `hostChecks` in `src/controller/diagnostics/host-checks.ts`: `hostChecks(reads: HostReads): Check[]` (M6-S4-T01)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; projectId: string; hostId: string; settings: ProjectSettings; labelData: string | undefined; link?: WorkspaceLink }` (M2-S7-T01)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
+  - `createEngineContainer` in `src/controller/nested-engine/engine-container.ts`: `createEngineContainer(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, "refused">>` (M2-S10-T04)
+  - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: { engine: HostEngine; kernelReport: KernelReportSource; clock: Clock; record: (r: AuditResult) => Promise<Outcome<true>> }): Audit` (M2-S2-T07)
+  - `linkKernelReport` in `src/controller/containers/kernel-report.ts`: `linkKernelReport(link: WorkspaceLink): KernelReportSource` (M2-S5-T14)
+  - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `adoptWorkspaces` in `src/controller/lifecycle/adoption.ts`: `adoptWorkspaces(deps: LifecycleDeps, hostId: string, list: ContainerReport[]): Promise<AdoptionResult[]>` (M2-S8-T08)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
 
-**Goal.** The deep examination shows that a nested container runs, and leaves no object on the host in each case.
+**Goal.** The first four steps of a deep examination use the functions of a workspace start, on temporary containers.
 
 **Steps**
-1. In `deep-steps.ts`, export the functions of the steps 5 to 7. Step 5: in the main container, build an image with the nested engine from `FROM scratch` and one program file that the helper image contains. It uses no download.
-2. Step 6: run a nested container of that image with `/workspace` as a volume. It reads a file that the main container wrote and writes one that the main container reads.
-3. Step 7: start a nested container as root that waits. Read the user identifier of its process from `/proc/<pid>/status` in the engine container. The step succeeds if it is not 0.
-4. Before each create command, add the name of the object to a list. At the end, and after each failure, a lost connection or an interruption with `Ctrl-C`, remove each object of the list: containers, then volumes, then networks. An object that is absent is a success.
-5. If a removal gives `failure` or `unknown`, continue with the next one and show at the end `This object stays on <host>: <kind> <name>. Remove it with: <engine> <kind> rm <name>` (HST-31).
-6. Write the list to the store before the first create command. At its next start, the controller removes the objects of a deep examination that it did not complete, and removes only objects of this list (CMP-39).
-7. With `--deep`, `doctor` ends with 0 only if the seven steps are `ok` (HST-33), with 1 for a `fail`, and with 2 for a `not known` without a `fail`.
+1. In `deep-steps.ts`, export `DeepRun`, `makeDeepSteps` and `deepExamination`. The workspace identifier is `doctor-` and 8 characters of `ids.randomId`, and the project identifier is the same text. `context` has the default settings of a new project with the nested engine `on` and the network mode `public`, and `labelData: undefined`.
+2. Step 1 runs the step `images` of `makeStartSteps`. Step 2 runs its step `containers` and then `createEngineContainer`. Write no container option in this file (HST-28). The texts of success are `The images are on the host.` and `The containers run.`
+3. Step 3 runs the audit of `createAudit` with `linkKernelReport` for the main container, the gate and the engine container, and with a `record` that stores nothing. Step 4 sends `engine.wait` with `{ details: true }`: `ready: false` is `failure` with the cause.
+4. Until T06, the steps 5 to 7 give `unknown("interrupted", "Not done yet.")`. At its end, `deepExamination` removes the containers, the volumes and the networks of `workspaceNames(<identifier>)`. T06b makes this safe.
+5. With `labelData: undefined`, the main container has no label `mindhead.config` (CMP-28). In `adoption.ts`, ignore each container whose workspace identifier starts with `doctor-`, and log nothing for it.
+6. In `calls.ts`, `host.probe` with `deep: true` gives the nine checks of `hostChecks` and then the seven of `deepExamination`. If `connection` or `engine` is not `ok`, the seven steps are `not known` with `Not done, because the host examination did not succeed.`
+7. Add the optional field `examination` to the type `Host` (an addition to the specification). During a deep examination, `STATE_READERS.host` gives the steps that ended (API-41). At the end of the call, the field is absent. A second call for the same host during it gives `state-not-permitted`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-30: a failure in step 5 leaves no object` | `src/controller/hosts/deep-cleanup.test.ts` | With `fake-engine`, step 5 gives `failure`. Each created name has a removal command, in the sequence containers, volumes, networks. |
-| `HST-31: an object that stays is named` | same | The engine refuses one `volume rm`. The other removals occur, and the result has the name of the volume and the command. |
-| `HST-30: an interrupted examination is cleaned at the next start` | same | The list is in the store and the process ended. The next start removes these names and no other object with the label. |
-| `HST-33: the exit code is 0 only for seven successes` | same | Seven `ok` give 0, a `fail` gives 1, a lost connection gives 2. |
-| `HST-30 HST-33: a deep examination on a real host leaves nothing` | `tests/e2e/doctor-deep.test.ts` | The seven steps are `ok` and the code is 0. The lists of containers, volumes and networks are the same as before. A second run is ended with `SIGINT` in step 2, and the lists are the same again. |
+| `HST-27: the state shows each step when it ends` | `src/controller/hosts/deep-steps.test.ts` | `makeLifecycleBench` answers each engine command with success, and the test supervisor holds `engine.wait`. The object of the host has `examination` with `step-1`, `step-2` and `step-3`. After the end of the call, the field is absent. |
+| `HST-28: the options are those of a workspace` | same | The fake engine records the `create` commands of a deep examination and of a workspace start with the same settings. After the replacement of the identifiers by `ID` and without the option `--label mindhead.config=...`, the two lists are equal. |
+| `HST-27: the adoption ignores a deep examination` | same | `adoptWorkspaces` gets a container with the label `mindhead.workspace=doctor-0a1b2c3d`. The result is empty, the store has no new record, and the log has no new entry. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/hosts/deep-cleanup.test.ts
+bun test src/controller/hosts/deep-steps.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `deep-steps.ts` contains no engine option such as `--cap-drop`.
+
+### M6-S4-T06 Run a nested container in the deep examination
+
+- Size: medium
+- Depends on: M6-S4-T05b
+- Implements: none
+- Secondary: HST-27
+- Read: docs/specs/hosts/hosts.md section 4.6 table 3 rows 5 to 7; docs/specs/isolation/nested-engine.md section 4, the parts about user identifiers
+- Files: change `src/controller/hosts/deep-steps.ts`; change `src/controller/hosts/deep-steps.test.ts`; create `src/controller/hosts/nested-trial.ts`; create `tests/e2e/doctor-deep.test.ts`
+- Gives:
+  - `nestedTrial` in `src/controller/hosts/nested-trial.ts`: `nestedTrial(run: DeepRun): { makeImage: DeepStep; shareFiles: DeepStep; readRootUser: DeepStep }`
+- Uses:
+  - `DeepRun` in `src/controller/hosts/deep-steps.ts`: `type DeepRun = { workspaceId: string; hostId: string; engine: HostEngine; context: StartContext }` (M6-S4-T05b)
+  - `DeepStep` in `src/controller/hosts/deep-examination.ts`: `type DeepStep = () => Promise<Outcome<string, string>>` (M6-S4-T05)
+  - `makeDeepSteps` in `src/controller/hosts/deep-steps.ts`: `makeDeepSteps(controller: Controller, run: DeepRun): DeepStep[]` (M6-S4-T05b)
+  - `deepExamination` in `src/controller/hosts/deep-steps.ts`: `deepExamination(controller: Controller, hostId: string, onStep: (check: Check) => void): Promise<Check[]>` (M6-S4-T05b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget): Controller` (M3-S3-T02)
+  - `listContainers` in `src/controller/engine-results/objects.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], EngineRefusal>>` (M1-S1-T11)
+  - `RecordingEngine` in `src/testing/recording-engine.ts`: `class RecordingEngine implements HostEngine` (M2-S1-T01)
+
+**Goal.** The steps 5 to 7 show that a nested container runs, shares files, and has a root without rights outside.
+
+**Steps**
+1. In `nested-trial.ts`, export `nestedTrial`. Each command runs with `HostEngine.change` and `["exec", <main container>, ...]`, thus as the user of the agent.
+2. `makeImage` (step 5) copies `/opt/mindhead/bin/bun` and `/opt/mindhead/lib` to `/workspace/.mindhead-doctor`, writes there a `Containerfile` with `FROM scratch`, `COPY . /` and `ENTRYPOINT ["/bun"]`, and runs `docker build --tag mindhead-doctor /workspace/.mindhead-doctor`. It downloads nothing.
+3. `shareFiles` (step 6) writes `/workspace/.mindhead-doctor/from-main` with the text `main`. A nested container with `--volume /workspace:/workspace` reads this file and writes `/workspace/.mindhead-doctor/from-nested` with the text `nested`. The step succeeds if the nested container printed `main` and the main container reads `nested`.
+4. `readRootUser` (step 7) starts a nested container with `--user 0` and `--name mindhead-doctor-root` that waits for 60 seconds. `docker inspect --format {{.State.Pid}}` gives its process. `exec` in the engine container reads the line `Uid:` of `/proc/<pid>/status`. The first number 0 is `failure("root", "Root in the nested container is root in the engine container.")`.
+5. An exit code that is not 0 is `failure` with the last 40 lines of the output. No answer of the engine is `unknown`. The texts of success are `The image has <n> bytes.`, `The two containers read the file of the other one.` and `The user identifier is <n>.`
+6. In `makeDeepSteps`, use the three steps in the place of `Not done yet.`
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `HST-27: root in the engine container is a failure` | `src/controller/hosts/deep-steps.test.ts` | A `RecordingEngine` gives `Uid:	0	0	0	0`. Step 7 is `fail` with `Root in the nested container is root in the engine container.` With `100000`, it is `ok` with `The user identifier is 100000.` |
+| `HST-27: a lost connection in step 5 is not known` | same | The `RecordingEngine` gives `unknown("no_answer", "x")` for `docker build`. Step 5 is `not known`, and the steps 6 and 7 are `not known` with `Not done, because step 5 did not succeed.` |
+| `HST-27: a good host passes the seven steps` | `tests/e2e/doctor-deep.test.ts` | `deepExamination(targetController(target), <host identifier>, ...)` gives seven `ok`. `listContainers` has no container whose name contains `doctor-`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/hosts/deep-steps.test.ts
 bun test tests/e2e/doctor-deep.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail` for each test target; exit code 0.
+Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code 0.
 
 **Done when**
-- [ ] The removal functions are called for the names of the list only.
-- [ ] The nested image comes from a file and not from a registry.
+- [ ] The nested image comes from files of the main container and not from a registry.
+
+### M6-S4-T06b Leave no object of a deep examination on the host
+
+- Size: medium
+- Depends on: M6-S4-T06, M6-S4-T02
+- Implements: HST-30, HST-31, HST-33
+- Secondary: CLI-9
+- Read: docs/specs/hosts/hosts.md requirements HST-30, HST-31 and HST-33; docs/specs/controller/components.md requirement CMP-39
+- Files: create `src/controller/hosts/deep-cleanup.ts`; create `src/controller/hosts/deep-cleanup.test.ts`; change `src/controller/hosts/deep-steps.ts`; change `src/controller/lifecycle/host-events.ts`; change `src/cli/commands/doctor.ts`; change `src/cli/commands/doctor.test.ts`; change `tests/e2e/doctor-deep.test.ts`
+- Gives:
+  - `cleanDeepObjects` in `src/controller/hosts/deep-cleanup.ts`: `cleanDeepObjects(deps: LifecycleDeps, hostId: string, skip?: string): Promise<Outcome<{ removed: string[]; stay: { kind: string; name: string; cause: string }[] }, "store_failed">>`
+- Uses:
+  - `deepExamination` in `src/controller/hosts/deep-steps.ts`: `deepExamination(controller: Controller, hostId: string, onStep: (check: Check) => void): Promise<Check[]>` (M6-S4-T05b)
+  - `hostCleanupKind` in `src/shared/records/hosts.ts`: `const hostCleanupKind: RecordKind<HostCleanupRecord> // key: hostId, object` (M0-S3-T02)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T10)
+  - `RecordingEngine` in `src/testing/recording-engine.ts`: `class RecordingEngine implements HostEngine` (M2-S1-T01)
+  - `DOCTOR_COMMANDS` in `src/cli/commands/doctor.ts`: `const DOCTOR_COMMANDS: CommandSpec[]` (M6-S4-T02)
+  - `doctorCode` in `src/cli/commands/doctor.ts`: `doctorCode(checks: Check[], deciding: readonly string[]): 0 | 1 | 2` (M6-S4-T02)
+  - `DEEP_STEPS` in `src/controller/hosts/deep-examination.ts`: `const DEEP_STEPS: readonly { id: string; label: string }[] // step-1 to step-7` (M6-S4-T05)
+  - `Host.examination` in `src/shared/api/types.ts`: `examination?: Check[] // a member of Host, the steps of a deep examination that ended` (M6-S4-T05b)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `listContainers` in `src/controller/engine-results/objects.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], EngineRefusal>>` (M1-S1-T11)
+
+**Goal.** A deep examination leaves no object on the host, also after a failure or an interruption, and an object that stays is named.
+
+**Steps**
+1. Before step 2, `deepExamination` writes one record of `hostCleanupKind` for each object name of `workspaceNames`, in one transaction, with the object as `<kind>/<name>`. A failed write ends the examination before a create command.
+2. In `deep-cleanup.ts`, export `cleanDeepObjects`. It takes the records of the host whose name contains `mindhead-doctor-`, and removes containers, then volumes, then networks, each by its exact name. An absent object is a success. After each success, it deletes the record.
+3. A `failure` or an `unknown` keeps the record, goes into `stay` with its cause, and the next removal continues (CMP-39).
+4. Call it at the end of `deepExamination`, also after a failure and an exception, and in `onHostOnline` for the objects of an examination that did not end. Give the workspace identifier of an examination in progress as `skip`: its objects stay.
+5. For each entry of `stay`, `deepExamination` adds a check with the identifier `stays-<name>`, the label `Removal`, the result `fail` and the cause `This object stays on <host name>: <kind> <name>. Remove it with: <engine> <kind> rm <name>` (HST-31).
+6. In `doctor.ts`, `doctor <host> --deep` calls `host.probe` with `deep: true` and `timeoutMs: 3600000`. During the call, it reads `state` each 2000 ms and prints each new entry of `examination` as `<label>: <result>` on standard error. It prints the tables at the end. `--deep` without a host name ends with 1.
+7. With `--deep`, `deciding` of `doctorCode` is `step-1` to `step-7` (HST-33). A check `stays-<name>` also gives 1.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `HST-30: a failure in step 5 leaves no object` | `src/controller/hosts/deep-cleanup.test.ts` | Step 5 gives `failure`. The `RecordingEngine` got one removal for each name of `workspaceNames`, containers before volumes and volumes before networks, and the store has no record of `hostCleanupKind`. |
+| `HST-31: an object that stays is named` | same | The engine refuses one `volume rm`. The other removals occur, and the result has `stays-<name>` with a cause that ends with `podman volume rm <name>`. |
+| `HST-30: an interrupted examination is cleaned at the next start` | same | The store has the records of `doctor-0a1b2c3d`, and the engine has these objects and those of `doctor-99999999`. After `onHostOnline`, the first ones were removed, and no command has `doctor-99999999`. |
+| `HST-33: the exit code is 0 only for seven successes` | `src/cli/commands/doctor.test.ts` | A `RecordingTarget` answers `host.probe`. Seven `ok` give 0, a `fail` in step 5 gives 1, and `not known` in step 5 gives 2. |
+| `CLI-9 HST-30: doctor --deep starts a test container and leaves nothing` | `tests/e2e/doctor-deep.test.ts` | `runCli(["doctor", <host>, "--deep"])` exits with 0. `listContainers`, read each 500 ms during it, had a container whose name contains `doctor-`. The lists of containers, volumes and networks are equal before and after it. |
+| `HST-30: an interruption in step 2 leaves nothing` | same | The test ends the controller with `SIGKILL` when the first container is there, and starts it again. After 60 seconds or less, the three lists are equal to those from before. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/hosts/deep-cleanup.test.ts src/cli/commands/doctor.test.ts
+bun test tests/e2e/doctor-deep.test.ts
+bun run check
+```
+
+Expected: `8 pass`, `0 fail`; `3 pass`, `0 fail` for each test target; exit code 0.
+
+**Done when**
+- [ ] Each removal has an exact name of a record. No removal uses a label or a pattern.
 
 ### M6-S4-T07 Write the parts of a fault report
 
@@ -290,72 +615,157 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail` for each test target; exit code
 - Depends on: none
 - Implements: DGN-34, DGN-37, DGN-38
 - Read: docs/specs/quality/diagnostics.md section 4.7 with table 5
-- Files: create `src/shared/tar.ts`; create `src/shared/tar.test.ts`; create `src/controller/diagnostics/fault-report.ts`; create `src/controller/diagnostics/fault-report-sources.ts`; create `src/controller/diagnostics/fault-report.test.ts`; change the tar writer of the image build, if there is one
+- Files: change `src/shared/tar.ts`; change `src/shared/tar.test.ts`; create `src/controller/diagnostics/fault-report.ts`; create `src/controller/diagnostics/fault-report.test.ts`
+- Gives:
+  - `tarHeader` in `src/shared/tar.ts`: `tarHeader(entry: { name: string; size: number; mode: number; type?: string }): Uint8Array // one block of 512 bytes, type "0" if absent`
+  - `TarEntry` in `src/shared/tar.ts`: `type TarEntry = { name: string; size: number; type: string }`
+  - `parseTarHeader` in `src/shared/tar.ts`: `parseTarHeader(block: Uint8Array): Outcome<Found<TarEntry>, "bad_header"> // ABSENT for a block of zeros`
+  - `LogChoice` in `src/controller/diagnostics/fault-report.ts`: `type LogChoice = { workspaceId?: string; since: number }`
+  - `FaultSources` in `src/controller/diagnostics/fault-report.ts`: `interface FaultSources { versions(): Outcome<string>; hosts(): Outcome<object[]>; counts(): Outcome<object>; log(choice: LogChoice): Outcome<LogEntry[]>; explanations(choice: LogChoice): Outcome<object[]>; badRecords(): Outcome<object[]>; settings(): Outcome<string[]> }`
+  - `makeFaultReport` in `src/controller/diagnostics/fault-report.ts`: `makeFaultReport(sources: FaultSources, options: { choice: LogChoice; time: number }): Uint8Array`
+- Uses:
+  - `makeTar` in `src/shared/tar.ts`: `makeTar(files: readonly { path: string; mode: number; contents: Uint8Array }[]): Uint8Array` (M1-S1-T13)
+  - `LogEntry` in `src/shared/log/log-entry.ts`: `type LogEntry = LogInput & { time: string; component: "controller" | "server" | "supervisor" | "gate" }` (M0-S4-T01)
+  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
 **Goal.** One function makes an archive of text files with the eight parts of table 5, and names each part that it could not read.
 
 **Steps**
-1. In `tar.ts`, export `tarHeader(entry: { name: string; size: number; mode: number; time: number }): Uint8Array` (one block of 512 bytes, form `ustar`, names up to 100 bytes), `parseTarHeader(block: Uint8Array): Outcome<Found<{ name: string; size: number; type: string }>, "bad_header">` with the check of the checksum (`type` is the type character, `0` for a file; a name prefix of the form `ustar` comes before the name with `/`), and `writeTar(files: { name: string; bytes: Uint8Array }[], time: number): Uint8Array`. For a size of 8 GiB or more, use the base-256 form of the size field.
-2. In `fault-report-sources.ts`, export `type FaultSources = { versions(): Outcome<string>; hosts(): Outcome<unknown[]>; counts(): Outcome<Record<string, number>>; log(select: LogSelection): Outcome<LogEntry[]>; explanations(select: LogSelection): Outcome<unknown[]>; badRecords(): Outcome<{ kind: string; id: string; cause: string }[]>; settings(): Outcome<string[]> }` and `openFaultSources(dirs: MindheadDirectories): FaultSources`.
-3. Read the log from the files of the state directory, and the store with a connection of `bun:sqlite` with `readonly: true`. The write-ahead log permits this read when a controller writes. A damaged or locked store gives `failure` for its parts only.
-4. Leave out the SSH target of a host (put `ssh: true`), the logs of the supervisors, and the values of the settings. `settings` gives only the names that differ from the default.
-5. In `fault-report.ts`, export `makeFaultReport(sources: FaultSources, options: { select: LogSelection; time: number }): Uint8Array`. The files are `description.txt`, `versions.txt`, `hosts.json`, `counts.json`, `log.jsonl`, `explanations.json`, `store.json`, `settings.txt`.
-6. If a source gives `failure` or `unknown`, leave its file out and write in `description.txt`: `<file>: absent. Cause: <cause>`. Each present file has a line with its contents and its number of entries (DGN-38).
-7. Encode each file as UTF-8 without the character U+0000 (DGN-37). The default selection of the log is the last 24 hours, and the maximum is 5 MiB of the newest entries, with a line in the description if older ones were cut.
+1. In `tar.ts`, export `tarHeader` and let `makeTar` use it. It has the form `ustar`, owner, group and time 0, and names up to 100 bytes. From 8 GiB, it writes the size in the base-256 form.
+2. Export `parseTarHeader`. It checks the checksum and the word `ustar`, reads the size in the two forms, and puts the prefix and `/` before the name if there is a prefix. A fault gives `failure("bad_header", <the field>)`.
+3. In `fault-report.ts`, export `LogChoice`, `FaultSources` and `makeFaultReport`. The files are, in this sequence: `description.txt`, `versions.txt`, `hosts.json`, `counts.json`, `log.jsonl`, `explanations.json`, `store.json`, `settings.txt`, each with the mode `0600`.
+4. If a source does not give `success`, leave its file out. `description.txt` has one line for each part: `<file>: <n> entries. <contents>`, or `<file>: absent. Cause: <cause>` (DGN-38). `<contents>` is the text of table 5.
+5. Write each file as UTF-8 and put U+FFFD in the place of U+0000 (DGN-37). A JSON file has two spaces of indentation.
+6. `LOG_PART_LIMIT_BYTES = 5242880`. If the log is larger, keep the newest entries, and add the line `log.jsonl: <n> older entries were left out.` to the description. This limit is an addition to the specification.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-34: the archive has the eight files` | `src/controller/diagnostics/fault-report.test.ts` | A temporary installation with a host, a project, a failed start and a bad record gives the eight names, and each part has its data. The program `tar -tf` lists the same names. |
-| `DGN-37: each file is text` | same | Each file decodes as strict UTF-8 and has no U+0000, also when a log entry has it. |
-| `DGN-38: a damaged store leaves the other parts` | same | The store file has random bytes. The archive has the versions and the log. The description names `store.json`, `counts.json` and `explanations.json` as absent with a cause. |
-| `DGN-37: a tar header is read back` | `src/shared/tar.test.ts` | Names and sizes, also 9 GiB, come back. A changed byte gives `bad_header`. |
+| `DGN-37: a tar header is read back` | `src/shared/tar.test.ts` | `parseTarHeader(tarHeader(e))` gives the name and the size of `e` for 0 bytes, 1 byte and 9663676416 bytes. One changed byte gives `bad_header`, and 512 zeros give `found: false`. |
+| `DGN-34: the archive has the eight files` | `src/controller/diagnostics/fault-report.test.ts` | Sources with one entry each. `tar -tf -` of `runProgram`, with the archive in a file, prints the eight names in the sequence of step 3, and `store.json` has the kind, the identifier and the cause of the bad record. |
+| `DGN-38: a part that is not available is named` | same | `counts`, `explanations` and `badRecords` give `failure("not_readable", "x")`. The archive has the other five files, and `description.txt` has `store.json: absent. Cause: x` and the same line for the other two. |
+| `DGN-37: each file is text` | same | A log entry has U+0000 in its cause. Each file decodes with `new TextDecoder("utf-8", { fatal: true })` and has no byte 0. |
+| `DGN-34: a large log is cut` | same | A log of 6 MiB gives a part of at most 5242880 bytes that has the newest entry, and the description has the number of the entries that were left out. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/diagnostics/fault-report.test.ts src/shared/tar.test.ts
+bun test src/shared/tar.test.ts src/controller/diagnostics/fault-report.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] A part that cannot be read is never an empty list.
-- [ ] `src/shared/tar.ts` is the one place that knows the archive form.
+- [ ] `src/shared/tar.ts` is the one place that knows the form of an archive.
 
-**Out of scope.** Placeholders and the search for secrets (T08). The command (T09).
+**Out of scope.** The sources (T07b), the placeholders and the search for secrets (T08), the command (T09).
 
-**Common mistakes.** If `grep -rln ustar src` shows a tar writer of the image build, move its code into `src/shared/tar.ts` and let the two callers use it. Do not keep two writers.
+**Common mistakes.** Do not write a second tar writer: `makeTar` of the image build is in the same file.
 
-### M6-S4-T08 Remove names and secrets from a fault report
+### M6-S4-T07b Read the parts of a fault report without a controller
 
 - Size: medium
 - Depends on: M6-S4-T07
-- Implements: DGN-33, DGN-35
-- Read: docs/specs/quality/diagnostics.md sections 4.3 and 4.7
-- Files: create `src/controller/diagnostics/placeholders.ts`; create `src/controller/diagnostics/placeholders.test.ts`; change `src/controller/diagnostics/fault-report.ts`; create `src/controller/diagnostics/fault-report-private.test.ts`
+- Implements: none
+- Secondary: DGN-34, DGN-38
+- Read: docs/specs/quality/diagnostics.md section 4.7 with table 5; docs/specs/interfaces/data-model.md table 9
+- Files: create `src/controller/store/read-only-store.ts`; create `src/controller/diagnostics/fault-report-sources.ts`; create `src/controller/diagnostics/fault-report-sources.test.ts`; change `src/controller/diagnostics/read-log.ts`
+- Gives:
+  - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: LoadedRecord[]; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes`
+  - `openFaultSources` in `src/controller/diagnostics/fault-report-sources.ts`: `openFaultSources(directories: MindheadDirectories): FaultSources`
+  - `readNames` in `src/controller/diagnostics/fault-report-sources.ts`: `readNames(directories: MindheadDirectories): Outcome<{ projects: string[]; workspaces: string[]; hosts: string[]; branches: string[] }, "not_readable">`
+- Uses:
+  - `FaultSources` in `src/controller/diagnostics/fault-report.ts`: `interface FaultSources { versions(): Outcome<string>; hosts(): Outcome<object[]>; counts(): Outcome<object>; log(choice: LogChoice): Outcome<LogEntry[]>; explanations(choice: LogChoice): Outcome<object[]>; badRecords(): Outcome<object[]>; settings(): Outcome<string[]> }` (M6-S4-T07)
+  - `LogChoice` in `src/controller/diagnostics/fault-report.ts`: `type LogChoice = { workspaceId?: string; since: number }` (M6-S4-T07)
+  - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+  - `splitRecords` in `src/controller/store/load-records.ts`: `splitRecords(rows: readonly { kind: string; key: string; value: string }[], kinds: readonly RecordKind<unknown>[]): { good: LoadedRecord[]; bad: BadRecord[] }` (M0-S2-T10)
+  - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): Promise<Outcome<{ entries: LogEntry[]; skipped: number }, "not_readable">> // oldest first` (M0-S4-T04)
+  - `failedStartKind` in `src/shared/records/runs.ts`: `const failedStartKind: RecordKind<FailedStartRecord> // key: workspaceId, time; field: explanation` (M0-S3-T05)
+  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION: number // the version if MIGRATIONS is empty` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
+  - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
 
-**Goal.** A fault report has no secret value and no work of the person, and it has placeholders in the place of names.
+**Goal.** The parts of a fault report come from the files of the Mindhead directories, also when a controller runs or the store is damaged.
 
 **Steps**
-1. In `placeholders.ts`, export `makePlaceholders(names: { projects: string[]; workspaces: string[]; hosts: string[]; branches: string[] }): (text: string) => string`. Each name gets `project-<n>`, `workspace-<n>`, `host-<n>` or `branch-<n>`, in the sequence of the lists. The same name gets the same placeholder in all files.
-2. Replace the longest names first, and only where the character before and after the name is not a letter, a digit, `_` or `-`. Replace also the form of a name in a JSON text and in an address. Include the SSH targets and the addresses of the origins as names of their host and project.
-3. Take the names from the store. If the store is not readable, take them from the fields `workspace`, `host` and `project` of the log entries and from the names in quote marks in their messages, and write into the description: `Some names can be in this report, because the store was not readable.`
-4. Export `removeSecrets(text: string, values: Secret[]): string`, which puts `[secret]` in the place of each value. Use the function of DGN-6 if it has this form (`bun run trace DGN-6`). Read the values from the login file and the key file, the server contact file and the settings.
-5. `makeFaultReport` gets `names: "placeholders" | "real"` and `secrets: Outcome<Secret[]>`. If the secret values cannot be read, leave out each part with external texts (`log.jsonl` and `explanations.json`) and name them as absent. This is fail closed.
-6. Apply `removeSecrets` first and the placeholders second, to each file. Then search the archive for each secret value. If one is found, give `failure("secret_found", ...)` and write no file.
-7. Leave out the fields of an explanation that contain terminal output or a task prompt, and write their size in bytes.
+1. In `read-only-store.ts`, export `readStoreRows`. It opens `store.db` with `bun:sqlite` and `readonly: true`, reads the schema version and all rows, closes the database, and splits the rows with `splitRecords`. Only files of `src/controller/store/` can import `bun:sqlite`.
+2. A controller has the store in the exclusive mode, thus the open fails with `SQLITE_BUSY`. Then copy `store.db` and `store.db-wal` to a temporary directory with the mode `0700`, open the copy, and delete the directory at the end. If the copy fails its read, copy one more time, because a write can come between the two copies.
+3. In `fault-report-sources.ts`, export `openFaultSources` and `readNames`. They call `readStoreRows` one time. Its failure is the result of the parts of the store only.
+4. `versions` gives `Mindhead <product version>`, `schema <n>`, `protocol <n>` and `<platform> <processor>`, one in each line. `hosts` gives for each host its record without the SSH target, the port and the identity file, but with `ssh: true` or `false`. `counts` gives the number of hosts and projects, and of workspaces and tasks for each state.
+5. `log` keeps the entries of the component `controller` and `server` from `since` on. Take them from `readLogEntriesNow`, a synchronous second form of `readLogEntries` that this card adds to `read-log.ts`. `explanations` gives the records of the kind `failedStart` of the choice.
+6. `settings` compares the files `config.json` and the records of the kind `setting` with `DEFAULT_GLOBAL_SETTINGS` and gives only the names that differ. A settings file that is not JSON gives `failure`.
+7. `readNames` gives the names of the store and, for a host, also its SSH target.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-35: a name is replaced by the same placeholder in each file` | `src/controller/diagnostics/placeholders.test.ts` | A project `lark`, a workspace `lark-fix` and a host `attic` give three placeholders. `larkspur` stays. |
-| `DGN-35: the report has no name` | `src/controller/diagnostics/fault-report-private.test.ts` | The unique names of a project, a workspace, a host and a branch are absent from the archive. `workspace-1` is in the log and in the explanations. |
-| `DGN-33: the report has no secret and no work of the person` | same | With real names, a login, a key, a git credential, the server token, a sign-in code, a word of a task prompt, of a message, of terminal output and of a file are absent. |
-| `DGN-33: unreadable secret values leave out the external texts` | same | An unreadable key file gives an archive without `log.jsonl`, and the description has the cause. |
+| `DGN-34: each part comes from a real installation` | `src/controller/diagnostics/fault-report-sources.test.ts` | `openStore` wrote a host with the SSH target `ann@attic`, a project, a failed start and one row with a bad value, and was closed. The seven sources give `success`. `hosts` contains `"ssh":true` and not `ann@attic`, and `badRecords` has one entry. |
+| `DGN-34: a store in use is still read` | same | The store of the test is open during the call. `counts` gives `success` with one project, and the temporary directory has no copy after it. |
+| `DGN-38: a damaged store leaves the other parts` | same | `store.db` has 4096 random bytes. `counts`, `explanations` and `badRecords` are `failure`. `versions` and `log` are `success`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/diagnostics/fault-report-sources.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No function of this file writes to a Mindhead directory.
+- [ ] The value of a setting is in no result.
+
+### M6-S4-T08 Remove names and secrets from a fault report
+
+- Size: medium
+- Depends on: M6-S4-T07b
+- Implements: DGN-33, DGN-35
+- Read: docs/specs/quality/diagnostics.md sections 4.3 and 4.7
+- Files: create `src/controller/diagnostics/placeholders.ts`; create `src/controller/diagnostics/placeholders.test.ts`; change `src/controller/diagnostics/fault-report.ts`; create `src/controller/diagnostics/fault-report-private.test.ts`
+- Gives:
+  - `makePlaceholders` in `src/controller/diagnostics/placeholders.ts`: `makePlaceholders(names: { projects: string[]; workspaces: string[]; hosts: string[]; branches: string[] }): (text: string) => string`
+  - `readSecrets` in `src/controller/diagnostics/placeholders.ts`: `readSecrets(directories: MindheadDirectories): Promise<Outcome<Secret[], "unreadable">>`
+  - `ReportOptions` in `src/controller/diagnostics/fault-report.ts`: `type ReportOptions = { choice: LogChoice; time: number; names: "placeholders" | "real"; known: ReturnType<typeof readNames>; secrets: Outcome<Secret[], "unreadable"> }`
+  - `makeFaultReport` in `src/controller/diagnostics/fault-report.ts`: `makeFaultReport(sources: FaultSources, options: ReportOptions): Outcome<Uint8Array, "secret_found">`
+- Uses:
+  - `makeFaultReport` in `src/controller/diagnostics/fault-report.ts`: `makeFaultReport(sources: FaultSources, options: { choice: LogChoice; time: number }): Uint8Array` (M6-S4-T07)
+  - `FaultSources` in `src/controller/diagnostics/fault-report.ts`: `interface FaultSources { versions(): Outcome<string>; hosts(): Outcome<object[]>; counts(): Outcome<object>; log(choice: LogChoice): Outcome<LogEntry[]>; explanations(choice: LogChoice): Outcome<object[]>; badRecords(): Outcome<object[]>; settings(): Outcome<string[]> }` (M6-S4-T07)
+  - `LogChoice` in `src/controller/diagnostics/fault-report.ts`: `type LogChoice = { workspaceId?: string; since: number }` (M6-S4-T07)
+  - `openFaultSources` in `src/controller/diagnostics/fault-report-sources.ts`: `openFaultSources(directories: MindheadDirectories): FaultSources` (M6-S4-T07b)
+  - `readNames` in `src/controller/diagnostics/fault-report-sources.ts`: `readNames(directories: MindheadDirectories): Outcome<{ projects: string[]; workspaces: string[]; hosts: string[]; branches: string[] }, "not_readable">` (M6-S4-T07b)
+  - `createSecretRegistry` in `src/controller/diagnostics/redact.ts`: `createSecretRegistry(): { add(secret: Secret): void; redact(text: string): string }` (M0-S4-T03)
+  - `readLoginValues` in `src/controller/logins/credential-files.ts`: `readLoginValues(directories: MindheadDirectories): Promise<Outcome<Map<string, LoginValues>, "unreadable">> // LoginValues = { files: Map<string, Secret>; accessToken?: Secret; refreshToken?: Secret }` (M3-S7-T02)
+  - `readKeys` in `src/controller/logins/credential-files.ts`: `readKeys(directories: MindheadDirectories): Promise<Outcome<Map<string, Secret>, "unreadable">>` (M3-S7-T02)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+  - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
+  - `failedStartKind` in `src/shared/records/runs.ts`: `const failedStartKind: RecordKind<FailedStartRecord> // key: workspaceId, time; field: explanation` (M0-S3-T05)
+
+**Goal.** A fault report has no secret value and no work of the person, and it has placeholders in the place of names.
+
+**Steps**
+1. In `placeholders.ts`, export `makePlaceholders`. Each name gets `project-<n>`, `workspace-<n>`, `host-<n>` or `branch-<n>` with `n` from 1 in the sequence of its list. The function replaces the longest names first, and only where the character before and after the name is not a letter, a digit, `_` or `-`.
+2. It also replaces the form of a name in a JSON text and the form of `encodeURIComponent`. The same name gets the same placeholder in all files.
+3. Export `readSecrets`: the values of `readLoginValues` and `readKeys` and the token of the server contact file. A file that is `unreadable` gives this failure, and an absent file gives no value.
+4. In `fault-report.ts`, give `makeFaultReport` the new options. If `secrets` is a failure, leave out `log.jsonl` and `explanations.json` with the cause `The secret values could not be read.`, because they can contain a text of an external program.
+5. If `known` is a failure, take the names from the fields `workspace`, `host` and `project` of the log entries, and add the line `Some names can be in this report, because the store was not readable.` to the description.
+6. For each file, first replace the secret values with `redact` of `createSecretRegistry`, then the names if `names` is `placeholders`. An explanation keeps its fields `step`, `cause` and `time`. For each other field, write only its size in bytes (DGN-33).
+7. At the end, search the bytes of the archive for each secret value. If one is there, give `failure("secret_found", "The report was not written, because a secret value was in it.")`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `DGN-35: a name is replaced by the same placeholder in each file` | `src/controller/diagnostics/placeholders.test.ts` | The project `lark`, the workspace `lark-fix` and the host `attic` give for `lark, lark-fix, attic, larkspur, "lark"` the text `project-1, workspace-1, host-1, larkspur, "project-1"`. |
+| `DGN-35: the report has no name` | `src/controller/diagnostics/fault-report-private.test.ts` | The names `qproj`, `qwork`, `qhost` and `qbranch` are in the store and in a log entry. The bytes of the archive contain none of them. `workspace-1` is in `log.jsonl` and in `explanations.json`. With `names: "real"`, `qwork` is there. |
+| `DGN-33: the report has no secret and no work of the person` | same | With `names: "real"`, a login value, a key, the server token, a word of a task prompt and a word of terminal output in an explanation are absent from the archive. |
+| `DGN-33: unreadable secret values leave out the external texts` | same | A key file with the text `{` gives an archive without `log.jsonl` and `explanations.json`. `description.txt` has `log.jsonl: absent. Cause: The secret values could not be read.` |
+| `DGN-33: a secret that is left stops the report` | same | A source gives a key inside of a Base64 text whose bytes contain the key as they are. The result is `secret_found`. |
 
 **Acceptance**
 
@@ -364,77 +774,224 @@ bun test src/controller/diagnostics/placeholders.test.ts src/controller/diagnost
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The mapping of placeholders is not in the archive.
+- [ ] The mapping of names to placeholders is not in the archive.
 - [ ] The last search examines the bytes that go to the disk.
 
-### M6-S4-T09 Write reports and print logs without a controller
+### M6-S4-T09 Write a fault report without a controller
 
-- Size: medium
+- Size: small
 - Depends on: M6-S4-T08
-- Implements: CLI-64, DGN-36
-- Read: docs/specs/interfaces/command-line.md table 9 rows `logs` and `report-fault`; docs/specs/quality/diagnostics.md section 4.7
-- Files: create `src/cli/commands/report-fault.ts`; change `src/cli/commands/logs.ts`; create `src/controller/diagnostics/read-log-files.ts`; create `src/cli/commands/offline-diagnostics.test.ts`; change the command table of the CLI
+- Implements: DGN-36
+- Secondary: CLI-64, DGN-38
+- Read: docs/specs/interfaces/command-line.md table 9 row `report-fault` and requirement CLI-64; docs/specs/quality/diagnostics.md section 4.7
+- Files: create `src/cli/commands/report-fault.ts`; create `src/cli/commands/report-fault.test.ts`; change `src/cli/command.ts`
+- Gives:
+  - `REPORT_COMMANDS` in `src/cli/commands/report-fault.ts`: `const REPORT_COMMANDS: CommandSpec[]`
+- Uses:
+  - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
+  - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
+  - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
+  - `openFaultSources` in `src/controller/diagnostics/fault-report-sources.ts`: `openFaultSources(directories: MindheadDirectories): FaultSources` (M6-S4-T07b)
+  - `makeFaultReport` in `src/controller/diagnostics/fault-report.ts`: `makeFaultReport(sources: FaultSources, options: ReportOptions): Outcome<Uint8Array, "secret_found">` (M6-S4-T08)
+  - `readNames` in `src/controller/diagnostics/fault-report-sources.ts`: `readNames(directories: MindheadDirectories): Outcome<{ projects: string[]; workspaces: string[]; hosts: string[]; branches: string[] }, "not_readable">` (M6-S4-T07b)
+  - `readSecrets` in `src/controller/diagnostics/placeholders.ts`: `readSecrets(directories: MindheadDirectories): Promise<Outcome<Secret[], "unreadable">>` (M6-S4-T08)
+  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
 
-**Goal.** A person prints the log and writes a fault report when no controller runs, and nothing leaves the machine.
+**Goal.** A person writes a fault report also when no controller runs, and nothing leaves the machine.
 
 **Steps**
-1. `mindhead report-fault <file> [--names] [--workspace name]` calls `openFaultSources` and `makeFaultReport` of `src/controller/diagnostics/` in its own process. It starts no server and sends no call (API section "Types of the parameters": the fault report has no method).
-2. Refuse an existing `<file>` with `The file exists. Next step: give a different name.` Write `<file>.part` with the mode `0600`, then rename it. Print the full path, the list of the parts with each absent one, and `Mindhead sent this file to no one. Read it before you send it.` (DGN-36).
-3. `--workspace` selects the entries and the explanations of one workspace. Find it in the store by the rules of CLI-1. `--names` keeps the real names.
-4. In `read-log-files.ts`, export `readLogFiles(stateDir: string, select: { workspaceId?: string; hostId?: string; request?: string; since?: number; limit: number }): Outcome<{ entries: LogEntry[]; badLines: number }>`. It reads all log files in the sequence of their time, also the files with the logs of the supervisors, and gives the newest `limit` entries (default 200).
-5. `mindhead logs` uses `log.read` if a server answers. If no controller has the store, it uses `readLogFiles` and starts no server. A line that is not JSON is counted and not printed as an entry. Print entries of a supervisor as text from outside with the workspace as the source (DGN-12).
-6. Without a controller, `logs --level` gives the error `No controller runs. Next step: start Mindhead with "mindhead serve", then set the level.` with the code 1.
+1. In `report-fault.ts`, export `REPORT_COMMANDS` with `report-fault <file> [--names] [--workspace name]`, and add them to `COMMANDS`. The command calls `openFaultSources`, `readNames`, `readSecrets` and `makeFaultReport` in its own process, with the entries of the last 24 hours. It starts no server and sends no call.
+2. Without `--workspace`, take all entries. With it, find the workspace with `selectWorkspace` in the store. If the store is not readable, accept only an identifier. `--names` keeps the real names.
+3. An existing `<file>` ends with 1 and `The file exists. Next step: give a different name.`
+4. Write `<file>.part` with the mode `0600` and sync it. Then call `link` to `<file>` and `unlink` for the part, because `rename` would replace a file that exists. A failure deletes the part and ends with 1.
+5. Print the full path, the lines of `description.txt`, and `Mindhead sent this file to no one. Read it before you send it.` End with 0, also with absent parts (DGN-38).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-64: logs prints the entries without a controller` | `src/cli/commands/offline-diagnostics.test.ts` | A state directory has log files and no server runs. `mindhead logs --request <id>` prints only the entries of this request. No process listens on the server port after it. |
-| `CLI-64: logs and report-fault work with a controller too` | same | With a real server, the two commands give the same entries as without one. |
-| `CLI-64 DGN-38: report-fault works with a damaged store` | same | The file is there, `description.txt` names the absent parts, and the exit code is 0. |
-| `DGN-36: the command writes to the given path and connects to nothing` | same | The printed path has the archive with the mode `0600`. `/proc/<pid>/net/tcp` of the process, read each 10 ms during the run, has no connection of the process to an address that is not loopback. An existing file is not changed. |
+| `CLI-64: report-fault works without a controller and with one` | `src/cli/commands/report-fault.test.ts` | The directories have a store and a log. `runCli(["report-fault", <file>])` exits with 0, and `tar -tf` gives eight names. With `startController` and `serveController` in the test process, a second file has the same eight names. |
+| `CLI-64 DGN-38: report-fault works with a damaged store` | same | `store.db` has 4096 random bytes. The exit code is 0, and `stdout` has a line that starts with `store.json: absent. Cause: `. |
+| `DGN-36: the command writes only the given file and needs no network` | same | The file has the mode `0600`. `runProgram` runs the command below `unshare --user --map-current-user --net` with a different file name: it exits with 0 too. The hash of each file of the Mindhead directories is equal before and after it. |
+| `DGN-36: a file that exists is not replaced` | same | The exit code is 1, `stderr` has `The file exists.`, the bytes of the file are equal, and there is no `.part` file. |
 
 **Acceptance**
 
 ```sh
-bun test src/cli/commands/offline-diagnostics.test.ts
+bun test src/cli/commands/report-fault.test.ts
 bun run check
 ```
 
 Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The two commands have no import of `src/server/`.
-- [ ] The report command makes no Mindhead directory if none is there.
+- [ ] The command has no import of `src/server/`.
+- [ ] It makes no Mindhead directory if none is there.
 
 **Out of scope.** `backup` without a controller, the third command of CLI-64 (M6-S5).
 
-### M6-S4-T10 Remove old objects with prune
+### M6-S4-T09b Print the log without a controller
 
-- Size: medium
-- Depends on: M6-S4-T02
-- Implements: CLI-40
-- Read: docs/specs/interfaces/command-line.md table 1 row `prune`; docs/specs/hosts/images.md requirements IMG-34 to IMG-38
-- Files: create `src/cli/commands/prune.ts`; create `src/cli/commands/prune.test.ts`; change the file that connects the catalog methods to the controller; change the command table of the CLI; create `tests/e2e/prune.test.ts`
+- Size: small
+- Depends on: M6-S4-T09
+- Implements: CLI-64
+- Secondary: DGN-12
+- Read: docs/specs/interfaces/command-line.md table 9 rows `logs` and requirement CLI-64; docs/specs/quality/diagnostics.md requirements DGN-12 and DGN-13
+- Files: create `src/cli/commands/offline-logs.ts`; create `src/cli/commands/offline-logs.test.ts`; change `src/cli/command.ts`
+- Gives:
+  - `answeringServer` in `src/cli/commands/offline-logs.ts`: `answeringServer(context: CliContext): Promise<ApiClient | undefined> // undefined if no server answers, starts none`
+  - `withOfflineLogs` in `src/cli/commands/offline-logs.ts`: `withOfflineLogs(spec: CommandSpec): CommandSpec`
+- Uses:
+  - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
+  - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
+  - `CliContext` in `src/cli/command.ts`: `type CliContext = { env: Record<string, string | undefined>; stdin: NodeJS.ReadStream; stdout: NodeJS.WriteStream; stderr: NodeJS.WriteStream; cwd: string }` (M3-S2-T01)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
+  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Outcome<Found<ServerConnection>, "contact-file-not-readable">` (M3-S2-T02)
+  - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
+  - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): Promise<Outcome<{ entries: LogEntry[]; skipped: number }, "not_readable">> // oldest first` (M0-S4-T04)
+  - `readNames` in `src/controller/diagnostics/fault-report-sources.ts`: `readNames(directories: MindheadDirectories): Outcome<{ projects: string[]; workspaces: string[]; hosts: string[]; branches: string[] }, "not_readable">` (M6-S4-T07b)
+  - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
 
-**Goal.** A person removes the old images and left objects of Mindhead on a host, and sees what went away and what stayed.
+**Goal.** `mindhead logs` prints the entries of the log files when no controller runs.
 
 **Steps**
-1. Connect `host.prune` to the removal of unused images (`bun run trace IMG-34`). It returns `removed: string[]` and `failed: { name, cause }[]`. Add the objects of an incomplete deep examination that the controller has in its store list.
-2. `mindhead prune [host]` first shows the names that it will remove, from `effect.get` with the method `host.prune`, and asks for `yes` (CLI-47). Without a host, it does this for each host that is `online` and prints one line for each other host.
-3. Print one line for each removed object and one for each failure with its cause. End with 0 if nothing failed, with 1 for a failure, and with 2 for a host without an answer.
-4. If there is nothing to remove, print `No old objects on <host>.` and end with 0. A list that could not be read is `not known` and not this text.
+1. In `offline-logs.ts`, export `answeringServer`. It reads `readConnection` and calls `state` with `createApiClient` and `timeoutMs: 5000`. A server that does not answer, and an absent file, give `undefined`. It starts no server.
+2. Export `withOfflineLogs`. If a server answers, `run` calls the `run` of the given entry. Else it reads the entries with `readLogEntries` for `[workspace]`, `--host` and `--request`. In `COMMANDS`, wrap the entry whose `path` is `["logs"]` with it.
+3. Print the newest 200 entries, the oldest one first, each as `<time> <level> <event> <message>`, and with `cause` as a second line. If `skipped` is above 0, print `<n> lines were not readable.` on standard error.
+4. Print the message of an entry with the component `supervisor` with `quoteOutside` and the source `workspace <name or identifier>` (DGN-12).
+5. Take the names from `readNames`. If the store is not readable, accept an identifier in the place of a name, and print `The names are not known, because the store is not readable.` on standard error.
+6. Without a server, `logs --level <level>` ends with 1 and `No controller runs. Next step: start Mindhead with "mindhead serve", then set the level.`
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-40: prune shows the objects and asks first` | `src/cli/commands/prune.test.ts` | The names come before the question. The answer `no` sends no `host.prune`. A failure of one image is printed with its cause, and the code is 1. |
-| `CLI-40: a list that is not known is not empty` | same | A host without an answer prints `not known` and gives the code 2. |
-| `CLI-40: only the unused old image goes away` | `tests/e2e/prune.test.ts` | The host has an old image without a workspace, an old image of a stopped workspace, and an image of a different program. After `mindhead prune <host>` with `yes`, only the first one is absent. |
+| `CLI-64: logs prints the entries without a controller` | `src/cli/commands/offline-logs.test.ts` | A log file has 3 entries, 2 of them with the request `r1`. `runCli(["logs", "--request", "r1"])` prints 2 entries and exits with 0. After it, there is no server contact file. |
+| `CLI-64: logs works with a controller too` | same | With `startController` and `serveController` in the test process, the same command exits with 0, and its output has the same two `event` names. |
+| `DGN-12: an entry of a supervisor has its source` | same | A supervisor entry of the workspace `w1` has the message `hello`. The output has a line with `workspace w1` and a line that starts with `> ` and has `hello`. |
+| `CLI-64: the level needs a controller` | same | `runCli(["logs", "--level", "debug"])` ends with 1, and `stderr` has `No controller runs.` |
+
+**Acceptance**
+
+```sh
+bun test src/cli/commands/offline-logs.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] Without a server, the command reads only files.
+
+**Out of scope.** `backup` without a controller, the third command of CLI-64 (M6-S5-T07).
+
+### M6-S4-T10 Remove old images on request
+
+- Size: medium
+- Depends on: M6-S4-T06b
+- Implements: none
+- Secondary: IMG-34
+- Read: docs/specs/hosts/images.md requirements IMG-34 to IMG-38; docs/specs/interfaces/server-interface.md row `host.prune`
+- Files: create `src/controller/images/keep-rules.ts`; create `src/controller/images/keep-rules.test.ts`; change `src/shared/api/hosts.ts`; change `src/controller/hosts/calls.ts`
+- Gives:
+  - `keepRules` in `src/controller/images/keep-rules.ts`: `keepRules(controller: Controller, hostId: string): Promise<Outcome<KeepRules>>`
+  - `host.prune` in `src/shared/api/hosts.ts`: `host.prune({ id: string }): { removed: string[]; failed: { name: string; cause: string }[] }`
+- Uses:
+  - `KeepRules` in `src/controller/images/prune.ts`: `type KeepRules = { currentNames: ReadonlySet<string>; lastGood: ReadonlyMap<string, string>; keptVersions: ReadonlyMap<string, readonly string[]> }` (M1-S4-T02)
+  - `currentImageNames` in `src/controller/images/definitions.ts`: `currentImageNames(controller: Controller, hostId: string): Promise<Outcome<{ always: string[]; projects: string[] }>> // the names of table 1 of Images for the present build inputs` (M1-S3-T12)
+  - `harnessOnHostKind` in `src/shared/records/hosts.ts`: `const harnessOnHostKind: RecordKind<HarnessOnHostRecord> // key: hostId, harnessId; fields: versions, lastGoodVersion, failureCause, lastGoodImage` (M0-S3-T02)
+  - `listMindheadImages` in `src/controller/images/image-list.ts`: `listMindheadImages(engine: EngineAccess): Promise<Outcome<MindheadImage[], EngineRefusal>>` (M1-S4-T01)
+  - `selectOldImages` in `src/controller/images/prune.ts`: `selectOldImages(images: readonly MindheadImage[], keep: KeepRules): MindheadImage[]` (M1-S4-T02)
+  - `pruneImages` in `src/controller/images/prune.ts`: `pruneImages(engine: EngineAccess, keep: KeepRules): Promise<Outcome<PruneResult, EngineRefusal>>` (M1-S4-T02)
+  - `PruneResult` in `src/shared/prune-view.ts`: `type PruneResult = { removed: { name: string; type: ImageType }[]; failed: { name: string; type: ImageType; cause: string }[] }` (M1-S4-T03)
+  - `hostAccess` in `src/controller/hosts/host-service.ts`: `hostAccess(controller: Controller, hostId: string): Outcome<HostAccess, "not_found" | "not_supported">` (M1-S2-T08)
+  - `cleanDeepObjects` in `src/controller/hosts/deep-cleanup.ts`: `cleanDeepObjects(deps: LifecycleDeps, hostId: string, skip?: string): Promise<Outcome<{ removed: string[]; stay: { kind: string; name: string; cause: string }[] }, "store_failed">>` (M6-S4-T06b)
+  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<{ items: EffectItem[]; losses: OmittedItem[]; failure?: string }, ErrorCode>>): void; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
+  - `Controller.effects` in `src/controller/components/start-controller.ts`: `effects: Effects // a member of Controller` (M3-S2-T09)
+  - `hostHandlers` in `src/controller/hosts/calls.ts`: `hostHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T06)
+
+**Goal.** The method `host.prune` removes the images that no workspace and no rule needs, and gives each result.
+
+**Steps**
+1. In `keep-rules.ts`, export `keepRules`. `currentNames` has the two lists of `currentImageNames`. `lastGood` and `keptVersions` come from the records of `harnessOnHostKind` for this host: `lastGoodImage` and `versions`. A read that is `unknown` gives `unknown`, because a rule that is absent would remove too much.
+2. In `hosts.ts`, define `host.prune` with the class `host` and the parameters and results of table 18 of Server interface.
+3. Its handler calls `keepRules`, `pruneImages` with the engine access of the host, and `cleanDeepObjects`. `removed` has `<type> <name>` for each image and `<kind> <name>` for each object. `failed` has the names in the same form, with their causes.
+4. A host without an answer gives `host-no-answer` with the outcome of the read. Nothing is removed if the list or a rule is not known.
+5. Register the effect of `host.prune` with `Effects.register`. Its items are the images of `selectOldImages`, each with the kind `image` and the action `delete`. Its losses are empty.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `IMG-34: the current, the last good and the kept images stay` | `src/controller/images/keep-rules.test.ts` | The fake engine has six images: a current one, one that a stopped container uses, a last good one, one of a kept version, and two old ones. `host.prune` gives the two old ones in `removed`, and `calls()` has two `rmi` commands. |
+| `IMG-34: a rule that is not known removes nothing` | same | `currentImageNames` gives `unknown`. The method gives the outcome `not known`, and `calls()` has no `rmi`. |
+| `IMG-34: the effect has the same names as the removal` | same | `effect.get` for `host.prune` gives two items whose names are equal to those of `removed`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/images/keep-rules.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No engine command of this card has a force option.
+
+**Common mistakes.** Do not call the prune command of the engine. It removes objects of other programs.
+
+### M6-S4-T10b Remove old objects with the command prune
+
+- Size: small
+- Depends on: M6-S4-T10
+- Implements: CLI-40
+- Secondary: IMG-34, IMG-38
+- Read: docs/specs/interfaces/command-line.md table 1 row `prune` and requirements CLI-40 and CLI-47; docs/specs/hosts/images.md requirement IMG-38
+- Files: create `src/cli/commands/prune.ts`; create `src/cli/commands/prune.test.ts`; change `src/cli/command.ts`; create `tests/e2e/prune.test.ts`
+- Gives:
+  - `PRUNE_COMMANDS` in `src/cli/commands/prune.ts`: `const PRUNE_COMMANDS: CommandSpec[]`
+- Uses:
+  - `host.prune` in `src/shared/api/hosts.ts`: `host.prune({ id: string }): { removed: string[]; failed: { name: string; cause: string }[] }` (M6-S4-T10)
+  - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
+  - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09)
+  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string, "refused" | "waits" | ErrorCode>): CommandResult` (M3-S2-T09)
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
+  - `selectHost` in `src/cli/select.ts`: `selectHost(name: string, hosts: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `pruneLines` in `src/shared/prune-view.ts`: `pruneLines(hostName: string, result: PruneResult): string[]` (M1-S4-T03)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: { args: string[]; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<CommandOutput, EngineRefusal>>` (M1-S1-T07)
+  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+
+**Goal.** A person removes the old images and left objects of Mindhead on a host, and sees what went away and what stayed.
+
+**Steps**
+1. In `prune.ts`, export `PRUNE_COMMANDS` with `prune [host]`, and add them to `COMMANDS`. Without a host, do the next steps for each host of `state` with the state `online`, and print `<host name>: not examined, <state>` for each other host.
+2. Read the effect with `effect.get`. Without items, print `No old objects on <host name>.` and continue with the next host. A read that is not known prints `<host name>: not known. Cause: <cause>` and never the text for no objects.
+3. Call `confirmEffect` for `host.prune`. It prints the names and asks (CLI-47). Only then call `host.prune`.
+4. Print the lines of `pruneLines` for the result: the first line has the two numbers, and each removed and each refused object has its line, a refused one with its cause (IMG-38).
+5. End with 1 if `failed` has an entry or a call failed, else with 2 if a host is not known, else with 0. A refusal of the question ends with 1 and removes nothing.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `CLI-40: prune shows the objects and asks first` | `src/cli/commands/prune.test.ts` | A `RecordingTarget` gives an effect with `workspace mindhead/workspace:old`. With `stdin: "n\n"`, `stderr` has this name before `Continue? [y/N]`, the exit code is 1, and the target got no `host.prune`. |
+| `IMG-38: prune prints each removed image and each failure` | same | The result has one entry in `removed` and one in `failed` with the cause `image is in use`. `stdout` has `attic: 1 images removed, 1 not removed` and a line that ends with `: image is in use`, and the exit code is 1. |
+| `CLI-40: a list that is not known is not empty` | same | `effect.get` gives the outcome `not known`. `stdout` has `attic: not known.` and not `No old objects`, and the exit code is 2. |
+| `CLI-40 IMG-34: only the unused old image goes away` | `tests/e2e/prune.test.ts` | The host has an old image with the label `mindhead.image=workspace` without a container, a second one with a stopped container, and an image without a label. After `runCli(["prune", <host>], { stdin: "y\n" })`, only the first one is absent. |
 
 **Acceptance**
 
@@ -444,43 +1001,51 @@ bun test tests/e2e/prune.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code 0.
+Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code 0.
 
 **Done when**
-- [ ] No engine command of `prune` has a force option.
-- [ ] The command never names an object without the label `mindhead.managed` or `mindhead.image`.
-
-**Common mistakes.** Do not call the prune command of the engine. It removes objects of other programs.
+- [ ] The command names no object without the label `mindhead.managed` or `mindhead.image`.
 
 ### M6-S4-T11 Read a backup archive safely
 
 - Size: medium
 - Depends on: M6-S4-T07
 - Implements: none
+- Secondary: INS-26, INS-30
 - Read: docs/specs/product/installation.md requirements INS-26 and INS-30
 - Files: create `src/controller/installation/backup-archive.ts`; create `src/controller/installation/backup-archive.test.ts`
+- Gives:
+  - `BackupDescription` in `src/controller/installation/backup-archive.ts`: `type BackupDescription = { form: 1; productVersion: string; schemaVersion: number; at: number; machineId: string; controllerId: string; parts: { name: string; size: number; sha256: string }[]; lfsOf: Record<string, string[]>; absentLfs: string[] }`
+  - `BackupMember` in `src/controller/installation/backup-archive.ts`: `type BackupMember = { name: string; offset: number; size: number }`
+  - `writeBackupArchive` in `src/controller/installation/backup-archive.ts`: `writeBackupArchive(path: string, about: Omit<BackupDescription, "parts">, parts: { name: string; source: string }[]): Promise<Outcome<BackupDescription, "write_failed" | "too_large">>`
+  - `readBackupArchive` in `src/controller/installation/backup-archive.ts`: `readBackupArchive(path: string): Promise<Outcome<{ description: BackupDescription; members: BackupMember[] }, "not_a_backup" | "member_refused" | "part_damaged">>`
+- Uses:
+  - `tarHeader` in `src/shared/tar.ts`: `tarHeader(entry: { name: string; size: number; mode: number; type?: string }): Uint8Array // one block of 512 bytes, type "0" if absent` (M6-S4-T07)
+  - `parseTarHeader` in `src/shared/tar.ts`: `parseTarHeader(block: Uint8Array): Outcome<Found<TarEntry>, "bad_header"> // ABSENT for a block of zeros` (M6-S4-T07)
+  - `TarEntry` in `src/shared/tar.ts`: `type TarEntry = { name: string; size: number; type: string }` (M6-S4-T07)
+  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
 **Goal.** One module writes backup archives, and its reader refuses each member that could write outside its place or that the description does not name.
 
 **Steps**
-1. Use `tarHeader` and `parseTarHeader` of `src/shared/tar.ts`. `parseTarHeader(block)` gives `{ name, size, type }`, or `found: false` for an empty block.
-2. Export the zod schema `BackupDescription`: `form: 1`, `productVersion`, `schemaVersion`, `at`, `machineId`, `controllerId`, `parts: { name, size, sha256 }[]`, `lfsOf: Record<string, string[]>` and `absentLfs: string[]`.
-3. Export `writeBackupArchive(path: string, about: Omit<BackupDescription, "parts">, parts: { name: string; source: string }[]): Promise<Outcome<BackupDescription, "write_failed" | "too_large">>`. Calculate each size and checksum, write `description.json` as the first member, then the parts. Copy in pieces of 1 MiB.
-4. Export `readBackupArchive(path: string): Promise<Outcome<{ description: BackupDescription; members: { name: string; offset: number; size: number }[] }, "not_a_backup" | "member_refused" | "part_damaged">>`. It writes no file. Its result is a success only after all checks of all members.
-5. Refuse with `member_refused`, with the escaped name and the reason: a name that is empty, starts with `/`, or has a part `..`, a part `.`, an empty part, a backslash or a control character; a type other than `0`, thus each link, device, directory and extended header; a name that comes twice; and a name that is not in `parts` of the description.
-6. The limits are `DESCRIPTION_LIMIT_BYTES = 16777216` and `MEMBER_LIMIT_BYTES = 68719476736`. Examine the size in the header before a read of the contents. The writer gives `too_large` for the same limits.
-7. Then compare the size and the SHA-256 of each member with the description. A difference, a file that ends too early and a part of the description without a member give `part_damaged` with the name. A first member that is not a correct `description.json` gives `not_a_backup`.
+1. Export `BackupDescription` with its `zod` schema, and `BackupMember`.
+2. Export `writeBackupArchive`. It calculates the size and the SHA-256 of each source file, writes `description.json` as the first member and then the parts in their sequence, each with `tarHeader`, in pieces of 1 MiB, and two empty blocks at the end. The file has the mode `0600`.
+3. Export `readBackupArchive`. It writes no file. It gives `success` only after all checks of all members. A first member that is not a correct `description.json`, and a header with `bad_header`, give `not_a_backup`.
+4. Refuse with `member_refused` and the message `The member "<name>" is refused: <reason>.` a name that is empty, starts with `/`, or has a part `..`, a part `.`, an empty part, a backslash or a control character. In the message, write the name with `JSON.stringify`.
+5. Also refuse a type other than `0`, thus each link, device, directory and extended header; a name that comes two times; and a name that is not in `parts` of the description.
+6. `DESCRIPTION_LIMIT_BYTES = 16777216` and `MEMBER_LIMIT_BYTES = 68719476736`. Compare the size of the header before a read of the contents: above the limit, the reader gives `member_refused` and the writer gives `too_large`.
+7. Then compare the size and the SHA-256 of each member with the description. A difference, a file that ends too early, and a part of the description without a member give `part_damaged` with the name in the message.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-30: a member with an absolute path is refused` | `src/controller/installation/backup-archive.test.ts` | `/etc/x`, also when the description names it, gives `member_refused`. |
-| `INS-30: a member with a parent part is refused` | same | `config/../../x` and `..` give `member_refused`, also when the description names them. |
-| `INS-30: a link and a device are refused` | same | The types `1`, `2`, `3`, `4`, `5`, `6` and `x` each give `member_refused`, also with a permitted name. |
-| `INS-30: a member above the size limit is refused` | same | A header with 68719476737 bytes and a description header with 16777217 bytes are refused, without a read of the contents. |
-| `INS-30: a member that the description does not name is refused` | same | An additional member at the end and a second member with a known name give `member_refused`. |
-| `INS-26 INS-30: an archive comes back and one changed byte is found` | same | The members and the description are equal after a write and a read, and `tar -tf` gives the same names. One changed byte of each part gives `part_damaged` with its name. |
+| `INS-30: a member with an absolute path is refused` | `src/controller/installation/backup-archive.test.ts` | `/etc/x`, also when the description has it in `parts`, gives `member_refused` with `The member "/etc/x" is refused: `. |
+| `INS-30: a member with a parent part is refused` | same | `config/../../x` and `..` give `member_refused`, also when the description has them in `parts`. |
+| `INS-30: a link and a device are refused` | same | The types `1`, `2`, `3`, `4`, `5`, `6` and `x`, each with a permitted name, give `member_refused`. |
+| `INS-30: a member above the size limit is refused` | same | A header with 68719476737 bytes and a description header with 16777217 bytes give `member_refused`. The test file has only 1536 bytes, thus the reader read no contents. |
+| `INS-30: a member that the description does not name is refused` | same | An additional member at the end, and a second member with a known name, give `member_refused`. |
+| `INS-26 INS-30: an archive comes back and one changed byte is found` | same | `readBackupArchive` gives the description of `writeBackupArchive`, and `tar -tf` gives the same names. One changed byte in each part gives `part_damaged` with the name of this part. |
 
 **Acceptance**
 
@@ -493,49 +1058,254 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The reader creates no file and no directory.
-- [ ] The tests make bad archives with `tarHeader` and a changed type byte, not with a program.
+- [ ] The tests make bad archives with `tarHeader`, not with a program.
 
-### M6-S4-T12 Replace the server token and add the demonstration
+### M6-S4-T12 Replace the server token
 
 - Size: medium
-- Depends on: M6-S4-T04, M6-S4-T06, M6-S4-T09, M6-S4-T10
-- Implements: CLI-65
-- Read: docs/specs/interfaces/command-line.md table 9 row `token replace`; docs/specs/interfaces/server-interface.md row `token.replace`; docs/build/conventions.md section 8
-- Files: create `src/cli/commands/token.ts`; create `src/server/replace-token.ts`; create `src/server/replace-token.test.ts`; change the file that connects the catalog methods to the server; create `tests/browser/token-replace.test.ts`; create `scripts/dev/demo-m6-s4.ts`
+- Depends on: none
+- Implements: none
+- Secondary: CLI-65
+- Read: docs/specs/interfaces/server-interface.md row `token.replace`; docs/specs/isolation/threat-model.md requirement THR-7
+- Files: create `src/server/replace-token.ts`; create `src/server/replace-token.test.ts`; change `src/server/token.ts`; change `src/server/sign-in.ts`; change `src/server/server.ts`; change `src/server/serve.ts`
+- Gives:
+  - `replaceToken` in `src/server/replace-token.ts`: `replaceToken(deps: { ids: IdSource; write(token: Secret): Promise<Outcome<true, "not_writable">>; set(token: Secret): void; forgetCodes(): void }): Promise<Outcome<Secret, "file-not-writable">>`
+  - `token.replace` in `src/server/token.ts`: `token.replace({}): { token: string }`
+  - `SignInCodes.forgetAll` in `src/server/sign-in.ts`: `forgetAll(): void // a member of SignInCodes`
+- Uses:
+  - `loadServerToken` in `src/server/token.ts`: `loadServerToken(files: ServerContactFile, ids: IdSource): Promise<TokenState> // makes the token from ids.randomBytes(32) as base64url` (M3-S1-T02)
+  - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
+  - `ServerContactFile` in `src/controller/data-model/server-contact.ts`: `interface ServerContactFile { read(): Promise<Outcome<Found<{ address: string; token: Secret }>, "not_readable">>; write(contact: { address: string; token: Secret }): Promise<Outcome<true, "not_writable">> }` (M0-S3-T12)
+  - `SignInCodes` in `src/server/sign-in.ts`: `class SignInCodes { constructor(clock: Clock, ids: IdSource); issue(): string; exchange(code: string, sourceAddress: string): Outcome<true, "code-not-valid" | "rate-limit"> }` (M3-S1-T06)
+  - `RunningServer.closeSockets` in `src/server/server.ts`: `closeSockets(): void // a member of RunningServer, closes each open WebSocket with the code 1012` (M6-S3-T15)
+  - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; token: TokenState; target: CallTarget; parts?: Partial<ServerParts> }` (M3-S1-T01)
+  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition // adds it to METHODS` (M3-S1-T03)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
 
-**Goal.** A person replaces the server token, each old client loses its access, and one script shows the deliveries of the sprint.
+**Goal.** A person replaces the server token, and each old client loses its access.
 
 **Steps**
-1. In `replace-token.ts`, export `replaceToken(deps: { ids: IdSource; writeContactFile(token: Secret): Promise<Outcome<true>>; setToken(token: Secret): void; closeConnections(): void; forgetCodes(): void }): Promise<Outcome<Secret, "file_not_writable">>`. Make the token with the present function (`bun run trace API-34`).
-2. Write the server contact file with a rename first. If this fails, keep the old token and give the failure. Then set the new token, forget each open sign-in code, answer the caller, and close each state and terminal WebSocket.
-3. Connect the method `token.replace`. It returns the new token to this caller only. Log the event without a value.
-4. `mindhead token replace` asks for `yes` with the text `Each open window must sign in again.`, calls the method, gets a new sign-in code with the new token, and prints a new sign-in link. It does not print the token.
-5. Create `scripts/dev/demo-m6-s4.ts` with one host and one workspace of the scripted harness. Step 1 prints `mindhead doctor`. Step 2 prints `mindhead doctor <host> --deep` with seven steps. Step 3 prints `mindhead doctor <workspace>`. Step 4 ends the controller, runs `mindhead report-fault` and prints the file list of the archive. Step 5 runs `mindhead token replace` and prints the status 401 for the old token.
-6. The script prints `STEP <n> OK: <text>` after each step and `M6-S4 DEMO PASSED` as its last line, and removes its objects.
+1. In `replace-token.ts`, export `replaceToken`. It makes the token from `ids.randomBytes(32)` as `base64url` without `=`, as `loadServerToken` does.
+2. Call `write` first, which replaces the server contact file with a rename. If it does not give `success`, give `failure("file-not-writable", ...)` and keep the old token. Then call `set` and `forgetCodes`.
+3. In `sign-in.ts`, add `forgetAll` to `SignInCodes`. It deletes each code that is not used.
+4. In `token.ts`, define `token.replace` with `defineMethod`, the class `record` and the result of table 27. In `server.ts`, the server answers this method itself, as it does for `login.code`, and reads the present token for each request, so that `set` has an effect at once.
+5. Send the answer to the caller, and then call `closeSockets`. Without an option for the contact file (demo mode), the method gives `not-available-in-demo`.
+6. Log the event `permission.granted` with the name `server token replaced` and without a value.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-65: the old token has no access after the change` | `src/server/replace-token.test.ts` | A call with the old token gets 401. The open state connection closed. The server contact file has the new token and the mode `0600`. |
-| `CLI-65: a contact file that cannot be written keeps the old token` | same | `writeContactFile` gives `failure`. The method fails, and the old token still works. |
-| `CLI-65: an old sign-in code gives no access` | same | A code that was made before the change is refused. |
-| `CLI-65: the window shows the sign-in screen and the new link works` | `tests/browser/token-replace.test.ts` | A window is open. After `mindhead token replace`, it shows the sign-in screen. The printed link opens the window again. |
+| `CLI-65: the old token has no access after the change` | `src/server/replace-token.test.ts` | After `token.replace`, a call with the old token gets 401 and one with the new token gets 200. A state connection that was open before is closed with the code 1012. The server contact file has the new token and the mode `0600`. |
+| `CLI-65: a contact file that cannot be written keeps the old token` | same | `write` gives `failure("not_writable", "x")`. The method gives `file-not-writable`, a call with the old token gets 200, and the connection stays open. |
+| `CLI-65: an old sign-in code gives no access` | same | A code of `login.code` from before the change gives 401 at `POST /login`. |
+| `CLI-65: the token is not in the log` | same | The log files contain neither the old token nor the new one. |
 
 **Acceptance**
 
 ```sh
 bun test src/server/replace-token.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] At no moment does the server accept an empty token.
+- [ ] Only the caller gets the new token.
+
+### M6-S4-T12b Print a new sign-in link after token replace
+
+- Size: small
+- Depends on: M6-S4-T12
+- Implements: CLI-65
+- Read: docs/specs/interfaces/command-line.md table 9 row `token replace` and requirement CLI-65
+- Files: create `src/cli/commands/token.ts`; create `src/cli/commands/token.test.ts`; change `src/cli/command.ts`; create `tests/browser/token-replace.test.ts`
+- Gives:
+  - `TOKEN_COMMANDS` in `src/cli/commands/token.ts`: `const TOKEN_COMMANDS: CommandSpec[]`
+- Uses:
+  - `token.replace` in `src/server/token.ts`: `token.replace({}): { token: string }` (M6-S4-T12)
+  - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
+  - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
+  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `ServerConnection` in `src/cli/server-connection.ts`: `type ServerConnection = { address: string; token: Secret }` (M3-S2-T02)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `SignInScreen` in `src/window/navigation/sign-in.tsx`: `SignInScreen(props: { env: WindowEnvironment }): ReactNode` (M4-S2-T03)
+
+**Goal.** `mindhead token replace` gives the person a new link, and each open window asks for a sign-in.
+
+**Steps**
+1. In `token.ts`, export `TOKEN_COMMANDS` with `token replace`, and add them to `COMMANDS`.
+2. Print `Each open window must sign in again.` and `Continue? [y/N]` on standard error. Only `y` and `yes` continue. Each other answer, and the end of the input, end with 1 and change nothing. A replacement has no effect of `effect.get`, thus do not call `confirmEffect`.
+3. Call `token.replace`. Make a new client with `createApiClient` and the new token, call `login.code`, and print `<address>/#code=<code>` as the only line of standard output.
+4. If `login.code` fails, print its error and `Next step: run "mindhead" to get a sign-in link.`, and end with the code of the error. Never print the token.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `CLI-65: the command prints a link that gives access` | `src/cli/commands/token.test.ts` | `startTestServer` runs. `runCli(["token", "replace"], { stdin: "y\n" })` exits with 0. `stdout` is one line of the form `http://127.0.0.1:<port>/#code=<24 characters>`, and `POST /login` with this code gives 200. |
+| `CLI-65: the token is not printed` | same | `stdout` and `stderr` do not contain the new token of the server contact file. With `stdin: "n\n"`, the exit code is 1 and the token is the old one. |
+| `CLI-65: the window shows the sign-in screen and the new link works` | `tests/browser/token-replace.test.ts` | A page of `BrowserTarget` shows the shell. After the command, it shows the sign-in screen in 5 seconds or less. `page.goto(<the printed link>)` shows the shell again. |
+
+**Acceptance**
+
+```sh
+bun test src/cli/commands/token.test.ts
 bun test tests/browser/token-replace.test.ts
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The token is not in the output of the command.
+
+### M6-S4-T13 Keep the result of a deep examination for the nested engine
+
+- Size: medium
+- Depends on: M6-S4-T06b
+- Implements: none
+- Secondary: HST-26
+- Read: docs/specs/hosts/hosts.md section 4.5, the part about an engine in a virtual machine, and requirement HST-26
+- Files: change `src/shared/records/hosts.ts`; change `src/controller/hosts/deep-steps.ts`; change `src/controller/diagnostics/host-reads.ts`; change `src/controller/nested-engine/host-conditions.ts`; change `src/controller/nested-engine/host-conditions.test.ts`
+- Gives:
+  - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: HostFacts, trial?: { engineVersion: string }): NestedEngineAnswer`
+  - `HostRecord.engineTrial` in `src/shared/records/hosts.ts`: `engineTrial?: { at: number; engineVersion: string } // a member of HostRecord`
+- Uses:
+  - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: HostFacts): NestedEngineAnswer` (M2-S10-T10)
+  - `NestedEngineAnswer` in `src/controller/nested-engine/host-conditions.ts`: `type NestedEngineAnswer = { value: "possible" } | { value: "not_possible"; failed: { condition: string; repair: string }[] } | { value: "not_known"; cause: string }` (M2-S10-T10)
+  - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; at: number }` (M1-S2-T05)
+  - `openHostRecords` in `src/controller/hosts/host-records.ts`: `openHostRecords(store: Store): HostRecords` (M1-S2-T01)
+  - `deepExamination` in `src/controller/hosts/deep-steps.ts`: `deepExamination(controller: Controller, hostId: string, onStep: (check: Check) => void): Promise<Check[]>` (M6-S4-T05b)
+  - `readHost` in `src/controller/diagnostics/host-reads.ts`: `readHost(controller: Controller, hostId: string): Promise<Outcome<HostReads, "not_found" | "not_supported">>` (M6-S4-T01)
+
+**Goal.** After a deep examination that succeeds, a host with an engine in a virtual machine has the value possible for a nested engine.
+
+**Steps**
+1. In `hosts.ts`, add the optional field `engineTrial` to the host record. This field is an addition to the specification. An old record without it stays correct, thus no migration is necessary.
+2. In `deep-steps.ts`, write the field with `openHostRecords` when the seven steps are `ok`, with the time and the version of the engine. When a step is `fail`, delete the field. A `not known` changes nothing.
+3. Give `decideNestedEngine` the parameter `trial`. For an engine in a virtual machine, a `trial` with the present engine version gives `possible`. Without it, or with a different version, the answer stays `not_known` with `only a deep examination can tell`.
+4. A host without a virtual machine uses only its facts: a `trial` never changes `not_possible`.
+5. Give the field of the record to `decideNestedEngine` in `host-reads.ts` and in each other call of the function (`grep -rn "decideNestedEngine(" src`).
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `HST-26: a deep examination that succeeds makes the value possible` | `src/controller/nested-engine/host-conditions.test.ts` | Facts of Docker in a virtual machine give `not_known` without a trial. After a `deepExamination` with seven `ok`, the record has `engineTrial`, and `decideNestedEngine` gives `possible`, also after a restart of the controller. |
+| `HST-26: a new engine version needs a new examination` | same | A trial with 28.0.0 and facts with 28.1.0 give `not_known`. |
+| `HST-26: a failed examination takes the value back` | same | `step-6` is `fail`. The record has no `engineTrial`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/nested-engine/host-conditions.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] Only seven `ok` write the field.
+
+### M6-S4-T14 Cause each log event through its subsystem
+
+- Size: medium
+- Depends on: M6-S4-T12
+- Implements: none
+- Secondary: DGN-3
+- Read: docs/specs/quality/diagnostics.md table 2 and requirement DGN-3
+- Files: create `src/controller/diagnostics/table-2.test.ts`
+- Gives: none
+- Uses:
+  - `events.ts` in `src/controller/diagnostics/events.ts`: `one function for each row of table 2 that gives a LogInput` (M0-S4-T04)
+  - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): Promise<Outcome<{ entries: LogEntry[]; skipped: number }, "not_readable">> // oldest first` (M0-S4-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options: object): Promise<LifecycleBench> // store, fake engine, test supervisor, TestClock and the engine commands with their times` (M2-S7-T01)
+  - `goodReport` in `src/testing/engine-reports.ts`: `goodReport(role: ContainerRole, engine: "podman" | "docker"): Record<string, unknown>` (M2-S2-T01)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+
+**Goal.** Each event of table 2 of Diagnostics gets into the log when the subsystem does its work, and not only when a test calls the maker.
+
+**Steps**
+1. Create `table-2.test.ts`. Each test causes its events through the product functions, then reads them with `readLogEntries`. No test calls a function of `events.ts`.
+2. Group 1 (controller and store): start and stop a controller; open a store of schema 1 with a migration to 2; put a row with a bad value into the store; let `openStore` fail one write with `faults`; throw in a background task. The events are `controller.start`, `controller.end`, `store.migration`, `store.bad_record`, `store.write_failed`, `error.outside_request`.
+3. Group 2 (host and workspace): with `makeLifecycleBench`, start and stop a workspace, let one engine command fail, let the engine give no answer to a host check, and let the audit of a second workspace fail with a changed `goodReport`. The events are `workspace.state`, `host.state`, `link.open`, `link.close`, `engine.failure`, `audit.failed`.
+4. Group 3 (requests): send a call with a false token to `startTestServer`, and an agent request that is not permitted to `startAgentBench`. The events are `server.refused` and `agent.refused`.
+5. Group 4 (work of the person): publish a branch to a local origin, send a key to a workspace, and give a reserved permission. The events are `publication`, `secret.transfer` and `permission.granted`.
+6. Compare the set of the events of the four groups with the exported functions of `events.ts`, so that a new row of table 2 without a cause fails the test.
+7. If an event does not come, a card before this one left out its call. Write a question with the name of the event and the subsystem, and do not add the call in this card.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `DGN-3: the controller and the store log their events` | `src/controller/diagnostics/table-2.test.ts` | Each of the six events of group 1 is there one time or more, with the level of table 2. `store.migration` has the versions 1 and 2. |
+| `DGN-3: a workspace and its host log their events` | same | Each of the six events of group 2 is there. The entries of `workspace.state` have, in this sequence, the new states `creating`, `running`, `stopping` and `stopped`. `engine.failure` and `audit.failed` have a `cause`. |
+| `DGN-3: a refused request is logged without its token` | same | `server.refused` and `agent.refused` are there with the level `warn`, and the log does not contain the false token. |
+| `DGN-3: a publication, a transfer and a permission are logged` | same | `publication` has the branch and the commit. `secret.transfer` has the name of the key, and the log does not contain its value. `permission.granted` has the name of the permission. |
+| `DGN-3: no event of table 2 is without a cause` | same | The 17 event names of the four groups are equal to the event names that the functions of `events.ts` give. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/diagnostics/table-2.test.ts
+bun run check
+```
+
+Expected: `5 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No test calls a function of `events.ts` to make an entry.
+
+### M6-S4-T15 Add the demonstration of the sprint
+
+- Size: small
+- Depends on: M6-S4-T04, M6-S4-T06b, M6-S4-T09b, M6-S4-T10b, M6-S4-T11, M6-S4-T12b, M6-S4-T13, M6-S4-T14
+- Implements: none
+- Read: docs/build/conventions.md section 8
+- Files: create `scripts/dev/demo-m6-s4.ts`
+- Gives: none
+- Uses:
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+
+**Goal.** One script shows the deliveries of the sprint with the real command line.
+
+**Steps**
+1. Create `scripts/dev/demo-m6-s4.ts` with a temporary `MINDHEAD_HOME`, the local host and one workspace of `startScriptedWorkspace`. All commands run with `runCli`.
+2. STEP 1 prints `mindhead doctor` with nine checks. STEP 2 prints `mindhead doctor <host> --deep` with the seven steps.
+3. STEP 3 prints `mindhead doctor <workspace>` and `mindhead audit <workspace>`. STEP 4 prints the effect of `mindhead prune <host>` and answers `n`.
+4. STEP 5 ends the controller, runs `mindhead logs` and `mindhead report-fault`, and prints the eight file names of the archive.
+5. STEP 6 starts the server again, runs `mindhead token replace` with the answer `y`, and prints the status 401 for a call with the old token.
+6. The script prints `STEP <n> OK: <text>` after each step and `M6-S4 DEMO PASSED` as its last line. It removes its objects and its directory, also after a failure, and exits with 1 at the first step that fails.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| (none) | | The commands of Acceptance show the result. |
+
+**Acceptance**
+
+```sh
 bun scripts/dev/demo-m6-s4.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; five lines `STEP <n> OK` and `M6-S4 DEMO PASSED`; exit code 0.
+Expected: six lines `STEP <n> OK` and `M6-S4 DEMO PASSED`; exit code 0.
 
 **Done when**
-- [ ] The token is not in the output of the command and not in the log.
-- [ ] At no moment does the server accept an empty token.
+- [ ] The script leaves no container, no volume and no directory.
 
 ## Carried
 
@@ -568,4 +1338,4 @@ bun run build
 bun scripts/dev/demo-m6-s4.ts
 ```
 
-Expected: `STEP 1 OK` to `STEP 5 OK`. Step 1 shows nine checks. Step 2 shows seven steps with `ok`. Step 4 shows eight file names. Step 5 shows a new sign-in link and 401 for the old token. The last line is `M6-S4 DEMO PASSED`.
+Expected: `STEP 1 OK` to `STEP 6 OK`. Step 1 shows nine checks. Step 2 shows seven steps with `ok`. Step 5 shows eight file names. Step 6 shows a new sign-in link and 401 for the old token. The last line is `M6-S4 DEMO PASSED`.
