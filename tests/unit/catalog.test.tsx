@@ -90,6 +90,26 @@ test("open the catalog from the model menu and pick with the keyboard", async ()
   expect(page.all("dialog")).toHaveLength(0);
 });
 
+test("the menu for an orchestrator's agents marks what they start with, and offers what they are allowed", async () => {
+  const project = app.projects.find((p) => p.id === "p_shop")!, before = [project.orchestrator, app.models.p_shop] as const;
+  const items = () => page.all(".menu button").map((x) => [x.querySelector("b")!.textContent, x.getAttribute("aria-checked") === "true"]);
+  const open = async (crew: object, allowed?: string[]) => {
+    project.orchestrator = { ...before[0], allowedModels: allowed && { opencode: allowed } };
+    app.models.p_shop = { ...before[1], opencode: { list: [{ id: "x/settled", name: "Settled", of: "X" }, { id: "x/listed", name: "Listed", of: "X" }], browse, usual: "x/settled", crew } };
+    await page.show(() => <ModelPick key={JSON.stringify([crew, allowed])} crew projectId="p_shop" harnesses={["opencode"]} value={{ opencode: "x/settled" }} onChange={() => {}} />);
+    await page.click(page.get("button"));
+    return items();
+  };
+  try {
+    expect(await open({ model: "x/typed", without: "x/typed" }, ["x/typed", "x/listed"])).toEqual([["typed", true], ["Listed", false]]);
+    // The project's own choice stays in the menu, to go back to.
+    expect((await open({ model: "x/settled", without: "x/project" })).slice(0, 3)).toEqual([["project", false], ["Settled", true], ["Listed", false]]);
+    expect((await open({}))[0]).toEqual(["Default", true]);
+  } finally {
+    [project.orchestrator, app.models.p_shop] = [before[0], before[1]!];
+  }
+});
+
 test("allowed models stay open across several picks", async () => {
   let value: Record<string, string[]> = {};
   await page.show(() => <AllowedModels projectId="p_shop" harnesses={["claude"]} value={value} onChange={(v) => { value = v; }} />);

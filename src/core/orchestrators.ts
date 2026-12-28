@@ -940,7 +940,7 @@ export class Orchestrators {
         try {
           head ??= (await this.app.workspaces.collect(lead.id)).head;
           // What it left open is settled at the last moment, with what a person allows at that moment.
-          const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
+          const model = this.wouldStart({ ...task, hostId }, crewOf(this.app.project(project.id)));
           // A person may have taken a skill away just now. `create` asks again when it stores the workspace.
           const barred = this.app.publicSkills.barred(task);
           if (barred) throw new Barred(barred);

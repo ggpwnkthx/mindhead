@@ -42,6 +42,11 @@ export class Hosts {
     });
   }
 
+  /** This one, or the machine Mindhead runs on in place of one that was removed. */
+  known(id: string | undefined): string {
+    return id && this.app.store.hosts.get(id) ? id : LOCAL;
+  }
+
   config(id: string): HostConfig {
     const found = this.app.store.hosts.get(id);
     if (!found) throw new Error("that host doesn't exist");

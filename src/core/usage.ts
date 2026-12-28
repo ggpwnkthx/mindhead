@@ -414,7 +414,7 @@ export class Usage {
   }
 
   /** What is known about the provider that would serve this harness and model in this project. None when no provider would: a gateway of the project's own, a harness that works with many, or a model whose key isn't there. */
-  for(w: { harness: string; model?: string; projectId: string; hostId?: string; branch?: string }): ProviderUsage | undefined {
+  for(w: { harness: string; model?: string; projectId: string; hostId?: string; branch?: string; settled?: string }): ProviderUsage | undefined {
     const p = this.serving(w);
     return p && this.view(this.app.store.usage.get(p.id) ?? this.fresh(p.id), true);
   }
@@ -497,13 +497,13 @@ export class Usage {
   // ── Which provider ─────────────────────────────────────────────────────
 
   /** The provider that would serve this harness and model in a project. */
-  serving(w: { harness: string; model?: string; projectId: string; hostId?: string; /** Only an agent that is there already has one. */ branch?: string }): Provider | undefined {
+  serving(w: { harness: string; model?: string; projectId: string; hostId?: string; /** Only an agent that is there already has one. */ branch?: string; settled?: string }): Provider | undefined {
     const here = { ...w, hostId: w.hostId ?? LOCAL };
     try {
       const h = harnessOf(w.harness);
-      // What an agent would really be started with: its own choice, or the usual one. None when that can't
-      // be had. One that is there already without a model has the harness's choice, whatever is usual now.
-      const model = w.model || oneAtATime(h.id) || !w.branch ? this.app.logins.wanted(here) : undefined;
+      // What an agent would really be started with: its own choice, or the usual one. None when that can't be had.
+      // One that is there already without a model has what it was given as the default then, whatever is usual now.
+      const model = w.model || oneAtATime(h.id) ? this.app.logins.wanted(here) : w.branch ? w.settled : this.app.logins.models(here).usual;
       const prefix = model?.indexOf("/") ?? -1;
       const called = model && prefix > 0 ? [...services().values()].find((p) => p.called?.[h.id as "opencode" | "pi"] === model.slice(0, prefix)) : undefined;
       const p = split(model).provider ?? called;
@@ -519,15 +519,17 @@ export class Usage {
 
   private inUse(): Set<string> {
     const used = new Set<string>();
+    const hostOf = (id: string | undefined) => this.app.hosts.known(id);
     const add = (w: { harness: string; model?: string; projectId: string; hostId?: string }) => { const p = this.serving(w); if (p) used.add(p.id); };
     // One that is put away is out of everything, and a schedule that is switched off runs nothing.
     for (const w of this.app.store.workspaces.all()) if (!w.archivedAt) add(w);
-    for (const s of this.app.store.schedules.all()) if (s.enabled) add(s);
+    for (const s of this.app.store.schedules.all()) if (s.enabled) add({ ...s, hostId: hostOf(this.app.store.projects.get(s.projectId)?.defaults.host) });
     for (const p of this.app.store.projects.all()) {
-      add({ ...p.defaults, projectId: p.id });
+      const hostId = hostOf(p.defaults.host);
+      add({ ...p.defaults, projectId: p.id, hostId });
       const crew = crewOf(p);
-      add({ harness: crew.harness, model: crew.model, projectId: p.id });
-      for (const [harness, model] of Object.entries(crew.models ?? {})) add({ harness, model, projectId: p.id });
+      add({ harness: crew.harness, model: crew.model, projectId: p.id, hostId });
+      for (const [harness, model] of Object.entries(crew.models ?? {})) add({ harness, model, projectId: p.id, hostId: hostOf(crew.hosts[0]) });
     }
     return used;
   }

@@ -11,10 +11,10 @@
  */
 
 import { sameModel } from "../shared/routing.ts";
-import type { Crew, ProjectConfig } from "../shared/types.ts";
+import type { Crew, ModelChoices, ProjectConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { harness as harnessOf } from "./harnesses.ts";
-import { named } from "./models.ts";
+import { named, oneAtATime } from "./models.ts";
 
 /** The models a harness may use, if a person narrowed them down. None: any that the logins can serve. */
 export function allowedOf(crew: Crew, harness: string): string[] | undefined {
@@ -45,10 +45,17 @@ export function modelsFor(app: Controller, project: ProjectConfig, crew: Crew, h
 /** The model a task gets when it asks for none: the one the person picked for the harness, the project's own, or what the logins leave. With a list of allowed models it has to be one of them, or the first one is taken. */
 export function usualModel(app: Controller, project: ProjectConfig, crew: Crew, harness: string, hostId: string): string | undefined {
   const picked = crew.models?.[harness] || (harness === project.defaults.harness ? project.defaults.model : undefined);
-  const usual = (picked ? named(harness, picked) : undefined) ?? app.logins.models({ harness, projectId: project.id, hostId }).usual;
   const allowed = allowedOf(crew, harness);
+  // Where Mindhead only gives a default, the order of the person's list says more than that.
+  const usual = (picked ? named(harness, picked) : undefined) ?? (allowed && !oneAtATime(harness) ? undefined : app.logins.models({ harness, projectId: project.id, hostId }).usual);
   return usual && (!allowed || allowed.some((id) => sameModel(id, usual))) ? usual : allowed?.[0];
 }
+
+/** What `usualModel` says, for the window: with what the person picked for the crew, and without it. */
+export const crewModel = (app: Controller, project: ProjectConfig, crew: Crew, harness: string, hostId: string): NonNullable<ModelChoices["crew"]> => ({
+  model: usualModel(app, project, crew, harness, hostId),
+  without: usualModel(app, project, { ...crew, models: { ...crew.models, [harness]: "" } }, harness, hostId),
+});
 
 /** The model for a task on this harness: the one it asks for, or the usual one if a person narrowed the models down. Otherwise none is settled here: the workspace does it when it starts, as it always did. */
 export function modelFor(app: Controller, project: ProjectConfig, crew: Crew, harness: string, asked: string | undefined, hostId: string): string | undefined {

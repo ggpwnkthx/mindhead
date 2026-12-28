@@ -107,12 +107,21 @@ shows which one it is before you start.
 OpenCode, Pi and Crush pick for themselves when you pick nothing: one of the services you
 have a login or a key for. There is one exception. OpenCode has free models of its own, from
 OpenCode Zen, that need no key, and it takes those before a service that Mindhead has to tell
-it of: RouterPlus, or one you added yourself. If you have keys for no other service that it
-reads, and no account that it gets, Mindhead settles the model: the first one in the Model
-menu, which then has no "Default". `mindhead model` and `mindhead status` name it. The model
-you set for the project goes before it, and so do the models you allow an orchestrator's
-agents. An agent that is there already keeps what it has. With no login and no key at all,
-OpenCode still works on its free models.
+it of: RouterPlus, or one you added yourself. If it gets no account and no key for another
+service, Mindhead settles the model: the first one in the Model menu, which then has no
+"Default". `mindhead model` and `mindhead status` name it.
+
+That is only a default. Mindhead writes it as `model` into `~/.config/opencode/opencode.json`
+in the workspace, and takes it out when it no longer applies. A `model` in the repository's
+own `opencode.json` goes before it, and so does one that somebody wrote into that file in
+the workspace. A model that you or an orchestrator picked, or the first of those you allow
+an orchestrator's agents, goes before all of them. A conversation keeps the model that it
+began with. With no login and no key at all, OpenCode still works on its free models.
+
+A project's secrets count as keys, too, by any name that OpenCode takes for one, like
+`GOOGLE_GENERATIVE_AI_API_KEY`. That goes for `AWS_ACCESS_KEY_ID`, `CLOUDFLARE_API_TOKEN` or
+`GITLAB_TOKEN` as well, whatever you have them for: OpenCode then goes to that service by
+itself. Pick a model for the project if it shouldn't.
 
 **Switching.** Claude Code, Codex and Pi can go on with another model in the middle of a
 conversation, another service's too: click the model below the message box, or
