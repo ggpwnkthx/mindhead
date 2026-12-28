@@ -179,13 +179,64 @@ test("a key is shared with a project and taken back", async () => {
   expect(key().projects).toEqual(["p_shop"]);
 });
 
+/** What the controller answers instead of the demo. */
+const answer = (method: string, extra: object) => {
+  const own = (api as unknown as Record<string, (p: unknown) => object>)[method]!;
+  Object.assign(api, { [method]: (p: unknown) => ({ ...own(p), ...extra }) });
+};
+const FAILED = { failed: [{ workspace: "checkout", why: "its network couldn't be changed: no space left on device" }] };
+
+test("a change that didn't get to an agent, or never will, isn't told as if it did", async () => {
+  await page.show(() => <SshKeys />);
+  const reports = "read-only-reports-from-the-old-server";
+  const shop = state.projects.find((p) => p.id === "p_shop")!.name;
+  const notice = () => card(reports).querySelector(".notice")?.textContent;
+  const tick = async () => { await page.click(page.button(shop)); await page.redraw(); };
+  answer("sshKey.share", { ...FAILED, without: [{ workspace: "search", why: "it was started by an older Mindhead. Stop it and start it again" }] });
+  await page.click(card(reports).querySelector(".pick")!);
+  await tick();
+  expect(toasts).toEqual([`Shared ${reports} with ${shop}, but not every agent can use it yet: not search and checkout`]);
+  expect(notice()).toContain("Not search: it was started by an older Mindhead. Stop it and start it again.");
+  expect(notice()).toContain("Not checkout: its network couldn't be changed: no space left on device.");
+  expect(notice()).not.toContain("Taken back");
+
+  answer("sshKey.share", { ...FAILED, without: [] });
+  await tick();
+  expect(toasts[1]).toContain("didn't get to checkout, but Mindhead refuses to sign for them");
+  expect(notice()).toContain("Mindhead refuses to sign with it for them");
+  expect(notice()).toContain("Not checkout: its network");
+});
+
+test("a host that didn't get to an agent is said, too, and so is a deleted key", async () => {
+  await page.show(() => <SshKeys />);
+  for (const method of ["sshKey.host.put", "sshKey.host.delete", "sshKey.delete"]) answer(method, FAILED);
+  await lookFor("db.example.com");
+  await page.click(page.button("They match, keep them"));
+  expect(toasts[0]).toBe("deploy-shop is for db.example.com:22 now, but not yet at checkout");
+  expect(card("deploy-shop").querySelector(".notice")!.textContent).toContain("Not checkout: its network couldn't be changed");
+  await page.click(page.button("Remove db.example.com:22 from deploy-shop"));
+  expect(toasts[1]).toContain("didn't get to checkout yet");
+  await page.click(page.button("Delete deploy-shop"));
+  await page.click(page.button("Delete"));
+  expect(toasts[2]).toContain("didn't get to checkout, but Mindhead refuses to sign for them");
+});
+
+test("an agent whose project has a key that it can't use says why", async () => {
+  const w = state.workspaces.find((x) => x.id === "w_checkout")!;
+  w.sshKeysWhy = "it was started by an older Mindhead. Stop it and start it again";
+  await page.show(() => <WorkspaceSshKeys w={w} />);
+  expect(page.text()).toContain("Its project has this one, but it was started by an older Mindhead. Stop it and start it again.");
+  expect(page.text()).toContain("1 shared with its project");
+  expect(page.text()).not.toContain("It can log in with these");
+});
+
 test("running agents that don't get a shared key are named", async () => {
   await page.show(() => <SshKeys />);
   const project = state.workspaces.find((w) => w.state === "unreachable")!;
   await page.click(card("read-only-reports-from-the-old-server").querySelector(".pick")!);
   await page.click(page.button(state.projects.find((p) => p.id === project.projectId)!.name));
   await page.redraw();
-  expect(card("read-only-reports-from-the-old-server").querySelector(".notice")!.textContent).toContain(`Not ${project.name}: its host can't be reached`);
+  expect(card("read-only-reports-from-the-old-server").querySelector(".notice")!.textContent).toContain(`Not ${project.name}: it can't be reached right now`);
 });
 
 test("deleting asks first, and says which projects lose the key", async () => {

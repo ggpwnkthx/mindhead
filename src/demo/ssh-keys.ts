@@ -1,7 +1,7 @@
 /** The demo's SSH keys: one that a project has, and one that nobody has. There are no private halves here at all. */
 
 import { hostKeys } from "../core/ssh-keys.ts";
-import { hostText, type SshHostKey, type SshKeyInfo, type SshKeyUse } from "../shared/ssh-keys.ts";
+import { hostText, type NotReached, type SshHostKey, type SshKeyInfo, type SshKeyUse, UNREACHED } from "../shared/ssh-keys.ts";
 import { ED25519, fingerprint, publicBlob } from "../shared/ssh-wire.ts";
 import type { DemoApi } from "./api.ts";
 import type { DemoBackend } from "./backend.ts";
@@ -45,6 +45,8 @@ export function demoSshApi(demo: DemoBackend): Pick<DemoApi, SshMethods> {
   };
   const address = (host: string) => host.trim().toLowerCase();
   const change = demo.change.bind(demo);
+  /** One that can't be reached hears of nothing. */
+  const failed = (projects: string[]): NotReached[] => demo.state().workspaces.filter((w) => projects.includes(w.projectId) && w.state === "unreachable").map((w) => ({ workspace: w.name, why: UNREACHED }));
   return {
     "sshKey.add": ({ name, note }) => change((s) => {
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)) throw new Error(`"${name}" can't be a key's name: use lower-case letters, digits and dashes, 40 at most`);
@@ -54,17 +56,16 @@ export function demoSshApi(demo: DemoBackend): Pick<DemoApi, SshMethods> {
       s.sshKeys.sort((a, b) => a.name.localeCompare(b.name));
       return made;
     }),
-    "sshKey.share": ({ name, projectId, on }) => change((s) => {
+    "sshKey.share": ({ name, projectId, on }) => change(() => {
       const k = known(name);
       k.projects = [...k.projects.filter((id) => id !== projectId), ...(on ? [projectId] : [])];
-      // One that can't be reached doesn't hear of it, as if it were from before there were keys.
-      const without = !on ? [] : s.workspaces.filter((w) => w.projectId === projectId && w.state === "unreachable").map((w) => ({ workspace: w.name, why: "its host can't be reached. It gets the key when it can" }));
-      return { key: k, without };
+      return { key: k, without: [], failed: failed([projectId]) };
     }),
     "sshKey.delete": ({ name }) => change((s) => {
-      known(name);
+      const { projects } = known(name);
       uses.delete(name);
       s.sshKeys = s.sshKeys.filter((k) => k.name !== name);
+      return { failed: failed(projects) };
     }),
     // Nothing is asked on a network. A name that ends in .invalid doesn't answer.
     "sshKey.host.look": ({ host, port = 22, hostKeys: lines }) => {
@@ -76,12 +77,12 @@ export function demoSshApi(demo: DemoBackend): Pick<DemoApi, SshMethods> {
     "sshKey.host.put": ({ name, host, port = 22, user, hostKeys: lines }) => change(() => {
       const k = known(name);
       k.hosts = [...k.hosts.filter((h) => h.host !== address(host) || h.port !== port), { host: address(host), port, user, hostKeys: hostKeys(lines) }];
-      return k;
+      return { key: k, without: [], failed: failed(k.projects) };
     }),
     "sshKey.host.delete": ({ name, host, port = 22 }) => change(() => {
       const k = known(name);
       k.hosts = k.hosts.filter((h) => h.host !== address(host) || h.port !== port);
-      return k;
+      return { key: k, without: [], failed: failed(k.projects) };
     }),
     "sshKey.log": ({ name }) => (name === undefined ? demo.state().sshKeys : [known(name)]).flatMap((k) => usesOf(k).map((u) => ({ key: k.name, ...u }))).sort((a, b) => b.at - a.at),
   };

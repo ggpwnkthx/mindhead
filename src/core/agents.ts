@@ -257,6 +257,7 @@ export class AgentApi {
     return {
       you: "the orchestrator",
       ...rest,
+      ...this.keyless(caller, crew),
       agents: {
         atTheSameTime: crew.atOnce,
         startsBeforeAPause: crew.startLimit || "no limit",
@@ -272,6 +273,14 @@ export class AgentApi {
         ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${crew.startLimit || "many"} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
     };
+  }
+
+  /** Where nobody gets the project's SSH keys, if that isn't the same on all of its hosts. */
+  private keyless(caller: WorkspaceConfig, crew: Crew): { noSshKeysOn?: string[] } {
+    if (!this.app.sshKeys.all().some((k) => k.projects.includes(caller.projectId))) return {};
+    const hosts = this.app.store.hosts.all().filter((h) => h.id === caller.hostId || crew.hosts.includes(h.id));
+    const off = hosts.filter((h) => h.logins === false);
+    return off.length && off.length < hosts.length ? { noSshKeysOn: off.map((h) => h.name) } : {};
   }
 
   /** Who looks public skills over, and who else could. */

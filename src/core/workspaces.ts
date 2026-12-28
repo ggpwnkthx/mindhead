@@ -73,6 +73,8 @@ export interface CreateParams {
   publicSkills?: PublicSkill[];
 }
 
+const gateHash = (policy: EgressPolicy) => shortHash(JSON.stringify(policy.allow));
+
 /** What is known about a workspace right now; none of it is stored. */
 interface Live extends Pick<Workspace, "state" | "stateAt" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "vitals" | "audit"> {
   link?: Link;
@@ -180,7 +182,7 @@ export class Workspaces {
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
     const { skillCopies, ...shown } = config;
     const givenSkills = skillCopies?.map(({ id, pick, rev, source }) => ({ id, pick, rev, source }));
-    return { ...shown, ...live, givenSkills, skillsFixed: this.app.skills.fixed(config) || undefined, skillsMissing: config.skills?.length || config.publicSkills?.length ? this.app.skills.undelivered(config.id) : undefined, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state } };
+    return { ...shown, ...live, givenSkills, skillsFixed: this.app.skills.fixed(config) || undefined, skillsMissing: config.skills?.length || config.publicSkills?.length ? this.app.skills.undelivered(config.id) : undefined, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state }, sshKeysWhy: this.app.sshKeys.why(config, live.state, _link?.hello) };
   }
 
   get(id: string): Workspace {
@@ -600,10 +602,18 @@ export class Workspaces {
 
   private async createGate(engine: Engine, config: WorkspaceConfig, h: Harness, core: string, labels: Record<string, string>, ip: string): Promise<void> {
     const n = names(config.id);
+    this.gateGone(config.id);
+    // Both as they are now: while it is being made, a key or a login may come or go.
     const policy = this.policy(config);
-    this.app.store.settings.put({ id: `gate:${config.id}`, value: shortHash(JSON.stringify(policy.allow)) });
-    this.app.sshKeys.gated(config);
+    const keys = this.app.sshKeys.rules(config);
     await createGate(engine, { name: n.gate, network: n.network, ip, image: core, labels, policy });
+    this.app.store.settings.put({ id: `gate:${config.id}`, value: gateHash(policy) });
+    this.app.store.settings.put({ id: `gate-ssh:${config.id}`, value: JSON.stringify(keys) });
+  }
+
+  /** Until there is a new one, nothing that is wanted counts as applied, also if Mindhead ends in between. */
+  private gateGone(id: string): void {
+    for (const what of ["gate", "gate-ssh"]) this.app.store.settings.put({ id: `${what}:${id}`, value: "" });
   }
 
   private async startVm(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, gateIp: string | undefined, signal: AbortSignal): Promise<WorkspaceConfig["kvm"]> {
@@ -997,11 +1007,17 @@ export class Workspaces {
     return { mode: "public", allow: [...new Set(this.app.sshKeys.rules(config).filter(closed))] };
   }
 
+  /** Does its gate let through something else than it should by now? */
+  gateBehind(config: WorkspaceConfig): boolean {
+    return config.egress.mode !== "open" && this.app.store.settings.get(`gate:${config.id}`)?.value !== gateHash(this.policy(config));
+  }
+
   /** A key or a login came or went, and with it what an agent needs to reach. */
   async regate(id: string): Promise<void> {
     const config = this.app.store.workspaces.get(id);
-    if (!config || config.egress.mode === "open" || this.live.get(id)?.state !== "running" || this.app.store.settings.get(`gate:${id}`)?.value === shortHash(JSON.stringify(this.policy(config).allow))) return;
-    await this.newGate(id);
+    if (!config || this.live.get(id)?.state !== "running" || !this.gateBehind(config)) return;
+    // Another change's new gate, made while this one waited, will do.
+    await this.newGate(id, () => this.gateBehind(this.config(id)));
   }
 
   /** What the gate turned away, newest first. */
@@ -1031,18 +1047,23 @@ export class Workspaces {
     await this.newGate(id);
   }
 
-  private async newGate(id: string): Promise<void> {
+  private async newGate(id: string, needed = () => true): Promise<void> {
     const config = this.config(id);
     // A stopped one gets its new gate when it starts.
     if (this.live.get(id)?.state !== "running") return;
     await this.exclusive(id, async () => {
+      const live = this.live.get(id);
+      // It may have been stopped while this waited for its turn.
+      if (live?.state !== "running" || !needed()) return;
+      this.gateGone(id);
       const engine = this.app.hosts.engine(config.hostId);
       const n = names(id);
       const subnet = await engine.networkSubnet(n.network);
-      if (!subnet) return;
-      this.live.get(id)!.turnedAway = await this.blocked(id).catch(() => []);
+      if (!subnet) throw new Error("its network wasn't found on its host");
+      const core = await ensureCore(engine);
+      live.turnedAway = await this.blocked(id).catch(() => live.turnedAway);
       await engine.remove(n.gate);
-      await this.createGate(engine, this.config(id), harnessOf(config.harness), await ensureCore(engine), { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: config.projectId }, addressIn(subnet, 2));
+      await this.createGate(engine, this.config(id), harnessOf(config.harness), core, { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: config.projectId }, addressIn(subnet, 2));
     });
   }
 
@@ -1603,6 +1624,7 @@ export class Workspaces {
       this.app.store.settings.delete(`published:${id}`);
       this.app.store.settings.delete(`gate:${id}`);
       this.app.store.settings.delete(`gate-ssh:${id}`);
+      this.app.sshKeys.forgetWorkspace(id);
       this.app.store.notes.deleteWhere((note) => note.workspaceId === id);
       this.app.store.inbox.deleteWhere((item: InboxItem) => item.workspaceId === id || item.to === id);
       this.live.delete(id);

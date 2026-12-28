@@ -179,8 +179,9 @@ keys have no part in this, and can't be imported.
 - *Taking it back* (`mindhead ssh-key share <key> --project <p> --off`, or `rm`) ends that at
   once. Your machine looks at every signature whether the workspace still has the key, so it
   doesn't matter what the workspace makes of the news. A connection that is open by then needs
-  no more signatures. With `allowlist` it is cut when the host is closed again; otherwise it lasts
-  until it ends or you stop the agent. What the agent did or left behind on the host stays: a key
+  no more signatures: it lasts until it ends or you stop the agent. With `allowlist` or `public`
+  it is also cut if the workspace's gate is made again, which happens when the key's hosts
+  changed what the gate lets through. What the agent did or left behind on the host stays: a key
   of its own in `authorized_keys`, for one.
 - *The record:* `mindhead ssh-key log` has the last 100 uses of each key, with the workspace and
   the time. It can't tell the host or what was done there, and it goes when you delete the key.
@@ -188,8 +189,13 @@ keys have no part in this, and can't be imported.
   Compare that with what the service says, since the first answer could be somebody else's. Agents
   then connect to nothing that has another key, unless one turns that check off for itself.
 - *The network:* with `allowlist`, each host you named for a key that a workspace has is open on
-  that key's port, and on no other. It closes when you take the key back. With `public`, 22 and
-  the ports from 1024 are open anyway, and a named host's port is opened if it is another one.
+  that key's port, and on no other. When you take the key back, it closes only if no other rule
+  of the workspace's allowlist matches it: your own, or one for a login, a harness or another key.
+  And it closes once the gate was made again. That can fail, or have to wait until the
+  workspace can be reached; Mindhead then says so, and tries again when the link is back or
+  the workspace starts. Until then the host may stay reachable, but nothing is signed. With
+  `public`, 22 and the ports from 1024 are open anyway, and a named host's port is opened if it is
+  another one.
   Private addresses stay closed in both: a machine in your own network can only be reached with
   an open network.
 - *A host that logins are kept off* gets no SSH keys either: root there could use the socket.

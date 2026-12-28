@@ -2,9 +2,10 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { createPublicKey, verify } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo, type Server } from "node:net";
 import { join } from "node:path";
+import { sshKey } from "../../src/cli/ssh-keys.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { paths } from "../../src/core/paths.ts";
 import { hostKeys, SshKeyFile } from "../../src/core/ssh-keys.ts";
@@ -56,6 +57,62 @@ function desk(mode: "open" | "public" | "allowlist" = "open") {
     regate: async (id: string) => void regated.push(id),
   });
   return { app: a, regated, home: (id: string) => agents.get(id)!.home, socket: (id: string) => agents.get(id)!.agent.socket };
+}
+
+/**
+ * With the workspaces' own gates, on an engine that only writes down what is
+ * asked of it. `broken` has what fails: the gate's container, or telling the
+ * supervisor.
+ */
+function gated(mode: "public" | "allowlist" = "allowlist") {
+  const d = desk(mode);
+  const { app } = d;
+  const broken = { gate: false, tell: false, state: "running", hello: { sshKeys: true } as object };
+  const gates: string[][] = [];
+  const engine = new Proxy({} as any, { get: (_t, name) => (name === "then" ? undefined : async (p: any) => {
+    if (name === "networkSubnet") return "10.0.0.0";
+    if (name === "logs") return "";
+    if (name === "create") {
+      if (broken.gate) throw new Error("no space left on device.");
+      gates.push(JSON.parse(p.env.MINDHEAD_EGRESS).allow.filter((r: string) => r.startsWith("shop.test")));
+    }
+    return { code: 0, stdout: "" };
+  }) });
+  (app.hosts as any).engine = () => engine;
+  const w = app.workspaces as any;
+  const { link } = w;
+  delete w.regate;
+  for (const id of ["w1", "w2"]) w.live.set(id, { state: "running", agent: { state: "idle", since: 1 }, terminals: [], ports: [] });
+  Object.assign(w, {
+    link: (id: string) => {
+      const { hello, call } = link(id);
+      return { hello: { ...hello, ...broken.hello }, call: async (...p: unknown[]) => { if (broken.tell) throw new Error("the disk is full"); return call(...p); } };
+    },
+    get: (id: string) => ({ ...app.workspaces.config(id), ...w.live.get(id), state: broken.state }),
+  });
+  const kept = (what: string) => app.store.settings.get(`${what}:w1`)?.value;
+  return { ...d, broken, gates, live: (id: string) => w.live.get(id), kept };
+}
+
+/** Everything in there, read here: a pattern on a command line would show the secret to the whole machine. */
+function filesIn(dir: string): { path: string; bytes: Buffer }[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) return filesIn(path);
+    // The agent's socket has nothing in it.
+    return e.isSocket() ? [] : [{ path, bytes: readFileSync(path) }];
+  });
+}
+
+/** Files with the private half of a key in them: as it is kept, as bytes, only its secret part, or in OpenSSH's own form. */
+function leaksIn(dir: string, name: string): string[] {
+  const kept = JSON.parse(readFileSync(paths.sshKeysFile(), "utf8"))[name].private as string;
+  const der = Buffer.from(kept, "base64");
+  const seed = der.subarray(-32);
+  const forms = [Buffer.from(kept), der, seed, Buffer.from(seed.toString("base64").replace(/=+$/, "")), Buffer.from(seed.toString("hex")), Buffer.from("PRIVATE")];
+  const files = filesIn(dir);
+  expect(files.length).toBeGreaterThan(0);
+  return files.filter((f) => forms.some((form) => f.bytes.includes(form))).map((f) => f.path);
 }
 
 const policy = (id: string) => (app!.workspaces as any).policy(app!.workspaces.config(id)) as { mode: "public" | "allowlist"; allow: string[] };
@@ -248,6 +305,12 @@ test("OpenSSH's own programs agree", async () => {
   const check = ["ssh-keygen", "-Y", "verify", "-f", signers, "-I", "me", "-n", "file", "-s", `${text}.sig`];
   expect(await run(check, {}, "hello\n")).toMatchObject({ code: 0 });
   expect((await run(check, {}, "hullo\n")).code).not.toBe(0);
+  // Nothing of the private half came into the workspace, and it would be found.
+  expect(leaksIn(home("w1"), "deploy")).toEqual([]);
+  const planted = join(home("w1"), ".ssh/planted");
+  writeFileSync(planted, Buffer.concat([Buffer.from("x"), Buffer.from(JSON.parse(readFileSync(paths.sshKeysFile(), "utf8")).deploy.private, "base64")]));
+  expect(leaksIn(home("w1"), "deploy")).toEqual([planted]);
+  rmSync(planted);
   rmSync(`${text}.sig`);
   await app.sshKeys.share({ name: "deploy", projectId: "p1", on: false });
   writeFileSync(pub, `${made.publicKey}\n`);
@@ -351,23 +414,227 @@ test("a gate is only made again for a key when what the keys need has changed", 
   regated.length = 0;
   await app.sshKeys.catchUp("w1");
   expect(regated).toEqual(["w1"]);
-  app.sshKeys.gated(app.workspaces.config("w1"));
+  app.store.settings.put({ id: "gate-ssh:w1", value: JSON.stringify(app.sshKeys.rules(app.workspaces.config("w1"))) });
   await app.sshKeys.catchUp("w1");
   expect(regated).toEqual(["w1"]);
 });
 
+test("a save that fails changes nothing, in memory or on disk, and says so", () => {
+  const dir = tempDir("mindhead-ssh-");
+  homes.push(dir);
+  const file = join(dir, "keys.json"), temp = `${file}.new`;
+  const keys = new SshKeyFile(file);
+  keys.put({ ...keys.make("deploy"), projects: ["p1"] });
+  const before = structuredClone(keys.get("deploy"));
+  const refused = () => {
+    expect(() => keys.put({ ...keys.get("deploy"), projects: [] })).toThrow();
+    expect(() => keys.delete("deploy")).toThrow();
+    expect(() => keys.make("other")).toThrow();
+    expect(keys.all()).toEqual([before]);
+  };
+  // It can't be written.
+  mkdirSync(temp);
+  refused();
+  rmdirSync(temp);
+  expect(new SshKeyFile(file).all()).toEqual([before]);
+  // It is written, and can't take the place of the old one.
+  renameSync(file, `${file}.aside`);
+  mkdirSync(file);
+  refused();
+  expect(existsSync(temp)).toBe(false);
+  rmdirSync(file);
+  renameSync(`${file}.aside`, file);
+  expect(new SshKeyFile(file).all()).toEqual([before]);
+  // It works again.
+  keys.delete("deploy");
+  expect([keys.all(), new SshKeyFile(file).all()]).toEqual([[], []]);
+});
+
+const SHOP = { name: "deploy", host: "shop.test", port: 2222, hostKeys: [HOST_KEY] };
+const LATER = "It catches up when its link is back, or when you stop it and start it again";
+
+test("a workspace that refuses a key is named, and gets it at the next catch-up", async () => {
+  const { app, broken, home } = gated();
+  const why = () => app.sshKeys.why(app.workspaces.config("w1"), "running", { sshKeys: true });
+  app.sshKeys.add({ name: "deploy" });
+  broken.tell = true;
+  const { without, failed } = await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  expect([without, failed]).toEqual([[], [{ workspace: "agent1", why: `it couldn't be told: the disk is full. ${LATER}` }]]);
+  expect(why()).toBe(failed[0]!.why);
+  expect(existsSync(join(home("w1"), ".ssh/deploy.pub"))).toBe(false);
+  expect((await app.sshKeys.putHost(SHOP)).failed).toEqual(failed);
+
+  broken.tell = false;
+  await app.sshKeys.catchUp("w1");
+  expect(why()).toBeUndefined();
+  expect(readFileSync(join(home("w1"), ".ssh/config"), "utf8")).toContain("shop.test");
+});
+
+test("a gate that couldn't be made is named, isn't kept as applied, and is made at the next catch-up", async () => {
+  const { app, broken, gates, kept } = gated();
+  app.sshKeys.add({ name: "deploy" });
+  await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  broken.gate = true;
+  const failed = [{ workspace: "agent1", why: `its network couldn't be changed: no space left on device. ${LATER}` }];
+  expect((await app.sshKeys.putHost(SHOP)).failed).toEqual(failed);
+  expect([kept("gate"), kept("gate-ssh")]).toEqual(["", ""]);
+  // The next change doesn't take it for done, and neither does a catch-up that fails again.
+  expect((await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true })).failed).toEqual(failed);
+  await app.sshKeys.catchUp("w1");
+  expect([kept("gate"), kept("gate-ssh")]).toEqual(["", ""]);
+  // Taken back meanwhile: it needs no more than one from before there were keys, but it has no gate.
+  gates.length = 0;
+  expect((await app.sshKeys.share({ name: "deploy", projectId: "p1", on: false })).failed).toEqual(failed);
+  broken.gate = false;
+  await app.sshKeys.catchUp("w1");
+  expect([gates, kept("gate-ssh")]).toEqual([[[]], "[]"]);
+  await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  expect([gates, kept("gate-ssh")]).toEqual([[[], ["shop.test:2222"]], '["shop.test:2222"]']);
+  expect(app.sshKeys.why(app.workspaces.config("w1"), "running", { sshKeys: true })).toBeUndefined();
+  // Now it is applied, and nothing is made twice.
+  await app.sshKeys.catchUp("w1");
+  await app.workspaces.regate("w1");
+  expect(gates).toHaveLength(2);
+});
+
+test("changes while a gate is being made end with the right one, and none is made for a workspace that was stopped", async () => {
+  const { app, gates, kept, live } = gated();
+  app.sshKeys.add({ name: "deploy" });
+  await app.sshKeys.putHost(SHOP);
+  const on = app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  const off = app.sshKeys.share({ name: "deploy", projectId: "p1", on: false });
+  await Promise.all([on, off]);
+  expect(app.workspaces.gateBehind(app.workspaces.config("w1"))).toBe(false);
+  expect([gates.at(-1), kept("gate-ssh")]).toEqual([[], "[]"]);
+
+  gates.length = 0;
+  let stop = () => {};
+  live("w1").job = new Promise<void>((done) => { stop = done; });
+  const late = app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  live("w1").state = "stopped";
+  stop();
+  await late;
+  expect(gates).toEqual([]);
+});
+
+test("a key that is taken back is refused to a workspace that can't be reached", async () => {
+  const { app, broken, gates, kept, home } = gated();
+  const key = app.sshKeys.add({ name: "deploy" }).publicKey.split(" ")[1];
+  await app.sshKeys.putHost(SHOP);
+  await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  expect(app.sshKeys.sign("w1", { key, data: "" }).signature).toBeTruthy();
+  broken.state = "unreachable";
+  const { without, failed } = await app.sshKeys.share({ name: "deploy", projectId: "p1", on: false });
+  expect([without, failed]).toEqual([[], [{ workspace: "agent1", why: expect.stringContaining("can't be reached") }]]);
+  expect(() => app.sshKeys.sign("w1", { key, data: "" })).toThrow("no such key");
+  // It still has the news to hear.
+  expect([existsSync(join(home("w1"), ".ssh/deploy.pub")), kept("gate-ssh")]).toEqual([true, '["shop.test:2222"]']);
+  broken.state = "running";
+  await app.sshKeys.catchUp("w1");
+  expect([existsSync(join(home("w1"), ".ssh/deploy.pub")), kept("gate-ssh"), gates.at(-1)]).toEqual([false, "[]", []]);
+
+  await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  broken.tell = broken.gate = true;
+  expect((await app.sshKeys.delete("deploy")).failed).toEqual([{ workspace: "agent1", why: `it couldn't be told: the disk is full, and its network couldn't be changed: no space left on device. ${LATER}` }]);
+  expect(() => app.sshKeys.sign("w1", { key, data: "" })).toThrow("no such key");
+});
+
+test("the window hears why a workspace can't use its project's keys", () => {
+  const { app } = desk();
+  const w = app.workspaces.config("w1");
+  const why = (state: "running" | "unreachable" | "stopped", hello?: { sshKeys: boolean }) => app.sshKeys.why(w, state, hello);
+  app.sshKeys.add({ name: "deploy" });
+  expect(why("running", { sshKeys: false })).toBeUndefined();
+  void app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+  expect(why("running", { sshKeys: true })).toBeUndefined();
+  expect(why("running", { sshKeys: false })).toContain("older Mindhead");
+  expect(why("unreachable", { sshKeys: true })).toContain("can't be reached");
+  expect(why("stopped")).toBeUndefined();
+  // As the state has it.
+  const own = app.workspaces as any;
+  own.live.set("w1", { state: "running", agent: { state: "idle", since: 1 }, terminals: [], ports: [], link: { hello: { sshKeys: false } } });
+  expect(own.view(w).sshKeysWhy).toContain("older Mindhead");
+  app.store.hosts.put({ id: "local", name: "This machine", logins: false });
+  expect(why("stopped")).toContain("logins are kept off");
+});
+
+test("an orchestrator hears on which hosts nobody gets the keys", async () => {
+  const { app } = desk();
+  const off = async () => (await app.agents.handle("w1", "status", {}) as any).noSshKeysOn;
+  app.store.workspaces.put({ ...app.workspaces.config("w1"), role: "orchestrator" });
+  app.store.hosts.put({ id: "box", name: "build-box", ssh: { target: "box" }, logins: false } as any);
+  try {
+    app.store.projects.put({ ...app.project("p1"), orchestrator: { hosts: ["local", "box"] } } as any);
+    expect(await off()).toBeUndefined();
+    app.sshKeys.add({ name: "deploy" });
+    await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+    expect(await off()).toEqual(["build-box"]);
+    // Its own host counts too.
+    app.store.projects.put({ ...app.project("p1"), orchestrator: { hosts: ["box"] } } as any);
+    expect(await off()).toEqual(["build-box"]);
+    app.store.projects.put({ ...app.project("p1"), orchestrator: { hosts: ["local"] } } as any);
+    expect(await off()).toBeUndefined();
+    // Everywhere the same: then its own say it all.
+    app.store.projects.put({ ...app.project("p1"), orchestrator: { hosts: ["local", "box"] } } as any);
+    app.store.hosts.put({ id: "local", name: "This machine", logins: false });
+    expect(await off()).toBeUndefined();
+  } finally { app.store.hosts.delete("box"); }
+});
+
+test("the command says whom a change didn't get to, instead of that all is well", async () => {
+  const { app, broken } = gated();
+  app.sshKeys.add({ name: "deploy" });
+  const calls: Record<string, (p: any) => unknown> = { "sshKey.share": (p) => app.sshKeys.share(p), "sshKey.host.look": (p) => app.sshKeys.lookAtHost(p), "sshKey.host.put": (p) => app.sshKeys.putHost(p), "sshKey.host.delete": (p) => app.sshKeys.deleteHost(p), "sshKey.delete": (p) => app.sshKeys.delete(p.name) };
+  const said = async (args: string[], flags = {}) => {
+    const lines: string[] = [];
+    const { log } = console;
+    console.log = (text: string) => void lines.push(text);
+    try { await sshKey(args, flags, { call: async (method: string, p: any) => calls[method]!(p), state: async () => app.state(), project: async () => app.project("p1"), table: () => {} } as any); } finally { console.log = log; }
+    return lines.join("\n");
+  };
+  expect(await said(["share", "deploy"], { project: "p1" })).toStartWith("Every agent of shop1 can use deploy now");
+  broken.hello = { sshKeys: false };
+  const old = await said(["share", "deploy"], { project: "p1" });
+  expect(old).toContain("Not agent1: it was started by an older Mindhead");
+  broken.hello = {};
+  broken.tell = true;
+  const failed = await said(["share", "deploy"], { project: "p1" });
+  expect(failed).toContain("Not agent1: it couldn't be told: the disk is full");
+  for (const text of [old, failed]) {
+    expect(text).toContain("not every agent can use it yet");
+    expect(text).not.toContain("Every agent");
+  }
+  expect(await said(["host", "deploy", "shop.test"], { yes: true, "host-key": [HOST_KEY] })).toContain("Not agent1: it couldn't be told");
+  expect(await said(["host", "rm", "deploy", "shop.test"])).toContain("Not agent1: it couldn't be told");
+  for (const [args, flags] of [[["share", "deploy"], { project: "p1", off: true }], [["rm", "deploy"], {}]] as const) {
+    if (args[0] === "rm") await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
+    const text = await said([...args], flags);
+    expect(text).toContain("Not agent1: it couldn't be told");
+    expect(text).toContain("Mindhead refuses to sign with it for them");
+  }
+});
+
 const PROXY = [process.execPath, join(import.meta.dir, "../../src/guest/main.ts"), "ssh-proxy"];
+
+/** As ssh does it: its input stays open until the other side is done. One that ends early makes the gate end the connection, answer or not. */
+async function throughProxy(port: number, host: string, env: Record<string, string>) {
+  const proc = Bun.spawn([...PROXY, host, String(port)], { env: { ...process.env, ...env }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  proc.stdin.write("ping");
+  proc.stdin.flush();
+  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  return { code: await proc.exited, out, err };
+}
 
 test("ssh gets through the gate, and hears why it doesn't", async () => {
   const up = await listening(createServer((s) => { s.write("SSH-2.0-hello\r\n"); s.on("data", (d) => s.end(`got ${d}`)); }).listen(0, "127.0.0.1"));
   const gate = await listening(startGate({ policy: { mode: "allowlist", allow: [`shop.test:${up}`, "inside.test:22"] }, bind: "127.0.0.1", port: 0, log: () => {}, resolve: async (h) => [h === "inside.test" ? "10.0.0.8" : "127.0.0.1"], acceptAddress: (a) => a === "127.0.0.1" }));
   const env = { HTTPS_PROXY: `http://127.0.0.1:${gate}` };
-  expect(await run([...PROXY, "shop.test", String(up)], env, "ping")).toEqual({ code: 0, out: "SSH-2.0-hello\r\ngot ping", err: "" });
+  expect(await throughProxy(up, "shop.test", env)).toEqual({ code: 0, out: "SSH-2.0-hello\r\ngot ping", err: "" });
   expect(await run([...PROXY, "else.test", "22"], env)).toMatchObject({ code: 1, out: "", err: "mindhead ssh-proxy: Mindhead: this workspace may not reach else.test:22\n" });
   expect((await run([...PROXY, "inside.test", "22"], env)).err).toContain("not a public address");
   expect((await run([...PROXY], env)).code).toBe(1);
   // Where the network is open there is no gate to ask.
-  expect((await run([...PROXY, "127.0.0.1", String(up)], { HTTPS_PROXY: "", https_proxy: "" }, "ping")).out).toEndWith("got ping");
+  expect((await throughProxy(up, "127.0.0.1", { HTTPS_PROXY: "", https_proxy: "" })).out).toEndWith("got ping");
 });
 
 /**
@@ -413,8 +680,7 @@ test.skipIf(!SSHD)("a real ssh logs in with a key that only the controller has, 
     expect(await ssh("-o", "IdentitiesOnly=yes")).toMatchObject({ code: 0, out: `in as ${server.user}: hello\n` });
     expect(app.sshKeys.log("deploy")).toMatchObject([{ workspace: "agent1" }]);
     // Nothing of the private half came into the workspace.
-    const secret = JSON.parse(readFileSync(paths.sshKeysFile(), "utf8")).deploy.private;
-    expect((await run(["grep", "-rlE", `PRIVATE|${secret}`, home("w1")])).out).toBe("");
+    expect(leaksIn(home("w1"), "deploy")).toEqual([]);
 
     // The files stay as they were, so that it is the signature that is missing and not the configuration.
     const files = ["config", "known_hosts", "deploy.pub"].map((f) => [join(dir, f), readFileSync(join(dir, f), "utf8")] as const);

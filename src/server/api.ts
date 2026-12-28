@@ -144,7 +144,7 @@ export function createApi(app: Controller) {
     "secret.delete": (p: { scope: string; name: string }) => { app.secrets.delete(p.scope, p.name); void app.logins.keysChanged(); },
 
     "sshKey.add": (p: { name: string; note?: string }) => app.sshKeys.add(p),
-    /** For all agents of a project, or not any more. `without`: running ones that don't have it all the same, and why. */
+    /** For all agents of a project, or not any more. Like the calls for hosts, it says whom that didn't get to, and why. */
     "sshKey.share": (p: { name: string; projectId: string; on: boolean }) => app.sshKeys.share(p),
     "sshKey.delete": (p: { name: string }) => app.sshKeys.delete(p.name),
     /** A host's own keys, asked for on the network or out of `hostKeys` (lines as in known_hosts). A person compares their fingerprints before "sshKey.host.put" keeps them. */

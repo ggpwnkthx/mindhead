@@ -3,7 +3,7 @@
 import { Copy, KeyRound, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { plain } from "../core/untrusted.ts";
-import { hostText, type SshHostKey, type SshKeyHost, type SshKeyInfo, type SshKeyUse } from "../shared/ssh-keys.ts";
+import { hostText, type NotReached, type SshHostKey, type SshKeyChange, type SshKeyHost, type SshKeyInfo, type SshKeyUse, STILL_REFUSED } from "../shared/ssh-keys.ts";
 import type { Workspace } from "../shared/types.ts";
 import { Rare } from "./agent-settings.tsx";
 import { ago, attempt, message, rpc, titleOf, toast, useApp, useClock } from "./store.ts";
@@ -16,6 +16,12 @@ const when = (at: number) => (ago(at) === "now" ? "just now" : `${ago(at)} ago`)
 const noteOf = (k: SshKeyInfo) => (k.note ? plain(k.note, 200) : undefined);
 const projectName = (projects: { id: string; name: string }[], id: string) => plain(projects.find((p) => p.id === id)?.name ?? id, 120);
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
+
+const missed = (r: Pick<SshKeyChange, "failed"> & Partial<SshKeyChange>) => [...(r.without ?? []), ...r.failed];
+const namesOf = (list: NotReached[]) => listed([...new Set(list.map((w) => plain(w.workspace, 120)))]);
+
+/** Which agents a change of a key didn't get to. For a project's: only while it has the key, or only while it hasn't. */
+interface Missed { list: NotReached[]; takenBack?: boolean; of?: { project: string; has: boolean } }
 
 /** A page of the settings. */
 export function SshKeys() {
@@ -77,24 +83,26 @@ function KeyCard({ k, made, onDeleted }: { k: SshKeyInfo; made: boolean; onDelet
   const app = useApp();
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [without, setWithout] = useState<{ project: string; list: { workspace: string; why: string }[] }>();
+  const [behind, setBehind] = useState<Missed>();
   const addButton = useRef<HTMLDivElement>(null);
   const toAdd = () => addButton.current?.querySelector("button")?.focus();
   const names = k.projects.map((id) => projectName(app.projects, id));
 
   const share = async (id: string, on: boolean) => {
     const project = projectName(app.projects, id);
-    setWithout(undefined);
-    await attempt(async () => {
-      const r = await rpc("sshKey.share", { name: k.name, projectId: id, on });
-      if (r.without.length) setWithout({ project: id, list: r.without });
-      return r;
-    }, (r) => (!on ? `Agents of ${project} can't use ${k.name} any more. A connection that is open already can last until it ends, or until you stop the agent`
-      : `Every agent of ${project} can use ${k.name} now${r.without.length ? `, but not ${listed(r.without.map((w) => plain(w.workspace, 120)))}` : ""}`));
+    setBehind(undefined);
+    const r = await attempt(() => rpc("sshKey.share", { name: k.name, projectId: id, on }), (r) => {
+      const not = missed(r);
+      if (!on) return `Agents of ${project} can't use ${k.name} any more. A connection that is open already can last until it ends, or until you stop the agent${not.length ? `. That didn't get to ${namesOf(not)}, but Mindhead refuses to sign for them` : ""}`;
+      return not.length ? `Shared ${k.name} with ${project}, but not every agent can use it yet: not ${namesOf(not)}` : `Every agent of ${project} can use ${k.name} now`;
+    });
+    if (r.ok) setBehind({ list: missed(r.value), takenBack: !on, of: { project: id, has: on } });
   };
   const removeHost = async (h: SshKeyHost) => {
     toAdd();
-    await attempt(() => rpc("sshKey.host.delete", { name: k.name, host: h.host, port: h.port }), `${k.name} isn't for ${hostText(h)} any more. It still opens it, if its public half is there`);
+    setBehind(undefined);
+    const r = await attempt(() => rpc("sshKey.host.delete", { name: k.name, host: h.host, port: h.port }), (r) => `${k.name} isn't for ${hostText(h)} any more. It still opens it, if its public half is there${r.failed.length ? `. That didn't get to ${namesOf(r.failed)} yet` : ""}`);
+    if (r.ok) setBehind({ list: missed(r.value) });
   };
   const items: Item[] = app.projects.length
     ? app.projects.map((p): Item => ({ label: plain(p.name, 120), checked: k.projects.includes(p.id), run: () => void share(p.id, !k.projects.includes(p.id)) }))
@@ -106,7 +114,10 @@ function KeyCard({ k, made, onDeleted }: { k: SshKeyInfo; made: boolean; onDelet
         <Row label="Projects" note="All agents of these can use it, their orchestrator too">
           <Menu sticky align="end" items={items} trigger={(p) => <Pick aria-label={`Projects that have ${k.name}: ${names.join(", ") || "none"}`} {...p}>{names.join(", ") || "Nobody"}</Pick>} />
         </Row>
-        {without && k.projects.includes(without.project) && <Notice>{without.list.map((w) => <p key={w.workspace}>Not {plain(w.workspace, 120)}: {plain(w.why, 300)}.</p>)}</Notice>}
+        {!!behind?.list.length && (!behind.of || k.projects.includes(behind.of.project) === behind.of.has) && <Notice>
+          {behind.takenBack && <p>Taken back, but that didn't get to all of them. {STILL_REFUSED}.</p>}
+          {behind.list.map((w, i) => <p key={i}>Not {plain(w.workspace, 120)}: {plain(w.why, 600)}.</p>)}
+        </Notice>}
         <Row label="Last used" note={k.lastUse ? <>{when(k.lastUse.at)} by <Who use={k.lastUse} /></> : "Never"}>{null}</Row>
       </div>
       <div className="ssh-hosts">
@@ -123,12 +134,12 @@ function KeyCard({ k, made, onDeleted }: { k: SshKeyInfo; made: boolean; onDelet
           ))}</ul>
         ) : <p className="muted">None named. Agents get to know a host, and one with an allowlist can reach it, once it is added here.</p>}
         <div ref={addButton}><Button kind="ghost" icon={Plus} aria-expanded={adding} aria-label={`Add a host to ${k.name}`} onClick={() => setAdding(!adding)}>Add a host</Button></div>
-        {adding && <NewHost k={k} onDone={() => { setAdding(false); toAdd(); }} />}
+        {adding && <NewHost k={k} onDone={(list) => { setAdding(false); if (list) setBehind({ list }); toAdd(); }} />}
       </div>
       {made ? <PublicHalf k={k} focus /> : <Rare title="Public half"><PublicHalf k={k} /></Rare>}
       <Uses k={k} />
       {deleting && <Confirm title={`Delete ${k.name}?`} action="Delete" danger onClose={() => setDeleting(false)} run={async () => {
-        const r = await attempt(() => rpc("sshKey.delete", { name: k.name }), `Deleted ${k.name}. Remove its public half where you put it, too`);
+        const r = await attempt(() => rpc("sshKey.delete", { name: k.name }), (r) => `Deleted ${k.name}. Remove its public half where you put it, too${r.failed.length ? `. That didn't get to ${namesOf(r.failed)}, but Mindhead refuses to sign for them` : ""}`);
         // Its card goes with it.
         if (r.ok) setTimeout(onDeleted);
         return r.ok;
@@ -144,7 +155,7 @@ const Fingerprints = ({ keys }: { keys: SshHostKey[] }) => <>{keys.map((h) => <s
 interface Found { host: string; port: number; user?: string; given: boolean; hostKeys: SshHostKey[] }
 
 /** Looks for the host's own keys first, and keeps them only once a person has said that they are right. */
-function NewHost({ k, onDone }: { k: SshKeyInfo; onDone(): void }) {
+function NewHost({ k, onDone }: { k: SshKeyInfo; /** With whom a host that was kept didn't get to. */ onDone(missed?: NotReached[]): void }) {
   const [v, setV] = useState({ host: "", port: "", user: "", lines: "" });
   const [found, setFound] = useState<Found>();
   const [error, setError] = useState<string>();
@@ -172,8 +183,8 @@ function NewHost({ k, onDone }: { k: SshKeyInfo; onDone(): void }) {
   };
   const keep = async () => {
     const { host, port, user, hostKeys } = found!;
-    const r = await attempt(() => rpc("sshKey.host.put", { name: k.name, host, port, user, hostKeys: hostKeys.map((h) => `${h.type} ${h.key}`) }), `${k.name} is for ${hostText({ host, port, user })} now`);
-    if (r.ok) onDone();
+    const r = await attempt(() => rpc("sshKey.host.put", { name: k.name, host, port, user, hostKeys: hostKeys.map((h) => `${h.type} ${h.key}`) }), (r) => `${k.name} is for ${hostText({ host, port, user })} now${missed(r).length ? `, but not yet at ${namesOf(missed(r))}` : ""}`);
+    if (r.ok) onDone(missed(r.value));
   };
   const before = found && k.hosts.find((h) => h.host === found.host && h.port === found.port);
   const changed = !!before && before.hostKeys.map((h) => h.fingerprint).sort().join() !== found!.hostKeys.map((h) => h.fingerprint).sort().join();
@@ -195,7 +206,7 @@ function NewHost({ k, onDone }: { k: SshKeyInfo; onDone(): void }) {
           <div className="row"><Act kind="primary" run={keep}>They match, keep them</Act><Button onClick={() => { toast("Nothing was kept"); onDone(); }}>Don't keep them</Button></div>
         </div>
       )}
-      {!found && <div className="row"><Button type="submit" kind="primary" busy={busy} disabled={!v.host.trim()}>Look for its keys</Button><Button kind="ghost" disabled={busy} onClick={onDone}>Cancel</Button></div>}
+      {!found && <div className="row"><Button type="submit" kind="primary" busy={busy} disabled={!v.host.trim()}>Look for its keys</Button><Button kind="ghost" disabled={busy} onClick={() => onDone()}>Cancel</Button></div>}
     </form>
   );
 }
@@ -245,9 +256,11 @@ export function WorkspaceSshKeys({ w }: { w: Workspace }) {
   const off = host?.logins === false;
   const has = off ? [] : shared;
   if (!app.sshKeys.length) return null;
+  // Its project having them doesn't mean that they work here.
+  const why = !off && has.length && w.sshKeysWhy ? plain(w.sshKeysWhy, 600) : undefined;
   return (
-    <Section title="SSH keys" side={<span className="muted">{has.length ? `${has.length} shared with it` : "None"}</span>} folded={!has.length}>
-      <Hint small>{off && shared.length ? `None here, because logins are kept off ${plain(host!.name, 120)}.` : has.length ? "It can log in with these. It can't read them." : "Its project has none."} <a href={SSH_KEYS_PATH}>Share or take back under SSH keys</a></Hint>
+    <Section title="SSH keys" side={<span className="muted">{has.length ? `${has.length} shared with ${why ? "its project" : "it"}` : "None"}</span>} folded={!has.length}>
+      <Hint small>{off && shared.length ? `None here, because logins are kept off ${plain(host!.name, 120)}.` : why ? `Its project has ${has.length > 1 ? "these" : "this one"}, but ${why}.` : has.length ? "It can log in with these. It can't read them." : "Its project has none."} <a href={SSH_KEYS_PATH}>Share or take back under SSH keys</a></Hint>
       {has.length > 0 && <List>{has.map((k) => <ListRow key={k.name} icon={KeyRound} title={k.name} note={noteOf(k)} />)}</List>}
     </Section>
   );
