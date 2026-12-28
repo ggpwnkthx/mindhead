@@ -1,13 +1,14 @@
 /** The controller: everything the UI and the CLI can do, in one object. */
 
 import { EventEmitter } from "node:events";
-import { type AppState, type SentHow, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type AppState, type SentHow, type ForgeInfo, type Harness, type InboxItem, type ModelChoices, type ProjectConfig, type ProviderUsage, type ReviewNote, type Schedule, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { cut, dataFrom, quoted } from "../shared/quote.ts";
 import { testCommand } from "../shared/tests.ts";
 import type { Force } from "../shared/prompt.ts";
 import { pruneImages } from "../engine/images.ts";
 import { VERSION } from "../version.ts";
 import { About } from "./about.ts";
+import { crewModel } from "./allowed.ts";
 import { AgentApi } from "./agents.ts";
 import { Assessments } from "./assessments.ts";
 import { Checkpoints } from "./checkpoints.ts";
@@ -124,9 +125,10 @@ export class Controller {
   state(): AppState {
     const about: Record<string, string> = {};
     // The same lines come up in every project, so they go once.
-    const models = (projectId: string, h: Harness): ModelChoices => {
-      const { list, ...rest } = this.logins.models({ harness: h.id, projectId, hostId: LOCAL });
-      return { ...rest, list: list.map(({ note, ...m }) => { if (note) about[`${h.id} ${m.id}`] = note; return m; }) };
+    const models = (p: ProjectConfig, h: Harness): ModelChoices => {
+      const { list, ...rest } = this.logins.models({ harness: h.id, projectId: p.id, hostId: this.hosts.known(p.defaults.host) });
+      const crew = crewOf(p);
+      return { ...rest, ...(crew.harnesses.includes(h.id) ? { crew: crewModel(this, p, crew, h.id, this.hosts.known(crew.hosts[0])) } : {}), list: list.map(({ note, ...m }) => { if (note) about[`${h.id} ${m.id}`] = note; return m; }) };
     };
     const all = [...harnesses().values()];
     return {
@@ -135,7 +137,7 @@ export class Controller {
       projects: this.store.projects.all(),
       workspaces: this.workspaces.all(),
       harnesses: all.map(({ id, name, about, answer, secrets, signIn, modelFlag, switches, usualModel, skills, skillRefresh }) => ({ id, name, about, takesSkills: !!skills, skillRefresh, version: this.versions.of(id), ...this.versions.news(id), signIn, picks: !!modelFlag, assesses: !!answer || undefined, switches: switches ? (usualModel || oneAtATime(id) ? "any" as const : "named" as const) : undefined, secrets: [...new Set([...secrets, ...[...services().values()].flatMap((p) => (reaches(id, p) ? p.keys! : []))])] })),
-      models: Object.fromEntries(this.store.projects.all().map((p) => [p.id, Object.fromEntries(all.filter((h) => h.modelFlag).map((h) => [h.id, models(p.id, h)]))])),
+      models: Object.fromEntries(this.store.projects.all().map((p) => [p.id, Object.fromEntries(all.filter((h) => h.modelFlag).map((h) => [h.id, models(p, h)]))])),
       about: { models: about, at: this.about.at, problem: this.about.problem },
       versions: { at: this.versions.at, problem: this.versions.problem },
       inbox: this.store.inbox.all(),
@@ -170,7 +172,7 @@ export class Controller {
    * now. `undefined` when no provider would serve it; `source: "unknown"` when
    * one would and Mindhead knows nothing about its usage.
    */
-  usageFor(w: { harness: string; model?: string; projectId: string; hostId?: string }): ProviderUsage | undefined {
+  usageFor(w: { harness: string; model?: string; projectId: string; hostId?: string; branch?: string; settled?: string }): ProviderUsage | undefined {
     return this.usage.for(w);
   }
 

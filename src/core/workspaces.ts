@@ -1040,7 +1040,7 @@ export class Workspaces {
     if (barred) throw new Barred(barred);
     const terminalId = `agent-${newId()}`;
     const fresh = !opts.resume || !!this.config(id).agentStart?.fresh;
-    this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh, resumed: opts.resume, ...this.taskOf(id, terminalId, type, opts) }, switched: this.config(id).model !== config.model || undefined });
+    this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh, resumed: opts.resume, ...this.taskOf(id, terminalId, type, opts) }, ...(opts.resume ? {} : { settled: this.app.logins.settled(config) }), switched: this.config(id).model !== config.model || undefined });
     // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
     const live = this.live.get(id)!;
     const clear = () => { if (live.unsure !== terminalId) return; live.unsure = undefined; this.app.changed(); };

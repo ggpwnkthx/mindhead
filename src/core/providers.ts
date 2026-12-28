@@ -21,6 +21,11 @@
  * https://docs.deepinfra.com/integrations/anthropic. Poe has only Claude's models there,
  * OpenCode Zen and Novita some of theirs, and Venice needs a program in between.
  *
+ * RouterPlus is in none of those programs, nor in the public catalog, so they are
+ * told of it (`told`). Read in December 2026: https://app.routerplus.com/docs/install.md,
+ * https://app.routerplus.com/docs/api-responses.md, https://app.routerplus.com/docs/pricing.md,
+ * https://routerplus.com/deepseek-pass/claude-code/ and https://routerplus.com/deepseek-pass/opencode/.
+ *
  * Where a service's own documentation says how long it keeps a conversation's
  * prompt cache, that is beside it as `cache`, with the page it is written on.
  * The timers count down from it; see core/cache.ts.
@@ -34,6 +39,9 @@ import { paths } from "./paths.ts";
 
 /** For services that OpenCode, Pi and Crush all know, by the same name. */
 const all = (key: string) => ({ opencode: key, pi: key, crush: key });
+
+/** The one model that a RouterPlus Pass covers, by exactly this id: "deepseek/deepseek-v4.1-flash" is another one there, paid from credits. */
+const ROUTERPLUS_PASS = "deepseek/deepseek-v4.1-flash-1214";
 
 const BUILT_IN: Provider[] = [
   {
@@ -151,6 +159,16 @@ const BUILT_IN: Provider[] = [
     id: "qwen", name: "Alibaba Cloud (Qwen)", called: { opencode: "alibaba" }, keys: ["DASHSCOPE_API_KEY", "ALIBABA_SINGAPORE_API_KEY"], readers: { opencode: "DASHSCOPE_API_KEY", crush: "ALIBABA_SINGAPORE_API_KEY" }, hosts: ["dashscope-intl.aliyuncs.com"],
     keyPage: "https://modelstudio.console.alibabacloud.com/?tab=globalset#/efm/api_key", keyNote: "One that is paid by use, from the international site. The Coding Plan has another key and another address.",
     claude: { url: "https://dashscope-intl.aliyuncs.com/apps/anthropic", model: "qwen3.7-plus" },
+  },
+  {
+    // A pass goes by the organization and the model, not by a key, an address or a header:
+    // "Every API key in it uses the pass automatically for deepseek/deepseek-v4.1-flash-1214."
+    id: "routerplus", name: "RouterPlus", keys: ["TM_API_KEY"], readers: all("TM_API_KEY"), hosts: ["api.routerplus.com"],
+    keyPage: "https://app.routerplus.com/console/keys", keyNote: "A RouterPlus Pass needs no key of its own: every key of the organization uses it, for DeepSeek V4.1 Flash 1214 only. Other models are paid from credits, and so is everything with a key that is set to “Use credit only” or has a routing policy. When the allowance is used up, requests go on with your credit unless you turn that off in Billing in RouterPlus's console. If a renewal isn't paid, the pass stops, and until you pay, requests use your credit at the regular price, if that is still on.",
+    claude: { url: "https://api.routerplus.com", model: ROUTERPLUS_PASS },
+    // No Codex for now, as its Responses API is a "preview" for this model (https://app.routerplus.com/docs/api-responses.md): putting back a `codex:` line is all it takes.
+    // The context is its model list's, a little less than the pass's pages say. What a program may answer is held from the balance while it does, so this isn't the most that the model could.
+    told: { speaks: "chat", url: "https://api.routerplus.com/v1", models: [{ id: ROUTERPLUS_PASS, name: "DeepSeek V4.1 Flash 1214", context: 1_040_000, output: 32_768 }] },
   },
   { id: "opencode", name: "OpenCode Zen", keys: ["OPENCODE_API_KEY"], readers: all("OPENCODE_API_KEY"), hosts: ["opencode.ai"], keyPage: "https://opencode.ai/auth" },
   { id: "xai", name: "xAI", keys: ["XAI_API_KEY"], readers: all("XAI_API_KEY"), hosts: ["api.x.ai"], keyPage: "https://console.x.ai" },
@@ -287,15 +305,19 @@ const NPM = { chat: "@ai-sdk/openai-compatible", responses: "@ai-sdk/openai", an
 const PI = { chat: "openai-completions", responses: "openai-responses", anthropic: "anthropic-messages" };
 const CRUSH = { chat: "openai-compat", responses: "openai", anthropic: "anthropic" };
 
-/** A person's own service, the way a harness is told of it. The key stays in the environment. */
-export function described(p: Provider, harness: string): { file: string; at: string; value: unknown } | undefined {
-  if (!p.own) return undefined;
-  const { speaks, url, models } = p.own;
+/** A service that harnesses don't know, the way each is told of it. The key stays in the environment. `also` is the agent's model, which may not be in the list. */
+export function described(p: Provider, harness: string, also?: string): { file: string; at: string; value: unknown } | undefined {
+  const from = p.own ?? p.told;
+  if (!from) return undefined;
+  const { speaks, url } = from;
+  const models: { id: string; name?: string; context?: number; output?: number }[] = from.models.map((m) => (typeof m === "string" ? { id: m } : m));
+  // Of this one nothing is known. With a size that is too small, a program only tidies up early.
+  if (p.told && also && !models.some((m) => m.id === also)) models.push({ id: also, name: also, context: 128_000, output: 16_384 });
   const key = p.keys![0]!;
   switch (harness) {
-    case "opencode": return { file: ".config/opencode/opencode.json", at: `provider.${p.id}`, value: { npm: NPM[speaks], name: p.name, options: { baseURL: speaks === "anthropic" ? `${url}/v1` : url, apiKey: `{env:${key}}` }, models: Object.fromEntries(models.map((m) => [m, { name: m }])) } };
-    case "pi": return { file: ".pi/agent/models.json", at: `providers.${p.id}`, value: { baseUrl: url, api: PI[speaks], apiKey: `$${key}`, models: models.map((id) => ({ id })) } };
-    case "crush": return { file: ".config/crush/crush.json", at: `providers.${p.id}`, value: { name: p.name, type: CRUSH[speaks], base_url: url, api_key: `$${key}`, models: models.map((id) => ({ id, name: id, context_window: 128000, default_max_tokens: 16000 })) } };
+    case "opencode": return { file: ".config/opencode/opencode.json", at: `provider.${p.id}`, value: { npm: NPM[speaks], name: p.name, options: { baseURL: speaks === "anthropic" ? `${url}/v1` : url, apiKey: `{env:${key}}` }, models: Object.fromEntries(models.map((m) => [m.id, { name: m.name ?? m.id, ...(m.context && { limit: { context: m.context, output: m.output } }) }])) } };
+    case "pi": return { file: ".pi/agent/models.json", at: `providers.${p.id}`, value: { baseUrl: url, api: PI[speaks], apiKey: `$${key}`, models: models.map((m) => ({ id: m.id, ...(m.context && { name: m.name, contextWindow: m.context, maxTokens: m.output }) })) } };
+    case "crush": return { file: ".config/crush/crush.json", at: `providers.${p.id}`, value: { name: p.name, type: CRUSH[speaks], base_url: url, api_key: `$${key}`, models: models.map((m) => ({ id: m.id, name: m.name ?? m.id, context_window: m.context ?? 128000, default_max_tokens: m.output ?? 16000 })) } };
   }
   return undefined;
 }

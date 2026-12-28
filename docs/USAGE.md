@@ -46,14 +46,20 @@ hand stay as they are, and no model is ever switched because of it.
 | OpenAI | the ChatGPT account | 5-hour and weekly limits, further limits by model, a spending limit, credits | the address Codex's `/status` reads |
 | GitHub | the GitHub login, or the token for Copilot CLI | premium requests used of the month's quota | the address GitHub's own programs read |
 | OpenRouter | API key | credits used of the credits bought | its API documentation |
+| RouterPlus | API key (`TM_API_KEY`) | prepaid credit balance and total spent | [`GET /v1/usage`](https://app.routerplus.com/docs/api-usage) |
 | DeepSeek | API key | balance | its API documentation |
 | Moonshot AI | API key | balance | its API documentation |
 | MiniMax | the API key of a plan | 5-hour window and weekly window | its API documentation |
 | Kimi Code | the API key of the membership | weekly limit, and others | the address Kimi CLI's `/usage` reads |
 
-An API key for Anthropic or OpenAI has no plan to ask about, and the other
-services in the list have no such address that is documented. There Mindhead
-goes by what it sees.
+An API key for Anthropic or OpenAI has no plan to ask about. For services without
+a documented usage address, Mindhead goes by what it sees.
+
+RouterPlus does not document a way to read the Pass's monthly allowance, usage, or
+renewal date with an API key. See **RouterPlus Pass** in [Billing](https://app.routerplus.com/console/billing)
+for those numbers. Mindhead reads the prepaid balance and lifetime spend when the
+key can see them.
+Keys bound to a workspace or principal do not see the organization's credit ledger.
 
 **With a login made by `claude setup-token`**, which is the one Mindhead offers,
 Anthropic's usage address isn't expected to tell: such a login may only send

@@ -157,12 +157,13 @@ export class Origins {
 
   /** A workspace came up. Its project is looked at now if that wasn't done lately. */
   up(id: string): void {
-    const { projectId } = this.app.workspaces.config(id);
-    const project = this.app.store.projects.get(projectId);
+    // It may be gone again by the time this is called.
+    const projectId = this.app.store.workspaces.get(id)?.projectId;
+    const project = projectId === undefined ? undefined : this.app.store.projects.get(projectId);
     if (!project) return;
     const asked = this.app.mirror(project).asked;
     if (asked && Date.now() - asked.at < EVERY_MS) void this.count(id);
-    else void this.refresh(projectId);
+    else void this.refresh(project.id);
   }
 
   /** The mirror and the open pull requests of a project, by itself: whatever goes wrong only makes it `stale`. */
@@ -176,8 +177,13 @@ export class Origins {
       // Only for those that run: the others are asked about when somebody looks at them or they come up.
       for (const w of this.workspaces(projectId)) {
         if (this.ending.signal.aborted) return;
+        // One that was removed while the others were asked about is no longer there to look at.
+        if (!this.app.store.workspaces.get(w.id)) continue;
         if (this.app.workspaces.get(w.id).state === "running" && this.pr(w)?.state === "OPEN") await this.app.askPr(w.id).catch(() => {});
       }
+    } catch (err) {
+      // Nobody waits for this, so nothing that goes wrong here may get any further: it would end Mindhead.
+      console.error(`Looking at the origin of ${project.name}: ${err instanceof Error ? err.message : err}`);
     } finally {
       this.busy.delete(projectId);
     }

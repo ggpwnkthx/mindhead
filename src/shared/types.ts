@@ -177,6 +177,13 @@ export interface Harness {
   native?: string;
   /** Names that its own service always has a model for. */
   models?: string[];
+  /**
+   * It has models that ask for no key, and takes those before a service that it is only told of. Then Mindhead
+   * settles on a model and gives it as the default, here in its settings, so that whatever a person or the
+   * repository says goes first. It finds a service by itself by any key that the catalog names. `reads` are some
+   * of those that no service in Mindhead's list has, for when the catalog hasn't been read.
+   */
+  keyless?: { file: string; at: string; reads: string[] };
   /** It goes on with another model in the same conversation when it's started over with one. OpenCode, for one, does not. */
   switches?: boolean;
   /** What to call for to get rid of a model that a conversation still has. */
@@ -398,6 +405,8 @@ export interface Provider {
   codex?: { url: string; model: string };
   /** A person's own addition: no harness knows it, so each is told. */
   own?: { speaks: Protocol; url: string; models: string[] };
+  /** In Mindhead's list, but no harness knows it: OpenCode, Pi and Crush are told where it is and of these models, OpenCode and Pi also of another one that the agent is on. */
+  told?: { speaks: Protocol; url: string; models: { id: string; name: string; context: number; output: number }[] };
   /** How long the service keeps a conversation's prompt cache after its last use, where its own documentation says so. */
   cache?: { ttlMs: number; /** Where that is written down. */ doc: string; /** Only for models whose name matches this; without it, for all. */ models?: string };
 }
@@ -625,6 +634,8 @@ export interface WorkspaceConfig {
   harness: string;
   /** Of another service: "minimax/MiniMax-M4". Without one, the harness decides. */
   model?: string;
+  /** Without one: what its harness was given as the default when its conversation began. See `Harness.keyless`. */
+  settled?: string;
   /** It has been another one since its agent last started. */
   switched?: boolean;
   /** An orchestrator: what it was reminded of, so that it hears each thing once. */
@@ -1132,8 +1143,10 @@ export interface DeviceInfo {
 /** The models a harness can be told to use in a project, with the logins and keys there are. */
 export interface ModelChoices {
   list: { id: string; name: string; /** Whose: "MiniMax". */ of: string; /** What it's good for, and what it costs. */ note?: string }[];
-  /** What it uses when nothing is picked, if that isn't up to the harness: nobody is signed in to its own service. */
+  /** What it uses when nothing is picked, if that isn't up to the harness: nobody is signed in to its own service, or by itself it would go to one that nobody has a key for. */
   usual?: string;
+  /** What an orchestrator's agents start with when it asks for none, with what a person picked and allows, and `without` that pick. Only for a harness that they may use. */
+  crew?: { model?: string; without?: string };
   /** Services with too many to list, and how theirs are named. */
   many?: string[];
   /** The same services, for a window that lets a person look through them: "models.catalog" has their models. */

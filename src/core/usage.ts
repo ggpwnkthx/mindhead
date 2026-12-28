@@ -73,6 +73,7 @@ export const addresses: Record<string, string> = {
   openai: "https://chatgpt.com/backend-api/wham/usage",
   github: "https://api.github.com/copilot_internal/user",
   openrouter: "https://openrouter.ai/api/v1/credits",
+  routerplus: "https://api.routerplus.com/v1/usage",
   deepseek: "https://api.deepseek.com/user/balance",
   moonshot: "https://api.moonshot.ai/v1/users/me/balance",
   minimax: "https://api.minimax.io/backend/account/token_plan/remains_percent",
@@ -207,6 +208,17 @@ function openrouter(data: any): Reading {
   return { windows, ...spent(windows) };
 }
 
+/** RouterPlus's prepaid ledger. The Pass allowance and renewal are separate from this ledger. */
+function routerplus(data: any): Reading {
+  const { balance_usd: balance, credited_usd: credited, spent_usd: used } = data ?? {};
+  // A key scoped to a workspace or principal cannot see the organization's ledger.
+  if (balance === null && credited === null && used === null) return { windows: [] };
+  if (![balance, credited, used].every(Number.isFinite)) throw new Error("returned an unexpected credit ledger");
+  if (balance === 0 && credited === 0 && used === 0) return { windows: [] };
+  // An empty balance doesn't tell us whether the Pass can still pay for requests.
+  return { windows: [win("Credits", { left: balance, used, unit: "USD" })] };
+}
+
 function deepseek(data: any): Reading {
   const windows = ((data?.balance_infos ?? []) as any[]).flatMap((b) => (num(b.total_balance) !== undefined ? [win(`Balance (${b.currency})`, { left: b.total_balance, unit: b.currency })] : []));
   return { windows, ...(data?.is_available === false ? { limited: true } : {}) };
@@ -285,6 +297,7 @@ const ASKS: Record<string, { with: "account" | "key" | "either"; ask(l: Login, u
   },
   github: { with: "either", ask: (l, url) => read(url, { Authorization: `Bearer ${l.token ?? l.key}`, "X-GitHub-Api-Version": "2025-04-01" }, github) },
   openrouter: { with: "key", ask: (l, url) => keyed(l, url, openrouter) },
+  routerplus: { with: "key", ask: (l, url) => keyed(l, url, routerplus) },
   deepseek: { with: "key", ask: (l, url) => keyed(l, url, deepseek) },
   moonshot: { with: "key", ask: (l, url) => keyed(l, url, moonshot) },
   minimax: { with: "key", ask: (l, url) => keyed(l, url, minimax) },
@@ -303,7 +316,7 @@ const ASKS: Record<string, { with: "account" | "key" | "either"; ask(l: Login, u
 // ── What Mindhead sees ───────────────────────────────────────────────────
 
 /** What an agent says when a service turns it away. */
-const TURNED_AWAY = /usage limit reached|hit (?:your|a) (?:usage|rate) limit|rate.?limit\W{0,3}(?:exceeded|reached|error|rejected)|too many requests|\b429\b|quota (?:exceeded|exhausted|reached)|insufficient_quota|exceeded_current_quota|out of (?:credits|usage)|insufficient (?:credits?|funds|balance)|billing problem|payment required|resource_exhausted|exhausted your capacity/i;
+const TURNED_AWAY = /usage limit reached|hit (?:your|a) (?:usage|rate) limit|rate.?limit\W{0,3}(?:exceeded|reached|error|rejected)|too many requests|\b429\b|quota (?:exceeded|exhausted|reached)|insufficient_quota|exceeded_current_quota|out of (?:credits|usage)|insufficient (?:credits?|funds|balance)|billing problem|payment required|resource_exhausted|exhausted your capacity|(?:org|key) monthly cap exceeded|key spend limit reached|\bspend_cap_reached\b/i;
 
 /** How long a unit of a wait is, in milliseconds. */
 function unitMs(unit: string): number {
@@ -331,6 +344,8 @@ function atClock(hour: number, minute: number, zone: string, now: number): numbe
 
 /** Until when, as a message says it: a timestamp, a wait, or a time of day. */
 function untilIn(text: string, now = Date.now()): number | undefined {
+  const iso = /\b(?:resets?\s+(?:at\s+)?|reset_at["']?\s*[:=]\s*["']?|x-tm-cap-reset:\s*)(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\b/i.exec(text)?.[1];
+  if (iso) return when(iso);
   const stamp = /(?:resets?_at|reset_at)\W{0,4}(\d{10,13})/i.exec(text)?.[1];
   if (stamp) return when(Number(stamp));
   const wait = /(?:try again|retry|reset(?:s)?|back|available)[^.]{0,20}?\b(?:in|after)\s+((?:\d+(?:\.\d+)?\s*(?:milliseconds?|ms|seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b[\s,and]*)+)/i.exec(text)?.[1];
@@ -399,7 +414,7 @@ export class Usage {
   }
 
   /** What is known about the provider that would serve this harness and model in this project. None when no provider would: a gateway of the project's own, a harness that works with many, or a model whose key isn't there. */
-  for(w: { harness: string; model?: string; projectId: string; hostId?: string }): ProviderUsage | undefined {
+  for(w: { harness: string; model?: string; projectId: string; hostId?: string; branch?: string; settled?: string }): ProviderUsage | undefined {
     const p = this.serving(w);
     return p && this.view(this.app.store.usage.get(p.id) ?? this.fresh(p.id), true);
   }
@@ -482,13 +497,13 @@ export class Usage {
   // ── Which provider ─────────────────────────────────────────────────────
 
   /** The provider that would serve this harness and model in a project. */
-  serving(w: { harness: string; model?: string; projectId: string; hostId?: string }): Provider | undefined {
+  serving(w: { harness: string; model?: string; projectId: string; hostId?: string; /** Only an agent that is there already has one. */ branch?: string; settled?: string }): Provider | undefined {
     const here = { ...w, hostId: w.hostId ?? LOCAL };
     try {
       const h = harnessOf(w.harness);
-      // What an agent would really be started with: its own choice, or, for a harness that works with one
-      // service, what it finds there. None when that can't be had.
-      const model = w.model || oneAtATime(h.id) ? this.app.logins.wanted(here) : undefined;
+      // What an agent would really be started with: its own choice, or the usual one. None when that can't be had.
+      // One that is there already without a model has what it was given as the default then, whatever is usual now.
+      const model = w.model || oneAtATime(h.id) ? this.app.logins.wanted(here) : w.branch ? w.settled : this.app.logins.models(here).usual;
       const prefix = model?.indexOf("/") ?? -1;
       const called = model && prefix > 0 ? [...services().values()].find((p) => p.called?.[h.id as "opencode" | "pi"] === model.slice(0, prefix)) : undefined;
       const p = split(model).provider ?? called;
@@ -504,15 +519,17 @@ export class Usage {
 
   private inUse(): Set<string> {
     const used = new Set<string>();
+    const hostOf = (id: string | undefined) => this.app.hosts.known(id);
     const add = (w: { harness: string; model?: string; projectId: string; hostId?: string }) => { const p = this.serving(w); if (p) used.add(p.id); };
     // One that is put away is out of everything, and a schedule that is switched off runs nothing.
     for (const w of this.app.store.workspaces.all()) if (!w.archivedAt) add(w);
-    for (const s of this.app.store.schedules.all()) if (s.enabled) add(s);
+    for (const s of this.app.store.schedules.all()) if (s.enabled) add({ ...s, hostId: hostOf(this.app.store.projects.get(s.projectId)?.defaults.host) });
     for (const p of this.app.store.projects.all()) {
-      add({ ...p.defaults, projectId: p.id });
+      const hostId = hostOf(p.defaults.host);
+      add({ ...p.defaults, projectId: p.id, hostId });
       const crew = crewOf(p);
-      add({ harness: crew.harness, model: crew.model, projectId: p.id });
-      for (const [harness, model] of Object.entries(crew.models ?? {})) add({ harness, model, projectId: p.id });
+      add({ harness: crew.harness, model: crew.model, projectId: p.id, hostId });
+      for (const [harness, model] of Object.entries(crew.models ?? {})) add({ harness, model, projectId: p.id, hostId: hostOf(crew.hosts[0]) });
     }
     return used;
   }

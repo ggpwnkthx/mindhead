@@ -31,6 +31,7 @@ One that sat at its sign-in screen starts by itself.
 | GitHub (Copilot) | Copilot CLI, OpenCode, Pi, Crush | Copilot CLI, with a token just for that |
 | MiniMax, Z.AI (GLM), Kimi Code, DeepSeek | | Claude Code, Codex, OpenCode, Pi, Crush |
 | Moonshot AI, OpenRouter, Alibaba (Qwen) | | Claude Code, Codex, OpenCode, Crush, and Pi or Qwen Code |
+| RouterPlus | | Claude Code, OpenCode, Pi, Crush |
 | Hugging Face, Fireworks, Vercel, Deep Infra | | Claude Code, and whichever of OpenCode, Pi and Crush know them |
 | xAI, Mistral, Groq, Cerebras, Together, NVIDIA and others | | whichever of OpenCode, Pi and Crush know them |
 
@@ -103,6 +104,25 @@ If you aren't signed in to Anthropic, you don't have to pick anything: Claude Co
 the first service that you have a key for. The same goes for Codex without OpenAI. Mindhead
 shows which one it is before you start.
 
+OpenCode, Pi and Crush pick for themselves when you pick nothing: one of the services you
+have a login or a key for. There is one exception. OpenCode has free models of its own, from
+OpenCode Zen, that need no key, and it takes those before a service that Mindhead has to tell
+it of: RouterPlus, or one you added yourself. If it gets no account and no key for another
+service, Mindhead settles the model: the first one in the Model menu, which then has no
+"Default". `mindhead model` and `mindhead status` name it.
+
+That is only a default. Mindhead writes it as `model` into `~/.config/opencode/opencode.json`
+in the workspace, and takes it out when it no longer applies. A `model` in the repository's
+own `opencode.json` goes before it, and so does one that somebody wrote into that file in
+the workspace. A model that you or an orchestrator picked, or the first of those you allow
+an orchestrator's agents, goes before all of them. A conversation keeps the model that it
+began with. With no login and no key at all, OpenCode still works on its free models.
+
+A project's secrets count as keys, too, by any name that OpenCode takes for one, like
+`GOOGLE_GENERATIVE_AI_API_KEY`. That goes for `AWS_ACCESS_KEY_ID`, `CLOUDFLARE_API_TOKEN` or
+`GITLAB_TOKEN` as well, whatever you have them for: OpenCode then goes to that service by
+itself. Pick a model for the project if it shouldn't.
+
 **Switching.** Claude Code, Codex and Pi can go on with another model in the middle of a
 conversation, another service's too: click the model below the message box, or
 
@@ -127,6 +147,32 @@ good in `providers.json` (see [CONFIGURATION.md](CONFIGURATION.md)).
 Some plans are only meant for certain tools. Z.AI
 [says so](https://docs.z.ai/devpack/faq) about its Coding Plan, for example. The services
 are the international ones, not those in China.
+
+### RouterPlus and its pass
+
+`mindhead login routerplus --key` takes a key from
+[RouterPlus](https://app.routerplus.com/console/keys), `tm_vk_...`. A
+[RouterPlus Pass](https://routerplus.com/deepseek-pass/) needs nothing else: it belongs to
+your organization there, and every key of it uses the pass. Pick RouterPlus's model in the
+Model menu, `routerplus/deepseek/deepseek-v4.1-flash-1214`, or just say `routerplus`.
+Crush can't be told a model; it picks in its own terminal.
+
+- The pass covers that one model by that exact name. Everything else, also
+  `deepseek/deepseek-v4.1-flash` without the number, is paid from credits. So is all that a
+  key does that is set to "Use credit only" or has a routing policy.
+- When the pass's allowance is used up, RouterPlus goes on with your credits, if you have any. That
+  is on unless you turn it off in Billing in their console.
+- If a renewal isn't paid, the pass stops. Until you pay, requests use your credits at the model's
+  regular price, if going on with credits is still on.
+- The smallest pass takes 5 requests at once, the others 10 and 20. More agents than that at work at the
+  same time wait for each other.
+- RouterPlus has many other models. Mindhead has no list of them, since they aren't in the public
+  catalog: choose **Another model** and type `routerplus/` and the name from
+  [their list](https://routerplus.com/models/). Crush only has the pass's model.
+- Codex isn't offered RouterPlus for now. What it needs there is a preview for all models but
+  OpenAI's: the model's reasoning isn't kept from one turn to the next, and hosted tools, web
+  search among them, are dropped.
+- Claude Code's own web search doesn't work with this model there.
 
 ### What each is good for
 

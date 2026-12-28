@@ -61,3 +61,16 @@ test("the starts before a pause show as they are, also a number that isn't on of
   const shown = (startLimit?: number) => { shop().orchestrator = { ...shop().orchestrator, startLimit }; return text(renderToStaticMarkup(<CrewRows project={shop()} />)); };
   for (const [limit, words] of [[undefined, "30 starts"], [0, "No limit"], [100, "100 starts"], [45, "45 starts"], [1, "1 start"]] as const) expect(shown(limit)).toContain(`Starts before a pause Then Mindhead waits until you let it go on ${words} `);
 });
+
+test("the model of an orchestrator's agents is the one they start with, not one they aren't allowed", () => {
+  state = demoState();
+  const shown = (crew: object, choices: object) => {
+    shop().orchestrator = { ...shop().orchestrator, harnesses: ["opencode"], models: {}, ...crew };
+    state.models = { ...state.models, p_shop: { ...state.models.p_shop, opencode: { list: [{ id: "x/settled", name: "Settled", of: "X" }, { id: "x/allowed", name: "Allowed", of: "X" }], usual: "x/settled", ...choices } } };
+    return /aria-label="Their models: ([^"]*)"/.exec(renderToStaticMarkup(<CrewRows project={shop()} />))![1];
+  };
+  expect(shown({}, { crew: { model: "x/settled", without: "x/settled" } })).toBe("Settled");
+  expect(shown({ allowedModels: { opencode: ["x/allowed"] } }, { crew: { model: "x/allowed", without: "x/allowed" } })).toBe("Allowed");
+  expect(shown({ models: { opencode: "x/settled" }, allowedModels: { opencode: ["x/allowed"] } }, { crew: { model: "x/allowed", without: "x/allowed" } })).toBe("Allowed");
+  expect(shown({}, { usual: undefined, crew: {} })).toBe("Default model");
+});

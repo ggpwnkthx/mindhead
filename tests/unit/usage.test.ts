@@ -23,6 +23,12 @@ const inHours = (h: number) => new Date(T0 + h * HOUR).toISOString();
 const inSeconds = (s: number) => Math.floor((T0 + s * 1000) / 1000);
 const inMs = (ms: number) => T0 + ms;
 
+// RouterPlus's /v1/usage example, with the recent-attempt list shortened.
+const ROUTERPLUS_LEDGER = { balance_usd: 0.98971, credited_usd: 1, spent_usd: 0.01029, recent_attempts: [{ model: "claude-sonnet-4-5", outcome: "completed", cost_usd: 0.00669, billing_source: "house" }] };
+// Pricing documents zero cost on Pass requests but the usage reference gives no Pass billing_source.
+const ROUTERPLUS_DEEPSEEK = { model: "deepseek/deepseek-v4.1-flash-1214", outcome: "completed", cost_usd: 0 };
+const ROUTERPLUS_CREDITS = { label: "Credits", left: 0.98971, used: 0.01029, unit: "USD" };
+
 /** What each service answers when it is asked, as its documentation and the harnesses' own sources have it. */
 const SAYS: Record<string, () => unknown> = {
   "/anthropic": () => ({
@@ -257,6 +263,64 @@ test("a service that has used up a window says so, with when it starts over", as
   // A limit whose time has passed is no limit, though the window still reads as full until the service is asked again.
   (app.store.usage.get("anthropic") as any).limitedUntil = Date.now() - 1;
   expect([usage("anthropic").limited, levelOf(usage("anthropic"))]).toEqual([undefined, "near"]);
+});
+
+test.each([
+  { name: "a pass without prepaid credit", ledger: { balance_usd: 0, credited_usd: 0, spent_usd: 0, recent_attempts: [ROUTERPLUS_DEEPSEEK] }, windows: [] },
+  { name: "prepaid credits alone", ledger: ROUTERPLUS_LEDGER, windows: [ROUTERPLUS_CREDITS] },
+  // The documented shape is the same if the organization uses a pass alongside prepaid credit.
+  { name: "both a pass and prepaid credits", ledger: { ...ROUTERPLUS_LEDGER, recent_attempts: [ROUTERPLUS_DEEPSEEK, ...ROUTERPLUS_LEDGER.recent_attempts] }, windows: [ROUTERPLUS_CREDITS] },
+  { name: "a scoped key without ledger access", ledger: { balance_usd: null, credited_usd: null, spent_usd: null, recent_attempts: [] }, windows: [] },
+  { name: "prepaid credits spent down to zero", ledger: { balance_usd: 0, credited_usd: 1, spent_usd: 1, recent_attempts: [] }, windows: [{ label: "Credits", left: 0, used: 1, unit: "USD" }] },
+])("RouterPlus reads the ledger for $name", async ({ ledger, windows }) => {
+  app.secrets.set("all", "TM_API_KEY", "tm_vk_example");
+  answer = () => Response.json(ledger);
+  expect((await app.usage.refresh("routerplus")).asked).toEqual(["routerplus"]);
+  expect(real.routerplus).toBe("https://api.routerplus.com/v1/usage");
+  expect(asked).toEqual([{ method: "GET", path: "/routerplus", auth: "Bearer tm_vk_example", account: null, beta: null }]);
+  const result = usage("routerplus");
+  expect(result).toMatchObject({ windows, source: "service" });
+  expect(result.problem).toBeUndefined();
+  expect(result.limited).toBeUndefined();
+  expect(levelOf(result)).toBe(windows.length ? "balance" : "unknown");
+});
+
+test("RouterPlus reports a refused key and keeps the last credit reading on an unexpected reply", async () => {
+  app.secrets.set("all", "TM_API_KEY", "tm_vk_example");
+  answer = () => Response.json({ error: { code: "auth", message: "missing or invalid API key", type: "invalid_request_error", metadata: { error_type: "auth", origin: "authorization", retryable: false } } }, { status: 401 });
+  await app.usage.refresh("routerplus");
+  expect(usage("routerplus")).toMatchObject({ source: "unknown", windows: [], problem: "RouterPlus doesn't accept the login" });
+  expect(app.store.usage.get("routerplus")?.refused).toBe(true);
+
+  later();
+  answer = () => Response.json(ROUTERPLUS_LEDGER);
+  await app.usage.refresh("routerplus");
+  expect(usageLine(usage("routerplus"))).toBe("Credits $0.99 left, $0.01 spent in total; not limited");
+
+  later();
+  // The CLI's own-key spend shape gives no credit ledger.
+  answer = () => Response.json({ data: { usage: 3.12, limit: 25, limit_reset: "monthly" } });
+  await app.usage.refresh("routerplus");
+  expect(usage("routerplus")).toMatchObject({ source: "service", windows: [ROUTERPLUS_CREDITS], problem: "RouterPlus returned an unexpected credit ledger" });
+  expect(app.store.usage.get("routerplus")?.refused).toBeUndefined();
+});
+
+test("RouterPlus spend cap refusals mark usage limited until the reset shown by the agent", async () => {
+  setSystemTime(T0);
+  app.secrets.set("all", "TM_API_KEY", "tm_vk_example");
+  app.store.workspaces.put(workspace("rp", "opencode", "routerplus/deepseek/deepseek-v4.1-flash-1214"));
+  answer = () => Response.json(ROUTERPLUS_LEDGER);
+  await app.usage.refresh("routerplus");
+
+  const refusal = `org monthly cap exceeded; resets ${inHours(24)}`;
+  app.usage.watched("rp", { state: "waiting", message: refusal, since: T0 });
+  expect(usage("routerplus")).toMatchObject({ limited: true, limitedBy: "seen", limitedUntil: inMs(24 * HOUR), why: refusal, windows: [ROUTERPLUS_CREDITS] });
+  expect(turnedAway(`key spend limit reached\nx-tm-cap-reset: ${inHours(24)}`)?.until).toBe(inMs(24 * HOUR));
+  expect(turnedAway("spend_cap_reached")).toEqual({ why: "spend_cap_reached" });
+  expect(turnedAway("429")?.why).toBe("429");
+
+  setSystemTime(inMs(24 * HOUR));
+  expect(usage("routerplus").limited).toBeUndefined();
 });
 
 test("what a service says in its own way is still a number", async () => {
@@ -685,6 +749,17 @@ test("which provider would serve a harness and model, and what is known about it
   expect(for_("claude")).toBeUndefined();
   // A harness that works with many has no one provider without a model.
   expect(for_("opencode")).toBeUndefined();
+  // Unless one is settled for it: with only a key for a service that OpenCode is told of, that one's.
+  for (const { scope, name } of app.secrets.list()) app.secrets.delete(scope, name);
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  expect(for_("opencode")).toBeUndefined();
+  app.logins.signOut("openai");
+  app.logins.signOut("github");
+  expect([for_("opencode")!.provider, for_("pi")]).toEqual(["routerplus", undefined]);
+  // An agent from before that has none works with whatever it began with.
+  expect(app.usageFor({ harness: "opencode", projectId: "p", branch: "mindhead/old" })).toBeUndefined();
+  // One that was given the default is on that one's, also when another would be given now.
+  expect(app.usageFor({ harness: "opencode", projectId: "p", branch: "mindhead/new", settled: "minimax/MiniMax-M4" })!.provider).toBe("minimax");
   expect(for_("shell")).toBeUndefined();
   expect(for_("nobody")).toBeUndefined();
 });

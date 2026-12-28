@@ -223,6 +223,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     login({ id: "openai", name: "OpenAI", group: "models", ways: [{ label: "ChatGPT account" }], signedIn: true, account: "you@example.com", at: ago(40 * DAY), renews: true, problem: "The refresh token was turned down. Sign in again.", keyName: "OPENAI_API_KEY", harnesses: takers(["codex", "opencode"], "login") }),
     login({ id: "google", name: "Google", group: "models", ways: [{ label: "Google account", paste: true }], keyName: "GEMINI_API_KEY", harnesses: takers(["gemini", "opencode"], undefined) }),
     login({ id: "openrouter", name: "OpenRouter", group: "models", keyName: "OPENROUTER_API_KEY", key: "OPENROUTER_API_KEY", use: "key", keyPage: "https://openrouter.ai/settings/keys", harnesses: takers(["claude", "opencode"], "key", { account: false }) }),
+    login({ id: "routerplus", name: "RouterPlus", group: "models", keyName: "TM_API_KEY", key: "TM_API_KEY", use: "key", keyPage: "https://app.routerplus.com/console/keys", harnesses: takers(["claude", "opencode", "pi", "crush"], "key", { account: false }) }),
     login({ id: "github", name: "GitHub", group: "git", ways: [{ label: "Code in a browser" }], token: true, signedIn: true, account: "you", at: ago(20 * DAY), git: { kind: "github", host: "github.com", url: "https://github.com" }, projects: "all" }),
     login({ id: "npm", name: "npm registry", group: "other", signedIn: true, at: ago(8 * DAY), files: [".npmrc"], projects: ["p_shop"] }),
   ];
@@ -256,11 +257,12 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       { id: "s_audit", name: "security-look", projectId: "p_atlas", harness: "codex", prompt: "Look for new security advisories that concern us.", cron: "0 6 * * 1-5", enabled: false },
     ],
     logins,
-    usageChecks: { anthropic: 0, openai: 0, openrouter: 0, github: 0 },
+    usageChecks: { anthropic: 0, openai: 0, openrouter: 0, routerplus: 0, github: 0 },
     usage: [
       { provider: "anthropic", bias: "less", source: "agent", at: ago(2 * MIN), inUse: true, windows: [{ label: "5-hour limit", usedPercent: 62, resetsAt: now + 2 * HOUR }, { label: "Weekly limit", usedPercent: 34, resetsAt: now + 4 * DAY }] },
       { provider: "openai", source: "service", at: ago(8 * MIN), inUse: true, limited: true, limitedUntil: now + 2 * HOUR, limitedBy: "service", windows: [{ label: "5-hour limit", usedPercent: 100, resetsAt: now + 2 * HOUR }] },
       { provider: "openrouter", bias: "more", source: "service", at: ago(20 * MIN), inUse: true, windows: [{ label: "Credit", left: 12.5, unit: "USD" }] },
+      { provider: "routerplus", source: "service", at: ago(3 * MIN), windows: [{ label: "Credits", left: 18.75, used: 6.25, unit: "USD" }] },
       { provider: "github", source: "service", at: ago(HOUR), windows: [{ label: "Premium requests", used: 250, limit: 300, unit: "requests", resetsAt: now + 5 * DAY }] },
     ],
     skillRepos: [...demoDefaults(), demoRepo("p_shop")],

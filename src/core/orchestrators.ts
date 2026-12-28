@@ -737,7 +737,7 @@ export class Orchestrators {
     if (!["waiting", "idle", "exited"].includes(w.agent.state)) return this.signal(lead, task.id, w);
     if (Date.now() - w.agent.since < SETTLED_MS) return;
     // Its service turned it away, as the usage module saw on its screen or in what its harness said.
-    const u = this.app.usageFor({ harness: config.harness, model: config.model, projectId: lead.projectId, hostId: config.hostId });
+    const u = this.app.usageFor(config);
     if (u?.why && isLimited(u) && (w.agent.state === "waiting" || w.agent.state === "idle")) {
       const service = services().get(u.provider)?.name ?? u.provider;
       const crew = crewOf(this.app.project(lead.projectId));
@@ -940,7 +940,7 @@ export class Orchestrators {
         try {
           head ??= (await this.app.workspaces.collect(lead.id)).head;
           // What it left open is settled at the last moment, with what a person allows at that moment.
-          const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
+          const model = this.wouldStart({ ...task, hostId }, crewOf(this.app.project(project.id)));
           // A person may have taken a skill away just now. `create` asks again when it stores the workspace.
           const barred = this.app.publicSkills.barred(task);
           if (barred) throw new Barred(barred);

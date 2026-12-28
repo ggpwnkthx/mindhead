@@ -70,7 +70,7 @@ export interface GivenLogin {
   rev: string;
   files: Record<string, string>;
   settings?: Record<string, unknown>;
-  parts?: { file: string; at: string; value: unknown }[];
+  parts?: { file: string; at: string; value: unknown; /** Only where nobody else put anything. */ yields?: boolean }[];
 }
 
 const MAX_FILE = 256 * 1024;
@@ -255,7 +255,7 @@ export class Logins {
         if (!account && !takesKey) return [];
         const off = stored?.without?.includes(h.id) || undefined;
         const works = !!stored && account && !off && !only && use === "login" && !unfit(stored, h.id) && !(p.git && key && takesKey);
-        return [{ id: h.id, name: h.name, account, key: takesKey, gets: works ? "login" as const : key && takesKey ? "key" as const : undefined, off, model: there && !(h.id === "claude" && p.claude?.any) ? named(h.id, p.id) : undefined }];
+        return [{ id: h.id, name: h.name, account, key: takesKey, gets: works ? "login" as const : key && takesKey ? "key" as const : undefined, off, model: (there && !(h.id === "claude" && p.claude?.any)) || (!!h.modelFlag && !p.own && !!p.told && !!described(p, h.id)) ? named(h.id, p.id) : undefined }];
       });
       return {
         id: p.id, name: p.name, group: p.git ? "git" : "models", accountName: spec?.label,
@@ -390,7 +390,23 @@ export class Logins {
         }
       }
     }
-    return { list, many: many.length ? many : undefined, browse: browse.length ? browse : undefined, usual: oneAtATime(h.id) && !own ? list[0]?.id : undefined };
+    return { list, many: many.length ? many : undefined, browse: browse.length ? browse : undefined, usual: this.strays(w, h) || (oneAtATime(h.id) && !own) ? list[0]?.id : undefined };
+  }
+
+  /**
+   * One with models that need no key would take those, and send the work to a service that nobody chose. Not if it
+   * finds an account or a key by itself, among all that it gets: a project's secrets may have names that no
+   * service in Mindhead's list goes by.
+   */
+  private strays(w: Omit<Agent, "model">, h: Harness): boolean {
+    if (!h.keyless || this.accounts({ ...w, model: undefined }).length) return false;
+    const known = new Set([...h.keyless.reads, ...[...services().values()].flatMap((p) => (p.own || p.told ? [] : (p.readers?.[h.id] ?? [])))]);
+    return !Object.entries(this.env({ ...w, model: undefined }, h)).some(([name, value]) => value && (known.has(name) || this.app.about.isKey(name)));
+  }
+
+  /** The model that a harness is only given as its default, when none is picked: see `Harness.keyless`. */
+  settled(w: Agent): string | undefined {
+    return !w.model && this.strays(w, harnessOf(w.harness)) ? this.models(w).usual : undefined;
   }
 
   /** Of a service with too many to list, all that this harness is offered, by the service's ids, and those of them that the key's list has, as far as that is known. */
@@ -462,12 +478,12 @@ export class Logins {
     return new Set([...services().values()].filter((p) => (this.store.get(p.id) && !gitOnly(this.store.get(p.id))) || p.keys?.some((k) => keys.has(k))).map((p) => p.id));
   }
 
-  /** A model as somebody asked for it, or an explanation why it can't be had. */
+  /** The model to start an agent with, as somebody asked for it, or an explanation why it can't be had. None is asked for where the harness only gets a default: that is `settled`. */
   wanted(w: Agent): string | undefined {
     const h = harnessOf(w.harness);
     if (w.model && !h.modelFlag) throw new Error(`${h.name} can't be told which model to use. Pick it in its terminal`);
     if (w.model && (!/^[\w./:@+[\]~-]{1,200}$/.test(w.model) || w.model.startsWith("-"))) throw new Error(`"${w.model}" isn't the name of a model`);
-    if (!w.model) return this.models(w).usual;
+    if (!w.model) return h.keyless ? undefined : this.models(w).usual;
     const model = named(h.id, w.model);
     if (route(w.model).order) fitted(w);
     const { provider: p } = split(model);
@@ -482,12 +498,16 @@ export class Logins {
     return model;
   }
 
-  /** What its models are paid with: accounts, and where a person's own services are. */
+  /** What its models are paid with: accounts, and where the services are that a harness doesn't know, a person's own among them. */
   private forModels(w: Agent): GivenLogin[] {
     // The keys to those are in the environment, like all others.
-    const services = this.keyed(w).flatMap((p) => { const part = described(p, w.harness); return part ? [made(`service-${p.id}`, { files: {}, parts: [part] })] : []; });
+    const asked = split(w.model);
+    const services = this.keyed(w).flatMap((p) => { const part = described(p, w.harness, asked.provider?.id === p.id ? asked.name : undefined); return part ? [made(`service-${p.id}`, { files: {}, parts: [part] })] : []; });
     const { part } = fitted(w, this.app.about);
     if (part) services.push(made("openrouter-route", { files: {}, parts: [part] }));
+    const { keyless } = harnessOf(w.harness);
+    const settled = this.settled(w);
+    if (keyless && settled) services.push(made("default-model", { files: {}, parts: [{ file: keyless.file, at: keyless.at, value: settled, yields: true }] }));
     const accounts = this.accounts(w).flatMap(({ provider, spec, login, how }) => {
       if ("env" in how) return [];
       if ("files" in how) return login.files ? [made(provider.id, { files: forWorkspaces(login.files, spec), settings: how.settings })] : [];

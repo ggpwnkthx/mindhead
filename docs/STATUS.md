@@ -70,9 +70,48 @@ documentation of December 2026. Their addresses answered a made-up key with a re
 the real Claude Code sent a stand-in the names of such models as they are. No model of
 theirs has answered it yet, for want of a key.
 
+RouterPlus goes by its documentation of December 2026. Its three addresses exist and answered a
+made-up key with a refusal, and the real Claude Code, OpenCode, Pi and Crush sent the
+right key and model to a stand-in and showed its answer. Nobody had a key or a pass, so no
+model of theirs has answered yet, and that a request is taken off the pass is their word.
+Codex isn't offered it for now: they call what it needs a preview with models that aren't OpenAI's.
+
 What an OpenRouter key may use was tried with made-up answers. It narrows what is shown, and
 OpenRouter does the refusing; how that looks in each harness hasn't been seen with a real
 limited key.
+
+What OpenCode 1.19.6, Pi 1.12.0 and Crush 1.2.1 do when no model is picked was tried with the
+real programs, made-up keys and logins, and a stand-in for every service, in a container
+without a network. With only a key for RouterPlus or for a service of one's own, OpenCode sent
+the task to a free model of OpenCode Zen. Zen's address is among those that OpenCode's
+workspaces may reach, also with only the allowed hosts. Pi and Crush used the service that had the key. With a key
+for a service that OpenCode knows by itself, or with a ChatGPT or GitHub login, it stayed with
+what it had a key or login for. That was tried with each service in the list but Google,
+where it stopped at a missing key. Which model it takes there is its own affair, and not always
+one for code: at Groq it was one for speech.
+
+The model that Mindhead settles for OpenCode was tried with 1.19.6 in the same way, but
+outside a container, with the public catalog's addresses turned to the stand-in. The settings, the
+environment and the command came from Mindhead's own code. As `model` in the home folder's
+`opencode.json`, it kept OpenCode off Zen, for the conversation's title as well. A `model` in
+the project's `opencode.json` or `.opencode/opencode.jsonc`, or for an agent in there, went
+before it, and so did the home folder's `opencode.jsonc`; `--model` goes before the project's.
+But it goes before a key that OpenCode finds by itself, so it is only written when there is none.
+Which names count was seen by setting them: with any key name in the catalog, OpenCode put
+that service before Zen, but for Modal's, whose list of models the stand-in didn't have. With
+`AWS_PROFILE` or `GOOGLE_CLOUD_PROJECT` alone, Zen stayed first. `GOOGLE_API_KEY` and
+`GEMINI_API_KEY` make it pick Google and then stop at a missing key, as it wants
+`GOOGLE_GENERATIVE_AI_API_KEY`. A conversation went on with the model it began with when the
+default came or went. A home folder's older `config.json` comes after the default. A whole
+workspace wasn't started for this, nor was the Model menu looked at in a browser.
+
+Mindhead doesn't read a repository's `opencode.json`. Where that names another service, the
+Model menu, `mindhead status` and Usage still go by the settled model.
+
+Which logins an agent gets depends on its host. The Model menu goes by the project's host, and
+what an orchestrator's agents start with by the first of their hosts. With another host picked for
+one agent, or several for an orchestrator, of which some get no logins, the agent may start with
+another model than was shown, and a task may be held back for a service that it wouldn't use.
 
 Timers. The fields of Claude Code's and Codex's records of a conversation were taken from
 the projects that read them for a cache timer (juzser/vam pull 524,

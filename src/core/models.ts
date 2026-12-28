@@ -16,7 +16,7 @@ import { knownOpenRouterModel, type About } from "./about.ts";
 import { catalogId, providerTag, route } from "../shared/routing.ts";
 import type { Harness, Provider } from "../shared/types.ts";
 import { CLAUDE_SETTINGS, harness, harnesses } from "./harnesses.ts";
-import { services } from "./providers.ts";
+import { described, services } from "./providers.ts";
 
 /** Those that Mindhead has to point to a service. */
 const ONE_AT_A_TIME: Record<string, (p: Provider) => { url: string; model?: string } | undefined> = {
@@ -56,13 +56,18 @@ export function modelsOf(harnessId: string, p: Provider): string[] {
 
 /** The name with everything in it that is left out where it's clear: the usual model, or nothing for the harness's own service. */
 export function named(harnessId: string, model: string | undefined): string | undefined {
-  if (!oneAtATime(harnessId)) return model || undefined;
   const { provider: p, name } = split(model);
+  if (!oneAtATime(harnessId)) return (p && !name && toldFirst(harnessId, p)) || model || undefined;
   if (!p) return model || undefined;
   if (isOwn(harnessId, p)) return name;
   const known = modelsOf(harnessId, p);
   const which = name === undefined ? known[0] : (known.find((m) => m === plain(name)) ?? name);
   return which ? `${p.id}/${which}` : p.id;
+}
+
+/** What the bare name of a service means to a harness that is told of it: the first of those models. A person's own is left as it was typed. */
+function toldFirst(harnessId: string, p: Provider): string | undefined {
+  return !p.own && p.told && described(p, harnessId) ? `${calledIn(harnessId, p)}/${p.told.models[0]!.id}` : undefined;
 }
 
 const isOwn = (harnessId: string, p: Provider) => p.id in (harness(harnessId).accounts ?? {});
@@ -119,6 +124,8 @@ const CLAUDE_MODELS = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHR
 function asClaude(h: Harness, p: Provider, name: string | undefined): { h: Harness; model?: string } {
   const { url, model: usual, key = "ANTHROPIC_AUTH_TOKEN", env } = p.claude!;
   const model = !name || (usual && plain(usual) === plain(name)) ? usual : name;
+  // Claude Code assumes 200,000 tokens for one that it doesn't know. The name is sent as it is, so there is no "[1m]" to say it with.
+  const size = p.told?.models.find((m) => m.id === model)?.context;
   // Its /model would offer Claude's names, and they all come out as this one.
   const settings = usual && { ...CLAUDE_SETTINGS, modelPicker: { replaceBuiltInOptions: true, options: [...new Set([model!, ...(p.own?.models ?? [usual])])].map((m) => ({ model: m, label: plain(m), description: p.name })) } };
   return {
@@ -128,7 +135,7 @@ function asClaude(h: Harness, p: Provider, name: string | undefined): { h: Harne
       answer: h.answer && { ...h.answer, hosts: p.hosts ?? [] },
       args: settings ? h.args.map((a) => (a === JSON.stringify(CLAUDE_SETTINGS) ? JSON.stringify(settings) : a)) : h.args,
       env: {
-        ...h.env, ANTHROPIC_BASE_URL: url, API_TIMEOUT_MS: "3000000", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...env,
+        ...h.env, ANTHROPIC_BASE_URL: url, API_TIMEOUT_MS: "3000000", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(size && { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(size) }), ...env,
         ...(model ? Object.fromEntries(CLAUDE_MODELS.map((n) => [n, model])) : {}),
       },
       via: { provider: p.id, key, without: ["ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", ...CLAUDE_MODELS] },

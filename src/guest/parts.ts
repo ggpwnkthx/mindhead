@@ -1,9 +1,9 @@
 import { endOf as end, find, type Node, type Options, parse, type Path, remove, set, valueOf } from "./jsonc.ts";
 
-export interface Part { file: string; at: string; value: unknown; smallModel?: string }
+export interface Part { file: string; at: string; value: unknown; smallModel?: string; /** Only a default: what somebody else put there stays. */ yields?: boolean }
 // Keep only the displaced leaf, never a copy of a provider (which may hold keys).
 interface Change { path: Path; created: number; before?: string; model?: string }
-export interface KeptPart { file: string; at: string; changes?: Change[] }
+export interface KeptPart { file: string; at: string; changes?: Change[]; yields?: boolean; /** By one that yields, to tell it from what somebody else put there. */ wrote?: unknown }
 
 /** OpenCode reads its settings with comments and commas after the last entry. The others are plain JSON. */
 function how(file: string): Options {
@@ -83,6 +83,12 @@ export function editPart(text: string, part: Part, previous?: KeptPart) {
   const { file, at, value, smallModel } = part;
   const kept: KeptPart = { file, at };
   const path = at.split(".");
+  if (part.yields) {
+    const node = locate(tree(file, text), path);
+    const ours = previous && (!previous.yields || (previous.wrote !== undefined && node && valueOf(node) === previous.wrote));
+    if (node && !ours) return { text, kept: { ...kept, yields: true } };
+    return { text: put(file, text, path, value), kept: { ...kept, yields: true, wrote: value } };
+  }
   if (at !== "providers.openrouter" && at !== "provider.openrouter") return { text: put(file, text, path, value), kept };
 
   for (const change of previous?.changes ?? []) text = undo(file, text, change);

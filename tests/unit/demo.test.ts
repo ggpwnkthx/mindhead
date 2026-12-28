@@ -524,10 +524,13 @@ describe("demo usage refresh", () => {
       demo.on("state", () => changes.push(demo.state().usage.find((u) => u.provider === "openrouter")!.at));
 
       const first = await api["usage.refresh"]({});
-      expect(first.asked).toEqual(["anthropic", "openai", "openrouter", "github"]);
+      expect(first.asked).toEqual(["anthropic", "openai", "openrouter", "routerplus", "github"]);
       expect(first.skipped).toEqual([]);
       expect(first.usage.find((u) => u.provider === "openrouter")).toMatchObject({
         at: now, windows: [{ left: 12.25 }],
+      });
+      expect(first.usage.find((u) => u.provider === "routerplus")).toMatchObject({
+        at: now, windows: [{ left: 18.5, used: 6.5 }],
       });
 
       setSystemTime(now + 10_000);

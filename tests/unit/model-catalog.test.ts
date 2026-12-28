@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { digest } from "../../src/core/about.ts";
 import { Controller } from "../../src/core/controller.ts";
-import { refused, modelsFor, usualModel } from "../../src/core/allowed.ts";
+import { modelFor, refused, modelsFor, usualModel } from "../../src/core/allowed.ts";
 import { crewOf } from "../../src/shared/types.ts";
 import { fitted, named } from "../../src/core/models.ts";
 import { modelHits } from "../../src/guest/cli.ts";
@@ -43,7 +43,7 @@ afterEach(() => {
   request.mockRestore();
   for (const task of app.store.tasks.all()) app.store.tasks.delete(task.id);
   for (const c of [app.store.workspaces, app.store.projects]) for (const x of c.all()) c.delete(x.id);
-  for (const name of KEYS) app.secrets.delete("all", name);
+  for (const name of [...KEYS, "TM_API_KEY"]) app.secrets.delete("all", name);
   app.store.close();
 });
 const at = (harness: string) => ({ harness, projectId: project.id, hostId: "local" });
@@ -61,6 +61,18 @@ test("a service with many is there to look through once there is a key for it", 
   // Codex isn't pointed there by anybody.
   expect([app.logins.models(at("codex")).browse, await catalog("codex")]).toEqual([undefined, []]);
   expect(() => createApi(app)["models.catalog"]({ projectId: "nope", harness: "opencode" })).toThrow();
+});
+
+test("RouterPlus isn't in the catalog, so there is its known model to pick and nothing to look through", async () => {
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  try {
+    for (const harness of ["claude", "opencode", "pi"]) {
+      const { list, many, browse } = app.logins.models(at(harness));
+      expect([list.map((m) => m.id), many, browse, await catalog(harness)]).toEqual([["routerplus/deepseek/deepseek-v4.1-flash-1214"], undefined, undefined, []]);
+    }
+    // Codex isn't offered it.
+    expect([app.logins.models(at("codex")).list, await catalog("codex")]).toEqual([[], []]);
+  } finally { app.secrets.delete("all", "TM_API_KEY"); }
 });
 
 test("one count, without the retired ones, and no search where there is nothing to look through", async () => {
@@ -279,4 +291,103 @@ test("OpenRouter shortcuts and presets register the wire name with the base mode
     }
   }
   expect(fitted({ harness: "pi", model: "openrouter/z-ai/glm-5.4:floor" }, app.about).part?.value).toMatchObject({ models: [{ input: ["text"], contextWindow: 200000 }] });
+});
+
+test("what is settled for OpenCode comes after what a person said", () => {
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  const pass = "routerplus/deepseek/deepseek-v4.1-flash-1214", other = "routerplus/z-ai/glm-5.3";
+  const now = (harness: string) => { const p = app.project(project.id), crew = crewOf(p); return [usualModel(app, p, crew, harness, "local"), modelFor(app, p, crew, harness, undefined, "local")]; };
+  // `mindhead status` names the first. The second is left to OpenCode, which gets the first as its default.
+  expect([now("opencode"), now("pi")]).toEqual([[pass, undefined], [undefined, undefined]]);
+  expect(app.state().models[project.id]!.opencode!.usual).toBe(pass);
+  expect((app.agents as any).harnessStatus(crewOf(project), project, "opencode").model).toBe(pass);
+  // Only these: the first of them, in the person's order, also if the settled one is among them.
+  app.orchestrators.update(project.id, { harnesses: ["opencode", "pi"], allowedModels: { opencode: [other], pi: [other] } });
+  expect([now("opencode"), now("pi")]).toEqual([[other, other], [other, other]]);
+  app.orchestrators.update(project.id, { allowedModels: { opencode: [other, pass], pi: [other, pass] } });
+  expect([now("opencode"), now("pi")]).toEqual([[other, other], [other, other]]);
+  // Claude Code is pointed to a service, so that one stays if it is allowed.
+  app.orchestrators.update(project.id, { harnesses: ["claude", "opencode", "pi"], allowedModels: { claude: [other, pass], opencode: [other, pass], pi: [other, pass] } });
+  expect(now("claude")).toEqual([pass, pass]);
+  // The one that the person picked for them goes first, if it is allowed.
+  app.orchestrators.update(project.id, { models: { opencode: pass } });
+  expect(now("opencode")).toEqual([pass, pass]);
+  app.orchestrators.update(project.id, { models: {} });
+  // The project's default goes before it.
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, harness: "opencode", model: other } });
+  expect(now("opencode")[0]).toBe(other);
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, harness: "pi", model: other } });
+  expect([now("opencode")[0], now("pi")[0]]).toEqual([pass, other]);
+});
+
+test("the window is told what an orchestrator's agents really start with", () => {
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  const pass = "routerplus/deepseek/deepseek-v4.1-flash-1214", other = "routerplus/z-ai/glm-5.3";
+  const shown = (harness = "opencode") => app.state().models[project.id]![harness]!.crew;
+  const status = () => (app.agents as any).harnessStatus(crewOf(app.project(project.id)), app.project(project.id), "opencode").model;
+  // Not for a harness that they may not use.
+  expect([shown(), shown("claude")]).toEqual([undefined, { model: pass, without: pass }]);
+  for (const [patch, crew] of [
+    [{ harnesses: ["opencode"] }, { model: pass, without: pass }],
+    [{ allowedModels: { opencode: [other, pass] } }, { model: other, without: other }],
+    [{ models: { opencode: pass } }, { model: pass, without: other }],
+    // Picked, but not allowed.
+    [{ allowedModels: { opencode: [other] } }, { model: other, without: other }],
+  ] as const) {
+    app.orchestrators.update(project.id, patch as any);
+    expect([shown(), status()]).toEqual([crew, crew.model]);
+  }
+});
+
+test("the menu, the status and the use go by the host that the agent will be on", () => {
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  app.store.hosts.put({ id: "h_far", name: "far", logins: false } as any);
+  app.logins.store.put({ id: "openai", name: "OpenAI", provider: "openai", files: {}, at: 1, use: "login" });
+  const pass = "routerplus/deepseek/deepseek-v4.1-flash-1214";
+  // Only what the projects' own choices are served by.
+  for (const w of app.store.workspaces.all()) app.store.workspaces.delete(w.id);
+  const on = (host: string, hosts?: string[]) => {
+    app.store.projects.put({ ...project, defaults: { ...project.defaults, host, harness: "opencode" }, orchestrator: hosts && { hosts } });
+    const p = app.project(project.id), { usual, crew } = app.state().models[project.id]!.opencode!;
+    return [usual, crew!.model, (app.agents as any).harnessStatus(crewOf(p), p, "opencode").model, (app.usage as any).inUse().has("routerplus")];
+  };
+  try {
+    // With ChatGPT here, OpenCode finds its way. The other host gets no logins.
+    expect(on("local")).toEqual([undefined, undefined, undefined, false]);
+    expect(on("h_far")).toEqual([pass, pass, pass, true]);
+    expect(on("local", ["h_far"])).toEqual([undefined, pass, pass, false]);
+    // A host that was removed doesn't take the whole state with it.
+    app.store.hosts.delete("h_far");
+    app.store.projects.put({ ...project, defaults: { ...project.defaults, host: "h_far", harness: "opencode" } });
+    expect(app.state().models[project.id]!.opencode!.usual).toBeUndefined();
+  } finally {
+    app.store.hosts.delete("h_far");
+    app.logins.store.delete("openai");
+  }
+});
+
+test("a task's model is settled for the host it is started on, not for the first of them", async () => {
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  app.store.hosts.put({ id: "h_far", name: "far", logins: false } as any);
+  app.logins.store.put({ id: "anthropic", name: "Anthropic", provider: "anthropic", token: "t", at: 1, use: "login" });
+  const pass = "routerplus/deepseek/deepseek-v4.1-flash-1214", { orchestrators, workspaces } = app as any;
+  const made: unknown[] = [];
+  let to = "local";
+  orchestrators.place = () => to;
+  workspaces.get = (id: string) => ({ ...app.store.workspaces.get(id), state: "running", agent: { state: "working", since: 0 }, terminals: [], ports: [] });
+  workspaces.collect = async () => ({ head: "a".repeat(40) });
+  workspaces.create = async (p: any) => { made.push([p.name, p.hostId, p.model]); return app.store.workspaces.put({ ...agent, id: `w-${p.name}`, name: p.name }); };
+  try {
+    app.orchestrators.update(project.id, { hosts: ["local", "h_far"], allowedModels: { claude: ["sonnet", pass] } });
+    for (const [name, host] of [["here", "local"], ["there", "h_far"]] as const) {
+      to = host;
+      app.store.tasks.put({ id: `t-${name}`, projectId: project.id, name, brief: "x", state: "waiting", after: [], harness: "claude", createdAt: 1 } as any);
+      await orchestrators.dispatch(lead);
+    }
+    // Where the account isn't, Claude Code can only work with the service that there is a key for.
+    expect(made).toEqual([["here", "local", "sonnet"], ["there", "h_far", pass]]);
+  } finally {
+    app.store.hosts.delete("h_far");
+    app.logins.store.delete("anthropic");
+  }
 });

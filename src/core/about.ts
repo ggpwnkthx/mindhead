@@ -83,6 +83,8 @@ const KNOWN: Record<string, Known[]> = {
     { id: "qwen3.7-plus", like: /^qwen[\d.]+-plus$/, note: "For everyday coding and long inputs.", price: [0.4, 1.6], context: M },
     { id: "qwen3.8-flash", like: /^qwen[\d.]+-flash$/, note: "For small tasks, documents and images. Fast.", price: [0.15, 0.47], context: M },
   ],
+  // Only by its exact name, since a pass covers no successor. With the maker in front, another service's model isn't taken for this one either; see `elsewhere`.
+  routerplus: [{ id: "deepseek/deepseek-v4.1-flash-1214", like: /^deepseek\/deepseek-v4\.1-flash-1214$/, note: "For everyday coding with a clear description.", here: "The one model that a RouterPlus Pass covers, and this is what comes off the pass. Paid from credits, the price varies.", price: [0.3, 1.2], context: 1_040_000 }],
   xai: [{ id: "grok-4.7", like: /^grok-[\d.]+$/, who: "xAI's strongest.", note: "For coding and long tasks.", price: [2, 6], context: 500_000 }],
   mistral: [{ id: "mistral-large-latest", like: /^mistral-large-latest$/, who: "Mistral's strongest.", note: "For coding and tasks with many steps.", price: [0.7, 2.1], context: 1_048_576 }],
 };
@@ -102,6 +104,8 @@ interface Fact {
 }
 interface Catalog {
   at: number;
+  /** The names of all keys that any service in it goes by, also those that Mindhead doesn't know. */
+  keys?: string[];
   services: Record<string, {
     /** Too many to list. All that aren't retired are in `models` all the same, for whoever looks through them. */
     many?: number;
@@ -227,6 +231,11 @@ export class About {
     return fact && (line(says(fact), fact) || undefined);
   }
 
+  /** Whether a program that goes by the catalog takes this for a service's key. */
+  isKey(name: string): boolean {
+    return this.catalog?.keys?.includes(name) ?? false;
+  }
+
   openRouterModel(id: string): Partial<Fact> | undefined {
     return this.catalog?.services.openrouter?.models[id];
   }
@@ -314,7 +323,7 @@ const day = (x: unknown): string => (typeof x === "string" && /^\d{4}-\d{2}(-\d{
 
 /** Of a few megabytes, the part that matters here. It comes from outside, so nothing in it is taken for granted. */
 export function digest(raw: unknown, at: number): Catalog {
-  const all = raw as Record<string, { npm?: unknown; api?: unknown; models?: Record<string, any> }> | null;
+  const all = raw as Record<string, { npm?: unknown; api?: unknown; env?: unknown; models?: Record<string, any> }> | null;
   if (!all || typeof all !== "object" || !Object.values(all).some((p) => p?.models)) throw new Error("the catalog isn't one");
   const number = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 && x < 1e9 ? x : undefined);
   const services_ = [...services().values()].filter((p) => p.keys && !p.own).flatMap((p) => {
@@ -338,5 +347,6 @@ export function digest(raw: unknown, at: number): Catalog {
     const anthropic = there.npm === "@ai-sdk/anthropic" && !!p.claude && typeof there.api === "string" && there.api.replace(/\/v1\/?$/, "") === p.claude.url.replace(/\/$/, "");
     return [[p.id, { many, anthropic: anthropic || undefined, models }] as const];
   });
-  return { at, services: Object.fromEntries(services_) };
+  const keys = [...new Set(Object.values(all).flatMap((p) => (Array.isArray(p?.env) ? p.env : [])).filter((name): name is string => typeof name === "string" && /^\w{1,100}$/.test(name)))];
+  return { at, keys, services: Object.fromEntries(services_) };
 }
