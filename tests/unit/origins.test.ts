@@ -198,3 +198,18 @@ test("repo.refresh answers when everything is up to date", async () => {
   expect((await api["repo.refresh"]({ id: lead.id })).origin!.behind).toBe(4);
   await expect(api["repo.refresh"]({ id: "nobody" })).rejects.toThrow("doesn't exist");
 });
+
+test("a workspace that is removed while its project is looked at doesn't end Mindhead", async () => {
+  const other: WorkspaceConfig = { ...lead, id: `${lead.id}b`, name: "other", branch: `mindhead/other-${n}` };
+  add(other);
+  await app.origins.refresh(project.id);
+  // The first one has an open pull request, and while that is asked about, the second one goes.
+  app.store.prs.put({ id: lead.id, number: 1, url: "https://example.test/1", state: "OPEN" } as any);
+  let asked = 0;
+  (app as any).askPr = async () => { asked++; app.store.workspaces.delete(other.id); (app as any).workspaces.live.delete(other.id); };
+  await app.origins.refresh(project.id);
+  expect(asked).toBe(1);
+  expect(() => app.workspaces.get(other.id)).toThrow("doesn't exist");
+  // Nor one that is gone when it is said to have come up.
+  expect(() => app.origins.up(other.id)).not.toThrow();
+});
