@@ -1,6 +1,6 @@
-# Workspace containers and the audit
+# Containers
 
-Group: As-built
+Domain: Isolation
 Identifier: ISO
 
 ## 1. Purpose
@@ -9,11 +9,12 @@ An agent can run code that can damage the host. The controller does an audit of 
 
 ## 2. Scope
 
-This specification includes the containers of a workspace and the audit at startup.
-For the exceptions for the nested engine, refer to `as-built/nested-engine.md`.
-For the destination rules, refer to `as-built/egress.md`.
-For the rooms, refer to `as-built/logins.md`.
-No specification includes the assessment containers.
+This specification covers workspace containers and their startup audit.
+No specification covers assessment containers.
+
+- For exceptions in the engine container, see NST-20 to NST-32 of Nested engine.
+- For destination rules, see EGR-12 to EGR-32 of Network access.
+- For renewal rooms, see LGN-32 of Logins.
 
 ## 3. Terms
 
@@ -38,8 +39,99 @@ No specification includes the assessment containers.
 | mount | A file system at a path in a container. |
 | `tmpfs` mount | A mount that keeps temporary files in memory. |
 | socket | A communication endpoint for a service. |
+| engine container | The container of a workspace that runs the nested engine. |
+| room | A temporary container for sign-in or renewal. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| proxy | The service in the gate that examines requests and connects to destinations. |
+| bind mount | A mount that gives a container access to a path on the host. |
+| MiB | A mebibyte, or 1048576 bytes. |
 
-## 4. Requirements
+## 4. Concepts
+
+### Process privileges
+
+The containers share the Linux kernel with the host.
+A namespace gives a process a separate view of resources such as processes or network interfaces.
+A user namespace maps user and group numbers inside the namespace to numbers outside it.
+Thus, user `0` inside can represent a user without privileges outside.
+
+Linux divides root privileges into capabilities.
+The effective set gives the permissions that a process can use now.
+The bounding set limits the capabilities that a program can get from a file at execution.
+An empty bounding set prevents this source of privileges.
+
+The flag `no-new-privileges` prevents an increase in privileges at execution.
+For example, the kernel ignores file capabilities and the bits that select the file owner or group.
+Child processes inherit the flag.
+The supervisor starts under `tini`, which collects the exit status of orphan processes.
+
+### System calls
+
+A system call asks the kernel to do an operation.
+A seccomp profile selects calls by number and can limit their arguments.
+The engine selects rules for the processor and kernel version.
+The capabilities of the container also affect this selection.
+Permission from the filter leaves other kernel checks in effect.
+
+The Mindhead workspace profile returns an error by default with the capabilities of the main container and gate.
+These groups give programs access to ordinary operations.
+
+- File and directory operations include reads, writes and changes to permissions.
+- Memory operations include allocation and access to files through memory.
+- Process operations include program execution and signals.
+- Threads can synchronize.
+- Communication includes pipes and sockets for local and internet connections.
+- On Linux `4.8` or later, the filter permits `ptrace` and the process memory calls `process_vm_readv` and `process_vm_writev`.
+
+The profile limits changes to the isolation of a process.
+
+- The filter permits `clone` only if the flags under mask `0x7e020000` are zero. This permits ordinary threads.
+- For `clone3`, the filter returns error `38` so that libraries can try `clone`.
+- The filter refuses namespace changes with `unshare` or `setns`.
+- The filter refuses mount operations and changes to the root directory.
+- The filter refuses changes to the host name or domain name.
+- The filter refuses kernel module changes and system restarts.
+- The filter refuses changes to the system clock.
+- The filter refuses kernel program control with `bpf` and key control with `keyctl`.
+- The filter refuses access to performance counters with `perf_event_open`.
+
+The Mindhead engine profile adds the operations in NST-31 of Nested engine for namespace and file system setup.
+
+### Files and limits
+
+A volume keeps data separate from the read-only root file system.
+The code volume holds the project files.
+The home volume keeps the files of the agent.
+A bind mount can expose arbitrary host files, such as a socket that gives control of the host engine.
+A slash can turn a volume name into a path.
+A colon separates mount arguments.
+
+A `tmpfs` mount loses its files at container removal.
+The option `nosuid` prevents privilege changes from executable files.
+The option `nodev` prevents access to devices through device files.
+One processor unit represents the capacity of one logical processor.
+
+### Audit sequence
+
+The controller compares the engine report with the limits for each role.
+The main container and gate have no capabilities or host devices.
+The engine lists added capabilities in `CapAdd` and the bounding set in `BoundingCaps`.
+Without the latter field, `ALL` in `CapDrop` indicates removal of all initial capabilities.
+For the engine container, NST-20 and NST-23 of Nested engine give the exceptions.
+
+The first audit precedes checkout of project files.
+If the workspace uses a nested engine, a second audit covers all containers that exist after engine startup.
+A failure at either stage prevents agent startup.
+
+The supervisor reads its own kernel status inside the main container.
+It sends the fields to the controller on the link.
+This report shows the restrictions that the kernel applies to the process that starts the agent.
+Seccomp mode `2` indicates an active filter.
+
+Neither this mode nor the input path identifies the rules.
+The controller can compare the actual profile contents with the Mindhead profile for the role.
+
+## 5. Requirements
 
 ### Container settings
 
@@ -48,8 +140,8 @@ No specification includes the assessment containers.
 - **ISO-3** The controller must specify a read-only root file system for each container.
 - **ISO-4** The controller must not request privileged mode for any container.
 - **ISO-5** The controller must set `no-new-privileges` for the main container and the gate.
-- **ISO-6** The controller must send `seccomp-workspace.json` through stdin for the main container and the gate.
-- **ISO-7** The seccomp profile for the workspace must block `unshare` for the agent.
+- **ISO-6** The controller must send the Mindhead workspace profile through standard input for the main container and the gate.
+- **ISO-7** The Mindhead workspace profile must block `unshare` for the agent.
 - **ISO-8** The controller must not give host devices to the main container or the gate.
 - **ISO-9** The main container must start the supervisor under `tini`.
 
@@ -69,7 +161,7 @@ No specification includes the assessment containers.
 
 ### Startup
 
-- **ISO-21** Before checkout, the controller must do an audit of the main container and of the gate, if there is one.
+- **ISO-21** Before checkout, the controller must audit the main container and any gate.
 - **ISO-22** After the nested engine starts, the controller must do the audit of all workspace containers again before agent startup.
 - **ISO-23** If the startup audit fails, the controller must not start the agent.
 - **ISO-24** If the engine cannot find a container, the controller must fail the audit.
@@ -82,8 +174,8 @@ No specification includes the assessment containers.
 - **ISO-28** If the engine report has no `BoundingCaps`, the controller must refuse a container unless `CapDrop` includes `ALL`.
 - **ISO-29** The controller must refuse a main container or gate without `no-new-privileges`.
 - **ISO-30** The controller must refuse each mount type except `volume` and `tmpfs`.
-- **ISO-31** The controller must refuse mount sources or destinations that contain a socket name from the socket table below.
-- **ISO-32** The controller must refuse `host` mode for each namespace in the table below.
+- **ISO-31** The controller must refuse mount sources or destinations that contain a socket name from the socket table.
+- **ISO-32** The controller must refuse `host` mode for each namespace in the namespace table.
 - **ISO-33** The controller must refuse a container unless `ReadonlyRootfs` equals `true`.
 - **ISO-34** The controller must refuse any entry in `Devices` for the main container or the gate.
 
@@ -104,7 +196,7 @@ No specification includes the assessment containers.
 
 ### Kernel checks
 
-The supervisor reports these fields.
+The kernel status has these fields.
 
 | Field | Value |
 | --- | --- |
@@ -119,96 +211,76 @@ The supervisor reports these fields.
 - **ISO-38** The controller must refuse a supervisor report unless `NoNewPrivs` equals `1`.
 - **ISO-39** If the host supports seccomp, the controller must refuse a supervisor report unless `Seccomp` equals `2`.
 
-## 5. Verification
+### Profile identity
 
-| Requirement | Test |
-| --- | --- |
-| ISO-1 | `tests/unit/spec.test.ts:20` |
-| ISO-2 | `tests/unit/spec.test.ts:21`, `tests/unit/spec.test.ts:25` |
-| ISO-3 | `tests/unit/spec.test.ts:22` |
-| ISO-4 | `tests/unit/spec.test.ts:23` |
-| ISO-5 | `tests/unit/spec.test.ts:26` |
-| ISO-6 | `tests/unit/spec.test.ts:18` |
-| ISO-7 | `tests/e2e/lifecycle.test.ts:156`, `tests/unit/spec.test.ts:48` |
-| ISO-8 | No test |
-| ISO-9 | No test |
-| ISO-10 | `tests/unit/spec.test.ts:34` |
-| ISO-11 | `tests/unit/spec.test.ts:36` |
-| ISO-12 | `tests/e2e/lifecycle.test.ts:181` |
-| ISO-13 | No test |
-| ISO-14 | No test |
-| ISO-15 | No test |
-| ISO-16 | `tests/e2e/lifecycle.test.ts:154` |
-| ISO-17 | No test |
-| ISO-18 | No test |
-| ISO-19 | No test |
-| ISO-20 | No test |
-| ISO-21 | No test |
-| ISO-22 | No test |
-| ISO-23 | No test |
-| ISO-24 | No test |
-| ISO-25 | `tests/unit/spec.test.ts:71` |
-| ISO-26 | `tests/unit/spec.test.ts:72` |
-| ISO-27 | `tests/unit/spec.test.ts:73`, `tests/unit/spec.test.ts:75` |
-| ISO-28 | `tests/unit/spec.test.ts:74` |
-| ISO-29 | `tests/unit/spec.test.ts:76` |
-| ISO-30 | `tests/unit/spec.test.ts:78` |
-| ISO-31 | No test |
-| ISO-32 | `tests/unit/spec.test.ts:79`, `tests/unit/spec.test.ts:80` |
-| ISO-33 | `tests/unit/spec.test.ts:81` |
-| ISO-34 | `tests/unit/spec.test.ts:82` |
-| ISO-35 | No test |
-| ISO-36 | `tests/e2e/lifecycle.test.ts:161` |
-| ISO-37 | `tests/unit/spec.test.ts:91`, `tests/unit/spec.test.ts:93` |
-| ISO-38 | `tests/unit/spec.test.ts:90`, `tests/unit/spec.test.ts:93` |
-| ISO-39 | `tests/unit/spec.test.ts:92` |
+- **ISO-40** The controller must fail the audit unless it verifies the exact Mindhead seccomp profile for each container role.
 
-## 6. Sources
+## 6. Verification
 
-| Requirement | Source |
-| --- | --- |
-| ISO-1 | `src/engine/spec.ts:18`, `src/engine/spec.ts:65` |
-| ISO-2 | `src/engine/spec.ts:66`, `src/engine/spec.ts:123` |
-| ISO-3 | `src/engine/spec.ts:69` |
-| ISO-4 | `src/engine/spec.ts:64`, `src/engine/spec.ts:123` |
-| ISO-5 | `src/engine/spec.ts:127` |
-| ISO-6 | `src/engine/spec.ts:129`, `src/engine/engine.ts:7` |
-| ISO-7 | `images/seccomp-workspace.json:1036`, `images/seccomp-workspace.json:1041` |
-| ISO-8 | `src/engine/spec.ts:93`, `src/engine/spec.ts:123` |
-| ISO-9 | `src/core/workspaces.ts:543`, `images/init.sh:5` |
-| ISO-10 | `src/engine/spec.ts:54`, `src/engine/spec.ts:151` |
-| ISO-11 | `src/engine/spec.ts:55`, `src/engine/spec.ts:144` |
-| ISO-12 | `src/core/workspaces.ts:555` |
-| ISO-13 | `src/core/workspaces.ts:556` |
-| ISO-14 | `src/core/workspaces.ts:558`, `src/core/workspaces.ts:559` |
-| ISO-15 | `src/core/workspaces.ts:560`, `src/engine/spec.ts:146` |
-| ISO-16 | `src/engine/spec.ts:148` |
-| ISO-17 | `src/engine/spec.ts:148` |
-| ISO-18 | `src/engine/spec.ts:70`, `src/core/workspaces.ts:563` |
-| ISO-19 | `src/engine/spec.ts:71`, `src/core/workspaces.ts:563` |
-| ISO-20 | `src/engine/spec.ts:72`, `src/core/workspaces.ts:563` |
-| ISO-21 | `src/core/workspaces.ts:447`, `src/core/workspaces.ts:456`, `src/core/workspaces.ts:458` |
-| ISO-22 | `src/core/workspaces.ts:467`, `src/core/workspaces.ts:468`, `src/core/workspaces.ts:480` |
-| ISO-23 | `src/core/workspaces.ts:370`, `src/core/workspaces.ts:371`, `src/core/workspaces.ts:482`, `src/core/workspaces.ts:494` |
-| ISO-24 | `src/core/workspaces.ts:799`, `src/core/workspaces.ts:800`, `src/core/workspaces.ts:805` |
-| ISO-25 | `src/engine/audit.ts:23` |
-| ISO-26 | `src/engine/audit.ts:26` |
-| ISO-27 | `src/engine/audit.ts:30`, `src/engine/audit.ts:34`, `src/engine/audit.ts:36` |
-| ISO-28 | `src/engine/audit.ts:35`, `src/engine/audit.ts:36` |
-| ISO-29 | `src/engine/audit.ts:39`, `src/engine/audit.ts:41` |
-| ISO-30 | `src/engine/audit.ts:48` |
-| ISO-31 | `src/engine/audit.ts:15`, `src/engine/audit.ts:48` |
-| ISO-32 | `src/engine/audit.ts:51`, `src/engine/audit.ts:52` |
-| ISO-33 | `src/engine/audit.ts:55` |
-| ISO-34 | `src/engine/audit.ts:57`, `src/engine/audit.ts:58` |
-| ISO-35 | `src/guest/supervisor.ts:265`, `src/guest/supervisor.ts:663`, `src/guest/supervisor.ts:667` |
-| ISO-36 | `src/core/workspaces.ts:801`, `src/core/workspaces.ts:802` |
-| ISO-37 | `src/engine/audit.ts:68` |
-| ISO-38 | `src/engine/audit.ts:68` |
-| ISO-39 | `src/engine/audit.ts:69`, `src/core/workspaces.ts:802` |
+### Container creation
+
+- **ISO-1 to ISO-6, ISO-8** Start a workspace with a gate and nested engine.
+  Record the creation options and standard input for each role.
+  Expect `59000:59000` and a read-only root without privileged mode for all roles.
+  For the main container and gate, expect no capabilities or host devices.
+  Expect `no-new-privileges` and the complete Mindhead workspace profile for both.
+- **ISO-7, ISO-9** Inspect the process tree in the main container.
+  Expect `tini` as the parent of the supervisor.
+  Run `unshare -U true` as the agent.
+  Expect a permission error.
+- **ISO-10, ISO-11** Request a volume with the name `a/b`.
+  Repeat with a valid name and the mount path `/a:b`.
+  Expect refusal before container creation in each case.
+- **ISO-12 to ISO-17** Inspect the mounts of the main container.
+  Expect the code volume at `/workspace` and the home volume at `/home/agent`.
+  Expect `tmpfs` at each temporary path in ISO-14 and ISO-15 with a 64 MiB limit at `/run`.
+  Check each `tmpfs` mount for `nosuid,nodev`.
+  Execute a small program on each mount.
+  Expect success.
+- **ISO-18 to ISO-20** Set a limit of 512 processes and 1024 MiB of memory.
+  Set the processor limit to 1.5 units.
+  Start the workspace.
+  Expect these limits in the engine report for the main container.
+
+### Audit
+
+- **ISO-21 to ISO-24** Record startup events with a gate and nested engine.
+  Expect an audit of the main container and gate before checkout.
+  Expect another audit of all containers after nested engine startup and before agent startup.
+  Repeat with one container absent from the engine report at each stage in turn.
+  Expect audit failure and no agent startup.
+- **ISO-25 to ISO-34** Start with valid engine reports for each role.
+  Expect acceptance.
+  Repeat the audit with one change per trial from the list below.
+  Expect refusal for each change.
+  - Set `Privileged` to `true`.
+  - Set `User` to `0:0`.
+  - Add `SYS_ADMIN` to `CapAdd` or `BoundingCaps` in separate trials.
+  - Omit `BoundingCaps` and the `ALL` entry in `CapDrop`.
+  - Remove `no-new-privileges` from the main container or gate.
+  - Add a bind mount.
+  - Insert each socket name in turn in a mount source and then in a destination.
+  - Set each namespace field in turn to `host`.
+  - Set `ReadonlyRootfs` to `false`.
+  - Add a device to the main container or gate.
+- **ISO-35 to ISO-39** On a host with seccomp, compare the supervisor report with its process status in the kernel.
+  Expect identical values for the four fields.
+  Expect acceptance for zero capability sets with `NoNewPrivs=1` and `Seccomp=2`.
+  Change each field in turn to a value outside these limits in the report alone.
+  Expect audit failure each time.
+  Repeat without host support for seccomp and with only `Seccomp=0` different.
+  Expect the kernel checks to pass.
+- **ISO-40** For each role, audit a container with the correct profile.
+  Expect acceptance.
+  Repeat with one rule different but the same profile name and filter mode.
+  Repeat without evidence of profile identity.
+  Expect refusal in both cases.
 
 ## 7. Open items
 
-- The audit accepts each `seccomp=` value without `unconfined`, and shows it with the name of the Mindhead profile. How can the audit identify the profile? See `src/engine/audit.ts:44`.
-- All workspaces of a project on one host mount the same read-only repository volume. The volume includes parent references. Which references can each workspace read? See `src/core/workspaces.ts:512-557`.
-- The second audit uses the first supervisor report again. Is a new report necessary for this audit? See `src/core/link.ts:269` and `src/core/workspaces.ts:801-802`.
+- Which git references can a workspace read from the read-only volume that workspaces of one project share on a host?
+  Options are all project references or only references necessary for checkout.
+  The recommendation is to limit access to the necessary references to protect other branches.
+- Can the second audit use the first supervisor report?
+  Options are reuse or a new report.
+  The recommendation is to get a new report to detect a change of supervisor.

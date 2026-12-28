@@ -1,6 +1,6 @@
-# Network access from a workspace
+# Network access
 
-Group: As-built
+Domain: Isolation
 Identifier: EGR
 
 ## 1. Purpose
@@ -9,9 +9,9 @@ An agent can send project data to a remote service. The gate limits the destinat
 
 ## 2. Scope
 
-This specification includes the workspace networks and the proxy.
-For the audit of the containers, refer to `as-built/isolation.md`.
-For the connection to the nested engine, refer to `as-built/nested-engine.md`.
+This specification covers workspace networks and the proxy.
+For the audit, see ISO-21 to ISO-40 of Containers.
+For access to the nested engine, see NST-2 to NST-6 of Nested engine.
 
 ## 3. Terms
 
@@ -37,13 +37,87 @@ For the connection to the nested engine, refer to `as-built/nested-engine.md`.
 | IPv4 and IPv6 | Versions 4 and 6 of the Internet Protocol. |
 | mapped address | An IPv6 address that represents an IPv4 address. |
 | resolver | The service that gets addresses for a host name from the Domain Name System or from local records. |
-| public address | An address that passes the address checks of `as-built/egress.md`. |
+| public address | An address that passes the address checks in EGR-27 to EGR-32 of Network access. |
 | HTTP | The Hypertext Transfer Protocol. |
 | proxy variables | The variables `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` and `https_proxy`. They give the gate address and port to programs. |
 | tunnel | A connection through the proxy that carries data in both directions. |
 | `CONNECT` | The HTTP method that requests a tunnel. |
+| login | A credential for an account, or a set of credential files for a project. |
+| loopback address | The address of the local network interface in a network namespace. |
+| namespace | A Linux function that separates a set of kernel resources from other processes. |
+| DNS | The Domain Name System, which maps host names to addresses. |
+| DNS rebinding | A change in the address for a name between a security check and a connection. |
 
-## 4. Requirements
+## 4. Concepts
+
+### Networks and routes
+
+Each workspace has a separate bridge network.
+A prefix after a slash gives the number of fixed bits at the start of an address.
+A `/28` IPv4 subnet contains 16 addresses.
+An offset counts from the first address, which has offset zero.
+
+- In `open` mode, programs have a direct route to the internet.
+- In `public` mode, the gate limits ports and checks addresses.
+- In `allowlist` mode, the gate checks a name and port against rules before the address check.
+
+In the last two modes, the main container has only an internal network.
+The gate connects this network to the external bridge `mindhead-out` through an HTTP proxy.
+A program without proxy support has no direct route to the internet.
+Podman can send DNS queries outside the network unless the controller disables this function.
+The Docker mode `isolated` removes the IPv4 address of the host from the bridge.
+
+The gate sets up a route for programs that use the proxy.
+The proxy variables give clients an address such as `http://10.213.0.2:3128`.
+The variables `NO_PROXY` and `no_proxy` exclude loopback addresses and the name `localhost`.
+The nested engine shares the network namespace of the main container.
+
+A network label records the intended subnet.
+The engine report gives the actual properties.
+A network with the correct name and a different route can bypass the gate.
+A change to the allowlist can also interrupt access if a replacement gate fails.
+
+### Name and port checks
+
+Each rule contains a name with an optional port after a colon.
+A match with one rule suffices for the name and port check.
+
+- `example.org` selects that name on ports `80` and `443`.
+- `*.example.org` selects names such as `a.b.example.org` on those ports.
+- `api.example.org:8443` selects only that name on port `8443`.
+
+### Address checks
+
+A permitted name can resolve to an address on the host network.
+DNS rebinding can give the proxy a public address first and a private address on a second query.
+The proxy requests all answers together.
+It connects directly to the first public address from that result.
+Thus a change in DNS cannot redirect the connection after the check.
+
+The exclusion tables separate special address ranges from public destinations.
+
+- Local and private networks, loopback and link-local services such as cloud metadata
+- Shared address space for network operators
+- Documentation and network performance tests
+- Multicast and reserved addresses
+- Protocol functions and address translation
+
+An IPv6 address can also represent an IPv4 destination.
+A mapped address carries the IPv4 address in the last 32 bits.
+The transition range `2002::/16` encodes an IPv4 address after the prefix.
+
+### HTTP and tunnels
+
+An ordinary request gives a full address such as `http://example.org/page`.
+The proxy derives the destination from this address.
+It replaces the client host header and removes proxy credentials.
+The header `Connection: close` asks the destination to end the connection after the response.
+
+A client can request a tunnel with `CONNECT example.org:443`.
+The proxy opens the connection before it reports success.
+The client and destination can exchange encrypted data without a decryption key in the gate.
+
+## 5. Requirements
 
 ### Workspace network
 
@@ -55,7 +129,7 @@ For the connection to the nested engine, refer to `as-built/nested-engine.md`.
 - **EGR-6** The controller must use subnet offset 3 for the main container and offset 2 for a gate.
 - **EGR-7** Before gate startup, the controller must connect the gate to the workspace network and `mindhead-out`.
 - **EGR-8** The proxy must listen on port `3128` at the gate address on the workspace network.
-- **EGR-9** If there is a gate, the controller must set the proxy variables for the main container and the nested engine.
+- **EGR-9** With a gate, the controller must set the proxy variables in the main container and the nested engine.
 - **EGR-10** If there is a gate, the controller must set `NO_PROXY` and `no_proxy` to `localhost,127.0.0.1,::1`.
 - **EGR-11** In `open` mode, the controller must not add proxy variables for the gate.
 
@@ -63,7 +137,7 @@ For the connection to the nested engine, refer to `as-built/nested-engine.md`.
 
 - **EGR-12** In `public` mode, the proxy must accept any host name for the ports in the public port table.
 - **EGR-13** In `public` mode, the proxy must refuse all other ports.
-- **EGR-14** In `allowlist` mode, the controller must combine the four rule sources below without duplicate rules.
+- **EGR-14** In `allowlist` mode, the controller must combine the four rule sources without duplicate rules.
 - **EGR-15** In `allowlist` mode, the proxy must refuse destinations that match no rule.
 - **EGR-16** The proxy must ignore letter case and one final dot in the requested host name.
 - **EGR-17** For a rule without a wildcard, the proxy must match the complete name.
@@ -79,7 +153,7 @@ For the connection to the nested engine, refer to `as-built/nested-engine.md`.
 | `443` |
 | `1024` to `65535` |
 
-The controller uses these rule sources.
+The controller gets rules from four sources.
 
 - The workspace allowlist
 - The domains of the harness
@@ -93,10 +167,10 @@ The controller uses these rule sources.
 - **EGR-24** The proxy must use the first public address for the connection without a second name lookup.
 - **EGR-25** If no address in the result passes the checks, the proxy must return `403`.
 - **EGR-26** For each refusal with status `403`, the proxy must log the destination and the reason.
-- **EGR-27** The proxy must refuse the IPv4 ranges in the IPv4 table below.
+- **EGR-27** The proxy must refuse the IPv4 ranges in the IPv4 exclusion table.
 - **EGR-28** The proxy must accept other valid IPv4 addresses at the address check.
 - **EGR-29** For a mapped address of the form `::ffff:a.b.c.d`, the proxy must apply the IPv4 checks to `a.b.c.d`.
-- **EGR-30** The proxy must refuse the IPv6 ranges in the table below.
+- **EGR-30** The proxy must refuse the ranges in the IPv6 exclusion table.
 - **EGR-31** The proxy must refuse the IPv6 transition range `2002::/16`.
 - **EGR-32** The proxy must refuse invalid addresses from the resolver.
 
@@ -136,98 +210,130 @@ The controller uses these rule sources.
 - **EGR-39** For an HTTP request outside a tunnel, the proxy must remove the `Proxy-Authorization` header.
 - **EGR-40** For an HTTP request outside a tunnel, the proxy must send `Connection: close`.
 
-## 5. Verification
+### Network reuse and gate replacement
 
-| Requirement | Test |
+- **EGR-41** Before network reuse, the controller must compare the actual network properties with the expected properties in the table.
+- **EGR-42** If any property differs or lacks confirmation, the controller must refuse network reuse.
+- **EGR-43** If gate replacement fails, the controller must notify the person of the failure and the status of network access.
+- **EGR-44** After a failed gate replacement, the controller must not report `running` without a functional route through a gate.
+
+| Property | Expected value |
 | --- | --- |
-| EGR-1 | No test |
-| EGR-2 | No test |
-| EGR-3 | `tests/e2e/lifecycle.test.ts:662`, `tests/e2e/lifecycle.test.ts:678` |
-| EGR-4 | `tests/e2e/lifecycle.test.ts:662` |
-| EGR-5 | No test |
-| EGR-6 | No test |
-| EGR-7 | No test |
-| EGR-8 | No test |
-| EGR-9 | `tests/e2e/lifecycle.test.ts:662` |
-| EGR-10 | No test |
-| EGR-11 | No test |
-| EGR-12 | No test |
-| EGR-13 | No test |
-| EGR-14 | `tests/e2e/lifecycle.test.ts:662`, `tests/e2e/lifecycle.test.ts:671` |
-| EGR-15 | `tests/unit/egress.test.ts:18` |
-| EGR-16 | `tests/unit/egress.test.ts:13` |
-| EGR-17 | `tests/unit/egress.test.ts:13` |
-| EGR-18 | `tests/unit/egress.test.ts:14` |
-| EGR-19 | `tests/unit/egress.test.ts:13`, `tests/unit/egress.test.ts:14` |
-| EGR-20 | `tests/unit/egress.test.ts:15` |
-| EGR-21 | `tests/unit/egress.test.ts:56`, `tests/unit/egress.test.ts:58` |
-| EGR-22 | No test |
-| EGR-23 | `tests/e2e/lifecycle.test.ts:678` |
-| EGR-24 | No test |
-| EGR-25 | `tests/unit/egress.test.ts:59` |
-| EGR-26 | `tests/unit/egress.test.ts:60` |
-| EGR-27 | `tests/unit/egress.test.ts:7` |
-| EGR-28 | `tests/unit/egress.test.ts:6` |
-| EGR-29 | `tests/unit/egress.test.ts:7` |
-| EGR-30 | `tests/unit/egress.test.ts:7` |
-| EGR-31 | `tests/unit/egress.test.ts:7` |
-| EGR-32 | `tests/unit/egress.test.ts:7` |
-| EGR-33 | `tests/unit/egress.test.ts:61` |
-| EGR-34 | No test |
-| EGR-35 | No test |
-| EGR-36 | `tests/unit/egress.test.ts:45` |
-| EGR-37 | `tests/unit/egress.test.ts:45`, `tests/unit/egress.test.ts:46` |
-| EGR-38 | `tests/unit/egress.test.ts:51` |
-| EGR-39 | `tests/unit/egress.test.ts:53` |
-| EGR-40 | No test |
+| Network driver | `bridge` |
+| Subnet | A `/28` in `10.213.0.0/16` that agrees with the subnet label |
+| Workspace network | The workspace and project identifiers of the request |
+| Internal mode | Off for `mindhead-out` and `open`, on for other workspace networks |
+| Internal Podman network | DNS off |
+| Internal Docker network from version `27.1` | IPv4 gateway mode `isolated` |
 
-## 6. Sources
+## 6. Verification
 
-| Requirement | Source |
-| --- | --- |
-| EGR-1 | `src/engine/engine.ts:30`, `src/engine/engine.ts:147`, `src/engine/engine.ts:149` |
-| EGR-2 | `src/core/workspaces.ts:428`, `src/core/workspaces.ts:429`, `src/core/workspaces.ts:440` |
-| EGR-3 | `src/core/workspaces.ts:428`, `src/core/workspaces.ts:429`, `src/engine/engine.ts:151` |
-| EGR-4 | `src/engine/engine.ts:154` |
-| EGR-5 | `src/engine/engine.ts:156`, `src/engine/engine.ts:157` |
-| EGR-6 | `src/core/workspaces.ts:445`, `src/core/workspaces.ts:430`, `src/core/workspaces.ts:431`, `src/engine/gate.ts:42` |
-| EGR-7 | `src/engine/gate.ts:26`, `src/engine/gate.ts:29`, `src/engine/gate.ts:30` |
-| EGR-8 | `src/engine/gate.ts:24`, `src/guest/main.ts:39`, `src/guest/egress.ts:20`, `src/guest/egress.ts:149` |
-| EGR-9 | `src/core/workspaces.ts:552`, `src/core/workspaces.ts:582`, `src/engine/gate.ts:36`, `src/engine/gate.ts:38` |
-| EGR-10 | `src/engine/gate.ts:37`, `src/engine/gate.ts:38` |
-| EGR-11 | `src/engine/gate.ts:35`, `src/core/workspaces.ts:445`, `src/core/workspaces.ts:467` |
-| EGR-12 | `src/guest/egress.ts:28` |
-| EGR-13 | `src/guest/egress.ts:28` |
-| EGR-14 | `src/core/workspaces.ts:569`, `src/core/workspaces.ts:920` |
-| EGR-15 | `src/guest/egress.ts:29`, `src/guest/egress.ts:31`, `src/guest/egress.ts:32` |
-| EGR-16 | `src/guest/egress.ts:27`, `src/guest/egress.ts:30` |
-| EGR-17 | `src/guest/egress.ts:32` |
-| EGR-18 | `src/guest/egress.ts:32` |
-| EGR-19 | `src/guest/egress.ts:31` |
-| EGR-20 | `src/guest/egress.ts:31` |
-| EGR-21 | `src/guest/egress.ts:110`, `src/guest/egress.ts:112`, `src/guest/egress.ts:116` |
-| EGR-22 | `src/guest/egress.ts:72`, `src/guest/egress.ts:116` |
-| EGR-23 | `src/guest/egress.ts:116`, `src/guest/egress.ts:117` |
-| EGR-24 | `src/guest/egress.ts:117`, `src/guest/egress.ts:123` |
-| EGR-25 | `src/guest/egress.ts:118`, `src/guest/egress.ts:120` |
-| EGR-26 | `src/guest/egress.ts:111`, `src/guest/egress.ts:119` |
-| EGR-27 | `src/guest/egress.ts:40`, `src/guest/egress.ts:41`, `src/guest/egress.ts:42`, `src/guest/egress.ts:43`, `src/guest/egress.ts:44`, `src/guest/egress.ts:45`, `src/guest/egress.ts:46` |
-| EGR-28 | `src/guest/egress.ts:47` |
-| EGR-29 | `src/guest/egress.ts:52`, `src/guest/egress.ts:53` |
-| EGR-30 | `src/guest/egress.ts:55` |
-| EGR-31 | `src/guest/egress.ts:55` |
-| EGR-32 | `src/guest/egress.ts:57` |
-| EGR-33 | `src/guest/egress.ts:100`, `src/guest/egress.ts:102`, `src/guest/egress.ts:104` |
-| EGR-34 | `src/guest/egress.ts:104` |
-| EGR-35 | `src/guest/egress.ts:107`, `src/guest/egress.ts:108` |
-| EGR-36 | `src/guest/egress.ts:126`, `src/guest/egress.ts:130` |
-| EGR-37 | `src/guest/egress.ts:136`, `src/guest/egress.ts:137`, `src/guest/egress.ts:138` |
-| EGR-38 | `src/guest/egress.ts:133`, `src/guest/egress.ts:134` |
-| EGR-39 | `src/guest/egress.ts:133` |
-| EGR-40 | `src/guest/egress.ts:134` |
+### Networks
+
+- **EGR-1 to EGR-3, EGR-6 to EGR-11** Create a workspace with a nested engine in each mode.
+  Inspect the networks and record the order of gate operations.
+  Expect separate bridges with subnets from EGR-1 and the main container at offset 3.
+  In `open` mode, expect direct access without a gate or gate proxy variables.
+
+  In both other modes, expect an internal bridge and a gate at offset 2.
+  Expect both network connections from EGR-7 before gate startup.
+  Check the proxy listener on the internal address at port `3128`.
+
+  Read the environments of the main container and nested engine.
+  Expect all four proxy variables to name that HTTP listener.
+  Expect both exclusions in EGR-10 to equal `localhost,127.0.0.1,::1`.
+- **EGR-4, EGR-5** Record internal network creation on Podman and Docker `27.1` or later.
+  Expect `--disable-dns` on Podman and IPv4 gateway mode `isolated` on Docker.
+- **EGR-41, EGR-42** Request reuse of a valid network for each row of the property table.
+  Expect inspection before reuse.
+  Repeat with each applicable property different and then absent from the actual report.
+  Keep the subnet label unchanged.
+  Expect refusal each time.
+- **EGR-43, EGR-44** Change the allowlist of a workspace in state `running`.
+  Force replacement gate startup to fail.
+  Expect a notice with the failure and access status.
+  If the controller reports `running`, request a permitted destination through the gate.
+  Expect success.
+
+### Rules
+
+Use a resolver that records calls and returns a public address.
+Record each connection attempt without external traffic.
+
+- **EGR-12, EGR-13** In `public` mode, request each port from `1` to `65535` for two different names.
+  Expect connection attempts only for the ports in the public port table.
+- **EGR-14** Put a distinct rule and a common rule in each source.
+  Start a workspace in `allowlist` mode.
+  Expect five distinct rules and no duplicates at the gate.
+- **EGR-15 to EGR-21** Use only the three example rules from section 4.
+  Request each destination in the table.
+  Expect one resolver call for each match and `403` without a resolver call for each refusal.
+
+| Name | Match on ports | Refusal on ports |
+| --- | --- | --- |
+| `EXAMPLE.ORG.` | `80`, `443` | `8443` |
+| `a.b.example.org` | `80`, `443` | `8443` |
+| `api.example.org` | `80`, `443`, `8443` | `8444` |
+| `badexample.org` | None | `80`, `443` |
+
+Repeat with only the exact rule `example.org`.
+Expect refusal for `a.example.org:80`.
+Repeat with only the wildcard rule.
+Expect refusal for `example.org:80`.
+Repeat with only the rule for port `8443`.
+Expect refusal for `api.example.org:443` and `a.api.example.org:8443`.
+
+### Addresses
+
+- **EGR-22, EGR-24** For a permitted name, request a connection.
+  Return `10.0.0.1` before two distinct public addresses.
+  Prepare a private address for a second query.
+  Expect one query for all addresses and a connection attempt to the first public address.
+- **EGR-23, EGR-25, EGR-26** In `public` mode, request `127.0.0.1:80`.
+  Expect no resolver call and status `403`.
+  Repeat with a public numeric address.
+  Expect a connection attempt without a resolver call.
+
+  Repeat with a name that resolves only to private addresses.
+  Expect `403` again.
+
+  Check all `403` records from the rule and address procedures for the destination and reason.
+- **EGR-27 to EGR-32** Request a permitted name for each trial.
+  Return each boundary address of each exclusion range as the sole resolver result.
+  Include `2002::/16` and an invalid result such as `999.0.0.1`.
+  Expect refusal each time.
+  Try each adjacent valid IPv4 address outside all exclusions.
+  Expect acceptance.
+
+  Repeat the IPv4 cases in mapped form.
+  Expect identical decisions.
+
+### HTTP
+
+- **EGR-33 to EGR-35** Send separate requests with the targets below.
+  Expect `400` for each.
+  - `GET /page`
+  - `GET https://example.org/page`
+  - `CONNECT example.org`
+- **EGR-36, EGR-37** Request a tunnel to a permitted test service with a delay before connection success.
+  Expect `200` only after success.
+  Send encrypted data in each direction.
+  Expect identical bytes at the opposite end without keys at the proxy.
+- **EGR-38 to EGR-40** Send `GET http://example.org/page` with a different `Host` and a `Proxy-Authorization` header.
+  Inspect the request at the destination.
+  Expect `Host: example.org` and `Connection: close`.
+  Expect no `Proxy-Authorization`.
 
 ## 7. Open items
 
-- The controller reads only the subnet label to identify a network that it can use again. Which network properties must the controller examine before it uses the network again? See `src/engine/engine.ts:169-173`.
-- The controller removes the gate before it creates the replacement for a new allowlist. How can the controller keep access if the replacement fails? See `src/core/workspaces.ts:949-966`.
-- The proxy compares IPv6 text prefixes. It does not find `2001:0db8::1`, and it accepts `2::1` outside `2000::/3`. It also refuses `2001:db80::1`. Which address ranges must the proxy exclude after normalization? See `src/guest/egress.ts:55`.
+Which IPv6 ranges qualify after conversion to numeric form?
+One option excludes only the explicit ranges in EGR-30 and EGR-31.
+The recommended option applies the IPv4 checks to all mapped forms.
+It limits other addresses to `2000::/3` with three exclusions.
+
+- `2001::/32` for the Teredo transition mechanism
+- `2001:db8::/32` for documentation
+- `2002::/16` for the 6to4 transition mechanism
+
+Numeric comparison distinguishes `2001:db80::1` from the documentation range.
+The recommended option refuses `2001:0db8::1` and `2::1`.
