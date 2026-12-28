@@ -80,8 +80,8 @@ host as a VM of its own, keep its kernel current, and use rootless Podman.
 ### Virtual machines
 
 A person can enable QEMU for a project or a new workspace with `--vms on`
-(emulation) or `--vms kvm`. The default is `off`. Agents can pass on at most
-what they received. Treat the VM container as controlled by the agent, including
+(emulation) or `--vms kvm`. The default is `off`. Agents they start get the same setting, never more;
+each falls back to emulation by itself where its host has no KVM. Treat the VM container as controlled by the agent, including
 when it boots an untrusted disk.
 
 | What the VM container gets | Why |

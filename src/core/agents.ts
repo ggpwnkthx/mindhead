@@ -12,7 +12,7 @@
  * results are told to it.
  */
 
-import { effectiveVms, vmStatus } from "../shared/vms.ts";
+import { vmStatus } from "../shared/vms.ts";
 import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { doing, since } from "../shared/adopted.ts";
 import { attemptLines, reasonLines } from "../shared/attempts.ts";
@@ -369,7 +369,7 @@ export class AgentApi {
       base,
       prompt: `${prompt}\n\n(Another agent gave you this task. Commit your work, then run: mindhead report "<what you did and how you checked it>". If you need a decision, run: mindhead ask "<question>".)`,
       nested: caller.nested,
-      vms: effectiveVms(caller),
+      vms: caller.vms,
       egress: caller.egress,
       limits: caller.limits,
       image: caller.image,
