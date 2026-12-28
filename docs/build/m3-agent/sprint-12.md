@@ -555,8 +555,9 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S12-T07b
 - Implements: LFC-58, LFC-59
 - Read: docs/specs/workspaces/lifecycle.md section 4.13 and table 3, row T18; docs/specs/interfaces/data-model.md table 8, row "Lost host"
-- Files: create `src/controller/hosts/lost-host.ts`; create `src/controller/hosts/lost-host.test.ts`; change `src/controller/lifecycle/adoption.ts`; change `src/controller/lifecycle/adoption.test.ts`
+- Files: change `src/controller/data-model/remove.ts`; create `src/controller/hosts/lost-host.ts`; create `src/controller/hosts/lost-host.test.ts`; change `src/controller/lifecycle/adoption.ts`; change `src/controller/lifecycle/adoption.test.ts`
 - Gives:
+  - `removeLostHostRecords` in `src/controller/data-model/remove.ts`: `removeLostHostRecords(store: Store, hostId: string, removalFor: (workspaceId: string) => RemovalRecord, options?: { keepHost: boolean }): Promise<Outcome<true, "not_saved">>`
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, by: Caller, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved">>`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
@@ -578,7 +579,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 1. In `lost-host.ts`, export `forgetWorkspacesOfLostHost`. It calls `onlyPerson` first. An absent host gives `not_found`. A `deps.hostState(hostId)` that is not `offline` gives `not_offline`.
 2. Call `endStart` for each workspace of the host in `creating`, so that no sequence writes to its record later.
 3. For each workspace record of the host, also for an adopted one and in each stored state, make the record with `makeRemovalRecord`: `hostLost: true`, the stored `savedWork` or `null`, and `confirmedLoss: "The host is lost. Work after the last copy is lost."`
-4. Give these records to `removeLostHostRecords`. Its one transaction deletes the host record and the workspace records and writes the removal records. Send no engine command.
+4. Add the option `keepHost` to `removeLostHostRecords`. With `true`, the host record, its harness versions and its cleanup records stay until the person removes the host (HST-66). Call it with `keepHost: true` and the records of step 3. Its one transaction replaces all workspace records. Send no engine command.
 5. In `adoptWorkspaces`, a removal record with the workspace identifier does not prevent the adoption. Keep the removal record (DAT-37). The adopted record has the agent-start mark `asked`.
 6. Add no code that deletes an object of the host because its workspace has a removal record (HST-66).
 
@@ -586,7 +587,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-58: a removal record replaces each workspace of the host` | `src/controller/hosts/lost-host.test.ts` | An `offline` bench host with a workspace in each of the 6 stored states and an adopted one. The store has 0 workspace records of the host and 7 removal records with `hostLost: true`, and `commands()` has no new entry. |
+| `LFC-58: a removal record replaces each workspace of the host` | `src/controller/hosts/lost-host.test.ts` | An `offline` bench host with a workspace in each of the 6 stored states and an adopted one. The store has 0 workspace records of the host, 7 removal records with `hostLost: true` and still the host record, and `commands()` has no new entry. |
 | `LFC-58: the records stay for a host that is online` | same | The result is `failure` with the reason `not_offline`, and all records are the same as before. |
 | `LFC-58: a write that fails keeps all records` | same | With `failAtWrite: 1`, the result is `failure` with the reason `not_saved`, and the store has the 7 workspace records. |
 | `LFC-59: a host that is added again gets its workspaces back` | `src/controller/lifecycle/adoption.test.ts` | After the loss, call `adoptWorkspaces` with the container list of the host. The workspace record has `adopted: true`, the removal record stays, and `commands()` has no `rm`. |
