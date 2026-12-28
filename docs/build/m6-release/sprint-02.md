@@ -148,18 +148,21 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: DEV-19, DEV-22
 - Secondary: DEV-40
 - Read: docs/specs/workspaces/devices.md section 4.3; docs/specs/interfaces/link-messages.md section 4 "Ports and devices"
-- Files: create `src/supervisor/devices/device-ports.ts`; create `src/supervisor/devices/device-ports.test.ts`; change `src/supervisor/forward.ts`; change `src/supervisor/supervisor.ts`
+- Files: create `src/supervisor/devices/device-ports.ts`; create `src/supervisor/devices/device-ports.test.ts`; change `src/supervisor/forward.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/main.ts`
 - Gives:
   - `DevicePorts` in `src/supervisor/devices/device-ports.ts`: `interface DevicePorts { put(ports: number[]): Promise<{ port: number; listening: boolean; cause?: string }[]>; current(): ReadonlySet<number>; close(): void }`
   - `createDevicePorts` in `src/supervisor/devices/device-ports.ts`: `createDevicePorts(open: (port: number, socket: ForwardSocket) => Promise<Outcome<ForwardChannel, "refused">>): DevicePorts`
-  - `openDeviceChannel` in `src/supervisor/forward.ts`: `openDeviceChannel(port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>`
+  - `openDeviceChannel` in `src/supervisor/forward.ts`: `openDeviceChannel(supervisor: Supervisor, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>`
+  - `Supervisor` in `src/supervisor/supervisor.ts`: `type Supervisor = { instance: string; session(): LinkSession | undefined; forwards(): ForwardTable | undefined; stop(): Promise<void> }`
 - Uses:
-  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
-  - `ForwardChannel` in `src/shared/forward-channel.ts`: `class ForwardChannel { fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; fromLink(kind: 3 | 4, payload: Uint8Array): void; isClosed(): boolean }` (M2-S6-T01)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `requestController` in `src/supervisor/supervisor.ts`: `requestController(method: string, params: unknown): Promise<Outcome<unknown>>` (M2-S5-T11)
+  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
+  - `ForwardChannel` in `src/shared/forward-channel.ts`: `interface ForwardChannel { readonly channel: number; fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; isClosed(): boolean }` (M2-S6-T01)
+  - `requestController` in `src/supervisor/supervisor.ts`: `requestController(supervisor: Supervisor, method: string, params: unknown): Promise<Outcome<unknown, RequestReason>>` (M2-S5-T05)
   - `readListeningPorts` in `src/supervisor/ports/listening-ports.ts`: `readListeningPorts(procRoot: string, hiddenPorts: ReadonlySet<number>): Promise<Outcome<WorkspacePort[], "not_readable">>` (M6-S1-T03)
-  - `LINK_FUNCTIONS` in `src/shared/link/functions.ts`: `const LINK_FUNCTIONS = ["tcp.confirm", "devices", "engine.details", "file.version"] as const` (M2-S5-T09)
+  - `SUPERVISOR_FUNCTIONS` in `src/supervisor/supervisor.ts`: `const SUPERVISOR_FUNCTIONS: { supports: readonly string[]; needs: readonly string[] }` (M2-S5-T09b)
+  - `Supervisor` in `src/supervisor/supervisor.ts`: `type Supervisor = { instance: string; session(): LinkSession | undefined; stop(): Promise<void> }` (M2-S5-T05)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); setConfirms(on: boolean): void; reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }` (M2-S6-T03)
 
 **Goal.** The supervisor listens on `127.0.0.1` at each device port that the controller names, and opens a reverse channel for each connection.
 
@@ -167,9 +170,11 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `device-ports.ts`, export `DevicePorts` and `createDevicePorts`. `put` gets the full list. It closes each listener that is not in the list and resets its connections with `resetAndDestroy()` (DEV-40).
 2. `put` then opens each port that does not listen with `node:net`, `allowHalfOpen: true`, on `127.0.0.1` only. A port that does not open gives `listening: false` with the cause `Port <n> is in use in the workspace.` for `EADDRINUSE`, else the text of the error. The other ports continue (DEV-22). The result has one entry for each port of the list.
 3. For each accepted socket, pause it, call `open(port, <ForwardSocket of the accepted socket>)`, and join the two directions with `fromSocket`, `socketEnded` and `socketBroke` of the `ForwardChannel`. For `failure` and `unknown`, call `resetAndDestroy()`.
-4. In `src/supervisor/forward.ts`, export `openDeviceChannel`. It takes the lowest channel number from `0x80000000` that is not in use, registers a `ForwardChannel` for it, and sends the request `device.open` with `{ channel, port }`. An error response gives `failure("refused", <its text>)`, and no answer gives `unknown`. Both free the channel.
-5. In `supervisor.ts`, answer the request `devices.put` with the parameter `{ ports: number[] }` (each from 1 to 65535, at most 100) by the result of `put` with `createDevicePorts(openDeviceChannel)`. Put the name `devices` of `LINK_FUNCTIONS` into the list `supports` of the supervisor.
-6. Give `current()` to each call of `readListeningPorts` in the place of the empty `Set` of M6-S1-T04, so that a device port is not a workspace port.
+4. In `supervisor.ts`, add `forwards()` to `Supervisor`: the `ForwardTable` of the connection that `session()` gives. Add `devices` to the list `supports` of `SUPERVISOR_FUNCTIONS`.
+5. In `src/supervisor/forward.ts`, export `openDeviceChannel`. It reserves the lowest channel number from `0x80000000` for which `reserve` of the table gives `success`, opens it with the socket, and then sends `device.open` with `{ channel, port }` through `requestController`. Without a table, give `failure("refused", "There is no link.")`.
+6. A `failure` of `device.open` gives `failure("refused", <its text>)`, and an `unknown` stays `unknown`. Both first call `socketBroke()` of the channel, which frees its number.
+7. In `main.ts`, make `createDevicePorts` with `(port, socket) => openDeviceChannel(supervisor, port, socket)`. Add a `SupervisorPart` whose handler `devices.put` checks `{ ports: number[] }` (each from 1 to 65535, at most 100) and answers with the result of `put`.
+8. In `main.ts`, give `devicePorts.current()` to each call of `readListeningPorts` in the place of the empty `Set` of M6-S1-T04, so that a device port is not a workspace port.
 
 **Tests**
 
@@ -199,44 +204,45 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S2-T01b, M6-S2-T02
 - Implements: DEV-12, DEV-29, DEV-30, DEV-34
 - Read: docs/specs/workspaces/devices.md sections 4.2, 4.7 and 4.8; docs/specs/hosts/transport.md requirement TRN-43
-- Files: create `src/controller/devices/device-sessions.ts`; create `src/controller/devices/device-sessions.test.ts`; change `src/controller/transport/forward.ts`; change `src/controller/transport/forward.test.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/lifecycle/control.ts`
+- Files: create `src/controller/devices/device-sessions.ts`; create `src/controller/devices/device-sessions.test.ts`; change `src/controller/transport/forward.ts`; change `src/controller/transport/forward.test.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/transport/supervisor-requests.ts`
 - Gives:
-  - `handleDeviceOpen` in `src/controller/transport/forward.ts`: `handleDeviceOpen(link: WorkspaceLink, opener: (port: number, channel: ForwardChannel) => Promise<Outcome<ForwardSocket, "no_device">>, params: unknown): Promise<Outcome<unknown, "no_device" | "refused">>`
   - `SessionDeps` in `src/controller/devices/device-sessions.ts`: `type SessionDeps = { deviceAt(port: number): Outcome<Found<{ id: string; path: string }>>; mayUse(workspaceId: string, deviceId: string): Outcome<true, "no_permission">; open: typeof openSerialPort; clock: Clock }`
-  - `DeviceSessions` in `src/controller/devices/device-sessions.ts`: `interface DeviceSessions { openerFor(workspaceId: string): (port: number, channel: ForwardChannel) => Promise<Outcome<ForwardSocket, "no_device">>; user(deviceId: string): { workspaceId: string; since: number } | undefined; end(deviceId: string): void; onChange(run: () => void): () => void }`
+  - `DeviceSessions` in `src/controller/devices/device-sessions.ts`: `interface DeviceSessions { openerFor(workspaceId: string): DeviceOpener; user(deviceId: string): { workspaceId: string; since: number } | undefined; end(deviceId: string): void; onChange(run: () => void): () => void }`
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions`
   - `Controller.deviceSessions` in `src/controller/components/start-controller.ts`: `deviceSessions: DeviceSessions // a member of Controller`
+  - `DeviceOpener` in `src/controller/transport/forward.ts`: `type DeviceOpener = (port: number) => Promise<Outcome<ForwardSocket & { onOpen?(channel: ForwardChannel): void }, "no_device">>`
 - Uses:
-  - `handleDeviceOpen` in `src/controller/transport/forward.ts`: `handleDeviceOpen(link: WorkspaceLink, opener: (port: number) => Promise<Outcome<ForwardSocket, "no_device">>, params: unknown): Promise<Outcome<unknown, "no_device" | "refused">>` (M2-S6-T01)
-  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
-  - `ForwardChannel` in `src/shared/forward-channel.ts`: `class ForwardChannel { fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; fromLink(kind: 3 | 4, payload: Uint8Array): void; isClosed(): boolean }` (M2-S6-T01)
-  - `linkOf` in `src/controller/lifecycle/control.ts`: `linkOf(controller: Controller, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `handleDeviceOpen` in `src/controller/transport/forward.ts`: `handleDeviceOpen(table: ForwardTable, opener: DeviceOpener, params: unknown): Promise<Outcome<{ channel: number }, "bad_parameters" | "in_use" | "no_device">>` (M2-S6-T01c)
+  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
+  - `ForwardChannel` in `src/shared/forward-channel.ts`: `interface ForwardChannel { readonly channel: number; fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; isClosed(): boolean }` (M2-S6-T01)
   - `openSerialPort` in `src/controller/devices/serial-port.ts`: `openSerialPort(path: string): Promise<Outcome<SerialPort, "absent" | "no_access" | "in_use" | "not_a_device" | "open_failed">>` (M6-S2-T01b)
   - `SerialPort` in `src/controller/devices/serial-port.ts`: `interface SerialPort { settings(): Line<SerialSettings>; apply(s: SerialSettings): Line<SerialSettings>; setLines(lines: Lines): Line<true>; inputs(): Line<Inputs>; read(max: number): Promise<Line<Uint8Array>>; write(bytes: Uint8Array): Promise<Line<true>>; close(): void }` (M6-S2-T01b)
   - `STANDARD_SETTINGS` in `src/controller/devices/serial-port.ts`: `const STANDARD_SETTINGS: SerialSettings = { baud: 115200, dataBits: 8, parity: "none", stopBits: 1 } // DEV-26` (M6-S2-T01b)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `createDevicePorts` in `src/supervisor/devices/device-ports.ts`: `createDevicePorts(open: (port: number, socket: ForwardSocket) => Promise<Outcome<ForwardChannel, "refused">>): DevicePorts` (M6-S2-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `DeviceOpener` in `src/controller/transport/forward.ts`: `type DeviceOpener = (port: number) => Promise<Outcome<ForwardSocket, "no_device">>` (M2-S6-T01c)
+  - `registerSupervisorRequests` in `src/controller/transport/supervisor-requests.ts`: `registerSupervisorRequests(controller: object, prefix: string, handler: SupervisorRequestHandler): void` (M2-S5-T11)
 
 **Goal.** Bytes go from a program in the workspace to the serial line and back, for one workspace at a time and only with a permission. This is the thin slice of the sprint.
 
 **Steps**
-1. In `src/controller/transport/forward.ts`, give the `opener` of `handleDeviceOpen` the `ForwardChannel` as its second parameter, so that a device can send data. The channel is registered before the call and free after a `failure` or an `unknown`. Change the openers in `forward.test.ts` for this.
+1. In `src/controller/transport/forward.ts`, add the optional member `onOpen` to the socket of `DeviceOpener`. After a `success` of the opener, `handleDeviceOpen` opens the channel of the table with the socket and then calls `onOpen` with this `ForwardChannel`, so that a device can send data. The tests of `forward.test.ts` stay as they are.
 2. In `device-sessions.ts`, export the types and `createDeviceSessions`. The function of `openerFor(workspaceId)` first calls `deps.deviceAt(port)`: `unknown` or `found: false` refuses with `not_connected: The device is not connected.` Then it calls `mayUse`: `failure` and `unknown` refuse with `no_permission: This workspace has no permission for the device.` (DEV-12).
 3. A device with a session refuses with `in_use: A different workspace uses the device.`, and the first session continues (DEV-29). Write the user into the map before the first `await`, so that two calls at one moment give one session. Each refusal is `failure("no_device", <text>)`.
-4. Open the path with `deps.open` and apply `STANDARD_SETTINGS`. A failure frees the device and refuses with `open_failed: <reason>`. Then start the read loop: `read(65536)` and `channel.fromSocket(bytes)`. `write` of the returned `ForwardSocket` puts the bytes into a queue that one loop writes to the serial port in sequence.
+4. Open the path with `deps.open` and apply `STANDARD_SETTINGS`. A failure frees the device and refuses with `open_failed: <reason>`. `onOpen(channel)` starts the read loop: `read(65536)` and `channel.fromSocket(bytes)`. `write` of the returned `ForwardSocket` puts the bytes into a queue that one loop writes to the serial port in sequence.
 5. `pause()` stops the read loop and `resume()` continues it. Count the bytes between `fromSocket` and the confirmation: at `SESSION_BUFFER_BYTES = 1048576 // DEV-34` do not start a new read. Drop no byte.
 6. `end()` and `reset()` of the `ForwardSocket`, a closed link and `DeviceSessions.end` all end the session in the handler of the event: close the serial port, free the device, call the listeners of `onChange`, and do not wait for the running read (DEV-30). `DeviceSessions.end` also calls `socketBroke()`.
 7. In `start-controller.ts`, make the member `deviceSessions` of `Controller`. Until T05b and T06, `deviceAt` gives `found: false` and `mayUse` gives `failure("no_permission", ...)`.
-8. In `control.ts`, register `handleDeviceOpen` on each link with `controller.deviceSessions.openerFor(workspaceId)`, in the place of the opener that always gives `no_device`.
+8. In `start-controller.ts`, call `registerSupervisorRequests(controller, "device.open", ...)`. This handler takes the link with `openLink` and gives the result of `handleDeviceOpen(link.forwards, controller.deviceSessions.openerFor(workspaceId), params)`. Without a link it gives `no_device`. In `supervisor-requests.ts`, remove the handler of `device.open` that always gives `no_device`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `DEV-12: a connection without a permission is refused` | `src/controller/devices/device-sessions.test.ts` | `mayUse` gives `failure`, and then `unknown`. The two results are `failure` with a message that starts with `no_permission:`, and `open` was called 0 times. |
-| `DEV-29: the second session is refused and the first one continues` | same | The opener of `w2` gives a message that starts with `in_use:`. `send("a")` of the pair still arrives at the channel of `w1`, and `user(id)` has the `workspaceId` `w1`. |
+| `DEV-29: the second session is refused and the first one continues` | same | The test calls `onOpen` of the socket of `w1` with a `ForwardChannel` that records. The opener of `w2` gives a message that starts with `in_use:`. `send("a")` of the pair still arrives at the channel of `w1`, and `user(id)` has the `workspaceId` `w1`. |
 | `DEV-30: the end of the connection frees the device` | same | After `end()` of the `ForwardSocket` of `w1`, `user(id)` is `undefined`, and the opener of `w2` gives `success` with 0 ms on the `TestClock`. |
 | `DEV-34: an unread session keeps a maximum of 1 MiB` | same | The device source gives 10 MiB, and the channel confirms nothing. The bytes that were read from the source are at most 1048576 plus 65536. After the confirmations, all 10485760 bytes are at the channel in sequence. |
 | `DEV-12: a program reaches the stand-in device through the real supervisor module` | same | `createDevicePorts` and `createDeviceSessions` are joined by two `ForwardChannel` objects. A socket at the device port sends `hello`: `received()` of the pair has `hello`. `send("ok")` arrives at the socket. |
@@ -328,8 +334,8 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `AddDeviceRefusal` in `src/controller/devices/device-list.ts`: `type AddDeviceRefusal = "absent" | "no_access" | "in_use" | "not_a_device" | "open_failed" | "not_saved"`
   - `createDeviceList` in `src/controller/devices/device-list.ts`: `createDeviceList(deps: { store: Store; devRoot: string; sysRoot: string; clock: Clock }): DeviceList`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `deviceKind` in `src/shared/records/connections.ts`: `const deviceKind: RecordKind<DeviceRecord> // key: deviceIdentity; fields: name, devicePort, additionalIdentities` (M0-S3-T05)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `deviceKind` in `src/shared/records/connections.ts`: `const deviceKind: RecordKind<DeviceRecord>` (M0-S3-T05b)
   - `findDevices` in `src/controller/devices/find-devices.ts`: `findDevices(devRoot: string, sysRoot: string): Promise<Outcome<FoundDevice[], "not_readable">>` (M6-S2-T04)
   - `describeDevice` in `src/controller/devices/find-devices.ts`: `describeDevice(path: string, sysRoot: string): Promise<Outcome<FoundDevice, "not_readable">>` (M6-S2-T04)
   - `FoundDevice` in `src/controller/devices/find-devices.ts`: `type FoundDevice = { path: string; name: string; identity: string; socket?: string; ownUsb: boolean }` (M6-S2-T04)
@@ -393,12 +399,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `DeviceEntry` in `src/controller/devices/device-list.ts`: `type DeviceEntry = { id: string; name: string; port: number; identities: string[]; path?: string; present: boolean; ownUsb: boolean }` (M6-S2-T05)
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions` (M6-S2-T03)
   - `Controller.deviceSessions` in `src/controller/components/start-controller.ts`: `deviceSessions: DeviceSessions // a member of Controller` (M6-S2-T03)
-  - `Device` in `src/shared/api/types.ts`: `type Device = { id: string; name: string; path?: string; present: boolean; port?: number; workspaces: string[]; projects: string[]; user?: { workspaceId: string; since: string }; ownUsb: boolean; identities: string[]; problem?: string }` (M4-S1-T01)
+  - `Device` in `src/shared/api/types.ts`: `type Device = z.infer<typeof deviceSchema>` (M4-S1-T06b)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** Each client sees the devices in the state, or sees that the list is not known, and a person adds a device by its path.
 
@@ -413,7 +420,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DEV-3 DEV-5: device.add gives the device and the state has it` | `src/controller/devices/calls.test.ts` | `device.add` with the `path` of `makeSerialPair()` gives a `Device` with `port` 2217, `present: true` and `workspaces` `[]`. `STATE_READERS.device(controller)` has one object with the same `id`. |
+| `DEV-3 DEV-5: device.add gives the device and the state has it` | `src/controller/devices/calls.test.ts` | The controller of `startTestController` has the `env` `MINDHEAD_TEST_DEVICE_ROOT` with two empty directories. `device.add` with the `path` of `makeSerialPair()` gives a `Device` with `port` 2217, `present: true` and `workspaces` `[]`. `STATE_READERS.device(controller)` has one object with the same `id`. |
 | `DEV-3: a normal file is refused` | same | `device.add` with the path of a text file gives `failure` with `device-not-available` and a cause that contains `is not a serial device`. |
 | `DEV-4: the state tells that the list is not known` | same | With a device root that does not exist, the object `server` has `serialDevices` with `known: false` and a `cause` that contains `ENOENT`. |
 
@@ -446,21 +453,21 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `createDevicePermissions` in `src/controller/devices/device-permissions.ts`: `createDevicePermissions(deps: { store: Store; ownUsb(deviceId: string): boolean }): DevicePermissions`
   - `Controller.devicePermissions` in `src/controller/components/start-controller.ts`: `devicePermissions: DevicePermissions // a member of Controller`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `devicePermissionKind` in `src/shared/records/connections.ts`: `const devicePermissionKind: RecordKind<DevicePermissionRecord> // key: deviceIdentity, scope, scopeId; fields: decision, suspended` (M0-S3-T05)
-  - `deviceKind` in `src/shared/records/connections.ts`: `const deviceKind: RecordKind<DeviceRecord> // key: deviceIdentity; fields: name, devicePort, additionalIdentities` (M0-S3-T05)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // fields: step 5 of M0-S3-T02, for example state, archived, projectId, hostId, name` (M0-S3-T02)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord> // fields: name, source, settings, imageDigest, approvedAddresses` (M0-S3-T02)
-  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<Committed, string>>` (M0-S3-T09)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `devicePermissionKind` in `src/shared/records/connections.ts`: `const devicePermissionKind: RecordKind<DevicePermissionRecord>` (M0-S3-T05b)
+  - `deviceKind` in `src/shared/records/connections.ts`: `const deviceKind: RecordKind<DeviceRecord>` (M0-S3-T05b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, removal: RemovalRecord): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T09)
   - `Controller.deviceList` in `src/controller/components/start-controller.ts`: `deviceList: DeviceList // a member of Controller` (M6-S2-T05b)
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions` (M6-S2-T03)
   - `deviceObject` in `src/controller/devices/calls.ts`: `deviceObject(controller: Controller, id: string): Found<Device>` (M6-S2-T05b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
 
 **Goal.** A stored decision of a person says which workspace or project can use a device.
 
 **Steps**
-1. Export the types and `createDevicePermissions`. The records are of `devicePermissionKind` with the key `[deviceId, scope, scopeId]`, `decision: "allow"` and `suspended`.
+1. Export the types and `createDevicePermissions`. The records are of `devicePermissionKind` with the key `[device, scope, scopeId]`: `device` is the identity of the device record, `decision` is `"allow"`, and `suspended` is a Boolean.
 2. `mayUse` reads the `projectId` of the workspace record at each call, so that a later workspace of the project has the permission (DEV-17). It gives `success` if a record that is not suspended has the scope of the workspace or of its project. An absent workspace record gives `failure("no_permission", ...)`, and an error of the store gives `unknown`.
 3. `put` gives `not_known` if the device record is absent, and `target_not_valid` if the workspace or project record is absent. With `on: true`, `ownUsb(deviceId)` and `confirmed: false`, it gives `confirmation_necessary` with the message `The program on this board can act as a keyboard or a network card of this machine.` and stores nothing (DEV-14).
 4. Else `put` writes the record with `suspended: false`, or deletes it for `on: false`, in one `transact`, and then calls the listeners of `onChange`.
@@ -473,7 +480,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `DEV-17: a project permission includes a later workspace` | `src/controller/devices/device-permissions.test.ts` | After `put` for the project `p1`, a workspace record that is written later with `projectId` `p1` gives `success` of `mayUse`. A workspace of `p2` gives `no_permission`. |
 | `DEV-14: a board with its own USB needs a confirmation` | same | With `ownUsb` `true` and `confirmed: false`, `put` gives `confirmation_necessary`, and `store.list(devicePermissionKind)` is empty. With `confirmed: true` it has 1 record. With `ownUsb` `false`, `confirmed: false` gives `success`. |
-| `DEV-42: the removal of a workspace deletes its permissions` | same | After `removeWorkspaceRecords` for `w1`, no record has the scope `workspace` with `w1`. The record of the project `p1` stays. |
+| `DEV-42: the removal of a workspace deletes its permissions` | same | After `removeWorkspaceRecords(store, removal)` with `id: "w1"` in the removal record, no record has the scope `workspace` with `w1`. The record of the project `p1` stays. |
 | `DEV-12: a permission that cannot be read refuses` | same | With a store whose `get` throws, `mayUse` gives `unknown`, and with a suspended record it gives `no_permission`. |
 
 **Acceptance**
@@ -496,35 +503,37 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: DEV-13
 - Secondary: DEV-12, DEV-19, LNK-11
 - Read: docs/specs/workspaces/devices.md section 4.6; docs/specs/interfaces/server-interface.md table 23 row `device.share`; docs/specs/interfaces/link-messages.md requirement LNK-11 and its row in section 6
-- Files: create `src/controller/devices/port-sync.ts`; create `src/controller/devices/port-sync.test.ts`; change `src/controller/devices/calls.ts`; change `src/controller/components/start-controller.ts`; create `tests/e2e/devices.test.ts`
+- Files: create `src/controller/devices/port-sync.ts`; create `src/controller/devices/port-sync.test.ts`; change `src/controller/devices/calls.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/transport/workspace-link.ts`; change `src/testing/e2e-target.ts`; create `tests/e2e/devices.test.ts`
 - Gives:
   - `DeviceNotes` in `src/controller/devices/port-sync.ts`: `interface DeviceNotes { set(deviceId: string, key: string, text: string | undefined): void; of(deviceId: string, workspaceId?: string): string[] }`
   - `createDeviceNotes` in `src/controller/devices/port-sync.ts`: `createDeviceNotes(): DeviceNotes // the key is "open", "suspended" or "workspace:<workspace identifier>"`
   - `startPortSync` in `src/controller/devices/port-sync.ts`: `startPortSync(controller: Controller): () => void`
   - `Controller.deviceNotes` in `src/controller/components/start-controller.ts`: `deviceNotes: DeviceNotes // a member of Controller`
   - `device.share` in `src/controller/devices/calls.ts`: `device.share({ id: string; workspaceId?: string; projectId?: string; on: boolean; confirmed?: boolean }): Device`
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[]; env?: Record<string, string> }): Promise<Controller>`
 - Uses:
   - `Controller.devicePermissions` in `src/controller/components/start-controller.ts`: `devicePermissions: DevicePermissions // a member of Controller` (M6-S2-T06)
   - `Controller.deviceList` in `src/controller/components/start-controller.ts`: `deviceList: DeviceList // a member of Controller` (M6-S2-T05b)
-  - `linkOf` in `src/controller/lifecycle/control.ts`: `linkOf(controller: Controller, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
-  - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Controller, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
+  - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
   - `deviceHandlers` in `src/controller/devices/calls.ts`: `deviceHandlers(controller: Controller): Map<string, Handler>` (M6-S2-T05b)
   - `deviceObject` in `src/controller/devices/calls.ts`: `deviceObject(controller: Controller, id: string): Found<Device>` (M6-S2-T05b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `makeUsbTree` in `src/testing/usb-tree.ts`: `makeUsbTree(devices: { name: string; target?: string; maker?: string; product?: string; serial?: string; socket?: string; interface?: string; title?: string }[]): Promise<{ devRoot: string; sysRoot: string }>` (M6-S2-T04)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
 
 **Goal.** A person gives a device to a workspace or a project, and the supervisor of each such workspace opens the device port.
 
 **Steps**
 1. In `port-sync.ts`, export `DeviceNotes` with `createDeviceNotes`, and `startPortSync`. The texts of a device are its present problems. `of` with a `workspaceId` gives only the texts of `open`, `suspended` and of this workspace. The field `problem` of `deviceObject` is all texts, joined with one space.
-2. `startPortSync` runs after each call of `onChange` of the permissions, `onChange` of the list with a new record, and `onLinkStatus` with the state `open`. For each workspace with an open link it sends `devices.put` through `linkOf`, with `{ ports }`: the sorted ports of all devices for which `mayUse` gives `success`. An equal list on the same link is not sent again.
+2. `startPortSync` runs after each call of `onChange` of the permissions, `onChange` of the list with a new record, and `onLinkStatus` with the state `open`. For each workspace with a link of `openLink` it sends `devices.put` with `requestChange` and `{ ports }`: the sorted ports of all devices for which `mayUse` gives `success`. An equal list on the same link is not sent again.
 3. If the result is `failure` with `function_absent`, set the note `workspace:<id>` of each permitted device: `The supervisor of <workspace> cannot use devices. Next step: mindhead restart <workspace>.` (LNK-11). A `success` removes the note. After `unknown`, send again when the link is open again.
 4. In `calls.ts`, add the handler `device.share`. Exactly one of `workspaceId` and `projectId` must be there, else `parameter-not-valid`. Map `confirmation_necessary` to `loss-not-confirmed`, `not_known` and `target_not_valid` to `object-not-known`, and `not_saved` to `store-not-writable`. The message stays the cause (the use of `loss-not-confirmed` is an addition to the specification).
-5. In `start-controller.ts`, make the member `deviceNotes` and start `startPortSync`. Put `devices` into the list `supports` of the controller in its `hello`. Add no request of a supervisor for `device.share` (DEV-13).
-6. Create `tests/e2e/devices.test.ts` with `forEachTarget("devices", ...)`. `beforeAll` starts the controller with `MINDHEAD_TEST_DEVICE_ROOT` of `makeUsbTree`, adds the `path` of `makeSerialPair()` with `device.add`, and starts the workspaces `dev-a` and `dev-b`.
+5. In `start-controller.ts`, make the member `deviceNotes` and start `startPortSync`. In `workspace-link.ts`, add `devices` to the list `supports` that the controller sends in `hello`. Add no request of a supervisor for `device.share` (DEV-13). In `e2e-target.ts`, add the option `env` to `targetController`: its values go into the option `env` of the controller.
+6. Create `tests/e2e/devices.test.ts` with `forEachTarget("devices", ...)`. `beforeAll` calls `targetController(target, { env: { MINDHEAD_TEST_DEVICE_ROOT } })` with the two roots of `makeUsbTree`, adds the `path` of `makeSerialPair()` with `device.add`, and starts the workspaces `dev-a` and `dev-b`.
 
 **Tests**
 
@@ -568,15 +577,15 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
-  - `Device` in `src/shared/api/types.ts`: `type Device = { id: string; name: string; path?: string; present: boolean; port?: number; workspaces: string[]; projects: string[]; user?: { workspaceId: string; since: string }; ownUsb: boolean; identities: string[]; problem?: string }` (M4-S1-T01)
+  - `Device` in `src/shared/api/types.ts`: `type Device = z.infer<typeof deviceSchema>` (M4-S1-T06b)
   - `serialDevices` in `src/shared/api/types.ts`: `serialDevices: { known: boolean; cause?: string } // a field of the object server of the state, an addition to the specification` (M6-S2-T05b)
   - `readIdentity` in `src/shared/devices.ts`: `readIdentity(text: string): Outcome<DeviceIdentity, "bad_identity">` (M6-S2-T04)
   - `device.share` in `src/controller/devices/calls.ts`: `device.share({ id: string; workspaceId?: string; projectId?: string; on: boolean; confirmed?: boolean }): Device` (M6-S2-T06b)
-  - `device.add` in `src/controller/devices/calls.ts`: `device.add({ path: string }): Device` (M6-S2-T05b)
-  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
-  - `selectProject` in `src/cli/select.ts`: `selectProject(name: string, projects: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
+  - `selectProject` in `src/cli/select.ts`: `selectProject(name: string, projects: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `table` in `src/cli/output.ts`: `table(columns: string[], rows: string[][]): string` (M3-S2-T04)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
+  - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
 
 **Goal.** A person lists the devices and gives or ends a permission from the command line, with the risks in view.
 
@@ -588,7 +597,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code
 5. After the row, print a line `  <problem>` and a line `  also <identity>` for each additional identity. Print each name with `inlineOutside` (DEV-6). For `serialDevices.known: false`, print `The list of devices is not known. Cause: <cause>` and give the exit code 2.
 6. `selectDevice` accepts the identity, the path, or the start of a name. Two hits give `ambiguous` with the two identities in the message, and the command makes no call (CLI-2).
 7. `device share` prints each text of `permissionFacts` on standard error, then asks `Give <device> to <target>? [y/N]`. Only `y` or `yes` calls `device.share` with `confirmed: true`. Without a terminal, call `confirmation.add` with the method, these parameters and `effect: ""`, and give the exit code 3 (CLI-53). Without a fact, and for `--off`, ask nothing.
-8. `device add <path>` calls `device.add` and prints `Added <name> with the device port <port>.`
+8. `device add <path>` calls `device.add` with `{ path }`, which gives a `Device`, and prints `Added <name> with the device port <port>.` In the end-to-end test, each command gets `MINDHEAD_HOME` as `target.home`.
 
 **Tests**
 
@@ -599,7 +608,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code
 | `DEV-44: a device without a serial number shows what the permission includes` | same | With the identity `socket:1a86:7523:1-2:00` and the answer `n`, the output has the text of step 1 with `1a86:7523` and `1-2` before `[y/N]`, and `RecordingTarget.calls` has no `device.share`. |
 | `DEV-16: a remote host shows the text about its administrator` | same | A workspace on the host `lab` with `ssh` gives `The administrator of the host lab can use this device during a session.` A workspace on a host without `ssh` gives no text and no question. |
 | `DEV-14: a board with its own USB shows the risk before the question` | same | With `ownUsb: true` and the answer `y`, the text `can act as a keyboard` is before `[y/N]`, and the call has `confirmed: true`. Without a terminal, the calls have `confirmation.add` and no `device.share`, and the exit code is 3. |
-| `CLI-31: device share gives and ends a permission of a project` | `tests/e2e/devices.test.ts` | `runCli(["device", "share", <path>, "--project", <project of dev-a>])` with the input `y` in a pseudo terminal has the exit code 0. The program of T06b in `dev-a` reaches the pair, and in `dev-b` of a different project it prints `refused`. After `--off`, it prints `refused` in `dev-a`, and `runCli(["devices", "--json"])` has `projects` `[]`. |
+| `CLI-31: device share gives and ends a permission of a project` | `tests/e2e/devices.test.ts` | `runWithAnswer(["bun", "src/cli/main.ts", "device", "share", <path>, "--project", <project of dev-a>], ["y"])` has the exit code 0. The program of T06b in `dev-a` reaches the pair, and in `dev-b` of a different project it prints `refused`. After `runCli` with the same words and `--off`, it prints `refused` in `dev-a`, and `runCli(["devices", "--json"])` has `projects` `[]`. |
 
 **Acceptance**
 
@@ -687,7 +696,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `openSerialPort` in `src/controller/devices/serial-port.ts`: `openSerialPort(path: string): Promise<Outcome<SerialPort, "absent" | "no_access" | "in_use" | "not_a_device" | "open_failed">>` (M6-S2-T01b)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions` (M6-S2-T03)
-  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
+  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
 
 **Goal.** A program sets the speed and the format of the line through the connection, and learns the value that is in effect.
 
@@ -908,7 +917,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `FoundDevice` in `src/controller/devices/find-devices.ts`: `type FoundDevice = { path: string; name: string; identity: string; socket?: string; ownUsb: boolean }` (M6-S2-T04)
   - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddDeviceRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }` (M6-S2-T05)
-  - `deviceKind` in `src/shared/records/connections.ts`: `const deviceKind: RecordKind<DeviceRecord> // key: deviceIdentity; fields: name, devicePort, additionalIdentities` (M0-S3-T05)
+  - `deviceKind` in `src/shared/records/connections.ts`: `const deviceKind: RecordKind<DeviceRecord>` (M0-S3-T05b)
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions` (M6-S2-T03)
   - `SessionDeps` in `src/controller/devices/device-sessions.ts`: `type SessionDeps = { deviceAt(port: number): Outcome<Found<{ id: string; path: string }>>; mayUse(workspaceId: string, deviceId: string): Outcome<true, "no_permission">; findNow(): Promise<Outcome<FoundDevice[]>>; open: typeof openSerialPort; clock: Clock }` (M6-S2-T10)
   - `Controller.devicePermissions` in `src/controller/components/start-controller.ts`: `devicePermissions: DevicePermissions // a member of Controller` (M6-S2-T06)
@@ -1005,7 +1014,7 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Gives:
   - `DeviceSessions.endByPerson` in `src/controller/devices/device-sessions.ts`: `endByPerson(deviceId: string): { ended?: { workspaceId: string } } // a member of DeviceSessions`
 - Uses:
-  - `DeviceSessions` in `src/controller/devices/device-sessions.ts`: `interface DeviceSessions { openerFor(workspaceId: string): (port: number, channel: ForwardChannel) => Promise<Outcome<ForwardSocket, "no_device">>; user(deviceId: string): { workspaceId: string; since: number } | undefined; end(deviceId: string): void; onChange(run: () => void): () => void }` (M6-S2-T03)
+  - `DeviceSessions` in `src/controller/devices/device-sessions.ts`: `interface DeviceSessions { openerFor(workspaceId: string): DeviceOpener; user(deviceId: string): { workspaceId: string; since: number } | undefined; end(deviceId: string): void; onChange(run: () => void): () => void }` (M6-S2-T03)
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions` (M6-S2-T03)
   - `Controller.devicePermissions` in `src/controller/components/start-controller.ts`: `devicePermissions: DevicePermissions // a member of Controller` (M6-S2-T06)
   - `DevicePermissions` in `src/controller/devices/device-permissions.ts`: `interface DevicePermissions { mayUse(workspaceId: string, id: string): Outcome<true, "no_permission">; put(change: PermissionChange): PermissionResult; of(id: string): PermissionScopes; suspend(id: string): PermissionResult; onChange(run: (id: string) => void): () => void }` (M6-S2-T06)
@@ -1072,6 +1081,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `calls.ts`, add the handler `device.end`. An absent device gives `object-not-known`. Else it calls `endByPerson` and gives `deviceObject`. A device without a session gives `success` too.
 2. Add no request of a supervisor for it: the link refuses it as an unknown request (DEV-47).
 3. In `devices.ts`, add `device end <device>`. It reads the `user` of the device from the state before the call. It prints `The session of <workspace> on <device> ended. The permission stays.`, or `<device> has no session.` without a user.
+4. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 
@@ -1155,7 +1165,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `deviceState` in `src/shared/devices.ts`: `deviceState(device: Device, list: { known: boolean }, viewer?: string): DeviceState`
   - `deviceStateText` in `src/shared/devices.ts`: `deviceStateText(state: DeviceState, userName?: string): string`
 - Uses:
-  - `Device` in `src/shared/api/types.ts`: `type Device = { id: string; name: string; path?: string; present: boolean; port?: number; workspaces: string[]; projects: string[]; user?: { workspaceId: string; since: string }; ownUsb: boolean; identities: string[]; problem?: string }` (M4-S1-T01)
+  - `Device` in `src/shared/api/types.ts`: `type Device = z.infer<typeof deviceSchema>` (M4-S1-T06b)
   - `serialDevices` in `src/shared/api/types.ts`: `serialDevices: { known: boolean; cause?: string } // a field of the object server of the state, an addition to the specification` (M6-S2-T05b)
   - `DEVICE_COMMANDS` in `src/cli/commands/devices.ts`: `const DEVICE_COMMANDS: CommandSpec[]` (M6-S2-T07)
 
@@ -1194,36 +1204,38 @@ Expected: `1 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 - Implements: DEV-18, DEV-21
 - Secondary: AGC-39, DEV-22
 - Read: docs/specs/workspaces/devices.md section 4.7; docs/specs/interfaces/agent-command.md requirement AGC-39 and its row in section 7
-- Files: change `src/controller/agent-command/dispatch.ts`; change `src/controller/agent-command/resources.ts`; change `src/controller/agent-command/resources.test.ts`; change `src/agentcmd/commands/status.ts`; change `src/controller/devices/port-sync.ts`; change `tests/e2e/devices.test.ts`
-- Gives: none
+- Files: change `src/controller/agent-command/resources.ts`; change `src/controller/agent-command/resources.test.ts`; change `src/agentcmd/commands/status.ts`; change `src/controller/devices/port-sync.ts`; change `tests/e2e/devices.test.ts`
+- Gives:
+  - `listDevices` in `src/controller/agent-command/resources.ts`: `listDevices(ctx: AgentCommandContext, caller: AgentCaller): Promise<Outcome<{ devices: { name: string; address: string; state: string; user?: string; cause?: string }[] }>>`
 - Uses:
-  - `listDevices` in `src/controller/agent-command/resources.ts`: `listDevices(ctx: AgentCommandContext, caller: Caller): Promise<Outcome<unknown>>` (M5-S1-T12)
-  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { store: Store; clock: Clock; ids: IdSource; deviceUsers(): Map<string, string> }` (M5-S1-T12)
+  - `listDevices` in `src/controller/agent-command/resources.ts`: `listDevices(ctx: AgentCommandContext, caller: AgentCaller): Promise<Outcome<{ devices: { name: string; port: number; user?: string }[] }>> // no user: the device is free` (M5-S1-T12)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `deviceState` in `src/shared/devices.ts`: `deviceState(device: Device, list: { known: boolean }, viewer?: string): DeviceState` (M6-S2-T13b)
   - `deviceStateText` in `src/shared/devices.ts`: `deviceStateText(state: DeviceState, userName?: string): string` (M6-S2-T13b)
   - `Controller.deviceNotes` in `src/controller/components/start-controller.ts`: `deviceNotes: DeviceNotes // a member of Controller` (M6-S2-T06b)
   - `startPortSync` in `src/controller/devices/port-sync.ts`: `startPortSync(controller: Controller): () => void` (M6-S2-T06b)
-  - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05)
+  - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05b)
   - `device.share` in `src/controller/devices/calls.ts`: `device.share({ id: string; workspaceId?: string; projectId?: string; on: boolean; confirmed?: boolean }): Device` (M6-S2-T06b)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `deviceUsers` in `src/controller/agent-command/resources.ts`: `deviceUsers: { read(controller: Controller): Map<string, string> } // device identity to the workspace that uses it; empty until M6-S2` (M5-S1-T12)
 
 **Goal.** The agent sees its own devices with their live state, and learns that a program holds the device port.
 
 **Steps**
-1. In `resources.ts`, let `listDevices` give only the devices for which `mayUse` gives `success` (DEV-18). Each item is `{ name, address, state, user?, cause? }`: the address `rfc2217://localhost:<port>`, the state of `deviceState` with the workspace as the viewer, the name of the user workspace, and the texts of `deviceNotes.of(id, workspaceId)`.
-2. Replace the device-user lookup member of `AgentCommandContext` with the member in step 3.
-3. The context gets the member `devices: { list: DeviceList; permissions: DevicePermissions; sessions: DeviceSessions; notes: DeviceNotes }` in its place, and the bench of the test gives one with the real objects and a serial pair.
+1. In `resources.ts`, let `listDevices` give only the devices for which `mayUse` of `ctx.controller.devicePermissions` gives `success` (DEV-18). Each item is `{ name, address, state, user?, cause? }`: the address `rfc2217://localhost:<port>`, the state of `deviceState` with the workspace as the viewer, the name of the user workspace, and the texts of `deviceNotes.of(id, workspaceId)`.
+2. Let `deviceUsers.read(controller)` give one entry for each device with a session: its identity, and the `workspaceId` of `controller.deviceSessions.user(id)`. `listDevices` takes the user from it.
+3. In `resources.test.ts`, change the earlier test `AGC-39: devices shows the address and the user of a shared device` to the new line of the next step. Its device is a serial pair that `controller.deviceList.add` put into the list of the bench.
 4. In `status.ts`, let `mindhead devices` print for each item `<name>  <address>  <state text>`, and the cause in the next line with two spaces before it. Without an item, it prints `No device is shared with this workspace.`
 5. In `port-sync.ts`, read the result of `devices.put`. For `listening: false`, set the note `workspace:<id>` of the device: `The port <n> is in use by a program in the workspace.` Call `person.tell` one time with the key `device-port:<id>:<n>`, this text as `what`, the cause of the supervisor as `cause`, and `nextStep` `Stop the program that uses port <n> in <workspace>.` (DEV-21).
 6. While a conflict stays, send `devices.put` again each `PORT_CONFLICT_RETRY_MS = 30000 // addition to the specification`. With `listening: true`, remove the note and call `person.end`.
+7. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `AGC-39: the user of a device comes from a real session` | `src/controller/agent-command/resources.test.ts` | `api-1` and `posts-1` have a permission for one device, and `api-1` has a session of `createDeviceSessions`. `mindhead devices` in `posts-1` prints exactly one line, with `rfc2217://localhost:2217` and `in use by api-1`. |
+| `AGC-39: the user of a device comes from a real session` | `src/controller/agent-command/resources.test.ts` | `api-1` and `posts-1` of `startAgentBench` have a permission for one device that is a serial pair, and `api-1` has a session of `controller.deviceSessions.openerFor`. `mindhead devices` in `posts-1` prints exactly one line, with `rfc2217://localhost:2217` and `in use by api-1`. |
 | `DEV-18: an agent sees only its own devices` | `tests/e2e/devices.test.ts` | Two devices are in the state and one is given to `dev-a`. `runPrompt` of `mindhead devices` in `dev-a` prints one line that contains `rfc2217://`, and in `dev-b` it prints `No device is shared with this workspace.` |
 | `DEV-21 DEV-22: a used device port is told to the person and the agent` | same | `python3 -m http.server 2217 --bind 127.0.0.1` runs in `dev-b` before two devices are given. A program in `dev-b` reaches the second device at 2218. `runPrompt` of `mindhead devices` and `runCli(["devices"])` contain `The port 2217 is in use by a program in the workspace.` |
 
@@ -1235,7 +1247,7 @@ bun test tests/e2e/devices.test.ts
 bun run check
 ```
 
-Expected: `6 pass`, `0 fail`; `7 pass`, `0 fail` for each test target; exit code 0.
+Expected: `7 pass`, `0 fail`; `7 pass`, `0 fail` for each test target; exit code 0.
 
 **Done when**
 - [ ] The agent gets no name of a device without a permission.
@@ -1253,17 +1265,17 @@ Expected: `6 pass`, `0 fail`; `7 pass`, `0 fail` for each test target; exit code
   - `DevicesPanel` in `src/window/devices/devices-panel.tsx`: `DevicesPanel(props: { workspaceId?: string }): ReactNode`
 - Uses:
   - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
-  - `SETTINGS_PARTS` in `src/window/navigation/setting-places.ts`: `const SETTINGS_PARTS: string[]` (M4-S3-T11)
-  - `Device` in `src/shared/api/types.ts`: `type Device = { id: string; name: string; path?: string; present: boolean; port?: number; workspaces: string[]; projects: string[]; user?: { workspaceId: string; since: string }; ownUsb: boolean; identities: string[]; problem?: string }` (M4-S1-T01)
+  - `SETTINGS_PARTS` in `src/window/navigation/setting-places.ts`: `const SETTINGS_PARTS: readonly { part: string; name: string }[]` (M4-S3-T11)
   - `serialDevices` in `src/shared/api/types.ts`: `serialDevices: { known: boolean; cause?: string } // a field of the object server of the state, an addition to the specification` (M6-S2-T05b)
   - `deviceState` in `src/shared/devices.ts`: `deviceState(device: Device, list: { known: boolean }, viewer?: string): DeviceState` (M6-S2-T13b)
   - `deviceStateText` in `src/shared/devices.ts`: `deviceStateText(state: DeviceState, userName?: string): string` (M6-S2-T13b)
   - `permissionFacts` in `src/shared/device-facts.ts`: `permissionFacts(device: Device, remoteHosts: string[]): string[]` (M6-S2-T07)
   - `deviceTargetHosts` in `src/shared/device-facts.ts`: `deviceTargetHosts(objects: StateObjects, target: { workspaceId?: string; projectId?: string }): string[]` (M6-S2-T07)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: "idle" | "busy" | "done" | "failed" | "not-known"; error?: ApiError }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: string; error?: ApiError; onRetry(): void }): ReactNode` (M4-S2-T10)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; answer(method: string, result: unknown): void; requests: { method: string; params: unknown }[] }` (M4-S2-T04)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
 
 **Goal.** The settings have a page with the devices, and a person gives and ends a permission there after the facts are shown.
 
@@ -1273,7 +1285,7 @@ Expected: `6 pass`, `0 fail`; `7 pass`, `0 fail` for each test target; exit code
 3. Each device has a `<select>` with the label `Give <device> to`, with one entry for each workspace and each project (`project <name>`), and the button `Give`. `workspaceId` is the first selection if it is there. A give with a text of `permissionFacts` opens a `<dialog>` with these texts and the buttons `Give permission` and `Cancel`.
 4. Only `Give permission`, or `Give` without a text, runs `device.share` with `confirmed: true`. Each permission that is there has the button `End permission of <name>`, which runs `device.share` with `on: false`.
 5. A device with a session has the button `End session` (`device.end`), and each additional identity has the button `Delete <identity>` (`device.forget`). Each button uses `useAction` and shows its error with `ActionResult`.
-6. Add the part `devices` to `SETTINGS_PARTS` in `setting-places.ts`. In `settings-page.tsx`, call `registerSettingsPart("devices", DevicesPanel)`. M6-S8b puts the same panel into the Environment view with a `workspaceId`.
+6. Add `{ part: "devices", name: "Devices" }` to `SETTINGS_PARTS` in `setting-places.ts`. In `settings-page.tsx`, call `registerSettingsPart("devices", () => <DevicesPanel />)`. M6-S8b puts the same panel into the Environment view with a `workspaceId`.
 
 **Tests**
 
@@ -1317,18 +1329,17 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `makeUsbTree` in `src/testing/usb-tree.ts`: `makeUsbTree(devices: { name: string; target?: string; maker?: string; product?: string; serial?: string; socket?: string; interface?: string; title?: string }[]): Promise<{ devRoot: string; sysRoot: string }>` (M6-S2-T04)
   - `device.share` in `src/controller/devices/calls.ts`: `device.share({ id: string; workspaceId?: string; projectId?: string; on: boolean; confirmed?: boolean }): Device` (M6-S2-T06b)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: { args: string[]; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<CommandOutput, EngineRefusal>>` (M1-S1-T07)
-  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget): Controller` (M3-S3-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `mindhead devices` in `src/cli/commands/devices.ts`: `mindhead devices` (M6-S2-T07)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[]; env?: Record<string, string> }): Promise<Controller>` (M6-S2-T06b)
+  - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): { entries: LogEntry[]; unreadable: number }` (M0-S4-T04)
 
 **Goal.** A client that acts as a real load tool uses the device in a workspace, and one script shows the deliveries of the sprint.
 
 **Steps**
 1. In `rfc2217-client.ts`, write a program for `bun` without an import. It reads the port and the reset steps as JSON from its two arguments, connects to `127.0.0.1:<port>`, sends the options of pyserial (`WILL 44`, `DO 0`, `WILL 0`, `DO 3`, `WILL 3`) and waits for `DO 44`.
 2. It then sets 115200, 8, none, 1 and does the reset steps with their delays. It waits for the answer after each command, sends the 4 bytes `C0 00 08 C0`, reads 4 bytes and prints them as hexadecimal. An answer that does not come in 3 seconds ends the program with the exit code 1 and `no answer to code <n>`.
-3. In the test, build this file with `Bun.build` to one text, write it to `/tmp/client.js` of the main container with `changeEngine` and `exec -i ... tee`, and start it with `runPrompt` and `bun /tmp/client.js 2217 '<CLASSIC_RESET as JSON>'`. The test reads `received()` of the pair and answers `C0 01 08 C0` with `send`.
-4. In `device-sessions.ts`, log each call of `setLines` with the level `debug` and the text `device lines dtr=<on|off> rts=<on|off>`, and no data of the device (DGN-7).
+3. In the test, start the controller with `targetController(target, { env: { MINDHEAD_TEST_DEVICE_ROOT } })`, call `controller.logger.setLevel("debug")`, and give the permission with `runCli`. Build the client with `Bun.build` to one text and write it with `workspace.exec(["sh", "-c", "echo <base64> | base64 -d > /tmp/client.js"])`.
+4. Start the client with `runPrompt` and `bun /tmp/client.js 2217 '<CLASSIC_RESET as JSON>'`. The test reads `received()` of the pair and answers `C0 01 08 C0` with `send`. In `device-sessions.ts`, log each call of `setLines` with the level `debug` and the message `device lines dtr=<on|off> rts=<on|off>`, and no data of the device (DGN-7). The second test reads the messages with `readLogEntries`.
 5. Create `scripts/dev/demo-m6-s2.ts` with `dist/mindhead`, a temporary `MINDHEAD_HOME`, a serial pair, and the workspaces `demo-a` and `demo-b` of the scripted harness. STEP 1 adds the device and prints `mindhead devices`. STEP 2 connects from `demo-a` without a permission and prints `refused`.
 6. STEP 3 gives the permission to `demo-a` and prints the text that the pair received. STEP 4 removes the pair for 2 seconds during a session and prints a text after its return. STEP 5 runs `mindhead device end`, gives the permission to `demo-b` and prints that `demo-b` has the session.
 7. The script prints `STEP <n> OK: <text>` after each step and `M6-S2 DEMO PASSED` as its last line, removes its workspaces with `mindhead rm <name> --discard`, and exits with 1 at the first step that fails.

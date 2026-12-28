@@ -5,7 +5,7 @@ Sprint: M6-S1
 Depends on: M5-S12
 Requirements: CLI 30; PRT 1-18, 20-39
 Specifications: docs/specs/interfaces/command-line.md, docs/specs/workspaces/ports.md
-Tasks: 17
+Tasks: 18
 New dependencies: none
 
 ## Goal
@@ -33,7 +33,7 @@ Expected: exit code 0; at least one test for each of the two requirements (the f
 - D4: The local port obeys table 1 of Ports, and a person can request an exact one (M6-S1-T06, M6-S1-T09, M6-S1-T09b).
 - D5: A restart, a stop and a lost link keep or end a forward as PRT-25 to PRT-34 give (M6-S1-T11, M6-S1-T12).
 - D6: The connection limit and the limit of unconfirmed data hold (M6-S1-T13).
-- D7: `mindhead ports`, `mindhead forward` and the window show and change the forwards (M6-S1-T08, M6-S1-T14).
+- D7: `mindhead ports`, `mindhead forward` and the window show and change the forwards (M6-S1-T08, M6-S1-T14, M6-S1-T14b).
 
 ## Tasks
 
@@ -45,7 +45,7 @@ Expected: exit code 0; at least one test for each of the two requirements (the f
 - Read: docs/specs/workspaces/ports.md sections 4.2 and 4.3
 - Files: create `src/controller/ports/forward-listener.ts`; create `src/controller/ports/workspace-channel.ts`; create `src/controller/ports/forward-listener.test.ts`; change `src/testing/scripted-workspace.ts`; create `tests/e2e/ports.test.ts`
 - Gives:
-  - `WorkspaceChannel` in `src/controller/ports/workspace-channel.ts`: `type WorkspaceChannel = { write(bytes: Uint8Array): void; end(): void; reset(): void; onData(run: (bytes: Uint8Array) => void): void; onEnd(run: () => void): void; onReset(run: (cause: string) => void): void }`
+  - `WorkspaceChannel` in `src/controller/ports/workspace-channel.ts`: `type WorkspaceChannel = { write(bytes: Uint8Array): void; end(): void; reset(): void; drained(): void; onData(run: (bytes: Uint8Array) => number): void; onPause(run: (paused: boolean) => void): void; onEnd(run: () => void): void; onReset(run: (cause: string) => void): void }`
   - `ConnectToWorkspace` in `src/controller/ports/workspace-channel.ts`: `type ConnectToWorkspace = () => Promise<Outcome<WorkspaceChannel, "no_listener" | "refused">>`
   - `workspaceChannelMaker` in `src/controller/ports/workspace-channel.ts`: `workspaceChannelMaker(controller: Controller, workspaceId: string, port: number): ConnectToWorkspace`
   - `ListenFailure` in `src/controller/ports/forward-listener.ts`: `type ListenFailure = "port_in_use" | "no_permission" | "listen_failed"`
@@ -55,29 +55,27 @@ Expected: exit code 0; at least one test for each of the two requirements (the f
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>`
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>`
 - Uses:
-  - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01)
-  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
-  - `ForwardChannel` in `src/shared/forward-channel.ts`: `class ForwardChannel { fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; fromLink(kind: 3 | 4, payload: Uint8Array): void; isClosed(): boolean }` (M2-S6-T01)
-  - `linkOf` in `src/controller/lifecycle/control.ts`: `linkOf(controller: Controller, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
-  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget): Controller` (M3-S3-T02)
+  - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01c)
+  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
+  - `ForwardChannel` in `src/shared/forward-channel.ts`: `interface ForwardChannel { readonly channel: number; fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; isClosed(): boolean }` (M2-S6-T01)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `ScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `type ScriptedWorkspace = { id: string; name: string; project: string }` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `ScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `type ScriptedWorkspace = { id: string; name: string; home: string; client: ApiClient; exec(argv: string[]): Promise<{ exitCode: number; stdout: string }>; type(text: string): Promise<void>; output(): string; workspace(): Promise<Workspace>; close(): void }` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
-  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
 
 **Goal.** A program on the machine of the person reaches a server in a workspace through one listener. This is the thin slice. Records and commands come later.
 
 **Steps**
-1. In `workspace-channel.ts`, export `WorkspaceChannel`, `ConnectToWorkspace` and `workspaceChannelMaker`. Its function takes the link with `linkOf(controller, workspaceId)`. Without a link it gives `unknown("connection_lost", "The link of the workspace is down.")`.
-2. With a link, call `openForward(link, port, socket)`, where `socket` is a `ForwardSocket` whose `write`, `end` and `reset` call the three listeners of the channel. A `failure` of `openForward` whose message starts with `no_listener` gives `failure("no_listener", ...)`, and each other one `failure("refused", ...)`. An `unknown` stays `unknown` with its cause.
-3. In `forward-listener.ts`, export `openForwardListener`. It makes two servers with `createServer({ allowHalfOpen: true })` of `node:net` and gives each to `listen`: first `127.0.0.1` with `localPort`, then `::1` with the number that the first one got. After a failure of one address, close the other server.
-4. The default `listen` calls `server.listen({ port, host: address, ipv6Only: true })`. `EADDRINUSE` gives `port_in_use`, `EACCES` gives `no_permission`, `EADDRNOTAVAIL` and `EAFNOSUPPORT` give `no_address`, and each other error `listen_failed`, each with the text of the error.
-5. `no_address` for `::1` means that the machine has no IPv6: keep the server on `127.0.0.1` and give `success` with one address (PRT-13). `no_address` for `127.0.0.1` gives `listen_failed`.
-6. Join each accepted socket and its channel in both directions. An end of one side goes to the other as an end. A reset goes to the other side as a reset (`socket.resetAndDestroy()` and `channel.reset()`). If `connect` gives `failure` or `unknown`, reset the accepted socket.
-7. In `scripted-workspace.ts`, add `runPrompt`. It counts the prompts of each workspace from 1 (the task prompt). It sends `$ (<command>) > /tmp/prompt.out 2>&1` with `runCli(["send", workspace.name, ...], { home: target.home })`, waits with `waitForMarker(workspace, n)`, and reads `/tmp/prompt.out` with `readEngine` and `exec <main container> cat`. Each step without `success` gives `not_run`.
+1. In `workspace-channel.ts`, export `WorkspaceChannel`, `ConnectToWorkspace` and `workspaceChannelMaker`. Its function takes the link with `linkToWorkspace(controller, workspaceId)`. A `failure` of `linkToWorkspace` gives `unknown("connection_lost", "The link of the workspace is down.")`.
+2. After a `success`, call `openForward(link, port, socket)`. `socket` is a `ForwardSocket` whose `write`, `end`, `reset`, `pause` and `resume` call the listeners of the channel. The function of `onData` gives the number of bytes that its reader did not write yet: `write` gives `true` for 0, `waiting` gives the last number, and `drained()` sets it to 0 and runs the function of `onDrain`.
+3. A `failure` of `openForward` whose message starts with `no_listener` gives `failure("no_listener", ...)`, and each other one `failure("refused", ...)`. An `unknown` stays `unknown` with its cause. `write`, `end` and `reset` of the channel call `fromSocket`, `socketEnded` and `socketBroke` of the `ForwardChannel`.
+4. In `forward-listener.ts`, export `openForwardListener`. It makes two servers with `createServer({ allowHalfOpen: true })` of `node:net` and gives each to `listen`: first `127.0.0.1` with `localPort`, then `::1` with the number that the first one got. After a failure of one address, close the other server.
+5. The default `listen` calls `server.listen({ port, host: address, ipv6Only: true })`. `EADDRINUSE` gives `port_in_use`, `EACCES` `no_permission`, `EADDRNOTAVAIL` and `EAFNOSUPPORT` `no_address`, each other error `listen_failed`. `no_address` for `::1` keeps the first server and gives `success` with one address (PRT-13); for `127.0.0.1` it gives `listen_failed`.
+6. Join each accepted socket and its channel. An end of one side goes to the other as an end, a reset as a reset (`socket.resetAndDestroy()` and `channel.reset()`). The function of `onData` writes to the socket and gives `socket.writableLength`. The event `drain` calls `channel.drained()`, and `onPause` pauses or resumes the socket. If `connect` gives `failure` or `unknown`, reset the socket.
+7. In `scripted-workspace.ts`, add `runPrompt`. It counts the prompts of each workspace from 1 (the task prompt), sends `$ (<command>) > /tmp/prompt.out 2>&1` with `runCli(["send", workspace.name, ...], { home: target.home })`, waits with `waitForMarker(workspace, n)`, and gives the `stdout` of `workspace.exec(["cat", "/tmp/prompt.out"])`. Each other result gives `not_run`.
 8. Add `startWebServer`. It calls `runPrompt` with `mkdir -p /tmp/w<port> && echo <text> > /tmp/w<port>/who && (python3 -m http.server <port> --bind <address> --directory /tmp/w<port> &)`. Thus `GET /who` of this server gives the text.
 
 **Tests**
@@ -87,7 +85,7 @@ Expected: exit code 0; at least one test for each of the two requirements (the f
 | `PRT-11: a forward listens on the two loopback addresses only` | `src/controller/ports/forward-listener.test.ts` | `connect` gives a channel that sends each byte back. `addresses` is `["127.0.0.1", "::1"]`. A connection to each address sends `ping` and gets `ping`. The rows with the state `0A` that are new in `/proc/net/tcp` and `/proc/net/tcp6` are exactly these two addresses with `localPort`. |
 | `PRT-13: a machine without IPv6 gets a listener on 127.0.0.1` | same | With a `listen` that gives `failure("no_address", ...)` for `::1`, the result is `success` with `addresses` `["127.0.0.1"]`, and a connection to `127.0.0.1` gets `ping` back. |
 | `PRT-11: a used address gives port_in_use and leaves no listener` | same | A server of the test holds `::1` at the number `p`. `openForwardListener(p, connect)` gives `failure` with `port_in_use`, and a connection to `127.0.0.1:p` gets `ECONNREFUSED`. |
-| `PRT-11: a server in the workspace answers through a forward` | `tests/e2e/ports.test.ts` | In `forEachTarget("ports", ...)`, start the workspace `ports-<runId>` with the prompt `$ true` and `startWebServer` with port 3000, `127.0.0.1` and `one`. After `openForwardListener(0, workspaceChannelMaker(targetController(target), id, 3000))`, `GET /who` at `127.0.0.1` and at `[::1]` each gives 200 and `one`. |
+| `PRT-11: a server in the workspace answers through a forward` | `tests/e2e/ports.test.ts` | In `forEachTarget("ports", ...)`, `beforeAll` calls `targetController(target)` and then starts the workspace `ports-<runId>` with `startScriptedWorkspace` and the prompt `$ true`. After `startWebServer` with port 3000, `127.0.0.1` and `one`, and `openForwardListener(0, workspaceChannelMaker(controller, workspace.id, 3000))`, `GET /who` at `127.0.0.1` and at `[::1]` each gives 200 and `one`. |
 
 **Acceptance**
 
@@ -120,8 +118,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
   - `openForwardListener` in `src/controller/ports/forward-listener.ts`: `openForwardListener(localPort: number, connect: ConnectToWorkspace, listen?: ListenFunction): Promise<Outcome<ForwardListener, ListenFailure>>` (M6-S1-T01)
   - `workspaceChannelMaker` in `src/controller/ports/workspace-channel.ts`: `workspaceChannelMaker(controller: Controller, workspaceId: string, port: number): ConnectToWorkspace` (M6-S1-T01)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
-  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget): Controller` (M3-S3-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
 
 **Goal.** A forwarded connection reaches a server that listens only on `127.0.0.1` or only on `::1` of the workspace.
 
@@ -138,7 +136,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
 | `PRT-15: a server on ::1 only is reached` | `src/supervisor/ports/connect-local.test.ts` | A server of the test that sends each byte back listens on `::1` only. The result is `success`, and the socket gets `ping` back after it sent `ping`. |
 | `PRT-15: 127.0.0.1 is tried first` | same | Two servers have the same number: the one on `127.0.0.1` sends `four`, the one on `::1` sends `six`. The socket gets `four`, and the second server counts 0 connections. |
 | `PRT-15: a port without a program gives no_listener` | same | The number comes from a server that the test opened and closed. The result is `failure` with the reason `no_listener` and the message `no_listener: No program answers on port <port>.` |
-| `PRT-15: a server on ::1 in the workspace answers through a forward` | `tests/e2e/ports.test.ts` | `startWebServer` with port 3001, the address `::1` and the text `six`. `GET /who` through a forward of 3001 to `127.0.0.1` gives 200 and `six`. |
+| `PRT-15: a server on ::1 in the workspace answers through a forward` | `tests/e2e/ports.test.ts` | `startWebServer` with port 3001, the address `::1` and the text `six`. `GET /who` through `openForwardListener(0, workspaceChannelMaker(await targetController(target), workspace.id, 3001))` at `127.0.0.1` gives 200 and `six`. |
 
 **Acceptance**
 
@@ -210,35 +208,35 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: PRT-1
 - Secondary: PRT-4
 - Read: docs/specs/interfaces/link-messages.md section 4 "Ports and devices", and requirement LNK-23
-- Files: change `src/shared/ports.ts`; change `src/shared/link/event-text.ts`; create `src/supervisor/ports/port-watch.ts`; create `src/supervisor/ports/port-watch.test.ts`; change `src/supervisor/status.ts`; change `src/supervisor/status.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: change `src/shared/ports.ts`; create `src/supervisor/ports/port-watch.ts`; create `src/supervisor/ports/port-watch.test.ts`; change `src/supervisor/status.ts`; change `src/supervisor/status.test.ts`; change `src/supervisor/main.ts`
 - Gives:
   - `PortsView` in `src/shared/ports.ts`: `type PortsView = { known: true; ports: WorkspacePort[] } | { known: false; cause: string }`
   - `applyPortsChange` in `src/shared/ports.ts`: `applyPortsChange(present: Map<string, unknown>, change: { full: boolean; set: Record<string, unknown>; removed: string[] }): Outcome<{ values: Map<string, unknown>; view: PortsView }, "bad_event">`
   - `watchPorts` in `src/supervisor/ports/port-watch.ts`: `watchPorts(read: () => Promise<Outcome<WorkspacePort[], string>>, clock: Clock, publish: (values: Map<string, unknown>) => void): { stop(): void; values(): Map<string, unknown> }`
+  - `portsPart` in `src/supervisor/ports/port-watch.ts`: `portsPart(deps: { clock: Clock; read(): Promise<Outcome<WorkspacePort[], string>> }): SupervisorPart`
 - Uses:
   - `WorkspacePort` in `src/shared/ports.ts`: `type WorkspacePort = { port: number; address: "loopback" | "all" | "other"; program?: string }` (M6-S1-T03)
   - `readListeningPorts` in `src/supervisor/ports/listening-ports.ts`: `readListeningPorts(procRoot: string, hiddenPorts: ReadonlySet<number>): Promise<Outcome<WorkspacePort[], "not_readable">>` (M6-S1-T03)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
-  - `readStatusEvent` in `src/shared/event-text.ts`: `readStatusEvent(name: string, changes: unknown): Outcome<StatusEvent, "bad_event">` (M2-S6-T12)
-  - `parseListeners` in `src/supervisor/status.ts`: `parseListeners(tcp: string, tcp6: string): number[]` (M2-S5-T13)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `SupervisorStatus` in `src/supervisor/status.ts`: `class SupervisorStatus implements SupervisorPart { constructor(deps: { clock: Clock; terminals(): TerminalDetails[]; readPorts(): Promise<Outcome<number[], string>> }); terminalsChanged(): void; start(): void; stop(): void }` (M2-S6-T08)
 
 **Goal.** The supervisor tells the controller of a changed port list at most one second after the change.
 
 **Steps**
 1. The event `ports` carries a map of texts to values. A known list has the entry `list: "known"` and one entry for each port, with the number as its key and a `WorkspacePort` as its value. A list that is not known has only the entry `list: <cause>`.
 2. In `src/shared/ports.ts`, export `PortsView` and the pure function `applyPortsChange`. With `full` it starts with an empty map, else with `present`. It applies `set` and `removed`, checks each port with `workspacePortSchema`, and gives the new map with its view, sorted by number. A value that does not fit gives `failure("bad_event", ...)`.
-3. In `src/shared/link/event-text.ts`, let `readStatusEvent` check the event `ports` with `applyPortsChange` and an empty map. Its earlier form with a list of numbers goes away. A program name becomes `outsideText(name, "agent")` there.
-4. In `port-watch.ts`, export `watchPorts`. It reads immediately and then each `PORT_READ_INTERVAL_MS = 1000 // PRT-1` after the end of the read before, and calls `publish` with the values of the first step after each read. `StateEvents.publish` sends only the differences (LNK-23).
-5. In `status.ts`, remove `parseListeners` and the read of the ports each 2 seconds. In `status.test.ts`, use a new terminal in the place of the new port in the test `CMP-7: only a change gives an event`.
-6. In `supervisor.ts`, start `watchPorts` in `startSupervisor` with `() => readListeningPorts("/proc", hiddenPorts)` and `(values) => stateEvents.publish("ports", values)`. `hiddenPorts` is an empty `Set` until M6-S2 fills it. The field `ports` of the answer to `hello` is `Object.fromEntries(watch.values())`.
+3. In `port-watch.ts`, export `watchPorts`. It reads immediately and then each `PORT_READ_INTERVAL_MS = 1000 // PRT-1` after the end of the read before, and calls `publish` with the values of the first step after each read.
+4. In the same file, export `portsPart`. `onStart(events)` starts `watchPorts` with `(values) => events.publish("ports", values)`. `StateEvents.publish` sends only the differences (LNK-23). `hello()` gives the field `ports` as `Object.fromEntries(watch.values())`.
+5. In `status.ts`, remove the function `readPorts` from the constructor of `SupervisorStatus`, and its read of the ports each 2 seconds. Remove the function that parsed the port table, and its test `CMP-7: the port table gives the listeners` from `status.test.ts`. In the test `CMP-7: only a change gives an event`, use a new terminal in the place of the new port.
+6. In `main.ts`, add `portsPart` to the `parts` of the supervisor, with `read` as `() => readListeningPorts("/proc", hiddenPorts)`. `hiddenPorts` is an empty `Set` until M6-S2 fills it.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRT-1: a new port is sent after at most one interval` | `src/supervisor/ports/port-watch.test.ts` | With `TestClock` and a `StateEvents` whose `send` records: a port 3000 appears after the first read. After `advance(1000)`, one event `ports` has `set` with only the key `3000`. A further `advance(1000)` without a change sends no event. |
+| `PRT-1: a new port is sent after at most one interval` | `src/supervisor/ports/port-watch.test.ts` | With `TestClock` and `portsPart` whose `onStart` gets a `StateEvents` with a `send` that records: a port 3000 appears after the first read. After `advance(1000)`, one event `ports` has `changes.set` with only the key `3000`. A further `advance(1000)` without a change sends no event. |
 | `PRT-4: a failed read sends not known` | same | A read that gives `failure("x", "no table")` publishes the one entry `list: "no table"`, and `applyPortsChange` of this change gives the view `{ known: false, cause: "no table" }`. The next good read with the ports 3000 and 5432 sends the three keys `list`, `3000` and `5432`. |
 
 **Acceptance**
@@ -252,7 +250,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `PORT_READ_INTERVAL_MS` has its requirement in a comment.
-- [ ] `hello` contains the present values, so that a new link starts with a full list.
+- [ ] The answer to `hello` contains the present values, so that a new link starts with a full list.
 - [ ] No code of the supervisor reads `/proc/net/tcp` except `listening-ports.ts`.
 
 **Out of scope.** The use of the event in the controller (T05).
@@ -266,32 +264,34 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Implements: PRT-3, PRT-4
 - Secondary: PRT-1
 - Read: docs/specs/workspaces/ports.md section 4.1
-- Files: create `src/controller/ports/port-list.ts`; create `src/controller/ports/port-list.test.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/api/types.ts`; change `tests/e2e/ports.test.ts`
+- Files: create `src/controller/ports/port-list.ts`; create `src/controller/ports/port-list.test.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/api/state.ts`; change `src/controller/transport/workspace-status.ts`; change `tests/e2e/ports.test.ts`
 - Gives:
   - `PortList` in `src/controller/ports/port-list.ts`: `interface PortList { apply(event: { workspaceId: string; full: boolean; set: Record<string, unknown>; removed: string[] }): Outcome<true, "bad_event">; linkDown(workspaceId: string, cause: string): void; read(workspaceId: string): PortsView; onChange(run: (workspaceId: string) => void): () => void }`
   - `Controller.portList` in `src/controller/components/start-controller.ts`: `portList: PortList // a member of Controller`
-  - `Workspace.ports` in `src/shared/api/types.ts`: `ports: PortsView // a field of the Workspace object of the state, an addition to table 16`
+  - `Workspace.ports` in `src/shared/api/state.ts`: `ports: PortsView // a field of the Workspace object of the state, an addition to table 16`
 - Uses:
   - `PortsView` in `src/shared/ports.ts`: `type PortsView = { known: true; ports: WorkspacePort[] } | { known: false; cause: string }` (M6-S1-T04)
   - `applyPortsChange` in `src/shared/ports.ts`: `applyPortsChange(present: Map<string, unknown>, change: { full: boolean; set: Record<string, unknown>; removed: string[] }): Outcome<{ values: Map<string, unknown>; view: PortsView }, "bad_event">` (M6-S1-T04)
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(controller: Controller, listener: (event: { workspaceId: string; name: string; full: boolean; set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
-  - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Controller, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
+  - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
-  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget): Controller` (M3-S3-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `src/testing/nested-rootfs.sh`: `sh src/testing/nested-rootfs.sh <directory> // a small root file system from the programs of the main container` (M2-S10-T11)
+  - `src/testing/nested-rootfs.sh`: `sh src/testing/nested-rootfs.sh <directory>` (M2-S10-T11)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: unknown): void; apply(event: string, data: unknown): void; terminals(): TerminalInfo[]; ports(): number[]; agent(): Found<AgentStatus & { receivedAt: number }> }` (M3-S3-T08b)
 
 **Goal.** The state shows the workspace ports of each workspace less than 3 seconds after a program starts to listen.
 
 **Steps**
 1. In `port-list.ts`, export `PortList` and `createPortList(): PortList`. `apply` keeps one map for each workspace and changes it with `applyPortsChange`. A `failure` changes nothing.
 2. Before the first event, `read` gives `{ known: false, cause: "The workspace did not send its ports yet." }`. After `linkDown`, it gives `{ known: false, cause }` until the next event with `full: true`. Each change of the view calls the listeners of `onChange`.
-3. In `start-controller.ts`, make the member `portList` of `Controller`. Call `apply` for each event of `onStateEvent` with the name `ports`, and `linkDown` for each status of `onLinkStatus` other than `open`, with its cause. Log a `bad_event` with the level `warn` and without its text.
-4. In `src/shared/api/types.ts`, add the optional field `ports` with the schema of `PortsView` to `workspaceSchema` (addition to the specification: table 16 has no field for the ports).
-5. In `state.ts`, let the reader `workspace` of `STATE_READERS` put `controller.portList.read(id)` into the field `ports`. The field `program` is an outside field of the definition with the source `agent`.
+3. In `start-controller.ts`, make the member `portList` of `Controller`. Each call of `onStateEvent(controller, "ports", ...)` calls `apply` with `full: false` and the changes. The status `open` of `onLinkStatus` calls `apply` with `full: true`, `removed: []` and the field `ports` of its `hello` as `set`. Log a `bad_event` with the level `warn` and without its text.
+4. Each other status of `onLinkStatus` calls `linkDown` with its cause, or `The link of the workspace is down.` without a cause. A `hello` whose `ports` is no object calls `linkDown` with `The workspace did not send its ports yet.`
+5. In `src/shared/api/state.ts`, add the optional field `ports` with the schema of `PortsView` to the schema of `Workspace` (addition to the specification: table 16 has no field for the ports). In `src/controller/server-interface/state.ts`, let the reader `workspace` of `STATE_READERS` put `controller.portList.read(id)` into it. `program` is an outside field of the definition with the source `agent`.
+6. In `workspace-status.ts`, take a port from each item name that is a number from 1 to 65535, with each value, also from the object in the field `ports` of `hello`. An item `list` with a text other than `known` makes `ports()` not found.
 
 **Tests**
 
@@ -299,7 +299,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `PRT-4: a list before the first event is not known` | `src/controller/ports/port-list.test.ts` | `read("w1")` has `known: false` before the first event. After an event with `full: true` and port 3000 it has `known: true`. After `linkDown("w1", "no answer")` it is `{ known: false, cause: "no answer" }`. |
 | `PRT-4: a damaged event changes nothing` | same | After a full event with the port 3000, an event with the key `70000` gives `failure` with `bad_event`, and `read` still has exactly the port 3000. |
-| `PRT-1 PRT-3: the state shows each port in less than 3 seconds` | `tests/e2e/ports.test.ts` | `startWebServer` runs on `127.0.0.1:3000` and on `::1` at 3001, and `runPrompt` runs `docker run -d -p 3002:80 mindhead-test/root sleep 600`: the nested engine then listens on 3002. The test makes the image `mindhead-test/root` with `src/testing/nested-rootfs.sh`, as `tests/e2e/nested-engine.test.ts` does. The object `workspace` of the state has 3000, 3001 and 3002 in `ports` less than 3000 ms after each start, and never 2375. |
+| `PRT-1 PRT-3: the state shows each port in less than 3 seconds` | `tests/e2e/ports.test.ts` | The object `workspace` of the method `state` of `workspace.client` has 3000, 3001 and 3002 in `ports` less than 3000 ms after each start, and never 2375. `startWebServer` runs on `127.0.0.1:3000` and on `::1` at 3001, and `runPrompt` runs `docker run -d -p 3002:80 mindhead-test/root sleep 600`. The test makes this image with `src/testing/nested-rootfs.sh`, as `tests/e2e/nested-engine.test.ts` does. `beforeAll` started the controller with `targetController(target)`. |
 
 **Acceptance**
 
@@ -384,15 +384,17 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ForwardsDeps` in `src/controller/ports/forwards.ts`: `type ForwardsDeps = { store: Store; channel(workspaceId: string, port: number): ConnectToWorkspace; clock: Clock; person: PersonNotices; listen?: ListenFunction }`
   - `createForwards` in `src/controller/ports/forwards.ts`: `createForwards(deps: ForwardsDeps): Forwards`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `forwardKind` in `src/shared/records/connections.ts`: `const forwardKind: RecordKind<ForwardRecord> // key: workspaceId, workspacePort; fields: localPort, closedByPerson` (M0-S3-T05)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // fields: step 5 of M0-S3-T02, for example state, archived, projectId, hostId, name` (M0-S3-T02)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `forwardKind` in `src/shared/records/connections.ts`: `const forwardKind: RecordKind<ForwardRecord>` (M0-S3-T05b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `candidateLocalPorts` in `src/controller/ports/local-port.ts`: `candidateLocalPorts(workspacePort: number, earlier?: number): number[]` (M6-S1-T06)
   - `openAtFreePort` in `src/controller/ports/local-port.ts`: `openAtFreePort(candidates: number[], connect: ConnectToWorkspace, listen?: ListenFunction): Promise<Outcome<ForwardListener, ListenFailure>>` (M6-S1-T06)
   - `ListenFunction` in `src/controller/ports/forward-listener.ts`: `type ListenFunction = (server: Server, port: number, address: "127.0.0.1" | "::1") => Promise<Outcome<number, ListenFailure | "no_address">>` (M6-S1-T01)
   - `ListenFailure` in `src/controller/ports/forward-listener.ts`: `type ListenFailure = "port_in_use" | "no_permission" | "listen_failed"` (M6-S1-T01)
   - `ConnectToWorkspace` in `src/controller/ports/workspace-channel.ts`: `type ConnectToWorkspace = () => Promise<Outcome<WorkspaceChannel, "no_listener" | "refused">>` (M6-S1-T01)
-  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05)
+  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
 
 **Goal.** One object opens, stores and closes the forwards of all workspaces, and a workspace that does not run gets no forward.
 
@@ -410,7 +412,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `PRT-7 PRT-25: a command of a person opens and stores a forward` | `src/controller/ports/forwards.test.ts` | `open` with `by: "person"` gives a `localPort` at which a connection gets `ping` back. A second `createForwards` on the same store has one entry in `list()` with the same `port` and `localPort` and the condition `closed`. |
 | `PRT-10: a workspace that does not run gives an error` | same | For each of the stored states `stopped`, `creating` and `error`, `open` gives `failure` with `state_not_permitted`. `store.list(forwardKind)` stays empty, and the test function `listen` was called 0 times. |
-| `PRT-25: a store that refuses the write leaves no listener` | same | The store has the fault `failAtWrite: 1`. `open` gives `failure` with `not_saved`, and a connection to the number that `listen` got gives `ECONNREFUSED`. |
+| `PRT-25: a store that refuses the write leaves no listener` | same | The test opens the store with an object `faults`, writes a `running` workspace, and then sets `faults.failAtWrite = 1`. `open` gives `failure` with `not_saved`, and a connection to the number that `listen` got gives `ECONNREFUSED`. |
 
 **Acceptance**
 
@@ -448,12 +450,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `workspaceChannelMaker` in `src/controller/ports/workspace-channel.ts`: `workspaceChannelMaker(controller: Controller, workspaceId: string, port: number): ConnectToWorkspace` (M6-S1-T01)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
+  - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05b)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A client with the server token opens and closes a forward, the state shows each forward, and a request of an agent opens nothing.
 
@@ -469,8 +471,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRT-7: port.open gives the local port and the state has the forward` | `src/controller/ports/calls.test.ts` | The handler `port.open` with a running workspace gives `success` with a `localPort` from 1 to 65535. `STATE_READERS.forward(controller)` has one object with this number and the condition `open`. After `port.close`, the condition is `closed`. |
-| `PRT-7: a refusal has the code of the interface` | same | `port.open` for a stopped workspace gives `failure` with `state-not-permitted`, and for the identifier `0000000000` it gives `object-not-known`. |
+| `PRT-7: port.open gives the local port and the state has the forward` | `src/controller/ports/calls.test.ts` | A `startTestController` with a project and a `running` workspace in the store. The handler `port.open` gives `success` with a `localPort` from 1 to 65535. `STATE_READERS.forward(controller)` has one object with this number and the condition `open`. After `port.close`, the condition is `closed`. |
+| `PRT-7: a refusal has the code of the interface` | same | `port.open` for the workspace of `seed()`, which is `stopped`, gives `failure` with `state-not-permitted`, and for the identifier `0000000000` it gives `object-not-known`. |
 | `PRT-7 PRT-8: a listening port alone and a request of an agent open nothing` | `tests/e2e/ports.test.ts` | `startWebServer` listens on 5432. `runPrompt` of `mindhead forward 5432; echo "code $?"` has a last line that is not `code 0`. `runPrompt` of a `python3 -c` program that writes the line `{"method":"port.open","params":{"port":5432},"operationId":"<32 zeros>"}` to the Unix socket `/run/mindhead/guest.sock` and prints the answer gives a line with `"kind":"failure"`. The object `forward` of the state has 0 entries for the workspace. |
 
 **Acceptance**
@@ -505,12 +507,12 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail` for each test target; exit code
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01c)
   - `port.open` in `src/controller/ports/calls.ts`: `port.open({ id: string; port: number; localPort?: number }): { localPort: number; moved?: MovedForward }` (M6-S1-T07b)
   - `port.close` in `src/controller/ports/calls.ts`: `port.close({ id: string; port: number }): null` (M6-S1-T07b)
   - `PortsView` in `src/shared/ports.ts`: `type PortsView = { known: true; ports: WorkspacePort[] } | { known: false; cause: string }` (M6-S1-T04)
   - `ForwardState` in `src/shared/ports.ts`: `type ForwardState = { workspaceId: string; port: number; localPort: number; condition: "open" | "closed" | "failed"; cause?: string }` (M6-S1-T07)
-  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `table` in `src/cli/output.ts`: `table(columns: string[], rows: string[][]): string` (M3-S2-T04)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -525,6 +527,7 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail` for each test target; exit code
 5. `mindhead forward <workspace> <port>[:<local port>]` calls `port.open` and prints `Port <port> of <workspace> is at http://localhost:<local port>.` With `--off` it calls `port.close` and prints `Port <port> of <workspace> is closed.`
 6. Without a port, `forward` does the same for each workspace port of the list and prints one line for each. The exit code is that of the worst result: 2 before 1 before 0. If the list is not known, it opens nothing, prints the cause and gives the exit code 2.
 7. In `validate`, refuse a port outside 1 to 65535 with `The port must be a number from 1 to 65535.`, and a second colon or a local port together with `--off` with `Use <port> or <port>:<local port>.` (CLI-6).
+8. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 
@@ -567,8 +570,8 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail` for each test target; exit code
   - `openAtExactPort` in `src/controller/ports/local-port.ts`: `openAtExactPort(localPort: number, connect: ConnectToWorkspace, listen?: ListenFunction): Promise<Outcome<ForwardListener, ListenFailure>>` (M6-S1-T06)
   - `openAtFreePort` in `src/controller/ports/local-port.ts`: `openAtFreePort(candidates: number[], connect: ConnectToWorkspace, listen?: ListenFunction): Promise<Outcome<ForwardListener, ListenFailure>>` (M6-S1-T06)
   - `candidateLocalPorts` in `src/controller/ports/local-port.ts`: `candidateLocalPorts(workspacePort: number, earlier?: number): number[]` (M6-S1-T06)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // fields: step 5 of M0-S3-T02, for example state, archived, projectId, hostId, name` (M0-S3-T02)
-  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
 
 **Goal.** A person who requests a local port gets that number, or an error that leaves the old forward in operation.
 
@@ -628,6 +631,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. Export the pure function `forwardText(names: Map<string, string>, port: number, workspaceId: string, result: { localPort: number; moved?: MovedForward }): string`. Its first line is the line of T08.
 2. With `moved`, add the second line `Port <port> of <workspace> moved to http://localhost:<local port>.` with the values of `moved`. A workspace that the map does not have is written with its identifier.
 3. Use the function in the `run` of `forward`. The local port of the argument goes into the parameter `localPort` of `port.open`.
+4. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 
@@ -664,12 +668,12 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail` for each test target; exit code
   - `PortsView` in `src/shared/ports.ts`: `type PortsView = { known: true; ports: WorkspacePort[] } | { known: false; cause: string }` (M6-S1-T04)
   - `Forwards` in `src/controller/ports/forwards.ts`: `interface Forwards { open(request: OpenForward): Promise<Outcome<{ localPort: number; moved?: MovedForward }, ForwardRefusal>>; close(workspaceId: string, port: number, by: "person" | "controller"): Promise<Outcome<true, "not_saved">>; list(): ForwardState[]; onChange(run: () => void): () => void }` (M6-S1-T07)
   - `ForwardState` in `src/shared/ports.ts`: `type ForwardState = { workspaceId: string; port: number; localPort: number; condition: "open" | "closed" | "failed"; cause?: string }` (M6-S1-T07)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `forwardKind` in `src/shared/records/connections.ts`: `const forwardKind: RecordKind<ForwardRecord> // key: workspaceId, workspacePort; fields: localPort, closedByPerson` (M0-S3-T05)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // fields: step 5 of M0-S3-T02, for example state, archived, projectId, hostId, name` (M0-S3-T02)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord> // fields: name, source, settings, imageDigest, approvedAddresses` (M0-S3-T02)
-  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `forwardKind` in `src/shared/records/connections.ts`: `const forwardKind: RecordKind<ForwardRecord>` (M0-S3-T05b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
@@ -681,6 +685,7 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail` for each test target; exit code
 3. A `failure` or an `unknown` of one port calls `person.tell` with the key `forward-failed:<workspaceId>:<port>`, `what` `The forward of port <port> of <workspace> did not open.`, `cause` the message, and `nextStep` `Run "mindhead forward <workspace> <port>:<local port>" with a free local port.` The other ports continue. The next success of this port calls `person.end`.
 4. Call `startProjectPorts` in `startController` after the member `forwards`, and its result in `controller.stop()`.
 5. Leave the forward and its record as they are when the program ends. A connection then breaks with a cause (T12).
+6. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 
@@ -689,7 +694,7 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail` for each test target; exit code
 | `PRT-9: a port of the project list opens when a program listens` | `src/controller/ports/project-ports.test.ts` | With `settings.ports` `[3000]`, a list with 3000 and 4000 calls `forwards.open` one time, with port 3000 and `by: "project_list"`. |
 | `PRT-29: a forward that a person closed stays closed` | same | After `forwards.close(id, 3000, "person")`, a list without 3000 and then one with 3000 gives 0 calls of `open`. After `forwards.open` with `by: "person"`, `list()` has the condition `open`. |
 | `PRT-9: a list that is not known opens nothing` | same | The view `{ known: false, cause: "x" }` gives 0 calls of `open` and 0 calls of `close`. |
-| `PRT-9 PRT-29: the project port list opens a forward of a real workspace` | `tests/e2e/ports.test.ts` | After `runCli(["project", "set", project, "ports", "3100"])` and `startWebServer` on 3100, the state has an open forward of 3100 in less than 5 seconds, and `GET /who` answers. After `runCli(["forward", name, "3100", "--off"])`, the end of the server and a new start, the forward has the condition `closed` 5 seconds after the port is in the list again. |
+| `PRT-9 PRT-29: the project port list opens a forward of a real workspace` | `tests/e2e/ports.test.ts` | After `runCli(["project", "set", projectId, "--ports", "3100"])` with the `projectId` of `workspace.workspace()` and `startWebServer` on 3100, the state has an open forward of 3100 in less than 5 seconds, and `GET /who` answers. After `runCli(["forward", name, "3100", "--off"])`, the end of the server and a new start, the forward has the condition `closed` 5 seconds after the port is in the list again. |
 
 **Acceptance**
 
@@ -718,26 +723,27 @@ Expected: `3 pass`, `0 fail`; `7 pass`, `0 fail` for each test target; exit code
 - Uses:
   - `Forwards` in `src/controller/ports/forwards.ts`: `interface Forwards { open(request: OpenForward): Promise<Outcome<{ localPort: number; moved?: MovedForward }, ForwardRefusal>>; close(workspaceId: string, port: number, by: "person" | "controller"): Promise<Outcome<true, "not_saved">>; list(): ForwardState[]; onChange(run: () => void): () => void }` (M6-S1-T07)
   - `createForwards` in `src/controller/ports/forwards.ts`: `createForwards(deps: ForwardsDeps): Forwards` (M6-S1-T07)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `forwardKind` in `src/shared/records/connections.ts`: `const forwardKind: RecordKind<ForwardRecord> // key: workspaceId, workspacePort; fields: localPort, closedByPerson` (M0-S3-T05)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // fields: step 5 of M0-S3-T02, for example state, archived, projectId, hostId, name` (M0-S3-T02)
-  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05)
-  - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(store: Store, workspaceId: string, transition: TransitionId, more: Partial<WorkspaceStateData>): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
-  - `archiveWorkspace` in `src/controller/lifecycle/marks.ts`: `archiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ archived: true; stopped: Outcome<true> }>>` (M2-S7-T15)
-  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<Committed, string>>` (M0-S3-T09)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `forwardKind` in `src/shared/records/connections.ts`: `const forwardKind: RecordKind<ForwardRecord>` (M0-S3-T05b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
+  - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(deps: LifecycleDeps, workspaceId: string, transition: TransitionId, more?: StateChange): Promise<Outcome<true, "adopted" | "not_permitted" | "not_saved">>` (M2-S8-T09)
+  - `archiveWorkspace` in `src/controller/lifecycle/marks.ts`: `archiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ archived: true; stopped: Outcome<true> }, string>>` (M2-S7-T15)
+  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, removal: RemovalRecord): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T09)
   - `startProjectPorts` in `src/controller/ports/project-ports.ts`: `startProjectPorts(deps: { store: Store; portList: PortList; forwards: Forwards; person: PersonNotices }): () => void` (M6-S1-T10)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `restartTarget` in `src/testing/e2e-target.ts`: `E2eTarget.restartTarget(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>` (M5-S6-T09b)
 
 **Goal.** A stored forward comes back at the same number after a restart of the workspace or the controller, and goes away with its workspace.
 
 **Steps**
-1. In `transitions.ts`, export `onStoredState`. It keeps the listeners for each `Store` object. `changeState` calls them after a transaction that saved the new state. In `marks.ts`, `archiveWorkspace` calls them with `archived` after it saved the mark.
+1. In `transitions.ts`, export `onStoredState`. It keeps the listeners for each `Store` object. `changeState` calls those of `deps.store` after a transaction that saved the new state, and not after `failure`. In `marks.ts`, `archiveWorkspace` calls them with `archived` after it saved the mark.
 2. In `forward-restore.ts`, export `restoreForwards(deps, workspaceId: string): Promise<void>`. It calls `forwards.open` with `by: "project_list"` for each stored forward of the workspace with `closedByPerson: false`. `open` uses the stored number first. Do not wait for the link: the listener opens and the connections wait (PRT-31).
 3. If the new number differs from the stored one, call `person.tell` with the key `forward-changed:<workspaceId>:<port>`, `what` `Port <port> of <workspace> moved from http://localhost:<old> to http://localhost:<new>.`, `cause` `A different program uses port <old> on this machine.` and `nextStep` `Use the new address, or free the port and run "mindhead forward <workspace> <port>:<old>".` (PRT-27).
 4. If one forward fails, call `person.tell` with the key `forward-failed:<workspaceId>:<port>` and the message as `cause`, and continue with the next one (PRT-28). `list()` has the condition `failed` with the cause.
 5. Export `startForwardRestore`. It calls `restoreForwards` for each workspace with the stored state `running` that is not archived. Then it uses `onStoredState`: `running` calls `restoreForwards`; `stopping`, `stopped`, `error`, `removing` and `archived` call `forwards.close(workspaceId, port, "controller")` for each forward of the workspace (PRT-30).
-6. Call `startForwardRestore` in `startController` after `startProjectPorts`, and its result in `controller.stop()`. The state `unreachable` is a shown state: no transition stores it, thus it closes nothing.
+6. Call `startForwardRestore` in `start-controller.ts` after `startProjectPorts`, and its result in `controller.stop()`. The state `unreachable` is a shown state: no transition stores it, thus it closes nothing.
+7. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 
@@ -746,9 +752,9 @@ Expected: `3 pass`, `0 fail`; `7 pass`, `0 fail` for each test target; exit code
 | `PRT-26: a restart of the controller opens the same number` | `src/controller/ports/forward-restore.test.ts` | Two forwards of a `running` workspace are stored at `a` and `b`. A new `createForwards` on the same store and `startForwardRestore` give `list()` with `a` and `b` and the condition `open`, and a connection to each one gets `ping` back. |
 | `PRT-27: a used number gives a different one and a message` | same | A server of the test holds the stored number `a`. The forward is open at a different number `n`. `person.tell` got one notice whose `what` contains `http://localhost:<a>` and `http://localhost:<n>`. The record has `n`. |
 | `PRT-28: one failed forward does not stop the others` | same | Of three stored forwards, `listen` gives `listen_failed` with the text `broken` for each number of the first. `list()` has `failed` with a cause that contains `broken` for the first, and `open` for the other two. |
-| `PRT-30: a stop and the archived mark close the listeners` | same | `changeState` to `stopping` for one workspace and `archiveWorkspace` with an offline host for a second one. A connection to each of the two numbers gets `ECONNREFUSED`, and `store.list(forwardKind)` still has 2 records. |
-| `PRT-34: the removal deletes the records` | same | After `removeWorkspaceRecords` for `w1`, `store.list(forwardKind)` has 0 records with `w1` and 1 record with `w2`. |
-| `PRT-26 PRT-30: the address is the same after each restart` | `tests/e2e/ports.test.ts` | `<n>` is the local port of an open forward. After `runCli(["restart", name])` and a new `startWebServer`, `GET /who` at `<n>` answers. After `controller.stop()` and a new controller on the same `MINDHEAD_HOME`, it answers again. After `runCli(["stop", name])`, a connection to `<n>` gets `ECONNREFUSED`. |
+| `PRT-30: a stop and the archived mark close the listeners` | same | Two `running` workspaces of `makeLifecycleBench({ workspaces: 2 })` with one forward each. `changeState(bench.deps, w1, "T7")` stores `stopping`, and `archiveWorkspace(bench.deps, w2)` archives the second one. A connection to each of the two numbers gets `ECONNREFUSED`, and `store.list(forwardKind)` still has 2 records. |
+| `PRT-34: the removal deletes the records` | same | After `removeWorkspaceRecords(store, removal)` with `id: "w1"` in the removal record, `store.list(forwardKind)` has 0 records with `w1` and 1 record with `w2`. |
+| `PRT-26 PRT-30: the address is the same after each restart` | `tests/e2e/ports.test.ts` | `<n>` is the local port of an open forward. After `runCli(["restart", name])` and a new `startWebServer`, `GET /who` at `<n>` answers. After `target.restartTarget()`, it answers again. After `runCli(["stop", name])`, a connection to `<n>` gets `ECONNREFUSED`. |
 
 **Acceptance**
 
@@ -779,18 +785,18 @@ Expected: `5 pass`, `0 fail`; `8 pass`, `0 fail` for each test target; exit code
   - `connectWithWait` in `src/controller/ports/forward-connections.ts`: `connectWithWait(connect: ConnectToWorkspace, watch: LinkWatch, workspaceId: string, clock: Clock): Promise<Outcome<WorkspaceChannel, "no_listener" | "refused">>`
   - `ForwardsDeps` in `src/controller/ports/forwards.ts`: `type ForwardsDeps = { store: Store; channel(workspaceId: string, port: number): ConnectToWorkspace; clock: Clock; person: PersonNotices; links: LinkWatch; listen?: ListenFunction }`
 - Uses:
-  - `WorkspaceChannel` in `src/controller/ports/workspace-channel.ts`: `type WorkspaceChannel = { write(bytes: Uint8Array): void; end(): void; reset(): void; onData(run: (bytes: Uint8Array) => void): void; onEnd(run: () => void): void; onReset(run: (cause: string) => void): void }` (M6-S1-T01)
+  - `WorkspaceChannel` in `src/controller/ports/workspace-channel.ts`: `type WorkspaceChannel = { write(bytes: Uint8Array): void; end(): void; reset(): void; drained(): void; onData(run: (bytes: Uint8Array) => number): void; onPause(run: (paused: boolean) => void): void; onEnd(run: () => void): void; onReset(run: (cause: string) => void): void }` (M6-S1-T01)
   - `ConnectToWorkspace` in `src/controller/ports/workspace-channel.ts`: `type ConnectToWorkspace = () => Promise<Outcome<WorkspaceChannel, "no_listener" | "refused">>` (M6-S1-T01)
   - `openForwardListener` in `src/controller/ports/forward-listener.ts`: `openForwardListener(localPort: number, connect: ConnectToWorkspace, listen?: ListenFunction): Promise<Outcome<ForwardListener, ListenFailure>>` (M6-S1-T01)
   - `createForwards` in `src/controller/ports/forwards.ts`: `createForwards(deps: ForwardsDeps): Forwards` (M6-S1-T07)
-  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05)
+  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
   - `ListenFunction` in `src/controller/ports/forward-listener.ts`: `type ListenFunction = (server: Server, port: number, address: "127.0.0.1" | "::1") => Promise<Outcome<number, ListenFailure | "no_address">>` (M6-S1-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Controller, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
-  - `linkOf` in `src/controller/lifecycle/control.ts`: `linkOf(controller: Controller, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
 
 **Goal.** A connection waits for a short loss of the link, and a broken connection is a reset for the program and has a cause for the person.
 
@@ -801,7 +807,8 @@ Expected: `5 pass`, `0 fail`; `8 pass`, `0 fail` for each test target; exit code
 4. At the result `no_listener`, set the cause of the forward to `No program answers on port <port> in the workspace.` and keep the condition `open`. Remove the cause after the next `success` (PRT-16).
 5. At `onDown` of the workspace, call `breakConnections()` of each of its listeners and keep the listeners open (PRT-31, PRT-33). `close` of a forward calls `breakConnections()` before `close()` of the listener.
 6. `breakConnections` calls `resetAndDestroy()` of each accepted socket and `reset()` of each open channel, so that a download gets a reset and not a normal end (PRT-33).
-7. In `start-controller.ts`, make the `LinkWatch` from `linkOf` and `onLinkStatus`: the state `open` is up, each other state is down. The three earlier test files of `createForwards` give a `LinkWatch` whose `isUp` gives `true` and whose two other functions do nothing.
+7. In `start-controller.ts`, make the `LinkWatch`: `isUp` is `true` if `openLink(controller, workspaceId)` finds a link, and `onUp` and `onDown` use `onLinkStatus`: the state `open` is up, each other state is down. The three earlier test files of `createForwards` give a `LinkWatch` whose `isUp` gives `true` and whose two other functions do nothing.
+8. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 
@@ -844,15 +851,16 @@ Expected: `5 pass`, `0 fail`; `9 pass`, `0 fail` for each test target; exit code
 - Uses:
   - `openForwardListener` in `src/controller/ports/forward-listener.ts`: `openForwardListener(localPort: number, connect: ConnectToWorkspace, listen?: ListenFunction): Promise<Outcome<ForwardListener, ListenFailure>>` (M6-S1-T01)
   - `workspaceChannelMaker` in `src/controller/ports/workspace-channel.ts`: `workspaceChannelMaker(controller: Controller, workspaceId: string, port: number): ConnectToWorkspace` (M6-S1-T01)
-  - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01)
-  - `ForwardBudget` in `src/shared/forward-budget.ts`: `class ForwardBudget { open(channel: number): void; close(channel: number): void; queued(channel: number, bytes: number): void; mayTake(channel: number): number; sent(channel: number, bytes: number): void; confirmed(channel: number, bytes: number): void }` (M2-S6-T03)
-  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05)
-  - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // fields: step 5 of M0-S3-T02, for example state, archived, projectId, hostId, name` (M0-S3-T02)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01c)
+  - `ForwardBudget` in `src/shared/forward-budget.ts`: `class ForwardBudget { open(channel: number): void; close(channel: number): void; queued(channel: number, bytes: number): void; mayTake(channel: number): number; sent(channel: number, bytes: number): void; confirmed(channel: number, bytes: number): boolean }` (M2-S6-T03)
+  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
+  - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
 
 **Goal.** One workspace has a maximum of 256 forwarded connections, and a client that does not read cannot use all the memory.
 
@@ -871,7 +879,7 @@ Expected: `5 pass`, `0 fail`; `9 pass`, `0 fail` for each test target; exit code
 | `PRT-35: connection 257 is refused` | `src/controller/ports/connection-limit.test.ts` | 256 calls of `take("w1")` give `success`. The next one gives `failure` with `limit`, and `take("w2")` gives `success`. After one place is given back two times, `count("w1")` is 255, one `take` gives `success` and the next one `limit`. |
 | `PRT-37: ten refused connections give one message` | same | Ten calls of `take` at the limit give 1 call of `person.tell`. After the count fell to 255 and rose to 256, one more refused call gives the second one. |
 | `PRT-38: unread downloads stay below the limit of table 2` | `src/controller/ports/unconfirmed-data.test.ts` | One `ForwardBudget` is the sender. Connections 1 to 32 become busy one after the other, each with 4 MiB in the queue, and each sends `mayTake` bytes without a confirmation. The sum of the unconfirmed bytes is below 5242880. With 256 connections it is below 12582912. |
-| `PRT-35 PRT-36 PRT-37: a workspace at the limit stays in operation` | `tests/e2e/ports.test.ts` | The test opens 256 connections to a forward of a server that sends each byte back (`python3 -c` with `socketserver.ThreadingTCPServer` on port 3200, whose handler writes each line back). 10 more get `ECONNRESET`. One of the 256 sends `ping` with a line feed and gets it back. `runPrompt` of `echo ok` gives `ok`. The controller has 1 notice with the key `connection-limit:<id>`. |
+| `PRT-35 PRT-36 PRT-37: a workspace at the limit stays in operation` | `tests/e2e/ports.test.ts` | The test opens 256 connections to a forward of a server that sends each byte back (`python3 -c` with `socketserver.ThreadingTCPServer` on port 3200, whose handler writes each line back). 10 more get `ECONNRESET`. One of the 256 sends `ping` with a line feed and gets it back. `runPrompt` of `echo ok` gives `ok`. `controller.problems.present()` of `targetController(target)` has 1 problem with the key `connection-limit:<id>`. |
 | `PRT-35: a preview shares the workspace connection limit` | `src/controller/preview/local-forward.test.ts` | Fill all 256 entries of the workspace connection limit. Opening the preview listener succeeds, but its first client is reset. Give one place back and the next client receives the workspace reply. |
 
 **Acceptance**
@@ -898,22 +906,22 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; `10 pass`, `0 fail` for each t
 - Implements: PRT-39
 - Secondary: PRT-4, PRT-6, PRT-22, PRT-24
 - Read: docs/specs/workspaces/ports.md section 4.3 the last two paragraphs, and requirement PRT-39
-- Files: create `src/window/ports/ports-panel.tsx`; create `src/window/ports/ports-panel.css`; create `src/window/ports/ports-panel.test.tsx`; change `src/window/preview/preview-view.tsx`; create `tests/browser/ports.test.ts`
+- Files: create `src/window/ports/ports-panel.tsx`; create `src/window/ports/ports-panel.css`; create `src/window/ports/ports-panel.test.tsx`
 - Gives:
   - `PortsPanel` in `src/window/ports/ports-panel.tsx`: `PortsPanel(props: { workspaceId: string; pageHost: string }): ReactNode`
 - Uses:
-  - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspaceId: string }): ReactNode` (M4-S9-T05)
-  - `Workspace.ports` in `src/shared/api/types.ts`: `ports: PortsView // a field of the Workspace object of the state, an addition to table 16` (M6-S1-T05)
   - `PortsView` in `src/shared/ports.ts`: `type PortsView = { known: true; ports: WorkspacePort[] } | { known: false; cause: string }` (M6-S1-T04)
   - `ForwardState` in `src/shared/ports.ts`: `type ForwardState = { workspaceId: string; port: number; localPort: number; condition: "open" | "closed" | "failed"; cause?: string }` (M6-S1-T07)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `useObject` in `src/window/client-state/client-store.ts`: `useObject<K extends StateKind>(kind: K, id: string): StateObjects[K][number] | undefined` (M4-S2-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: "idle" | "busy" | "done" | "failed" | "not-known"; error?: ApiError }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: string; error?: ApiError; onRetry(): void }): ReactNode` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `useObject` in `src/window/client-state/client-store.ts`: `useObject<T extends { id: string }>(kind: StateKind, id: string): T | undefined` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `port.open` in `src/controller/ports/calls.ts`: `port.open({ id: string; port: number; localPort?: number }): { localPort: number; moved?: MovedForward }` (M6-S1-T07b)
   - `port.close` in `src/controller/ports/calls.ts`: `port.close({ id: string; port: number }): null` (M6-S1-T07b)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; answer(method: string, result: unknown): void; requests: { method: string; params: unknown }[] }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `Workspace.ports` in `src/shared/api/state.ts`: `ports: PortsView // a field of the Workspace object of the state, an addition to table 16` (M6-S1-T05)
 
 **Goal.** The page of an agent lists the workspace ports with the address of each forward, and a person opens and closes a forward there.
 
@@ -924,7 +932,6 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; `10 pass`, `0 fail` for each t
 4. Each row has a field with the label `Local port of <port>` (1 to 65535, can be empty) and a button `Open port <port>` or `Close port <port>`. The buttons run `useAction("port.open")` and `useAction("port.close")`. Show the error with `ActionResult` in the row (CLS-36).
 5. If the answer of `port.open` has `moved`, show in an element with `role="status"`: `Port <port> of <workspace> moved to http://localhost:<local port>.` with the name of that workspace (PRT-22).
 6. If `pageHost` is not `127.0.0.1`, `[::1]`, `localhost` or a name that ends in `.localhost`, show next to each address: `This address operates only on the machine on which Mindhead runs.` (PRT-39).
-7. In `preview-view.tsx`, put `<PortsPanel workspaceId={workspaceId} pageHost={env.location.hostname} />` above the frame of `PreviewView`, in the place of its own list of forwards.
 
 **Tests**
 
@@ -933,27 +940,72 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; `10 pass`, `0 fail` for each t
 | `PRT-24 PRT-6: the panel shows names and addresses` | `src/window/ports/ports-panel.test.tsx` | Three open forwards at 3000, 13000 and 23000 give three links with these `href` values. The program name `vi\u001bte` is shown as `vite`. |
 | `PRT-4: not known is not an empty list` | same | `ports` `{ known: false, cause: "no answer" }` shows `The list of ports is not known.` and `no answer`. The text `No program listens` is absent. |
 | `PRT-39: a remote page shows that forwards are local` | same | With `pageHost` `192.0.2.5`, the text of step 6 is in the row of the open forward. With `localhost`, it is absent. |
-| `PRT-22: the panel shows the moved forward` | same | `StandInServer.answer("port.open", { localPort: 3000, moved: { workspaceId: "b2", port: 3000, localPort: 13000 } })`. After a click on `Open port 3000`, the element with `role="status"` has `Port 3000 of blog moved to http://localhost:13000.` |
-| `PRT-24: a person opens a forward in the browser` | `tests/browser/ports.test.ts` | In `describeBrowser("ports", ...)`, a workspace of the test server has the port 3000. The test types a free number `n` into `Local port of 3000` and clicks `Open port 3000`: the `RecordingTarget` has one call `port.open` with `localPort: n`. After its answer and the new state, the link has the `href` `http://localhost:<n>`. After `Close port 3000` and the new state, the link is absent. |
+| `PRT-22: the panel shows the moved forward` | same | `StandInControls.answer("port.open", { localPort: 3000, moved: { workspaceId: "b2", port: 3000, localPort: 13000 } })`, and the state has the workspace `b2` with the name `blog`. After a click on `Open port 3000`, the element with `role="status"` has `Port 3000 of blog moved to http://localhost:13000.` |
 
 **Acceptance**
 
 ```sh
 bun test src/window/ports/ports-panel.test.tsx
-bun test tests/browser/ports.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Each control has a visible label and can be used with the keyboard only.
 - [ ] The panel makes no connection of its own: it uses the client store and `useAction`.
 
+**Out of scope.** The place of the panel in the page of an agent and the browser test (M6-S1-T14b).
+
+### M6-S1-T14b Put the ports panel into the preview view
+- Size: small
+- Depends on: M6-S1-T14
+- Implements: none
+- Secondary: PRT-24
+- Read: docs/specs/workspaces/ports.md section 4.3 the last two paragraphs; docs/build/conventions.md section 6.6
+- Files: change `src/window/preview/preview-view.tsx`; create `tests/browser/ports.test.ts`
+- Gives: none
+- Uses:
+  - `PortsPanel` in `src/window/ports/ports-panel.tsx`: `PortsPanel(props: { workspaceId: string; pageHost: string }): ReactNode` (M6-S1-T14)
+  - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
+  - `useWindow` in `src/window/client-state/client-store.ts`: `useWindow(): WindowParts` (M4-S2-T04)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `StateSource` in `src/shared/api/state.ts`: `interface StateSource { read(): StateObjects; onChange(run: () => void): () => void }` (M4-S1-T01)
+  - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
+  - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
+  - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
+
+**Goal.** The page of an agent has the ports panel, and a person opens and closes a forward there in a real browser.
+
+**Steps**
+1. In `preview-view.tsx`, put `<PortsPanel workspaceId={workspace.id} pageHost={env.location.hostname} />` above the field "Port" of `PreviewView`. `workspace` is its property, and `env` comes from `useWindow()`.
+2. In `tests/browser/ports.test.ts`, open the page with `browser.open({ path, parts: { stateSource, handlers } })`. `stateSource` gives the objects of the test and calls the listener of `onChange` when the test changes them. `path` is the text of `formatAddress` for the view `preview` of the workspace `w1`, without its `#`.
+3. Give `port.open` and `port.close` handlers in `handlers` that record their parameters. The handler of `port.open` gives `{ localPort: n }`, and the test then adds the object `forward` with the condition `open` to the state.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `PRT-24: a person opens a forward in the browser` | `tests/browser/ports.test.ts` | In `describeBrowser("ports", ...)`, `open` gets a state with the workspace `w1`, whose `ports` has the port 3000, and the path of its preview view. The test types a free number `n` into `Local port of 3000` and clicks `Open port 3000`: the `RecordingTarget` has one call `port.open` with `localPort: n`. After its answer and the new state, the link has the `href` `http://localhost:<n>`. After `Close port 3000` and the new state, the link is absent. |
+
+**Acceptance**
+
+```sh
+bun test tests/browser/ports.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `PreviewView` gives `PortsPanel` the host name of the page and reads no port itself.
+- [ ] The test makes no forward: the handlers of the test answer.
+
 ### M6-S1-T15 Test the remote cases and add the demonstration
 
 - Size: medium
-- Depends on: M6-S1-T08, M6-S1-T11, M6-S1-T13, M6-S1-T14
+- Depends on: M6-S1-T08, M6-S1-T11, M6-S1-T13, M6-S1-T14b
 - Implements: PRT-12, PRT-14
 - Read: docs/specs/workspaces/ports.md section 4.2; docs/build/conventions.md sections 6.4 and 8
 - Files: create `tests/e2e/ports-remote.test.ts`; create `scripts/dev/demo-m6-s1.ts`
@@ -963,7 +1015,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `mindhead forward` in `src/cli/commands/ports.ts`: `mindhead forward <workspace> [port[:local port]] [--off]` (M6-S1-T08)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
-  - `listContainers` in `src/controller/engine-results/objects.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], EngineRefusal>>` (M1-S1-T11)
+  - `listContainers` in `src/controller/engine-results/container-list.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], never>>` (M1-S1-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -977,6 +1029,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 4. Create `scripts/dev/demo-m6-s1.ts`. It runs `dist/mindhead` with a temporary `MINDHEAD_HOME` and two workspaces `demo-a` and `demo-b` of the scripted harness that each run a web server on port 3000. STEP 1 prints the output of `mindhead ports`. STEP 2 runs `mindhead forward` for the two and prints the two addresses with their answers.
 5. STEP 3 runs `mindhead forward demo-b 3000:<number of demo-a>` and prints the line about the moved forward. STEP 4 ends the server process, starts it again and requests the two addresses again. STEP 5 runs `mindhead forward demo-a 3000 --off` and prints `connection refused`.
 6. The script prints `STEP <n> OK: <text>` after each step and `M6-S1 DEMO PASSED` as its last line. It removes its workspaces with `mindhead rm <name> --discard` and exits with 1 at the first step that fails.
+7. Each `runCli` of the end-to-end test has the option `{ home: target.home }`.
 
 **Tests**
 

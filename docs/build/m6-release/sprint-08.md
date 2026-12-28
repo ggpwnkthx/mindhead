@@ -53,10 +53,11 @@ Expected: exit code 0; `true`; `0 requirements without a test`; the browser test
   - `misplacedLevels` in `src/shared/support-levels.ts`: `misplacedLevels(items: readonly SupportItem[]): string[]`
 - Uses:
   - `BUILT_IN_HARNESSES` in `src/controller/harnesses/definitions.ts`: `const BUILT_IN_HARNESSES: BuiltInHarness[]` (M3-S3-T01)
-  - `HARNESS_COMMANDS` in `src/cli/commands/harness.ts`: `const HARNESS_COMMANDS: CommandSpec[]` (M3-S6-T15)
+  - `HARNESS_COMMANDS` in `src/cli/commands/harness.ts`: `const HARNESS_COMMANDS: CommandSpec[]` (M3-S6-T15b)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: Secret; clock: TestClock; controller: Controller; call(method: string, params?: object, headers?: Record<string, string>): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01)
+  - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: string; clock: TestClock; controller: Controller; engine: FakeEngine; call(method: string, params?: object, headers?: object): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01c)
+  - `writeServerContact` in `src/controller/data-model/server-contact.ts`: `writeServerContact(path: string, contact: ServerContact): Promise<Outcome<true, "not_writable">>` (M3-S1-T02)
 
 **Goal.** One table gives each item exactly one support level, and `mindhead harness` shows the level of each harness.
 
@@ -76,7 +77,7 @@ Expected: exit code 0; `true`; `0 requirements without a test`; the browser test
 | `PRD-27: each item that the product names has exactly one level` | `src/shared/support-levels.test.ts` | Each identifier of `BUILT_IN_HARNESSES` is present in `SUPPORT_ITEMS`. No pair of `kind` and `id` occurs two times. The nine harness rows match the names and identifiers derived from section 4.2, including id `claude` with the level `supported`. |
 | `PRD-27: an unknown item is experimental` | same | `supportLevel("harness", "my-own")` gives `experimental`. |
 | `PRD-29: no other item is supported before the first complete case` | same | A copy of the table with `github` as `experimental` and `gitlab` as `supported` gives `git_host gitlab`. The real table gives an empty list. |
-| `PRD-27: the CLI shows the level of each harness` | `src/cli/commands/harness-level.test.ts` | On a test server with a test definition named `scripted`, in the JSON output of `mindhead harness`, `claude` has `supported` and `scripted` has `experimental`. The text output has the word `experimental` in the row of `scripted` and not in the row of `claude`. |
+| `PRD-27: the CLI shows the level of each harness` | `src/cli/commands/harness-level.test.ts` | A test server has a test definition named `scripted`, and `writeServerContact` writes its address and token into the home of `runCli`. In the JSON output of `mindhead harness`, `claude` has `supported` and `scripted` has `experimental`. The text output has the word `experimental` in the row of `scripted` and not in the row of `claude`. |
 
 **Acceptance**
 
@@ -108,12 +109,11 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `SUPPORT_ITEMS` in `src/shared/support-levels.ts`: `const SUPPORT_ITEMS: readonly SupportItem[]` (M6-S8-T01)
   - `supportLevel` in `src/shared/support-levels.ts`: `supportLevel(kind: ItemKind, id: string): SupportLevel` (M6-S8-T01)
-  - `MINIMUM_ENGINE_VERSIONS` in `src/controller/hosts/examination.ts`: `const MINIMUM_ENGINE_VERSIONS: { podman: string; docker: string }` (M1-S2-T05)
-  - `MINIMUM_DOCKER_VERSION` in `src/controller/hosts/docker-facts.ts`: `const MINIMUM_DOCKER_VERSION: string` (M3-S14-T01)
+  - `MINIMUM_ENGINE_VERSIONS` in `src/controller/hosts/examination.ts`: `const MINIMUM_ENGINE_VERSIONS = { podman: "4.9", docker: "27.1" }` (M1-S2-T05)
   - `hostChecks` in `src/controller/diagnostics/host-checks.ts`: `hostChecks(reads: HostReads): Check[]` (M6-S4-T01)
   - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: readonly { name: "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64"; level: "supported" | "experimental" }[]` (M6-S5-T01)
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus // state, cause, facts, mark, containers, lastGoodCheck and load?: HostLoad of src/controller/hosts/load.ts` (M1-S2-T11)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
 
 **Goal.** The levels and the minimum versions are at one place, and an old engine gets no workspace.
@@ -151,7 +151,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S8-T01
 - Implements: PRD-30
 - Read: docs/specs/product/definition.md section 4.8
-- Files: create `src/window/navigation/item-name.tsx`; change `src/window/navigation/new-agent-page.tsx`; change `src/window/navigation/settings-page.tsx`; change `src/window/navigation/host-settings.tsx`; change `src/window/navigation/login-settings.tsx`; create `src/window/navigation/support-level.test.tsx`
+- Files: create `src/window/navigation/item-name.tsx`; change `src/window/navigation/new-agent-page.tsx`; change `src/window/navigation/project-settings.tsx`; change `src/window/navigation/host-settings.tsx`; change `src/window/navigation/login-settings.tsx`; create `src/window/navigation/support-level.test.tsx`
 - Gives:
   - `ItemName` in `src/window/navigation/item-name.tsx`: `ItemName(props: { kind: ItemKind; id: string }): ReactNode`
   - `itemLabel` in `src/window/navigation/item-name.tsx`: `itemLabel(kind: ItemKind, id: string): string`
@@ -159,12 +159,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `ItemKind` in `src/shared/support-levels.ts`: `type ItemKind = "controller_platform" | "host_platform" | "engine" | "browser" | "harness" | "git_host"` (M6-S8-T01)
   - `SUPPORT_ITEMS` in `src/shared/support-levels.ts`: `const SUPPORT_ITEMS: readonly SupportItem[]` (M6-S8-T01)
   - `levelMark` in `src/shared/support-levels.ts`: `levelMark(kind: ItemKind, id: string): "" | "experimental"` (M6-S8-T01)
-  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T13)
-  - `ProjectSettings` in `src/window/navigation/settings-page.tsx`: `ProjectSettings(props: { env: WindowEnvironment; projectId: string }): ReactNode` (M4-S3-T11)
-  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
-  - `LoginSettings` in `src/window/navigation/login-settings.tsx`: `LoginSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: Partial<StateObjects>): void; answer(method: string, result: Outcome<unknown, ErrorCode>): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { env?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement` (M4-S3-T13)
+  - `ProjectSettings` in `src/window/navigation/project-settings.tsx`: `ProjectSettings(props: { projectId: string }): ReactElement` (M4-S3-T11c)
+  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactElement` (M4-S3-T12)
+  - `LoginSettings` in `src/window/navigation/login-settings.tsx`: `LoginSettings(): ReactElement` (M4-S3-T12b)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person sees the word "experimental" at the place where the person selects an item.
 
@@ -205,10 +205,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `CostKind` in `src/shared/cost-notice.ts`: `type CostKind = "model_service" | "git_host" | "remote_host"`
   - `costNotice` in `src/shared/cost-notice.ts`: `costNotice(kind: CostKind, name: string): string`
 - Uses:
-  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
-  - `LoginSettings` in `src/window/navigation/login-settings.tsx`: `LoginSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: Partial<StateObjects>): void; answer(method: string, result: Outcome<unknown, ErrorCode>): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { env?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactElement` (M4-S3-T12)
+  - `LoginSettings` in `src/window/navigation/login-settings.tsx`: `LoginSettings(): ReactElement` (M4-S3-T12b)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The window tells at each selection of a service or a remote host that Mindhead does not include its costs.
 
@@ -250,12 +250,12 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `levelMark` in `src/shared/support-levels.ts`: `levelMark(kind: ItemKind, id: string): "" | "experimental"` (M6-S8-T01)
   - `SUPPORT_ITEMS` in `src/shared/support-levels.ts`: `const SUPPORT_ITEMS: readonly SupportItem[]` (M6-S8-T01)
   - `costNotice` in `src/shared/cost-notice.ts`: `costNotice(kind: CostKind, name: string): string` (M6-S8-T02b)
-  - `PROJECT_COMMANDS` in `src/cli/commands/project.ts`: `const PROJECT_COMMANDS: CommandSpec[]` (M3-S2-T07)
-  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
-  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
+  - `PROJECT_COMMANDS` in `src/cli/commands/project.ts`: `const PROJECT_COMMANDS: CommandSpec[]` (M3-S2-T07b)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
+  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06b)
   - `LOGIN_COMMANDS` in `src/cli/commands/login.ts`: `const LOGIN_COMMANDS: CommandSpec[]` (M3-S7-T13)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
 
 **Goal.** Each command that selects an item tells its level, and each command that selects a paid service tells about its costs.
 
@@ -269,9 +269,9 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRD-30: a command with an experimental harness prints the note` | `src/cli/selection-note.test.ts` | `project add`, `project set` and `new` with `--harness scripted` print `Scripted is experimental.` on standard error. With `--harness claude` they print no line with `experimental`. |
+| `PRD-30: a command with an experimental harness prints the note` | `src/cli/selection-note.test.ts` | The commands run with `makeCliBench` and a `RecordingTarget`. `project add`, `project set` and `new` with `--harness scripted` print `Scripted is experimental.` on standard error. With `--harness claude` they print no line with `experimental`. |
 | `PRD-30: host add prints the mode of the engine` | same | An answer with Podman and `rootless: false` gives a line with `is experimental.`. With `rootless: true` there is none. |
-| `PRD-46: a command prints the notice before its question` | same | `host add w@h.test`, `login claude --key` and `login git.test` print their text of `costNotice`, and the recorded call comes after it. |
+| `PRD-46: a command prints the notice before its question` | same | `host add w@h.test`, `login claude --key` and `login git.test` print their text of `costNotice` before the first question. With an answer `failure`, the text is before the message of the failure. |
 
 **Acceptance**
 
@@ -300,8 +300,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `SUPPORT_ITEMS` in `src/shared/support-levels.ts`: `const SUPPORT_ITEMS: readonly SupportItem[]` (M6-S8-T01)
   - `supportLevel` in `src/shared/support-levels.ts`: `supportLevel(kind: ItemKind, id: string): SupportLevel` (M6-S8-T01)
-  - `createProblems` in `src/controller/diagnostics/problems.ts`: `createProblems(clock: Clock) // raise(key, error: ErrorBody), end(key), present(), onChange(listener)` (M0-S4-T08)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `createProblems` in `src/controller/diagnostics/problems.ts`: `createProblems(clock: Clock): Problems` (M0-S4-T08)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { automatic?: boolean; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>> // automatic is true if absent` (M6-S5-T13b)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
 
@@ -320,7 +320,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `PRD-24: an experimental platform is told at each start` | `src/controller/definition/controller-platform.test.ts` | For `fedora 42` on `x64`, two starts one after the other each give one problem with the key `controller-platform` and `Other Linux distribution` in `what`. |
 | `PRD-24: a supported platform gives no problem` | same | `ubuntu 24.04` and `ubuntu 26.04` on `x64` give no problem. `ubuntu 22.04` gives one. |
-| `PRD-24: the state has the problem` | same | The list `problems` of the state object `server` of a test server has an entry with the identifier `controller-platform` after `reportPlatform` with `linux-arm64`. |
+| `PRD-24: the state has the problem` | same | The list `problems` of the state object `server` of a test server has an entry with the identifier `controller-platform` after `reportPlatform` with `controller.problems` of this server and `linux-arm64`. |
 | `PRD-24: a platform without a readable file is experimental` | same | `readControllerPlatform` with an empty `osRelease` gives `linux-x64-other`. |
 
 **Acceptance**
@@ -348,19 +348,19 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `engineItem` in `src/shared/platform-level.ts`: `engineItem(facts: { engine?: string; rootless?: boolean }): Found<string>` (M6-S8-T03)
   - `supportLevel` in `src/shared/support-levels.ts`: `supportLevel(kind: ItemKind, id: string): SupportLevel` (M6-S8-T01)
   - `ItemName` in `src/window/navigation/item-name.tsx`: `ItemName(props: { kind: ItemKind; id: string }): ReactNode` (M6-S8-T02)
-  - `HostFacts` in `src/shared/api/types.ts`: `type HostFacts // the row HostFacts of table 16 of Server interface` (M4-S1-T07)
   - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
-  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
-  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: Partial<StateObjects>): void; answer(method: string, result: Outcome<unknown, ErrorCode>): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { env?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06b)
+  - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactElement` (M4-S3-T12)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `ApiHostFacts` in `src/shared/api/types.ts`: `type ApiHostFacts = z.infer<typeof hostFactsSchema>` (M4-S1-T06b)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
 
 **Goal.** Each client shows the support level of the platform and of the engine of each host.
 
 **Steps**
-1. In `status.ts`, add the columns `PLATFORM` and `ENGINE` to the table of the hosts. Each one has the name of the item and `(supported)` or `(experimental)`. Make the item with `platformItem` and `engineItem` from the field `facts` of the host. `ABSENT` gives `not known`.
+1. In `status.ts`, add the columns `PLATFORM` and `ENGINE` to the table of the hosts. Each one has the name of the item and `(supported)` or `(experimental)`. Make the item with `platformItem` and `engineItem` from the field `facts` (`ApiHostFacts`) of the host. `ABSENT` gives `not known`.
 2. In the JSON output of `status`, add `platformLevel` and `engineLevel` to each host, with `supported`, `experimental` or `not known`.
 3. In `host.ts`, print the same two values after `host add`.
 4. In `host-settings.tsx`, show `ItemName` with the kind `host_platform` and `ItemName` with the kind `engine` in the row of each host, or `not known`.
@@ -369,7 +369,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRD-25: status shows the two levels of each host` | `src/cli/commands/host-level.test.ts` | A host with `os` `ubuntu 24.04`, `arch` `x64` and rootful Podman has `supported` and `experimental`. The same host with rootless Podman has `supported` two times. |
+| `PRD-25: status shows the two levels of each host` | `src/cli/commands/host-level.test.ts` | The `RecordingTarget` of `makeCliBench` answers `state` with a host. A host with `os` `ubuntu 24.04`, `arch` `x64` and rootful Podman has `supported` and `experimental`. The same host with rootless Podman has `supported` two times. |
 | `PRD-25: host add prints the two levels` | same | The output of `host add` has the same two words as `status` for this host. |
 | `PRD-25: the window shows the two levels of a host` | `src/window/navigation/host-level.test.tsx` | The row of a host with `fedora 42` contains `experimental`. The row of a host without `facts` contains `not known` two times and not `supported`. |
 
@@ -398,14 +398,15 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `BROWSER_MAIN_VERSIONS` in `src/shared/browser-level.ts`: `const BROWSER_MAIN_VERSIONS: readonly [number, number]`
   - `browserLevel` in `src/shared/browser-level.ts`: `browserLevel(facts: BrowserFacts | undefined): SupportLevel`
   - `BrowserMessage` in `src/window/navigation/browser-message.tsx`: `BrowserMessage(props: { env: WindowEnvironment }): ReactNode`
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { browser(): BrowserFacts | undefined } (and the members of M4-S5-T05)`
 - Uses:
   - `SupportLevel` in `src/shared/support-levels.ts`: `type SupportLevel = "supported" | "experimental"` (M6-S8-T01)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
   - `signIn` in `src/window/client-state/environment.ts`: `signIn(env: WindowEnvironment, code: string): Promise<Outcome<true, "code_refused" | "refused">>` (M4-S2-T03)
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
-  - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(options?: { hash?: string; clock?: TestClock }): WindowEnvironment` (M4-S2-T03)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
+  - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `type BrowserTarget = { open(options?: { width?: number; height?: number; touch?: boolean; theme?: "dark" | "light"; language?: string; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** After each sign-in in a browser without the level `supported`, the window tells this fact.
 
@@ -433,28 +434,29 @@ MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/browser-level.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The message does not prevent the use of the window.
 
 ### M6-S8-T05 Use a supported harness by default
 
-- Size: small
+- Size: medium
 - Depends on: M6-S8-T01
 - Implements: PRD-31, PRD-32
 - Read: docs/specs/product/definition.md section 4.8; docs/specs/controller/projects.md section 4.2 (table 1, row Harness)
-- Files: create `src/controller/definition/harness-permission.ts`; change `src/controller/supervision/plan.ts`; change `src/controller/supervision/task-queue.ts`; create `src/controller/definition/harness-permission.test.ts`
+- Files: create `src/controller/definition/harness-permission.ts`; change `src/controller/supervision/plan.ts`; change `src/controller/supervision/task-queue.ts`; create `src/controller/definition/harness-permission.test.ts`; change `src/shared/records/tasks.ts`
 - Gives:
   - `acceptTaskHarness` in `src/controller/definition/harness-permission.ts`: `acceptTaskHarness(harness: string, permitted: readonly string[]): Outcome<true, "experimental_not_permitted">`
+  - `TaskHold` in `src/shared/records/tasks.ts`: `type TaskHold = { cause: "start_failed" | "start_limit" | "host_full" | "host_not_known" | "removal" | "host_lost" | "experimental_not_permitted"; text: string; at: number }`
 - Uses:
   - `supportLevel` in `src/shared/support-levels.ts`: `supportLevel(kind: ItemKind, id: string): SupportLevel` (M6-S8-T01)
-  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: Caller, params: unknown): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string }>>` (M5-S2-T02)
-  - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Outcome<Crew>` (M5-S2-T04)
-  - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T04)
-  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; default: unknown }[]` (M1-S5-T05)
+  - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[]; secretsNotSent?: string[] }>>` (M5-S12-T03)
+  - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Crew` (M5-S2-T04)
+  - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
+  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
-  - `AgentBench` in `src/testing/agent-bench.ts`: `type AgentBench = { store: Store; ctx: AgentCommandContext; clock: TestClock; runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }>; close(): Promise<void> }` (M5-S1-T01)
+  - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
 
 **Goal.** A new project uses a `supported` harness, and an orchestrator gets an `experimental` one only with the permission of the person.
 
@@ -462,7 +464,7 @@ Expected: `1 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
 1. `acceptTaskHarness` gives `failure("experimental_not_permitted", ...)` for a harness with the level `experimental` that is not in `permitted`. Each other harness gives `success`. `permitted` is the field `harnesses` of `readCrew`: the harness that the person set for the project, and those of `mindhead orchestrate --agents`.
 2. The message is `<harness> is experimental, and the person did not permit it. You can use: <list>. A person permits it with: mindhead orchestrate --agents <harnesses>`
 3. In `planTask`, call it before the check of the crew that refuses other harnesses.
-4. In `runTaskQueue`, call it again immediately before the start of the workspace of a task. A refusal holds the task with the cause `experimental_not_permitted`, and `mindhead tasks` shows this cause.
+4. In `runTaskQueue`, call it again immediately before the start of the workspace of a task. A refusal holds the task with a `TaskHold` of the new cause `experimental_not_permitted`, and `mindhead tasks` shows this cause.
 5. A direct start by a person (`workspace.create`) does not call this function.
 
 **Tests**
@@ -470,7 +472,7 @@ Expected: `1 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRD-31: the default harness of a new project is supported` | `src/controller/definition/harness-permission.test.ts` | The entry of `PROJECT_SETTINGS` with the option `--harness` has the default `claude`, and its `supportLevel` is `supported`. |
-| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, the agent command `spawn --harness scripted` of the orchestrator ends with 1, has the message of step 2, and makes no task record. With `harnesses: ["claude", "scripted"]`, the task gets its workspace. |
+| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, `runInProcess("lead-shop", ["spawn", "--harness", "scripted", "x"])` ends with 1, has the message of step 2, and makes no task record. With `harnesses: ["claude", "scripted"]`, the task gets its workspace. |
 | `PRD-32: a removed permission holds a task that waits` | same | A planned task with `scripted` whose permission the person removes makes no call of `start` and has the cause `experimental_not_permitted`. |
 
 **Acceptance**
@@ -497,7 +499,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `type BrowserTarget = { open(options?: { width?: number; height?: number; touch?: boolean; theme?: "dark" | "light"; language?: string; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `PAGES` in `src/window/navigation/addresses.ts`: `const PAGES: readonly string[]` (M4-S3-T01)
 
 **Goal.** Tests show that the language of the operating system and of the browser has no effect on the text of Mindhead.
@@ -523,7 +525,7 @@ MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/english.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
+Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] If a test fails, a question in `docs/build/questions.md` has the file and the line of the text. This card changes no product file.
@@ -545,7 +547,7 @@ Expected: `2 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
   - `licenseProblems` in `scripts/licenses.ts`: `licenseProblems(parts: readonly ExternalPart[], options: { release: boolean }): string[]`
 - Uses:
   - `costNotice` in `src/shared/cost-notice.ts`: `costNotice(kind: CostKind, name: string): string` (M6-S8-T02b)
-  - `PINS` in `src/controller/images/pins.ts`: `const PINS: { osImage: { name: string; digest: string }; packages: Record<"node" | "bun" | "npm", { version: string }> }` (M1-S3-T02)
+  - `PINS` in `src/controller/images/pins.ts`: `const PINS: Pins` (M1-S3-T02)
   - `BUILT_IN_HARNESSES` in `src/controller/harnesses/definitions.ts`: `const BUILT_IN_HARNESSES: BuiltInHarness[]` (M3-S3-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -768,7 +770,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace // the row Workspace of table 16 of docs/specs/interfaces/server-interface.md` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -819,7 +821,6 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
 
 **Goal.** A person can follow an agent, answer it, examine its work and try the result with commands only.
 
@@ -864,15 +865,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(options?: { mode?: "ok" | "hang" | "done-but-hang" }): Promise<GitHostServer>` (M3-S10-T01)
-  - `GitHostServer` in `src/testing/git-host-server.ts`: `type GitHostServer = { url: string; root: string; requests(): { method: string; path: string; authorization?: string; body: string }[]; setMode(mode: string): void; close(): Promise<void> }` (M3-S10-T01)
-  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)
-  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh` (M3-S13-T01)
+  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
+  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
+  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
 
 **Goal.** A person can publish work, use a remote host, use nested containers and limit the network with commands only.
 
 **Steps**
-1. UC-9: start `startGitHostServer()`, store its token with `login <address>`, add its repository as a project, and let an agent make a commit. Run `publish <workspace> --title t --body b` and `approve <entry>`.
+1. UC-9: start `startGitHostServer(root, { login })`, store the token of `login` with `login <address>`, add its repository as a project, and let an agent make a commit. Run `publish <workspace> --title t --body b` and `approve <entry>`.
 2. UC-10: run `sh scripts/e2e/sshd-start.sh`. Take the user, the host and the port from the printed entry. Run `host add <user>@<host> --port <port> --name far --logins off`, and `new '$ git commit --allow-empty -m far' --host far`. End the server with `sh scripts/e2e/sshd-stop.sh` in `afterAll`.
 3. UC-12: run `project set <name> --containers on`, start an agent, and send it `$ mkdir -p c && printf 'FROM scratch\n' > c/Dockerfile && docker build -t t c && docker image ls`.
 4. UC-13: run `project set <name> --network allowlist --allow a.test`, start an agent, and send it `$ curl -sS https://b.test/`. Then run `blocked <workspace>` and `allow <workspace> a.test,b.test`.
@@ -881,7 +881,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRD-3: UC-9 and UC-10 with commands only` | `tests/e2e/use-cases-cli-work.test.ts` | `requests()` of the git host server has one `POST` for a pull request, and the repository has the branch. The workspace on `far` is `running`, and its terminal has the text of the commit. |
+| `PRD-3: UC-9 and UC-10 with commands only` | `tests/e2e/use-cases-cli-work.test.ts` | `pulls()` of the git host server has one pull request, and the repository has the branch. The workspace on `far` is `running`, and its terminal has the text of the commit. |
 | `PRD-3: UC-12 and UC-13 with commands only` | same | The terminal of the agent shows the image `t`. `blocked` contains `b.test`, and `allow` exits with 0. |
 
 **Acceptance**
@@ -960,8 +960,9 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `SerialPair` in `src/testing/serial-pair.ts`: `type SerialPair = { path: string; send(bytes: Uint8Array): void; received(): Uint8Array; remove(): void; comeBack(): Promise<void>; end(): void }` (M6-S2-T01)
-  - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: "ok" | "silent" | "error" | "damaged" | "unauthorized" }): Promise<ProviderServer>` (M5-S6-T01)
+  - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: ProviderMode }): Promise<ProviderServer>` (M5-S6-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
+  - `restartTarget` in `src/testing/e2e-target.ts`: `E2eTarget.restartTarget(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>` (M5-S6-T09b)
 
 **Goal.** A person can keep instructions, share a device and maintain Mindhead with commands only.
 
@@ -970,7 +971,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 2. UC-20: make a pair with `makeSerialPair()`. Run `device add <path>`, `devices` and `device share <device> <workspace>`. Let the agent write the bytes `hi` to the address that `$ mindhead devices` prints.
 3. UC-22: run `new 'x' --base absent-branch`. Then run `doctor local`, `logs` and `report-fault <file>`.
 4. UC-23: run `backup <file>`, then `recover <file>` with a new home, and `status` there. Run `uninstall` for the new home with `runWithAnswer`.
-5. UC-24: start the provider server, set its address as the address of `openrouter` in the settings of the target, store a key with `login openrouter --key`, and run `usage --now`. UC-25: send the text `needle-25` to an agent, and run `search needle-25`.
+5. UC-24: call `target.restartTarget({ providerInterfaces })` with the entry of `openrouter`, whose `provider` is `scripted` and whose `url` is that of the provider server. Store a key with `login scripted --key`, and run `usage --now`. UC-25: send the text `needle-25` to an agent, and run `search needle-25`.
 6. Add one test that reads the two files of the CLI use cases and collects each `UC-<n>` of the test names, with `UC-1 to UC-3` read as three numbers.
 
 **Tests**
@@ -1002,24 +1003,25 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/definition.md section 4.4 with table 2 (UC-2 to UC-9, UC-12, UC-13)
 - Files: create `src/testing/window-controls.ts`; create `tests/browser/use-cases-window.test.ts`
 - Gives:
-  - `openWindowOf` in `src/testing/window-controls.ts`: `openWindowOf(browser: BrowserTarget, home: string): Promise<{ page: Page; close(): Promise<void> }>`
+  - `openWindowOf` in `src/testing/window-controls.ts`: `openWindowOf(browser: BrowserTarget, home: string, options?: { controller?: Controller }): Promise<{ page: Page; close(): Promise<void> }>`
   - `press` in `src/testing/window-controls.ts`: `press(page: Page, name: string): Promise<void>`
   - `fill` in `src/testing/window-controls.ts`: `fill(page: Page, label: string, text: string): Promise<void>`
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `type BrowserTarget = { open(options?: { width?: number; height?: number; touch?: boolean; theme?: "dark" | "light"; language?: string; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(options?: { mode?: "ok" | "hang" | "done-but-hang" }): Promise<GitHostServer>` (M3-S10-T01)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
 
 **Goal.** A person can do each work use case in the window, without the CLI.
 
 **Steps**
-1. `openWindowOf` starts `mindhead serve --port 0` as a real process with `MINDHEAD_HOME` set to `home` and the engine `podman@local`. It gets one sign-in link from the command `mindhead` with a `PATH` without a browser, and opens this link. This is the only use of the CLI.
+1. `openWindowOf` starts the real process with `startServe(home)`, or serves `options.controller` with `serveController`. It gets one sign-in link from the command `mindhead` with a `PATH` without a browser, and opens this link. This is the only use of the CLI.
 2. `press` finds a button or a link by its role and its accessible name. `fill` finds a field by its label. Each one fails with the name after 10 seconds. No test uses a style class or an identifier of an element.
-3. UC-2 to UC-4: on `#/projects`, add the repository of `startGitHostServer()` with the harness `scripted`. On `#/new`, start `one` with `$ echo b > b.txt && git add b.txt && git commit -m b`, and `two` with `$ true`.
+3. UC-2 to UC-4: on `#/projects`, add the repository of `startGitHostServer(root)` with the harness `scripted`. On `#/new`, start `one` with `$ echo b > b.txt && git add b.txt && git commit -m b`, and `two` with `$ true`.
 4. UC-5 and UC-6: in the chat of `one`, send `$ mindhead ask "Which color?"`. Answer `blue` on `#/inbox`.
 5. UC-7 and UC-8: open the changes of `one`, start the tests, write a note on line 1 of `b.txt` and send it. Start a server on the port 8000 with a chat message, and open the preview of this port.
 6. UC-9, UC-12 and UC-13: publish the branch of `one` and approve it on `#/inbox`. In the project settings, set the nested engine to `on`, the network mode to `allowlist` and one name in the allowlist.
@@ -1039,7 +1041,7 @@ MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/use-cases-window.test.ts
 bun run check
 ```
 
-Expected: `0 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] If a test fails, a question in `docs/build/questions.md` has the number of the use case, the page and the control. This card changes no product file.
@@ -1055,15 +1057,16 @@ Expected: `0 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
-  - `openWindowOf` in `src/testing/window-controls.ts`: `openWindowOf(browser: BrowserTarget, home: string): Promise<{ page: Page; close(): Promise<void> }>` (M6-S8-T13)
+  - `openWindowOf` in `src/testing/window-controls.ts`: `openWindowOf(browser: BrowserTarget, home: string, options?: { controller?: Controller }): Promise<{ page: Page; close(): Promise<void> }>` (M6-S8-T13)
   - `press` in `src/testing/window-controls.ts`: `press(page: Page, name: string): Promise<void>` (M6-S8-T13)
   - `fill` in `src/testing/window-controls.ts`: `fill(page: Page, label: string, text: string): Promise<void>` (M6-S8-T13)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `type BrowserTarget = { open(options?: { width?: number; height?: number; touch?: boolean; theme?: "dark" | "light"; language?: string; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
-  - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: "ok" | "silent" | "error" | "damaged" | "unauthorized" }): Promise<ProviderServer>` (M5-S6-T01)
-  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)
-  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh` (M3-S13-T01)
+  - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: ProviderMode }): Promise<ProviderServer>` (M5-S6-T01)
+  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
+  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { automatic?: boolean; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>> // automatic is true if absent` (M6-S5-T13b)
 
 **Goal.** A person can lead, manage hosts and continue later in the window, without the CLI.
 
@@ -1073,7 +1076,7 @@ Expected: `0 pass`, `0 fail`; exit code 0.
 3. UC-17 and UC-20: make a workspace with a second home before the test, and take it over on its page. Make a serial pair, and give it to the workspace on `#/agents/x/environment`.
 4. UC-21: start the server with `--listen` and a second loopback address `127.0.0.2` and `--encrypted-route`. Open the window at this address with a width of 390 pixels and touch.
 5. UC-16, UC-18, UC-19: close the browser and open a new one. Remove a workspace, and see it in the finished list of `#/inbox`. Make a template on `#/settings/templates`, and use it in the message field of an agent.
-6. UC-22, UC-24, UC-25: start an agent with a base branch that does not exist, and read the explanation. Read the usage of `startProviderServer()` on `#/usage`. Search a word on `#/search`.
+6. UC-22, UC-24, UC-25: start an agent with a base branch that does not exist, and read the explanation. Read the usage of `startProviderServer()` on `#/usage`: this window has a controller of `startController` with an entry of `providerInterfaces` for `scripted` with the address of the server. Search a word on `#/search`.
 7. Add the test that compares the numbers in the test names of this file with `USE_CASES`. `UC-2 to UC-4` gives three numbers.
 
 **Tests**
@@ -1112,8 +1115,9 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
+  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
 
 **Goal.** An agent and an orchestrator do all their work with the agent command.
 
@@ -1122,7 +1126,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. AC-1 to AC-3: `mindhead ask "Which color?"`, with the answer `blue`; `mindhead report done`; `git commit --allow-empty -m c && mindhead publish --title t`, which the test approves.
 3. AC-4 and AC-5: `mindhead spawn --name child '$ true'`; and in a project with `--containers on`, `docker image ls && echo nested-ok`.
 4. OC-1 to OC-4: start the orchestrator with a goal. It runs `mindhead guide | head -1`, `mindhead spawn --name a '<commit and report>'`, `mindhead spawn --name b --after a --harness scripted '<commit and report>'`, `mindhead inbox`, `mindhead status`, `mindhead accept a` and `mindhead accept b`.
-5. OC-5: stop the orchestrator. Delete `/home/agent/.scripted/record.jsonl` in its main container with `readEngine`. Start it again with `mindhead start`, and read its first prompt with `mindhead read`.
+5. OC-5: stop the orchestrator. Delete `/home/agent/.scripted/record.jsonl` in its main container with `changeEngine`. Start it again with `mindhead start`, and read its first prompt with `mindhead read`.
 6. PRD-5: during these steps, run `mindhead logs --json` for the server. Each log entry of a request has the address of its sender. Compare the addresses with those of the containers of the workspaces from `inspect`.
 
 **Tests**
@@ -1160,7 +1164,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
+  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
 
 **Goal.** Two controllers on one host do not disturb each other.
@@ -1205,7 +1209,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus // state, cause, facts, mark, containers, lastGoodCheck and load?: HostLoad of src/controller/hosts/load.ts` (M1-S2-T11)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
 
 **Goal.** One script shows the deliveries of the sprint.
 
