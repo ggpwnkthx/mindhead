@@ -99,20 +99,22 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more`
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }`
   - `ControllerIdentity` in `src/shared/records/hosts.ts`: `type ControllerIdentity = { controllerId: string; schemaVersion: number } // const controllerIdentityKind, key ["controller"]`
-  - `MachineMove` in `src/shared/records/hosts.ts`: `type MachineMove = { oldMachineId: string } // const machineMoveKind, key ["machine"]`
   - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }`
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>`
   - `HarnessVersionRecord` in `src/shared/records/hosts.ts`: `type HarnessVersionRecord = { harness: string; version: string; tests: Record<string, "pass" | "fail">; current: boolean; publishedAt?: number; exception: boolean; integrity?: string; registryAnswerAt?: number } // const harnessVersionKind`
   - `HarnessOnHostRecord` in `src/shared/records/hosts.ts`: `type HarnessOnHostRecord = { hostId: string; harness: string; versions: string[]; lastGoodVersion?: string; failureCause?: string; lastGoodImage?: string } // const harnessOnHostKind`
-  - `HostCleanupRecord` in `src/shared/records/hosts.ts`: `type HostCleanupRecord = { hostId: string; object: "container" | "volume" | "network" | "image"; name: string } // const hostCleanupKind`
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]`
+  - `harnessVersionKind` in `src/shared/records/hosts.ts`: `const harnessVersionKind: RecordKind<HarnessVersionRecord>`
+  - `harnessOnHostKind` in `src/shared/records/hosts.ts`: `const harnessOnHostKind: RecordKind<HarnessOnHostRecord>`
+  - `machineMoveKind` in `src/shared/records/hosts.ts`: `const machineMoveKind: RecordKind<{ oldMachineId: string }> // key ["machine"]`
+  - `hostCleanupKind` in `src/shared/records/hosts.ts`: `const hostCleanupKind: RecordKind<{ hostId: string; object: "container" | "volume" | "network" | "image"; name: string; projectId?: string }> // key [hostId, object, name]`
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
   - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<StoredOperation>` (M0-S2-T11)
   - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
   - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -120,9 +122,9 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `common.ts`, export the schemas `Timestamp` and `RecordActor` and the type `RecordActor`.
-2. In `hosts.ts`, export for each type of `Gives` a schema `<name>Schema` with `z.strictObject`, the type with `z.infer`, and the kind with `defineKind`. The name of a kind is its constant without `Kind`: `hostKind` has the name `host`.
-3. The keys are `["controller"]`, `["machine"]`, `[id]`, `[harness, version]`, `[hostId, harness]` and `[hostId, object, name]`, in the sequence of `Gives`.
-4. `harnessOnHostKind` and `hostCleanupKind` refer to the host. The other kinds have no references.
+2. In `hosts.ts`, export for controller identity, machine move, host, harness version, harness on host and host cleanup a schema `<name>Schema` with `z.strictObject`, the type with `z.infer`, and the kind with `defineKind`. The kind name is the constant without `Kind`.
+3. The keys are `["controller"]`, `["machine"]`, `[id]`, `[harness, version]`, `[hostId, harness]` and `[hostId, object, name]`, for controller identity, machine move, host, harness version, harness on host and host cleanup respectively.
+4. Define `MachineMove` and `HostCleanupRecord` with the value types of their kind entries. `harnessOnHostKind` and `hostCleanupKind` refer to the host. The optional `projectId` of a cleanup uses `DiscoveryId` and has no reference, because the project may be gone. This field is an addition to the specification. The other kinds have no references.
 5. Use the schemas of `identifiers.ts`: `HostId` for each host identifier, `HostName` for the name of a host, `HarnessId` for a harness. `maxWorkspaces` is an integer from 1 to 100, `port` one from 1 to 65535.
 6. In `all-kinds.ts`, export `ALL_RECORD_KINDS` with these six kinds and `OPERATION`.
 
@@ -131,7 +133,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `DAT-9: each record of table 2 keeps its contents` | `src/controller/data-model/host-records.test.ts` | Put one record of each of the six kinds with all optional fields set and a different value in each field. After a new open with `ALL_RECORD_KINDS`, `list` of each kind has one entry that equals its input. |
-| `DAT-9: a host cleanup refers to its host` | same | `refs` of a host cleanup with `hostId: "local"` is `[{ kind: "host", parts: ["local"] }]`. |
+| `DAT-9: a host cleanup refers to its host` | same | `refs` of a host cleanup with `hostId: "local"` and `projectId: "aaaaaaaaaa"` is `[{ kind: "host", parts: ["local"] }]`. |
 | `DAT-9: no two kinds have one name` | same | The names of `ALL_RECORD_KINDS` are all different. |
 
 **Acceptance**
@@ -161,7 +163,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }`
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>`
   - `StoredWorkspaceState` in `src/shared/records/projects.ts`: `type StoredWorkspaceState = "creating" | "running" | "stopping" | "stopped" | "error" | "removing"`
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = { id: string; name: string; projectId: string; hostId: string; state: StoredWorkspaceState; role: "independent" | "orchestrator" | "task"; agentStartMark: "none" | "asked" | "started"; supervisorInstance?: string; explanation?: string } // and the other fields of step 3`
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId`
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>`
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
@@ -178,10 +180,11 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `projects.ts`, export `projectSchema`, `ProjectRecord` and `projectKind` with the name `project` and the key `[id]`. `settings` is `z.record(z.string(), z.unknown())`; M1-S5 narrows it.
 2. Export `StoredWorkspaceState`, `workspaceSchema`, `WorkspaceRecord` and `workspaceKind` with the name `workspace` and the key `[id]`.
-3. The fields of a workspace that `Gives` does not show are `branch: string`, `baseCommit: string`, `parentId?: string`, `startSettings: Record<string, unknown>`, `archived: boolean`, `pinned: boolean`, `snapshotRun?: { operationId: string; startedAt: number }` and `networkFault?: { cause: string; at: number }`.
-4. `refs` of a workspace gives its project and its host, in this sequence. `parentId` is not a reference, because the parent workspace can be removed.
-5. Use `DiscoveryId` for the identifiers of a project and a workspace (a short identifier has this form too), and `ProjectName`, `WorkspaceName` and `BranchName` for the names.
-6. Add the two kinds to `ALL_RECORD_KINDS`.
+3. The workspace schema has `id`, `name`, `projectId`, `hostId`, `state: StoredWorkspaceState`, `role: "independent" | "orchestrator" | "task"`, `agentStartMark: "none" | "asked" | "started"`, `supervisorInstance?: string` and `explanation?: string`. All identifiers and names are strings.
+4. The other fields are `branch: string`, `baseCommit: string`, `parentId?: string`, `startSettings: Record<string, unknown>`, `archived: boolean`, `pinned: boolean`, `snapshotRun?: { operationId: string; startedAt: number }` and `networkFault?: { cause: string; at: number }`.
+5. `refs` of a workspace gives its project and its host, in this sequence. `parentId` is not a reference, because the parent workspace can be removed.
+6. Use `DiscoveryId` for the identifiers of a project and a workspace (a short identifier has this form too), and `ProjectName`, `WorkspaceName` and `BranchName` for the names.
+7. Add the two kinds to `ALL_RECORD_KINDS`.
 
 **Tests**
 
@@ -214,13 +217,13 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `createHostRecord` in `src/controller/data-model/create.ts`: `createHostRecord(store: Store, record: HostRecord): Promise<Outcome<HostRecord, StoreRefusal | "name_in_use">>`
   - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, record: unknown): Promise<Outcome<WorkspaceRecord, StoreRefusal | "host_absent" | "project_absent">>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M0-S3-T02)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = { id: string; name: string; projectId: string; hostId: string; state: StoredWorkspaceState; role: "independent" | "orchestrator" | "task"; agentStartMark: "none" | "asked" | "started"; supervisorInstance?: string; explanation?: string } // and the other fields of step 3` (M0-S3-T02b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
@@ -277,7 +280,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
   - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): void; delete(key: RecordKey): void }` (M0-S2-T03)
   - `Committed` in `src/controller/store/store.ts`: `type Committed = { revision: number; changes: readonly { kind: string; parts: readonly string[]; revision: number; deleted: boolean }[] }` (M0-S2-T03)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `newShortId` in `src/shared/records/identifiers.ts`: `newShortId(ids: IdSource): string` (M0-S3-T01)
@@ -564,7 +567,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
   - `moveToPosition` in `src/controller/store/changes.ts`: `moveToPosition<T extends { position: number }>(store: Store, kind: RecordKind<T>, group: (value: T) => boolean, parts: readonly string[], index: number): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S2-T07)
@@ -862,7 +865,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `reportKind` in `src/shared/records/messages.ts`: `const reportKind: RecordKind<ReportRecord>` (M0-S3-T06b)
   - `reviewNoteKind` in `src/shared/records/kept.ts`: `const reviewNoteKind: RecordKind<ReviewNoteRecord>` (M0-S3-T06c)
   - `librarySkillKind` in `src/shared/records/skills.ts`: `const librarySkillKind: RecordKind<LibrarySkillRecord>` (M0-S3-T07b)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `Committed` in `src/controller/store/store.ts`: `type Committed = { revision: number; changes: readonly { kind: string; parts: readonly string[]; revision: number; deleted: boolean }[] }` (M0-S2-T03)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
@@ -915,7 +918,7 @@ Expected: `5 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, removal: RemovalRecord): Promise<Outcome<Committed, StoreRefusal | "absent">>`
 - Uses:
   - `RecordKey` in `src/shared/records/record-kind.ts`: `type RecordKey = { readonly kind: string; readonly parts: readonly string[] }` (M0-S2-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
   - `Committed` in `src/controller/store/store.ts`: `type Committed = { revision: number; changes: readonly { kind: string; parts: readonly string[]; revision: number; deleted: boolean }[] }` (M0-S2-T03)
   - `removeWithRecord` in `src/controller/store/changes.ts`: `removeWithRecord<R>(store: Store, keys: readonly RecordKey[], removalKind: RecordKind<R>, removal: R): Promise<Outcome<Committed, StoreRefusal>>` (M0-S2-T07)
@@ -975,13 +978,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `deleteRemovalRecord` in `src/controller/data-model/remove-others.ts`: `deleteRemovalRecord(store: Store, id: string, options: { work: boolean; lossConfirmed: boolean }, deleteSavedWork: (saved: string) => Promise<Outcome<true>>): Promise<Outcome<Committed>>`
 - Uses:
   - `RecordKey` in `src/shared/records/record-kind.ts`: `type RecordKey = { readonly kind: string; readonly parts: readonly string[] }` (M0-S2-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
   - `Committed` in `src/controller/store/store.ts`: `type Committed = { revision: number; changes: readonly { kind: string; parts: readonly string[]; revision: number; deleted: boolean }[] }` (M0-S2-T03)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = { id: string; name: string; projectId: string; hostId: string; state: StoredWorkspaceState; role: "independent" | "orchestrator" | "task"; agentStartMark: "none" | "asked" | "started"; supervisorInstance?: string; explanation?: string } // and the other fields of step 3` (M0-S3-T02b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord = { id: string; name: string; projectId: string; hostId: string; state: string; by: RecordActor; why?: string; at: number; taskId?: string; saved?: string; omitted: string[]; lossConfirmed: boolean; hostLost: boolean }` (M0-S3-T05)
   - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
   - `workspaceRecordKeys` in `src/controller/data-model/remove.ts`: `workspaceRecordKeys(store: Pick<Store, "list">, workspaceId: string): RecordKey[]` (M0-S3-T09)
@@ -1039,7 +1042,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `taskEventKind` in `src/shared/records/tasks.ts`: `const taskEventKind: RecordKind<TaskEventRecord>` (M0-S3-T06)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
@@ -1088,7 +1091,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `RecordKey` in `src/shared/records/record-kind.ts`: `type RecordKey = { readonly kind: string; readonly parts: readonly string[] }` (M0-S2-T01)
   - `BadRecord` in `src/controller/store/load-records.ts`: `type BadRecord = { kind: string; parts: readonly string[] | null; key: string; cause: string }` (M0-S2-T10)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.badRecords` in `src/controller/store/store.ts`: `badRecords(): readonly BadRecord[]` (M0-S2-T10)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
@@ -1136,7 +1139,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/data-model.md section 4 "Files on the machine of the person" with table 9
 - Files: create `src/controller/data-model/controller-files.ts`; create `src/controller/data-model/private-file.ts`; create `src/controller/data-model/controller-files.test.ts`; change `src/controller/store/store.ts`; change `src/controller/store/writer-worker.ts`
 - Gives:
-  - `ControllerFiles` in `src/controller/data-model/controller-files.ts`: `type ControllerFiles = { store: string; controllerIdentity: string; serverContact: string; modelCatalogCopy: string; globalSettings: string; harnessDefinitions: string; loginFile: string; keyFile: string; controlSockets: string; logFile(name: string): string; mirror(projectId: string): string }`
+  - `ControllerFiles` in `src/controller/data-model/controller-files.ts`: `type ControllerFiles // store, controllerIdentity, serverContact, modelCatalogCopy, globalSettings, harnessDefinitions, loginFile, keyFile, controlSockets: string; logFile(name: string), mirror(projectId: string), gitExtras(projectId: string), skillRepository(id: string): string`
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles`
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>`
   - `readPrivateFile` in `src/controller/data-model/private-file.ts`: `readPrivateFile(path: string): Promise<Outcome<Found<string>, "not_readable">>`
@@ -1144,7 +1147,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
@@ -1287,7 +1290,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `createHostRecord` in `src/controller/data-model/create.ts`: `createHostRecord(store: Store, ids: IdSource, record: Omit<HostRecord, "id">): Promise<Outcome<HostRecord, StoreRefusal | "name_in_use" | "no_free_identifier">>` (M0-S3-T03)
   - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, ids: IdSource, record: Omit<ProjectRecord, "id">): Promise<Outcome<ProjectRecord, StoreRefusal | "no_free_identifier">>` (M0-S3-T03)

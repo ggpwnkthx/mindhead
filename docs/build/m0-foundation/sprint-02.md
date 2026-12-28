@@ -94,10 +94,11 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `StoredRecord` in `src/controller/store/store.ts`: `type StoredRecord<T> = { readonly parts: readonly string[]; readonly value: T; readonly revision: number }`
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }`
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>`
-  - `src/controller/store/messages.ts`: `the message types between the store and its writer thread: ToWorker and FromWorker`
+  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null`
   - `src/controller/store/writer-worker.ts`: `the writer thread: it owns the only Database object of the store`
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>`
   - `TEST_REMOVAL_KIND` in `src/testing/test-kind.ts`: `const TEST_REMOVAL_KIND: RecordKind<{ id: string }>`
+  - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>`
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
@@ -106,7 +107,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** `openStore` opens `store.db` in the state directory, and a record put through it is on disk before the store shows it.
 
 **Steps**
-1. In `messages.ts`, export the unions `ToWorker` with the types `open` (`path`, `version`), `commit` (`id: number`, `writes: { kind; key; value: string | null; revision }[]`) and `close`, and `FromWorker` with `opened` (`rows: { kind; key; value; revision }[]`), `open_refused` (`reason: OpenRefusal`, `message`), `committed` (`id`), `refused` (`id`, `message`) and `closed`.
+1. In `messages.ts`, define `StoreRow` and `StoreWrite` as in Gives. Export the unions `ToWorker` with the types `open` (`path`, `version`), `commit` (`id: number`, `writes: StoreWrite[]`) and `close`, and `FromWorker` with `opened` (`rows: StoreRow[]`), `open_refused` (`reason: OpenRefusal`, `message`), `committed` (`id`), `refused` (`id`, `message`) and `closed`.
 2. In `writer-worker.ts`, at `open`: make the `Database` of `bun:sqlite`, set `journal_mode=WAL` and `synchronous=FULL`, and make the tables `meta(name TEXT PRIMARY KEY, value TEXT)` and `records(kind TEXT, key TEXT, value TEXT, revision INTEGER, PRIMARY KEY(kind, key))` if they are absent. For a new file, write the row `schema_version` with the text of `version`.
 3. At `commit`, do all writes in one database transaction and answer after `COMMIT`. A `value` of `null` deletes the row. An error gives a rollback and `refused` with the text of the error.
 4. In `store.ts`, export the types and `CONTROLLER_SCHEMA_VERSION = 1 // STO-12`. `openStore` starts the thread with `new Worker(new URL("./writer-worker.ts", import.meta.url).href)` and opens `<stateDirectory>/store.db`. If the file cannot be opened, it returns `failure("not_writable", <text of the error>)`.
@@ -149,7 +150,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Read: nothing more
 - Files: change `scripts/build.ts`; change `scripts/build.test.ts`; change `src/controller/store/store.ts`; create `src/testing/fixtures/store/open-store.ts`
 - Gives:
-  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string): Promise<number>`
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string): Promise<number> // the exit code of bun build --compile`
 - Uses:
   - `scripts/build.ts`: `bun scripts/build.ts (makes dist/mindhead from src/cli/main.ts)` (M0-S1-T04)
   - `src/cli/main.ts`: `the entry of the program of a person; --version and -v print PRODUCT_VERSION` (M0-S1-T04)
@@ -201,6 +202,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number }`
   - `StoreOptions` in `src/controller/store/store.ts`: `type StoreOptions = { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; faults?: StoreFaults }`
   - `src/testing/store-child.ts`: `bun src/testing/store-child.ts <state directory> write <n> | change <killAtWrite>`
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> } // plus Store.transact`
 - Uses:
   - `RecordKey` in `src/shared/records/record-kind.ts`: `type RecordKey = { readonly kind: string; readonly parts: readonly string[] }` (M0-S2-T01)
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
@@ -208,7 +210,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `StoredRecord` in `src/controller/store/store.ts`: `type StoredRecord<T> = { readonly parts: readonly string[]; readonly value: T; readonly revision: number }` (M0-S2-T01b)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
-  - `src/controller/store/messages.ts`: `the message types between the store and its writer thread: ToWorker and FromWorker` (M0-S2-T01b)
+  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null` (M0-S2-T01b)
   - `src/controller/store/writer-worker.ts`: `the writer thread: it owns the only Database object of the store` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
@@ -257,8 +259,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number; refuseCommit?: boolean }`
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>`
   - `Store.onWriteFailure` in `src/controller/store/store.ts`: `onWriteFailure(listener: (failure: { message: string; requested: boolean }) => void): () => void`
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> } // plus transact and onWriteFailure`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> } // plus Store.transact` (M0-S2-T03)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): void; delete(key: RecordKey): void }` (M0-S2-T03)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
@@ -305,8 +308,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number; refuseCommit?: boolean; delayMs?: number; pause?: SharedArrayBuffer }`
   - `pauseWriter` in `src/testing/pause-writer.ts`: `pauseWriter(faults: StoreFaults): { waiting(): Promise<void>; release(): void }`
+  - `WRITE_TIME_LIMIT_MS` in `src/controller/store/store.ts`: `const WRITE_TIME_LIMIT_MS = 5000`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> } // plus transact and onWriteFailure` (M0-S2-T04)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
@@ -359,7 +363,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `OpenRefusal` in `src/controller/store/store.ts`: `type OpenRefusal = "not_writable" | "locked" | "migration_failed" | "newer_schema"` (M0-S2-T01b)
-  - `src/controller/store/messages.ts`: `the message types between the store and its writer thread: ToWorker and FromWorker` (M0-S2-T01b)
+  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
 
@@ -410,7 +414,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `RecordKey` in `src/shared/records/record-kind.ts`: `type RecordKey = { readonly kind: string; readonly parts: readonly string[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> } // plus transact and onWriteFailure` (M0-S2-T04)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `Committed` in `src/controller/store/store.ts`: `type Committed = { revision: number; changes: readonly { kind: string; parts: readonly string[]; revision: number; deleted: boolean }[] }` (M0-S2-T03)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
@@ -462,6 +466,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Migration` in `src/controller/store/migrations.ts`: `type Migration = { to: number; statements: readonly string[] }`
   - `MIGRATIONS` in `src/controller/store/migrations.ts`: `const MIGRATIONS: readonly Migration[]`
   - `StoreOptions` in `src/controller/store/store.ts`: `type StoreOptions = { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; faults?: StoreFaults; migrations?: readonly Migration[] }`
+  - `ToWorker` in `src/controller/store/messages.ts`: `type ToWorker = { type: "open"; path: string; version: number; migrations: readonly Migration[]; time: number; faults?: StoreFaults } | { type: "commit"; id: number; writes: StoreWrite[]; faults?: StoreFaults; flag: SharedArrayBuffer } | { type: "close" }`
+  - `FromWorker` in `src/controller/store/messages.ts`: `type FromWorker = { type: "opened"; rows: StoreRow[]; revision: number; migration?: { from: number; to: number } } | { type: "open_refused"; reason: OpenRefusal; message: string } | { type: "committed"; id: number } | { type: "refused"; id: number; message: string } | { type: "closed" }`
+  - `Store.migration` in `src/controller/store/store.ts`: `readonly migration?: { from: number; to: number }`
 - Uses:
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `OpenRefusal` in `src/controller/store/store.ts`: `type OpenRefusal = "not_writable" | "locked" | "migration_failed" | "newer_schema"` (M0-S2-T01b)
@@ -476,18 +483,18 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `migrations.ts`, export `Migration` and `MIGRATIONS`, an empty list. The statements are SQL text, because a function cannot go to a worker.
-2. `StoreOptions` gets `migrations` with the default `MIGRATIONS`. The controller version is the highest `to` of the list, or `CONTROLLER_SCHEMA_VERSION` if the list is empty. Send the list, `clock.now()` and the controller version with `open`.
+2. `StoreOptions` gets `migrations` with the default `MIGRATIONS`. The controller version is the highest `to` of the list, or `CONTROLLER_SCHEMA_VERSION` if the list is empty. Send `migrations`, `time: clock.now()`, `version` and `faults` with `open`.
 3. If the stored `schema_version` is lower than the controller version, the worker first runs `VACUUM INTO` with the path `<stateDirectory>/store-copy-<time>-v<old version>.db`, and sets the mode of that file to `0600`. If this fails, answer `open_refused` with `not_writable` and change nothing.
 4. Then the worker runs the statements of each migration with a higher `to`, in sequence, and writes the new `schema_version`, all in one transaction. The fault `pause` applies before the first statement.
 5. A statement that fails gives a rollback and `open_refused` with `migration_failed`. The message is `The migration from version <old> to <new> failed: <text of the error>. The copy of the store is <path>.`
-6. The worker reads the records and answers `opened` only after the commit of the migration.
+6. The worker reads the records and answers `opened` only after the commit of the migration. Include `migration: { from, to }` only after a conversion. Keep that field in the open store, with its absence preserved.
 7. After a successful migration, and only then, `openStore` deletes all files `store-copy-*.db` of the state directory except the three with the highest time in the name.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `STO-13: the open ends only after the migration` | `src/controller/store/migration.test.ts` | A store of version 1 has the record `a` with `old`. Open it with a migration to 2 that runs `UPDATE records SET value = replace(value, 'old', 'new')`, and `pauseWriter`. After `waiting()`, the promise of `openStore` is not settled. After `release()`, the text of `a` is `new`. |
+| `STO-13: the open ends only after the migration` | `src/controller/store/migration.test.ts` | A store of version 1 has the record `a` with `old`. Open it with a migration to 2 that runs `UPDATE records SET value = replace(value, 'old', 'new')`, and `pauseWriter`. After `waiting()`, the promise of `openStore` is not settled. After `release()`, the text of `a` is `new` and the open store has `migration: { from: 1, to: 2 }`. |
 | `STO-14: the copy exists before the first conversion` | same | After `waiting()` of the same case, a `Database` of the test opens `store-copy-<time>-v1.db`: `a` has the text `old` and `schema_version` is `1`. |
 | `STO-15: a failed step keeps version and records` | same | Two trials with a migration of two statements, first with the first and then with the second as `UPDATE nothing SET x = 1`. After each, the rows of `meta` and `records` of `store.db` equal those of the copy. |
 | `STO-16: a failed migration names cause and copy` | same | The outcome is `failure` with `migration_failed`. The message contains `no such table: nothing` and the full path of the copy, and that file exists. |
@@ -518,7 +525,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
-  - `src/controller/store/messages.ts`: `the message types between the store and its writer thread: ToWorker and FromWorker` (M0-S2-T01b)
+  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null` (M0-S2-T01b)
   - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
@@ -563,11 +570,13 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `BadRecord` in `src/controller/store/load-records.ts`: `type BadRecord = { kind: string; parts: readonly string[] | null; key: string; cause: string }`
   - `Store.badRecords` in `src/controller/store/store.ts`: `badRecords(): readonly BadRecord[]`
   - `Store.deleteBadRecord` in `src/controller/store/store.ts`: `deleteBadRecord(kind: string, key: string): Promise<Outcome<Committed, StoreRefusal | "absent">>`
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures`
+  - `splitRows` in `src/controller/store/load-records.ts`: `splitRows(rows: readonly { kind: string; key: string; value: string; revision: number }[], kinds: readonly RecordKind<unknown>[]): { good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }`
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
   - `StoredRecord` in `src/controller/store/store.ts`: `type StoredRecord<T> = { readonly parts: readonly string[]; readonly value: T; readonly revision: number }` (M0-S2-T01b)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> } // plus transact and onWriteFailure` (M0-S2-T04)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `Committed` in `src/controller/store/store.ts`: `type Committed = { revision: number; changes: readonly { kind: string; parts: readonly string[]; revision: number; deleted: boolean }[] }` (M0-S2-T03)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
@@ -578,7 +587,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** A record that cannot be read is listed with kind, identifier and cause, stays unchanged on disk, and does not affect the others.
 
 **Steps**
-1. In `load-records.ts`, export `BadRecord` and the pure function `splitRows(rows, kinds): { good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }`. `rows` are the rows of the message `opened`. `key` is the text of the column. `parts` is `null` if that text is not a JSON list of texts.
+1. In `load-records.ts`, export `BadRecord` and the pure function `splitRows`. `rows` are the rows of the message `opened`. `key` is the text of the column. `parts` is `null` if that text is not a JSON list of texts.
 2. Give the causes in this sequence of checks: `the kind is not known`; `the key is not readable`; `the value is not JSON`; `<path of the field>: <message of zod>` for the first schema fault; `the key does not agree with the value` if `kind.key(value)` is different from the parts.
 3. One bad row never stops the loop. `openStore` uses `splitRows`. Its result is `success` also with bad records.
 4. Add `badRecords` to `Store`. `get` and `list` give good records only.
@@ -626,7 +635,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `StoreOptions` in `src/controller/store/store.ts`: `type StoreOptions = { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; faults?: StoreFaults; migrations?: readonly Migration[] }` (M0-S2-T08)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
@@ -678,7 +687,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.badRecords` in `src/controller/store/store.ts`: `badRecords(): readonly BadRecord[]` (M0-S2-T10)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `src/testing/store-child.ts`: `bun src/testing/store-child.ts <state directory> write <n> | change <killAtWrite> | hold | remove <killAtWrite>` (M0-S2-T07)

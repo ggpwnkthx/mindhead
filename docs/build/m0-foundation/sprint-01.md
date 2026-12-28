@@ -680,7 +680,8 @@ Expected: `5 pass`, `0 fail`; a line `TST-7  2 tests  src/testing/helpers.test.t
 - Implements: TST-46
 - Read: docs/specs/quality/testing.md section 4 "The build and the automatic run" with table 1; docs/build/conventions.md sections 8 and 9
 - Files: create `.github/workflows/check.yml`; create `scripts/workflows.test.ts`; create `scripts/dev/demo-m0-s1.ts`
-- Gives: none
+- Gives:
+  - `scripts/workflows.test.ts`: `bun test scripts/workflows.test.ts`
 - Uses:
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
   - `makeDirectories` in `src/controller/installation/directories.ts`: `makeDirectories(dirs: MindheadDirectories): Promise<Outcome<MindheadDirectories, "not_a_directory" | "no_permission">>` (M0-S1-T12)

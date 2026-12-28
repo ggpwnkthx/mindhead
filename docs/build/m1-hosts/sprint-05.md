@@ -221,31 +221,32 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: ActionCaller, action: string): Outcome<true, "person_only">`
   - `StoredProject` in `src/controller/projects/project-records.ts`: `type StoredProject = ProjectRecord & { id: string }`
   - `ProjectChange` in `src/controller/projects/project-records.ts`: `type ProjectChange = (old: ProjectRecord, otherNames: string[]) => Outcome<ProjectRecord, string>`
-  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectRecord, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }`
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }`
   - `openProjectRecords` in `src/controller/projects/project-records.ts`: `openProjectRecords(store: Store): ProjectRecords`
+  - `ProjectInput` in `src/controller/projects/project-records.ts`: `type ProjectInput = Omit<ProjectRecord, "id">`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get(kind, parts): Found<T>; list(kind): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; badRecords(): readonly BadRecord[]; close(): Promise<void> }` (M0-S2-T10)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
-  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord>` (M0-S3-T02)
-  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02)
-  - `identifierInUse` in `src/controller/data-model/reserve.ts`: `identifierInUse(tx: Transaction, kind: RecordKind<unknown>, id: string): boolean` (M0-S3-T03)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
+  - `isIdentifierUsed` in `src/controller/data-model/reserve.ts`: `isIdentifierUsed(tx: Transaction, kind: RecordKind<unknown>, id: string, kinds: readonly RecordKind<unknown>[]): boolean` (M0-S3-T03)
   - `exampleProject` in `src/testing/record-examples.ts`: `exampleProject(change?: Partial<ProjectRecord>): ProjectRecord` (M1-S4-T09)
 
 **Goal.** One file writes the project records, and two changes at the same time cannot give the same name to two projects.
 
 **Steps**
 1. In `caller.ts`, export `ActionCaller` and `onlyPerson`. A person gives `success(true)`. An agent gives `failure("person_only", "Only a person can <action>.")`.
-2. In `project-records.ts`, export `openProjectRecords`. `list` and `get` read from the store and add the identifier as `id`. Keep no copy of a record between two calls.
-3. `add` calls `make` inside `store.transact` with the names of all projects, and writes its value. If `identifierInUse` is `true`, it gives `failure("key_in_use", "The identifier <id> is in use.")`.
-4. `update` calls `change` inside `store.transact` with the present record and the names of all other projects, and writes its value. An absent project gives `failure("not_found", "There is no project <id>.")`.
+2. In `project-records.ts`, export `openProjectRecords`. `list` and `get` read the records, whose identifier is `id`. Keep no copy of a record between two calls.
+3. `add` calls `make` inside `store.transact` with the names of all projects, and writes its value with the supplied `id`. If `isIdentifierUsed(tx, projectKind, id, ALL_RECORD_KINDS)` is `true`, it gives `failure("key_in_use", "The identifier <id> is in use.")`.
+4. `update` calls `change` inside `store.transact` with the present record and the names of all other projects, and writes its value with the existing `id`. An absent project gives `failure("not_found", "There is no project <id>.")`.
 5. A `failure` of `make` or `change` writes nothing and goes back to the caller with its reason and its message. A `failure` or an `unknown` of the store also goes back unchanged.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-7: a change sees the names at the time of its write` | `src/controller/projects/project-records.test.ts` | Two calls of `add` with `Promise.all`; each `make` refuses with `name_in_use` if the list has `shop`, else gives `exampleProject({ name: "shop" })`. One result is `success`, the other has the reason `name_in_use`, and `list()` has one project. |
+| `PRJ-7: a change sees the names at the time of its write` | `src/controller/projects/project-records.test.ts` | Two calls of `add` with `Promise.all`; each `make` refuses with `name_in_use` if the list has `shop`, else gives `exampleProject({ name: "shop" })`. One result is `success`, the other has the reason `name_in_use`, and `list()` has one project whose `id` equals the supplied ID of the successful call. |
 | `PRJ-7: a refused change writes nothing` | same | `update` with a `change` that gives `failure("x", "y")` has this reason and this message, and `get` gives the old record. `update` of an absent identifier has the reason `not_found`. |
 | `PRJ-19: only a person passes` | same | `onlyPerson({ kind: "agent", workspaceId: "aaaaaaaaaa" }, "add a project")` has the reason `person_only` and the message `Only a person can add a project.`. For `{ kind: "person" }`, it is `success`. |
 
@@ -276,14 +277,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: ProjectServiceDeps): ProjectService`
   - `testProjectDeps` in `src/testing/project-deps.ts`: `testProjectDeps(home: string, change?: Partial<ProjectServiceDeps>): Promise<ProjectServiceDeps>`
   - `removeUnfinishedMirrors` in `src/controller/projects/project-service.ts`: `removeUnfinishedMirrors(directories: MindheadDirectories): Promise<void>`
+  - `ProjectService` in `src/controller/projects/project-service.ts`: `interface ProjectService { add(caller: ActionCaller, input: { source: string; name?: string; mainBranch?: string }, signal?: AbortSignal): Promise<Outcome<StoredProject, AddRefusal>> }`
 - Uses:
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T03b)
   - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: ActionCaller, action: string): Outcome<true, "person_only">` (M1-S5-T03b)
   - `StoredProject` in `src/controller/projects/project-records.ts`: `type StoredProject = ProjectRecord & { id: string }` (M1-S5-T03b)
-  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectRecord, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
   - `openProjectRecords` in `src/controller/projects/project-records.ts`: `openProjectRecords(store: Store): ProjectRecords` (M1-S5-T03b)
   - `newShortId` in `src/shared/records/identifiers.ts`: `newShortId(ids: IdSource): string` (M0-S3-T01)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // mirror(projectId: string): string, globalSettings: string, logFile(name: string): string and the other rows of table 9 of data-model.md` (M0-S3-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `parseSource` in `src/controller/projects/source-address.ts`: `parseSource(text: string): Outcome<SourceAddress, "source_not_valid" | "source_has_login">` (M1-S5-T03)
   - `checkDirectory` in `src/controller/projects/source-address.ts`: `checkDirectory(clock: Clock, path: string): Promise<Outcome<true, "no_directory" | "no_repository" | GitRefusal>>` (M1-S5-T03)
   - `chooseName` in `src/controller/projects/project-name.ts`: `chooseName(input: { fromPerson?: string; source: SourceAddress }, used: readonly string[]): Outcome<string, "name_in_use" | "name_not_valid">` (M1-S5-T03)
@@ -293,7 +295,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** A project gets its record only after its mirror is complete, and each failure tells the cause and leaves nothing.
 
 **Steps**
-1. In `project-service.ts`, export `createProjectService`. `add` does these steps in sequence: `onlyPerson` with the action `add a project`; `parseSource`; `checkDirectory` for a directory; `chooseName` with the present names; `readOrigin`; the checks of step 2 and step 3; `makeMirror`; `records.add` with a second `chooseName`.
+1. In `project-service.ts`, export `ProjectService` and `createProjectService`. `add` does these steps in sequence: `onlyPerson` with the action `add a project`; `parseSource`; `checkDirectory` for a directory; `chooseName` with the present names; `readOrigin`; the checks of step 2 and step 3; `makeMirror`; `records.add` with a second `chooseName`.
 2. The texts of the steps 2 and 3 are an addition to the specification. An origin without a branch gives `failure("no_commit", "The repository has no commit. Make the first commit, then add the project again.")`.
 3. Without a default branch and without `mainBranch`, give `failure("main_branch_needed", "The origin has no default branch. Select the main branch: <the branch names with a comma and a space between them>.")`. A `mainBranch` that the origin does not have gives `failure("main_branch_absent", "The origin has no branch <name>. Its branches: <the same list>.")`.
 4. The identifier is `newShortId(ids)`, and the mirror is at `controllerFiles(directories).mirror(id)`. Make its parent directory with the mode 0700. The record has the name, `source` (the text of the person), `settings: { mainBranch }`, `approvedAddresses: []` and `refreshedAt` with the time before the copy.
@@ -448,7 +450,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `valuesForWorkspace` in `src/controller/projects/workspace-values.ts`: `valuesForWorkspace(request: Partial<WorkspaceValues>, project: ProjectRecord): WorkspaceValues`
 - Uses:
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
-  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
   - `exampleProject` in `src/testing/record-examples.ts`: `exampleProject(change?: Partial<ProjectRecord>): ProjectRecord` (M1-S4-T09)
   - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
 
@@ -467,7 +469,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `PRJ-13: the value of the workspace comes before that of the project` | `src/controller/projects/workspace-values.test.ts` | For each field of `WorkspaceValues`: with a value in the request and a different one in the project, the result has that of the request; with only the project value, this one; with none, `defaultValue` or `ABSENT`. |
 | `PRJ-14: a change of the project does not change stored values` | same | The test makes the values, keeps them as JSON, then changes `settings.host` and `settings.networkMode` and adds a name to `settings.allow` of the same record. The JSON of the values is the same. |
-| `PRJ-15: a new harness sets the model to its default` | `src/controller/projects/project-service.test.ts` | The record gets `harness` `other` and `model` `m1` through `records.update`. After `set` with `{ harness: "claude" }`, `settings` has no `model`. After `set` with `{ harness: "claude", model: "m2" }`, it is `m2`. |
+| `PRJ-15: a new harness sets the model to its default` | `src/controller/projects/project-service.test.ts` | The test seeds `harness: "scripted"` and `model: "m1"` through `records.update`. After `set` with `{ harness: "claude" }`, `settings` has no `model`. After `set` with `{ harness: "claude", model: "m2" }`, it is `m2`. |
 | `PRJ-52: the mode open needs a selection` | `src/controller/projects/workspace-values.test.ts` | Of the 16 combinations of absent, `public`, `allowlist` and `open` in the request and in the project, the result is `open` only if the request is `open`, or if the request is absent and the project is `open`. For absent and absent it is `public`. |
 
 **Acceptance**
@@ -500,7 +502,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
   - `ProjectSettingKey` in `src/shared/project-settings.ts`: `type ProjectSettingKey = "name" | "mainBranch" | "host" | "harness" | "model" | "nested" | "networkMode" | "allow" | "memoryMb" | "cpus" | "pids" | "image" | "newerImages" | "setup" | "testCommand" | "testMinutes" | "ports" | "publish" | "publicSkills"` (M1-S5-T05)
   - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
   - `WorkspaceValues` in `src/controller/projects/workspace-values.ts`: `type WorkspaceValues = { host: string; harness: string; model: string; nested: boolean; networkMode: "open" | "public" | "allowlist"; allow: string[]; memoryMb: Found<number>; cpus: Found<number>; pids: number }` (M1-S5-T06)
-  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T03b)
   - `exampleProject` in `src/testing/record-examples.ts`: `exampleProject(change?: Partial<ProjectRecord>): ProjectRecord` (M1-S4-T09)
   - `GitRefusal` in `src/controller/git-flow/run-git.ts`: `type GitRefusal = "git_refused" | "git_absent"` (M1-S5-T01)
@@ -519,7 +521,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRJ-17: a value that is no longer correct stays and is shown` | `src/controller/projects/setting-problems.test.ts` | `settings` has `harness` `gone`, `host` `aaaaaaaaaa` and `mainBranch` `old`, and `KnownValues` has none of them. `findSettingProblems` gives three problems with these values as JSON text, and the record is the same as before. |
-| `PRJ-18: a start with a bad setting is refused` | same | With `harness` `gone`, the reason is `setting_not_correct`, and `message` contains `Harness: "gone" is not correct.`. With `request` `{ harness: "claude" }`, the result is `success`. With `testMinutes` 99 only, the result is `success`. |
+| `PRJ-18: a start with a bad setting is refused` | same | With the invalid harness ID `gone`, the reason is `setting_not_correct`, and `message` contains `Harness: "gone" is not correct.`. With `request` `{ harness: "claude" }`, the result is `success`. With `testMinutes` 99 only, the result is `success`. |
 | `PRJ-19: an agent changes no setting` | `src/controller/projects/project-service.test.ts` | For each name with `true` in `CHANGING_METHODS`, a table of the test calls the method with `{ kind: "agent", workspaceId: "aaaaaaaaaa" }`. Each result has the reason `person_only`. The records and the directory of the mirrors are the same as before. |
 
 **Acceptance**
@@ -557,7 +559,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
   - `StoredProject` in `src/controller/projects/project-records.ts`: `type StoredProject = ProjectRecord & { id: string }` (M1-S5-T03b)
   - `SetRefusal` in `src/controller/projects/project-service.ts`: `type SetRefusal = GitRefusal | EngineRefusal | "person_only" | "not_found" | "not_permitted" | "name_in_use" | "main_branch_needed" | "no_digest" | "host_not_online" | "not_saved"` (M1-S5-T05b)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `type FakeEngine = { program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
+  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `interface FakeEngine { readonly program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** A person who sets or updates a custom image gets its digest into the project, and nothing else changes it.
@@ -603,9 +605,9 @@ Expected: `14 pass`, `0 fail`; exit code 0.
   - `Refresher` in `src/controller/git-flow/refresh.ts`: `interface Refresher { refresh(projectId: string): Promise<Outcome<true, GitRefusal | "not_found">>; baseForStart(projectId: string, branch: string): Promise<Outcome<StartBase, "no_base_commit" | "not_found">>; start(): void; stop(): Promise<void> }`
   - `createRefresher` in `src/controller/git-flow/refresh.ts`: `createRefresher(deps: RefresherDeps): Refresher`
 - Uses:
-  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectRecord, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // mirror(projectId: string): string, globalSettings: string, logFile(name: string): string and the other rows of table 9 of data-model.md` (M0-S3-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `GitRefusal` in `src/controller/git-flow/run-git.ts`: `type GitRefusal = "git_refused" | "git_absent"` (M1-S5-T01)
   - `fetchOrigin` in `src/controller/git-flow/mirror.ts`: `fetchOrigin(clock: Clock, mirror: string, source: string, signal?: AbortSignal): Promise<Outcome<true, GitRefusal>>` (M1-S5-T02)
   - `listBranches` in `src/controller/git-flow/mirror.ts`: `listBranches(clock: Clock, mirror: string): Promise<Outcome<{ name: string; commit: string }[], GitRefusal>>` (M1-S5-T02)
@@ -914,14 +916,15 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/components/start-controller.ts`; change `src/controller/diagnostics/events.ts`; create `src/controller/settings/settings-problems.ts`; create `tests/e2e/settings.test.ts`
 - Gives:
   - `Controller.settings` in `src/controller/components/start-controller.ts`: `settings: SettingsFile`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; hosts: HostService; settings: SettingsFile; stop(): Promise<void> }`
 - Uses:
   - `SettingsFile` in `src/controller/settings/settings-file.ts`: `interface SettingsFile { state(): SettingsState; set(caller: ActionCaller, setting: string, value: unknown): Promise<Outcome<true, "person_only" | "settings_not_correct" | "not_permitted" | "not_writable">>; close(): void }` (M1-S5-T12b)
   - `SettingsState` in `src/controller/settings/settings-file.ts`: `type SettingsState = { settings: GlobalSettings; errors: SettingError[]; unknownNames: string[]; mayMakeWorkspace: Outcome<true, "settings_not_correct"> }` (M1-S5-T12)
   - `openSettingsFile` in `src/controller/settings/settings-file.ts`: `openSettingsFile(deps: { path: string; clock: Clock; onChange(state: SettingsState): void }): SettingsFile` (M1-S5-T12)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // mirror(projectId: string): string, globalSettings: string, logFile(name: string): string and the other rows of table 9 of data-model.md` (M0-S3-T12)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; stop(): Promise<void> }` (M0-S4-T08)
-  - `Problems` in `src/controller/diagnostics/problems.ts`: `interface Problems { raise(key: string, error: ErrorBody): void; end(key: string): void; present(): readonly { key: string; error: ErrorBody; since: number }[] }` (M0-S4-T08)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>` (M1-S2-T15b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; hosts: HostService; stop(): Promise<void> }` (M1-S2-T15b)
+  - `Problems` in `src/controller/diagnostics/problems.ts`: `interface Problems { raise(key: string, error: ErrorBody): void; end(key: string): void; present(): readonly Problem[]; onChange(listener: (event: { kind: "raised" | "changed" | "ended"; problem: Problem }) => void): () => void }` (M0-S4-T08)
   - `ErrorBody` in `src/shared/errors/error-message.ts`: `type ErrorBody = { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: string; next: string; request: string; external?: string }` (M0-S4-T06)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
   - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource` (M0-S1-T08)
@@ -968,9 +971,9 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `ProjectServiceDeps.refresher` in `src/controller/projects/project-service.ts`: `refresher: Refresher`
   - `ProjectService.setSource` in `src/controller/projects/project-service.ts`: `setSource(caller: ActionCaller, projectId: string, source: string, signal?: AbortSignal): Promise<Outcome<StoredProject, AddRefusal | "not_found" | "record_not_readable" | "base_commit_absent">>`
 - Uses:
-  - `WORKSPACE` in `src/shared/records/projects.ts`: `const WORKSPACE: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `exampleWorkspace` in `src/testing/record-examples.ts`: `exampleWorkspace(change?: Partial<WorkspaceRecord>): WorkspaceRecord` (M1-S4-T09)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // mirror(projectId: string): string, globalSettings: string, logFile(name: string): string and the other rows of table 9 of data-model.md` (M0-S3-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `parseSource` in `src/controller/projects/source-address.ts`: `parseSource(text: string): Outcome<SourceAddress, "source_not_valid" | "source_has_login">` (M1-S5-T03)
   - `checkDirectory` in `src/controller/projects/source-address.ts`: `checkDirectory(clock: Clock, path: string): Promise<Outcome<true, "no_directory" | "no_repository" | GitRefusal>>` (M1-S5-T03)
   - `makeMirror` in `src/controller/git-flow/mirror.ts`: `makeMirror(clock: Clock, mirror: string, source: string, signal?: AbortSignal): Promise<Outcome<true, GitRefusal>>` (M1-S5-T02)
@@ -986,7 +989,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Steps**
 1. Add `store` and `refresher` to `ProjectServiceDeps`, and their values to `testProjectDeps` (`createRefresher` with a `countRunning` that gives 0). Add `setSource` to `ProjectService`, with `true` in `CHANGING_METHODS` and in the table of the test for PRJ-19. It calls `onlyPerson` with the action `change the source address`, then the function `changeSource` of `change-source.ts`.
 2. `changeSource` calls `parseSource`, then `checkDirectory` for a directory. The empty text thus gives `source_not_valid`: this setting has no default.
-3. Read the base commits: `baseCommit` of each record of `store.list(WORKSPACE)` with this `projectId`, also the archived ones. If `store.badRecords()` has a record of the kind `workspace`, give `failure("record_not_readable", "The record of the workspace <key> is not readable.")`: its base commit is not known.
+3. Read the base commits: `baseCommit` of each record of `store.list(workspaceKind)` with this `projectId`, also the archived ones. If `store.badRecords()` has a record of the kind `workspace`, give `failure("record_not_readable", "The record of the workspace <key> is not readable.")`: its base commit is not known.
 4. Copy the new address to `<mirror>.check` with `makeMirror`. This repository shares no objects with the mirror, because the check would then find each old commit. A result that is not `success` goes back to the caller, and the old source address stays.
 5. Run `cat-file -e <commit>^{commit}` in `<mirror>.check` for each base commit. If some are absent, give `failure("base_commit_absent", "The new repository does not have the base commit of: <name> (<commit>), ...")`.
 6. Else write the new `source` with `records.update`, then call `refresher.refresh`. Its result does not change the answer: a failure is in `refreshFailure` of the record. Delete `<mirror>.check` in all cases, in a `finally`.
@@ -1115,6 +1118,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `ProjectPreview` in `src/controller/projects/project-service.ts`: `type ProjectPreview = { name: string; branches: string[]; fromDirectory: boolean; allowlist: string[] }`
   - `ProjectServiceDeps.harnessDestinations` in `src/controller/projects/project-service.ts`: `harnessDestinations: () => readonly string[]`
   - `ProjectService.preview` in `src/controller/projects/project-service.ts`: `preview(source: string, signal?: AbortSignal): Promise<Outcome<ProjectPreview, AddRefusal>>`
+  - `ProjectService` in `src/controller/projects/project-service.ts`: `interface ProjectService // add, knownValues, set, problems, updateImage, setSource and preview have their own member signatures`
 - Uses:
   - `parseSource` in `src/controller/projects/source-address.ts`: `parseSource(text: string): Outcome<SourceAddress, "source_not_valid" | "source_has_login">` (M1-S5-T03)
   - `checkDirectory` in `src/controller/projects/source-address.ts`: `checkDirectory(clock: Clock, path: string): Promise<Outcome<true, "no_directory" | "no_repository" | GitRefusal>>` (M1-S5-T03)
@@ -1164,9 +1168,10 @@ Expected: `13 pass`, `0 fail`; exit code 0.
   - `Controller.projects` in `src/controller/components/start-controller.ts`: `projects: ProjectService`
   - `Controller.refresher` in `src/controller/components/start-controller.ts`: `refresher: Refresher`
   - `src/testing/project-child.ts`: `bun src/testing/project-child.ts <source>: starts the controller of MINDHEAD_HOME, adds the project, prints ADDED <id> or REFUSED <reason>, and waits for SIGTERM`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; hosts: HostService; settings: SettingsFile; projects: ProjectService; refresher: Refresher; stop(): Promise<void> }`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `Controller.hosts` in `src/controller/components/start-controller.ts`: `hosts: HostService` (M1-S2-T15)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>` (M1-S2-T15b)
+  - `Controller.hosts` in `src/controller/components/start-controller.ts`: `hosts: HostService` (M1-S2-T15b)
   - `openProjectRecords` in `src/controller/projects/project-records.ts`: `openProjectRecords(store: Store): ProjectRecords` (M1-S5-T03b)
   - `removeUnfinishedMirrors` in `src/controller/projects/project-service.ts`: `removeUnfinishedMirrors(directories: MindheadDirectories): Promise<void>` (M1-S5-T04)
   - `createRefresher` in `src/controller/git-flow/refresh.ts`: `createRefresher(deps: RefresherDeps): Refresher` (M1-S5-T09)
@@ -1174,7 +1179,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
   - `keepBase` in `src/controller/git-flow/workspace-refs.ts`: `keepBase(clock: Clock, mirror: string, workspaceId: string, commit: string): Promise<Outcome<true, GitRefusal | "base_is_different">>` (M1-S5-T10)
   - `takeCommits` in `src/controller/git-flow/workspace-refs.ts`: `takeCommits(clock: Clock, mirror: string, workspaceId: string, source: CommitSource, branch: string): Promise<Outcome<{ commit: string }, GitRefusal>>` (M1-S5-T10)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
-  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord>` (M0-S3-T02)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
 
 **Goal.** The controller has hosts, images and projects together, and no program of a repository runs on the machine of the person.
 
@@ -1191,8 +1196,8 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-7 GIT-8: no program of a repository runs on this machine` | `tests/e2e/projects.test.ts` | After the five operations, each one with `success`, the directory `ran` is empty, and the list of the SHA-256 values is the same as before. |
-| `PRJ-4: a project is there after a new start of the controller` | same | `project-child.ts` prints `ADDED <id>`, and the test ends it with `SIGTERM`. After `startController` with the same `MINDHEAD_HOME`, `store.list(PROJECT)` has one record with this `id` and the same `source`, `projects.problems(id)` is `success`, and the mirror has the branch `main`. |
-| `PRJ-5: a controller that ends during the first copy leaves nothing` | same | The git server is in the mode `hang`. The source is its `url`. When `hanging()` is 1, the test ends `project-child.ts` with `SIGKILL`. After `startController`, `store.list(PROJECT)` is `[]`, and the directory of the mirrors is empty. |
+| `PRJ-4: a project is there after a new start of the controller` | same | `project-child.ts` prints `ADDED <id>`, and the test ends it with `SIGTERM`. After `startController` with the same `MINDHEAD_HOME`, `store.list(projectKind)` has one record with this `id` and the same `source`, `projects.problems(id)` is `success`, and the mirror has the branch `main`. |
+| `PRJ-5: a controller that ends during the first copy leaves nothing` | same | The git server is in the mode `hang`. The source is its `url`. When `hanging()` is 1, the test ends `project-child.ts` with `SIGKILL`. After `startController`, `store.list(projectKind)` is `[]`, and the directory of the mirrors is empty. |
 
 **Acceptance**
 
@@ -1217,15 +1222,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m1-s5.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord>` (M0-S3-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>` (M1-S2-T15b)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
   - `Controller.projects` in `src/controller/components/start-controller.ts`: `projects: ProjectService` (M1-S5-T15)
   - `Controller.refresher` in `src/controller/components/start-controller.ts`: `refresher: Refresher` (M1-S5-T15)
   - `Controller.settings` in `src/controller/components/start-controller.ts`: `settings: SettingsFile` (M1-S5-T12c)
   - `directoryLines` in `src/shared/project-view.ts`: `directoryLines(branches: readonly string[]): string[]` (M1-S5-T14)
   - `refreshLines` in `src/shared/refresh-view.ts`: `refreshLines(view: { refreshedAt: number; failure?: string }, now: number): string[]` (M1-S5-T09)
   - `listBranches` in `src/controller/git-flow/mirror.ts`: `listBranches(clock: Clock, mirror: string): Promise<Outcome<{ name: string; commit: string }[], GitRefusal>>` (M1-S5-T02)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // mirror(projectId: string): string, globalSettings: string, logFile(name: string): string and the other rows of table 9 of data-model.md` (M0-S3-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
   - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource` (M0-S1-T08)
@@ -1235,7 +1240,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. The script starts a controller with a temporary `MINDHEAD_HOME`, makes a repository with the branches `dev`, `main` and `x`, and starts a git server for it. Step 1 calls `preview` with the path of the repository and prints `directoryLines`.
 2. Step 2 adds the project from the address of the git server and prints the names of `listBranches` for its mirror. Step 3 calls `set` with `{ cpus: 2, memoryMb: "4g" }` and prints the message of the refusal. It fails if `cpus` is stored.
-3. Step 4 stops the git server, calls `refresh` and prints `refreshLines` for the record in `store.list(PROJECT)`. Step 5 writes `{"alow": []}` into the global settings file, waits at most 5000 ms for `unknownNames`, and prints them.
+3. Step 4 stops the git server, calls `refresh` and prints `refreshLines` for the record in `store.list(projectKind)`. Step 5 writes `{"alow": []}` into the global settings file, waits at most 5000 ms for `unknownNames`, and prints them.
 4. The script prints `STEP <n> OK: <text>` after each step and `M1-S5 DEMO PASSED` as the last line. At the first step that fails, it prints `STEP <n> FAILED: <cause>` and exits with 1. In each case it stops the controller and the server and deletes its directories.
 
 **Tests**
@@ -1264,11 +1269,12 @@ Expected: `STEP 1 OK` to `STEP 5 OK`, then the last line `M1-S5 DEMO PASSED`; ex
 - Files: create `scripts/demo/m1.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `Controller.hosts` in `src/controller/components/start-controller.ts`: `hosts: HostService` (M1-S2-T15)
+  - `enginePrograms` in `src/controller/hosts/select-engine.ts`: `enginePrograms(route: HostRoute, clock: Clock): EnginePrograms` (M1-S2-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>` (M1-S2-T15b)
+  - `Controller.hosts` in `src/controller/components/start-controller.ts`: `hosts: HostService` (M1-S2-T15b)
   - `Controller.projects` in `src/controller/components/start-controller.ts`: `projects: ProjectService` (M1-S5-T15)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
-  - `checkHost` in `src/controller/hosts/host-check.ts`: `checkHost(access: HostAccess, engine: EngineAccess, status: HostStatus, reconcile: ReconcileHost, hostId: string): Promise<HostStatus>` (M1-S2-T09)
+  - `checkHost` in `src/controller/hosts/host-check.ts`: `checkHost(deps: CheckDeps, hostId: string, engine: EngineAccess, status: HostStatus): Promise<HostStatus>` (M1-S2-T09)
   - `productPrograms` in `src/controller/images/workspace-image.ts`: `productPrograms(): MindheadFiles` (M1-S3-T12b)
   - `buildSettingsOf` in `src/controller/images/build-settings.ts`: `buildSettingsOf(settings: GlobalSettings, processor: "x86_64" | "arm64"): Outcome<BuildSettings, "file_not_readable" | "no_certificate">` (M1-S5-T11b)
   - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
@@ -1279,11 +1285,11 @@ Expected: `STEP 1 OK` to `STEP 5 OK`, then the last line `M1-S5 DEMO PASSED`; ex
 **Goal.** One command shows the milestone with `podman` on this machine: a host, its images, a project, and a host whose engine does not answer.
 
 **Steps**
-1. The script starts a controller with a temporary `MINDHEAD_HOME` and `systemClock`, and waits at most 60000 ms for the state `online` of the host `local`. Step 1 prints the engine, its version, the mode (`rootless` or `root`) and the state from `facts` of `hosts.status("local")`.
+1. The script starts a controller with a temporary `MINDHEAD_HOME`, `systemClock` and `programs: enginePrograms({ kind: "local" }, systemClock)`, and waits at most 60000 ms for the state `online` of the host `local`. Step 1 prints the engine, its version, the mode (`rootless` or `root`) and the state from `facts` of `hosts.status("local")`.
 2. Step 2 calls `ensureWorkspaceImages` with `buildSettingsOf(settings.state().settings, <processor of the facts>)` and `productPrograms()`. It prints the name, the labels and the `id` of each image with `inspectObject`. Then it calls it again and prints `reused` if `built` is empty.
 3. Step 3 makes a git repository with the branches `main` and `dev`, adds it with `projects.add` as a person, and prints the branches of the mirror.
-4. Step 4 writes a shell script `podman` that runs `exec sleep 1000`. It calls `checkHost` with this program and a `TestClock`, a status with the state `online`, and a `reconcile` that does nothing. The script calls `advance(60000)` after 500 ms.
-5. Step 4 prints `containers: not known: <cause>` from `containers` of the new status, and compares the host record in the store before and after. It fails if the record changed or if the cause is not `time limit`.
+4. Step 4 writes a shell script `podman` that runs `exec sleep 1000`. Call `checkHost` with the local host ID, an engine using this program and a test clock, and the current status. Give the check the same clock, host records, a no-op reconcile and zero start counts. Advance the clock by 60000 ms after 500 ms.
+5. Step 4 prints `containers: not known: <cause>` from `containers` of the new status, and compares the host record in the store before and after. It fails if the record changed or if the cause is not `Time limit`.
 6. The script prints `STEP <n> OK: <text>` after each step and `M1 DEMO PASSED` as the last line. At the first step that fails, it prints `STEP <n> FAILED: <cause>` and exits with 1. In each case it ends its processes and deletes its directories.
 
 **Tests**

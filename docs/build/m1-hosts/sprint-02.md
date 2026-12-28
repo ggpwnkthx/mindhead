@@ -50,12 +50,13 @@ Expected: exit code 0 for each command.
   - `openHostRecords` in `src/controller/hosts/host-records.ts`: `openHostRecords(store: Store, ids: IdSource): HostRecords`
   - `LOCAL_HOST_ID` in `src/controller/hosts/host-records.ts`: `const LOCAL_HOST_ID = "local"`
   - `ensureLocalHost` in `src/controller/hosts/host-records.ts`: `ensureLocalHost(store: Store): Promise<Outcome<HostRecord, StoreRefusal>>`
+  - `DEFAULT_MAX_WORKSPACES` in `src/controller/hosts/host-records.ts`: `const DEFAULT_MAX_WORKSPACES = 20`
 - Uses:
   - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M0-S3-T02)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `createHostRecord` in `src/controller/data-model/create.ts`: `createHostRecord(store: Store, ids: IdSource, record: Omit<HostRecord, "id">): Promise<Outcome<HostRecord, StoreRefusal | "name_in_use" | "no_free_identifier">>` (M0-S3-T03)
   - `removeHostRecords` in `src/controller/data-model/remove-others.ts`: `removeHostRecords(store: Store, hostId: string): Promise<Outcome<Committed, StoreRefusal | "absent" | "in_use">>` (M0-S3-T09b)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
@@ -458,13 +459,17 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `HostState` in `src/controller/hosts/host-state.ts`: `type HostState = "connecting" | "online" | "offline"`
   - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts }`
   - `HostServiceDeps` in `src/controller/hosts/host-service.ts`: `type HostServiceDeps = { records: HostRecords; clock: Clock; ids: IdSource; accessOf: (host: HostRecord) => Outcome<HostAccess, "not_supported">; countWorkspaces: (hostId: string) => number; canRead: (path: string) => boolean }`
-  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | HostStoreRefusal | "same_engine">>; change(hostId: string, change: HostChange): Promise<Outcome<HostRecord, HostRefusal | HostStoreRefusal>>; status(hostId: string): HostStatus }`
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status and access have their own member signatures`
   - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps): HostService`
   - `localAccess` in `src/controller/hosts/host-service.ts`: `localAccess(programs: EnginePrograms, clock: Clock, ids: IdSource): HostServiceDeps["accessOf"]`
   - `sshHint` in `src/controller/hosts/host-service.ts`: `sshHint(target: string, externalText: string): string | undefined`
+  - `HostService.access` in `src/controller/hosts/host-service.ts`: `access(hostId: string): Outcome<HostAccess, "not_found" | "not_supported">`
+  - `HostService.add` in `src/controller/hosts/host-service.ts`: `add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | HostStoreRefusal | "same_engine">>`
+  - `HostService.change` in `src/controller/hosts/host-service.ts`: `change(hostId: string, change: HostChange): Promise<Outcome<HostRecord, HostRefusal | HostStoreRefusal>>`
+  - `HostService.status` in `src/controller/hosts/host-service.ts`: `status(hostId: string): HostStatus`
 - Uses:
+  - `DEFAULT_MAX_WORKSPACES` in `src/controller/hosts/host-records.ts`: `const DEFAULT_MAX_WORKSPACES = 20` (M1-S2-T01)
   - `HostRecords` in `src/controller/hosts/host-records.ts`: `interface HostRecords { list(): HostRecord[]; get(id: string): Found<HostRecord>; add(record: Omit<HostRecord, "id">): HostResult<HostRecord>; update(id: string, change: (old: HostRecord) => HostRecord, options?: { requested: boolean }): HostResult<HostRecord>; remove(id: string): HostResult<true> }` (M1-S2-T01)
-  - `HostStoreRefusal` in `src/controller/hosts/host-records.ts`: `type HostStoreRefusal = StoreRefusal | "local_host" | "absent" | "in_use" | "name_in_use" | "no_free_identifier"` (M1-S2-T01)
   - `openHostRecords` in `src/controller/hosts/host-records.ts`: `openHostRecords(store: Store, ids: IdSource): HostRecords` (M1-S2-T01)
   - `HostAccess` in `src/controller/hosts/examination.ts`: `type HostAccess = { route: HostRoute; programs: EnginePrograms; clock: Clock; ids: IdSource }` (M1-S2-T06)
   - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; mark: Known<string>; at: number }` (M1-S2-T06)
@@ -486,7 +491,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 5. If the examination gives `same_engine`, delete the new record and give `failure("same_engine", "the hosts \"<first>\" and \"<new>\" have the same engine")`.
 6. Export `sshHint`. If the text contains `Host key verification failed` or `authenticity of host`, it gives `ssh <target>`. Put the result into `hint` of the status.
 7. `localAccess` is the `accessOf` of the product. For a host without `ssh` it gives the route `local` and the given programs. For a host with `ssh` it gives `failure("not_supported", "remote hosts come with M3-S13")`. The state is then `offline` with this cause.
-8. `change` uses `checkHostChange` with `countWorkspaces` and saves the record with `records.update`. `status` gives the present status. A host without a status since the start of the controller is `connecting`.
+8. `change` uses `checkHostChange` with `countWorkspaces` and saves the record with `records.update`. `status` gives the present status. A host without a status is `connecting`. Add `access`: return `accessOf` of the stored host, or `failure("not_found", "The host is not in the store.")` if it is absent.
 
 **Tests**
 
@@ -497,6 +502,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `HST-9: an unknown host key gives the command that shows it` | same | The prefix writes `Host key verification failed.` and exits with 255. `hint` is `ssh a@build.example`. |
 | `HST-52: a second name for one engine leaves one host` | same | The second `add` gives `failure` with `same_engine`, the message has the two names, and the store has only the first host. |
 | `HST-15: a change of the engine is refused through the service` | same | With `countWorkspaces` 1, `change(id, { engine: "docker" })` gives `failure` with `host_in_use`, and the record is the same as before. |
+| `HST-7: host access uses a stored host` | `src/controller/hosts/host-service.test.ts` | With a stored host `local`, `access("local")` calls `accessOf` with that record and returns its result. `access("absent")` gives reason `not_found` with no call to `accessOf`. |
 
 **Acceptance**
 
@@ -505,7 +511,7 @@ bun test src/controller/hosts/host-service.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `add` writes no part of a refused host to the store.
@@ -586,9 +592,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `HostService.startChecks` in `src/controller/hosts/host-service.ts`: `startChecks(): void`
   - `HostService.stopChecks` in `src/controller/hosts/host-service.ts`: `stopChecks(): void`
   - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps & { reconcile: ReconcileHost }): HostService`
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add(NewHost), change(hostId, HostChange), status(hostId), access(hostId), startChecks(), stopChecks()`
 - Uses:
   - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number }` (M1-S2-T09)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | HostStoreRefusal | "same_engine">>; change(hostId: string, change: HostChange): Promise<Outcome<HostRecord, HostRefusal | HostStoreRefusal>>; status(hostId: string): HostStatus }` (M1-S2-T08)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status and access have their own member signatures` (M1-S2-T08)
   - `HostServiceDeps` in `src/controller/hosts/host-service.ts`: `type HostServiceDeps = { records: HostRecords; clock: Clock; ids: IdSource; accessOf: (host: HostRecord) => Outcome<HostAccess, "not_supported">; countWorkspaces: (hostId: string) => number; canRead: (path: string) => boolean }` (M1-S2-T08)
   - `notKnown` in `src/shared/known.ts`: `notKnown(cause: string): Known<never>` (M1-S2-T02)
   - `examineHost` in `src/controller/hosts/examination.ts`: `examineHost(access: HostAccess, records: HostRecords, hostId: string): Promise<Outcome<HostFacts, ExaminationFailure>>` (M1-S2-T05)
@@ -762,11 +769,12 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `HostViewLoad` in `src/shared/host-view.ts`: `type HostViewLoad = { processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number>; startsInProgress: number; failedStarts: number }`
   - `hostLines` in `src/shared/host-view.ts`: `hostLines(view: HostView, now: number): string[]`
   - `HostService.view` in `src/controller/hosts/host-service.ts`: `view(hostId: string): Outcome<HostView, "not_found">`
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status, access, startChecks, stopChecks and view have their own member signatures`
 - Uses:
   - `Known` in `src/shared/known.ts`: `type Known<T> = { known: true; value: T; at: number } | { known: false; cause: string }` (M1-S2-T02)
   - `known` in `src/shared/known.ts`: `known<T>(value: T, at: number): Known<T>` (M1-S2-T02)
   - `notKnown` in `src/shared/known.ts`: `notKnown(cause: string): Known<never>` (M1-S2-T02)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | HostStoreRefusal | "same_engine">>; change(hostId: string, change: HostChange): Promise<Outcome<HostRecord, HostRefusal | HostStoreRefusal>>; status(hostId: string): HostStatus }` (M1-S2-T08)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add(NewHost), change(hostId, HostChange), status(hostId), access(hostId), startChecks(), stopChecks()` (M1-S2-T10)
   - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps & { reconcile: ReconcileHost }): HostService` (M1-S2-T10)
   - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
   - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; mark: Known<string>; at: number }` (M1-S2-T06)
@@ -802,7 +810,7 @@ bun test src/shared/known.test.ts src/shared/host-view.test.ts src/controller/ho
 bun run check
 ```
 
-Expected: `11 pass`, `0 fail`; exit code 0.
+Expected: `12 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The words `not known` are made in `showKnown` only.
@@ -916,17 +924,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/installation.md section 4.3
 - Files: change `src/controller/components/start-controller.ts`; change `src/controller/components/start-controller.test.ts`; change `src/controller/diagnostics/events.ts`; change `scripts/dev/controller.ts`
 - Gives:
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; stop(): Promise<void> }`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; hosts: HostService; stop(): Promise<void> }`
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>`
   - `scripts/dev/controller.ts`: `bun scripts/dev/controller.ts [--seed] [--fatal] [--hosts] (prints READY <pid>, stops at SIGTERM)`
+  - `Controller.hosts` in `src/controller/components/start-controller.ts`: `hosts: HostService`
 - Uses:
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, "start_failed">>` (M0-S4-T01)
-  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function for each row of table 2; each gives a LogInput, for example logEvents.hostState(host: string, from: string, to: string)` (M0-S4-T04)
+  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function per row of table 2 returning LogInput; hostState(host: string, from: string, to: string): LogInput; workspaceState has its own member signature` (M0-S4-T04)
   - `ensureLocalHost` in `src/controller/hosts/host-records.ts`: `ensureLocalHost(store: Store): Promise<Outcome<HostRecord, StoreRefusal>>` (M1-S2-T01)
   - `openHostRecords` in `src/controller/hosts/host-records.ts`: `openHostRecords(store: Store, ids: IdSource): HostRecords` (M1-S2-T01)
   - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps & { reconcile: ReconcileHost; problems: Problems; countRunning: (hostId: string) => number }): HostService` (M1-S2-T14)
   - `localAccess` in `src/controller/hosts/host-service.ts`: `localAccess(programs: EnginePrograms, clock: Clock, ids: IdSource): HostServiceDeps["accessOf"]` (M1-S2-T08)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | HostStoreRefusal | "same_engine">>; change(hostId: string, change: HostChange): Promise<Outcome<HostRecord, HostRefusal | HostStoreRefusal>>; status(hostId: string): HostStatus }` (M1-S2-T08)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status, access, startChecks, stopChecks and view have their own member signatures` (M1-S2-T13)
   - `enginePrograms` in `src/controller/hosts/select-engine.ts`: `enginePrograms(route: HostRoute, clock: Clock): EnginePrograms` (M1-S2-T04)
   - `examineEngines` in `src/controller/installation/machine-programs.ts`: `examineEngines(programs: EnginePrograms): Promise<ProgramReport[]>` (M1-S2-T15)
   - `firstStartText` in `src/controller/installation/machine-programs.ts`: `firstStartText(reports: readonly ProgramReport[]): string[]` (M1-S2-T15)
@@ -976,7 +985,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>` (M1-S2-T15b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; stop(): Promise<void> }` (M1-S2-T15b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; hosts: HostService; stop(): Promise<void> }` (M1-S2-T15b)
   - `EnginePrograms` in `src/controller/hosts/select-engine.ts`: `type EnginePrograms = { podman: EngineAccess; docker: EngineAccess }` (M1-S2-T04)
   - `enginePrograms` in `src/controller/hosts/select-engine.ts`: `enginePrograms(route: HostRoute, clock: Clock): EnginePrograms` (M1-S2-T04)
   - `examineEngines` in `src/controller/installation/machine-programs.ts`: `examineEngines(programs: EnginePrograms): Promise<ProgramReport[]>` (M1-S2-T15)

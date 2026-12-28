@@ -60,7 +60,7 @@ The base image is about 1 gigabyte: the machine needs 10 gigabytes of free space
   - `removeObject` in `src/controller/engine-results/end-object.ts`: `removeObject(engine: EngineAccess, object: EngineObject): Promise<Outcome<true, EngineRefusal>>` (M1-S1-T11)
   - `makeTar` in `src/shared/tar.ts`: `makeTar(files: readonly { path: string; mode: number; contents: Uint8Array }[]): Uint8Array` (M1-S1-T13)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `type FakeEngine = { program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
+  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `interface FakeEngine { readonly program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
 
@@ -115,6 +115,8 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `DEFAULT_OS_IMAGE` in `src/controller/images/pins.ts`: `const DEFAULT_OS_IMAGE: string`
   - `RegistryPackage` in `scripts/images/newest-pins.ts`: `type RegistryPackage = { versions: Record<string, { dist: { integrity: string } }> }`
   - `readImageDigest` in `scripts/images/newest-pins.ts`: `readImageDigest(repository: string, tag: string): Promise<Outcome<string, "no_digest">>`
+  - `images/pins.json`: `pinned download versions, digests and integrity values by processor`
+  - `scripts/images/newest-pins.ts`: `bun scripts/images/newest-pins.ts --write`
 - Uses:
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `CAUSE_TEXT` in `src/shared/outcome.ts`: `const CAUSE_TEXT: Record<UnknownCause, string>` (M0-S1-T06)
@@ -221,7 +223,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `EngineRefusal` in `src/controller/engine-results/classify.ts`: `type EngineRefusal = "name_in_use" | "object_in_use" | "refused"` (M1-S1-T06)
   - `CAUSE_TEXT` in `src/shared/outcome.ts`: `const CAUSE_TEXT: Record<UnknownCause, string>` (M0-S1-T06)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `type FakeEngine = { program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
+  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `interface FakeEngine { readonly program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
 
 **Goal.** Two starts that need the same absent image cause one build, and the end of one start does not end the build of the other.
 
@@ -278,7 +280,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `buildImage` in `src/controller/images/build.ts`: `buildImage(engine: EngineAccess, name: string, definition: ImageDefinition, call: { signal?: AbortSignal; onOutput?: EngineCall["onOutput"] }): Promise<Outcome<MadeObject, EngineRefusal | "not_ours">>` (M1-S3-T01)
   - `ImageDefinition` in `src/controller/images/build.ts`: `type ImageDefinition = { type: ImageType; files: readonly { path: string; mode: number; contents: Uint8Array }[]; args: Readonly<Record<string, string>>; labels: Readonly<Record<string, string>>; network?: string }` (M1-S3-T01)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `type FakeEngine = { program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
+  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `interface FakeEngine { readonly program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** A build ends after 45 minutes and the download of an image after 30 minutes, with the result not known.
@@ -322,7 +324,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `TestAuthority` in `src/testing/certificates.ts`: `type TestAuthority = { certificate: string; key: string }`
   - `TestCertificate` in `src/testing/certificates.ts`: `type TestCertificate = { certificate: string; key: string; authorityPem: string }`
   - `makeTestAuthority` in `src/testing/certificates.ts`: `makeTestAuthority(): Promise<TestAuthority>`
-  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority): Promise<TestCertificate>`
+  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority, host?: "127.0.0.1" | "localhost"): Promise<TestCertificate>`
   - `ServerMode` in `src/testing/download-server.ts`: `type ServerMode = { kind: "normal" } | { kind: "status"; status: number } | { kind: "change_one_byte"; path: string } | { kind: "stop_after"; path: string; bytes: number }`
   - `DownloadServer` in `src/testing/download-server.ts`: `type DownloadServer = { url: string; serve(path: string, body: Uint8Array, headers?: Record<string, string>): void; remove(path: string): void; requests(): { path: string; authorization?: string }[]; setMode(mode: ServerMode): void; stop(): Promise<void> }`
   - `startDownloadServer` in `src/testing/download-server.ts`: `startDownloadServer(options?: { tls?: TestCertificate }): Promise<DownloadServer>`
@@ -335,12 +337,13 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `certificates.ts`, export `makeTestAuthority`. In a temporary directory it runs `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=Mindhead test authority" -addext "keyUsage=critical,keyCertSign" -keyout ca.key -out ca.crt` with `runProgram`.
-2. Export `makeTestCertificate`. It writes `ca.crt`, `ca.key` and `ext.txt` with `subjectAltName=IP:127.0.0.1`. It runs `openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=127.0.0.1 -keyout server.key -out server.csr`, then `openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -extfile ext.txt -out server.crt`.
-3. The two functions give the files as text and delete their temporary directory before they return. An exit code that is not 0 throws an error with the standard error of `openssl`.
-4. In `download-server.ts`, export `startDownloadServer`. It uses `Bun.serve` with the host name `127.0.0.1`, the port 0 and, with `tls`, the certificate and the key. `url` has no `/` at its end.
-5. `serve` sets the answer of a path, `remove` takes it away. A path without an answer gives 404. Each request goes into `requests()`, with the header `Authorization` if it has one.
-6. The mode `status` answers each request with this status. `change_one_byte` changes the lowest bit of the last byte of the body of its path. `stop_after` sends only `bytes` bytes of its path and then breaks the connection. All other paths stay normal.
-7. Export `servePackage`. It makes a `.tgz` with each file below `package/` and the mode 0755 (`makeTar` and `Bun.gzipSync`). It serves it at `/<name>/-/<last part of the name>-<version>.tgz`, for example `/@oven/bun-linux-x64/-/bun-linux-x64-1.0.0.tgz`. It gives `sha512-` and the base64 of the SHA-512.
+2. Export `makeTestCertificate`. Write `ca.crt`, `ca.key` and `ext.txt` with `subjectAltName=IP:127.0.0.1` by default or `subjectAltName=DNS:localhost` for `localhost`.
+3. Run `openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=<host> -keyout server.key -out server.csr`, then `openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -extfile ext.txt -out server.crt`.
+4. The two functions give the files as text and delete their temporary directory before they return. An exit code that is not 0 throws an error with the standard error of `openssl`.
+5. In `download-server.ts`, export `startDownloadServer`. It uses `Bun.serve` with the host name `127.0.0.1`, the port 0 and, with `tls`, the certificate and the key. `url` has no `/` at its end.
+6. `serve` sets the answer of a path, `remove` takes it away. A path without an answer gives 404. Each request goes into `requests()`, with the header `Authorization` if it has one.
+7. The mode `status` answers each request with this status. `change_one_byte` changes the lowest bit of the last byte of the body of its path. `stop_after` sends only `bytes` bytes of its path and then breaks the connection. All other paths stay normal.
+8. Export `servePackage`. It makes a `.tgz` with each file below `package/` and the mode 0755 (`makeTar` and `Bun.gzipSync`). It serves it at `/<name>/-/<last part of the name>-<version>.tgz`, for example `/@oven/bun-linux-x64/-/bun-linux-x64-1.0.0.tgz`. It gives `sha512-` and the base64 of the SHA-512.
 
 **Tests**
 
@@ -350,6 +353,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `a package has the hash that npm uses` | same | The test downloads the package with `curl` to a file. `integrity` equals `sha512-` and the output of `openssl dgst -sha512 -binary <file>` in base64. |
 | `a certificate is valid only with its authority` | same | `curl --cacert <file with authorityPem>` exits with 0. `curl` without this option exits with 60. |
 | `the server records each request` | same | After requests for `/a` and `/b`, the paths in `requests()` are `/a` and `/b`. |
+| `a test certificate can name localhost` | same | Parse the PEM with `X509Certificate` from `node:crypto`. With `host` set to `localhost`, `checkHost("localhost")` returns `localhost` and `checkIP("127.0.0.1")` returns `undefined`. |
 
 **Acceptance**
 
@@ -358,7 +362,7 @@ bun test src/testing/download-server.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] After `stop()`, a request to `url` gives a connection error.
@@ -509,7 +513,7 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `standInPins` in `src/testing/image-definitions.ts`: `standInPins(server: DownloadServer): Pins` (M1-S3-T08)
   - `startDownloadServer` in `src/testing/download-server.ts`: `startDownloadServer(options?: { tls?: TestCertificate }): Promise<DownloadServer>` (M1-S3-T06)
   - `makeTestAuthority` in `src/testing/certificates.ts`: `makeTestAuthority(): Promise<TestAuthority>` (M1-S3-T06)
-  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority): Promise<TestCertificate>` (M1-S3-T06)
+  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority, host?: "127.0.0.1" | "localhost"): Promise<TestCertificate>` (M1-S3-T06)
   - `buildImage` in `src/controller/images/build.ts`: `buildImage(engine: EngineAccess, name: string, definition: ImageDefinition, call: { signal?: AbortSignal; onOutput?: EngineCall["onOutput"] }): Promise<Outcome<MadeObject, EngineRefusal | "not_ours">>` (M1-S3-T01)
   - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `PINS` in `src/controller/images/pins.ts`: `const PINS: Pins` (M1-S3-T02)
@@ -914,7 +918,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `BuiltImage` in `src/controller/images/image-builder.ts`: `type BuiltImage = { name: string; id: string; built: boolean }` (M1-S3-T04)
   - `createImageBuilder` in `src/controller/images/image-builder.ts`: `createImageBuilder(): ImageBuilder` (M1-S3-T04)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `type FakeEngine = { program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
+  - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `interface FakeEngine { readonly program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
 
 **Goal.** A person who reads a failed build gets the type of the image, one of the causes of table 3, the next step and the last 40 lines.

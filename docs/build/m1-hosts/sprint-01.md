@@ -651,6 +651,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }`
   - `parseTestTargets` in `src/testing/e2e-target.ts`: `parseTestTargets(text: string | undefined): Outcome<TestTarget[], "not_valid">`
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void`
+  - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>`
 - Uses:
   - `setUpIsolation` in `src/testing/isolation.ts`: `setUpIsolation(): string` (M0-S1-T05)
   - `testConfiguration` in `src/testing/test-configuration.ts`: `const testConfiguration: { modelCatalog: "off"; defaultSkillRepos: false; build: { registry: string } }` (M0-S1-T09)
@@ -668,9 +669,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `isolation.ts`, before the function changes `process.env`, keep the values of `HOME`, `PATH`, `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` in the exported object `realEnvironment`. An engine finds its images through them. Add a test for it to `isolation.test.ts`.
 2. In `e2e-target.ts`, export `TestTarget` and `parseTestTargets`. The forms are `podman@local`, `docker@local` and `<engine>@ssh://<user>@<host>[:<port>]`, with commas. An empty or absent text gives `podman@local`.
-3. Export `E2eTarget` and `forEachTarget`. It reads `MINDHEAD_E2E_HOSTS`, calls `describe("<subject> on <target name>", ...)` for each target, registers `beforeAll` and `afterAll`, and sets the test time limit to 300000 ms with `setDefaultTimeout`.
-4. `engine` uses the program that `realEnvironment.PATH` gives, the route `local` with `realEnvironment` as `env`, and `systemClock`. `home` is a new directory for `MINDHEAD_HOME`. `runId` has 10 random hexadecimal digits for the names of objects.
-5. `beforeAll` sends `version`. If it is not `success`, throw an error with the name of the target. For a target with `ssh://`, throw `the SSH test target needs M3-S13`.
+3. Export `E2eTarget` and `forEachTarget`. It reads `MINDHEAD_E2E_HOSTS`, calls `describe("<subject> on <target name>", ...)` for each target, calls `body` with the target name and getters for the opened target, registers `beforeAll` to open it and `afterAll` to clean it up, and sets a 300000 ms test limit.
+4. Export `openE2eTarget`. Parse the same forms as `parseTestTargets` and require exactly one nonempty target name. Throw `invalid test target: <name>` otherwise. Use the program from `realEnvironment.PATH`, a `local` route with `realEnvironment` for `env`, and `systemClock`. Give `runId` 10 random hexadecimal digits for object names.
+5. In `openE2eTarget`, reject SSH with `the SSH test target needs M3-S13`. Send `version` before making `home`. If it is not `success`, throw with the target name. Make `home` as a temporary `MINDHEAD_HOME` directory. If later setup fails, call `cleanup` before rethrowing.
 6. `settings` starts with `modelCatalog` and `defaultSkillRepos` of `testConfiguration`, with the JSON object of `MINDHEAD_E2E_CONFIG` on top. A value that is not a JSON object throws. Write it to "config/config.json" below `home`.
 7. `cleanup` removes each container, volume and network whose name came in a `create`, `run --name`, `volume create` or `network create` command, except `mindhead-host`. It gets the names from `observe` and uses `removeObject`. Then it deletes `home`. `afterAll` calls it.
 8. In `tests/e2e/engine-results.test.ts`, make a volume with `ensureObject` and the label `mindhead.managed=1`, read it with `inspectObject`, call `listContainers`, and remove the volume with `removeObject`. The fixture has one test in `forEachTarget` that writes `home`.
@@ -685,6 +686,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `TST-10: a test target without an answer fails the run` | same | With a fake engine whose `version` ends with exit code 1, the child run exits with 1 and its output contains `podman@local`. |
 | `TST-10: the real environment is kept before the isolation` | `src/testing/isolation.test.ts` | A child process with `HOME=/a` calls `setUpIsolation`: `realEnvironment.HOME` is `/a`, and `process.env.HOME` is different. |
 | `TST-39 ENG-9 ENG-15: a volume is made, read and removed on the real engine` | `tests/e2e/engine-results.test.ts` | The volume is found with its label, and is absent after its removal. The file passes alone and with `--randomize`. |
+| `TST-10: a direct target opening requires exactly one name` | `src/testing/e2e-target.test.ts` | `openE2eTarget("podman@local,docker@local")` rejects with `invalid test target: podman@local,docker@local` before it starts an engine. |
 
 **Acceptance**
 
@@ -695,7 +697,7 @@ bun test tests/e2e --randomize
 bun run check
 ```
 
-Expected: `10 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0; exit code 0.
+Expected: `11 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0; exit code 0.
 
 **Done when**
 - [ ] No test of `tests/e2e/` skips itself.
