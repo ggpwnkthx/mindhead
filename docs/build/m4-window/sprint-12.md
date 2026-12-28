@@ -48,12 +48,12 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
   - `stateFacts` in `src/controller/server-interface/state-facts.ts`: `stateFacts(controller: Controller): { host(id: string): HostFactsMore; project(id: string): ProjectFactsMore; workspace(id: string): WorkspaceFactsMore }`
 - Uses:
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `HostLoad` in `src/controller/hosts/load.ts`: `type HostLoad = { processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number>; startsInProgress: number; failedStarts: number }` (M1-S2-T11)
-  - `imageAge` in `src/controller/images/move.ts`: `imageAge(usedName: string | undefined, currentName: string): Known<"current" | "older">` (M1-S4-T08)
-  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: { records: ProjectRecords; clock: Clock; ids: IdSource; directories: Directories }): ProjectService` (M1-S5-T04)
+  - `imageAge` in `src/controller/images/move.ts`: `imageAge(usedName: string | undefined, currentName: string, at: number): Known<"current" | "older">` (M1-S4-T08)
+  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: ProjectServiceDeps): ProjectService` (M1-S5-T04)
   - `failedStartKind` in `src/shared/records/runs.ts`: `const failedStartKind: RecordKind<FailedStartRecord>` (M0-S3-T05)
-  - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(host: HostRoute, workspaceId: string): Promise<Outcome<Found<{ controllerId: string; controllerName: string }>>>` (M2-S9-T01)
+  - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(place: OwnerPlace): Promise<Outcome<Found<OwnershipRecord>>>` (M2-S9-T01)
   - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
   - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16` (M3-S1-T10)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
@@ -313,7 +313,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SourceLook` in `src/shared/api/types.ts`: `type SourceLook = { name: string; branches: string[]; fromDirectory: boolean; defaultBranch?: string; allowlist: string[] }`
   - `projectLookHandlers` in `src/controller/projects/look-calls.ts`: `projectLookHandlers(service: ProjectService): Map<string, Handler>`
 - Uses:
-  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: { records: ProjectRecords; clock: Clock; ids: IdSource; directories: Directories }): ProjectService` (M1-S5-T04)
+  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: ProjectServiceDeps): ProjectService` (M1-S5-T04)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
@@ -413,7 +413,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `NetworkChoice` in `src/window/navigation/network-choice.tsx`: `NetworkChoice(props: { value: Egress; allowlist: readonly string[]; onChange: (value: Egress) => void }): ReactNode`
   - `HarnessChoice` in `src/window/navigation/harness-choice.tsx`: `HarnessChoice(props: { value: string; onChange: (id: string) => void }): ReactNode`
 - Uses:
-  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): { mode: "public" | "allowlist"; text: string; destinations: string[]; selected: boolean }[]` (M1-S5-T14)
+  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): NetworkOffer[]` (M1-S5-T14)
   - `AddProject` in `src/window/navigation/add-project.tsx`: `AddProject(): ReactNode` (M4-S12-T06b)
   - `SourceLook` in `src/shared/api/types.ts`: `type SourceLook = { name: string; branches: string[]; fromDirectory: boolean; defaultBranch?: string; allowlist: string[] }` (M4-S12-T06)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
@@ -622,8 +622,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `registerStartEffect` in `src/controller/projects/start-effect.ts`: `registerStartEffect(effects: Effects): void`
 - Uses:
-  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, find: (params: unknown) => Promise<Outcome<Effect, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
-  - `secretsNotSent` in `src/controller/projects/select-secrets.ts`: `secretsNotSent(projectId: string, harness: string, hostId: string): Promise<Outcome<string[], "unreadable">>` (M3-S8-T10)
+  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<EffectContent, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
+  - `secretsNotSent` in `src/controller/projects/select-secrets.ts`: `secretsNotSent(controller: Controller, projectId: string, harnessId: string, hostId: string): Outcome<string[], "not_readable">` (M3-S8-T10)
   - `Effect` in `src/shared/effect.ts`: `type Effect = EffectContent & { effect: string }` (M3-S2-T09)
   - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement` (M4-S3-T13)
   - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
@@ -726,7 +726,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
   - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
-  - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // the fields of table 16` (M3-S2-T11)
+  - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // zod, the fields of the row Removal of table 16 of docs/specs/interfaces/server-interface.md` (M3-S2-T11)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)

@@ -153,7 +153,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `startPreviewProxy` in `src/controller/preview/preview-proxy.ts`: `startPreviewProxy(options: ProxyOptions): Promise<Outcome<PreviewProxy, "port_in_use">>` (M4-S9-T01)
   - `insertScript` in `src/controller/preview/insert-script.ts`: `insertScript(html: ReadableStream<Uint8Array>, element: string): ReadableStream<Uint8Array>` (M4-S9-T01)
-  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { target: CallTarget; token: () => Found<Secret>; clock: Clock }): Promise<Response>` (M3-S1-T03)
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
@@ -205,17 +205,17 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `LocalForward` in `src/controller/preview/local-forward.ts`: `type LocalForward = { port: number; onClosed(listener: () => void): void; close(): Promise<void> }`
   - `openLocalForward` in `src/controller/preview/local-forward.ts`: `openLocalForward(controller: Controller, workspaceId: string, port: number): Promise<Outcome<LocalForward, "workspace-no-answer" | "port_in_use">>`
 - Uses:
-  - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01)
-  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
-  - `ForwardChannel` in `src/shared/forward-channel.ts`: `class ForwardChannel { constructor(channel: number, socket: ForwardSocket, send: (kind: 3 | 4, channel: number, payload: Uint8Array) => void); fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; isClosed(): boolean }` (M2-S6-T01)
-  - `linkOf` in `src/controller/transport/workspace-link.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M2-S5-T07)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01c)
+  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
+  - `ForwardChannel` in `src/shared/forward-channel.ts`: `interface ForwardChannel { readonly channel: number; fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; isClosed(): boolean }` (M2-S6-T01)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `listenOnFreePort` in `src/testing/free-port.ts`: `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>` (M0-S1-T09)
 
 **Goal.** A port on the loopback address of the machine leads to a port of a workspace, for as long as its link is open.
 
 **Steps**
-1. In `local-forward.ts`, export `openLocalForward`. Take the link with `linkOf`. A failure of it is the result, and no port opens.
+1. In `local-forward.ts`, export `openLocalForward`. Take the link with `linkToWorkspace`. A failure of it is the result, and no port opens.
 2. Listen on `127.0.0.1` with a port that the system selects, with `node:net` and `allowHalfOpen: true`.
 3. For each connection, call `openForward(link, port, socket)`. The `ForwardSocket` writes to the connection, ends it, resets it, and pauses and resumes its read. Data of the connection goes to `fromSocket`, its end to `socketEnded`, and its error to `socketBroke`.
 4. A `failure` or an `unknown` of `openForward` resets this one connection. The listener stays open.
@@ -229,7 +229,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 | `PRV-10: a forward passes data in both directions` | `src/controller/preview/local-forward.test.ts` | Through a test link to a real echo server, 1 MiB of random bytes come back equal. |
 | `PRV-10: a closed link closes the forward` | same | After the close of the link, `onClosed` was called 1 time and a new connection to the port is refused. |
 | `PRV-11: a new forward opens after the link comes back` | same | A second call after a new link gives `success`, and data passes. |
-| `PRV-10: a workspace without a link opens no port` | same | `linkOf` gives `failure`: the result is `failure` with `workspace-no-answer`. |
+| `PRV-10: a workspace without a link opens no port` | same | `linkToWorkspace` gives `failure`: the result is `failure` with `workspace-no-answer`. |
 
 **Acceptance**
 
@@ -244,7 +244,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - [ ] The listener is only on `127.0.0.1`.
 - [ ] The file writes no record: M6-S1 makes the stored forwards, and gives the preview its own function with the type `LocalForward`.
 
-**Common mistakes.** Do not send a request for each connection to a closed link: check `linkOf` one time for each new connection.
+**Common mistakes.** Do not send a request for each connection to a closed link: check `linkToWorkspace` one time for each new connection.
 
 ### M4-S9-T04b Give each preview a secret host name
 
@@ -263,8 +263,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `startPreviewProxy` in `src/controller/preview/preview-proxy.ts`: `startPreviewProxy(options: ProxyOptions): Promise<Outcome<PreviewProxy, "port_in_use">>` (M4-S9-T01)
   - `LocalForward` in `src/controller/preview/local-forward.ts`: `type LocalForward = { port: number; onClosed(listener: () => void): void; close(): Promise<void> }` (M4-S9-T04)
   - `openLocalForward` in `src/controller/preview/local-forward.ts`: `openLocalForward(controller: Controller, workspaceId: string, port: number): Promise<Outcome<LocalForward, "workspace-no-answer" | "port_in_use">>` (M4-S9-T04)
-  - `previewKind` in `src/shared/records/connections.ts`: `const previewKind: RecordKind<PreviewRecord>` (M0-S3-T05)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
+  - `previewKind` in `src/shared/records/connections.ts`: `const previewKind: RecordKind<PreviewRecord>` (M0-S3-T05b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `PreviewProxy` in `src/controller/preview/preview-proxy.ts`: `type PreviewProxy = { port: number; close(): Promise<void> }` (M4-S9-T01)
 
 **Goal.** Each preview has an address that only the person knows, and it closes and opens with its forward.
@@ -318,12 +318,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `readWindowFile` in `src/server/window-files.ts`: `readWindowFile(name: string): Promise<Found<{ body: Blob; type: string }>>` (M4-S2-T01b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { port: number }): Promise<Outcome<RunningServer, string>>` (M3-S1-T07)
-  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, string>>` (M0-S3-T09)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
+  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, removal: RemovalRecord): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T09)
 
 **Goal.** The call `preview.open` gives the address of a port of a real workspace, and the state has each preview.
 

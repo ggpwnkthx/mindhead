@@ -22,7 +22,7 @@ A Chromium browser and rootless Podman are on the machine. The `grep` commands s
 bun run check
 MINDHEAD_E2E_REQUIRE_BROWSER=1 bun run test:browser
 grep -c "export function requestRead" src/controller/transport/workspace-link.ts
-grep -c "makeUndoPoint" src/supervisor/snapshot/turn-checkpoints.ts
+grep -c "makeUndoPoint" src/supervisor/snapshot/checkpoint.ts
 grep -c "sendNow" src/controller/delivery/send-now.ts
 grep -c "registerView" src/window/navigation/agent-views.ts
 grep -c "visibleParts" src/shared/visible-text.ts
@@ -49,29 +49,30 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
 - Implements: REV-7
 - Secondary: REV-6
 - Read: docs/specs/window/review.md section 4.2 "The base and the diff"; docs/specs/interfaces/server-interface.md table 16 row `ChangedFile`
-- Files: create `src/supervisor/review/changes.ts`; change `src/shared/link/catalog.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/review/changes.test.ts`
+- Files: create `src/supervisor/review/changes.ts`; change `src/shared/link/catalog.ts`; change `src/supervisor/supervisor.ts`; change `src/shared/api/repository.ts`; create `src/supervisor/review/changes.test.ts`
 - Gives:
   - `findBase` in `src/supervisor/review/changes.ts`: `findBase(repo: string, recorded: string, mainBranch: string): Promise<Outcome<string, "git_failed">>`
-  - `ChangeList` in `src/supervisor/review/changes.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean }`
-  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string): Promise<Outcome<ChangeList, "git_failed">>`
+  - `ChangeList` in `src/shared/api/repository.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean }`
+  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string, options?: { timeoutMs?: number }): Promise<Outcome<ChangeList, "git_failed">>`
 - Uses:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `GitOutput` in `src/supervisor/snapshot/safe-git.ts`: `type GitOutput = { exitCode: number; stdout: Uint8Array; stderr: string }` (M3-S10-T09)
   - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `workingDiff` in `src/supervisor/repository-diff.ts`: `workingDiff(repository: string, base: string, path?: string): Promise<Outcome<{ base: string; version: string; files: ChangedFile[]; text: string; cut: boolean }, "git_failed">>` (M3-S10-T14)
 
 **Goal.** The supervisor gives the list of all changed files of its repository against the base, and a failed command as a failure.
 
 **Steps**
-1. In `changes.ts`, export `findBase`. Run `git merge-base HEAD refs/remotes/origin/<mainBranch>` with `runSafeGit`. If `git merge-base --is-ancestor <recorded> <result>` exits with 0, give the result, else `recorded`. If `git show-ref --verify --quiet refs/remotes/origin/<mainBranch>` exits with 1, give `recorded`.
-2. Export `listChanges`. Tracked files come from `git diff --raw --numstat -z --find-renames --no-ext-diff --no-textconv <base> --`. Untracked files come from `git ls-files --others --exclude-standard -z` with the status `added`. Read the output at the NUL characters.
+1. In `changes.ts`, export `findBase`. Run `git merge-base HEAD refs/remotes/origin/<mainBranch>`. If `git merge-base --is-ancestor <recorded> <result>` exits with 0, give the result, else `recorded`. If `git show-ref --verify --quiet refs/remotes/origin/<mainBranch>` exits with 1, give `recorded`. For the last two commands, give `runSafeGit` the option `exitCodes: [0, 1]`.
+2. Export the type `ChangeList` in `src/shared/api/repository.ts`, because the window reads it also, and `listChanges` in `changes.ts`. Tracked files come from `git diff --raw --numstat -z --find-renames --no-ext-diff --no-textconv <base> --`. Untracked files come from `git ls-files --others --exclude-standard -z` with the status `added`. Read the output at the NUL characters.
 3. Give each `ChangedFile` its `path`, `oldPath` for a rename, `status`, `additions`, `deletions` and `binary`. `hash` is the SHA-256 in hexadecimal of the old mode, the new mode and the present bytes of the file. For a deleted file, use its old object identifier in place of the bytes.
 4. `version` is the SHA-256 of `base` and all pairs of path and hash. Sort the files by path. `cut` is `false` in this card.
-5. Give each git command a limit of 50 seconds. A command with an exit code that this card does not name gives `failure("git_failed", <stderr>)`. A command that reaches the limit gives `unknown("timeout", ...)`. Never give an empty list for the two.
+5. Give each git command the `timeoutMs` of `options`, or 50000. Another exit code gives `git_failed` from `runSafeGit`, and a command that reaches the limit gives `unknown` with the cause `timeout`. Return the two as they are. Never give an empty list for them.
 6. In `LINK_CATALOG`, replace the thin schemas of `repo.diff` by the parameters `{ base: string; mainBranch: string; path?: string }` and the answer `ChangeList` with the optional fields `text: string`, `size: number` and `total: number`.
-7. In `startSupervisor`, set the handler `repo.diff` in the `LinkHandlers` of the link. It calls `findBase("/workspace", base, mainBranch)` and then `listChanges("/workspace", <found base>)`. It replaces the handler of M3-S10-T14 and keeps the old text in the field `text`.
+7. In `supervisor.ts`, replace the handler `repo.diff` of M3-S10-T14 in the `LinkHandlers` that `startSupervisor` makes. It calls `findBase("/workspace", base, mainBranch)` and then `listChanges("/workspace", <found base>)`. The field `text` is the `text` of `workingDiff("/workspace", <found base>)`.
 
 **Tests**
 
@@ -80,7 +81,7 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
 | `REV-6: the list has committed, staged and unstaged changes` | `src/supervisor/review/changes.test.ts` | A real repository has one committed, one staged and one unstaged change: `files` has exactly the three paths. A second call gives the same `version`, and the hash of `.git/index` is the same before and after. |
 | `REV-7: the list has untracked files and no ignored files` | same | The file `new.txt` is there with the status `added`. The file `skip.log`, which `.gitignore` names, is absent. |
 | `REV-6: a failed git command is not an empty list` | same | A `.git/HEAD` with the text `x` gives `kind: "failure"` with `git_failed`. |
-| `REV-6: a late git command is not known` | same | A program `git` in `PATH` that never ends gives `kind: "unknown"` with the cause `timeout` after the test sets the limit to 100 ms. |
+| `REV-6: a late git command is not known` | same | A program `git` first in `PATH` never ends. `listChanges(repo, base, { timeoutMs: 100 })` gives `kind: "unknown"` with the cause `timeout`. |
 | `REV-6: the base follows a merge of the origin` | same | After a merge of a new commit of `refs/remotes/origin/main`, `findBase` gives that commit. Without this reference it gives `recorded`. |
 
 **Acceptance**
@@ -99,12 +100,12 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Out of scope.** The server method `repo.diff` (M4-S7-T01b). The diff text of one file (M4-S7-T02).
 
-**Common mistakes.** The paths come from an agent. Pass a path only after `--`. The command `mindhead diff` of M3-S10-T14 reads the field `text`: keep the call of the old diff function for this field, until the card of CLI-25 in M4-S13 changes the command.
+**Common mistakes.** The paths come from an agent. Pass a path only after `--`. The command `mindhead diff` of M3-S10-T14 reads the field `text`: keep the call of `workingDiff` for this field, until the card of CLI-25 in M4-S13 changes the command.
 
 ### M4-S7-T01b Give the list of the changed files to the clients
 
 - Size: small
-- Depends on: none
+- Depends on: M4-S7-T01
 - Implements: REV-6
 - Secondary: REV-7
 - Read: docs/specs/interfaces/server-interface.md table 22 row `repo.diff`
@@ -112,35 +113,36 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives:
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>`
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>`
+  - `readChanges` in `src/controller/review/calls.ts`: `readChanges(controller: Controller, workspaceId: string, path?: string): Promise<Outcome<ChangeList & { text?: string; size?: number }, ErrorCode>>`
 - Uses:
-  - `linkOf` in `src/controller/transport/workspace-link.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M2-S5-T07)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
-  - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02)
-  - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `viewHandlers` in `src/controller/agent-status/view-calls.ts`: `viewHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T14b)
+  - `ChangeList` in `src/shared/api/repository.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean }` (M4-S7-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The call `repo.diff` without a path gives the changed files of a real workspace against its base.
 
 **Steps**
-1. In `src/controller/review/calls.ts`, export `askWorkspace`. Take the link with `linkOf`. A failure of it is the failure `workspace-no-answer`. Send the request with `requestRead(link, method, params, 2)`. A `failure` becomes `failure(refused, <message>)`. An `unknown` stays `unknown` with its cause.
-2. Export `reviewHandlers` with the handler `repo.diff`. It reads `baseCommit` and `projectId` from the record `workspaceKind`, and the setting `defaultBranch` of the project from `projectKind`. It calls `askWorkspace` with `repo.diff`, `{ base, mainBranch, path }` and the code `git-failed`.
+1. In `src/controller/review/calls.ts`, export `askWorkspace`. Take the link with `linkToWorkspace`. A failure of it goes back as it is. Send the request with `requestRead(link, method, params, 2)`. A `failure` becomes `failure(refused, <message>)`. An `unknown` stays `unknown` with its cause. Import the types of the signatures from the same files as `state.ts` does.
+2. Export `readChanges`. It reads `baseCommit` and `projectId` from the record `workspaceKind`, and the setting `defaultBranch` of the project from `projectKind`. It calls `askWorkspace` with `repo.diff`, `{ base, mainBranch, path }` and the code `git-failed`. Export `reviewHandlers` with the handler `repo.diff`, which gives the result of `readChanges`.
 3. A workspace that is not in the store gives `failure("object-not-known", "The workspace is not known.")`.
-4. In `productHandlers` of `state.ts`, join `reviewHandlers(controller)`. Omit the thin `repo.diff` entry from the earlier agent-view handler map when joining it. Preserve the duplicate-name check for the other entries.
-5. In the end-to-end test, use `forEachTarget("review", ...)` and start one workspace with `startScriptedWorkspace`. Its prompt commits `a.txt`, stages `b.txt`, changes the tracked file `c.txt`, makes `d.txt`, adds the pattern "e.log" to the ignore file in the first commit and makes `e.log`. Wait for marker 1, then call `repo.diff` through `createApiClient`.
+4. In `productHandlers` of `state.ts`, join `reviewHandlers(controller)`. Omit the thin entry `repo.diff` of `viewHandlers` when joining its map. Preserve the duplicate-name check for the other entries.
+5. In the end-to-end test, use `forEachTarget("review", ...)` and start one workspace with `startScriptedWorkspace`. Its prompt commits `a.txt`, stages `b.txt`, changes the tracked file `c.txt`, makes `d.txt`, adds the pattern "e.log" to the ignore file in the first commit and makes `e.log`. Wait for marker 1, then call `repo.diff` through the field `client` of the workspace.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-6: repo.diff asks the supervisor with the base of the record` | `src/controller/review/calls.test.ts` | A recording link gets one request `repo.diff` with `base` and `mainBranch` of the two records, and its answer is the result. |
-| `REV-6: a refused and a lost request are two different results` | same | An error answer gives `kind: "failure"` with `git-failed`. A closed link gives `kind: "unknown"` with the cause `connection_lost`. |
+| `REV-6: repo.diff asks the supervisor with the base of the record` | `src/controller/review/calls.test.ts` | `startTestController`, `seed()`, and `connect` with a supervisor of `startTestSupervisor`. `received()` has one request `repo.diff` with `base` and `mainBranch` of the two records, and the answer of the supervisor is the result. |
+| `REV-6: a refused and a lost request are two different results` | same | An error answer of the test supervisor gives `kind: "failure"` with `git-failed`. A supervisor that ends after it got the request gives `kind: "unknown"` with the cause `connection_lost`. |
 | `REV-6 REV-7: repo.diff lists the work of the agent` | `tests/e2e/review.test.ts` | `files` has the paths `.gitignore`, `a.txt`, `b.txt`, `c.txt` and `d.txt`, and not `e.log`. |
 
 **Acceptance**
@@ -166,25 +168,26 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Implements: REV-9, REV-11
 - Secondary: REV-52
 - Read: docs/specs/window/review.md section 4.2 "The base and the diff"
-- Files: create `src/shared/diff.ts`; create `src/supervisor/review/file-diff.ts`; change `src/supervisor/review/changes.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/review/file-diff.test.ts`; change `src/supervisor/review/changes.test.ts`; create `src/shared/diff.test.ts`
+- Files: create `src/shared/diff.ts`; create `src/supervisor/review/file-diff.ts`; change `src/supervisor/review/changes.ts`; change `src/supervisor/supervisor.ts`; change `src/shared/api/repository.ts`; create `src/supervisor/review/file-diff.test.ts`; change `src/supervisor/review/changes.test.ts`; create `src/shared/diff.test.ts`
 - Gives:
   - `DiffLine` in `src/shared/diff.ts`: `type DiffLine = { kind: "same" | "added" | "deleted"; oldLine?: number; newLine?: number; text: string }`
   - `DiffHunk` in `src/shared/diff.ts`: `type DiffHunk = { header: string; oldStart: number; newStart: number; lines: DiffLine[] }`
   - `parseFileDiff` in `src/shared/diff.ts`: `parseFileDiff(text: string): DiffHunk[]`
   - `readFileDiff` in `src/supervisor/review/file-diff.ts`: `readFileDiff(repo: string, base: string, path: string): Promise<Outcome<{ text: string; size: number; cut: boolean }, "git_failed" | "not_changed">>`
-  - `ChangeList` in `src/supervisor/review/changes.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }`
+  - `ChangeList` in `src/shared/api/repository.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }`
 - Uses:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
-  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string, options?: { timeoutMs?: number }): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
   - `findBase` in `src/supervisor/review/changes.ts`: `findBase(repo: string, recorded: string, mainBranch: string): Promise<Outcome<string, "git_failed">>` (M4-S7-T01)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `ChangeList` in `src/shared/api/repository.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean }` (M4-S7-T01)
 
 **Goal.** The call `repo.diff` with a path gives the diff of this file, its type of change and a mark for a cut.
 
 **Steps**
-1. In `changes.ts`, set `LISTED_FILES_LIMIT = 5000 // REV-52`. `listChanges` gives the first 5000 files. With more files, `cut` is `true`. `total` is the number of all changed files (addition to the specification).
+1. In `changes.ts`, set `LISTED_FILES_LIMIT = 5000 // REV-52`. `listChanges` gives the first 5000 files. With more files, `cut` is `true`. `total` is the number of all changed files: add this field to `ChangeList` (addition to the specification).
 2. In `listChanges`, give `status` one of these words: `added`, `deleted`, `modified`, `renamed`, `mode` (only the permission changed), `link` (git mode 120000 on one side) and `nested` (git mode 160000, or an untracked directory that has a `.git`).
-3. In `file-diff.ts`, export `readFileDiff`. Run `git diff --find-renames --no-ext-diff --no-textconv <base> -- <path>` with `runSafeGit`. For an untracked file, run `git diff --no-index -- /dev/null <path>`, for which the exit code 1 is a success. A path without a change gives `failure("not_changed", ...)`.
+3. In `file-diff.ts`, export `readFileDiff`. Run `git diff --find-renames --no-ext-diff --no-textconv <base> -- <path>` with `runSafeGit`. For an untracked file, run `git diff --no-index -- /dev/null <path>`, with the option `exitCodes: [0, 1]`. A path without a change gives `failure("not_changed", ...)`.
 4. Set `FILE_DIFF_LIMIT_BYTES = 4 * 1024 * 1024 // REV-11`. A larger diff ends at the last full line before the limit, with `cut: true`. `size` is always the number of bytes of the full diff.
 5. In `src/shared/diff.ts`, export `DiffLine`, `DiffHunk` and `parseFileDiff`. A line that starts with `@@` starts a hunk, and `header` is that line. The text of a line has no sign `+`, `-` or space at its start. A text without a hunk gives `[]`.
 6. In the handler `repo.diff` of `startSupervisor`, a request with `path` gives `base`, `version`, `files` with the one file, `text`, `cut` and `size` of `readFileDiff` (addition to the specification: `size`). A request without `path` stays as it is.
@@ -232,7 +235,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `ChangeList` in `src/supervisor/review/changes.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
+  - `ChangeList` in `src/shared/api/repository.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
 
 **Goal.** The view Changes of an agent shows the base and the list of all changed files, and a failed read as a failure.
 
@@ -336,13 +339,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `watchChanges` in `src/supervisor/review/change-event.ts`: `watchChanges(deps: { repo: string; clock: Clock; list: () => Promise<Outcome<ChangeList, "git_failed">>; publish: (summary: ChangeSummary) => void }): () => void`
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }`
 - Uses:
-  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
-  - `ChangeList` in `src/supervisor/review/changes.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
+  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string, options?: { timeoutMs?: number }): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
+  - `ChangeList` in `src/shared/api/repository.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
+  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `findBase` in `src/supervisor/review/changes.ts`: `findBase(repo: string, recorded: string, mainBranch: string): Promise<Outcome<string, "git_failed">>` (M4-S7-T01)
 
 **Goal.** The supervisor sends one event `changes` with a summary after each change of the working tree.
 
@@ -351,7 +355,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. In `change-event.ts`, export `watchChanges`. Each 1000 ms of `clock` it runs `git status --porcelain=v2 -z` with `runSafeGit` and reads the change times of the named files. It starts no new look before the last one ended. The returned function stops it.
 3. If the result differs from the last look, call `list`. A `success` calls `publish` with the summary. `touched` has the paths with a new or absent hash since the last list. With more than 100 such paths, omit `touched`.
 4. A `list` that is not `success` calls `publish` for nothing, and the next look calls `list` again.
-5. In `startSupervisor`, start `watchChanges` for `/workspace` and publish with `StateEvents.publish("changes", new Map(Object.entries(summary)))`.
+5. In the handler `repo.diff`, keep the `base` and `mainBranch` of the newest request. In `startSupervisor`, start `watchChanges` for `/workspace`. `list` calls `findBase` and `listChanges` with the kept values. `publish` calls `StateEvents.publish("changes", new Map([["summary", summary]]))`: one item, thus each event is complete. Before the first request, start no look.
 
 **Tests**
 
@@ -374,39 +378,41 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - [ ] `watchChanges` uses only the `Clock` of its parameter.
 - [ ] A stopped watch starts no git command.
 
-**Common mistakes.** `StateEvents.publish` sends only the fields that differ. A summary without `touched` thus must remove the field: do not put the value `undefined` into the map.
+**Common mistakes.** `StateEvents.publish` sends only the items that differ. Do not make one item of each field of the summary: the controller would get an event without the equal fields.
 
 ### M4-S7-T05b Mark old diffs and viewed files
 
 - Size: medium
-- Depends on: M4-S7-T03, M4-S7-T05
+- Depends on: M4-S7-T01b, M4-S7-T03, M4-S7-T05
 - Implements: REV-13, REV-14
 - Read: docs/specs/window/review.md section 4.3 "The viewed mark"; docs/specs/window/client-state.md section 4 "Stale mark"
-- Files: create `src/controller/review/change-summary.ts`; create `src/window/review/viewed-marks.ts`; change `src/controller/server-interface/state.ts`; change `src/window/review/changes-view.tsx`; create `src/controller/review/change-summary.test.ts`; change `src/window/review/changes-view.test.tsx`; create `src/window/review/viewed-marks.test.ts`
+- Files: create `src/controller/review/change-summary.ts`; create `src/window/review/viewed-marks.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; change `src/window/review/changes-view.tsx`; create `src/controller/review/change-summary.test.ts`; change `src/window/review/changes-view.test.tsx`; create `src/window/review/viewed-marks.test.ts`
 - Gives:
-  - `changeSummary` in `src/controller/review/change-summary.ts`: `changeSummary(workspaceId: string): Found<ChangeSummary>`
-  - `readViewed` in `src/window/review/viewed-marks.ts`: `readViewed(env: WindowEnvironment, workspaceId: string): Map<string, string>`
-  - `setViewed` in `src/window/review/viewed-marks.ts`: `setViewed(env: WindowEnvironment, workspaceId: string, path: string, hash: string | undefined): void`
+  - `changeSummary` in `src/controller/review/change-summary.ts`: `changeSummary(controller: Controller, workspaceId: string): Found<ChangeSummary>`
+  - `readViewed` in `src/window/review/viewed-marks.ts`: `readViewed(workspaceId: string): Map<string, string>`
+  - `setViewed` in `src/window/review/viewed-marks.ts`: `setViewed(workspaceId: string, path: string, hash: string | undefined): void`
+  - `connectChangeSummaries` in `src/controller/review/change-summary.ts`: `connectChangeSummaries(controller: Controller): void`
 - Uses:
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }` (M4-S7-T05)
-  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(): ReactElement | null` (M4-S2-T06)
   - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
   - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
-  - `watchChanges` in `src/supervisor/review/change-event.ts`: `watchChanges(deps: { repo: string; clock: Clock; list: () => Promise<Outcome<ChangeList, "git_failed">>; publish: (summary: ChangeSummary) => void }): () => void` (M4-S7-T05)
+  - `onLinkOpen` in `src/controller/lifecycle/control.ts`: `onLinkOpen(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
+  - `readChanges` in `src/controller/review/calls.ts`: `readChanges(controller: Controller, workspaceId: string, path?: string): Promise<Outcome<ChangeList & { text?: string; size?: number }, ErrorCode>>` (M4-S7-T01b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The person sees when the shown diff is old, and a viewed mark applies only to the changes that the person saw.
 
 **Steps**
-1. In `change-summary.ts`, call `onStateEvent("changes", ...)` one time at the load of the file. Keep one map from the workspace to its values. Put each entry of `set` into the values, and remove each name of `removed`.
-2. Export `changeSummary`. It checks the values with the schema of `ChangeSummary`. Values that do not agree, and a workspace without an event, give `ABSENT`.
+1. In `change-summary.ts`, export `connectChangeSummaries`. It calls `onStateEvent(controller, "changes", ...)` and keeps `set.summary` of each event for its workspace, in one map for each controller. For each `onLinkOpen(controller, ...)` it calls `readChanges` and makes the summary from the answer: an unchanged tree sends no event. In `start-controller.ts`, call it one time, before the first host check.
+2. Export `changeSummary`. It checks the value with the schema of `ChangeSummary`. A value that does not agree, and a workspace without a value, give `ABSENT`.
 3. In `state.ts`, the reader `STATE_READERS.workspace` puts a found summary into the field `changes` of the `Workspace`. If it is absent, the field is absent. Never write a summary with 0 files for it.
-4. In `ChangesView`, compare `workspace.changes.version` with the `version` of the shown list. If the two differ, draw `StaleMark` with the text "The files changed. This list is old." above the list, and call `again()` of `useRead` one time for this version.
+4. In `ChangesView`, compare `workspace.changes.version` with the `version` of the shown list. If the two differ, draw a `<p role="status">` (the stale mark) with "The files changed. This list is old." above the list, and call `again()` of `useRead` one time for this version.
 5. Keep the old list on the screen until the new value arrives. If the new read is `failed` or `not-known`, keep the stale mark; `ReadView` shows the cause above the old list.
 6. The same comparison applies to the diff of the open file: a new `hash` of its row reads the diff again.
 7. In `viewed-marks.ts`, export `readViewed` and `setViewed`. They keep the path and `ChangedFile.hash` with `readPreference` and `writePreference` under the name `viewed-<workspaceId>`. Keep the newest 5000 paths. An `undefined` hash removes the path.
@@ -416,12 +422,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-13: the workspace object has the summary` | `src/controller/review/change-summary.test.ts` | After an event with `version: "v2"` and `files: 3`, the workspace that `STATE_READERS.workspace` gives has `changes.version` `v2` and `changes.files` 3. |
-| `REV-13: a workspace without an event has no summary` | same | The field `changes` is not in the object, and `changeSummary` gives `found: false`. |
+| `REV-13: the workspace object has the summary` | `src/controller/review/change-summary.test.ts` | `startTestController` and `connect` with a supervisor of `startTestSupervisor`. It sends the event `changes` with `set: { summary: { version: "v2", files: 3, additions: 4, deletions: 0 } }`. The workspace that `STATE_READERS.workspace` gives has `changes.version` `v2` and `changes.files` 3. |
+| `REV-13: a workspace without a link has no summary, and a new link gives one` | same | The field `changes` is not in the object, and `changeSummary` gives `found: false`. After `connect` with a supervisor that answers `repo.diff` with one file, `files` is 1 without an event. |
 | `REV-13: the stale mark stays until the new diff arrives` | `src/window/review/changes-view.test.tsx` | `sendChange` gives a new `changes.version`, and the answer is held. The page has "The files changed. This list is old." and the old rows. After `releaseAnswers` the text is absent and the new rows are there. |
 | `REV-13: a failed new read keeps the stale mark` | same | The answer with the code `git-failed` leaves the text "This list is old." and the old rows, and shows the cause. |
 | `REV-14: a change of one file removes only its viewed mark` | same | The check boxes of `a.ts` and `b.ts` are on. After a new list with a different `hash` of `a.ts`, the box of `a.ts` is off and that of `b.ts` is on. |
-| `REV-14: the viewed marks stay in the storage` | `src/window/review/viewed-marks.test.ts` | After `setViewed` for two paths, a new call of `readViewed` with the same storage gives the two hashes. `setViewed` with `undefined` removes one. Path 5001 removes the oldest. |
+| `REV-14: the viewed marks stay in the storage` | `src/window/review/viewed-marks.test.ts` | `setPreferenceStorage` of "view-preferences.ts" gets a storage in memory. After `setViewed` for two paths, a new call of `readViewed` with the same storage gives the two hashes. `setViewed` with `undefined` removes one. Path 5001 removes the oldest. |
 
 **Acceptance**
 
@@ -448,16 +454,17 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `sha256Hex` in `src/shared/sha256.ts`: `sha256Hex(text: string): string`
   - `hashHunk` in `src/shared/diff.ts`: `hashHunk(hunk: DiffHunk): string`
   - `UndoReason` in `src/supervisor/review/undo.ts`: `type UndoReason = "undo_point_failed" | "changed" | "git_failed"`
-  - `UndoDeps` in `src/supervisor/review/undo.ts`: `type UndoDeps = { repo: string; makeUndoPoint: () => Promise<Outcome<CheckpointResult>> }`
+  - `UndoDeps` in `src/supervisor/review/undo.ts`: `type UndoDeps = { repo: string; takeUndoPoint: () => Promise<Outcome<CheckpointResult, "git_failed">> }`
   - `HunkChoice` in `src/supervisor/review/undo.ts`: `type HunkChoice = { base: string; header: string; hash: string }`
   - `undoHunk` in `src/supervisor/review/undo.ts`: `undoHunk(deps: UndoDeps, path: string, hunk: HunkChoice, again: boolean): Promise<Outcome<Checkpoint, UndoReason>>`
 - Uses:
   - `readFileDiff` in `src/supervisor/review/file-diff.ts`: `readFileDiff(repo: string, base: string, path: string): Promise<Outcome<{ text: string; size: number; cut: boolean }, "git_failed" | "not_changed">>` (M4-S7-T02)
   - `parseFileDiff` in `src/shared/diff.ts`: `parseFileDiff(text: string): DiffHunk[]` (M4-S7-T02)
   - `DiffHunk` in `src/shared/diff.ts`: `type DiffHunk = { header: string; oldStart: number; newStart: number; lines: DiffLine[] }` (M4-S7-T02)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
-  - `CheckpointResult` in `src/supervisor/snapshot/checkpoint.ts`: `type CheckpointResult = { checkpoint: Checkpoint; omitted: OmittedItem[] }` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `CheckpointResult` in `src/shared/checkpoint.ts`: `type CheckpointResult = { checkpoint: Checkpoint; omitted: OmittedItem[]; ignored: IgnoredFiles; completeness: "complete" | "incomplete" | "failed" }` (M3-S10-T09b)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
+  - `withUndoPoint` in `src/supervisor/undo-guard.ts`: `withUndoPoint<T>(lossConfirmed: boolean, makeUndoPoint: () => Promise<Outcome<string>>, change: () => Promise<Outcome<T>>): Promise<Outcome<{ undoPoint: string | null; result: T }, string>>` (M2-S6-T11)
 
 **Goal.** The supervisor writes the old lines of the base into the working tree, and only after it has an undo point that contains the file.
 
@@ -465,17 +472,17 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 1. In `sha256.ts`, export `sha256Hex` in plain TypeScript, without `crypto.subtle`. The window uses it also, and a browser has `crypto.subtle` only for some addresses.
 2. In `src/shared/diff.ts`, export `hashHunk`: `sha256Hex` of all lines, each with its sign `+`, `-` or space, joined with a newline, without the header.
 3. In `undo.ts`, export `undoHunk`. Read the present diff with `readFileDiff(repo, hunk.base, path)`. Take the hunk with the same `hash`. If two hunks have it, take the one with the same `header`. If no hunk agrees, give `failure("changed", "The file does not have this change now.")`.
-4. Call the undo-point callback supplied in the dependencies. If the result is not `success`, or if an item of `omitted` has the path or a parent directory of it, give `failure("undo_point_failed", <cause>)` and write nothing.
-5. Read the diff again and look for the hunk again. If it is absent now, give `failure("changed", ...)`.
-6. Write the hunk as a patch to the standard input of `git apply --reverse --whitespace=nowarn -` with `runSafeGit`. With `again: true`, leave out `--reverse`. A command that fails gives `git_failed`. A success gives the checkpoint of step 4.
+4. Call `withUndoPoint(false, <point>, <change>)`. `<point>` calls `takeUndoPoint` of the dependencies. A `completeness` of `failed`, or an item of `omitted` with the path or a parent directory of it, gives a `failure` with the cause. Else it keeps the checkpoint and gives its number as text. The reason `no_undo_point` becomes `failure("undo_point_failed", <message>)`, and nothing is written.
+5. `<change>` reads the diff again and looks for the hunk again. If it is absent now, it gives `failure("changed", ...)`.
+6. `<change>` then writes the hunk as a patch to the standard input of `git apply --reverse --whitespace=nowarn -` with `runSafeGit`. With `again: true`, leave out `--reverse`. A command that fails gives `git_failed`. A success gives the checkpoint of step 4. An `unknown` stays `unknown`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-15: an undo makes an undo point before the file changes` | `src/supervisor/review/undo.test.ts` | After an undo of the first of two hunks, its old lines are back and the second hunk is still in the diff. `makeUndoPoint` was called one time, and at that moment the file had its contents from before. |
-| `REV-16: no undo without an undo point that has the file` | same | `makeUndoPoint` gives in three cases `failure`, `unknown`, and `success` with `omitted: [{ path: "src" }]` for the file `src/a.ts`. Each gives `undo_point_failed`, and the bytes of the file are the same. |
-| `REV-17: a changed hunk is refused` | same | The test changes the hunk before the call, and in a second case inside `makeUndoPoint`. The two give `changed`, and the file has the new text of the agent. |
+| `REV-15: an undo makes an undo point before the file changes` | `src/supervisor/review/undo.test.ts` | After an undo of the first of two hunks, its old lines are back and the second hunk is still in the diff. `takeUndoPoint` was called one time, and at that moment the file had its contents from before. |
+| `REV-16: no undo without an undo point that has the file` | same | `takeUndoPoint` gives in three cases `failure`, `unknown`, and `success` with one item in `omitted` whose `path` is `src`, for the file `src/a.ts`. Each gives `undo_point_failed`, and the bytes of the file are the same. |
+| `REV-17: a changed hunk is refused` | same | The test changes the hunk before the call, and in a second case inside `takeUndoPoint`. The two give `changed`, and the file has the new text of the agent. |
 | `REV-15: an undo changes no commit and not the index` | same | `git rev-parse HEAD` and the SHA-256 of `.git/index` are equal before and after a successful undo. |
 | `REV-17: sha256Hex agrees with a known implementation` | `src/shared/sha256.test.ts` | For 100 texts with a length from 0 to 5000, with characters outside ASCII, the value is equal to that of `node:crypto`. |
 
@@ -489,7 +496,7 @@ bun run check
 Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `undoHunk` calls `git apply` only after `makeUndoPoint` gave `success`.
+- [ ] `undoHunk` calls `git apply` only after `takeUndoPoint` gave `success`.
 - [ ] `src/shared/sha256.ts` imports nothing.
 
 **Common mistakes.** `unknown` from the undo point is not a success. Do not continue with it.
@@ -501,56 +508,57 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: REV-15, REV-16, REV-17
 - Read: docs/specs/window/review.md section 4.4 "The undo of one change"; docs/specs/interfaces/link-messages.md rows `repo.discard` and `repo.restore`
-- Files: change `src/supervisor/review/undo.ts`; change `src/shared/link/catalog.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/review/undo.test.ts`; change `src/supervisor/supervisor.test.ts`
+- Files: change `src/supervisor/review/undo.ts`; change `src/shared/link/catalog.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/review/undo.test.ts`
 - Gives:
   - `undoFile` in `src/supervisor/review/undo.ts`: `undoFile(deps: UndoDeps, base: string, path: string, version: string): Promise<Outcome<Checkpoint, UndoReason>>`
+  - `undoHandlers` in `src/supervisor/review/undo.ts`: `undoHandlers(deps: { repo: string; clock: Clock; record: OperationRecord }): LinkHandlers`
 - Uses:
   - `undoHunk` in `src/supervisor/review/undo.ts`: `undoHunk(deps: UndoDeps, path: string, hunk: HunkChoice, again: boolean): Promise<Outcome<Checkpoint, UndoReason>>` (M4-S7-T06)
-  - `UndoDeps` in `src/supervisor/review/undo.ts`: `type UndoDeps = { repo: string; makeUndoPoint: () => Promise<Outcome<CheckpointResult>> }` (M4-S7-T06)
-  - `UndoReason` in `src/supervisor/review/undo.ts`: `type UndoReason = "undo_point_failed" | "changed" | "git_failed"` (M4-S7-T06)
-  - `HunkChoice` in `src/supervisor/review/undo.ts`: `type HunkChoice = { base: string; header: string; hash: string }` (M4-S7-T06)
-  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
+  - `UndoDeps` in `src/supervisor/review/undo.ts`: `type UndoDeps = { repo: string; takeUndoPoint: () => Promise<Outcome<CheckpointResult, "git_failed">> }` (M4-S7-T06)
+  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string, options?: { timeoutMs?: number }): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
   - `findBase` in `src/supervisor/review/changes.ts`: `findBase(repo: string, recorded: string, mainBranch: string): Promise<Outcome<string, "git_failed">>` (M4-S7-T01)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
-  - `makeUndoPoint` in `src/supervisor/snapshot/turn-checkpoints.ts`: `makeUndoPoint(reason: "restore" | "undo_change"): Promise<Outcome<CheckpointResult>>` (M3-S10-T12)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string, clock: Clock, why: CheckpointCause, options?: { label?: string; prompt?: string }): Promise<Outcome<CheckpointResult, "git_failed">>` (M3-S10-T09b)
+  - `runRecordedChange` in `src/supervisor/run-recorded-change.ts`: `runRecordedChange(record: OperationRecord, request: { op: string; method: string; params: unknown }, examine: () => Promise<Outcome<Found<unknown>>>, act: () => Promise<Outcome<unknown>>): Promise<Outcome<ChangeAnswer>>` (M2-S6-T05)
+  - `changeAnswerSchema` in `src/shared/link/change-answer.ts`: `const changeAnswerSchema: z.ZodType<ChangeAnswer>` (M2-S6-T04)
+  - `OperationRecord` in `src/supervisor/operation-record.ts`: `type OperationRecord = { begin(id: string, method: string, params: unknown): Outcome<Seen, "different_data" | "bad_identifier" | "not_saved">; end(id: string, ended: Ended): Outcome<true, "not_saved">; close(): void }` (M2-S6-T04)
+  - `openOperationRecord` in `src/supervisor/operation-record.ts`: `openOperationRecord(path: string, clock: Clock): Outcome<OperationRecord, "not_readable">` (M2-S6-T04)
 
 **Goal.** The supervisor puts one file back to the base after an undo point, and it answers the two link requests for an undo.
 
 **Steps**
 1. In `undo.ts`, export `undoFile`. Take the entry of the path from `listChanges`. If it is absent or its `hash` is not `version`, give `failure("changed", ...)`. Then make and check the undo point as in `undoHunk`, and compare the hash again.
 2. Write the bytes and the mode of the base with `git cat-file blob <base>:<path>` into a new file in the same directory, and rename it over the path. For the status `added`, delete the file. For the status `renamed`, write the file at `oldPath` and delete the new path.
-3. In `LINK_CATALOG`, replace the placeholder schemas. `repo.restore` has `{ op: string; path: string; hunk: { base: string; header: string; hash: string }; undo?: boolean }`. `repo.discard` has `{ op: string; path: string; version: string; base: string; mainBranch: string }`. The answer of the two is `{ undo: Checkpoint }`.
-4. In `startSupervisor`, set the two handlers in the `LinkHandlers`. They use the repository `/workspace` and `() => makeUndoPoint("undo_change")`. `undo: true` of `repo.restore` is `again: true` of `undoHunk`: it puts the change back.
+3. In `LINK_CATALOG`, replace the placeholder schemas. `repo.restore` has `{ op: string; path: string; hunk: { base: string; header: string; hash: string }; undo?: boolean }`. `repo.discard` has `{ op: string; path: string; version: string; base: string; mainBranch: string }`. The answer of the two is `changeAnswerSchema`, and its `result` is `{ undo: Checkpoint }`.
+4. In `undo.ts`, export `undoHandlers` with the two handlers. `takeUndoPoint` is `() => takeCheckpoint(repo, clock, "undo")`. Each handler goes through `runRecordedChange`, whose `examine` gives `success(ABSENT)`: nobody can tell from the file if the undo ran. `undo: true` of `repo.restore` is `again: true` of `undoHunk`: it puts the change back.
 5. A failure goes back with an error text that starts with its reason and a colon, for example `changed: The file does not have this change now.`
-6. Run one undo at a time: a second request waits for the end of the first one.
+6. Run one undo at a time: a second request waits for the end of the first one. In `supervisor.ts`, add `undoHandlers` for `/workspace` to the handlers of each session, with the operation record that the handler of "fs.write" gets.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `REV-15: an undo of a file brings the version of the base back` | `src/supervisor/review/undo.test.ts` | A changed file has the bytes and the mode of the base. An added file is absent. A renamed file is at its old path and absent at the new one. |
-| `REV-16: no undo of a file without an undo point` | same | `makeUndoPoint` gives `failure`: the result is `undo_point_failed` and the bytes of the file are the same. |
+| `REV-16: no undo of a file without an undo point` | same | `takeUndoPoint` gives `failure`: the result is `undo_point_failed` and the bytes of the file are the same. |
 | `REV-17: a file with a different version is refused` | same | A `version` that is not the present hash gives `changed`, and the file stays. |
-| `REV-15: the link request undoes a hunk and names the undo point` | `src/supervisor/supervisor.test.ts` | The request `repo.restore` over a test link answers `undo.why` `undo` and a number `undo.n`. |
+| `REV-15: the request undoes a hunk one time and names the undo point` | same | The handler `repo.restore` of `undoHandlers`, with a real repository and a record of `openOperationRecord`, answers `state: "done"`, `result.undo.why` `undo` and a number `result.undo.n`. A second call with the same `op` gives the same answer, and `listCheckpoints` has one entry. |
 
 **Acceptance**
 
 ```sh
-bun test src/supervisor/review/undo.test.ts src/supervisor/supervisor.test.ts
+bun test src/supervisor/review/undo.test.ts
 bun run check
 ```
 
-Expected: `11 pass`, `0 fail`; exit code 0.
+Expected: `8 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The answer to a repeated `op` is the first answer, and the file changes one time.
 - [ ] `src/supervisor/supervisor.ts` has one handler for `repo.restore` and one for `repo.discard`.
 
-**Common mistakes.** Send the two methods through `runChange` of `src/supervisor/run-change.ts`, as `fs.write` does. Its `examine` gives `found: false`, because nobody can tell from the file if the undo ran.
+**Common mistakes.** Do not use `makeUndoPoint` here: it gives only the number, and this card needs the omitted items.
 
 ### M4-S7-T06c Give the undo to the clients
 
@@ -564,20 +572,22 @@ Expected: `11 pass`, `0 fail`; exit code 0.
   - `changeWorkspace` in `src/controller/review/calls.ts`: `changeWorkspace(controller: Controller, workspaceId: string, method: string, params: object, op: string, codes: Record<string, ErrorCode>): Promise<Outcome<unknown, ErrorCode>>`
 - Uses:
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `linkOf` in `src/controller/transport/workspace-link.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M2-S5-T07)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `CallContext` in `src/shared/api/method.ts`: `type CallContext = { request: string; client: string; operation?: string }` (M3-S1-T03)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
   - `undoFile` in `src/supervisor/review/undo.ts`: `undoFile(deps: UndoDeps, base: string, path: string, version: string): Promise<Outcome<Checkpoint, UndoReason>>` (M4-S7-T06b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The calls `repo.restore` and `repo.discard` reach the supervisor one time and give the error codes of the interface.
 
 **Steps**
-1. In `calls.ts`, export `changeWorkspace`. It takes the link with `linkOf` and sends `requestChange(link, method, params, op)` one time. A failure text that starts with a key of `codes` and a colon gives that code with the text after the colon. Each other failure gives `git-failed`.
+1. In `calls.ts`, export `changeWorkspace`. It takes the link with `linkToWorkspace`, whose failure goes back as it is, and sends `requestChange(link, method, params, op)` one time. A failure text that starts with a key of `codes` and a colon gives that code with the text after the colon. Each other failure gives `git-failed`.
 2. Add the handlers `repo.restore` and `repo.discard` to `reviewHandlers`. The operation identifier is `context.operation`. `codes` is `{ undo_point_failed: "checkpoint-failed", changed: "file-conflict", git_failed: "git-failed" }`.
 3. `repo.discard` adds `base` and `mainBranch` from the records of the workspace and the project, as `repo.diff` does.
 4. An `unknown` stays `unknown`. Do not send the request again.
@@ -586,9 +596,9 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-17: a changed hunk gives the code file-conflict` | `src/controller/review/calls.test.ts` | The recording link answers with the error `changed: The file does not have this change now.` The result is `failure` with `file-conflict` and the message `The file does not have this change now.` |
+| `REV-17: a changed hunk gives the code file-conflict` | `src/controller/review/calls.test.ts` | On `startTestController` with `seed()`, the connected supervisor of `startTestSupervisor` answers `repo.restore` with the error `changed: The file does not have this change now.` The result is `failure` with `file-conflict` and the message `The file does not have this change now.` |
 | `REV-16: a failed undo point gives the code checkpoint-failed` | same | The error `undo_point_failed: disk full` gives `failure` with `checkpoint-failed` and the message `disk full`. |
-| `REV-17: a lost answer of an undo is not known` | same | A link that closes after the request gives `kind: "unknown"`, and the link got exactly 1 request. |
+| `REV-17: a lost answer of an undo is not known` | same | A supervisor that ends after the request gives `kind: "unknown"`, and `received()` has exactly 1 `repo.restore`. |
 
 **Acceptance**
 
@@ -606,7 +616,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 ### M4-S7-T07 Undo a change from the window
 
 - Size: small
-- Depends on: M4-S7-T01b, M4-S7-T04, M4-S7-T06
+- Depends on: M4-S7-T04, M4-S7-T06c
 - Implements: REV-18
 - Secondary: REV-17
 - Read: docs/specs/window/review.md section 4.4 "The undo of one change"
@@ -624,8 +634,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; file: ChangedFile; text: string; size: number; cut: boolean }): ReactNode` (M4-S7-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
 
 **Goal.** The person undoes a hunk or a file from the diff and always knows the undo point that brings the work back.
@@ -636,7 +645,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 3. On `done`, call `onChanged` and show "Undone. Undo point <n> has the files from before." with the buttons "Restore undo point <n>" and "Close". `<n>` is `undo.n` of the answer. Keep the message until "Close".
 4. "Restore undo point <n>" calls `checkpoint.plan` with `n` through `ServerCalls`. It shows the paths of `files` in a `Dialog` with the title "Restore undo point <n>". Its button "Restore" sends `checkpoint.restore` with `{ id, n, effect }` of the plan.
 5. On the code `file-conflict`, show "The agent changed this part. Nothing was undone." and call `onChanged`. On each other failure, draw `ActionResult`. On `not-known`, show "It is not known if the change was undone." and call `onChanged`. `onChanged` in `ChangesView` reads the list and the diff again.
-6. In the end-to-end test, undo a hunk through `createApiClient`, let the scripted agent do 45 turns with one changed file each, and call `checkpoint.plan` and `checkpoint.restore` for the number of the answer.
+6. In the end-to-end test, make each call through the field `client` of the workspace. Undo a hunk. For each `<i>` from 2 to 46, `type` the text `$ echo <i> > turn.txt` with two line feeds after it, and wait with `waitForMarker(workspace, <i>)`. Then call `checkpoint.plan` and `checkpoint.restore` for the number of the answer.
 
 **Tests**
 
@@ -665,31 +674,34 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 ### M4-S7-T08 Keep the notes in the store
 
-- Size: small
+- Size: medium
 - Depends on: M4-S7-T01b
 - Implements: REV-20, REV-58
 - Read: docs/specs/window/review.md section 4.5 "Notes"; docs/specs/interfaces/server-interface.md table 16 row `Note` and table 22 rows `note.add` and `note.delete`
-- Files: create `src/controller/review/notes.ts`; change `src/controller/review/calls.ts`; change `src/controller/data-model/remove.ts`; create `src/controller/review/notes.test.ts`
+- Files: create `src/controller/review/notes.ts`; change `src/controller/review/calls.ts`; change `src/shared/records/kept.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/review/notes.test.ts`
 - Gives:
   - `ReviewNotes` in `src/controller/review/notes.ts`: `class ReviewNotes { constructor(store: Store, ids: IdSource, clock: Clock); add(input: NoteInput): Promise<Outcome<Note, NoteRefusal>>; delete(id: string): Promise<Outcome<true, NoteRefusal>>; list(workspaceId: string): Note[] }`
   - `NoteInput` in `src/controller/review/notes.ts`: `type NoteInput = { workspaceId: string; path: string; line: number; side: "old" | "new"; version: string; code: string; body: string }`
   - `NoteRefusal` in `src/controller/review/notes.ts`: `type NoteRefusal = "resource-limit" | "parameter-not-valid" | "object-not-known" | "store-not-writable"`
+  - `ReviewNoteRecord` in `src/shared/records/kept.ts`: `type ReviewNoteRecord = { workspaceId: string; id: string; file: string; line: number; side?: "old" | "new"; version: string; lineText: string; text: string; deliveryStatus: string; at?: number; sentAt?: number; entryId?: string }`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `reviewNoteKind` in `src/shared/records/messages.ts`: `const reviewNoteKind: RecordKind<ReviewNote>` (M0-S3-T06)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `reviewNoteKind` in `src/shared/records/kept.ts`: `const reviewNoteKind: RecordKind<ReviewNoteRecord>` (M0-S3-T06c)
   - `Note` in `src/shared/api/types.ts`: `type Note = z.infer<typeof noteSchema>` (M4-S1-T07)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, string>>` (M0-S3-T09)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `ReviewNoteRecord` in `src/shared/records/kept.ts`: `type ReviewNoteRecord = { workspaceId: string; id: string; file: string; line: number; version: string; lineText: string; text: string; deliveryStatus: string }` (M0-S3-T06c)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
 
 **Goal.** The controller keeps the notes of a workspace until the person sends or deletes them, with fixed limits.
 
 **Steps**
-1. In `notes.ts`, set `NOTES_LIMIT = 500` and `NOTE_LIMIT_CHARACTERS = 10000`, each with the comment `// REV-58`. A character is one code point: count with `[...text].length`.
-2. Export `ReviewNotes`. `add` writes one record of `reviewNoteKind` with the status `waits` in one transaction. Only notes with the status `waits` count for `NOTES_LIMIT`. Note 501 gives `failure("resource-limit", "A workspace has at most 500 notes that wait.")`.
-3. A `body` above the limit gives `failure("resource-limit", "A note has at most 10000 characters.")`. An empty `body` and a `path` above 4096 characters give `parameter-not-valid`. An unknown workspace gives `object-not-known`. Cut `code` to 2000 characters. Never open `path`: it is text of the agent.
-4. `delete` removes the record, or gives `object-not-known`. `list` gives the notes of the workspace, oldest first.
-5. Add the handlers `note.add` and `note.delete` to `reviewHandlers`. `removeWorkspaceRecords` deletes the notes of the workspace, if its list of kinds does not have `reviewNoteKind` yet.
+1. In `kept.ts`, add the optional fields `side`, `at`, `sentAt` and `entryId` to the record of `reviewNoteKind` (addition to the specification: `entryId`). `file`, `lineText`, `text` and `deliveryStatus` of the record are `path`, `code`, `body` and `status` of a `Note`. `ReviewNotes` always writes `side` and `at`; a record without them reads as `new` and 0.
+2. In `notes.ts`, set `NOTES_LIMIT = 500` and `NOTE_LIMIT_CHARACTERS = 10000`, each with the comment `// REV-58`. A character is one code point: count with `[...text].length`.
+3. Export `ReviewNotes`. `add` writes one record with the status `waits` in one transaction. Only notes with the status `waits` count for `NOTES_LIMIT`. Note 501 gives `failure("resource-limit", "A workspace has at most 500 notes that wait.")`.
+4. A `body` above the limit gives `failure("resource-limit", "A note has at most 10000 characters.")`. An empty `body` and a `path` above 4096 characters give `parameter-not-valid`. An unknown workspace gives `object-not-known`. Cut `code` to 2000 characters. Never open `path`: it is text of the agent.
+5. `delete` removes the record, or gives `object-not-known`. `list` gives the notes of the workspace, oldest first.
+6. Add the handlers `note.add` and `note.delete` to `reviewHandlers`. In `state.ts`, `STATE_READERS.reviewNote` gives the notes of all workspaces. The removal of a workspace already deletes its notes (M0-S3-T09).
 
 **Tests**
 
@@ -698,6 +710,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | `REV-20: 500 notes stay after a restart` | `src/controller/review/notes.test.ts` | The test adds 500 notes, one with 10000 characters, closes the store and opens it again. `list` gives 500 notes with the same texts. |
 | `REV-58: note 501 is refused with the limit` | same | The result is `failure` with `resource-limit` and the message `A workspace has at most 500 notes that wait.` After `delete` of one note, `add` gives `success`. |
 | `REV-58: a note with 10001 characters is refused with the limit` | same | The message is `A note has at most 10000 characters.` and `list` has no new note. |
+| `REV-20: the state has the notes of each workspace` | same | After `add` for two workspaces, `STATE_READERS.reviewNote` gives two notes with the fields `path`, `side`, `code`, `body` and `status: "waits"`. |
 
 **Acceptance**
 
@@ -706,7 +719,7 @@ bun test src/controller/review/notes.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The two limits exist only in `src/controller/review/notes.ts`.
@@ -829,38 +842,40 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/window/review.md section 4.5 "Notes"; docs/specs/interfaces/server-interface.md table 22 row `note.send`
 - Files: create `src/controller/review/send-notes.ts`; change `src/controller/review/notes.ts`; change `src/controller/review/calls.ts`; create `src/controller/review/send-notes.test.ts`
 - Gives:
-  - `sendNotes` in `src/controller/review/send-notes.ts`: `sendNotes(controller: Controller, params: { workspaceId: string; extra?: string; force?: string }, context: CallContext): Promise<Outcome<Delivery & { left: number }, ErrorCode>>`
-  - `ReviewNotes` in `src/controller/review/notes.ts`: `class ReviewNotes { constructor(store: Store, ids: IdSource, clock: Clock); add(input: NoteInput): Promise<Outcome<Note, NoteRefusal>>; delete(id: string): Promise<Outcome<true, NoteRefusal>>; list(workspaceId: string): Note[]; mark(ids: string[], status: NoteStatus, entry?: string): Promise<void> }`
+  - `sendNotes` in `src/controller/review/send-notes.ts`: `sendNotes(controller: Controller, params: { workspaceId: string; extra?: string; force?: string }, client: string): Promise<Outcome<Delivery & { left: number }, ErrorCode>>`
   - `NoteStatus` in `src/controller/review/notes.ts`: `type NoteStatus = "waits" | "sending" | "sent" | "maybe"`
+  - `ReviewNotes.mark` in `src/controller/review/notes.ts`: `mark(ids: string[], status: NoteStatus, entry?: string): Promise<Outcome<true, "store-not-writable">>`
 - Uses:
   - `buildNoteMessage` in `src/controller/review/note-message.ts`: `buildNoteMessage(notes: Note[], extra: string): NoteMessage` (M4-S7-T10)
-  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { add(workspaceId: string, input: { text: string; by: string }): Promise<Outcome<QueueEntry, ErrorCode>>; list(workspaceId: string): QueueEntry[]; delete(workspaceId: string, id: string, revision: number): Promise<Outcome<true, ErrorCode>> }` (M3-S5-T07)
-  - `sendNow` in `src/controller/delivery/send-now.ts`: `sendNow(controller: Controller, params: { workspaceId: string; id?: string; text?: string; force?: string }, context: CallContext): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T10)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
-  - `CallContext` in `src/shared/api/method.ts`: `type CallContext = { request: string; client: string; operation?: string }` (M3-S1-T03)
-  - `Delivery` in `src/shared/delivery.ts`: `type Delivery = { status: "sent" | "waits" | "started" | "failed" | "maybe"; queueId?: string; position?: number; cause?: string }` (M3-S5-T01)
+  - `sendNow` in `src/controller/delivery/send-now.ts`: `sendNow(controller: Controller, input: SendNow): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T10)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `Delivery` in `src/shared/api/delivery.ts`: `type Delivery = { status: "sent" | "waits" | "started" | "failed" | "maybe"; queueId?: string; position?: number; cause?: string }` (M3-S2-T04)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `reviewNoteKind` in `src/shared/records/messages.ts`: `const reviewNoteKind: RecordKind<ReviewNote>` (M0-S3-T06)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
+  - `Controller.queue` in `src/controller/components/start-controller.ts`: `controller.queue: MessageQueue` (M3-S5-T07b)
+  - `QueueChanges` in `src/controller/delivery/queue.ts`: `interface QueueChanges { add(workspaceId: string, text: string): Q<StoredEntry>; update(id: string, revision: number, text: string): Q<StoredEntry>; move(id: string, to: number, revision: number): Q<string[]>; pause(workspaceId: string, paused: boolean): Q<null> }` (M3-S5-T07)
+  - `authorize` in `src/controller/delivery/authorization.ts`: `authorize(actor: Actor, force: string | undefined): Outcome<Authorization | undefined, "not-permitted">` (M3-S5-T11)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
+  - `ReviewNotes` in `src/controller/review/notes.ts`: `class ReviewNotes { constructor(store: Store, ids: IdSource, clock: Clock); add(input: NoteInput): Promise<Outcome<Note, NoteRefusal>>; delete(id: string): Promise<Outcome<true, NoteRefusal>>; list(workspaceId: string): Note[] }` (M4-S7-T08)
 
 **Goal.** The call `note.send` puts all notes that fit into one queue entry with one delivery identifier, and tells how many stay.
 
 **Steps**
-1. In `notes.ts`, add `mark`. It sets the status of the named notes in one transaction. A store that refuses it throws a `Bug`. It sets `sentAt` for `sent` and keeps `entryId`, the identifier of the queue entry, in the record. The status `waits` removes `entryId`. Add the optional field `entryId` to `reviewNoteKind`.
+1. In `notes.ts`, add `mark`. It sets the status of the named notes in one transaction. A write that fails gives `store-not-writable`. It sets `sentAt` for `sent` and keeps `entryId`, the identifier of the queue entry, in the record. The status `waits` removes `entryId`.
 2. In `send-notes.ts`, export `sendNotes`. Take the notes with the status `waits`. None gives `failure("state-not-permitted", "No note waits.")`. `extra` above 10000 characters gives `parameter-not-valid`.
-3. Call `buildNoteMessage`, then `mark(included, "sending")`. Then make the queue entry with `MessageQueue.add` and the text. If `add` gives no `success`, call `mark(included, "waits")` and return its error.
-4. Call `mark(included, "sending", entry.id)`, then `sendNow(controller, { workspaceId, id: entry.id, force }, context)`. The queue entry has the one delivery identifier. `sendNow` keeps the entry in the queue if the agent works, and answers `waits`.
+3. Call `authorize({ kind: "person", client }, force)`; its failure gives `not-permitted`. Call `buildNoteMessage`, then `mark(included, "sending")`, whose failure is the result. Then call `controller.queue.add(workspaceId, <text>)`. If it gives no `success`, call `mark(included, "waits")` and return its error.
+4. Call `mark(included, "sending", entry.id)`, then `sendNow(controller, { workspaceId, id: entry.id, authorization })`. The queue entry has the one delivery identifier. `sendNow` keeps the entry in the queue if the agent works, and answers `waits`.
 5. Return the `Delivery` with `left` of the message (addition to the specification). A `failure` and an `unknown` of `sendNow` go back as they are.
-6. Add the handler `note.send` to `reviewHandlers`. `id` of its parameters is the workspace.
+6. Add the handler `note.send` to `reviewHandlers`. `id` of its parameters is the workspace, and `client` is that of the call context.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-22: sendNotes makes one queue entry and one delivery` | `src/controller/review/send-notes.test.ts` | Three notes: the queue got 1 entry, the recording link got 1 request `agent.tell` whose text is that of `buildNoteMessage`, and the three notes have the same `entryId`. |
+| `REV-22: sendNotes makes one queue entry and one delivery` | `src/controller/review/send-notes.test.ts` | `startTestController`, and `connect` with a supervisor of `startTestSupervisor` that never answers `agent.tell`. Three notes and one `sendNotes`: `controller.queue.list` has 1 entry, `received()` has 1 `agent.tell` whose text is that of `buildNoteMessage`, and the three notes have the same `entryId`. |
 | `REV-22 REV-59: a second send has the notes that stayed` | same | 15 notes of 9000 characters: the first answer has `left` above 0. After two sends, each of the 15 bodies is in exactly one of the two texts, and the second answer has `left: 0`. |
-| `REV-59: a full queue puts the notes back` | same | `MessageQueue.add` gives `failure("resource-limit", ...)`: the result has this code and all notes have the status `waits`. |
+| `REV-59: a full queue puts the notes back` | same | The queue has 100 entries: the result has this code and all notes have the status `waits`. |
 
 **Acceptance**
 
@@ -885,33 +900,36 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S7-T10b
 - Implements: REV-25, REV-26
 - Read: docs/specs/window/review.md section 4.5 "Notes"; docs/specs/agents/delivery.md section 4 (the part about a result of `maybe`)
-- Files: create `src/controller/review/note-delivery.ts`; change `src/controller/delivery/queue.ts`; change `src/controller/review/send-notes.ts`; change `src/shared/records/messages.ts`; change `src/controller/review/calls.ts`; create `src/controller/review/note-delivery.test.ts`
+- Files: create `src/controller/review/note-delivery.ts`; change `src/controller/delivery/queue.ts`; change `src/controller/review/send-notes.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/review/note-delivery.test.ts`
 - Gives:
   - `recordNoteDelivery` in `src/controller/review/note-delivery.ts`: `recordNoteDelivery(notes: ReviewNotes, entryId: string, result: "sent" | "refused" | "maybe" | "deleted"): Promise<Outcome<number, string>>`
   - `repairNotes` in `src/controller/review/note-delivery.ts`: `repairNotes(notes: ReviewNotes, queue: MessageQueue): Promise<Outcome<number, string>>`
-  - `onQueueResult` in `src/controller/delivery/queue.ts`: `onQueueResult(listener: (entryId: string, result: "sent" | "refused" | "maybe" | "deleted") => void): () => void`
+  - `onQueueResult` in `src/controller/delivery/queue.ts`: `onQueueResult(queue: MessageQueue, listener: (entryId: string, result: "sent" | "refused" | "maybe" | "deleted") => void): () => void`
 - Uses:
-  - `ReviewNotes` in `src/controller/review/notes.ts`: `class ReviewNotes { constructor(store: Store, ids: IdSource, clock: Clock); add(input: NoteInput): Promise<Outcome<Note, NoteRefusal>>; delete(id: string): Promise<Outcome<true, NoteRefusal>>; list(workspaceId: string): Note[]; mark(ids: string[], status: NoteStatus, entry?: string): Promise<void> }` (M4-S7-T10b)
   - `NoteStatus` in `src/controller/review/notes.ts`: `type NoteStatus = "waits" | "sending" | "sent" | "maybe"` (M4-S7-T10b)
-  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { add(workspaceId: string, input: { text: string; by: string }): Promise<Outcome<QueueEntry, ErrorCode>>; list(workspaceId: string): QueueEntry[]; delete(workspaceId: string, id: string, revision: number): Promise<Outcome<true, ErrorCode>> }` (M3-S5-T07)
-  - `sendNotes` in `src/controller/review/send-notes.ts`: `sendNotes(controller: Controller, params: { workspaceId: string; extra?: string; force?: string }, context: CallContext): Promise<Outcome<Delivery & { left: number }, ErrorCode>>` (M4-S7-T10b)
-  - `reviewNoteKind` in `src/shared/records/messages.ts`: `const reviewNoteKind: RecordKind<ReviewNote>` (M0-S3-T06)
-  - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
+  - `sendNotes` in `src/controller/review/send-notes.ts`: `sendNotes(controller: Controller, params: { workspaceId: string; extra?: string; force?: string }, client: string): Promise<Outcome<Delivery & { left: number }, ErrorCode>>` (M4-S7-T10b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `Controller.queue` in `src/controller/components/start-controller.ts`: `controller.queue: MessageQueue` (M3-S5-T07b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
+  - `ReviewNotes` in `src/controller/review/notes.ts`: `class ReviewNotes { constructor(store: Store, ids: IdSource, clock: Clock); add(input: NoteInput): Promise<Outcome<Note, NoteRefusal>>; delete(id: string): Promise<Outcome<true, NoteRefusal>>; list(workspaceId: string): Note[] }` (M4-S7-T08)
+  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { constructor(store: Store, clock: Clock, ids: IdSource); list(workspaceId: string): StoredEntry[]; status(workspaceId: string): { paused: boolean; revision: number }; onChange(listener: (workspaceId: string) => void): void } // and the functions of QueueChanges and QueueRemovals` (M3-S5-T07)
+  - `ReviewNotes.mark` in `src/controller/review/notes.ts`: `mark(ids: string[], status: NoteStatus, entry?: string): Promise<Outcome<true, "store-not-writable">>` (M4-S7-T10b)
 
 **Goal.** A note has the status `sent` only after the supervisor confirmed the message, and `maybe` when nobody knows.
 
 **Steps**
-1. In `queue.ts`, export `onQueueResult`. `MessageQueue` calls each listener when an entry goes out (`sent`), gets the mark `maybe`, is refused without a new try (`refused`), or is deleted by a person (`deleted`).
+1. In `queue.ts`, export `onQueueResult`. The queue calls each listener after its transaction: `sent` where the scheduler or "Send now" removes an entry that was submitted, `maybe` where an entry gets this mark, `refused` where an entry is removed because the supervisor refused it, and `deleted` for a removal by a person.
 2. In `note-delivery.ts`, export `recordNoteDelivery`. It finds the notes with this `entryId`. `sent` gives the status `sent`. `maybe` gives `maybe` and keeps `entryId`. `refused` and `deleted` give `waits` and remove `entryId`. The value of the result is the number of the notes.
 3. A note with the status `maybe` is not in the next `sendNotes`. Its queue entry stays with the same delivery identifier. The person sends it again with `queue.send` or deletes it with `queue.delete`, and the new result goes through `onQueueResult`.
 4. Export `repairNotes`. For each note with the status `sending`: with an entry in the queue, take the status of the entry; without an entry or without `entryId`, set `maybe`. Call it one time when the controller starts.
-5. In `send-notes.ts`, export `connectNotes(controller): void`, which calls `repairNotes` and then `onQueueResult` with `recordNoteDelivery`. `reviewHandlers` calls it one time.
+5. In `send-notes.ts`, export `connectNotes(controller): void`, which calls `repairNotes` and then `onQueueResult` with `recordNoteDelivery`. In `start-controller.ts`, call it one time after `controller.queue` exists and before the scheduler starts.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-25: a note is sent only after the confirmation` | `src/controller/review/note-delivery.test.ts` | While the request `agent.tell` is open, the three notes have the status `sending`. After the answer `submitted`, they have `sent` and `sentAt`. |
+| `REV-25: a note is sent only after the confirmation` | `src/controller/review/note-delivery.test.ts` | `startTestController` with a connected supervisor of `startTestSupervisor`. While the request `agent.tell` is open, the three notes have the status `sending`. After the answer `submitted`, they have `sent` and `sentAt`. |
 | `REV-25: a refused message lets the notes wait` | same | The result `refused` gives `waits`, and the next `sendNotes` contains the notes. |
 | `REV-26: a lost answer gives the mark maybe` | same | The result `maybe` gives the status `maybe`, and the next `sendNotes` gives `failure` with `state-not-permitted`. |
 | `REV-26: a restart during the send gives the mark maybe` | same | A note with `sending` and no queue entry has the status `maybe` after `repairNotes`. |
@@ -933,7 +951,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 ### M4-S7-T11b Show the delivery status on the notes
 
 - Size: small
-- Depends on: M4-S7-T09
+- Depends on: M4-S7-T09, M4-S7-T11
 - Implements: REV-59
 - Secondary: REV-25, REV-26
 - Read: docs/specs/window/review.md section 4.5 "Notes"
@@ -951,8 +969,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
 
 **Goal.** The person sends all notes with one button and sees on each note what became of it.
 
@@ -961,7 +978,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. Export `SendNotes`. It counts the notes with the status `waits` from `useObjects("reviewNote")`. It has a text field "Text before the notes" and the button "Send <n> notes", which is disabled for 0.
 3. The button calls `note.send` with `{ id: workspace.id, extra }` through `useAction`. Draw `ActionResult` for a failure and for a result that is not known. If `left` is above 0, show "<left> notes did not fit and wait here."
 4. Draw `SendNotes` in `ChangesView` above the list.
-5. In the end-to-end test, add three notes to a real diff with `note.add`, call `note.send`, wait for the next marker, and read the prompts of the scripted harness with the method `activity.list`.
+5. In the end-to-end test, make each call through the field `client` of the workspace. Add three notes to a real diff with `note.add`, call `note.send`, wait for the next marker with `waitForMarker`, and read the prompts of the scripted harness with the method `activity.list`.
 
 **Tests**
 
@@ -998,6 +1015,9 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `READ_LIMIT_BYTES` in `src/supervisor/files.ts`: `const READ_LIMIT_BYTES = 20971520` (M2-S6-T10)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The calls `file.list` and `file.read` give the entries of a directory and the contents of a file, and each cause of a failure is exact.
 
@@ -1005,15 +1025,15 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 1. Add the handlers `file.list` and `file.read` to `reviewHandlers`. They send `fs.list` and `fs.read` with `{ path }` through `askWorkspace` and the code `file-not-readable`. The thin handler of `file.write` stays active until M4-S7-T14b.
 2. `file.list` maps `items` to `entries` with `name`, `type` (the value `kind`) and `size`, and keeps `cut`.
 3. `file.read` maps `contents` to `data`, adds `size` (the number of bytes after the base64 form) and keeps `version`.
-4. In `file-errors.ts`, export `fileErrorDetails`. It reads the reason at the start of the error text of the supervisor. For a file above `READ_LIMIT_BYTES`, the text has the size in bytes: give `too_large` with `size`. A text that it cannot read gives `not_readable`.
+4. In `files.ts`, let the error text of a file above `READ_LIMIT_BYTES` start with `too_large: <size>`. In `file-errors.ts`, export `fileErrorDetails`. It reads the reason before the colon of the error text. `too_large` gets `size`. A text that it cannot read, also "The path is not a file.", gives `not_readable`. Do not import the constant into the controller.
 5. A failure of `file.read` has the message `The file has <size> bytes. The limit is 20971520 bytes.` for `too_large`, `The file is absent.` for `absent`, `The path leads out of the workspace.` with the code `path-not-permitted` for `outside`, and `The file cannot be read.` for `not_readable`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-1: a refused directory is a failure` | `src/controller/review/file-calls.test.ts` | The recording link answers `fs.list` with the error `not_readable`. The result is `failure` with `file-not-readable`, and no entry list is in it. |
-| `REV-1: a directory without an answer is not known` | same | A closed link gives `kind: "unknown"` with the cause `connection_lost`. |
+| `REV-1: a refused directory is a failure` | `src/controller/review/file-calls.test.ts` | On `startTestController`, the connected supervisor of `startTestSupervisor` answers `fs.list` with the error `not_readable: /workspace/a`. The result is `failure` with `file-not-readable`, and no entry list is in it. |
+| `REV-1: a directory without an answer is not known` | same | A supervisor that ends after the request gives `kind: "unknown"` with the cause `connection_lost`. |
 | `REV-3: a file above the limit gives its size` | same | The error `too_large: 20971521` gives `failure` with `file-not-readable` and the message `The file has 20971521 bytes. The limit is 20971520 bytes.` |
 | `REV-3: a file of exactly the limit is read` | same | An answer with 20971520 bytes gives `success` with `size: 20971520`. |
 
@@ -1047,7 +1067,6 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
-  - `fileErrorDetails` in `src/controller/review/file-errors.ts`: `fileErrorDetails(message: string): { reason: "absent" | "not_readable" | "outside" | "too_large"; size?: number }` (M4-S7-T12)
 
 **Goal.** The view Files shows one directory at a time, and a directory that cannot be read as a failure.
 
@@ -1090,8 +1109,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `OpenFileView` in `src/window/review/open-file.tsx`: `OpenFileView(props: { workspace: Workspace; path: string; line?: number }): ReactNode`
   - `contentKind` in `src/window/review/open-files.ts`: `contentKind(bytes: Uint8Array): "image" | "text" | "other"`
-  - `readOpenFiles` in `src/window/review/open-files.ts`: `readOpenFiles(env: WindowEnvironment, workspaceId: string): { paths: string[]; selected?: string }`
-  - `writeOpenFiles` in `src/window/review/open-files.ts`: `writeOpenFiles(env: WindowEnvironment, workspaceId: string, files: { paths: string[]; selected?: string }): void`
+  - `readOpenFiles` in `src/window/review/open-files.ts`: `readOpenFiles(workspaceId: string): { paths: string[]; selected?: string }`
+  - `writeOpenFiles` in `src/window/review/open-files.ts`: `writeOpenFiles(workspaceId: string, files: { paths: string[]; selected?: string }): void`
 - Uses:
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
   - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
@@ -1100,7 +1119,6 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
   - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
@@ -1149,10 +1167,8 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `FileWatch` in `src/window/review/file-watch.ts`: `class FileWatch { constructor(clock: Clock, read: (path: string) => Promise<void>); open(path: string): void; close(path: string): void; notice(changes: { version: string; touched?: string[] }): void; setHidden(hidden: boolean): void; recovered(): void }`
 - Uses:
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }` (M4-S7-T05)
-  - `watchChanges` in `src/supervisor/review/change-event.ts`: `watchChanges(deps: { repo: string; clock: Clock; list: () => Promise<Outcome<ChangeList, "git_failed">>; publish: (summary: ChangeSummary) => void }): () => void` (M4-S7-T05)
   - `OpenFileView` in `src/window/review/open-file.tsx`: `OpenFileView(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
-  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(): ReactElement | null` (M4-S2-T06)
   - `useConnection` in `src/window/client-state/client-store.ts`: `useConnection(): ConnectionStatus` (M4-S2-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
@@ -1166,7 +1182,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. Set `VISIBLE_CHECK_MS = 1500` and `HIDDEN_CHECK_MS = 9000`, each with the comment `// CLS-29`. `FileWatch` also reads each open file when this time passed since its last read, because an ignored file has no notice.
 3. Only one read of a path runs at a time. A notice during a read causes one more read after it.
 4. `FilesView` makes one `FileWatch` for its workspace. It calls `notice` with `workspace.changes`, `setHidden` with `document.hidden` at the event `visibilitychange`, and `recovered` when the status of `useConnection` becomes `current` after a loss. `recovered` reads each open file.
-5. `OpenFileView` draws `StaleMark` with the text "This file can be old." from a notice or a connection loss until a read gives a value. A failed read keeps the mark and the old contents and shows the cause.
+5. `OpenFileView` draws a `<p role="status">` with the text "This file can be old." (the stale mark) from a notice or a connection loss until a read gives a value. A failed read keeps the mark and the old contents and shows the cause.
 6. After a new value, show the new contents and keep the scroll position. Give an image a new `blob:` address and release the old one. For the message "The file is absent.", show "The file is absent now." and keep the old contents with the stale mark.
 
 **Tests**
@@ -1259,9 +1275,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `Drafts` in `src/window/navigation/drafts.ts`: `class Drafts { constructor(env: WindowEnvironment); read(key: string): string; write(key: string, text: string): void; remove(key: string): void; unsaved(): boolean }` (M4-S3-T07)
   - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `changeWorkspace` in `src/controller/review/calls.ts`: `changeWorkspace(controller: Controller, workspaceId: string, method: string, params: object, op: string, codes: Record<string, ErrorCode>): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T06c)
-  - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `controllerFileHandlers` in `src/controller/files/calls.ts`: `controllerFileHandlers(controller: Controller): Map<string, Handler>` (M4-S5-T09b)
 
 **Goal.** The person and the agent can change the same file, and no change is lost without a selection of the person.
 
@@ -1271,7 +1287,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 3. The button "Save" calls `file.write` through `ServerCalls` with `version: saveVersion`, or without `version` for `ABSENT_VERSION`. The code `file-conflict` and a result that is not known read the file again and give the event `read`. Then the same text is `clean`, and a different text is a conflict.
 4. In a conflict, show "The agent changed this file." or "The agent deleted this file." in the tab, with the buttons "Keep my text" (`keep-draft`) and "Use the file" (`take-file`).
 5. In the tree, show the word "edited" at each path of `edited`, and at each closed directory that contains one. `FilesView` gives the set of the paths that are not `clean`.
-6. In `reviewHandlers`, add `file.write`; in `state.ts`, omit the thin entry when joining the file handler map of M4-S5-T09b. It sends `fs.write` with `{ path, contents: data, saveVersion: version ?? "absent" }` through `changeWorkspace`, and `version_changed` gives the code `file-conflict`. The supervisor compares the version immediately before the write (LNK-28).
+6. In `reviewHandlers`, add `file.write`; in `state.ts`, do not join the thin `file.write` of `controllerFileHandlers`. It sends `fs.write` with `{ path, contents: data, saveVersion: version ?? "absent" }` through `changeWorkspace`. `version_changed` gives the code `file-conflict` with the message `The file changed after you read it.` The supervisor compares the version (LNK-28).
 
 **Tests**
 

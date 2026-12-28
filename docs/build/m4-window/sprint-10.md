@@ -59,14 +59,14 @@ Expected: `bun run check` exits with 0; each `grep` prints a count above 0.
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>`
   - `keepLastText` in `src/controller/search/keep-sources.ts`: `keepLastText(controller: Controller, workspaceId: string, turn: number, at: number, text: string): Promise<Outcome<true, string>>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
-  - `keptTextKind` in `src/shared/records/messages.ts`: `const keptTextKind: RecordKind<KeptText>` (M0-S3-T06)
-  - `reviewNoteKind` in `src/shared/records/messages.ts`: `const reviewNoteKind: RecordKind<ReviewNote>` (M0-S3-T06)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `keptTextKind` in `src/shared/records/kept.ts`: `const keptTextKind: RecordKind<KeptTextRecord>` (M0-S3-T06c)
+  - `reviewNoteKind` in `src/shared/records/kept.ts`: `const reviewNoteKind: RecordKind<ReviewNoteRecord>` (M0-S3-T06c)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage, ErrorCode>>` (M4-S6-T01)
-  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { add(workspaceId: string, input: { text: string; by: string }): Promise<Outcome<QueueEntry, ErrorCode>>; list(workspaceId: string): QueueEntry[]; delete(workspaceId: string, id: string, revision: number): Promise<Outcome<true, ErrorCode>> }` (M3-S5-T07)
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
+  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { constructor(store: Store, clock: Clock, ids: IdSource); list(workspaceId: string): StoredEntry[]; status(workspaceId: string): { paused: boolean; revision: number }; onChange(listener: (workspaceId: string) => void): void } // and the functions of QueueChanges and QueueRemovals` (M3-S5-T07)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
 
 **Goal.** Each text that a person or an agent said through Mindhead is in the store with its author and its time, up to a fixed limit.
 
@@ -121,10 +121,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
   - `Hit` in `src/shared/api/agent-view.ts`: `type Hit = { workspaceId: string; by: string; source?: string; kind: string; at?: number; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }` (M3-S10-T14)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `keptTextKind` in `src/shared/records/messages.ts`: `const keptTextKind: RecordKind<KeptText>` (M0-S3-T06)
+  - `keptTextKind` in `src/shared/records/kept.ts`: `const keptTextKind: RecordKind<KeptTextRecord>` (M0-S3-T06c)
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>` (M4-S10-T01)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
@@ -186,9 +186,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }` (M4-S10-T02)
   - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): SearchMatch[] | undefined` (M4-S10-T02)
   - `makePassage` in `src/shared/search-query.ts`: `makePassage(text: string, places: SearchMatch[], limit: number): { text: string; hit?: boolean }[]` (M4-S10-T02)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Promise<Outcome<unknown>>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Promise<Outcome<unknown>>; state(params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T12)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
 
 **Goal.** A running workspace gives the passages of its own conversation, with the same readers as the chat.
 
@@ -243,7 +243,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }` (M4-S10-T02)
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>` (M4-S10-T02)
   - `SourceHit` in `src/controller/search/search.ts`: `type SourceHit = Hit & { from: "kept" | "words" | "record" | "terminal"; eventId?: string }` (M4-S10-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
@@ -299,8 +299,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>` (M4-S10-T02)
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>` (M4-S10-T01)
   - `parseQuery` in `src/shared/search-query.ts`: `parseQuery(text: string): Outcome<SearchQuery, "empty" | "too_long">` (M4-S10-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** The answer comes in limited time, shows one text one time, and tells how many hits it does not show.
@@ -357,8 +357,8 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `linesForward` in `src/supervisor/chat/record-lines.ts`: `linesForward(file: RecordFile, from: number, budget: ReadBudget): AsyncGenerator<{ offset: number; text: string }, "end" | "budget">` (M4-S6-T03)
   - `parseLine` in `src/supervisor/chat/record-lines.ts`: `parseLine(text: string): Outcome<Record<string, unknown>, "not_an_object">` (M4-S6-T03)
   - `ReadBudget` in `src/supervisor/chat/record-lines.ts`: `class ReadBudget { constructor(limit?: number); used: number; take(bytes: number): boolean }` (M4-S6-T03)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
 
 **Goal.** The supervisor gives the new words of its agent after a cursor, each one time.
 
@@ -404,15 +404,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `OwnWordsAnswer` in `src/shared/link/search-link.ts`: `type OwnWordsAnswer = { words: { id: string; turn: number; at: number; text: string }[]; cursor: string; more: boolean }` (M4-S10-T05)
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
-  - `ownWordsKind` in `src/shared/records/messages.ts`: `const ownWordsKind: RecordKind<OwnWords>` (M0-S3-T06)
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
+  - `ownWordsKind` in `src/shared/records/kept.ts`: `const ownWordsKind: RecordKind<OwnWordsRecord>` (M0-S3-T06c)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `searchKeptText` in `src/controller/search/search.ts`: `searchKeptText(controller: Controller, query: SearchQuery, workspaceIds: string[]): Promise<SourceHit[]>` (M4-S10-T02)
   - `markOlderAbsent` in `src/controller/search/kept-text.ts`: `markOlderAbsent(tx: Transaction, workspaceId: string, at: number): void` (M4-S10-T01)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
 
 **Goal.** The words of an agent stay in the store after each turn, so that the search finds them when the workspace does not run.
 
@@ -461,14 +461,14 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `endKeptText` in `src/controller/search/end-of-text.ts`: `endKeptText(controller: Controller, clock: Clock, days: number): Promise<Outcome<string[], "store_failed">>`
   - `forgetWorkspaceText` in `src/controller/search/end-of-text.ts`: `forgetWorkspaceText(controller: Controller, workspaceId: string): Promise<Outcome<true, "not_removed" | "no_text">>`
 - Uses:
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
-  - `keptTextKind` in `src/shared/records/messages.ts`: `const keptTextKind: RecordKind<KeptText>` (M0-S3-T06)
-  - `ownWordsKind` in `src/shared/records/messages.ts`: `const ownWordsKind: RecordKind<OwnWords>` (M0-S3-T06)
-  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, string>>` (M0-S3-T09)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
+  - `keptTextKind` in `src/shared/records/kept.ts`: `const keptTextKind: RecordKind<KeptTextRecord>` (M0-S3-T06c)
+  - `ownWordsKind` in `src/shared/records/kept.ts`: `const ownWordsKind: RecordKind<OwnWordsRecord>` (M0-S3-T06c)
+  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, removal: RemovalRecord): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T09)
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>` (M4-S10-T01)
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>` (M4-S10-T02)
-  - `GlobalSettings` in `src/shared/global-settings.ts`: `type GlobalSettings = z.infer<typeof globalSettingsSchema>` (M1-S5-T01)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
+  - `GlobalSettings` in `src/shared/global-settings.ts`: `type GlobalSettings = { baseImage?: string; build: { network?: string; registry: string; caFile?: string }; allow: string[]; modelCatalog: string; usageBias: Record<string, unknown>; automaticMoves: boolean; releaseCheck: boolean; keptTextDays: number; defaultSkillRepos?: boolean }` (M1-S5-T11)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
 
@@ -567,8 +567,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `ownWordsOf` in `src/controller/search/own-words.ts`: `ownWordsOf(controller: Controller): OwnWords` (M4-S10-T05b)
   - `olderAbsent` in `src/controller/search/kept-text.ts`: `olderAbsent(store: Store, workspaceId: string): Found<number>` (M4-S10-T01)
   - `SupervisorResult` in `src/controller/search/search.ts`: `type SupervisorResult = { workspaceId: string; result: "answered"; answer: RecordAnswer } | { workspaceId: string; result: "late" | "failed" | "no_link" }` (M4-S10-T03b)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
@@ -918,14 +918,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `keepEvent` in `src/controller/search/kept-events.ts`: `keepEvent(store: Store, workspaceId: string, event: KeptEvent): Promise<Outcome<null, "no_workspace">>`
   - `keptEvents` in `src/controller/search/kept-events.ts`: `keptEvents(store: Store, workspaceId: string): ActivityEvent[]`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `activityEventKind` in `src/shared/records/messages.ts`: `const activityEventKind: RecordKind<ActivityEventRecord>` (M0-S3-T06)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `activityEventKind` in `src/shared/records/kept.ts`: `const activityEventKind: RecordKind<ActivityEventRecord>` (M0-S3-T06c)
   - `activityEventSchema` in `src/shared/activity.ts`: `const activityEventSchema: z.ZodType<ActivityEvent>` (M4-S6-T01)
   - `ActivityEvent` in `src/shared/activity.ts`: `type ActivityEvent = z.infer<typeof activityEventSchema>` (M4-S6-T01)
   - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage, ErrorCode>>` (M4-S6-T01)
-  - `publishAsPerson` in `src/controller/git-flow/publish.ts`: `publishAsPerson(workspaceId: string, commit: string, options: { branch?: string; title?: string; body?: string }): Promise<Outcome<PublishResult, string>>` (M3-S9-T02)
-  - `verifyPush` in `src/controller/git-flow/verify-operation.ts`: `verifyPush(project: ProjectRecord, commit: string, branch: string): Promise<Outcome<"done" | "not_done">>` (M3-S9-T07)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `publishAsPerson` in `src/controller/git-flow/publish.ts`: `publishAsPerson(controller: Controller, input: PublishInput, operation: string): Promise<Outcome<Published, PublishRefusal | "newer_commit">>` (M3-S9-T02b)
+  - `verifyPush` in `src/controller/git-flow/verify-operation.ts`: `verifyPush(controller: Controller, project: ProjectRecord, commit: string, branch: string): Promise<Outcome<"done" | "not_done">>` (M3-S9-T07)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
 
 **Goal.** The controller keeps its own events of an agent, and a limit or an uncertain time leaves a trace.
 
@@ -970,8 +970,8 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
   - `TestRunState` in `src/shared/test-runs.ts`: `type TestRunState = "in progress" | "passed" | "failed" | "cancelled" | "not completed"` (M4-S8-T05)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `ActivityEvent` in `src/shared/activity.ts`: `type ActivityEvent = z.infer<typeof activityEventSchema>` (M4-S6-T01)
   - `RECORD_READERS` in `src/supervisor/chat/record-reader.ts`: `const RECORD_READERS: Map<string, ChatRecordReader>` (M4-S6-T04)
 

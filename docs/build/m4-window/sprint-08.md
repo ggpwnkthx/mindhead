@@ -61,7 +61,7 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
 
 **Goal.** The Changes view lists the checkpoints of a real workspace, and the person sees the diff of one or between two.
@@ -120,7 +120,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
 
 **Goal.** The person sees which files and commits a restore concerns, and a restore during a turn needs one more confirmation.
 
@@ -168,13 +168,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `checkMove` in `src/controller/review/move-check.ts`: `checkMove(controller: Controller, workspaceId: string, commits: string[]): Promise<Outcome<"can_move" | "published", "git-failed">>`
 - Uses:
-  - `fetchOrigin` in `src/controller/git/mirror.ts`: `fetchOrigin(projectId: string): Promise<Outcome<true, GitRefusal>>` (M1-S5-T04)
+  - `fetchOrigin` in `src/controller/git-flow/mirror.ts`: `fetchOrigin(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>` (M3-S9-T05b)
   - `restoreForPerson` in `src/controller/review/restore.ts`: `restoreForPerson(controller: Controller, input: RestoreInput, op: string): Promise<Outcome<RestoreAnswer, ErrorCode>>` (M4-S8-T02)
   - `RestoreInput` in `src/controller/review/restore.ts`: `type RestoreInput = { id: string; n: number; effect: string; branch?: boolean; tell?: boolean; anyway?: boolean }` (M4-S8-T02)
   - `RestoreDialog` in `src/window/review/restore-dialog.tsx`: `RestoreDialog(props: { workspace: Workspace; n: number; onClose: () => void }): ReactNode` (M4-S8-T02)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
@@ -223,7 +223,7 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `restoreMessage` in `src/controller/review/restore.ts`: `restoreMessage(n: number, result: "done" | "not_known", at: number, head?: string): string`
 - Uses:
-  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { add(workspaceId: string, input: { text: string; by: string }): Promise<Outcome<QueueEntry, ErrorCode>>; list(workspaceId: string): QueueEntry[]; delete(workspaceId: string, id: string, revision: number): Promise<Outcome<true, ErrorCode>> }` (M3-S5-T07)
+  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { constructor(store: Store, clock: Clock, ids: IdSource); list(workspaceId: string): StoredEntry[]; status(workspaceId: string): { paused: boolean; revision: number }; onChange(listener: (workspaceId: string) => void): void } // and the functions of QueueChanges and QueueRemovals` (M3-S5-T07)
   - `restoreForPerson` in `src/controller/review/restore.ts`: `restoreForPerson(controller: Controller, input: RestoreInput, op: string): Promise<Outcome<RestoreAnswer, ErrorCode>>` (M4-S8-T02)
   - `RestoreAnswer` in `src/controller/review/restore.ts`: `type RestoreAnswer = { undo: Checkpoint; moved: boolean; stayed: string[]; told?: { ok: boolean; why?: string } }` (M4-S8-T02)
   - `RestoreDialog` in `src/window/review/restore-dialog.tsx`: `RestoreDialog(props: { workspace: Workspace; n: number; onClose: () => void }): ReactNode` (M4-S8-T02)
@@ -274,15 +274,15 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }`
   - `TestRunDeps` in `src/supervisor/review/test-run.ts`: `type TestRunDeps = { clock: Clock; ids: IdSource; repo: string; env: Record<string, string>; list: () => Promise<Outcome<ChangeList, "git_failed">>; send: (run: LinkTestRun) => void }`
 - Uses:
-  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
-  - `ChangeList` in `src/supervisor/review/changes.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string, options?: { timeoutMs?: number }): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
+  - `ChangeList` in `src/shared/api/repository.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `TestRun` in `src/shared/api/types.ts`: `type TestRun = z.infer<typeof testRunSchema>` (M4-S1-T07)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Promise<Outcome<unknown>>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Promise<Outcome<unknown>>; state(params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T12)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
 
 **Goal.** The supervisor starts the test command as the user of the agent, and each run ends with one state and a record of what it tested.
 
@@ -333,8 +333,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T05)
   - `changeWorkspace` in `src/controller/review/calls.ts`: `changeWorkspace(controller: Controller, workspaceId: string, method: string, params: object, op: string, codes: Record<string, ErrorCode>): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T06c)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
@@ -381,7 +381,7 @@ Expected: `6 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `TestRunDeps` in `src/supervisor/review/test-run.ts`: `type TestRunDeps = { clock: Clock; ids: IdSource; repo: string; env: Record<string, string>; list: () => Promise<Outcome<ChangeList, "git_failed">>; send: (run: LinkTestRun) => void }` (M4-S8-T05)
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string }` (M4-S8-T05)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** A test run never continues after the limit of its project, and no process of it stays.
@@ -424,9 +424,9 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/review/calls.ts`; change `src/shared/project-settings.ts` (only if step 2 finds no check); change `src/controller/review/calls.test.ts`; change `tests/e2e/test-run.test.ts`
 - Gives: none
 - Uses:
-  - `checkSettings` in `src/shared/project-settings.ts`: `checkSettings(values: Record<string, unknown>): Outcome<true, "not_valid">` (M1-S5-T01)
+  - `checkSettings` in `src/shared/project-settings.ts`: `checkSettings(values: Record<string, unknown>, known: KnownValues): Outcome<CheckedSettings, "not_permitted">` (M1-S5-T05)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
   - `endRunProcesses` in `src/supervisor/review/run-processes.ts`: `endRunProcesses(run: { id: string; session: number }, clock: Clock): Promise<Outcome<true, "still_running">>` (M4-S8-T06)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -527,8 +527,8 @@ Expected: `11 pass`, `0 fail`; exit code 0.
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
   - `TestCase` in `src/shared/api/types.ts`: `type TestCase = z.infer<typeof testCaseSchema>` (M4-S1-T07)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
 
 **Goal.** The person sees which tests the work of the agent broke, and no wrong claim about it.
 
@@ -575,14 +575,14 @@ Expected: `13 pass`, `0 fail`; exit code 0.
   - `isForOlderFiles` in `src/controller/review/test-runs.ts`: `isForOlderFiles(run: LinkTestRun, changes: ChangeSummary | undefined): "same" | "older" | "not known"`
   - `startTestRun` in `src/controller/review/test-runs.ts`: `startTestRun(controller: Controller, workspaceId: string, command: string, operationId: string): Promise<Outcome<{ run: string }, ErrorCode>>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `testRunKind` in `src/shared/records/messages.ts`: `const testRunKind: RecordKind<TestRunRecord>` (M0-S3-T06)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `testRunKind` in `src/shared/records/kept.ts`: `const testRunKind: RecordKind<TestRunRecord>` (M0-S3-T06c)
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
   - `limitCases` in `src/shared/test-runs.ts`: `limitCases(cases: TestCase[]): { cases: TestCase[]; cut: boolean }` (M4-S8-T07)
   - `limitOutput` in `src/shared/test-runs.ts`: `limitOutput(output: Uint8Array): { text: string; cut: boolean }` (M4-S8-T07)
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }` (M4-S7-T05)
-  - `changeSummary` in `src/controller/review/change-summary.ts`: `changeSummary(workspaceId: string): Found<ChangeSummary>` (M4-S7-T05b)
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
+  - `changeSummary` in `src/controller/review/change-summary.ts`: `changeSummary(controller: Controller, workspaceId: string): Found<ChangeSummary>` (M4-S7-T05b)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `RunRecord` in `src/supervisor/review/run-record.ts`: `class RunRecord { constructor(file: string); load(): Promise<LinkTestRun[]>; save(runs: LinkTestRun[]): Promise<Outcome<true, "not_saved">> }` (M4-S8-T08)
@@ -632,9 +632,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives:
   - `findTestCommand` in `src/supervisor/review/find-test-command.ts`: `findTestCommand(repo: string): Promise<Outcome<Found<string>, "not_readable">>`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
 
 **Goal.** The supervisor reads the files of a project and proposes a test command, and it starts no program for this.
 
@@ -785,11 +785,11 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Gives:
   - `listCommits` in `src/supervisor/review/changes.ts`: `listCommits(repo: string, base: string): Promise<Outcome<{ commits: { id: string; subject: string; at: number }[]; more: boolean }, "git_failed">>`
 - Uses:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `findBase` in `src/supervisor/review/changes.ts`: `findBase(repo: string, recorded: string, mainBranch: string): Promise<Outcome<string, "git_failed">>` (M4-S7-T01)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
 
 **Goal.** The supervisor gives the commits of an agent after its base, and a failed command as a failure.
 
@@ -832,7 +832,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `fileErrorDetails` in `src/controller/review/file-errors.ts`: `fileErrorDetails(message: string): { reason: "absent" | "not_readable" | "outside" | "too_large"; size?: number }` (M4-S7-T12)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `listCommits` in `src/supervisor/review/changes.ts`: `listCommits(repo: string, base: string): Promise<Outcome<{ commits: { id: string; subject: string; at: number }[]; more: boolean }, "git_failed">>` (M4-S8-T12)
 
@@ -992,11 +992,11 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `RunRecord` in `src/supervisor/review/run-record.ts`: `class RunRecord { constructor(file: string); load(): Promise<LinkTestRun[]>; save(runs: LinkTestRun[]): Promise<Outcome<true, "not_saved">> }` (M4-S8-T08)
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
 
 **Goal.** The files of a checkpoint, a test run and a message are there after a restart of a workspace, and each step of a test run reaches the controller.
 
