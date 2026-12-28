@@ -100,6 +100,7 @@ Expected: `3 pass`, `0 fail`; a line that starts with the version of the facts f
   - `NewLogin` in `src/controller/logins/credential-store.ts`: `type NewLogin = { id: string; providerId: string; record: Omit<LoginRecord, "revision" | "valueRef" | "at"> }`
   - `CredentialRefusal` in `src/controller/logins/credential-store.ts`: `type CredentialRefusal = "not_readable" | "not_writable" | "store_refused"`
   - `Controller.credentials` in `src/controller/components/start-controller.ts`: `controller.credentials: CredentialStore`
+  - `openCredentialStore` in `src/controller/logins/credential-store.ts`: `openCredentialStore(deps: { directories: MindheadDirectories; store: Store; clock: Clock; ids: IdSource; registry: SecretRegistry }): CredentialStore`
 - Uses:
   - `openPrivateValues` in `src/controller/components/private-values.ts`: `openPrivateValues(path: string, registry: SecretRegistry): PrivateValues` (M0-S4-T12)
   - `PrivateValues` in `src/controller/components/private-values.ts`: `interface PrivateValues { set(key: string, value: Secret): Promise<Outcome<true, "not_readable" | "not_writable">>; get(key: string): Outcome<Found<Secret>, "not_readable">; delete(key: string): Promise<Outcome<true, "not_readable" | "not_writable">> }` (M0-S4-T12)
@@ -108,13 +109,13 @@ Expected: `3 pass`, `0 fail`; a line that starts with the version of the facts f
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
   - `SecretRegistry` in `src/controller/diagnostics/redact.ts`: `interface SecretRegistry { add(value: Secret): void; redact(text: string): string }` (M0-S4-T03)
   - `Controller.secrets` in `src/controller/components/start-controller.ts`: `controller.secrets: SecretRegistry` (M0-S4-T03)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> } // and one member for each later service` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
 
 **Goal.** One module reads and writes the login file and the key file, and no other code opens them.
 
 **Steps**
 1. In `credentials.ts` of the records, extend the schema of `loginKind` to `LoginRecord`. The new fields `group`, `account`, `without`, `gitOnly`, `git` and `at` have no private value. The key stays the login identifier and the provider identifier. A model account has the provider identifier as its login identifier.
-2. In `credential-store.ts`, export `openCredentialStore(deps: { directories; store; clock; ids; registry })`. It opens `controllerFiles(directories).loginFile` and `keyFile` with `openPrivateValues`. In the login file, each key is a login identifier, and its value is the JSON text of the `LoginValues`. In the key file, each key is the name of an environment variable.
+2. In `credential-store.ts`, export `openCredentialStore`. It opens `controllerFiles(directories).loginFile` and `keyFile` with `openPrivateValues`. In the login file, each key is a login identifier, and its value is the JSON text of the `LoginValues`. In the key file, each key is the name of an environment variable.
 3. `values` and `keys.get` give `failure("not_readable", ...)` for a file that is not readable, and never an empty answer. An absent file has no values. Each write then also gives `not_readable` and changes nothing.
 4. `save` writes the values first and then the record. The revision is the SHA-256 of the JSON text of the values with a random salt of 16 bytes, which is made at each save. Without `values`, only the record changes and the revision stays.
 5. `removeLogin` removes the record first and then the values. Give each read value to `registry.add`, so that no log has it.
@@ -168,7 +169,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
   - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness-not-known" | "harness-not-complete">; list(): KnownHarness[]; refused: { id: string; element: string; cause: string }[] }` (M3-S3-T01)
   - `credentialCopyKind` in `src/shared/records/credentials.ts`: `const credentialCopyKind: RecordKind<{ hostId: string; revision: string; copiedAt: number }>` (M0-S3-T07)
-  - `SCRIPTED` in `src/testing/scripted-harness/definition.ts`: `const SCRIPTED: BuiltInHarness` (M3-S3-T02)
+  - `SCRIPTED` in `src/testing/scripted-harness/definition.ts`: `const SCRIPTED: BuiltInHarness` (M3-S3-T02b)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
 
 **Goal.** A client stores a key for a provider, and no answer contains its value.
@@ -215,14 +216,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `KeyStore` in `src/controller/logins/credential-store.ts`: `interface KeyStore { names(): Outcome<string[], "not_readable">; get(name: string): Outcome<Found<Secret>, "not_readable">; set(name: string, value: Secret): Promise<Outcome<true, CredentialRefusal>>; delete(name: string): Promise<Outcome<true, CredentialRefusal>> }` (M3-S7-T02)
   - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
   - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord // name, projectId, hostId, branch, baseCommit, role, parentId?, startSettings, state, archived, pinned and the other fields of the row Workspace of table 3 of docs/specs/interfaces/data-model.md` (M0-S3-T02)
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
   - `login.token` in `src/shared/api/logins.ts`: `login.token({ provider: string; token: string }): Login` (M3-S7-T03)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A stored key reaches the process of the harness through the workspace link, and the engine never sees it.
 
@@ -238,7 +239,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `LGN-22: a key goes to the harness process through the link` | `tests/e2e/login-keys.test.ts` | Store a random value for `SCRIPTED_KEY`. Start a workspace with the prompt `$ printenv SCRIPTED_KEY`. `waitForText` finds the value. |
 | `LGN-23: the container configuration has no key` | same | `inspect` of each container of the workspace contains neither the value nor the text `SCRIPTED_KEY`. |
-| `LGN-22: an unreadable key file refuses the start` | `src/controller/logins/harness-environment.test.ts` | With the text `{` in the key file, `startAgent` on `makeLifecycleBench` gives `failure` `start-refused`, and `requests()` of the test supervisor has no `term.open`. |
+| `LGN-22: an unreadable key file refuses the start` | `src/controller/logins/harness-environment.test.ts` | With the text `{` in the key file, `startAgent` on `startTestController` with the scripted definition and a link to a test supervisor gives `failure` `start-refused`, and `received()` has no `term.open`. |
 | `LGN-23: the log shows no key` | same | After a start with the log level `debug`, no log file contains the value, and one line has the name `SCRIPTED_KEY`. |
 
 **Acceptance**
@@ -271,8 +272,8 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<{ address: string; attach(containerName: string): Promise<void>; log(): Promise<string>; cleanup(): Promise<void> }>` (M2-S3-T01)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition // the names and types of table 10 of docs/specs/interfaces/data-model.md; only id is mandatory` (M3-S3-T01)
-  - `SCRIPTED` in `src/testing/scripted-harness/definition.ts`: `const SCRIPTED: BuiltInHarness` (M3-S3-T02)
+  - `SCRIPTED` in `src/testing/scripted-harness/definition.ts`: `const SCRIPTED: BuiltInHarness` (M3-S3-T02b)
+  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition // z.infer of harnessDefinitionSchema: the names and types of table 10 of docs/specs/interfaces/data-model.md; only id is not optional` (M0-S3-T13)
 
 **Goal.** A test has a sign-in service that gives and renews random tokens, and the scripted harness signs in to it.
 
@@ -311,13 +312,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: LGN-3
 - Read: docs/specs/agents/logins.md section 4; docs/specs/interfaces/data-model.md table 11, the rows of a room
-- Files: create `src/controller/logins/room.ts`; change `src/controller/components/start-controller.ts`; create `tests/e2e/login-room.test.ts`
+- Files: create `src/controller/logins/room.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/components/workspace-access.ts`; create `tests/e2e/login-room.test.ts`
 - Gives:
-  - `Rooms` in `src/controller/logins/room.ts`: `interface Rooms { open(input: RoomInput): Promise<Outcome<Room, RoomRefusal>>; get(id: string): Found<Room>; exec(id: string, argv: string[], stdin?: Uint8Array): Promise<Outcome<CommandOutput>>; close(id: string): Promise<Outcome<true>>; removeOld(): Promise<void> }`
+  - `Rooms` in `src/controller/logins/room.ts`: `interface Rooms { open(input: RoomInput): Promise<Outcome<Room, RoomRefusal>>; get(id: string): Found<Room>; link(id: string): Found<WorkspaceLink>; exec(id: string, argv: string[], stdin?: Uint8Array): Promise<Outcome<CommandOutput>>; close(id: string): Promise<Outcome<true>> }`
   - `RoomInput` in `src/controller/logins/room.ts`: `type RoomInput = { hostId: string; harness: KnownHarness; providerId: string; purpose: "sign-in" | "renewal"; command: string[]; env?: Record<string, Secret>; files?: Record<string, Secret> }`
   - `Room` in `src/controller/logins/room.ts`: `type Room = { id: string; provider: string; name: string; hostId: string; state: "making" | "open" | "done" | "failed"; terminal: string; cause?: string; gate: string; container: string; network: string }`
   - `RoomRefusal` in `src/controller/logins/room.ts`: `type RoomRefusal = "host_not_online" | "no_image" | "not_started"`
   - `Controller.rooms` in `src/controller/components/start-controller.ts`: `controller.rooms: Rooms`
+  - `openRooms` in `src/controller/logins/room.ts`: `openRooms(controller: Controller): Rooms`
 - Uses:
   - `createWorkspaceNetwork` in `src/controller/network-access/workspace-network.ts`: `createWorkspaceNetwork(engine: HostEngine, ids: IdSource, input: { name: string; internal: boolean; labels: Record<string, string> }): Promise<Outcome<{ name: string; subnet: string }, "no_free_subnet" | "refused">>` (M2-S3-T01)
   - `addressAt` in `src/controller/network-access/workspace-network.ts`: `addressAt(subnet: string, offset: number): string` (M2-S3-T01)
@@ -326,22 +328,22 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `gateRules` in `src/controller/network-access/rule-sources.ts`: `gateRules(mode: "public" | "allowlist", sources: RuleSources): Outcome<GateRules, "bad_rule">` (M2-S3-T09)
   - `proxyVariables` in `src/controller/network-access/proxy-variables.ts`: `proxyVariables(gateAddress: string | undefined): Record<string, string>` (M2-S3-T10)
   - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, "bad_name" | "role_not_ready" | "refused">>` (M2-S1-T05)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: { open: () => Outcome<ByteProcess>; controllerId: string; clock: Clock; onStatus: (s: LinkStatus) => void; onEvent: (name: string, data: unknown) => void; onData: (frame: Frame) => void }); start(): void; close(): void }` (M2-S9-T04)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `SUPERVISOR_COMMAND` in `src/controller/containers/main-container.ts`: `const SUPERVISOR_COMMAND: readonly string[] = ["tini", "--", "/opt/mindhead/bin/mindhead", "supervisor"]` (M2-S5-T05)
   - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(deps: SelectionDeps, harness: KnownHarness, hostId: string): Promise<Outcome<SelectedVersion, "installation_failed" | "no_version" | "pin_failed">>` (M3-S6-T11)
   - `startAccountDestination` in `src/testing/account-server.ts`: `startAccountDestination(target: E2eTarget): Promise<{ attach(gate: string): Promise<void>; setMode(mode: AccountMode): Promise<void>; requests(): Promise<{ grant: "code" | "refresh"; at: number }[]>; cleanup(): Promise<void> }>` (M3-S7-T04)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** A person signs in in a temporary container that has no data of a project and no other login.
 
 **Steps**
-1. In `room.ts`, export `openRooms(controller): Rooms`, and make `controller.rooms` in `start-controller.ts`. `open` makes a room identifier of 10 random hexadecimal digits and three objects with the name `mindhead-room-<id>`: a network, a gate (with the suffix `-gate`) and a container.
-2. The network comes from `createWorkspaceNetwork` with `internal: true`. The gate has the mode `allowlist` with the `domains` of the harness as the source `harness` and three empty sources. The offsets are `GATE_OFFSET` and `MAIN_OFFSET` (2 and 3).
+1. In `room.ts`, export `openRooms`, and make `controller.rooms` in `start-controller.ts`. `open` makes a room identifier of 10 random hexadecimal digits and three objects with the name `mindhead-room-<id>`: a network, a gate (with the suffix `-gate`) and a container.
+2. The network comes from `createWorkspaceNetwork` with `internal: true`. The gate has the mode `allowlist` with the `domains` of the harness as the source `harness` and three empty sources. The offset of the gate is 2 and that of the container is 3, as in a workspace.
 3. The container has the role `room`, the workspace image of `selectVersion` (or of the start of a harness without `npm`), `SUPERVISOR_COMMAND` with `--room <controller identifier>`, no volume, `tmpfs` at `/home/agent`, `/workspace`, `/run` and `/tmp`, and the variables of `proxyVariables` in its `env`.
 4. The labels of the three objects are `mindhead.managed=1`, `mindhead.role=room` (the gate: `egress`) and `mindhead.room=<id>`. A room for a renewal has `mindhead.renews=<provider identifier>` also.
-5. Write `files` below `/home/agent` through `exec` with standard input, open the link, and send `term.open` with the terminal `sign-in`, `command` and `env`. Let `controller.linkOf(<room id>)` give the link of the room, so that the terminal connection of the server operates with a room.
+5. Write `files` below `/home/agent` through `exec` with standard input, open the link, and send `term.open` with the terminal `sign-in`, `command` and `env`. In `workspace-access.ts`, let `linkOf` give the link of `controller.rooms.link` for the identifier of a room, so that the terminal connection of the server operates with a room.
 6. `close` ends the link and removes the container, the gate and the network. A step of `open` that fails does the same. After 30 minutes without a call for the room (`ROOM_LIMIT_MS = 1_800_000`, addition to the specification), close it.
-7. `removeOld` removes each object with the label `mindhead.room` whose container was started with the present controller identifier, and each network and gate with the same room identifier. The start of the controller calls it. Never remove an object without this proof.
+7. The function `removeOld` of `Rooms` removes each object with the label `mindhead.room` whose container was started with the present controller identifier, and each network and gate with the same room identifier. The start of the controller calls it. Never remove an object without this proof.
 
 **Tests**
 
@@ -382,7 +384,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `RoomView` in `src/shared/api/logins.ts`: `type RoomView = { id: string; provider?: string; name: string; hostId: string; state: "making" | "open" | "done" | "failed"; terminal?: string; url?: string; code?: string; cause?: string }`
 - Uses:
   - `Controller.rooms` in `src/controller/components/start-controller.ts`: `controller.rooms: Rooms` (M3-S7-T04b)
-  - `Rooms` in `src/controller/logins/room.ts`: `interface Rooms { open(input: RoomInput): Promise<Outcome<Room, RoomRefusal>>; get(id: string): Found<Room>; exec(id: string, argv: string[], stdin?: Uint8Array): Promise<Outcome<CommandOutput>>; close(id: string): Promise<Outcome<true>>; removeOld(): Promise<void> }` (M3-S7-T04b)
+  - `Rooms` in `src/controller/logins/room.ts`: `interface Rooms { open(input: RoomInput): Promise<Outcome<Room, RoomRefusal>>; get(id: string): Found<Room>; link(id: string): Found<WorkspaceLink>; exec(id: string, argv: string[], stdin?: Uint8Array): Promise<Outcome<CommandOutput>>; close(id: string): Promise<Outcome<true>> }` (M3-S7-T04b)
   - `Room` in `src/controller/logins/room.ts`: `type Room = { id: string; provider: string; name: string; hostId: string; state: "making" | "open" | "done" | "failed"; terminal: string; cause?: string; gate: string; container: string; network: string }` (M3-S7-T04b)
   - `AccountElement` in `src/shared/harness-definition.ts`: `type AccountElement = { variable?: string; file?: { path: string; entry?: string; fields: { access: string; refresh?: string; expires?: string; account?: string } }; needsRefresh: boolean; keyVariable?: string }` (M3-S7-T04)
   - `SignInElement` in `src/shared/harness-definition.ts`: `type SignInElement = { command: string[] }` (M3-S7-T04)
@@ -515,7 +517,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LGN-8 LGN-9: a converted login has the access token and an empty refresh field` | `src/controller/logins/workspace-copy.test.ts` | The test has three test definitions with different paths, entries and field names, for harnesses outside the first complete case: (`a.json`, entry `openai`, fields `access`, `refresh`), (`b.json`, no entry, `token`, `renew`), (`c.json`, entry `x`, `t1`, `t2`). Each content has the original access token in its field and `""` in the refresh field. |
+| `LGN-8 LGN-9: a converted login has the access token and an empty refresh field` | `src/controller/logins/workspace-copy.test.ts` | The test has three test definitions with different paths, entries and field names, for harnesses outside the first complete case: (`a.json`, entry `one`, fields `access`, `refresh`), (`b.json`, no entry, `token`, `renew`), (`c.json`, entry `x`, `t1`, `t2`). Each content has the original access token in its field and `""` in the refresh field. |
 | `LGN-43: no copy of any definition has the refresh token` | same | For each entry of `accounts` of `BUILT_IN_HARNESSES` and of the three elements, with a random refresh token, `assertNoRefreshToken` does not throw. With a content that has the token it throws, and the message does not contain the token. |
 | `LGN-43: an unknown field with a secret is not copied` | same | An original file with a field `backup` that repeats the refresh token gives a content without `backup`. |
 
@@ -606,13 +608,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `assertNoRefreshToken` in `src/controller/logins/workspace-copy.ts`: `assertNoRefreshToken(copies: LoginCopy[], variables: Record<string, Secret>, refreshTokens: Secret[]): void` (M3-S7-T06)
   - `LoginPutParams` in `src/shared/link/catalog.ts`: `type LoginPutParams = { controller: string; copies: { path: string; entry?: string; content: string; revision: string }[]; gitStore: boolean }` (M3-S7-T07)
   - `Controller.credentials` in `src/controller/components/start-controller.ts`: `controller.credentials: CredentialStore` (M3-S7-T02)
-  - `Controller.linkOf` in `src/controller/components/start-controller.ts`: `controller.linkOf(workspaceId: string): Found<WorkspaceLink>` (M2-S7-T01)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `credentialCopyKind` in `src/shared/records/credentials.ts`: `const credentialCopyKind: RecordKind<{ hostId: string; revision: string; copiedAt: number }>` (M0-S3-T07)
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
   - `Controller.problems` in `src/controller/components/start-controller.ts`: `controller.problems: Problems` (M0-S4-T08)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** Each workspace has the present login list before its harness starts.
 
@@ -628,7 +630,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `LGN-13 LGN-16: only the selected project gets the Git credential file` | `tests/e2e/login-transfer.test.ts` | A login with `git` `{ host: "git.test", user: "u" }` and the token `t/1` is shared with the first of two projects. In its workspace, `~/.git-credentials` is `https://u:t%2F1@git.test`. In the workspace of the second one the file is absent. |
-| `LGN-20: the login list goes before the terminal of the harness` | `src/controller/logins/send-logins.test.ts` | On `makeLifecycleBench`, `requests()` of the test supervisor has `login.put` before the first `term.open`. |
+| `LGN-20: the login list goes before the terminal of the harness` | `src/controller/logins/send-logins.test.ts` | On `startTestController` with the scripted definition and a link to a test supervisor, `received()` has `login.put` before the first `term.open`. |
 | `LGN-20: a list without an answer does not stop the start` | same | With `answer("login.put", ...)` that gives `failure`, `term.open` still comes, and `controller.problems.present()` has the key `login-copies:<workspace id>`. |
 | `LGN-13: an empty list of projects gives no copy` | same | With `projects` `[]`, `copies` is `[]`. With `all`, it has one entry for each of the two projects. |
 
@@ -662,7 +664,6 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `sendLogins` in `src/controller/logins/send-logins.ts`: `sendLogins(controller: Controller, workspaceId: string): Promise<Outcome<{ copies: number }, "not_readable" | "no_link" | "refused">>` (M3-S7-T08)
   - `Controller.credentials` in `src/controller/components/start-controller.ts`: `controller.credentials: CredentialStore` (M3-S7-T02)
-  - `Controller.linkOf` in `src/controller/components/start-controller.ts`: `controller.linkOf(workspaceId: string): Found<WorkspaceLink>` (M2-S7-T01)
   - `Controller.onLinkOpen` in `src/controller/components/start-controller.ts`: `controller.onLinkOpen(listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
   - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord // name, projectId, hostId, branch, baseCommit, role, parentId?, startSettings, state, archived, pinned and the other fields of the row Workspace of table 3 of docs/specs/interfaces/data-model.md` (M0-S3-T02)
   - `loginHandlers` in `src/controller/logins/calls.ts`: `loginHandlers(controller: Controller): Map<string, Handler>` (M3-S7-T03)
@@ -671,6 +672,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `Login` in `src/shared/api/logins.ts`: `type Login = { id: string; name: string; group: "models" | "git" | "other"; signedIn: boolean; account?: string; at?: number; expiresAt?: number; renewedAt?: number; problem?: string; use: "login" | "key"; harnesses: string[]; projects?: string[] | "all"; copies: CredentialPlace[] }` (M3-S7-T03)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** After a change of a login, each running workspace gets the new list, also after a lost link.
 
@@ -868,9 +870,9 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | "same_engine">>; change(hostId: string, change: HostChange): Outcome<HostRecord, HostRefusal>; status(hostId: string): HostStatus }` (M1-S2-T08)
   - `Login` in `src/shared/api/logins.ts`: `type Login = { id: string; name: string; group: "models" | "git" | "other"; signedIn: boolean; account?: string; at?: number; expiresAt?: number; renewedAt?: number; problem?: string; use: "login" | "key"; harnesses: string[]; projects?: string[] | "all"; copies: CredentialPlace[] }` (M3-S7-T03)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: Record<string, object[]> } // one list for each row of table 4 of docs/specs/interfaces/server-interface.md, for example objects.workspace` (M3-S1-T10)
-  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
-  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T05)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: Record<string, object[]> } // one list for each kind of table 4 of docs/specs/interfaces/server-interface.md that has a card; here host, project, workspace and seenMark` (M3-S1-T10)
+  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06b)
+  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
@@ -927,7 +929,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `loginListOf` in `src/controller/logins/send-logins.ts`: `loginListOf(controller: Controller, workspaceId: string): Outcome<LoginPutParams, "not_readable" | "bad_file">` (M3-S7-T08)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `startAccountDestination` in `src/testing/account-server.ts`: `startAccountDestination(target: E2eTarget): Promise<{ attach(gate: string): Promise<void>; setMode(mode: AccountMode): Promise<void>; requests(): Promise<{ grant: "code" | "refresh"; at: number }[]>; cleanup(): Promise<void> }>` (M3-S7-T04)
@@ -939,7 +941,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. Export `hostPermitsLogins`: `true` only if the record of the host has the login policy `on`. An absent record or an absent value is `false`.
 2. In `selectCredentials`, `hostLogins: false` gives no account in `environment` (LGN-17), and empty lists `files` and `projectLogins` (LGN-18). Each omitted login is in `leftOut` with the cause `host_policy`. The keys stay (LGN-19).
 3. In `harness-environment.ts` and `send-logins.ts`, give `hostPermitsLogins` of the host of the workspace. Read it at each call and never from the settings that the workspace got at its start.
-4. In `runs.ts`, add `hasAccountToken` to the record of an agent run (addition to the specification). In `start-agent.ts`, write it before `term.open` with the value of `buildHarnessEnvironment`.
+4. In `runs.ts`, add `hasAccountToken` to the record of an agent run (addition to the specification). In `start-agent.ts`, write it with `harnessVersion`, with the value of `buildHarnessEnvironment`.
 
 **Tests**
 
@@ -978,12 +980,12 @@ Expected: `7 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>` (M3-S4-T07)
   - `Controller.problems` in `src/controller/components/start-controller.ts`: `controller.problems: Problems` (M0-S4-T08)
-  - `Controller.linkOf` in `src/controller/components/start-controller.ts`: `controller.linkOf(workspaceId: string): Found<WorkspaceLink>` (M2-S7-T01)
   - `Controller.onLinkOpen` in `src/controller/components/start-controller.ts`: `controller.onLinkOpen(listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
   - `hostHandlers` in `src/controller/hosts/calls.ts`: `hostHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T06)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** A change of the policy has its effect on the workspaces that run now.
 

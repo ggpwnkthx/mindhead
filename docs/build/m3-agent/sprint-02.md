@@ -55,9 +55,9 @@ Expected: exit code 0; `0 requirements without a test`; `true`.
 - Uses:
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
-  - `ApiError` in `src/shared/api/errors.ts`: `type ApiError = { what: string; cause: string; next: string; code: string; outcome: "failure" | "not known"; request: string; external?: string; details?: Record<string, unknown> }` (M3-S1-T04)
+  - `ApiError` in `src/shared/api/errors.ts`: `type ApiError = { what: string; cause: string; next: string; code: ErrorCode; outcome: "failure" | "not known"; request: string; external?: string; details?: Record<string, unknown> }` (M3-S1-T04)
   - `NEXT_STEP` in `src/shared/api/errors.ts`: `const NEXT_STEP: Record<ErrorCode, string>` (M3-S1-T04)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown> & { error?: ApiError }> }` (M3-S1-T09)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
 
 **Goal.** `mindhead` finds a command in one table, prints its help and refuses an incorrect argument before it does something.
 
@@ -106,25 +106,27 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `SERVE_COMMANDS` in `src/cli/commands/serve.ts`: `const SERVE_COMMANDS: CommandSpec[]`
   - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Promise<Outcome<Found<ServerConnection>, "contact-file-not-readable">>`
-  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>`
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-not-started" | "contact-file-not-readable">>`
   - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>`
+  - `mindhead status` in `src/cli/commands/status.ts`: `mindhead status [--json]`
 - Uses:
   - `readServerContact` in `src/controller/data-model/server-contact.ts`: `readServerContact(path: string): Promise<Outcome<Found<ServerContact>, "not_readable" | "not_correct">>` (M3-S1-T02)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults }): Promise<Outcome<Controller, string>>` (M3-S1-T08b)
-  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink }): Promise<Outcome<Controller, string>>` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
   - `ServerConnection` in `src/cli/api-client.ts`: `type ServerConnection = { address: string; token: Secret }` (M3-S1-T09)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown> & { error?: ApiError }> }` (M3-S1-T09)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `startAndServe` in `src/server/serve.ts`: `startAndServe(start: () => Promise<Outcome<Controller, string>>, options: ServeOptions): Promise<Outcome<{ controller: Controller; server: RunningServer }, string>>` (M3-S1-T10c)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `CliContext` in `src/cli/command.ts`: `type CliContext = { env: Record<string, string | undefined>; stdin: NodeJS.ReadStream; stdout: NodeJS.WritableStream; stderr: NodeJS.WritableStream; cwd: string; clock: Clock; ids: IdSource; connect(): Promise<Outcome<ApiClient, string>> }` (M3-S2-T01)
   - `commandFailure` in `src/cli/command.ts`: `commandFailure(code: ErrorCode, what: string, cause: string): CommandResult` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `enginePrograms` in `src/controller/hosts/select-engine.ts`: `enginePrograms(route: HostRoute, clock: Clock): EnginePrograms` (M1-S2-T04)
 
 **Goal.** `mindhead serve` runs the server in the foreground, and `mindhead status` reads the hosts, projects and workspaces from it.
 
 **Steps**
-1. In `serve.ts`, export `SERVE_COMMANDS` with `serve [--port n] [--listen address] [--encrypted-route]`. It calls `startAndServe` with `startController` on `process.env`, prints `Mindhead answers at <url>` on standard error and runs until `SIGINT` or `SIGTERM`. Then it stops the server and the controller and gives 0.
+1. In `serve.ts`, export `SERVE_COMMANDS` with `serve [--port n] [--listen address] [--encrypted-route]`. It calls `startAndServe` with `startController` on `process.env` and with `enginePrograms({ kind: "local" }, <clock>)` as `programs`. It prints `Mindhead answers at <url>` on standard error and runs until `SIGINT` or `SIGTERM`. Then it stops the two and gives 0.
 2. With `--encrypted-route` and an address that is not loopback, print `This connection has no encryption of its own. Use an encrypted route.` on standard error (THR-8). A failure `address-not-permitted` or `address-in-use` prints its message and gives 1.
 3. In `server-connection.ts`, export `readConnection`. It calls `readServerContact`. An absent file is `success(ABSENT)`. A file that is not readable or not correct is a `failure`, not an absent file.
 4. Export `connectToServer`. It makes a client with `createApiClient` from the connection. Without a connection it gives `failure("server-not-started", "No server runs.")` until M3-S2-T03. `status` calls `connectToServer(context)`.
@@ -216,12 +218,13 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives:
   - `checkStoreLock` in `src/controller/store/store.ts`: `checkStoreLock(stateDirectory: string): Promise<Outcome<{ held: false } | { held: true; process: string }, "not_readable">>`
   - `SERVER_START_LIMIT_MS` in `src/cli/server-connection.ts`: `const SERVER_START_LIMIT_MS = 20000`
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>`
 - Uses:
   - `CliContext` in `src/cli/command.ts`: `type CliContext = { env: Record<string, string | undefined>; stdin: NodeJS.ReadStream; stdout: NodeJS.WritableStream; stderr: NodeJS.WritableStream; cwd: string; clock: Clock; ids: IdSource; connect(): Promise<Outcome<ApiClient, string>> }` (M3-S2-T01)
   - `commandFailure` in `src/cli/command.ts`: `commandFailure(code: ErrorCode, what: string, cause: string): CommandResult` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Promise<Outcome<Found<ServerConnection>, "contact-file-not-readable">>` (M3-S2-T02)
-  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T02)
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-not-started" | "contact-file-not-readable">>` (M3-S2-T02)
 
 **Goal.** A command finds the server or starts one, and never starts a second controller for one store.
 
@@ -279,8 +282,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
   - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
   - `apiErrorSchema` in `src/shared/api/errors.ts`: `const apiErrorSchema: z.ZodType<ApiError>` (M3-S1-T04)
-  - `ApiError` in `src/shared/api/errors.ts`: `type ApiError = { what: string; cause: string; next: string; code: string; outcome: "failure" | "not known"; request: string; external?: string; details?: Record<string, unknown> }` (M3-S1-T04)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown> & { error?: ApiError }> }` (M3-S1-T09)
+  - `ApiError` in `src/shared/api/errors.ts`: `type ApiError = { what: string; cause: string; next: string; code: ErrorCode; outcome: "failure" | "not known"; request: string; external?: string; details?: Record<string, unknown> }` (M3-S1-T04)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
   - `CommandInput` in `src/cli/command.ts`: `type CommandInput = { args: string[]; options: Map<string, string | true>; json: boolean }` (M3-S2-T01)
   - `CliContext` in `src/cli/command.ts`: `type CliContext = { env: Record<string, string | undefined>; stdin: NodeJS.ReadStream; stdout: NodeJS.WritableStream; stderr: NodeJS.WritableStream; cwd: string; clock: Clock; ids: IdSource; connect(): Promise<Outcome<ApiClient, string>> }` (M3-S2-T01)
   - `CommandResult` in `src/cli/command.ts`: `type CommandResult = { kind: "success" | "wait"; data: unknown; text: string } | { kind: "failure" | "not-known"; error: ApiError }` (M3-S2-T01)
@@ -403,7 +406,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>` (M3-S1-T08)
-  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `hostObject` in `src/controller/server-interface/state.ts`: `hostObject(controller: Controller, record: HostRecord): Host` (M3-S1-T10)
   - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
@@ -413,7 +416,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `src/shared/api/hosts.ts`, define the four methods with `defineMethod`. The class of `host.update` is `record`, and that of the others is `host`.
 2. In `host-service.ts`, add `examine(hostId: string): Promise<Outcome<HostStatus, "not_found">>` to `HostService`. It calls `examineHost` with the access of the host, stores the new status and returns it, also for a failed examination.
-3. In `src/controller/hosts/calls.ts`, export `hostHandlers`. `host.add`, `host.update` and `host.remove` call `add`, `change` and `remove` of `controller.services.hosts`, and answer with `hostObject` or with the objects that stayed.
+3. In `src/controller/hosts/calls.ts`, export `hostHandlers`. `host.add`, `host.update` and `host.remove` call `add`, `change` and `remove` of `controller.hosts`, and answer with `hostObject` or with the objects that stayed.
 4. Map the reasons with `withCode`: `name_in_use` gives `name-in-use`; `target_in_use`, `same_engine`, `host_in_use`, `has_workspaces` and `used_by_projects` give `object-in-use`; `local_host` gives `state-not-permitted`; `not_found` gives `object-not-known`; each other `HostRefusal` gives `parameter-not-valid`.
 5. `host.probe` calls `examine` and gives five checks in this sequence: `engine`, `seccomp`, `user-namespaces`, `control-groups` and `processor`. A fact that is known and good is `ok`, one that is known and bad is `fail`, and one that is not known is `not known` with its cause. Without an answer of the engine, all five are `not known`.
 6. `deep: true` gives `failure("function-not-available", ...)` until M6-S4. Add `hostHandlers` to `productHandlers`.
@@ -425,7 +428,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `CLI-10: host.update changes only the named values` | `src/controller/hosts/calls.test.ts` | Through `createCallTarget` on `startTestController`, `host.update` with `{ id: "local", logins: false, maxWorkspaces: 3 }` gives a `Host` with these two values and the name `local`. |
 | `CLI-11: a host with a workspace stays` | same | A second host whose identifier a workspace record has: `host.remove` gives `failure` with `object-in-use`, the message has the name of the workspace, and the host record is there. Without the workspace, the record is absent after the call. |
 | `CLI-10: a value that is not permitted has its code` | same | `host.add` with the port 70000 gives `parameter-not-valid`, and with the name `local` it gives `name-in-use`. The store has no new host. |
-| `CLI-10: host.probe gives not known without an answer` | same | A fake engine whose rule for `info` has `hang: true`, and a `TestClock` that the test moves by 30000 ms: `checks` has five entries with `result: "not known"` and a cause. |
+| `CLI-10: host.probe gives not known without an answer` | same | With `programs` of a fake engine whose rule for `info` has `hang: true`, and a `TestClock` that the test moves by 30000 ms: `checks` has five entries with `result: "not known"` and a cause. |
 
 **Acceptance**
 
@@ -452,6 +455,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/cli/commands/host.ts`; create `src/cli/commands/host.test.ts`; change `src/cli/command.ts`
 - Gives:
   - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]`
+  - `mindhead host add` in `src/cli/commands/host.ts`: `mindhead host add <SSH target> [--name <name>] [--port <n>] [--identity <file>] [--engine <engine>] [--logins on|off]`
 - Uses:
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
@@ -518,7 +522,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; default: unknown }[] // key is the path of the field in the type Project, for example defaults.limits.pids` (M1-S5-T05)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>` (M3-S1-T08)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; services: ControllerServices; stop(): Promise<void> }` (M3-S1-T08b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `projectObject` in `src/controller/server-interface/state.ts`: `projectObject(record: ProjectRecord): Project` (M3-S1-T10)
   - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16` (M3-S1-T10)
@@ -528,7 +532,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `src/shared/api/projects.ts`, define `project.add` (class `external`, `unanswered: "origin-no-answer"`) and `project.update` (class `record`).
 2. In `src/controller/projects/calls.ts`, export `flattenPatch`. It gives one entry for each value of the patch. The key is the path of the field with points, as in `PROJECT_SETTINGS`, for example `defaults.host` or `defaults.egress.mode`. A list is one value.
-3. Export `projectHandlers`. `project.add` calls `add` of `controller.services.projects` with the caller `{ kind: "person" }`. If the call has `host`, `harness` or `egress`, call `set` with these values after it. A refused value then removes nothing: the project stays with its defaults, and the answer is the failure.
+3. Export `projectHandlers`. `project.add` calls `add` of `controller.projects` with the caller `{ kind: "person" }`. If the call has `host`, `harness` or `egress`, call `set` with these values after it. A refused value then removes nothing: the project stays with its defaults, and the answer is the failure.
 4. `project.update` calls `set` with the caller `{ kind: "person" }` and the entries of `flattenPatch`. An unknown key gives `parameter-not-valid`. The answer is `projectObject`.
 5. Map the reasons with `withCode`: `name_in_use` gives `name-in-use`; `not_permitted`, `name_not_valid`, `source_not_valid`, `source_has_login`, `no_directory`, `no_repository`, `no_commit`, `main_branch_needed` and `main_branch_absent` give `parameter-not-valid`; `git_refused` and `git_absent` give `origin-refused`; `not_found` gives `object-not-known`.
 6. Add `projectHandlers` to `productHandlers`. `examine` of `project.add` looks for a project with the same source and gives its `projectObject`, or `ABSENT`.
@@ -613,35 +617,34 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CLI-16, CLI-17
 - Read: docs/specs/interfaces/server-interface.md tables 8 and 20, rows `workspace.create` and `workspace.pin`; docs/specs/workspaces/lifecycle.md section 4.10
-- Files: create `src/shared/api/workspaces.ts`; change `src/shared/records/projects.ts`; change `src/controller/lifecycle/start.ts`; create `src/controller/lifecycle/calls.ts`; create `src/controller/lifecycle/calls.test.ts`; change `src/controller/server-interface/state.ts`
+- Files: create `src/shared/api/workspaces.ts`; change `src/shared/records/projects.ts`; change `src/controller/lifecycle/create-workspace.ts`; create `src/controller/lifecycle/calls.ts`; create `src/controller/lifecycle/calls.test.ts`; change `src/controller/server-interface/state.ts`
 - Gives:
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace`
   - `workspace.pin` in `src/shared/api/workspaces.ts`: `workspace.pin({ id: string; pinned?: boolean }): null`
-  - `recordWorkspace` in `src/controller/lifecycle/start.ts`: `recordWorkspace(deps: LifecycleDeps, input: WorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>`
-  - `WorkspaceInput` in `src/controller/lifecycle/start.ts`: `type WorkspaceInput = { projectId: string; hostId?: string; name?: string; taskPrompt: string; base?: string; operation?: string; values?: Partial<WorkspaceValues> }`
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>`
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }`
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `WORKSPACE` in `src/shared/records/projects.ts`: `const WORKSPACE: RecordKind<WorkspaceRecord> // key [workspaceId]` (M0-S3-T02)
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
   - `valuesForWorkspace` in `src/controller/projects/workspace-values.ts`: `valuesForWorkspace(request: Partial<WorkspaceValues>, project: ProjectRecord): WorkspaceValues` (M1-S5-T06)
-  - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: { projectId: string; hostId: string; name?: string; taskPrompt: string }): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
-  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>` (M3-S1-T08)
-  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(view: WorkspaceView): Workspace` (M3-S1-T10)
+  - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
+  - `viewsOf` in `src/controller/components/workspace-access.ts`: `viewsOf(controller: Controller): WorkspaceView[]` (M3-S1-T08b)
 
 **Goal.** A client makes a workspace and gets its identifier before the start is complete, and a pin has its time in the store.
 
 **Steps**
 1. In `src/shared/api/workspaces.ts`, define `workspace.create` (class `host`) and `workspace.pin` (class `record`).
 2. In `src/shared/records/projects.ts`, add to `WORKSPACE` the optional fields `operationId` (32 hexadecimal digits), `createdAt` and `pinnedAt`. `pinnedAt` takes the place of `pinned`: an entry with `pinned: true` and without a time counts as a pin with the time 0. They are an addition to the specification.
-3. In `start.ts`, move all of `createWorkspace` before its call of `startWorkspace` into `recordWorkspace`, and call it from there. It stores `operation` as `operationId` and `clock.now()` as `createdAt`, in the transaction that makes the record. Without `hostId`, it takes the host of `valuesForWorkspace`.
-4. In `src/controller/lifecycle/calls.ts`, export `lifecycleHandlers`. `workspace.create` calls `recordWorkspace`, starts `startWorkspace` in `runBackgroundTask` with the name `start:<id>` and the caller `person`, and answers with `workspaceObject` of the new workspace. It does not wait for the start.
-5. Map the reasons of `recordWorkspace` with `withCode`: `name_in_use` gives `name-in-use`; `invalid` and `name_not_valid` give `parameter-not-valid`; `no_base_commit` gives `origin-no-answer`; `settings_not_correct` and `setting_not_correct` give `settings-not-valid`.
+3. In `create-workspace.ts`, add the optional field `operation` to `CreateInput`. `makeWorkspaceRecord` stores it as `operationId`, and `clock.now()` as `createdAt`, in the transaction that makes the record. It stays the only function that makes a record.
+4. In `src/controller/lifecycle/calls.ts`, export `lifecycleHandlers`. `workspace.create` calls `makeWorkspaceRecord` with the prompt, `base` as `branch`, the host of the call or of `valuesForWorkspace`, and the other values as `values`. Then it runs `startWorkspace` with `first_start` in `runBackgroundTask` with the name `start:<id>`, and answers with `workspaceObject`.
+5. Map the reasons of `makeWorkspaceRecord` with `withCode`: `name_in_use` gives `name-in-use`; `invalid` and `name_not_valid` give `parameter-not-valid`; `no_base_commit` gives `origin-no-answer`; `settings_not_correct` and `setting_not_correct` give `settings-not-valid`.
 6. `examine` of `workspace.create` looks for the workspace whose `operationId` is `context.operation`. It gives its `workspaceObject`, or `ABSENT`. If its state is `creating`, the continuation of the controller start does the rest.
 7. `workspace.pin` writes `pinnedAt` with `clock.now()`, or removes it for `pinned: false`. An unknown workspace gives `object-not-known`. Let `workspaceObject` give `pinnedAt`. Add `lifecycleHandlers` to `productHandlers`.
 
@@ -649,8 +652,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-16: workspace.create answers before the start is complete` | `src/controller/lifecycle/calls.test.ts` | On `startTestController` with a fake engine whose rules all have `hang: true`, the call gives a `Workspace` with `state: "creating"` and the given name and host. `readWorkspaceViews` has one more entry. |
-| `CLI-16: a repeat after an interruption makes no second workspace` | same | The test calls `recordWorkspace` with `operation: O`, puts the record `OPERATION` with the state `intended` for O into the store, and sends `workspace.create` with O. The answer has the identifier of the first workspace, and the store has one workspace. |
+| `CLI-16: workspace.create answers before the start is complete` | `src/controller/lifecycle/calls.test.ts` | On `startTestController` with `programs` of a fake engine whose rules all have `hang: true`, the call gives a `Workspace` with `state: "creating"` and the given name and host. `viewsOf` has one more entry. |
+| `CLI-16: a repeat after an interruption makes no second workspace` | same | The test calls `makeWorkspaceRecord` with `operation: O`, puts the record `OPERATION` with the state `intended` for O into the store, and sends `workspace.create` with O. The answer has the identifier of the first workspace, and the store has one workspace. |
 | `CLI-17: a pin has its time and goes away` | same | `workspace.pin` gives `pinnedAt` equal to the time of the `TestClock` in `state`. With `pinned: false`, the field is absent. |
 
 **Acceptance**
@@ -678,6 +681,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]`
   - `sortWorkspaces` in `src/cli/commands/workspaces.ts`: `sortWorkspaces(workspaces: readonly Workspace[]): Workspace[]`
+  - `mindhead new` in `src/cli/commands/workspaces.ts`: `mindhead new "<task>" [--project <name>] [--host <name>] [--harness <name>] [--model <name>] [--name <name>] [--base <branch>]`
+  - `mindhead ls` in `src/cli/commands/workspaces.ts`: `mindhead ls [--archived] [--json]`
 - Uses:
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -746,18 +751,15 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `confirmation.add` in `src/shared/api/effects.ts`: `confirmation.add({ method: string; params: object; effect: string }): { id: string; expiresAt: number }`
   - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<EffectContent, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }`
   - `effectHandlers` in `src/controller/server-interface/effects.ts`: `effectHandlers(controller: Controller): Map<string, Handler>`
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; services: ControllerServices; effects: Effects; stop(): Promise<void> }`
+  - `Controller.effects` in `src/controller/components/start-controller.ts`: `controller.effects: Effects`
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get(kind, parts): Found<T>; list(kind): readonly { parts; value; revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T01)
   - `newShortId` in `src/shared/records/identifiers.ts`: `newShortId(ids: IdSource): string` (M0-S3-T01)
   - `CONFIRMATION_REQUEST` in `src/shared/records/texts.ts`: `const CONFIRMATION_REQUEST: RecordKind<{ method: string; parameters: unknown; effectIdentifier: string; endsAt: number; decision?: "approved" | "refused"; actor?: string; reason?: string }> // key [requestId]` (M0-S3-T07)
-  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `ControllerServices` in `src/controller/components/services.ts`: `type ControllerServices = { hosts: HostService; projects: ProjectService; lifecycle: LifecycleDeps }` (M3-S1-T08b)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
 
 **Goal.** The controller tells the effect of an operation, does the operation only for the effect that the person confirmed, and stores a confirmation request.
 
@@ -800,13 +802,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/command-line.md section 4 "Confirmation and force"
 - Files: create `src/cli/confirm.ts`; create `src/cli/confirm.test.ts`
 - Gives:
-  - `readEffect` in `src/cli/confirm.ts`: `readEffect(client: ApiClient, method: string, params: object): Promise<Outcome<Effect>>`
+  - `readEffect` in `src/cli/confirm.ts`: `readEffect(client: ApiClient, method: string, params: object): Promise<Outcome<Effect, ErrorCode>>`
   - `showEffect` in `src/cli/confirm.ts`: `showEffect(effect: Effect, context: CliContext): void`
-  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string>>`
-  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string>): CommandResult`
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>`
+  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string, "refused" | "waits" | ErrorCode>): CommandResult`
 - Uses:
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown> & { error?: ApiError }> }` (M3-S1-T09)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
   - `CliContext` in `src/cli/command.ts`: `type CliContext = { env: Record<string, string | undefined>; stdin: NodeJS.ReadStream; stdout: NodeJS.WritableStream; stderr: NodeJS.WritableStream; cwd: string; clock: Clock; ids: IdSource; connect(): Promise<Outcome<ApiClient, string>> }` (M3-S2-T01)
   - `CommandResult` in `src/cli/command.ts`: `type CommandResult = { kind: "success" | "wait"; data: unknown; text: string } | { kind: "failure" | "not-known"; error: ApiError }` (M3-S2-T01)
   - `commandFailure` in `src/cli/command.ts`: `commandFailure(code: ErrorCode, what: string, cause: string): CommandResult` (M3-S2-T01)
@@ -853,13 +855,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CLI-18, LFC-56, LFC-57
 - Read: docs/specs/workspaces/lifecycle.md section 4.10; docs/specs/interfaces/server-interface.md table 20, rows `workspace.start`, `workspace.renew`, `workspace.stop` and `workspace.archive`
-- Files: change `src/shared/api/workspaces.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
+- Files: change `src/shared/api/workspaces.ts`; change `src/controller/lifecycle/restart.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
 - Gives:
   - `workspace.start` in `src/shared/api/workspaces.ts`: `workspace.start({ id: string }): null`
   - `workspace.stop` in `src/shared/api/workspaces.ts`: `workspace.stop({ id: string }): null`
   - `workspace.renew` in `src/shared/api/workspaces.ts`: `workspace.renew({ id: string; effect: string }): null`
   - `workspace.archive` in `src/shared/api/workspaces.ts`: `workspace.archive({ id: string; archived?: boolean }): Workspace`
   - `answerOrContinue` in `src/controller/lifecycle/calls.ts`: `answerOrContinue(controller: Controller, name: string, task: () => Promise<Outcome<unknown>>): Promise<Outcome<null>>`
+  - `processesThatEnd` in `src/controller/lifecycle/restart.ts`: `processesThatEnd(link: WorkspaceLink): Promise<Outcome<string[]>>`
 - Uses:
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
@@ -868,19 +871,21 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `unarchiveWorkspace` in `src/controller/lifecycle/marks.ts`: `unarchiveWorkspace(store: Store, workspaceId: string): Promise<Outcome<true>>` (M2-S7-T15)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `restartWorkspace` in `src/controller/lifecycle/restart.ts`: `restartWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "running" }, string>>` (M2-S8-T02)
-  - `processesThatEnd` in `src/controller/lifecycle/restart.ts`: `processesThatEnd(link: WorkspaceLink): Promise<Outcome<string[]>>` (M2-S8-T02)
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>` (M3-S1-T08)
   - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(view: WorkspaceView): Workspace` (M3-S1-T10)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: LinkDeps); start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; sendData(frame: Frame): Outcome<true, "too_large" | "not_open"> }` (M2-S5-T07)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `Controller.effects` in `src/controller/components/start-controller.ts`: `controller.effects: Effects` (M3-S2-T09)
 
 **Goal.** A client stops, starts, renews and archives one workspace, and gets the answer before a long sequence ends.
 
 **Steps**
-1. Define the four methods with the class `host` and `unanswered: "engine-no-answer"`.
+1. Define the four methods with the class `host` and `unanswered: "engine-no-answer"`. In `restart.ts`, export `processesThatEnd`. It sends the link request `others` and gives its `processes`. An answer without this list is `unknown("bad_answer", ...)`.
 2. In `calls.ts`, export `answerOrContinue`. It runs the task in `runBackgroundTask`. If the task ends in `ANSWER_WAIT_MS = 2000` on the `Clock`, give its result, with `null` for a success. Else give `success(null)`: the operation continues, and the state shows the result. The value is an addition to the specification.
-3. The handlers call `startWorkspace` with `{ by: "person" }`, `stopWorkspace`, `restartWorkspace` and `archiveWorkspace` through `answerOrContinue`. `workspace.archive` with `archived: false` calls `unarchiveWorkspace` directly. Its answer is `workspaceObject`.
+3. The handlers call `startWorkspace` with `other_start`, `stopWorkspace`, `restartWorkspace` and `archiveWorkspace` through `answerOrContinue`. `workspace.archive` with `archived: false` calls `unarchiveWorkspace` directly. Its answer is `workspaceObject`.
 4. Map the reasons with `withCode`: `archived`, `removing`, `not_permitted` and `ended_by_command` give `state-not-permitted`; `not_owner` gives `not-owner`; `not_found` gives `object-not-known`; `audit_failed` gives `audit-failed`; each reason of an engine gives `engine-refused`.
 5. `examine` of each method compares the record with the wanted state: `running` or `creating` for a start and a renew, `stopped` or `stopping` for a stop, and the mark for the archive. If it agrees, the effect is found, else `ABSENT`.
-6. Register the effect of `workspace.renew` with `controller.effects.register`: one item `container` with `replace` for each container of the workspace, and one item `process` with `stop` for each text of `processesThatEnd`. If the processes are not known, the effect is not known.
+6. Register the effect of `workspace.renew` with `controller.effects.register`: one item `container` with `replace` for each container of the workspace, and one item `process` with `stop` for each text of `processesThatEnd` on the link of `linkOf`. If the processes are not known, the effect is not known.
 7. The handler of `workspace.renew` calls `controller.effects.check` first, and does nothing if this is not a `success`.
 
 **Tests**
@@ -959,16 +964,17 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Secondary: CLI-47, CLI-48
 - Read: docs/specs/interfaces/command-line.md table 3
 - Files: change `src/cli/commands/workspaces.ts`; change `src/cli/commands/workspaces.test.ts`; change `tests/e2e/command-line.test.ts`
-- Gives: none
+- Gives:
+  - `mindhead stop` in `src/cli/commands/workspaces.ts`: `mindhead stop <workspace>`
 - Uses:
   - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `effect.get` in `src/shared/api/effects.ts`: `effect.get({ method: string; params: object }): Effect` (M3-S2-T09)
-  - `readEffect` in `src/cli/confirm.ts`: `readEffect(client: ApiClient, method: string, params: object): Promise<Outcome<Effect>>` (M3-S2-T09b)
+  - `readEffect` in `src/cli/confirm.ts`: `readEffect(client: ApiClient, method: string, params: object): Promise<Outcome<Effect, ErrorCode>>` (M3-S2-T09b)
   - `showEffect` in `src/cli/confirm.ts`: `showEffect(effect: Effect, context: CliContext): void` (M3-S2-T09b)
-  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string>>` (M3-S2-T09b)
-  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string>): CommandResult` (M3-S2-T09b)
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09b)
+  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string, "refused" | "waits" | ErrorCode>): CommandResult` (M3-S2-T09b)
   - `workspace.start` in `src/shared/api/workspaces.ts`: `workspace.start({ id: string }): null` (M3-S2-T10)
   - `workspace.stop` in `src/shared/api/workspaces.ts`: `workspace.stop({ id: string }): null` (M3-S2-T10)
   - `workspace.renew` in `src/shared/api/workspaces.ts`: `workspace.renew({ id: string; effect: string }): null` (M3-S2-T10)
@@ -1017,17 +1023,18 @@ Expected: `6 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Files: change `src/shared/api/workspaces.ts`; create `src/cli/commands/remove.ts`; create `src/cli/commands/remove.test.ts`; change `src/cli/commands/workspaces.ts`
 - Gives:
   - `workspace.remove` in `src/shared/api/workspaces.ts`: `workspace.remove({ id: string; effect: string; loss?: boolean }): Removal`
-  - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // the fields of table 16`
+  - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // zod, the fields of the row Removal of table 16 of docs/specs/interfaces/server-interface.md`
   - `REMOVE_COMMANDS` in `src/cli/commands/remove.ts`: `const REMOVE_COMMANDS: CommandSpec[]`
+  - `mindhead rm` in `src/cli/commands/remove.ts`: `mindhead rm <workspace> [--force]`
 - Uses:
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `confirmation.add` in `src/shared/api/effects.ts`: `confirmation.add({ method: string; params: object; effect: string }): { id: string; expiresAt: number }` (M3-S2-T09)
-  - `readEffect` in `src/cli/confirm.ts`: `readEffect(client: ApiClient, method: string, params: object): Promise<Outcome<Effect>>` (M3-S2-T09b)
+  - `readEffect` in `src/cli/confirm.ts`: `readEffect(client: ApiClient, method: string, params: object): Promise<Outcome<Effect, ErrorCode>>` (M3-S2-T09b)
   - `showEffect` in `src/cli/confirm.ts`: `showEffect(effect: Effect, context: CliContext): void` (M3-S2-T09b)
-  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string>>` (M3-S2-T09b)
-  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string>): CommandResult` (M3-S2-T09b)
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09b)
+  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string, "refused" | "waits" | ErrorCode>): CommandResult` (M3-S2-T09b)
 
 **Goal.** `mindhead rm` shows what a removal deletes and sends a loss confirmation only after the answer of the person.
 
@@ -1136,7 +1143,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
   - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>>; sendFrame(frame: Frame): Outcome<true, "link_down">; status(): LinkStatus }` (M2-S5-T07)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `linkOf` in `src/controller/components/services.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `TerminalInfo` in `src/shared/api/state.ts`: `type TerminalInfo = { id: string; title: string; kind: "agent" | "shell" | "setup" | "command"; cols: number; rows: number; running: boolean; exitCode?: number }` (M3-S1-T10)
 
 **Goal.** The controller opens a shell in a workspace, and one object of the controller carries the screen, the input and the size of a terminal.
@@ -1163,7 +1170,7 @@ bun test src/controller/transport/terminal-clients.test.ts src/controller/lifecy
 bun run check
 ```
 
-Expected: `16 pass`, `0 fail`; exit code 0.
+Expected: `19 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Input that a link did not take is not kept for the next link.
@@ -1182,18 +1189,18 @@ Expected: `16 pass`, `0 fail`; exit code 0.
   - `terminalRoute` in `src/server/terminal-socket.ts`: `terminalRoute(controller: Controller): SocketRoute`
 - Uses:
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
-  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `SocketRoute` in `src/server/sockets.ts`: `type SocketRoute = { open(socket: ServerSocket, query: URLSearchParams): void; message(socket: ServerSocket, data: string | Uint8Array): void; close(socket: ServerSocket): void }` (M3-S1-T07)
-  - `linkOf` in `src/controller/components/services.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; services: ControllerServices; effects: Effects; stop(): Promise<void> }` (M3-S2-T09)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }` (M3-S2-T13)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A client opens one terminal of one workspace over `/ws/terminal`, gets its screen, sends input and gets output. This is the thin form that `attach` needs.
 
 **Steps**
 1. In `terminal-socket.ts`, export `terminalRoute` for `/ws/terminal?workspace=<id>&terminal=<id>&version=<n>&client=<id>`. Register it in `serveController` with the option `sockets`.
-2. On `open`, get the link with `linkOf`. If there is no link, or the terminal is not in the list of `readWorkspaceViews` for this workspace, close the socket with the code 1008 and the cause. Send no attach request.
+2. On `open`, get the link with `linkOf`. If there is no link, or the terminal is not in the terminal list of this link, close the socket with the code 1008 and the cause. Send no attach request.
 3. Call `attach` of `TerminalClients`. `onScreen` sends the JSON message `reset` first, and after it `onOutput` sends binary messages. `onEnd` sends `ended` and closes with 1000. `onLinkClosed` and an answer other than `success` close with 1011.
 4. A binary message goes to `input` one time. If this gives a `failure`, close the socket with the code 1011. Do not send the input again.
 5. A text message is a size. If the two values are integers from 1 to 1000, call `resize`. Else ignore the message. The close of the socket calls `detach`.
@@ -1202,7 +1209,7 @@ Expected: `16 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CMP-25: a terminal connection gives reset first and then the output` | `src/server/terminal-socket.test.ts` | The test puts a link to `startTestSupervisor` into `controller.services.lifecycle.links`. The first message is `{"type":"reset","snapshot":"abc","cols":80,"rows":24}`. A frame of the kind 1 with `def` then gives a binary message `def`. |
+| `CMP-25: a terminal connection gives reset first and then the output` | `src/server/terminal-socket.test.ts` | The test connects the workspace to `startTestSupervisor` with `connect` of `startTestController`. The first message is `{"type":"reset","snapshot":"abc","cols":80,"rows":24}`. A frame of the kind 1 with `def` then gives a binary message `def`. |
 | `CMP-25: input that fails closes the connection` | same | After the stop of the test supervisor, a binary message closes the socket with the code 1011, and the supervisor of the next link gets 0 frames of the kind 2. |
 | `CMP-25: a terminal of a different workspace is refused` | same | The identifier of the workspace `red` with the terminal of a second workspace closes the socket with the code 1008, and `received()` has no `term.attach`. |
 
@@ -1337,9 +1344,9 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown> & { error?: ApiError }> }` (M3-S1-T09)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
   - `startDropAnswerProxy` in `src/testing/drop-answer-proxy.ts`: `startDropAnswerProxy(target: string, mode: "before" | "middle"): Promise<DropAnswerProxy>` (M3-S1-T09)
-  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T02)
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
   - `resultOf` in `src/cli/output.ts`: `resultOf<T>(outcome: Outcome<T> & { error?: ApiError }, what: string, toText: (value: T) => string): CommandResult` (M3-S2-T04)
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace` (M3-S2-T08)
 
