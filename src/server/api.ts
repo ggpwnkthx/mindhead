@@ -1,6 +1,6 @@
 /** Every method the UI and the CLI can call: POST /api/<name> with a JSON object. */
 
-import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, TakenOut, UsageBias } from "../shared/types.ts";
+import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, ServiceCatalog, TakenOut, UsageBias } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import { against } from "../core/against.ts";
@@ -43,6 +43,8 @@ export function createApi(app: Controller) {
     "workspace.start": (p: { id: string }) => ws.start(p.id),
     "workspace.rename": (p: { id: string; name: string }) => ws.rename(p.id, p.name),
     "workspace.model": (p: { id: string; model?: string }) => ws.setModel(p.id, p.model),
+    /** Every model of the services that have too many to list, for a harness in a project. Asked for when a person looks through them, and not part of the state. */
+    "models.catalog": (_p: { projectId: string; harness: string }): ServiceCatalog[] => [],
     "workspace.usage": (p: { id: string }) => ws.usage(p.id),
     "workspace.others": (p: { id: string }) => ws.others(p.id),
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),

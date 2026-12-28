@@ -1134,6 +1134,39 @@ export interface ModelChoices {
   usual?: string;
   /** Services with too many to list, and how theirs are named. */
   many?: string[];
+  /** The same services, for a window that lets a person look through them: "models.catalog" has their models. */
+  browse?: { service: string; name: string; count: number }[];
+}
+
+/** One model of a service that has too many to list, as "models.catalog" gives it. */
+export interface CatalogModel {
+  /** To pick it with this harness, as `workspace.model` and a crew's models take it: "openrouter/anthropic/claude-opus-5.6". */
+  id: string;
+  /** Who made it, as the service writes it: "anthropic". Empty where the service doesn't say. */
+  maker: string;
+  /** Without the service and the maker: "claude-opus-5.6". */
+  name: string;
+  /** One line of plain text from the catalog. Somebody else's words. */
+  description?: string;
+  /** For a million tokens in, and out, in dollars. */
+  price?: [number, number];
+  /** Tokens. */
+  context?: number;
+  /** It takes no images. */
+  textOnly?: boolean;
+  /** "2026-11-03" or "2026-11". */
+  released?: string;
+}
+
+/** All the models of one such service that a harness can use in a project. */
+export interface ServiceCatalog {
+  /** "openrouter" */
+  service: string;
+  /** "OpenRouter" */
+  name: string;
+  /** When the catalog was read. */
+  at?: number;
+  models: CatalogModel[];
 }
 
 // ── The whole state, as the UI gets it ───────────────────────────────────
