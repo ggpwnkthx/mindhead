@@ -26,9 +26,9 @@ This specification does not include:
 - an error in one request to the server. Refer to CMP-38 of Components.
 - a bad record in the store. Refer to STO-20 to STO-24 and STO-42 of Store.
 - the three results of an engine command and the words for a value that is not known. Refer to ENG-1 and ENG-29 to ENG-31 of Engine results.
-- the checks of the audit. Refer to ISO-21 to ISO-40 of Containers and NST-20 to NST-29 of Nested engine.
+- the checks of the audit. Refer to ISO-21 to ISO-44 of Containers and NST-20 to NST-32 of Nested engine.
 - the place of an error on the screen. Refer to CLS-36 of Client state.
-- the exit codes and the output format of the CLI. Refer to CLI-41 to CLI-45 of Command line.
+- the exit codes and the output format of the CLI. Refer to CLI-41 to CLI-45, CLI-51 and CLI-52 of Command line.
 - the record of the refusals of the proxy. Refer to EGR-26 of Network access.
 - the timeline of the actions of an agent. Refer to SRC-35 to SRC-47 of Search.
 - the collection of data about use for the maker of Mindhead. The product has none. Refer to PRD-8 of Product definition.

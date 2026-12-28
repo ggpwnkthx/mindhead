@@ -26,12 +26,12 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-68 of Snapshot
+- the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-69 of Snapshot
 - the source address, the main branch and the publication setting: PRJ-1 to PRJ-9 of Projects
-- the route of the git data to a host, and the limits of a command: TRN-1 to TRN-25 of Transport
+- the route of the git data to a host, and the limits of a command: TRN-1 to TRN-25, TRN-50, TRN-52, TRN-62 and TRN-63 of Transport
 - the sign-in to a git host, and a login that the person shares with agents: LGN-13 to LGN-16 of Logins
 - the steps of a start: LFC-10 to LFC-24 of Lifecycle
-- the merge of tasks by an orchestrator: SUP-34 to SUP-39 of Supervision
+- the merge of tasks by an orchestrator: SUP-34 to SUP-39 and SUP-50 to SUP-56 of Supervision
 - the view of changes and commits in the window: Review.
 
 ## 3. Terms
@@ -324,7 +324,7 @@ The commit that the agent publishes contains only the pointer to it. The files a
 ### Credentials
 
 - **GIT-10** The controller must do each git operation with the origin on the machine of the person.
-- **GIT-11** The controller must send no git credential to a host or a workspace, except for a login that LGN-13 permits.
+- **GIT-11** The controller must send no git credential to a host or a workspace, except under LGN-13 of Logins.
 - **GIT-12** The controller must give a login to git only in the environment of one git process.
 - **GIT-13** The controller must send a login only to the git host of that login, also after a redirect.
 - **GIT-14** The controller must not send a login through a connection without encryption, except to a loopback address.
@@ -353,7 +353,7 @@ SNP-64 to SNP-66 of Snapshot give the rules for a recovery of saved work.
 
 ### Results
 
-- **GIT-28** If a copy of git data shows no progress for 3 minutes, the controller must stop the copy.
+- **GIT-28** If a git transfer or a refresh shows no progress for 3 minutes, the controller must stop it.
 - **GIT-29** After a result that is not known, the controller must do the check of table 2 before it repeats the operation.
 - **GIT-30** If the controller cannot calculate a number of commits, the client must show that the number is not known.
 

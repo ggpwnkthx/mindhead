@@ -72,7 +72,7 @@ This specification does not include:
 | saved work | A snapshot that is in the mirror. |
 | checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
 | automatic checkpoint | A checkpoint that the supervisor makes before or after a turn, without a command from a person. |
-| undo point | The checkpoint that the supervisor makes immediately before a restore or before the undo of a change. |
+| undo point | The checkpoint that the supervisor makes immediately before a restore or the undo of a change. |
 | restore | The operation that makes the working tree and the index the same as in a checkpoint. |
 | nested repository | A git repository in a directory of the working tree. A submodule is also a nested repository. |
 | unreadable file | A file or a directory that the supervisor cannot read. |
@@ -278,9 +278,9 @@ An agent, an orchestrator and an automatic operation cannot give this answer.
 They cannot know if the work is important to the person, and the person cannot get the work back.
 
 **A task that needs a new workspace.** A new attempt of a task replaces the old workspace.
-If the snapshot of the old workspace fails, a removal needs an answer of a person, and the task can wait for hours.
+If its snapshot fails or is incomplete, a removal needs an answer of a person, and the task can wait for hours.
 Thus the old workspace stays, and the new attempt starts in a new workspace.
-The person can examine the old workspace later. SUP-14 of Supervision has an exception for this condition.
+The person can examine the old workspace later. SUP-40 to SUP-42 of Supervision give the exception to SUP-14 for this condition.
 
 **A host that is lost.** A person can give a loss confirmation for a host that does not answer.
 The controller then cannot make a snapshot of its workspaces.
@@ -390,11 +390,11 @@ SNP-39 does not apply with SNP-48, or if the saved work of an earlier try is sti
 
 ### Replacement of a task workspace
 
-- **SNP-55** If the snapshot fails before a replacement, the controller must keep the old workspace and its volumes.
-- **SNP-56** After SNP-55, the controller must tell the person and the orchestrator one time, with the cause and the next step.
+- **SNP-55** If the snapshot before a replacement fails or is incomplete, the controller must keep the old workspace and its volumes.
+- **SNP-56** After SNP-55, the controller must one time tell the person and the orchestrator the cause, omitted items and next step.
 - **SNP-57** After SNP-55, the controller must start the replacement in a new workspace without a loss confirmation.
 
-These requirements apply only to a failed snapshot. SNP-19 applies to an incomplete snapshot.
+For a replacement, an incomplete snapshot has the same effect as a failed snapshot. SUP-42 of Supervision stops the old workspace.
 SNP-18 to SNP-24 apply when somebody removes the old workspace later.
 
 ### Lost host
@@ -499,7 +499,7 @@ The user of the procedures must not be `root`, because `root` can read each file
 | SNP-50, SNP-51 | End the controller during a snapshot run. Start a new controller. Make sure that the main container does not run, that the stored state did not change and that no agent process started. |
 | SNP-52 | Make the audit fail for a workspace in `error`. Request a removal. Make sure that the main container does not run and that the controller asks for a loss confirmation. |
 | SNP-53, SNP-54 | Make ignored files and a file in the home volume with known sizes. Request a removal. Make sure that the window and the command show the paths and the sizes before the volumes go away. |
-| SNP-55 to SNP-57 | Make the snapshot of a task workspace fail. Request a new attempt. Make sure that the volumes of the old workspace stay, and that the task starts in a new workspace. Make sure that the person and the orchestrator get one message each. |
+| SNP-55 to SNP-57 | Make the snapshot of a task workspace fail. Request a new attempt. Make sure that the volumes of the old workspace stay, and that the task starts in a new workspace. Make sure that the person and the orchestrator get one message each. Repeat with a file above the large-file limit, which makes the snapshot incomplete. Make sure that the result is the same and that each message names the file. |
 | SNP-58 to SNP-60 | Use a host with one workspace that has a commit in the mirror and one that has none. Stop the host. Give a loss confirmation for the host. Make sure that the client first shows the commit and its time, and the value "none". Make sure that the removal records have the same data and that git can read the commit. Send the loss confirmation from an agent. Make sure that the controller refuses it. |
 | SNP-61, SNP-63 | Remove a workspace. Set a test clock to one year later and do the cleanup of git in the mirror. Make sure that the saved work is available. Send a deletion from an agent. Make sure that the controller refuses it. |
 | SNP-62, SNP-69 | Save the work of two workspaces. Make sure that the client shows the two with time and size. Delete one. Make sure that its git references are absent and that the other one stays. |

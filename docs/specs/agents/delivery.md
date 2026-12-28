@@ -173,7 +173,8 @@ Line feed is `U+000A` and tab is `U+0009`.
 
 ### Message queue
 
-- **DLV-23** The controller must keep the message queue when the controller starts again.
+- **DLV-23** The controller must keep a message queue of up to 100 messages when it starts again.
+- **DLV-49** The controller must refuse message 101 of a message queue and a message above 100000 characters, and give the limit.
 - **DLV-24** The controller must add a new ordinary queue entry after the current entries for that workspace.
 - **DLV-25** The controller must put a deferred Send now entry after earlier deferred entries and before ordinary queue entries.
 - **DLV-26** If a person uses Send now, the controller must try the selected delivery before ordinary queue entries.
@@ -230,6 +231,7 @@ Line feed is `U+000A` and tab is `U+0009`.
 | Requirement | Procedure |
 | --- | --- |
 | DLV-23, DLV-24 | Keep the agent busy. Add two ordinary messages in sequence. Start the controller again. Expect both entries in the original order. |
+| DLV-23, DLV-49 | Keep the agent busy. Add 100 messages, one of them with 100000 characters. Expect 100 entries. Add one more message. Expect a refusal that gives the limit of 100 and the same 100 entries. Delete one entry. Add a message with 100001 characters. Expect a refusal that gives the limit of 100000. Start the controller again. Expect the same entries. |
 | DLV-25, DLV-26 | Create an earlier deferred Send now entry and two ordinary entries. Select Send now for the second ordinary entry. Hold it at a harness prompt. Expect the try before any ordinary entry. Expect the deferred entry after the earlier deferred entry and before the first ordinary entry. |
 | DLV-27 | Hold one automatic request open. Make another message and Mindhead news eligible for the same workspace. Expect no second automatic request before the first one ends. |
 | DLV-28, DLV-35 | Make Mindhead news and the head of the message queue eligible at the same time. Give them different times of entry. Expect the older item first. Repeat with the same time of entry for both items. Expect Mindhead news first. |

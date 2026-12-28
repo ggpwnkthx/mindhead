@@ -21,16 +21,16 @@ This specification includes:
 
 This specification does not include:
 
-- the settings and the audit of the containers. Refer to ISO-1 to ISO-40 of Containers and NST-1 to NST-29 of Nested engine.
-- the destinations that a workspace can connect to. Refer to EGR-1 to EGR-44 of Network access.
-- the logins, the keys and their copies. Refer to LGN-1 to LGN-28 of Logins.
-- the server token and the sign-in code. Refer to CMP-12 to CMP-14 and CMP-37 of Components.
-- the delivery of text to an agent. Refer to DLV-13 to DLV-22 of Delivery.
-- the preview and its bridge. Refer to PRV-1 to PRV-17 of Preview.
-- the publication of a branch. Refer to GIT-31 to GIT-40 of Git flow.
-- the assessment of a public skill. Refer to SKL-20 to SKL-39 of Skills.
+- the settings and the audit of the containers. Refer to ISO-1 to ISO-44 of Containers and NST-1 to NST-32 of Nested engine.
+- the destinations that a workspace can connect to. Refer to EGR-1 to EGR-57 of Network access.
+- the logins, the keys and their copies. Refer to LGN-1 to LGN-46 of Logins.
+- the server token and the sign-in code. Refer to CMP-12 to CMP-14, CMP-37, CMP-42 and CMP-43 of Components.
+- the delivery of text to an agent. Refer to DLV-13 to DLV-22 and DLV-46 to DLV-48 of Delivery.
+- the preview and its bridge. Refer to PRV-1 to PRV-17 and PRV-37 to PRV-43 of Preview.
+- the publication of a branch. Refer to GIT-31 to GIT-40, GIT-54, GIT-58 and GIT-59 of Git flow.
+- the assessment of a public skill. Refer to SKL-20 to SKL-39 and SKL-55 to SKL-63 of Skills.
 - the ports and the serial devices. Refer to PRT-7 to PRT-14 of Ports and DEV-12 to DEV-17 of Devices.
-- the contents of logs and fault reports. Refer to DGN-5 to DGN-7 and DGN-33 of Diagnostics.
+- the contents of logs and fault reports. Refer to DGN-5 to DGN-7, DGN-33 and DGN-50 of Diagnostics.
 - the security of the machine of the person, of a model service and of a git host. No specification includes them.
 
 ## 3. Terms
@@ -135,7 +135,7 @@ This specification does not include:
 | error message | The text that tells a person about an operation that failed. |
 | fault report | One file with diagnostic data that a person can attach to a description of a fault. |
 | forward | The local port that leads to a port of a workspace. |
-| public-skill setting | The setting of a project for public skills: `off`, `ask` or `allow`. |
+| public-skill setting | The setting of a project for public skills: `off` or `ask`. |
 | encrypted route | A connection with encryption, from a program of the person, between a client on a different machine and the server. |
 | network mode | The project setting that tells which destinations a workspace can connect to: `open`, `public` or `allowlist`. |
 
@@ -285,7 +285,7 @@ Table 5: The threats
 | T-27 | Text of a page goes to an agent as an instruction. | ADV-4 | A-7 | PRV-33 of Preview. THR-25. |
 | T-28 | A different user of the machine reads the credentials, the store or the server token. | ADV-5 | A-2 | LGN-1 and LGN-2 of Logins. INS-7 of Installation. TRN-54 and TRN-55 of Transport. THR-4, THR-5. |
 | T-29 | A different user of the machine connects to the server. | ADV-5 | A-7 | CMP-11 to CMP-14 and CMP-37 of Components. API-34 of Server interface. |
-| T-30 | A different user of the machine connects to a forwarded port or to a preview. | ADV-5 | A-3 | PRT-11 and PRT-12 of Ports. THR-35. Residual: R-5. |
+| T-30 | A different user of the machine connects to a forwarded port or to a preview. | ADV-5 | A-3 | PRT-11 and PRT-12 of Ports. PRV-40 to PRV-42 of Preview. THR-35. Residual: R-5. |
 | T-31 | A user of a host with access to the engine reads the login copies in a workspace. | ADV-6 | A-2 | LGN-17 to LGN-19, LGN-28 and LGN-40 of Logins. THR-37. Residual: R-7 and R-8. |
 | T-32 | A second controller or a user of a host controls a workspace of the person. | ADV-6 | A-4 | STO-32, STO-33, STO-35 and STO-38 of Store |
 | T-33 | A network attacker reads or changes the traffic between the controller and a host. | ADV-7 | A-2, A-3 | TRN-3 and TRN-10 to TRN-14 of Transport |
@@ -302,6 +302,7 @@ Table 5: The threats
 | T-44 | A new version of a harness contains hostile code. | ADV-7 | A-2, A-3 | HRN-19 and HRN-21 of Harnesses. TST-48 of Tests. |
 | T-45 | A deceived orchestrator gives its agents more rights than it has. | ADV-1 | A-7 | THR-12, THR-14. PRD-32 of Product definition. |
 | T-46 | A serial device with its own USB function acts as a keyboard of the machine of the person. | ADV-1 | A-1 | DEV-12 to DEV-15 of Devices. THR-13. |
+| T-47 | A repository names a private repository of the person as a submodule, and an agent gets its contents. | ADV-2 | A-3 | GIT-57 to GIT-60 of Git flow. THR-13. |
 
 ### 4.8 The permissions of a person
 
@@ -315,15 +316,19 @@ Table 6: The reserved permissions
 | Number | Reserved permission | Specification |
 | --- | --- | --- |
 | P-1 | The approval of a publication, and the project setting that permits a publication without a question | GIT-31, GIT-32 and GIT-36 of Git flow |
-| P-2 | A loss confirmation, also for a forced removal and for a host that the person confirms as lost | Snapshot, Lifecycle, Hosts |
+| P-2 | A loss confirmation, also for a removal with force and for a host that the person confirms as lost | Snapshot, Lifecycle, Hosts |
 | P-3 | A takeover | Store |
 | P-4 | The approval of a public skill, and a change to the public repositories or the skill setting of a project | SKL-7, SKL-20 and SKL-23 of Skills |
 | P-5 | The command that opens a port of a workspace on the machine of the person | PRT-7 and PRT-8 of Ports |
-| P-6 | The command that gives a serial device to an agent | DEV-12 and DEV-13 of Devices |
+| P-6 | The command that gives a serial device to an agent, and the command that ends a device session | DEV-12, DEV-13 and DEV-47 of Devices |
 | P-7 | A change to the network mode, the hosts, the harnesses, the models or the limits of a project | PRJ-19 of Projects |
 | P-8 | A change to a login or a key, also the import of a sign-in from a workspace | Logins |
-| P-9 | The renewal of the start limit | Supervision |
-| P-10 | An input authorization for a terminal that the sender did not start | Delivery |
+| P-9 | The renewal of the start limit | SUP-45 of Supervision |
+| P-10 | An input authorization for a terminal | DLV-16, DLV-17 and DLV-48 of Delivery |
+| P-11 | The deletion of saved work | SNP-63 of Snapshot |
+| P-12 | The approval of an external address for Git LFS data or a submodule | GIT-59 of Git flow |
+| P-13 | A test exception | SUP-52 of Supervision |
+| P-14 | An exception for the wait of a harness version | HRN-58 of Harnesses |
 
 ### 4.9 Text from outside
 
@@ -358,7 +363,7 @@ Table 7: The residual risks
 | R-2 | T-6 | An agent reads the key or the login copy that its harness uses, and sends it away. | Accepted, with a requirement. THR-33 tells the person. | The harness needs the credential in the workspace. A gate that adds the credential to each request is a new mechanism in two specifications. The person can limit the cost of a key at the provider. |
 | R-3 | T-6 | In the network modes `public` and `open`, an agent sends code to each public address. | Accepted. The default network mode is `public`. Each client offers `allowlist` when a person makes a project, and `open` needs an explicit selection. | A build needs many public addresses, and a new project must work without a list. The mode `allowlist` removes the risk for a person who selects it. |
 | R-4 | T-37 | The files with the logins and the keys have no encryption. | Accepted, with a requirement. THR-34 tells the person. THR-7 and THR-30 let the person end each credential after a loss. | The disk encryption of the operating system protects all files of the person. A machine without a display frequently has no secret store. Comparable command-line tools keep credentials in private files. |
-| R-5 | T-30 | Each program and each user of the machine of the person can connect to a forward and to a preview. | Accepted, with a requirement. THR-35 tells the person. | The product is for one person on one machine. A forward on a loopback address is the practice of tools for remote development. A secret value in an address does not reach the later requests of a page. |
+| R-5 | T-30 | Each program and each user of the machine of the person can connect to a forward. | Accepted, with a requirement. THR-35 tells the person. | The product is for one person on one machine. A forward on a loopback address is the practice of tools for remote development. Other tools use a forward without a secret value. A preview has a secret value, as PRV-41 of Preview tells. |
 | R-6 | T-34 | The server has no encryption of its own. | Answered by a new requirement. THR-36 refuses a listen address that is not a loopback address without an encrypted route. The risk of an incorrect encrypted route is accepted. | Encryption in the server needs certificates that a browser on a different machine trusts. A program of the person for an encrypted route does this better. |
 | R-7 | T-31 | After a container ends without a normal stop, the login copies stay in the home volume. | Accepted. | A user with access to the engine can read a login copy at each moment of a run, also in a `tmpfs` mount. LGN-17 and LGN-18 of Logins keep logins away from a host that the person does not trust. THR-30 shows each copy. |
 | R-8 | T-31 | Each user with `root` privileges or with access to the engine of a host can read and change the workspaces there. | Accepted, with a requirement. THR-37 tells the person. | The hosts are machines of the person, and a team is not in the first complete case. A rootless engine gives each user account an engine of its own. |

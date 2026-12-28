@@ -27,14 +27,14 @@ This specification does not include:
 - the state connection, the stale mark, the words for states, the terminal view and open files. Refer to CLS-1 to CLS-56 of Client state.
 - the contents of the Chat view. Refer to CHT-1 to CHT-52 of Chat.
 - the contents of the Preview view. Refer to PRV-1 to PRV-52 of Preview.
-- the contents of the Files, Changes and Tests views, and the comparison of agents. Refer to REV-1 to REV-57 of Review.
+- the contents of the Files, Changes and Tests views, and the comparison of agents. Refer to REV-1 to REV-59 of Review.
 - the search and the contents of the Timeline view. Refer to SRC-1 to SRC-52 of Search.
-- the use of the window with a keyboard or a screen reader. Refer to ACC-1 to ACC-50 of Accessibility.
-- the server token and the sign-in code. Refer to CMP-12 to CMP-14 of Components.
-- the rules for a publication, a login, a skill, a host and the use of a service. Refer to GIT-31 to GIT-46 of Git flow, SKL-20 to SKL-26 of Skills, HST-1 to HST-50 of Hosts and USG-1 to USG-41 of Usage. LGN-1 to LGN-42 of Logins give the rules for a login.
+- the use of the window with a keyboard or a screen reader. Refer to ACC-1 to ACC-57 of Accessibility.
+- the server token and the sign-in code. Refer to CMP-12 to CMP-14 and CMP-43 of Components.
+- the rules for a publication, a login, a skill, a host and the use of a service. Refer to GIT-31 to GIT-46, GIT-54, GIT-55 and GIT-59 of Git flow, SKL-20 to SKL-26 and SKL-54 to SKL-56 of Skills, HST-1 to HST-66 of Hosts and USG-1 to USG-49 of Usage. LGN-1 to LGN-46 of Logins give the rules for a login.
 - the status of a task and the problems of a task. Refer to SUP-6 and SUP-20 to SUP-24 of Supervision.
 - the values that a project gives to a new agent. Refer to PRJ-13 to PRJ-18 of Projects.
-- the sequence of messages to an agent. Refer to DLV-23 to DLV-35 of Delivery.
+- the sequence of messages to an agent. Refer to DLV-23 to DLV-35, DLV-45 and DLV-49 of Delivery.
 
 ## 3. Terms
 
@@ -105,7 +105,8 @@ This specification does not include:
 | CSS pixel | The unit of length of the browser. Its size on the screen changes with the zoom. |
 | first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
 | confirmation request | An operation that waits in the Inbox until a person confirms or refuses its effect. |
-| network fault | The condition of a workspace that runs but has no route to its network. |
+| network fault | The condition of a `running` workspace that has no route to its network. |
+| schedule | A record that tells Mindhead to send a text or to start work at specified times. |
 
 ## 4. Concepts
 
@@ -140,7 +141,7 @@ Three different problems look the same if the window does not separate them:
 
 - The server refuses the code, because a person used it before or because it is too old.
 - The server does not answer.
-- The server token in the browser is not valid now.
+- The browser has no server token, or its server token is not valid now.
 
 The sign-in screen is a screen of its own. The other parts of the window are not there.
 Thus a message that only the navigation or a page can show does not reach the person.
@@ -158,6 +159,7 @@ Table 2. The entries of the needs list
 | 1 | A question of an agent to the person | An answer |
 | 1 | A request to publish a branch | An approval or a refusal |
 | 1 | A request to use a public skill | An approval or a refusal |
+| 1 | An external address of a repository that waits for an approval | An approval or a refusal |
 | 1 | A harness prompt | Input in the terminal |
 | 1 | An agent without a valid login | A sign-in or a key |
 | 1 | A project at its start limit | A renewal of the limit |
@@ -166,6 +168,7 @@ Table 2. The entries of the needs list
 | 3 | A failed start of a workspace | A new start, or a removal |
 | 3 | A network fault of a workspace | A new start, or a repair of the host |
 | 3 | A failed run of a schedule | A new run, or a change of the schedule |
+| 3 | A schedule that the controller switched off after failures | A change of the schedule, or its deletion |
 | 3 | A failed setup command | An examination of its output |
 | 3 | A failed turn of an orchestrator | A message or a new start |
 | 3 | A message with the mark `maybe` | Send now, or the removal of the message |

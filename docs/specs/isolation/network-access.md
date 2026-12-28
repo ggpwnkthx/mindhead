@@ -10,7 +10,7 @@ An agent can send project data to a remote service. The gate limits the destinat
 ## 2. Scope
 
 This specification covers workspace networks, the proxy and the replacement of a gate.
-For the audit, see ISO-21 to ISO-40 of Containers.
+For the audit, see ISO-21 to ISO-44 of Containers.
 For access to the nested engine, see NST-2 to NST-6 of Nested engine.
 For the default network mode of a project, see table 1 of Projects.
 For the display of a network fault, see Client state.
@@ -51,8 +51,8 @@ For the display of a network fault, see Client state.
 | DNS rebinding | A change in the address for a name between a security check and a connection. |
 | label | A name and a value that the engine keeps on a container. |
 | client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
-| network fault | The condition of a `running` workspace that has no functional route through its gate. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
+| network fault | The condition of a `running` workspace that has no route to its network. |
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 
 ## 4. Concepts
@@ -171,16 +171,8 @@ The client and destination can exchange encrypted data without a decryption key 
 - **EGR-45** The controller must use the mode `open` only after a person selected it for the project or the workspace.
 - **EGR-46** When a person makes a project, each client must offer the mode `allowlist` with the harness and registry destinations.
 
-The registry destinations are these:
-
-| Packages | Destinations |
-| --- | --- |
-| Node | `registry.npmjs.org` |
-| Python | `pypi.org`, `files.pythonhosted.org` |
-| Rust | `index.crates.io`, `static.crates.io` |
-| Go | `proxy.golang.org`, `sum.golang.org` |
-
-If `build.registry` has a value, its host name takes the place of `registry.npmjs.org` in this table.
+The registry destinations are the names in table 3 of Projects.
+If `build.registry` has a value, its host name takes the place of `registry.npmjs.org` in that table.
 The person can remove each destination and add others.
 
 ### Destination rules

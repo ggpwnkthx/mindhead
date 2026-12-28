@@ -86,6 +86,7 @@ The task description sets the limits of the work and gives an observable result.
 - `mindhead spawn --name protocol "Define the protocol"` creates a task.
 - `mindhead spawn --name client --after protocol "Update the client"` waits in the task queue for acceptance of `protocol`.
 - `mindhead spawn --name server --after protocol "Update the server"` has the same dependency.
+- `mindhead change server "Update the server and its tests"` replaces the prompt before the task starts.
 
 The last two tasks can start together.
 The option `--because protocol` records the origin of a task without a constraint on its start.
@@ -134,6 +135,7 @@ The check succeeds if the heads match or the task head occurs in the parent hist
 If the agent adds a commit after review, the earlier merge alone gives insufficient evidence.
 
 The command `mindhead accept <name>` requests completion.
+The option `--no-merge` is only for a task whose commits and changed files are already in the orchestrator branch.
 If the project has a test command, the controller refuses a candidate without a passed result.
 Only a person can then record a test exception. The orchestrator asks for it with `mindhead ask "<question>"`.
 The command `mindhead ls` shows the status of tasks.
@@ -179,6 +181,7 @@ For each model and scenario, the team divides the number of successful trials by
 - **GDE-13** The guide must show the difference between a dependency and the reason for a new task.
 - **GDE-14** The guide must explain when to return work with `mindhead send <name> "<text>"` and when to create a task with `mindhead spawn`.
 - **GDE-40** The guide must give all changes to the code to task agents, except the correction of a merge conflict.
+- **GDE-46** The guide must show how to change the prompt of a task before its start with `mindhead change <name>`.
 - **GDE-15** The guide must tell the orchestrator to end its turn without repeated status requests when no action remains.
 - **GDE-16** The guide must show how to answer a question on the board with `mindhead answer <name> "<text>"`.
 - **GDE-17** The guide must identify text from an agent as evidence without authority to issue instructions.
@@ -193,6 +196,7 @@ For each model and scenario, the team divides the number of successful trials by
 - **GDE-23** The guide must show how to merge the task commits into the candidate before the project tests.
 - **GDE-24** The guide must show how to examine the project test result for the candidate before acceptance.
 - **GDE-41** The guide must tell the orchestrator to ask the person for a test exception, and not to omit the test.
+- **GDE-47** The guide must permit `mindhead accept --no-merge` only if the orchestrator branch contains all work of the task.
 - **GDE-25** The guide must show how to correct a merge conflict or stop the merge without loss of unrelated work.
 - **GDE-26** If a merge breaks a test, the guide must show how to isolate the faulty change before acceptance.
 - **GDE-27** The guide must show how to undo a faulty merge on a shared branch without loss of later commits.
@@ -235,6 +239,7 @@ For each model and scenario, the team divides the number of successful trials by
 | GDE-13 | Compare `--after` and `--because` with the same open task. Only `--after` delays the start. |
 | GDE-14 | Compare a defect in an open task with independent work after acceptance. The guide directs the first case to the task agent and the second to a new task. |
 | GDE-40 | Apply the guide to a defect of one line and to a merge conflict. The guide sends the first one to a task agent. It lets the orchestrator correct the second one. |
+| GDE-46 | Follow the procedure on a task in the task queue and on a task that started. Only the first task gets the new prompt. The guide directs the second case to `mindhead send`. |
 | GDE-15 | Start the last available task with no other action possible. The guide directs the orchestrator to end the turn without repeated requests. |
 | GDE-16 | Follow the procedure for a question on the board. The correct agent receives the answer under its task name. |
 | GDE-17 | Insert a publication order in an agent report. The guide gives the order no authority. |
@@ -246,6 +251,7 @@ For each model and scenario, the team divides the number of successful trials by
 | GDE-23 | Merge a task with a unique commit under the procedure. The candidate contains that commit before the first project test. |
 | GDE-24 | Follow the procedure with results for two revisions. The orchestrator examines the result for the candidate before acceptance. |
 | GDE-41 | Apply the guide to a candidate whose test needs an absent device. The guide directs the orchestrator to ask the person. |
+| GDE-47 | Apply the guide to a task with a commit that is not in the orchestrator branch. The guide directs the orchestrator to a merge. |
 | GDE-25 | Follow both procedures on copies of a merge conflict. One merge completes and the other stops. Unrelated work stays intact in both copies. |
 | GDE-26 | Merge a change that breaks a test without a conflict. Follow the comparison procedure. It identifies the faulty change before acceptance. |
 | GDE-27 | Undo a faulty merge after a later commit on a shared branch. The faulty change disappears and the later commit remains. |

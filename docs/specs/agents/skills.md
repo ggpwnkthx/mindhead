@@ -23,7 +23,7 @@ This specification includes:
 This specification does not include:
 
 - the directory of each harness for skills. Refer to HRN-1 of Harnesses.
-- the isolation of a workspace and the audit. Refer to ISO-21 to ISO-24 of Containers.
+- the isolation of a workspace and the audit. Refer to ISO-21 to ISO-44 of Containers.
 - the gate and its rules for destinations. Refer to EGR-12 to EGR-25 of Network access.
 - the cleanup of assessment containers. Refer to CMP-39 of Components and TST-19 of Tests.
 - the skills that the orchestrator guide names. Refer to GDE-1 to GDE-5 of Orchestrator guide.

@@ -23,13 +23,13 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the route of a command, the SSH options and the shared connections: TRN-1 to TRN-25 of Transport
-- the results of engine commands, the host checks and the definition of the host states: ENG-1 to ENG-31 of Engine results
+- the route of a command, the SSH options and the shared connections: TRN-1 to TRN-25, TRN-50 to TRN-55 and TRN-61 to TRN-63 of Transport
+- the results of engine commands, the host checks and the definition of the host states: ENG-1 to ENG-37 of Engine results
 - the words for the host states in the window: CLS-46 and CLS-47 of Client state
-- the logins that go to a workspace: LGN-17 to LGN-23 of Logins
-- the containers of a workspace, and the audit: ISO-1 to ISO-40 of Containers and NST-1 to NST-29 of Nested engine
-- the images that a host needs: IMG-20 to IMG-27 of Images
-- the removal of a workspace: LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot
+- the logins that go to a workspace: LGN-17 to LGN-23, LGN-40 and LGN-42 of Logins
+- the containers of a workspace, and the audit: ISO-1 to ISO-44 of Containers and NST-1 to NST-32 of Nested engine
+- the images that a host needs: IMG-20 to IMG-27 and IMG-44 to IMG-52 of Images
+- the removal of a workspace: LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26, SNP-48 to SNP-54 and SNP-58 to SNP-60 of Snapshot
 - the default host of a project: Projects.
 
 ## 3. Terms
@@ -393,6 +393,7 @@ TRN-20 of Transport gives the control sockets of the host login.
 - **HST-55** When a person adds a remote host, the client must ask if account logins can go to that host.
 
 LGN-40 and LGN-42 of Logins tell what the controller does after a change of the login policy.
+THR-37 of Threat model gives a second message for the addition of a remote host.
 
 ### Load and capacity
 

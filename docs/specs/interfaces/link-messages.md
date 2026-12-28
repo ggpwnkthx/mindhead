@@ -17,7 +17,7 @@ This specification does not include these subjects:
 
 - the frames, the fields of a message and the binary data. Refer to TRN-37 to TRN-49, TRN-58 and TRN-59 of Transport.
 - the start and the end of the link. Refer to TRN-27 to TRN-35 of Transport.
-- the commands of an agent and their output. Refer to AGC-1 to AGC-51 of Agent command.
+- the commands of an agent and their output. Refer to AGC-1 to AGC-53 of Agent command.
 - the signals of a harness to the supervisor. They stay in the workspace. Refer to AST-16 to AST-27 of Agent status.
 - the controller that can use a link. Refer to STO-35 and STO-36 of Store.
 
@@ -89,6 +89,12 @@ This specification does not include these subjects:
 | device permission | The decision of a person that a workspace or a project can use a serial device. |
 | terminal activity | The output that a harness sends to its terminal when nobody types and nobody changes the size of the terminal. |
 | own words | The text that an agent wrote in a conversation, without its tool calls and their results. |
+| audit | The set of checks that the controller does on the containers of a workspace. |
+| failed snapshot | An operation that did not give a snapshot. |
+| incomplete snapshot | A snapshot with one omitted item or more. |
+| Git LFS data | The contents of the files that Git LFS keeps outside the normal objects. |
+| submodule | A nested repository that a commit names with an address and a commit identifier. |
+| test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. |
 
 ## 4. Concepts
 
@@ -208,11 +214,18 @@ A read does not use up the answer. If a response is lost, the next request gets 
 The agent command confirms a report with `agent.got` after it printed the report. The controller keeps the report until then.
 A separate message is necessary, because the last report has no next request.
 
+### A snapshot with much data
+
+A repository can have 10 GB of Git LFS data and submodules under GIT-61 of Git flow. A snapshot of this data can take many minutes.
+A fixed time limit then ends a snapshot that operates correctly.
+Thus `repo.snapshot` answers with a receipt, and the event `snapshot` gives the progress and the result.
+The controller waits for as long as the number of bytes increases.
+
 ### How to read the catalog
 
 Each row gives the name of a message, the end that sends it, the time limit in seconds, the repeat class and the data.
 The word `Event` in the column "Seconds" tells that no response comes back.
-For an operation that continues for longer, the time limit applies only to the receipt. An example is `tests.run`.
+For an operation that continues for longer, the time limit applies only to the receipt. Examples are `tests.run` and `repo.snapshot`.
 For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a room.
 
 ### Hello and health
@@ -223,6 +236,8 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 | `ping` | Controller | 20 | Read | Check the link with `pong`. |
 | `rename` | Controller | 60 | Change | Set the workspace name for later discovery. |
 | `engine.wait` | Controller | 60 | Read | Give nested engine readiness with optional details. |
+| `supervisor.report` | Controller | 10 | Read | Read the capabilities, `NoNewPrivs` and `Seccomp` of the supervisor process from the kernel for one audit. |
+| `supervisor.log` | Controller | 5 | Read | Give the newest log entries of the supervisor, at most 1 MiB. |
 | `others` | Controller | 10 | Read | List processes and drafts at risk on restart. |
 
 ### Terminals
@@ -259,7 +274,8 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 | `repo.discard` | Controller | 60 | Change | Discard changes at a path. Return the undo point. |
 | `repo.restore` | Controller | 60 | Change | Undo a selected part of a file difference, or restore it. Return the undo point. |
 | `repo.log` | Controller | 60 | Read | List commits with identifiers and descriptions. |
-| `repo.snapshot` | Controller | 300 | Change | Make a snapshot and return its reference and completeness. |
+| `repo.snapshot` | Controller | 60 | Change | Start a snapshot and return a receipt. A repeat gives the progress or the result. |
+| `snapshot` | Supervisor | Event | State | Give the bytes that a snapshot examined and saved. At its end, give the reference, the completeness and the omitted items. |
 | `repo.base` | Controller | 60 | Change | Set the comparison base to a commit. |
 | `checkpoint.list` | Controller | 60 | Read | List checkpoint numbers and descriptions. |
 | `checkpoint.take` | Controller | 300 | Change | Save a checkpoint with a reason and optional label. Return its number and the omitted items. |
@@ -331,7 +347,7 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 | `agent.read` | Supervisor | 60 | Read | Get terminal lines by name and count. |
 | `agent.send` | Supervisor | 60 | Change | Send text by name and give delivery status. |
 | `agent.take` | Supervisor | 600 | Change | Copy commits by name and give the reference and count. |
-| `agent.accept` | Supervisor | 600 | Change | Request acceptance by name and merge option. Give merge instructions or the decision. |
+| `agent.accept` | Supervisor | 600 | Change | Request acceptance by name and merge option. Give merge instructions, the information that a test run started, or the decision with the test result. |
 | `agent.retry` | Supervisor | 60 | Change | Request a new attempt by name with optional changes. |
 | `agent.rm` | Supervisor | 60 | Change | Drop a task or remove a child by name with an optional reason. |
 | `agent.wait` | Supervisor | 60 | Read | Read the child outcome by name without use of the report. |
@@ -403,7 +419,12 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 - **LNK-34** The supervisor must give at most 5000 items for `fs.list` and mark a list that is not complete.
 - **LNK-35** The supervisor must refuse a file path that leads out of `/workspace` and `/home/agent`, also through a link.
 - **LNK-36** After `agent.wait`, the controller must keep the report until it gets `agent.got` for this report.
+- **LNK-41** During a snapshot, the supervisor must send the event `snapshot` with its progress at least every 30 seconds.
+- **LNK-42** If a snapshot shows no progress for 3 minutes, the controller must treat it as a failed snapshot.
+- **LNK-43** The controller must use only a report that arrives after its `supervisor.report` request for the same audit.
 
+SNP-18 to SNP-22 and SNP-55 to SNP-57 of Snapshot apply after LNK-42. ISO-41 and ISO-42 of Containers give the rules for a supervisor report.
+DGN-11, DGN-47 and DGN-48 of Diagnostics give the rules for the supervisor log.
 DGN-21 of Diagnostics gives the rule for a problem, and DGN-5 of Diagnostics keeps credentials out of the logs.
 The numbers LNK-9 and LNK-31 are out of use.
 
@@ -453,3 +474,5 @@ If a procedure names a class, do it for each row of the catalog with that class.
 | LNK-37 | Read the request and the response of `hello`. Make sure that each one has a list of the supported and the necessary functions. Remove one function from the list of the controller. Make sure that the supervisor does not use it. |
 | LNK-38, LNK-40 | Use a supervisor of the release before. Do each operation of the product and record the messages. Make sure that each message has the form of that protocol version. |
 | LNK-39 | Use a supervisor that is two releases older. Make sure that the link ends after `hello` and that the workspace continues. Make sure that the window tells one time to start the workspace again. |
+| LNK-41, LNK-42 | Use a workspace with 10 GB of Git LFS data. Slow the disk so that the snapshot takes 20 minutes. Make sure that an event comes at least every 30 seconds, and that the snapshot is complete. Repeat, and hold the number of bytes for 3 minutes. Make sure that the controller shows a failed snapshot and deletes no volume. |
+| LNK-43 | Give a supervisor report before the request of an audit. Give no answer to the request. Make sure that the audit fails. Repeat with an answer. Make sure that the audit uses only this answer. |

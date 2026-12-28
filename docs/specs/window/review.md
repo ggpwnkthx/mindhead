@@ -24,13 +24,13 @@ This specification includes:
 This specification does not include:
 
 - open files, file drafts, conflicts and the write of a file. Refer to CLS-28 to CLS-35 of Client state.
-- the contents of a checkpoint, the undo point and the steps of a restore. Refer to SNP-31 to SNP-37 of Snapshot.
+- the contents of a checkpoint, the undo point and the steps of a restore. Refer to SNP-31 to SNP-37, SNP-67 and SNP-68 of Snapshot.
 - the delivery of a message to an agent. Refer to DLV-1 to DLV-22 of Delivery.
-- commits from the window, publication and the comparison with the origin. Refer to GIT-22 and GIT-31 to GIT-43 of Git flow.
+- commits from the window, publication and the comparison with the origin. Refer to GIT-22 and GIT-31 to GIT-43 and GIT-54 of Git flow.
 - the test command as a value of the project. Refer to PRJ-9 of Projects.
 - the acceptance of a task after its tests. Refer to SUP-37 and SUP-38 of Supervision.
 - the errors of a page in the preview. Refer to PRV-19 to PRV-27 of Preview.
-- the archive of a workspace and the work in it. Refer to section 4.10 of Lifecycle and SNP-17 to SNP-24 of Snapshot.
+- the archive of a workspace and the work in it. Refer to section 4.10 of Lifecycle and SNP-17 to SNP-24, SNP-48 and SNP-49 of Snapshot.
 
 ## 3. Terms
 
@@ -260,9 +260,11 @@ Nothing merges by itself. A merge or a publication is a separate decision.
 ### Notes
 
 - **REV-19** The window must let the person write a note on each line of the old and the new version.
-- **REV-20** The controller must keep each note in the store until the person sends it or deletes it.
+- **REV-20** The controller must keep up to 500 notes of a workspace until the person sends or deletes them.
+- **REV-58** The controller must refuse note 501 of a workspace and a note above 10000 characters, and give the limit.
 - **REV-21** If the text of the line changed after the note, the window must show this and keep the note.
-- **REV-22** The controller must send all notes of a workspace that wait as one message, with one delivery identifier.
+- **REV-22** The controller must send the notes that wait as one message of up to 100000 characters, with one delivery identifier.
+- **REV-59** If some notes do not fit, the controller must keep them and tell the person their number.
 - **REV-23** For each note, the message must contain the file, the line number and the text of the line.
 - **REV-24** The controller must quote file names and lines in the message so that their text cannot end the quote.
 - **REV-25** The window must show a note as sent only after the supervisor confirms the delivery of the message.
@@ -333,8 +335,9 @@ Use a workspace with a scripted agent, so that the test controls each change of 
 | REV-16 | Make the undo point fail. Request an undo. Make sure that the file stays the same. |
 | REV-17 | Open the Changes view, let the agent change the hunk, then undo it from the view. Look for the refusal and compare the file. |
 | REV-19 | Write a note on a deleted line and on an added line. Make sure that each note is at its line. |
-| REV-20 | Write a note. Start the controller again and open a different browser. Look for the note. |
+| REV-20, REV-58 | Write 500 notes, one of them with 10000 characters. Start the controller again and open a different browser. Make sure that all notes are there. Write one more note. Make sure that the controller refuses it and gives the limit. Delete one note and write one with 10001 characters. Make sure that the controller refuses it. |
 | REV-21 | Write a note on a line, then let the agent change the line. Look for the message and the text of the note. |
+| REV-22, REV-59 | Write 15 notes of 9000 characters and send them. Make sure that the message has not more than 100000 characters and contains only complete notes. Make sure that the other notes stay and that the window gives their number. Send again. Make sure that the agent gets each note one time. |
 | REV-22, REV-23 | Write three notes and send them. Compare the one message in the terminal with the notes. |
 | REV-24 | Write a note on a line that contains quote marks and backticks. Make sure that the quote contains the full line. |
 | REV-25, REV-26 | Discard the answer to the delivery as in the procedure for DLV-11 of Delivery. Compare the marks on the notes with the queue. |

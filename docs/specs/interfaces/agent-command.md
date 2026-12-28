@@ -16,12 +16,12 @@ This specification includes each command that an agent can use, who can use it, 
 This specification does not include these subjects:
 
 - the command `mindhead` on the machine of the person. Refer to CLI-1 to CLI-67 of Command line.
-- the messages between the supervisor and the controller. Refer to LNK-15 to LNK-40 of Link messages.
-- the rules for tasks, attempts and acceptance. Refer to SUP-1 to SUP-39 of Supervision.
-- the instructions for an orchestrator. Refer to GDE-1 to GDE-24 of Orchestrator guide.
-- the publication of a branch. Refer to GIT-31 to GIT-46 of Git flow.
-- the assessment of a skill. Refer to SKL-27 to SKL-39 of Skills.
-- the input of a text into a terminal. Refer to DLV-13 to DLV-22 of Delivery.
+- the messages between the supervisor and the controller. Refer to LNK-15 to LNK-43 of Link messages.
+- the rules for tasks, attempts and acceptance. Refer to SUP-1 to SUP-58 of Supervision.
+- the instructions for an orchestrator. Refer to GDE-1 to GDE-47 of Orchestrator guide.
+- the publication of a branch. Refer to GIT-31 to GIT-46 and GIT-54 of Git flow.
+- the assessment of a skill. Refer to SKL-27 to SKL-39, SKL-50 and SKL-58 to SKL-61 of Skills.
+- the input of a text into a terminal. Refer to DLV-13 to DLV-22 and DLV-48 of Delivery.
 
 ## 3. Terms
 
@@ -76,6 +76,10 @@ This specification does not include these subjects:
 | main branch | The branch of the origin from which new workspaces start. |
 | loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
+| incomplete snapshot | A snapshot with one omitted item or more. |
+| failed snapshot | An operation that did not give a snapshot. |
+| test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. |
+| candidate | The exact revision that the orchestrator selects for acceptance after a merge. |
 
 ## 4. Concepts
 
@@ -172,8 +176,8 @@ With `--wide`, it adds the workspace, the host and the number of attempts.
 The command `show` prints one task: its prompt, its open questions and its last report. With `--history`, it prints each event.
 
 A retry starts the task again with the same prompt. It can use a different host, harness, model or skills.
-The controller first saves and removes the old workspace, under SUP-13 and SUP-14 of Supervision and SNP-18 to SNP-24 of Snapshot.
-If the snapshot of the old workspace fails, the old workspace stays, and the new attempt starts in a new workspace.
+The controller first saves and removes the old workspace, under SUP-13 and SUP-14 of Supervision and SNP-18 to SNP-24 and SNP-48 of Snapshot.
+If the snapshot of the old workspace fails or is incomplete, the old workspace stays, and the new attempt starts in a new workspace.
 The orchestrator and the person then get the name of the old workspace and the cause of the failure.
 
 ### Removal by an agent
@@ -209,8 +213,11 @@ The command `accept` can also do the merge. If two branches changed the same lin
 The orchestrator then corrects the files and sends `accept` again.
 With `--no-merge`, the task is `done` without a merge, for example because it only answered a question.
 The controller refuses this option if the branch of the orchestrator lacks a change of the task.
-SUP-34 to SUP-39 of Supervision give the checks before the acceptance.
-GDE-21 to GDE-24 of Orchestrator guide give the instructions for these steps.
+SUP-34 to SUP-39 and SUP-50 to SUP-56 of Supervision give the checks before the acceptance.
+If the candidate has no test result, the controller starts the tests, and `accept` prints this. The merge stays.
+The result comes later as Mindhead news, and the orchestrator then sends `accept` again.
+Without a passed result, only a test exception of a person permits the acceptance.
+GDE-21 to GDE-24, GDE-41 and GDE-47 of Orchestrator guide give the instructions for these steps.
 
 The commits of the origin change also. The command `sync` gets them under GIT-23 and GIT-24 of Git flow.
 It changes only the git reference of the main branch of the origin. The agent then decides about a merge.
@@ -243,6 +250,8 @@ Table 4: The maximum lengths
 | Skill identifier | 512 |
 | Publication body | 60000 |
 | Branch argument | 200 |
+
+THR-39 of Threat model gives the maximum number of agent requests in one minute. A refusal under this limit tells the agent to wait.
 
 ## 5. Requirements
 
@@ -287,6 +296,8 @@ Table 4: The maximum lengths
 - **AGC-28** For `take <name>`, the agent command must print the number of commits and the git reference, and not merge.
 - **AGC-29** For `accept <name>`, the agent command must request a merge, unless the agent gives `--no-merge`.
 - **AGC-30** If a merge fails, the agent command must print the conflict and the next step, and no receipt.
+- **AGC-52** If SUP-55 of Supervision starts a test run, the agent command must print this and the next step, and no receipt.
+- **AGC-53** If a candidate has a failed result, the agent command must print the refusal, the result and the next step.
 - **AGC-31** For `retry <name>`, the agent command must print the state of the new attempt and its skills.
 - **AGC-32** The controller must replace the skills for `retry --skill` and remove them for `retry --no-skills`.
 - **AGC-33** For `rm <name> [reason]`, the agent command must tell if the removal of the workspace ended or continues.
@@ -360,7 +371,9 @@ Record standard output, standard error and the exit code. Use a clock that the t
 | AGC-28 | Make two commits in a task. Record the branch of the orchestrator. Run `take`. Make sure that the output tells 2 commits and the git reference, and that the branch did not change. |
 | AGC-29 | Complete one task with commits and one without a change. Run `accept` for the first and `accept --no-merge` for the second. Make sure that the commits of the first are in the branch, and that the two tasks are `done`. |
 | AGC-30 | Change the same line in the task and in the branch of the orchestrator. Run `accept`. Make sure that the output names the file and the next step, and that the task is not `done`. |
-| AGC-31 | Run `retry <name> --host b` for a task with a skill, and make the removal of the old workspace slow. Make sure that the output tells the wait and names the skill. Make sure that the new workspace is on host `b`. Repeat with a failed snapshot. Make sure that the output names the old workspace, which stays. |
+| AGC-52 | Run `accept` for a task whose candidate has no test result. Make sure that the output tells that the tests started and tells the orchestrator to wait for the news. Make sure that the task is not `done`. Let the tests pass and run `accept` again. Make sure that the task is `done`. |
+| AGC-53 | Make the tests of a candidate fail. Run `accept`. Make sure that the output contains the refusal, the failed result and the next step, and that the task is not `done`. Let a person record a test exception. Run `accept` again. Make sure that the task is `done`. |
+| AGC-31 | Run `retry <name> --host b` for a task with a skill, and make the removal of the old workspace slow. Make sure that the output tells the wait and names the skill. Make sure that the new workspace is on host `b`. Repeat with a failed snapshot and with an incomplete one. Make sure that each output names the old workspace, which stays. |
 | AGC-32 | Do a retry with `--skill a`, then one with `--no-skills`. Make sure that the task has only the skill `a`, and then none. Use the two options together. Make sure that the controller refuses the command. |
 | AGC-33 | Run `rm <name> "not necessary"` during the start of a task. Make sure that the output tells that the removal continues, and that `show --history` prints the reason. Repeat with a fast removal. |
 | AGC-34 | With the setting `ask`, run `publish` and `publish <task>`. Make sure that each output has the branch and tells that the request is open. Make sure that the origin has no new branch. Approve one. Make sure that the output of the next `publish` tells the decision. |

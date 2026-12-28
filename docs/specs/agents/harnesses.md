@@ -21,11 +21,11 @@ This specification includes:
 
 This specification does not include:
 
-- the credentials and their transfer. Refer to LGN-4 to LGN-26 of Logins.
-- the states of an agent and the status fixtures. Refer to AST-1 to AST-19 and AST-46 to AST-49 of Agent status.
-- the use of a provider and its limits. Refer to USG-1 to USG-35 of Usage.
-- the skills that an agent gets. Refer to SKL-5 and SKL-40 to SKL-46 of Skills.
-- the build of an image and its place on a host. Refer to IMG-20 to IMG-27 of Images.
+- the credentials and their transfer. Refer to LGN-4 to LGN-26 and LGN-43 to LGN-46 of Logins.
+- the states of an agent and the status fixtures. Refer to AST-1 to AST-19 and AST-46 to AST-50 of Agent status.
+- the use of a provider and its limits. Refer to USG-1 to USG-35 and USG-40 to USG-49 of Usage.
+- the skills that an agent gets. Refer to SKL-5, SKL-40 to SKL-46 and SKL-64 to SKL-66 of Skills.
+- the build of an image and its place on a host. Refer to IMG-20 to IMG-27 and IMG-48 to IMG-52 of Images.
 - the names of the fields in the file of a custom definition. Refer to DAT-36 of Data model.
 - the harnesses, models and hosts that a project permits. Refer to PRJ-9 to PRJ-18 of Projects.
 - the start of an agent and the task prompt. Refer to LFC-14 to LFC-16 of Lifecycle.
@@ -84,7 +84,7 @@ This specification does not include:
 | approved version | A harness version that passed the harness tests. |
 | current version | The approved version that a new agent gets. |
 | pinned version | The exact harness version that a person selected. It stays until the person changes it. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | move | A restart of an idle agent in a new version of its harness, in the same conversation. |
 | model catalog | The list of facts about models, with a source and an age for each fact. |
 | public catalog | A list of models on the internet that Mindhead reads, for example the list at `https://models.dev/api.json`. |
@@ -234,6 +234,7 @@ Table 3: The conditions for a move
 | The workspace has no nested engine. | The record of the workspace |
 | No message, task prompt or Mindhead news waits for the agent. | The controller |
 | No terminal input occurred in the last 3 minutes. | The supervisor |
+| The current image is not necessary, or the project permits newer images. | The project settings, under IMG-52 of Images |
 | The definition has a continuation. | The harness definition |
 
 A harness can change the format of its conversation in a new version.
@@ -310,7 +311,7 @@ STO-24 of Store gives what a client shows for a workspace with an unknown harnes
 - **HRN-23** If a harness test fails, each client must show the version, the test and the cause.
 - **HRN-24** The controller must repeat the tests of a failed version only after a request of a person or an upgrade.
 
-TST-48 of Tests gives the check of the integrity value during an image build.
+TST-48, TST-63 and TST-64 of Tests give the record and the check of the integrity value of a harness package.
 
 ### Selection of a version
 

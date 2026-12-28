@@ -25,7 +25,7 @@ These subjects are in other specifications:
 
 - the user, the capabilities and the mounts of a container: ISO-1 to ISO-17 of Containers
 - the special contents of the engine image: NST-14 to NST-19 of Nested engine
-- the selection of a harness version, and the tests of a new version: HRN-15 to HRN-31 of Harnesses
+- the selection of a harness version, and the tests of a new version: HRN-15 to HRN-31 and HRN-51 to HRN-58 of Harnesses
 - the exact versions and the hashes of downloads: TST-30, TST-31, TST-47, TST-48 and TST-51 of Tests
 - the format of the settings that have an effect on a build: PRJ-12 and PRJ-22 of Projects
 - the results of the engine commands, for example `image inspect`: ENG-1 to ENG-6 of Engine results
@@ -46,7 +46,7 @@ These subjects are in other specifications:
 | store | The database in which the controller keeps its records. |
 | image | The initial files for a container. |
 | custom image | An image that a project selects in the place of the base image of Mindhead. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | certificate file | A file in the PEM format with more certificate authorities that the product trusts. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
 | engine image | The image from which the controller makes an engine container. |
@@ -97,7 +97,8 @@ Table 1: The images of Mindhead
 | Helper image | The base image | The supervisor program, for the gate and for temporary containers |
 | Engine image | The operating system image of the settings | Podman without root privileges, for the nested engine |
 
-The operating system image is `docker.io/library/ubuntu:26.04`, if the person does not set a different one.
+The operating system image is Ubuntu 26.04 with the digest that the release pins, if the person does not set a different one.
+TST-59 to TST-62 of Tests give the rules for this digest.
 The number of workspaces has no effect on the number of images.
 All workspaces of one harness and one version on a host can use the same workspace image.
 
@@ -183,7 +184,7 @@ A workspace that runs keeps its old image, and nothing changes for it.
 
 The calculated name does not show changes behind the names of the build inputs.
 A new build with the same name can get newer packages of the operating system.
-Tests gives the rule for the digest of the operating system image.
+The digest of the operating system image is a build input, thus a release with a newer digest gives a new name.
 
 ### 4.6 The move to a newer image
 

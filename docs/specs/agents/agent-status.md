@@ -22,11 +22,11 @@ This specification includes:
 This specification does not include:
 
 - the states of a workspace. Refer to LFC-1 to LFC-9 of Lifecycle.
-- the input to a terminal and the input authorization. Refer to DLV-13 to DLV-22 of Delivery.
+- the input to a terminal and the input authorization. Refer to DLV-13 to DLV-22 and DLV-46 to DLV-48 of Delivery.
 - the selection and the time of news for the orchestrator. Refer to SUP-19 to SUP-33 of Supervision.
 - the status interface in a harness definition, and the harness tests. Refer to HRN-1 and HRN-19 to HRN-24 of Harnesses.
-- the usage limits of a provider. Refer to USG-22 to USG-29 of Usage.
-- the signs and colors for a state in the window. ACC-23 of Accessibility gives the rule for a status, but no specification gives the signs.
+- the usage limits of a provider. Refer to USG-22 to USG-30 and USG-45 to USG-48 of Usage.
+- the signs and colors for a state in the window. Refer to CLS-50 of Client state.
 
 ## 3. Terms
 
@@ -320,7 +320,7 @@ Refer to DLV-48 of Delivery.
 
 DLV-13 of Delivery lets automatic delivery go in only for the state `idle`.
 DLV-16 through DLV-19 of Delivery give the checks for a harness prompt and for the state `unknown`.
-The number AST-29 is out of use, because DLV-16 has this rule.
+The number AST-29 is out of use, because DLV-16 of Delivery has this rule.
 
 - **AST-30** The supervisor must not use screen text as evidence that the terminal is ready for input.
 

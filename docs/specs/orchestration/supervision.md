@@ -67,6 +67,9 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
 | test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. |
 | test run | One execution of a test command in a workspace, with its result. |
+| incomplete snapshot | A snapshot with one omitted item or more. |
+| failed snapshot | An operation that did not give a snapshot. |
+| omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. |
 
 ## 4. Concepts
 
@@ -110,11 +113,12 @@ The attempt record lets the controller find the workspace or put the task back i
 A retry replaces the workspace.
 A removal record lets the controller finish the removal after a restart without two workspaces for the same task.
 
-There is one exception. If the snapshot of the old workspace fails, a removal can delete work.
+There is one exception. If the snapshot of the old workspace fails or is incomplete, a removal can delete work.
 The old workspace then stays until a person repairs the cause or gives a loss confirmation.
 The task does not wait for this person, and the replacement starts in a new workspace.
 The controller stops the containers of the old workspace, and its volumes keep the work.
-An incomplete snapshot is not a failed snapshot. The retry then waits for the loss confirmation of SNP-19 of Snapshot.
+The person and the orchestrator learn what the snapshot does not contain.
+A later removal of the old workspace needs the loss confirmation of SNP-18 or SNP-19 of Snapshot.
 
 ### The board and Mindhead news
 
@@ -200,10 +204,10 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 - **SUP-43** The controller must count a start that continues after an interruption as the same attempt.
 - **SUP-13** The controller must record each workspace removal for a retry before removal starts.
 - **SUP-14** After a restart, the controller must continue incomplete removals for retries before it starts a replacement, except under SUP-40.
-- **SUP-40** If the snapshot of a task workspace fails, the controller must start the replacement in a new workspace.
-- **SUP-57** If the snapshot of a task workspace fails, the controller must keep the old workspace.
-- **SUP-41** If the snapshot of a task workspace fails, the controller must tell the person and the orchestrator the cause.
-- **SUP-42** Before a replacement under SUP-40 starts, the controller must request a stop of the old workspace.
+- **SUP-40** If a task snapshot fails or is incomplete, the controller must start the replacement in a new workspace.
+- **SUP-57** If the snapshot of a task workspace fails or is incomplete, the controller must keep the old workspace.
+- **SUP-41** After such a snapshot, the controller must tell the person and the orchestrator the cause and each omitted item.
+- **SUP-42** Before a replacement under SUP-40 starts, the controller must request a stop of the old workspace and keep its volumes.
 - **SUP-15** The controller must count each attempt against the start limit until the person renews the limit.
 - **SUP-44** The controller must use a start limit of 30 attempts for each authorization by the person.
 - **SUP-45** The controller must refuse a renewal of the start limit from an agent or an orchestrator.
@@ -247,7 +251,7 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 - **SUP-51** If a person records a test exception for a candidate, the controller must accept this candidate without a passed result.
 - **SUP-52** The controller must refuse a test exception from an agent, an orchestrator or an automatic operation.
 - **SUP-53** The controller must keep each test exception with its candidate, its reason and its time in the task history.
-- **SUP-54** If the controller cannot learn if a test command exists, it must refuse acceptance without a test exception.
+- **SUP-54** If the controller cannot learn if there is a test command, it must refuse acceptance without a test exception.
 - **SUP-39** The agent command must report acceptance only after the controller records the task as `done`.
 
 ## 6. Verification
@@ -268,7 +272,7 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 | SUP-12 | Interrupt a start before workspace creation. Repeat after creation. Restart the controller in each case. It recovers the workspace or queues the task without duplicate agents. |
 | SUP-13 | Pause a retry at the first removal operation. The store already identifies the workspace for removal. |
 | SUP-14 | Interrupt a workspace removal for a retry. Restart the controller. Removal finishes before the replacement starts. |
-| SUP-40, SUP-41, SUP-42, SUP-57 | Fill the volume of a task workspace so that its snapshot fails. Request a retry. The replacement starts in a new workspace. The old workspace stays with all its files, and its containers do not run. The person and the orchestrator each get one message with the cause. |
+| SUP-40, SUP-41, SUP-42, SUP-57 | Fill the volume of a task workspace so that its snapshot fails. Request a retry. The replacement starts in a new workspace. The old workspace stays with all its files, and its containers do not run. The person and the orchestrator each get one message with the cause. Repeat with an unreadable file in the workspace, which makes the snapshot incomplete. The result is the same, and each message names the file. |
 | SUP-43 | Do the procedure for SUP-12. The number of attempts stays the same after each restart. |
 | SUP-15 | Cause repeated start failures for one task. Restart the controller. The count equals the number of attempts. |
 | SUP-44 | Do 30 attempts, with first starts, retries and failed starts. The controller refuses attempt 31. Renew the limit. The controller permits 30 more attempts. |

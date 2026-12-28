@@ -34,7 +34,7 @@ This specification does not include:
 - how the window gets and keeps the state. Refer to Client state.
 - the state of the agent in its harness, for example `working` or `idle`. Refer to Agent status.
 - the words that the window shows for a state. Refer to Client state.
-- the signs, for example a color, that the window shows for a state. ACC-23 of Accessibility gives the rule, but no specification gives the signs.
+- the signs, for example a color, that the window shows for a state. Refer to CLS-50 of Client state.
 - the decision to put a workspace into a newer image. Refer to Images and to HRN-32 to HRN-34 of Harnesses.
 
 ## 3. Terms
@@ -103,7 +103,7 @@ This specification does not include:
 | removal record | The record that tells who removed a workspace, when, and where its saved work is. |
 | saved work | A snapshot that is in the mirror. |
 | snapshot run | A run of the main container only for a snapshot. The controller starts no agent in it. |
-| network fault | The condition of a `running` workspace that has no route through its gate. |
+| network fault | The condition of a `running` workspace that has no route to its network. |
 | repository | The git repository of the workspace, in `/workspace`. |
 | start limit | The maximum number of attempts in a project until the person renews the limit. |
 | agent run | One process of a harness that works as the agent, from its start to its end. |

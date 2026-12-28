@@ -24,10 +24,10 @@ This specification includes:
 This specification does not include:
 
 - the client path of demo mode in the window. Refer to CLS-37 of Client state.
-- the server token, the web origin and the other rules for access. Refer to CMP-11 to CMP-14 of Components. Demo mode obeys them without an exception.
+- the server token, the web origin and the other rules for access. Refer to CMP-11 to CMP-14, CMP-37, CMP-42 and CMP-43 of Components. Demo mode obeys them without an exception.
 - the operations of the server and the form of their errors. Refer to API-10 to API-12 and API-40 of Server interface.
 - the command that starts demo mode and its flags. Refer to CLI-7 of Command line.
-- the tests that use demo mode. Refer to TST-20 to TST-22 of Tests.
+- the tests that use demo mode. Refer to TST-20 to TST-22 and TST-45 of Tests.
 - the size and the speed of the reference workload. Refer to PRF-1 of Performance.
 
 ## 3. Terms
@@ -99,7 +99,7 @@ Demo mode is for the tests of Mindhead and also for a new person.
 This person can look at the product before the installation of an engine. The sample data must thus be clear without knowledge of the product.
 
 Demo mode has a server token of its own, which it makes at each start.
-The start command prints a link that gives access to this token, in the same way as in normal mode.
+The start command prints a sign-in link with a sign-in code, the same as in normal mode. The link does not contain the token.
 A page from a different web origin or a different account on the machine thus gets no access.
 
 ### 4.2 Two sources for the sample data

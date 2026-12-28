@@ -58,8 +58,8 @@ A directory contains the specifications of one domain.
 | Quality | [Diagnostics](quality/diagnostics.md) | DGN | Logs, error messages and the examination of faults |
 
 The [glossary](glossary.md) gives one definition for each technical name.
-The [open items](open-items.md) list the decisions that the specifications need.
-The [decisions](decisions.md) are in the requirements, but the project owner did not make them. The project owner can confirm or reverse each one.
+The [decisions](decisions.md) give each decision, its basis and the requirements that contain it.
+The [open items](open-items.md) list the items that need the project owner, the subjects without a specification and the closed numbers.
 
 ## Design rules
 

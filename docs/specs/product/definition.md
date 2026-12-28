@@ -26,9 +26,9 @@ This specification does not include:
 - the requirements of each use case. Table 7 gives the specifications that have them.
 - the assets, the adversaries and the trust boundaries. Refer to THR-2 to THR-41 of Threat model.
 - how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-63 of Installation.
-- the limits of time and capacity. Refer to PRF-1 to PRF-22 of Performance.
-- the tests and the status page. Refer to TST-1 to TST-51 of Tests.
-- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-50 of Harnesses.
+- the limits of time and capacity. Refer to PRF-1 to PRF-40 of Performance.
+- the tests and the status page. Refer to TST-1 to TST-64 of Tests.
+- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-65 of Harnesses.
 - the price of the product and its license. No specification includes them.
 
 ## 3. Terms
@@ -113,7 +113,7 @@ This specification does not include:
 | first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
 | automatic contact | A connection from the controller to an external service that no command of a person started. |
 | deep examination | A host examination that also starts temporary containers and a nested container. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | pull request | A request on a git host to merge a branch. GitLab uses the name merge request. |
 | serial device | A device that sends and receives a sequence of bytes on a serial line, for example a board with a microcontroller. |
 | project setting | One value of a project that a person can change. |
@@ -318,8 +318,8 @@ Table 5: The supported platforms and the first complete case
 
 | Row | Item in the first complete case | Minimum version | Items that come later through the same level tests |
 | --- | --- | --- | --- |
-| Machine of the person | Linux on x64 | Ubuntu 24.04 LTS | Other Linux distributions on x64, Linux on arm64, macOS on arm64, macOS on x64 |
-| Host | Linux on x64, as the local machine and as a remote host through SSH | Ubuntu 24.04 LTS | Other Linux distributions on x64, Linux on arm64 |
+| Machine of the person | Linux on x64 | Ubuntu 24.04 LTS or newer | Other Linux distributions on x64, Linux on arm64, macOS on arm64, macOS on x64 |
+| Host | Linux on x64, as the local machine and as a remote host through SSH | Ubuntu 24.04 LTS or newer | Other Linux distributions on x64, Linux on arm64 |
 | Engine | Rootless Podman and rootful Docker | Podman 4.9 and Docker 27.1 | Rootful Podman, rootless Docker, Podman on macOS |
 | Browser | A browser with the Chromium engine on a desktop system | The two newest main versions at the date of the release | Firefox, Safari, browsers on phones |
 | Harness | Claude Code | Each version that passed the harness tests of HRN-19 of Harnesses | Codex, then each other harness |
