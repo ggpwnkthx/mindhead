@@ -25,3 +25,8 @@ test("status and children follow what the workspace actually got", () => {
   expect(vmStatus({ vms: "kvm", kvm: { ok: true } })).toBe("QEMU, accelerated with KVM");
   expect(effectiveVms({ vms: "off", kvm: { ok: true } })).toBe("off");
 });
+
+test("only a non-root KVM group may be added", () => {
+  for (const kvm of ["660 0 0", "660 0 0 kvm", "660 0 -1", "660 0 27 sudo"]) expect(kvmAccess({ kvm }, false).ok).toBe(false);
+  expect(kvmAccess({ kvm: "660 0 108 kvm" }, false)).toEqual({ ok: true, gid: 108 });
+});

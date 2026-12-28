@@ -25,11 +25,12 @@ import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, isMissing, LABEL } from "../engine/engine.ts";
-import { auditContainer, auditKernel } from "../engine/audit.ts";
+import { deviceScan } from "../shared/devices.ts";
+import { auditContainer, auditKernel, type DeviceScan, type VmGrant } from "../engine/audit.ts";
 import { addressIn, createGate, proxyEnv } from "../engine/gate.ts";
 import { effectiveVms, vmStatus } from "../shared/vms.ts";
 import { ensureCore, ensureNestedEngine, ensureVm } from "../engine/images.ts";
-import { type ContainerSpec, NESTED_API } from "../engine/spec.ts";
+import { type ContainerSpec, containerLevel, validGid, NESTED_API } from "../engine/spec.ts";
 import { cacheOf } from "./cache.ts";
 import type { Controller } from "./controller.ts";
 import { loadConfig } from "./config.ts";
@@ -76,7 +77,7 @@ export interface CreateParams {
 const gateHash = (policy: EgressPolicy) => shortHash(JSON.stringify(policy.allow));
 
 /** What is known about a workspace right now; none of it is stored. */
-interface Live extends Pick<Workspace, "state" | "stateAt" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "vitals" | "audit"> {
+interface Live extends Pick<Workspace, "state" | "stateAt" | "detail" | "progress" | "agent" | "terminals" | "ports" | "changes" | "vitals" | "audit" | "vmDown"> {
   link?: Link;
   /** A job that changes the containers; the next one waits for it. */
   job?: Promise<unknown>;
@@ -477,7 +478,9 @@ export class Workspaces {
       }));
 
       if (vmImage) {
-        const grant = await this.startVm(engine, config, vmImage, labels, open ? undefined : gateIp, signal);
+        const grant = await this.wait(engine, config, signal, { step: "containers", what: "the VM container didn't start", container: n.vm }, () =>
+          this.startVm(engine, config, vmImage, labels, open ? undefined : gateIp, signal));
+        this.update(id, { vmDown: false });
         config = { ...this.config(id), kvm: grant };
         this.app.store.workspaces.put(config);
         say(vmStatus(config));
@@ -568,7 +571,7 @@ export class Workspaces {
 
   private mainSpec(config: WorkspaceConfig, project: ProjectConfig, h: Harness, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, ip: string): ContainerSpec {
     const n = names(config.id);
-    const { prompt: _prompt, asked: _asked, skillCopies, ...rest } = config;
+    const { prompt: _prompt, asked: _asked, kvm: _kvm, skillCopies, ...rest } = config;
     // A label can recover library choices for a task. A person's copy needs the files kept with it.
     if (skillCopies?.length) rest.skills = rest.skills?.filter((id) => !skillCopies.some((s) => s.pick === id));
     return {
@@ -618,34 +621,47 @@ export class Workspaces {
 
   private async startVm(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, gateIp: string | undefined, signal: AbortSignal): Promise<WorkspaceConfig["kvm"]> {
     const n = names(config.id);
-    const start = async (kvm: boolean, kvmGid?: number) => {
+    const main = engine.facts.selinux || (config.vms === "kvm" && engine.facts.kvm?.ok) ? await engine.inspect(n.main) : undefined;
+    const level = engine.facts.selinux ? containerLevel(main) : undefined;
+    const start = async (grant: WorkspaceConfig["kvm"]): Promise<string | undefined> => {
       signal.throwIfAborted();
-      await engine.create({
-        name: n.vm, role: "vm", image, command: [], kvm, kvmGid,
-        labels: { ...labels, [LABEL.role]: "vm" },
+      const kvm = grant?.ok === true;
+      const spec: ContainerSpec = {
+        name: n.vm, role: "vm", image, command: [], kvm, kvmGid: grant?.ok ? grant.gid : undefined, level,
+        labels: { ...labels, [LABEL.role]: "vm", ...(grant && { [LABEL.kvm]: JSON.stringify(grant) }) },
         env: proxyEnv(gateIp),
         mounts: [{ type: "volume", name: n.code, at: "/workspace" }, { type: "tmpfs", at: "/tmp" }],
         network: { join: "container", name: n.main },
         limits: config.limits,
-      });
+      };
+      try {
+        await engine.create(spec);
+      } catch (err) {
+        if (kvm && err instanceof Error && /\/dev\/kvm\b/.test(err.message) && /stat|device|denied|permitted|no such file/i.test(err.message)) return "the container engine refused /dev/kvm";
+        throw err;
+      }
       await engine.start(n.vm);
-      // The engine may remap ids or deny the device despite its mode on the host.
-      await engine.exec(["exec", n.vm, "python3", "-I", "/usr/local/bin/vm.py", kvm ? "check-kvm" : "check"], { timeoutMs: 15_000 });
+      const result = await engine.exec(["exec", n.vm, "python3", "-I", "/usr/local/bin/vm.py", kvm ? "check-kvm" : "check"], { allowFailure: true, timeoutMs: 45_000 });
+      const reason = plain(result.stderr.trim().split(/[\r\n]/)[0], 300);
+      if (kvm && result.code === 3) return reason || "the VM container cannot use /dev/kvm";
+      if (result.code !== 0) throw new Error(reason || "the VM service didn't answer");
+      if (kvm) {
+        const inspect = await engine.inspect(n.vm);
+        if (!inspect?.State?.Running) throw new Error("the VM container stopped");
+        const inside = await scanDevices(engine, n.vm);
+        const checks = auditContainer("vm", inspect, { code: n.code, network: [n.main, main?.Id], kvm: grant, level, rootlessPodman: engine.name === "podman" && engine.facts.rootless }, inside);
+        const failed = checks.find(c => !c.ok);
+        if (failed) return "the VM container failed isolation: " + failed.label;
+      }
     };
     const grant = config.vms === "kvm" ? engine.facts.kvm ?? { ok: false as const, reason: "host hasn't probed KVM" } : undefined;
-    if (!grant?.ok) {
-      await start(false);
-      return grant;
-    }
-    try {
-      await start(true, grant.gid);
-      return grant;
-    } catch (err) {
-      signal.throwIfAborted();
-      await engine.remove(n.vm);
-      await start(false);
-      return { ok: false, reason: plain(err instanceof Error ? err.message : String(err), 300) };
-    }
+    const reason = await start(grant);
+    if (!reason) return grant;
+    signal.throwIfAborted();
+    await engine.remove(n.vm);
+    const fallback = { ok: false as const, reason };
+    await start(fallback);
+    return fallback;
   }
 
   private async startNested(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, signal: AbortSignal): Promise<void> {
@@ -794,11 +810,13 @@ export class Workspaces {
     void this.app.assessments.tidy(engine).catch(() => {});
     const containers = await engine.list();
     const mains = new Map(containers.filter((c) => c.labels[LABEL.role] === "workspace").map((c) => [c.labels[LABEL.workspace]!, c]));
-    for (const [id, container] of mains) if (!this.app.store.workspaces.get(id)) this.adopt(hostId, id, container.labels[LABEL.config]);
+    const vms = new Map(containers.filter(c => c.labels[LABEL.role] === "vm").map(c => [c.name, c]));
+    for (const [id, container] of mains) if (!this.app.store.workspaces.get(id)) this.adopt(hostId, id, container.labels[LABEL.config], vms.get(names(id).vm)?.labels[LABEL.kvm]);
 
     for (const config of this.app.store.workspaces.all().filter((w) => w.hostId === hostId)) {
       const live = this.live.get(config.id)!;
       if (config.restarting && live.state === "unreachable") this.app.store.workspaces.put({ ...config, restarting: undefined });
+      if (live.state === "running" && effectiveVms(config) !== "off" && !vms.get(names(config.id).vm)?.running) this.update(config.id, { vmDown: true });
       if (live.state === "creating" || live.state === "removing" || live.link) {
         live.link?.retry();
         continue;
@@ -842,7 +860,7 @@ export class Workspaces {
   }
 
   /** A workspace somebody else's controller made, or ours before its database was lost. */
-  private adopt(hostId: string, id: string, label: string | undefined): void {
+  private adopt(hostId: string, id: string, label: string | undefined, grant?: string): void {
     try {
       const { workspace, project } = JSON.parse(label ?? "") as { workspace: WorkspaceConfig; project: ProjectConfig };
       const isId = (value: unknown) => typeof value === "string" && /^[a-z0-9]{6,32}$/.test(value);
@@ -859,7 +877,7 @@ export class Workspaces {
       // There is only one of these for a project.
       const role = workspace.role === "orchestrator" && !this.app.orchestrators.of(project.id) ? workspace.role : undefined;
       // Its label was written before its agent started, but it did.
-      this.app.store.workspaces.put({ ...workspace, harness, model, role, hostId, skills: skillList(workspace.skills), skillCopies: undefined, publicSkills: this.app.publicSkills.found(project.id, workspace.publicSkills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
+      this.app.store.workspaces.put({ ...workspace, kvm: workspace.vms === "kvm" ? recoveredGrant(grant) : undefined, harness, model, role, hostId, skills: skillList(workspace.skills), skillCopies: undefined, publicSkills: this.app.publicSkills.found(project.id, workspace.publicSkills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
       this.live.set(id, { ...fresh("unreachable", "Found on the host"), found: true });
     } catch {
       // Not one we can make sense of; leave it alone.
@@ -873,13 +891,17 @@ export class Workspaces {
     const engine = this.app.hosts.engine(config.hostId);
     const n = names(id);
     const containers: AuditReport["containers"] = [];
-    const vm = { network: [n.main], code: n.code, kvm: config.vms === "kvm" ? config.kvm : undefined };
+    const vm: VmGrant = { network: [n.main], code: n.code, rootlessPodman: engine.name === "podman" && engine.facts.rootless, kvm: config.vms === "kvm" ? config.kvm : undefined };
     for (const role of roles) {
       const name = containerName(id, role);
       const inspect = await engine.inspect(name);
       if (role === "workspace" && inspect?.Id) vm.network.push(inspect.Id);
-      const checks = inspect ? auditContainer(role, inspect, vm) : [{ id: "exists", label: "Is there", ok: false, found: "the container is missing" }];
+      if (role === "workspace" && engine.facts.selinux) vm.level = containerLevel(inspect);
+      if (role === "vm" && !inspect?.State?.Running) this.update(id, { vmDown: true });
       const kernel = this.live.get(id)?.link?.hello?.kernel;
+      const devices = role === "workspace" ? kernel?.devices : undefined;
+      const inside = inspect?.State?.Running ? (devices?.trim() ? devices : await scanDevices(engine, name)) : undefined;
+      const checks = inspect ? auditContainer(role, inspect, vm, inside) : [{ id: "exists", label: "Is there", ok: false, found: "the container is missing" }];
       if (role === "workspace" && kernel) checks.push(...auditKernel(kernel, engine.facts.seccomp));
       containers.push({ name, role, checks });
     }
@@ -982,11 +1004,22 @@ export class Workspaces {
     return { started: true, cut: archivedRunning.cut };
   }
 
+  /** A stopped sidecar stays down until the workspace is started again. */
+  async checkVm(config: WorkspaceConfig): Promise<void> {
+    const live = this.live.get(config.id);
+    if (!live || live.vmDown || live.state !== "running" || effectiveVms(config) === "off") return;
+    const inspect = await this.app.hosts.engine(config.hostId).inspect(names(config.id).vm);
+    if (!inspect?.State?.Running && live.state === "running") this.update(config.id, { vmDown: true });
+  }
+
   /** What its containers use right now. */
   async usage(id: string): Promise<ContainerUsage[]> {
     const config = this.config(id);
     const roles = new Map(containerRoles(config).map(role => [containerName(id, role), role]));
-    const stats = await this.app.hosts.engine(config.hostId).usage([...roles.keys()]);
+    const engine = this.app.hosts.engine(config.hostId);
+    const stats = await engine.usage([...roles.keys()]);
+    const vm = names(id).vm;
+    if (roles.has(vm) && !stats.some(s => s.name === vm)) await this.checkVm(config);
     return stats.flatMap(({ name, ...rest }) => (roles.has(name) ? [{ role: roles.get(name)!, ...rest }] : []));
   }
 
@@ -1682,6 +1715,34 @@ function fresh(state: Workspace["state"], detail?: string): Live {
 function seenFromInside({ open, error, ms }: EngineAnswer): string {
   if (open === undefined) return "The workspace doesn't say what it saw (its image is an older one).";
   return `Seen from the workspace: ${open ? "something listened on the engine's port, but gave no good answer" : "nothing listened on the engine's port"}${ms === undefined ? "" : `, for ${took(ms)}`}.${error ? ` Its last try: ${error}` : ""}`;
+}
+
+async function scanDevices(engine: Engine, name: string): Promise<DeviceScan> {
+  let unavailable = "no scan output";
+  let partial = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await engine.exec(["exec", name, "/bin/sh", "-c", deviceScan], { timeoutMs: 15_000, allowFailure: true });
+      if (result.code === 0 && result.stdout.trim()) return partial + result.stdout;
+      // Even an incomplete scan can reveal an unexpected device.
+      for (const row of result.stdout.split("\n")) {
+        if (/^[0-9a-f]+ [0-9a-f]+:[0-9a-f]+ \//.test(row)) partial += row + "\n";
+      }
+      unavailable = result.code ? "device scan exited with code " + result.code : "no scan output";
+    } catch (err) {
+      unavailable = err instanceof Error && /timed? out|timeout/i.test(err.message) ? "device scan timed out" : "could not run the device scan";
+    }
+  }
+  return { unavailable, partial };
+}
+
+function recoveredGrant(label?: string): WorkspaceConfig["kvm"] {
+  try {
+    const grant = JSON.parse(label ?? "");
+    if (grant.ok === true && (grant.gid === undefined || validGid(grant.gid))) return { ok: true, gid: grant.gid };
+    if (grant.ok === false && typeof grant.reason === "string") return { ok: false, reason: plain(grant.reason, 300).replace(/\s+/g, " ") };
+  } catch { /* Older containers have no grant label. */ }
+  return { ok: false, reason: "no valid KVM grant on the VM container" };
 }
 
 function describeFailure(report: AuditReport): string {

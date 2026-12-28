@@ -80,6 +80,7 @@ export class AgentApi {
 
   async handle(callerId: string, command: string, p: any): Promise<unknown> {
     const caller = this.app.workspaces.config(callerId);
+    if (command === "status" && caller.vms && caller.vms !== "off") await this.app.workspaces.checkVm(caller).catch(() => {});
     if (caller.role === "orchestrator") {
       const own = await this.lead(caller, command, p);
       if (own !== undefined) return own;
@@ -263,7 +264,9 @@ export class AgentApi {
         startsBeforeAPause: crew.startLimit || "no limit",
         notesOnModelsFrom: this.app.about.at ? new Date(this.app.about.at).toISOString().slice(0, 10) : `Mindhead ${VERSION}`,
         harnesses: crew.harnesses.map((id) => this.harnessStatus(crew, project, id)),
-        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length, startingThere: h.starting, startsFailedLastHour: h.startsFailed })),
+        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length, startingThere: h.starting, startsFailedLastHour: h.startsFailed,
+          ...(project.defaults.vms === "kvm" || caller.vms === "kvm" ? { virtualMachines: vmStatus({ vms: "kvm", kvm: h.facts?.kvm ?? { ok: false, reason: "host hasn't probed KVM" } }) } : {}),
+        })),
         publicSkills: {
           setting: crew.publicSkills,
           means: { off: "you can't give any", ask: "the person approves each before an agent gets it; its task waits, and others go on", allow: "you can give any skill of these repositories" }[crew.publicSkills],
@@ -346,7 +349,7 @@ export class AgentApi {
       harness: caller.harness,
       ...(caller.model ? { model: caller.model } : {}),
       startedBy: parent?.role ? "the project's orchestrator" : caller.parentId ? (parent?.name ?? "an agent whose workspace is gone") : "a person",
-      virtualMachines: vmStatus(caller),
+      virtualMachines: vmStatus(this.app.workspaces.get(caller.id)),
       containers: caller.nested ? "docker, podman and docker compose work" : "not available here",
       network: caller.egress.mode === "open" ? "open" : caller.egress.mode === "public" ? "public internet only, through the proxy in the environment" : { onlyThroughProxyTo: caller.egress.allow, plus: "what the harness and the common package registries need" },
       publish: { ask: "somebody has to approve it", allow: "allowed", deny: "not allowed" }[project.publish],
