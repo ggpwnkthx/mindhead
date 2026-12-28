@@ -296,7 +296,7 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 4. Keep the last 32768 bytes of the standard output and the standard error together, in the sequence of their arrival. Call `deps.send` at the start, at most one time in 1000 ms of `clock` during the run, and at the end.
 5. The exit code 0 gives `passed`, each other code `failed`, `cancel` gives `cancelled`. `stopAll` gives `not completed` with the cause `The workspace stopped during the test run.` A program that does not start gives `not completed` with the cause of the system.
 6. Only the first end of a run counts. A `cancel` after the end gives the run as it is. `cancel` and `stopAll` send `SIGTERM` to the process group.
-7. In `LINK_CATALOG`, replace the placeholder schemas of `tests.run` (`{ op, command, by }`) and `tests.cancel` (`{ op, id }`). The answer of the two is `changeAnswerSchema`, and its `result` is a `LinkTestRun`. Set the two handlers in `startSupervisor` through `runRecordedChange`; `examine` gives `success(ABSENT)`. `list` uses the base that the handler `repo.diff` keeps; without one it gives `git_failed`.
+7. In `LINK_CATALOG`, replace the placeholder schemas of `tests.run` (`{ op, command, by }`) and `tests.cancel` (`{ op, id }`). The answer of the two is `changeAnswerSchema`, and its `result` is a `LinkTestRun`. Set the two handlers through `runRecordedChange`; `examine` gives `success(ABSENT)`. `list` uses the base that the handler `repo.diff` keeps; without one it gives `git_failed`.
 8. Keep one map of the newest 20 runs by their identifiers. `send` puts the run into it and calls `StateEvents.publish("tests", <a copy of the complete map>)`: `publish` tells each absent item as removed. Call `stopAll` at `SIGTERM`.
 
 **Tests**
