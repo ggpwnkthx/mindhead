@@ -120,3 +120,14 @@ test("what can run in a public skill is pointed out, and its text is quoted, nev
   const none = { "SKILL.md": btoa("---\nname: x\ndescription: y\n---\nHi\n") };
   expect(render(<SkillContent look={{ files: none, exec: [], runs: whatRuns(none, []) }} />)).toContain("Its instructions can still ask the agent to do anything.");
 });
+
+test("a named model needs the key of its service even when there is no usual model", () => {
+  state = demoState();
+  Object.assign(w("w_auth"), { harness: "claude", model: "huggingface/zai-org/GLM-5.3" });
+  const router = state.logins.find((l) => l.id === "openrouter")!;
+  state.logins.push({ ...router, id: "huggingface", name: "Hugging Face", keyName: "HF_TOKEN", key: undefined });
+  const entry = queue().find((e) => e.key === "w_auth:signIn")!;
+  const html = render(<EntryView entry={entry} whose />);
+  expect(html).toContain("There is no key for Hugging Face");
+  expect(html).toContain("Add the key");
+});

@@ -2,6 +2,7 @@
 
 import { type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { route } from "../shared/routing.ts";
 import type { AppState, Workspace } from "../shared/types.ts";
 import { modelFor, type Picked } from "./levels.ts";
 import { settingPath } from "./settings-index.ts";
@@ -12,6 +13,9 @@ import { Button, Dialog, Field, type Item, Menu, Pick } from "./ui.tsx";
 const choices = (app: AppState, projectId: string, harness: string) => app.models[projectId]?.[harness] ?? { list: [] };
 
 export function modelName(app: AppState, projectId: string, harness: string, id: string): string {
+  const { base, order } = route(id);
+  if (order) return `${modelName(app, projectId, harness, base)} via ${order.map((tag) => `«${tag}»`).join(" → ")}`;
+  if (base !== id) return modelName(app, projectId, harness, base) + id.slice(base.length);
   const { list, browse } = choices(app, projectId, harness);
   const known = list.find((m) => m.id === id)?.name ?? catalogName(projectId, harness, id);
   if (known) return known;

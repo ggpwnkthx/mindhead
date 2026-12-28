@@ -249,7 +249,14 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.start": (p) => void start(p.id),
     "workspace.rename": (p) => edit(p.id, { name: p.name }),
     "workspace.model": (p) => edit(p.id, { model: p.model || undefined }),
-    "models.catalog": ({ projectId, harness }) => demo.state().models[projectId]?.[harness]?.browse?.length ? [router] : [],
+    "models.endpoints": ({ model }) => model?.includes("/anthropic/") ? [
+      { name: "Anthropic", tag: "anthropic", price: [3, 15], context: 1000000, speed: 72, quantization: "bf16" },
+      { name: "Amazon Bedrock", tag: "amazon-bedrock", price: [3.3, 16.5], context: 200000, speed: 51, quantization: "unknown" },
+    ] : [
+      { name: "DeepInfra", tag: "deepinfra/fp8", price: [0.16, 0.80], context: 128000, speed: 91, quantization: "fp8" },
+      { name: "Together", tag: "together", price: [0.3, 1], context: 256000, speed: 125, quantization: "bf16" },
+    ],
+    "models.catalog": ({ projectId, harness }) => demo.state().models[projectId]?.[harness]?.browse?.length ? [{ ...router, models: router.models.slice(0, 63), notice: "The OpenRouter key limits the list to 63 of 84 models." }] : [],
     "workspace.usage": (p) => {
       const w = demo.workspace(p.id);
       const roles = ["workspace", ...(w.nested ? ["engine"] : []), ...(w.egress.mode === "open" ? [] : ["egress"])] as ("workspace" | "engine" | "egress")[];

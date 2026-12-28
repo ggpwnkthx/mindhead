@@ -21,6 +21,8 @@
  */
 
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { catalogId, route } from "../shared/routing.ts";
+import { CatalogAccess, checkedServices } from "./catalog-access.ts";
 import type { CatalogModel, Delivery, Harness, LoginInfo, LoginSpec, ModelChoices, Protocol, Provider, RoomInfo, ServiceCatalog, WorkspaceConfig } from "../shared/types.ts";
 import { auditContainer } from "../engine/audit.ts";
 import { type Engine, LABEL } from "../engine/engine.ts";
@@ -29,7 +31,7 @@ import { ApiError, ask, check, describe, filesFor, type GitLogin, isAt, look } f
 import { accountsOf, harness as harnessOf, harnesses } from "./harnesses.ts";
 import { LOCAL } from "./hosts.ts";
 import { Link } from "./link.ts";
-import { calledIn, elsewhere, fitted, modelsOf, named, offers, oneAtATime, reaches, split } from "./models.ts";
+import { allMakers, calledIn, elsewhere, fitted, modelsOf, named, offers, oneAtATime, reaches, split } from "./models.ts";
 import { newId, shortHash } from "./names.ts";
 import { paths } from "./paths.ts";
 import { deleteOwn, described, forGitOnly, providerOfKey, providers, putOwn, services } from "./providers.ts";
@@ -215,6 +217,7 @@ const made = (id: string, l: Omit<GivenLogin, "id" | "rev">): GivenLogin => ({ i
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export class Logins {
+  private readonly access = new CatalogAccess();
   readonly store = new LoginStore();
   private readonly rooms = new Map<string, Room>();
   private readonly renewing = new Map<string, Promise<boolean>>();
@@ -320,7 +323,7 @@ export class Logins {
       const key = this.keyOf(w.projectId, providers().get(h.via.provider)!);
       if (key) env[h.via.key] = key;
       // Claude Code takes a model it doesn't know for one of 200,000 tokens, or a million.
-      const { provider, name } = split(w.model);
+      const { provider, name } = split(w.model && catalogId(w.model));
       const size = h.id === "claude" && provider && name ? this.app.about.context(provider, name) : undefined;
       if (size) env.CLAUDE_CODE_MAX_CONTEXT_TOKENS ??= String(size);
     }
@@ -364,7 +367,7 @@ export class Logins {
         for (const m of [...new Set([...models, ...(h.id === "claude" && about.forClaude(p) ? about.of(p).map((x) => x.id) : [])])]) list.push({ id: `${p.id}/${m}`, name: m, of: p.name, note: about.note(p, m) });
         const sold = this.sold(h.id, p);
         if (sold.length) {
-          many.push(p.claude?.any ? `${p.name} has ${sold.length} models of many makers, named ${p.id}/<maker>/<model>` : `${p.name} has ${sold.length} of Anthropic's models for ${h.name}, named ${p.id}/anthropic/<model>`);
+          many.push(allMakers(p) ? `${p.name} has ${sold.length} models of many makers, named ${p.id}/<maker>/<model>` : `${p.name} has ${sold.length} of Anthropic's models for ${h.name}, named ${p.id}/anthropic/<model>`);
           browse.push({ service: p.id, name: p.name, count: sold.length });
         }
         // It knows Claude's names, so it is up to Claude Code.
@@ -391,16 +394,45 @@ export class Logins {
     return p.own ? [] : this.app.about.all(p).filter((m) => offers(harnessId, p, m.id));
   }
 
+  /** Before an orchestrator asks for a model by name, even without a search. */
+  async checkModels(projectId: string) {
+    await Promise.all(checkedServices.map((service) => {
+      const key = this.keyOf(projectId, services().get(service)!);
+      if (key) return this.access.check(service, key);
+    }));
+  }
+
+  permits(projectId: string, model: string) {
+    const { provider, name } = split(catalogId(model));
+    if (!provider || !name || !checkedServices.includes(provider.id)) return true;
+    const key = this.keyOf(projectId, provider);
+    return !key || (this.access.known(provider.id, key)?.has(name) ?? true);
+  }
+
+  async endpoints(w: Omit<Agent, "model">, model: string) {
+    const catalogs = await this.catalog(w);
+    if (!catalogs.some((s) => s.service === "openrouter" && s.models.some((m) => m.id === model))) return null;
+    return await this.access.endpoints(model.slice("openrouter/".length)) ?? null;
+  }
+
   /** All the models of the services that `models` only names, each as the harness takes it. The newest first. */
-  catalog(w: Omit<Agent, "model">): ServiceCatalog[] {
-    return (this.models(w).browse ?? []).map(({ service, name }) => {
+  catalog(w: Omit<Agent, "model">): Promise<ServiceCatalog[]> {
+    return Promise.all((this.models(w).browse ?? []).map(async ({ service, name }) => {
       const p = services().get(service)!;
-      return { service, name, at: this.app.about.at, models: this.sold(w.harness, p).map((m) => ({ ...m, id: `${calledIn(w.harness, p)}/${m.id}` })) };
-    });
+      const key = this.keyOf(w.projectId, p);
+      const checking = key && this.access.check(service, key);
+      const allowed = await checking;
+      const all = this.sold(w.harness, p);
+      const models = all.filter((m) => !allowed || allowed.has(m.id)).map((m) => ({ ...m, id: `${calledIn(w.harness, p)}/${m.id}` }));
+      const notice = checking && !allowed ? `Couldn’t check the ${name} key. Showing the full catalog.`
+        : models.length < all.length ? `The ${name} key limits ${harnessOf(w.harness).name} to ${models.length} of ${all.length} models.` : undefined;
+      return { service, name, at: this.app.about.at, models, notice };
+    }));
   }
 
   /** What the catalog says of one of those, by the name this harness has for it. */
   told(harnessId: string, model: string): string | undefined {
+    model = catalogId(model);
     const at = model.indexOf("/");
     const p = at > 0 ? [...services().values()].find((x) => calledIn(harnessId, x) === model.slice(0, at)) : undefined;
     return p && this.app.about.told(p, model.slice(at + 1));
@@ -427,7 +459,9 @@ export class Logins {
     if (w.model && (!/^[\w./:@+[\]~-]{1,200}$/.test(w.model) || w.model.startsWith("-"))) throw new Error(`"${w.model}" isn't the name of a model`);
     if (!w.model) return this.models(w).usual;
     const model = named(h.id, w.model);
+    if (route(w.model).order) fitted(w);
     const { provider: p } = split(model);
+    if (p && model && !this.permits(w.projectId, model)) throw new Error(`The ${p.name} key does not allow this model`);
     // Behind a gateway of the project's own, any name can mean something.
     if (!p || !oneAtATime(h.id) || (h.id === "claude" && this.app.secrets.forWorkspace(w.projectId, []).ANTHROPIC_BASE_URL && !this.keyOf(w.projectId, p))) return model;
     if (!elsewhere(h.id, model)) {
@@ -443,6 +477,8 @@ export class Logins {
   private forModels(w: Agent): GivenLogin[] {
     // The keys to those are in the environment, like all others.
     const services = this.keyed(w).flatMap((p) => { const part = described(p, w.harness); return part ? [made(`service-${p.id}`, { files: {}, parts: [part] })] : []; });
+    const { part } = fitted(w);
+    if (part) services.push(made("openrouter-route", { files: {}, parts: [part] }));
     const accounts = this.accounts(w).flatMap(({ provider, spec, login, how }) => {
       if ("env" in how) return [];
       if ("files" in how) return login.files ? [made(provider.id, { files: forWorkspaces(login.files, spec), settings: how.settings })] : [];

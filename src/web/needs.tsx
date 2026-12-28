@@ -222,7 +222,7 @@ export function SignIns({ children }: { children: ReactNode }) {
         // For a service that isn't the harness's own, that means its model as well.
         if (!open.w) return;
         const w = open.w;
-        const model = app.logins.find((l) => l.id === open.key)?.harnesses.find((x) => x.id === w.harness)?.model;
+        const model = w.model?.startsWith(`${open.key}/`) ? w.model : app.logins.find((l) => l.id === open.key)?.harnesses.find((x) => x.id === w.harness)?.model;
         if (model) void attempt(() => rpc("workspace.model", { id: w.id, model }));
       }} />)}
     </SignInContext>
@@ -243,7 +243,8 @@ function SignIn({ w, onDone }: { w: Workspace; onDone?(): void }) {
   const again = accounts.some((l) => l.signedIn && l.use === "login");
   const refused = host?.logins === false;
   // Another service's model needs that service's key, and nothing else will do.
-  const service = w.model && all.find((l) => l.harnesses.some((x) => x.id === w.harness && x.model) && `${w.model}/`.startsWith(`${l.id}/`));
+  const prefix = w.model?.split("/")[0];
+  const service = keys.find((l) => l.id === prefix);
   const keyKind = accounts.length ? "ghost" : "primary";
   const actions = service ? <Button kind="primary" data-next="" onClick={() => ask({ w, key: service.id, afterClose })}>{service.key ? "Change the key" : "Add the key"}</Button>
     : refused ? <a className="btn" href="#/settings/hosts" data-next="">Hosts</a>

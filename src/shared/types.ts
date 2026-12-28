@@ -1162,6 +1162,7 @@ export interface CatalogModel {
 
 /** All the models of one such service that a harness can use in a project. */
 export interface ServiceCatalog {
+  notice?: string;
   /** "openrouter" */
   service: string;
   /** "OpenRouter" */
@@ -1173,6 +1174,7 @@ export interface ServiceCatalog {
 
 /** What an orchestrator finds among those with `mindhead models`. */
 export interface ModelHits {
+  notices?: string[];
   /** How many it could have been, and how many it was. */
   among: number;
   found: number;
@@ -1235,4 +1237,13 @@ export interface AppState {
   /** Forwarded ports that are open a second time, with our script in the pages. See core/preview.ts. */
   previews: { workspaceId: string; port: number; url: string; origin: string }[];
   devices: DeviceInfo[];
+}
+
+export interface ModelEndpoint {
+  name: string;
+  tag?: string;
+  price?: [number, number];
+  context?: number;
+  speed?: number;
+  quantization?: string;
 }

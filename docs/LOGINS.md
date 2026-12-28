@@ -153,10 +153,26 @@ context sizes, for you to look through and for an orchestrator to
 
 Claude Code is offered all models of Hugging Face, Fireworks, Vercel and Deep Infra, since
 those services document that. Name one, like `huggingface/zai-org/GLM-5.3`: Claude's own names
-may mean nothing there. At OpenRouter it is offered Anthropic's models only.
-[OpenRouter](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration)
-guarantees no others in Claude Code, but passes them on: `openrouter/z-ai/glm-5.4` works as a
-name, and may not work well. OpenCode and Pi are offered all of them.
+may mean nothing there. At OpenRouter, Claude Code, OpenCode and Pi can pick from the whole
+list. [OpenRouter](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration)
+guarantees only Anthropic's models with Claude Code. Others may not work correctly.
+**Claude's models at OpenRouter** still leaves the name up to Claude Code.
+
+When you open the list, Mindhead asks [OpenRouter](https://openrouter.ai/docs/api_reference/models)
+which models the project's key can use. The menu counts the models before that check.
+The list says how many are left if the key limits them. If the check fails, you get
+the whole list and a warning. Mindhead remembers the answer for five minutes.
+
+To see who serves a model, tick **Choose providers** before picking it, or press
+Shift+Enter on it. Compare prices per million tokens in and out, context, speed and
+quantization. OpenRouter publishes the providers of a model but doesn't tell an ordinary
+key which of them it allows. It checks that when the agent asks for an answer.
+
+Leave the choice to OpenRouter, or [prefer speed or a low price](https://openrouter.ai/docs/guides/routing/provider-selection).
+In OpenCode and Pi, tick one provider or several in the order to try them. If none can
+serve the request, it fails. Claude Code can't send that order. You can give it the
+slug of an existing [OpenRouter preset](https://openrouter.ai/docs/guides/features/presets)
+that sets one. Check the preset first. It can add prompts and tools too.
 
 With an account instead of a key, the prices don't apply; those plans have limits. The
 orchestrator is told which it is.

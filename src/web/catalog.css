@@ -1,5 +1,5 @@
 .catalog-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.catalog-tools select { flex: 1 1 120px; min-width: 0; }
+.catalog-tools select, .catalog-tools input:not([type=checkbox]) { flex: 1 1 120px; min-width: 0; }
 .catalog { overflow: auto; max-height: 54dvh; }
 .catalog button { display: block; width: 100%; padding: 9px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .catalog button.active { background: var(--select); }
@@ -7,3 +7,6 @@
 .catalog svg { vertical-align: middle; margin-right: 6px; }
 .catalog small { display: block; color: var(--dim); }
 .catalog q { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.endpoint { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 9px; overflow-wrap: anywhere; }
+.endpoint small { color: var(--dim); }
+.endpoint small:last-child { display: block; }

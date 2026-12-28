@@ -64,7 +64,16 @@ mindhead models "claude opus" --harness claude
 ```
 
 It gets the ten that fit best, with price and context, under the names it can give to a task.
-If you picked models for a harness, it only finds those.
+If you picked models for a harness, it only finds those. OpenRouter's list is narrowed
+to what the project's key can use. If the check fails, the search says so and uses
+the public list. OpenRouter guarantees only Anthropic's models with Claude Code.
+
+A model you allow stays allowed whichever way OpenRouter routes it. For example,
+`mindhead spawn --model openrouter/qwen/qwen3-coder:nitro` prefers speed and
+`:floor` prefers a low price. With OpenCode and Pi, put `~via~` before each provider
+slug in order, as in `openrouter/qwen/qwen3-coder~via~deepinfra~via~together`.
+Only those providers may serve the request. A preset can change prompts and tools too,
+so allow the name with `@preset/your-slug` explicitly if you want one.
 
 It goes by usage as well. `mindhead status` shows it, for each harness and service it may
 use, how full the plan is, when it starts over, whether the service is turning requests

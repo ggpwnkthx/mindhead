@@ -1017,7 +1017,7 @@ export class Workspaces {
       if (this.live.get(id)?.going) throw new Error(`${this.config(id).name} is being removed`);
     };
     wanted();
-    const { h, model } = fitted(config);
+    const { h, model, part } = fitted(config);
     const link = this.link(id);
     const running = this.live.get(id)?.terminals.filter((t) => t.kind === "agent") ?? [];
     if (running.some((t) => t.running)) throw new Error("the agent is running already");
@@ -1028,7 +1028,9 @@ export class Workspaces {
     this.app.store.workspaces.put({ ...this.config(id), bootedAt: link.hello?.started });
     // An older supervisor may know neither, or only logins. Its next start makes it new.
     const older = (err: unknown) => { if (!/unknown request/.test(String(err))) throw err; };
-    await this.app.logins.give(id).catch(older);
+    // A named provider order would otherwise be lost without the model settings.
+    if (part) await this.app.logins.give(id);
+    else await this.app.logins.give(id).catch(older);
     // Skills reports delivery problems on the affected cards, not as a failed start.
     await this.app.skills.give(id).catch(() => {});
     // Nothing may come between this and the terminal. That it was started is known from here on, so that its work is saved.

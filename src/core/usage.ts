@@ -34,7 +34,7 @@ import { plain } from "./untrusted.ts";
 
 const MINUTE = 60_000;
 /** How often a service that answers is asked. */
-const EVERY = 5 * MINUTE;
+export const EVERY = 5 * MINUTE;
 /** How long to wait after a service that didn't answer. */
 const SLOWEST = 60 * MINUTE;
 /** A message that doesn't say when a limit ends is taken to last this long. */
@@ -88,7 +88,7 @@ class NoNumbers extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
-async function read(url: string, headers: Record<string, string>, parse: (data: any) => Reading): Promise<Reading> {
+export async function read<T>(url: string, headers: Record<string, string>, parse: (data: any) => T): Promise<T> {
   const res = await ask(url, { headers, timeoutMs: 10_000 });
   if (res.status !== 200) throw new NoNumbers(res.status, res.status === 401 ? "doesn't accept the login" : res.status === 403 ? "doesn't tell this login" : `answered ${res.status}`);
   return parse(res.data);
@@ -265,7 +265,7 @@ function kimi(data: any): Reading {
 
 const at = (value: any, path: string) => path.split(".").reduce((v, key) => v?.[key], value);
 
-const keyed = (l: Login, url: string, parse: (data: any) => Reading) => read(url, { Authorization: `Bearer ${l.key}` }, parse);
+export const keyed = <T>(l: Login, url: string, parse: (data: any) => T) => read(url, { Authorization: `Bearer ${l.key}` }, parse);
 
 /** How each service is asked, and what it is asked with. */
 const ASKS: Record<string, { with: "account" | "key" | "either"; ask(l: Login, url: string, p: Provider): Promise<Reading> }> = {
