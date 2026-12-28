@@ -136,19 +136,22 @@ are the international ones, not those in China.
 [RouterPlus Pass](https://routerplus.com/deepseek-pass/) needs nothing else: it belongs to
 your organization there, and every key of it uses the pass. Pick RouterPlus's model in the
 Model menu, `routerplus/deepseek/deepseek-v4.1-flash-1214`, or just say `routerplus`.
+Crush can't be told a model; it picks in its own terminal.
 
 - The pass covers that one model by that exact name. Everything else, also
   `deepseek/deepseek-v4.1-flash` without the number, is paid from credits. So is all that a
   key does that is set to "Use credit only" or has a routing policy.
-- When the pass is used up, RouterPlus goes on with your credits, if you have any. You can turn that
-  off there.
+- When the pass's allowance is used up, RouterPlus goes on with your credits, if you have any. That
+  is on unless you turn it off in Billing in their console.
+- If a renewal isn't paid, the pass stops. Until you pay, requests use your credits at the model's
+  regular price, if going on with credits is still on.
 - The smallest pass takes 5 requests at once, the others 10 and 20. More agents than that at work at the
   same time wait for each other.
 - RouterPlus has many other models. Mindhead has no list of them, since they aren't in the public
   catalog: choose **Another model** and type `routerplus/` and the name from
   [their list](https://routerplus.com/models/). Crush only has the pass's model.
 - RouterPlus calls what Codex needs a preview for all models but OpenAI's. The model's reasoning
-  isn't kept from one turn to the next there.
+  isn't kept from one turn to the next there, and hosted tools, web search among them, are dropped.
 - Claude Code's own web search doesn't work with this model there.
 
 ### What each is good for
