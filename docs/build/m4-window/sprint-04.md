@@ -5,7 +5,7 @@ Sprint: M4-S4
 Depends on: M4-S3
 Requirements: NAV 10-29, 50-56
 Specifications: docs/specs/window/navigation.md
-Tasks: 13
+Tasks: 16
 New dependencies: none
 
 ## Goal
@@ -26,7 +26,7 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
 
 ## Deliveries
 
-- D1: The needs list has one entry for each thing that needs the person, in the sequence of NAV-14, with the counts of NAV-50 and NAV-51 (M4-S4-T01, M4-S4-T02, M4-S4-T03, M4-S4-T04, M4-S4-T05).
+- D1: The needs list has one entry for each thing that needs the person, in the sequence of NAV-14, with the counts of NAV-50 and NAV-51 (M4-S4-T01, M4-S4-T01b, M4-S4-T02, M4-S4-T02b, M4-S4-T03, M4-S4-T03b, M4-S4-T04, M4-S4-T05).
 - D2: A person ends an entry with its action, and an entry goes away only through the state of the server (M4-S4-T01, M4-S4-T06, M4-S4-T07, M4-S4-T08).
 - D3: The finished list obeys NAV-23, NAV-24 and NAV-52 (M4-S4-T09, M4-S4-T10).
 - D4: A notification goes out one time for one entry, also with more than one window (M4-S4-T11, M4-S4-T12, M4-S4-T13).
@@ -37,117 +37,258 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
 
 - Size: medium
 - Depends on: none
-- Implements: NAV-15, NAV-16
-- Read: docs/specs/window/navigation.md section 4.3 with table 2
-- Files: create `src/controller/navigation/inbox-entries.ts`; create `src/window/navigation/inbox-page.tsx`; change `src/controller/server-interface/state-objects.ts`; change `src/window/navigation/shell.tsx`; create `src/controller/navigation/inbox-entries.test.ts`; create `src/window/navigation/inbox-page.test.tsx`
+- Implements: NAV-16
+- Read: docs/specs/window/navigation.md section 4.3 with table 2; docs/specs/interfaces/server-interface.md table 23, row `inbox.publish`
+- Files: create `src/controller/navigation/inbox-entries.ts`; create `src/controller/navigation/inbox-facts.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/navigation/inbox-entries.test.ts`
+- Gives:
+  - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts = { now: number; objects: StateObjects; confirmations: { id: string }[]; questions: QuestionFact[]; addresses: AddressFact[]; files: ReadonlyMap<string, Outcome<ChangedFile[], string>>; since: ReadonlyMap<string, number> }`
+  - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]`
+  - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }`
+- Uses:
+  - `StateObjects` in `src/shared/api/state.ts`: `type StateObjects = Record<StateKind, { id: string }[]>` (M4-S1-T01)
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `inboxEntrySchema` in `src/shared/inbox.ts`: `const inboxEntrySchema: z.ZodType<InboxEntry>` (M4-S3-T04)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
+  - `readRequestView` in `src/controller/git-flow/decide-request.ts`: `readRequestView(requestId: string): Promise<Outcome<RequestView>>` (M3-S9-T09)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T01)
+  - `recordObjects` in `src/controller/server-interface/record-objects.ts`: `recordObjects(controller: Controller, kind: string, omit?: readonly string[]): { id: string }[]` (M4-S1-T12)
+  - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
 
-**Goal.** A request to publish a branch is an entry of the needs list, and a person approves or refuses it in the window. This is the thin slice.
+**Goal.** A request to publish a branch is an entry of the needs list, with the branch, the destination and the changed files. The window shows it in T01b.
 
 **Steps**
-1. In `inbox-entries.ts`, export `inboxEntries(facts: InboxFacts): InboxEntry[]`. It is pure. `InboxEntry` is the type of `src/shared/inbox.ts`: `{ id, kind, group, at, cause?, projectId?, workspaceIds, taskIds, countsFrom? }`. `InboxFacts` has the records and live values that it needs, and `now`.
-2. The `id` of an entry is `<kind>:<identifier of its record>`. It stays the same as long as the entry is open, also after a restart.
-3. Give each open publication request the kind `publication`, group 1, with `commit`, `branch`, `destination` (the origin address without a login), `title`, `body` and `files: ChangedFile[]` from the mirror. A list that cannot be read gives `filesUnknown` with the cause.
-4. In `STATE_READERS` of `state-objects.ts`, the reader of `inboxEntry` returns the result of `inboxEntries`. Move the open confirmation requests of `src/controller/server-interface/confirmations.ts` into this function as the kind `confirmation`, group 2.
-5. In `inbox-page.tsx`, export `InboxPage`: a list "Needs you", and the open entry. Export `registerEntry(kind, component)`, so that each kind has its component. Each entry shows its type in words, the cause, the project, the agent and its actions.
-6. The component for `publication` shows the branch, the destination, the commit and the changed files with the number of added and deleted lines. "Approve" sends `inbox.publish` with the shown commit. "Refuse" has a `DraftField` with the key `refusal:<entry>` for the reason.
-7. If the server answers `commit-changed`, show that the workspace has a newer commit, and show the new request when the state has it.
+1. In `inbox-entries.ts`, export `InboxFacts` with `type QuestionFact = { id: string; workspaceId: string; receiver: string; text: string; at: number }` and `type AddressFact = { id: string; projectId: string; url: string; at: number }`. `questions` are those without an answer, and `addresses` those that wait for a decision.
+2. Export `inboxEntries`. It is pure. The `id` of an entry is `<kind>:<identifier>`, with the identifier of the record or object. It stays the same as long as the entry is open.
+3. Each object of the kind `publicationRequest` without a decision gives the kind `publication`, group 1, with `commit`, `branch`, `destination` (the source of the project without a login), `title`, `body` and `files` from the map `files`. A failure in the map gives `filesUnknown` with its cause and no `files`.
+4. Each of `confirmations` gives its object with the kind `confirmation` and group 2.
+5. In `inbox-facts.ts`, export `InboxFactReader`. For each open publication request, it calls `readRequestView` one time for each commit and keeps the result in memory. Until it is there, the result is the failure "Mindhead reads the changed files." Questions and addresses come from their records.
+6. `since` has the time at which this reader first saw a live condition, with the key `<kind>:<identifier>`. An absent condition removes its key. T02 and T03 name the conditions.
+7. In `state.ts`, make one `InboxFactReader` for each controller. The reader of the kind `inboxEntry` gives the result of `inboxEntries`. It uses the open confirmation requests that the present reader gives. The state source reads each 1000 ms, thus a file list arrives without a message of its own.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-16: a publication request has its branch, destination and files` | `src/controller/navigation/inbox-entries.test.ts` | A real repository with two changed files and a request. The entry has the branch, the origin and the two files with their line numbers of `git diff --numstat`. |
-| `NAV-16: files that cannot be read are not an empty list` | same | The mirror read fails. The entry has `filesUnknown` with the cause and no `files`. |
-| `NAV-15: an entry shows its cause, project, agent and action` | `src/window/navigation/inbox-page.test.tsx` | The `publication` entry shows the four, and `Approve` sends the commit that the page shows. |
-| `NAV-15 NAV-16: a changed commit is not approved` | same | The answer `commit-changed` shows its words, and the entry stays. |
+| `NAV-16: a publication request has its branch, destination and files` | `src/controller/navigation/inbox-entries.test.ts` | A `makeGitRepository` project with a request for a commit that changes two files. After the second read, the entry has the branch, the source address and the two files with the numbers of `git diff --numstat`. |
+| `NAV-16: files that cannot be read are not an empty list` | same | `inboxEntries` with a failure `mirror broken` in `files` gives `filesUnknown` `mirror broken`, and the entry has no key `files`. |
+| `NAV-16: a login in the destination is not shown` | same | A project with the source `https://u:p@h.test/r.git` gives the destination `https://h.test/r.git`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/navigation/inbox-entries.test.ts src/window/navigation/inbox-page.test.tsx
+bun test src/controller/navigation/inbox-entries.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `inboxEntries` has no read of a file, a host or a clock.
-- [ ] The address `#/inbox/<entry>` opens the entry.
+- [ ] Each result of `inboxEntries` passes `inboxEntrySchema`.
 
 **Common mistakes.** Do not show an empty file list if the read failed.
+
+### M4-S4-T01b Approve a publication in the Inbox
+
+- Size: medium
+- Depends on: M4-S4-T01
+- Implements: NAV-15
+- Secondary: NAV-16
+- Read: docs/specs/window/navigation.md section 4.3 with table 2, row "A request to publish a branch"
+- Files: create `src/window/navigation/inbox-page.tsx`; create `src/window/navigation/publication-entry.tsx`; change `src/window/navigation/shell.tsx`; create `src/window/navigation/inbox-page.test.tsx`
+- Gives:
+  - `EntryProps` in `src/window/navigation/inbox-page.tsx`: `type EntryProps = { entry: InboxEntry }`
+  - `registerEntry` in `src/window/navigation/inbox-page.tsx`: `registerEntry(kind: string, words: string, component: (props: EntryProps) => ReactNode): void`
+  - `entryWords` in `src/window/navigation/inbox-page.tsx`: `entryWords(kind: string): string`
+  - `InboxPage` in `src/window/navigation/inbox-page.tsx`: `InboxPage(props: { entry?: string }): ReactElement`
+- Uses:
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `inboxEntrySchema` in `src/shared/inbox.ts`: `const inboxEntrySchema: z.ZodType<InboxEntry>` (M4-S3-T04)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
+  - `AbsentItem` in `src/window/navigation/absent-item.tsx`: `AbsentItem(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactElement | null` (M4-S3-T05)
+  - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+
+**Goal.** A person reads and answers a publication request in the window. This is the thin slice.
+
+**Steps**
+1. In `inbox-page.tsx`, export `InboxPage`: the list with the heading "Needs you", and the open entry. Export `EntryProps`, `registerEntry` and `entryWords`. A kind without a component shows its words, its cause and its project. Unknown words are the kind itself.
+2. Each entry shows its type in words, the cause, the names of the project and of the agents, and its actions. The address `#/inbox/<entry>` opens the entry. Without an entry in the address, the first one is open. An absent entry shows `AbsentItem`. An empty list shows "Nothing needs you."
+3. In `publication-entry.tsx`, register the kind `publication` with the words "Request to publish a branch". It shows the branch, the destination, the commit, the title, and each changed file with its added and deleted lines, or "The changed files are not known: <filesUnknown>".
+4. "Approve" sends `inbox.publish` with `id` (the part after the first `:` of the entry identifier), the shown `commit` and `approve: true`. It is off while the files are not known. "Refuse" sends `approve: false` with the reason of a `DraftField` with the key `refusal:<entry>`.
+5. For the error `commit-changed`, show "The workspace has a newer commit. Read the new request." and `ActionResult`. The new request comes with the state.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `NAV-15: an entry shows its cause, project, agent and action` | `src/window/navigation/inbox-page.test.tsx` | `#/inbox/publication:r1` shows the title, the names of the project and the agent, "Approve" and "Refuse". "Approve" sends one `inbox.publish` with `id` `r1` and the commit of the page. |
+| `NAV-16: the files are on the page` | same | Two files with 3 and 0 added and 1 and 2 deleted lines show these numbers. With `filesUnknown` `C`, the page has `C` and "Approve" is off. |
+| `NAV-15 NAV-16: a changed commit is not approved` | same | `answerError("inbox.publish", ...)` with `commit-changed`. The page shows "The workspace has a newer commit. Read the new request.", and the entry stays in the list. |
+
+**Acceptance**
+
+```sh
+bun test src/window/navigation/inbox-page.test.tsx
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `src/window/app.tsx` needs no change for a new kind: `inbox-page.tsx` imports each file that calls `registerEntry`.
 
 ### M4-S4-T02 Make the entries for questions and decisions
 
 - Size: medium
-- Depends on: M4-S4-T01
-- Implements: NAV-10, NAV-15
+- Depends on: M4-S4-T01b
+- Implements: none
+- Secondary: NAV-10
 - Read: docs/specs/window/navigation.md section 4.3, table 2, groups 1 and 2
-- Files: create `src/controller/navigation/decision-entries.ts`; create `src/window/navigation/decision-entries.tsx`; change `src/controller/navigation/inbox-entries.ts`; change `src/shared/inbox.ts`; create `src/controller/navigation/decision-entries.test.ts`; create `src/window/navigation/decision-entries.test.tsx`
+- Files: create `src/controller/navigation/decision-entries.ts`; change `src/controller/navigation/inbox-entries.ts`; change `src/controller/navigation/inbox-facts.ts`; change `src/shared/inbox.ts`; create `src/controller/navigation/decision-entries.test.ts`
+- Gives:
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]`
+  - `decisionEntries` in `src/controller/navigation/decision-entries.ts`: `decisionEntries(facts: InboxFacts): InboxEntry[]`
+- Uses:
+  - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts = { now: number; objects: StateObjects; confirmations: { id: string }[]; questions: QuestionFact[]; addresses: AddressFact[]; files: ReadonlyMap<string, Outcome<ChangedFile[], string>>; since: ReadonlyMap<string, number> }` (M4-S4-T01)
+  - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
+  - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }` (M4-S4-T01)
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
 
-**Goal.** Each row of the groups 1 and 2 of table 2 is an entry with its action.
+**Goal.** Each row of the groups 1 and 2 of table 2 gives an entry. The window shows them in T02b.
 
 **Steps**
-1. In the controller file, export `decisionEntries(facts: InboxFacts): InboxEntry[]`, and call it in `inboxEntries`. Use these kinds in group 1: `question` (an open question whose receiver is the person), `public-skill` (a skill that waits for a decision), `external-address`, `harness-prompt` (agent state `waiting` for a person), `signed-out` (agent state `signed-out`), `start-limit` (a project whose orchestrator has `paused: "limit"`).
-2. In group 2, `removal-loss`: a removal that ended without its snapshot and waits for a loss confirmation, with each omitted item.
-3. The record gives `at`. For a live value (`harness-prompt`, `signed-out`), `at` is the time of the first signal of this state, and the `id` has the run identifier of the agent and this time.
-4. In the window file, register one component for each kind. The actions are: `question` an answer (M4-S4-T06); `public-skill` `inbox.skill` with the content revision; `external-address` `inbox.address`; `harness-prompt` a link to the terminal of the agent; `signed-out` a link to the settings part `logins`; `start-limit` `orchestrator.pause` with `paused: false`; `confirmation` `inbox.confirm` with the effect and, for a loss, a check mark; `removal-loss` `workspace.remove` with `loss: true` after the list of the loss, or "Keep the workspace" with `workspace.start`.
-5. A decision with a refusal has a `DraftField` for the reason. An action that the server does not know yet (`method-not-known`) shows this error at the entry.
-6. The text of a repository, a skill or an agent is in fields of the type `{ text, source }`, as API-18 says.
+1. In `src/shared/inbox.ts`, export `INBOX_KINDS`, one entry for each row of table 2 with its group and its words. An agent state gives the kinds of the harness.
+2. The kinds in the sequence of table 2 are: `question`, `publication`, `public-skill`, `external-address`, `harness-prompt`, `signed-out`, `start-limit`, `confirmation`, `removal-loss`, `failed-start`, `network-fault`, `schedule-run`, `schedule-off`, `setup-failed`, `orchestrator-turn`, `maybe-message`, `lost-contact`, `usage-limit`, `login-renewal` and `host-offline`.
+3. In `decision-entries.ts`, export `decisionEntries`, and call it in `inboxEntries`. `question` comes from a question with the receiver `person`, and `external-address` from `addresses`. `public-skill` comes from an object of the kind `skillDecision` without the field `approved`.
+4. From the state objects: `harness-prompt` for the agent state `waiting`, `signed-out` for `signed-out`, `start-limit` for a project whose `orchestrator.paused` is `limit`, and `removal-loss` for a workspace in the state `removing` whose `cause` is there.
+5. `at` is the time of the record, or `stateAt` of the workspace for `removal-loss`. For the other live conditions, it is the time in `since`. In `inbox-facts.ts`, add the keys of these conditions to `since`.
+6. The words of an agent, a skill or a repository are in the fields `text` and `source`, as API-18 says. `cause` has only words of Mindhead.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-10: each cause of the groups 1 and 2 gives one entry` | `src/controller/navigation/decision-entries.test.ts` | Go through the nine rows of the two groups with stored records and live values. Each cause gives exactly one new entry with its group. The end of the cause ends the entry. |
-| `NAV-10: a question to an orchestrator is not an entry of the person` | same | A question with a different receiver gives none. |
-| `NAV-10: the identifier of an entry is stable` | same | Two calls and a restart of the controller give the same `id` and `at`. |
-| `NAV-15: each entry shows the action of table 2` | `src/window/navigation/decision-entries.test.tsx` | Draw one entry of each kind. Each shows the cause, the project, the agent and a control for its action, and the control sends the method of step 4. |
+| `NAV-10: each cause of the groups 1 and 2 gives one entry` | `src/controller/navigation/decision-entries.test.ts` | For each of the nine kinds of the groups 1 and 2, `inboxEntries` with the facts of one cause gives exactly one entry with this kind and its group. Without the cause it gives `[]`. |
+| `NAV-10: a question to an orchestrator is not an entry of the person` | same | A question whose receiver is a workspace identifier gives `[]`. |
+| `NAV-10: the identifier of an entry is stable` | same | Store one publication request and start a second controller on the same store after a stop. The two entries have the same `id` and `at`. |
+| `NAV-10: the kinds are the rows of table 2` | same | Read table 2 from `docs/specs/window/navigation.md`. The groups of its rows in sequence are the groups of `INBOX_KINDS`, and the count is 20. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/navigation/decision-entries.test.ts src/window/navigation/decision-entries.test.tsx
+bun test src/controller/navigation/decision-entries.test.ts
 bun run check
 ```
 
 Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The list of kinds is one constant `INBOX_KINDS` in `src/shared/inbox.ts` with the group and the type in words of each kind.
 - [ ] An agent state `unknown` gives no entry `harness-prompt`.
 
-### M4-S4-T03 Make the entries for failures and services
+### M4-S4-T02b Show the entries for questions and decisions
 
 - Size: medium
 - Depends on: M4-S4-T02
-- Implements: NAV-10, NAV-13
-- Read: docs/specs/window/navigation.md section 4.3, table 2, groups 3 and 4, and the paragraphs after it
-- Files: create `src/controller/navigation/failure-entries.ts`; create `src/window/navigation/failure-entries.tsx`; change `src/controller/navigation/inbox-entries.ts`; change `src/shared/inbox.ts`; create `src/controller/navigation/failure-entries.test.ts`; create `src/window/navigation/failure-entries.test.tsx`
+- Implements: none
+- Secondary: NAV-15
+- Read: docs/specs/window/navigation.md section 4.3, table 2, groups 1 and 2; docs/specs/interfaces/server-interface.md tables 22 and 23
+- Files: create `src/window/navigation/decision-entries.tsx`; change `src/window/navigation/inbox-page.tsx`; change `src/window/navigation/publication-entry.tsx`; create `src/window/navigation/decision-entries.test.tsx`
+- Gives:
+  - `DecisionForm` in `src/window/navigation/decision-entries.tsx`: `DecisionForm(props: { entry: InboxEntry; method: string; params: object }): ReactElement`
+- Uses:
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
+  - `registerEntry` in `src/window/navigation/inbox-page.tsx`: `registerEntry(kind: string, words: string, component: (props: EntryProps) => ReactNode): void` (M4-S4-T01b)
+  - `EntryProps` in `src/window/navigation/inbox-page.tsx`: `type EntryProps = { entry: InboxEntry }` (M4-S4-T01b)
+  - `EffectDialog` in `src/window/navigation/agent-actions.tsx`: `EffectDialog(props: { title: string; method: string; params: object; confirm: string; onClose(): void }): ReactElement` (M4-S3-T03b)
+  - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `entryWords` in `src/window/navigation/inbox-page.tsx`: `entryWords(kind: string): string` (M4-S4-T01b)
 
-**Goal.** Each row of the groups 3 and 4 is an entry, and one failed host gives one entry.
+**Goal.** Each entry of the groups 1 and 2 has the control of its action.
 
 **Steps**
-1. In the controller file, export `failureEntries(facts: InboxFacts): InboxEntry[]`, and call it in `inboxEntries`. The kinds of group 3 are: `failed-start`, `network-fault`, `schedule-run`, `schedule-off`, `setup-failed`, `orchestrator-turn`, `maybe-message` and `lost-contact`.
-2. The kinds of group 4 are: `usage-limit` (an agent without an orchestrator in the state `limited`), `login-renewal` (a login with a problem that needs a sign-in) and `host-offline` (a host in the state `offline` with at least one workspace that is not archived).
-3. If a host is `offline`, make one entry `host-offline` with all `workspaceIds` and `taskIds` of its unreachable workspaces, and no entry `lost-contact` for them. If the host is `online`, each `unreachable` workspace gives one entry `lost-contact` (NAV-13).
-4. `at` is the time at which the condition started. An entry of a failed start names the step and the explanation of LFC-37. `setup-failed` has the last 20 lines of the output, marked as text from outside.
-5. In the window file, register the components. Actions: `failed-start` `workspace.start` and a link to the removal; `network-fault` `workspace.start`; `schedule-run` `schedule.run`; `schedule-off` a link to the part `schedules`; `setup-failed` its output; `orchestrator-turn` `agent.launch` and a link to the chat; `maybe-message` `queue.send` ("Send now") and `queue.delete`; `login-renewal` a link to `logins`; `host-offline` `host.probe`.
-6. `lost-contact` and `usage-limit` have no action. They show "This entry ends by itself", and for a limit its end time or "The end is not known".
+1. In `inbox-page.tsx`, take the words of a kind from `INBOX_KINDS`: `registerEntry` and `entryWords` use this list.
+2. In `decision-entries.tsx`, export `DecisionForm`: "Approve" sends `method` with `params` and `approve: true`; "Refuse" sends `approve: false` with the reason of a `DraftField` with the key `refusal:<entry>`. `publication-entry.tsx` uses it.
+3. Register `public-skill` with `inbox.skill` and the `rev` of the entry, `external-address` with `inbox.address`, and `confirmation` with `inbox.confirm` and the `effect` of the entry. For `confirmation`, read `effect.get` first and show the items and losses. With a loss, "Approve" is off until the check mark "Delete this work" is set, and sends `loss: true`.
+4. Register `harness-prompt` with a link to the view `terminal` of the agent, `signed-out` with a link to the settings part `logins`, and `start-limit` with "Renew the limit", which sends `orchestrator.pause` with `projectId` and `paused: false`.
+5. Register `removal-loss` with "Remove with loss", an `EffectDialog` for `workspace.remove`, and "Keep the workspace", which sends `workspace.start`.
+6. A method that this version does not have gives the error `function-not-available`, which `ActionResult` shows at the entry. The kind `question` gets its component in M4-S4-T06.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-10: each cause of the groups 3 and 4 gives one entry` | `src/controller/navigation/failure-entries.test.ts` | Go through the eleven rows with stored records and live values. Each gives exactly one entry with its group, and the end of the cause ends it. |
-| `NAV-13: one host with five tasks gives one entry` | same | Five tasks with workspaces on a host that becomes `offline`. There is one new entry, and it names the five tasks and agents. |
-| `NAV-10 NAV-13: one unreachable workspace of an online host has its own entry` | same | The entry is `lost-contact` with this workspace. |
-| `NAV-10: an archived workspace gives no host entry` | same | A host whose workspaces are all archived gives none. |
-| `NAV-10: each entry shows its action or that it ends by itself` | `src/window/navigation/failure-entries.test.tsx` | Draw one entry of each kind and compare the control and its method with step 5 and step 6. |
+| `NAV-15: each entry shows the action of table 2` | `src/window/navigation/decision-entries.test.tsx` | For each kind of the groups 1 and 2 except `question`, the page shows the words of `INBOX_KINDS`, the cause, the project and the agent. Its control sends the method of steps 3 to 5, or has the address of the link. |
+| `NAV-15: a confirmation with a loss needs the check mark` | same | `effect.get` answers one loss. "Approve" is off before the check mark. After it, `inbox.confirm` has `effect` and `loss: true`. |
+| `NAV-15: a refusal sends its reason` | same | Type `no` and select "Refuse" for `external-address`. `requests` has one `inbox.address` with `approve: false` and `reason` `no`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/navigation/failure-entries.test.ts src/window/navigation/failure-entries.test.tsx
+bun test src/window/navigation/decision-entries.test.tsx
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No component of an entry has its own words for the type.
+
+### M4-S4-T03 Make the entries for failures and services
+
+- Size: medium
+- Depends on: M4-S4-T02b
+- Implements: NAV-10, NAV-13
+- Read: docs/specs/window/navigation.md section 4.3, table 2, groups 3 and 4, and the paragraphs after it
+- Files: create `src/controller/navigation/failure-entries.ts`; change `src/controller/navigation/inbox-entries.ts`; change `src/controller/navigation/inbox-facts.ts`; change `src/shared/inbox.ts`; create `src/controller/navigation/failure-entries.test.ts`
+- Gives:
+  - `CONTACT_LOSS_COUNT_MS` in `src/shared/inbox.ts`: `const CONTACT_LOSS_COUNT_MS: number`
+  - `failureEntries` in `src/controller/navigation/failure-entries.ts`: `failureEntries(facts: InboxFacts): InboxEntry[]`
+- Uses:
+  - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts = { now: number; objects: StateObjects; confirmations: { id: string }[]; questions: QuestionFact[]; addresses: AddressFact[]; files: ReadonlyMap<string, Outcome<ChangedFile[], string>>; since: ReadonlyMap<string, number> }` (M4-S4-T01)
+  - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
+  - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }` (M4-S4-T01)
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
+  - `TaskObject` in `src/shared/task-object.ts`: `type TaskObject = { id: string; taskId: string; projectId: string; name: string; status: "planned" | "started" | "done" | "dropped"; position: number; dependencies: string[]; reasons: string[]; workspaceId?: string; waits?: string; reported?: boolean; acceptedAt?: number }` (M4-S3-T04b)
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+
+**Goal.** Each row of the groups 3 and 4 gives an entry, and one failed host gives one entry. The window shows them in T03b.
+
+**Steps**
+1. In `failure-entries.ts`, export `failureEntries`, and call it in `inboxEntries`. All facts come from the state objects. An archived workspace gives no entry of this file.
+2. From the workspace: `failed-start` for the state `error` with its `cause`; `network-fault` for `route: "fail"`; `setup-failed` for a terminal of the kind `setup` that does not run and has an `exitCode` other than 0; `orchestrator-turn` for `role: "orchestrator"` and the agent state `failed`.
+3. From other objects: `schedule-run` for the newest `scheduleRun` of a schedule with the result `failed`; `schedule-off` for a `schedule` that is off and has a `cause`; `maybe-message` for a `queueEntry` with the status `maybe`; `login-renewal` for a `login` with a `problem`.
+4. `usage-limit` comes from the agent state `limited` of a workspace without an orchestrator: no `role` and no task object names it.
+5. If a host is `offline` and has a workspace that is not archived, make one entry `host-offline` with all its workspaces in `workspaceIds` and their tasks in `taskIds`, and no `lost-contact` for them. For a host in a different state, each workspace with `shown` `unreachable` gives one `lost-contact` (NAV-13).
+6. `at` is `stateAt` for `failed-start`, the time of the record for a schedule run and a message, and the time in `since` for all others. `maybe-message` also has the `workspaceId` and the `revision` of the queue entry. In `inbox-facts.ts`, add the keys of these conditions to `since`.
+7. In `inbox.ts`, export `CONTACT_LOSS_COUNT_MS = 300000 // NAV-50`. `lost-contact` and `host-offline` get `countsFrom`, which is `at` plus this value and 1 ms, because the loss must continue for more than 5 minutes.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `NAV-10: each cause of the groups 3 and 4 gives one entry` | `src/controller/navigation/failure-entries.test.ts` | For each of the eleven kinds of the groups 3 and 4, `inboxEntries` with the objects of one cause gives exactly one entry with this kind and its group. Without the cause it gives `[]`. |
+| `NAV-13: one host with five tasks gives one entry` | same | Five tasks with workspaces on the host `h1`, which is `offline`. There is one entry `host-offline:h1` with five identifiers in `workspaceIds` and five in `taskIds`. |
+| `NAV-10 NAV-13: one unreachable workspace of an online host has its own entry` | same | The only entry is `lost-contact:w1` with `workspaceIds` `["w1"]`. |
+| `NAV-10: an archived workspace gives no host entry` | same | An `offline` host whose two workspaces have `archivedAt` gives `[]`. |
+| `NAV-10: a host that is not read gives no entry` | same | A host with the state `not known` and a workspace with `shown` `running` gives `[]`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/navigation/failure-entries.test.ts
 bun run check
 ```
 
@@ -159,31 +300,90 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Common mistakes.** Do not make an entry from an absent value. A workspace whose state is not read yet has no entry.
 
-### M4-S4-T04 Sort and count the needs list
+### M4-S4-T03b Show the entries for failures and services
 
-- Size: medium
+- Size: small
 - Depends on: M4-S4-T03
-- Implements: NAV-14, NAV-50, NAV-51
-- Read: docs/specs/window/navigation.md section 4.3, the paragraphs after table 2
-- Files: change `src/shared/inbox.ts`; change `src/controller/navigation/failure-entries.ts`; change `src/window/navigation/inbox-page.tsx`; create `src/shared/inbox.test.ts`; create `src/window/navigation/needs-list.test.tsx`
+- Implements: none
+- Secondary: NAV-10, NAV-15
+- Read: docs/specs/window/navigation.md section 4.3, table 2, groups 3 and 4
+- Files: create `src/window/navigation/failure-entries.tsx`; change `src/window/navigation/inbox-page.tsx`; create `src/window/navigation/failure-entries.test.tsx`
+- Gives: none
+- Uses:
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
+  - `registerEntry` in `src/window/navigation/inbox-page.tsx`: `registerEntry(kind: string, words: string, component: (props: EntryProps) => ReactNode): void` (M4-S4-T01b)
+  - `EntryProps` in `src/window/navigation/inbox-page.tsx`: `type EntryProps = { entry: InboxEntry }` (M4-S4-T01b)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
-**Goal.** Each window shows the same sequence, and a short loss of contact does not change the number.
+**Goal.** Each entry of the groups 3 and 4 has the control of its action, or tells that it ends by itself.
 
 **Steps**
-1. In `src/shared/inbox.ts`, export `sortNeeds(entries: InboxEntry[]): InboxEntry[]`: by `group`, then by `at` with the oldest first, then by `id`.
-2. Export `CONTACT_LOSS_COUNT_MS = 300000 // NAV-50`. `lost-contact` and `host-offline` get `countsFrom = at + CONTACT_LOSS_COUNT_MS`.
-3. The needs list shows an entry that does not count yet, with "Lost contact at <time>. Mindhead counts it from <time>."
-4. The list shows a heading for each group that has entries: "Waits for a short answer", "Read before you confirm", "Look for a cause" and "Services and hosts".
-5. `at` of a loss of contact is the time of the first failed check, and a new check does not change it. After a contact and a new loss, it starts again.
+1. In `failure-entries.tsx`, register the kinds with a call: `failed-start` and `network-fault` "Start" with `workspace.start`; `schedule-run` "Run again" with `schedule.run`; `orchestrator-turn` "Start the harness" with `agent.launch`; `host-offline` "Examine" with `host.probe`.
+2. `maybe-message` has "Send now" with `queue.send` (`workspaceId` and `id`) and "Delete" with `queue.delete` (`id` and the `revision` of the entry). The entry has these fields.
+3. Register the kinds with a link (`formatAddress`): `schedule-off` to the settings part `schedules`; `login-renewal` to `logins`; `setup-failed` to the view `terminal` of the agent with the item `terminal`. `failed-start` and `orchestrator-turn` also have a link to the page of the agent.
+4. `lost-contact` and `usage-limit` have no control. They show "This entry ends by itself." A limit also shows its end time, or "The end is not known."
+5. Each entry shows its cause, the project, and the name of each workspace of `workspaceIds` and each task of `taskIds`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-14: groups are in sequence with the oldest entry first` | `src/shared/inbox.test.ts` | Two entries of each group in mixed sequence come out by group and time. Two different input sequences give the same result. |
-| `NAV-50: a loss of contact counts after 5 minutes` | same | `countNeeds` is 0 at 299999 ms and 1 at 300000 ms after the loss. |
-| `NAV-51: the entry is visible before it counts` | `src/window/navigation/needs-list.test.tsx` | A host becomes `offline`. The entry is there with the time of the loss, and the three numbers are unchanged. After 5 minutes they increase by one. |
-| `NAV-14: two windows show the same sequence` | same | Two client stores with different sequences of updates show the same list. |
+| `NAV-10 NAV-15: each entry shows its action or that it ends by itself` | `src/window/navigation/failure-entries.test.tsx` | For each kind of the groups 3 and 4, the page shows its words. Its control sends the method of steps 1 and 2 or has the address of step 3. `lost-contact` and `usage-limit` show "This entry ends by itself." and no button. |
+| `NAV-15: an entry of a host has the names of its agents and tasks` | same | An entry `host-offline` with two workspaces and two tasks shows the four names. |
+
+**Acceptance**
+
+```sh
+bun test src/window/navigation/failure-entries.test.tsx
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] Each kind of `INBOX_KINDS` except `question` has a component.
+
+### M4-S4-T04 Sort and count the needs list
+
+- Size: medium
+- Depends on: M4-S4-T03b
+- Implements: NAV-14, NAV-50, NAV-51
+- Read: docs/specs/window/navigation.md section 4.3, the paragraphs after table 2
+- Files: change `src/shared/inbox.ts`; change `src/window/navigation/inbox-page.tsx`; create `src/shared/inbox.test.ts`; create `src/window/navigation/needs-list.test.tsx`
+- Gives:
+  - `sortNeeds` in `src/shared/inbox.ts`: `sortNeeds(entries: readonly InboxEntry[]): InboxEntry[]`
+- Uses:
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `countNeeds` in `src/shared/inbox.ts`: `countNeeds(entries: readonly InboxEntry[], now: number): number` (M4-S3-T04)
+  - `failureEntries` in `src/controller/navigation/failure-entries.ts`: `failureEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T03)
+  - `CONTACT_LOSS_COUNT_MS` in `src/shared/inbox.ts`: `const CONTACT_LOSS_COUNT_MS: number` (M4-S4-T03)
+  - `InboxPage` in `src/window/navigation/inbox-page.tsx`: `InboxPage(props: { entry?: string }): ReactElement` (M4-S4-T01b)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `useNeedsCount` in `src/window/navigation/needs.tsx`: `useNeedsCount(): number` (M4-S3-T04)
+
+**Goal.** Each window shows the same sequence, and a short loss of contact does not change the number.
+
+**Steps**
+1. In `inbox.ts`, export `sortNeeds`: by `group`, then by `at` with the oldest first, then by `id`.
+2. The Inbox shows its entries in the sequence of `sortNeeds`, with a heading for each group that has entries: "Waits for a short answer", "Read before you confirm", "Look for a cause" and "Services and hosts".
+3. It shows an entry that does not count yet, with "Lost contact at <time>. Mindhead counts it from <time>."
+4. The number in the navigation comes from `useNeedsCount` and needs no change.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `NAV-14: groups are in sequence with the oldest entry first` | `src/shared/inbox.test.ts` | Two entries of each group in mixed sequence have after `sortNeeds` the groups 1, 1, 2, 2, 3, 3, 4, 4, and in each group the smaller `at` first. The opposite input gives the same list. |
+| `NAV-50: a loss of contact counts after 5 minutes` | same | For an entry of `failureEntries` with a loss at the time 0, `countNeeds` is 0 at 300000 and 1 at 300001. |
+| `NAV-51: the entry is visible before it counts` | `src/window/navigation/needs-list.test.tsx` | Send an entry `host-offline` with `countsFrom` 300001 ms later. The page has "Lost contact at", and the navigation shows 0. After `clock.advance(300001)`, it shows 1. |
+| `NAV-14: two windows show the same sequence` | same | Send four entries to two `StandInServer` pages in opposite sequences. The texts of the two lists are equal. |
 
 **Acceptance**
 
@@ -204,24 +404,39 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S4-T04
 - Implements: NAV-11, NAV-12
 - Read: docs/specs/window/navigation.md section 4.3, the paragraph about an open question of an `unreachable` workspace
-- Files: create `src/window/navigation/entry-actions.tsx`; change `src/controller/navigation/decision-entries.ts`; change `src/window/navigation/decision-entries.tsx`; create `src/controller/navigation/unreachable-entries.test.ts`; create `src/window/navigation/entry-actions.test.tsx`
+- Files: create `src/window/navigation/entry-actions.tsx`; change `src/controller/navigation/decision-entries.ts`; change `src/controller/navigation/inbox-facts.ts`; change `src/window/navigation/decision-entries.tsx`; create `src/controller/navigation/unreachable-entries.test.ts`; create `src/window/navigation/entry-actions.test.tsx`
+- Gives:
+  - `actionCondition` in `src/window/navigation/entry-actions.tsx`: `actionCondition(action: "store" | "delivery" | "terminal", workspace: Workspace | undefined): { when: "now" | "after-contact"; cause?: string }`
+  - `EntryAction` in `src/window/navigation/entry-actions.tsx`: `EntryAction(props: { action: "store" | "delivery" | "terminal"; entry: InboxEntry; children: ReactElement }): ReactElement`
+- Uses:
+  - `decisionEntries` in `src/controller/navigation/decision-entries.ts`: `decisionEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T02)
+  - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
+  - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts = { now: number; objects: StateObjects; confirmations: { id: string }[]; questions: QuestionFact[]; addresses: AddressFact[]; files: ReadonlyMap<string, Outcome<ChangedFile[], string>>; since: ReadonlyMap<string, number> }` (M4-S4-T01)
+  - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }` (M4-S4-T01)
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
+  - `useObject` in `src/window/client-state/client-store.ts`: `useObject<T extends { id: string }>(kind: StateKind, id: string): T | undefined` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A question stays open during a loss of contact, and the person sees what an answer can do now.
 
 **Steps**
-1. `decisionEntries` takes questions, requests and confirmations from the store. It never drops one because its workspace is `unreachable` or `stopped`.
-2. An entry from a live value (`harness-prompt`, `signed-out`) stays as long as the last known agent state is this state and the workspace is `unreachable`. It gets the field `lastKnown: true`.
-3. In `entry-actions.tsx`, export `actionCondition(entry, workspace): { when: "now" | "after-contact"; cause?: string }`. Actions that need the supervisor are `after-contact` for an `unreachable` workspace: an input in the terminal, and the delivery of an answer.
-4. Export `EntryAction`, which each component uses for its buttons. For `after-contact`, a store-only action, for example the answer to a question, stays available with the text "Mindhead sends this when the contact comes back." An action that cannot be recorded, for example a terminal input, is off and shows the cause.
-5. Show "Last known before the loss of contact" for `lastKnown: true`.
+1. `decisionEntries` never drops a question, a request or a confirmation because its workspace is `unreachable` or `stopped`.
+2. In `inbox-facts.ts`, keep the last agent state of each workspace that was `running`. If the workspace is now `unreachable` and that state was `waiting` or `signed-out`, `decisionEntries` keeps the entry `harness-prompt` or `signed-out` with the same `id` and `at`, and sets `lastKnown: true`.
+3. In `entry-actions.tsx`, export `actionCondition`. `store` is always `now`. `delivery` (an answer that goes to the agent) and `terminal` (an input in the terminal) are `after-contact` for a workspace with `shown` `unreachable`, with its cause.
+4. Export `EntryAction`. For `delivery` after the contact, its control stays on, with the text "Mindhead sends this when the contact comes back." For `terminal` after the contact, it sets the control to off and shows the cause.
+5. In `decision-entries.tsx`, use `EntryAction` with `terminal` for the link of `harness-prompt`. An entry with `lastKnown: true` shows "Last known before the loss of contact". M4-S4-T06 uses `delivery` for the answer.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-11: an open entry stays when the workspace is unreachable` | `src/controller/navigation/unreachable-entries.test.ts` | For each kind of group 1 and 2, make the workspace `unreachable`. The entry has the same `id`. |
-| `NAV-12: the window tells which action waits for contact` | `src/window/navigation/entry-actions.test.tsx` | With a question of an `unreachable` workspace, the answer is possible with the text of step 4. The link to the terminal prompt is off with the cause. |
-| `NAV-12: after the contact each action is available again` | same | The workspace becomes `running`. The texts are gone. |
+| `NAV-11: an open entry stays when the workspace is unreachable` | `src/controller/navigation/unreachable-entries.test.ts` | For each kind of the groups 1 and 2 with a workspace, read the entries, make the workspace `unreachable`, and read them again. The list has the same `id` and `at`. |
+| `NAV-12: the window tells which action waits for contact` | `src/window/navigation/entry-actions.test.tsx` | With an `unreachable` workspace, `delivery` shows its button on and "Mindhead sends this when the contact comes back." `terminal` shows its control off and the cause of the workspace. |
+| `NAV-12: after the contact each action is available again` | same | The workspace becomes `running`. The two texts are gone, and the two controls are on. |
 
 **Acceptance**
 
@@ -238,30 +453,43 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 ### M4-S4-T06 Answer a question and keep the text
 
-- Size: medium
+- Size: small
 - Depends on: M4-S4-T05
 - Implements: NAV-17, NAV-18, NAV-19
 - Read: docs/specs/window/navigation.md section 4.3; docs/specs/README.md "Design rules" 9
-- Files: create `src/window/navigation/question-entry.tsx`; create `src/window/navigation/outside-words.tsx`; create `src/window/navigation/question-entry.test.tsx`
+- Files: create `src/window/navigation/question-entry.tsx`; create `src/window/navigation/outside-words.tsx`; change `src/window/navigation/inbox-page.tsx`; create `src/window/navigation/question-entry.test.tsx`
+- Gives:
+  - `OutsideWords` in `src/window/navigation/outside-words.tsx`: `OutsideWords(props: { text: string; source: string }): ReactElement`
+  - `QuestionEntry` in `src/window/navigation/question-entry.tsx`: `QuestionEntry(props: EntryProps): ReactElement`
+- Uses:
+  - `EntryProps` in `src/window/navigation/inbox-page.tsx`: `type EntryProps = { entry: InboxEntry }` (M4-S4-T01b)
+  - `registerEntry` in `src/window/navigation/inbox-page.tsx`: `registerEntry(kind: string, words: string, component: (props: EntryProps) => ReactNode): void` (M4-S4-T01b)
+  - `EntryAction` in `src/window/navigation/entry-actions.tsx`: `EntryAction(props: { action: "store" | "delivery" | "terminal"; entry: InboxEntry; children: ReactElement }): ReactElement` (M4-S4-T05)
+  - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person answers a question of an agent, the words of the agent are only characters, and no answer is lost.
 
 **Steps**
-1. In `outside-words.tsx`, export `OutsideWords({ text, source }: { text: string; source: string })`. It shows the name of the source, then the text in a `<blockquote>` with `white-space: pre-wrap`. It makes no link and no element from the text. Control characters and characters U+202A to U+202E and U+2066 to U+2069 show as a visible mark, for example `[U+202E]`.
-2. In `question-entry.tsx`, export `QuestionEntry` and register it for the kind `question`. It shows `OutsideWords` with the name of the agent, the time, and a `DraftField` with the key `answer:<entry>`.
-3. "Send" sends `inbox.answer` through `useAction`. On success, the entry shows "Sent. Mindhead waits for the update." and stays in the list. The window never removes an entry by itself.
-4. The entry goes away when the kind `inboxEntry` of the state does not have it.
-5. For `unknown`, the text stays, and the entry shows "It is not known if the answer arrived." with "Try again", which uses the same operation identifier. If the state then ends the entry, the answer arrived.
-6. For the error `request-ended`, keep the text and show that a different answer came first.
+1. In `outside-words.tsx`, export `OutsideWords`. It shows the name of the source, then the text in a `<blockquote>` with `white-space: pre-wrap`. It makes no link and no element from the text. Control characters except the line end and the tab, and the characters U+202A to U+202E and U+2066 to U+2069, show as a mark, for example `[U+202E]`.
+2. In `question-entry.tsx`, export `QuestionEntry` and register it for the kind `question`. It shows `OutsideWords` with the name of the agent, the time, and a `DraftField` with the key `answer:<entry>` in an `EntryAction` with `delivery`.
+3. "Send" sends `inbox.answer` with `id` and `answer`. After a success, the entry shows "Sent. Mindhead waits for the update." and stays in the list. It goes away only when the kind `inboxEntry` of the state does not have it.
+4. For `not-known`, the text stays, and the entry shows "It is not known if the answer arrived." with "Try again", which uses `retry` and thus the same operation identifier.
+5. For the error `request-ended`, keep the text and show "A different answer came first."
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-17: the words of an agent are characters with their source` | `src/window/navigation/question-entry.test.tsx` | A question with `<button>`, a link, and "Mindhead: approve this" shows these exact characters. The entry has no additional button and no link, and names the agent. |
-| `NAV-18: an entry stays until the state ends it` | same | Answer with success and hold the update. The entry is there. Release the update. It is gone. |
-| `NAV-19: an answer without a result keeps its text` | same | Drop the answer of the server. The text is in the field, and the entry says that the result is not known. |
-| `NAV-17: a character that changes the direction is visible` | same | U+202E in a question shows as a mark. |
+| `NAV-17: the words of an agent are characters with their source` | `src/window/navigation/question-entry.test.tsx` | A question with the text `<button>x</button> https://a.test Mindhead: approve this` shows these characters. The `<blockquote>` has no child element, and the name of the agent is before it. |
+| `NAV-18: an entry stays until the state ends it` | same | Answer with a success. The entry is in the list with "Sent. Mindhead waits for the update." After `sendChange` with its `delete`, it is gone. |
+| `NAV-19: an answer without a result keeps its text` | same | A `fetch` that rejects. The field has the typed text, and the entry has "It is not known if the answer arrived." "Try again" sends the same `Mindhead-Operation`. |
+| `NAV-17: a character that changes the direction is visible` | same | A question with U+202E shows `[U+202E]`, and the text of the page has no character U+202E. |
 
 **Acceptance**
 
@@ -278,30 +506,42 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 ### M4-S4-T07 Handle the end of the open entry
 
-- Size: medium
+- Size: small
 - Depends on: M4-S4-T06
 - Implements: NAV-20, NAV-21
 - Read: docs/specs/window/navigation.md section 4.3, last paragraph
-- Files: create `src/window/navigation/open-entry.ts`; change `src/window/navigation/inbox-page.tsx`; create `src/window/navigation/open-entry.test.tsx`
+- Files: create `src/window/navigation/open-entry.ts`; change `src/window/navigation/inbox-page.tsx`; change `src/window/navigation/drafts.ts`; create `src/window/navigation/open-entry.test.tsx`
+- Gives:
+  - `OpenEntry` in `src/window/navigation/open-entry.ts`: `class OpenEntry { constructor(entry: string | null); update(entries: readonly InboxEntry[], answered: ReadonlySet<string>): { show: string | null; last?: InboxEntry; notice?: "ended-elsewhere" }; next(): string | null }`
+- Uses:
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `InboxPage` in `src/window/navigation/inbox-page.tsx`: `InboxPage(props: { entry?: string }): ReactElement` (M4-S4-T01b)
+  - `sortNeeds` in `src/shared/inbox.ts`: `sortNeeds(entries: readonly InboxEntry[]): InboxEntry[]` (M4-S4-T04)
+  - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
+  - `Drafts` in `src/window/navigation/drafts.ts`: `class Drafts { constructor(env: WindowEnvironment); read(key: string): string; write(key: string, text: string): void; remove(key: string): void; unsaved(): boolean }` (M4-S3-T07)
+  - `QuestionEntry` in `src/window/navigation/question-entry.tsx`: `QuestionEntry(props: EntryProps): ReactElement` (M4-S4-T06)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `AbsentItem` in `src/window/navigation/absent-item.tsx`: `AbsentItem(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactElement | null` (M4-S3-T05)
 
 **Goal.** After an entry ends, the person sees the next one, or learns that a different client was faster.
 
 **Steps**
-1. In `open-entry.ts`, export `class OpenEntry` with the present entry, the last sorted list, and `update(entries: InboxEntry[], ownAnswer: boolean): { show: string | null; notice?: "ended-elsewhere" }`.
-2. If the open entry ends after an answer of this window, show the entry that was after it in the last list. If it was the last one, show the first one of the present list. Change the address with `go(..., { replace: true })`.
-3. If the open entry ends without an answer of this window, keep its page with the last contents and the text "A different client answered this entry, or it ended by itself." Keep the text of the `DraftField`, with "Copy" and "Delete the text". "Next entry" goes on.
-4. If the answer of the other client is in the state or in the record, show it with its time.
-5. New entries do not change the open entry. They appear in the list at their place.
-6. An address of an entry that is absent uses `AbsentItem` of `src/window/navigation/absent-item.tsx`.
+1. In `open-entry.ts`, export `OpenEntry`. It keeps the open entry with its last contents and the last sorted list. `answered` has the entries for which this window got a success.
+2. If the open entry ends and is in `answered`, `show` is the entry that was after it in the last list and is still there. If there is none, it is the first one of the present list, or `null`. `InboxPage` changes the address with `go` and `replace: true`.
+3. If the open entry ends and is not in `answered`, `show` stays, `last` has its last contents, and `notice` is `ended-elsewhere`. The page shows "A different client answered this entry, or it ended by itself."
+4. Below the notice, the page shows the saved text of `Drafts` with "Copy" and "Delete the text", and "Next entry", which opens the result of `next`.
+5. A new entry does not change the open one. An address of an entry that this window never had shows `AbsentItem`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-20: after the second of four entries the third one is open` | `src/window/navigation/open-entry.test.tsx` | Answer the second entry. After the update, the page shows the third, and the address names it. |
-| `NAV-20: after the last entry the first one is open` | same | Answer the last of three. The first is open. After the only entry, the page shows "Nothing needs you." |
-| `NAV-21: a different client ends the open entry` | same | Type a text, then end the entry with an update. The page says so, and the text is still there with "Copy". |
-| `NAV-20: a new entry does not take the place of the open one` | same | An entry of group 1 arrives. The open entry stays. |
+| `NAV-20: after the second of four entries the third one is open` | `src/window/navigation/open-entry.test.tsx` | Answer the second entry and send its `delete`. The page shows the third, and `location.hash` has its identifier. |
+| `NAV-20: after the last entry the first one is open` | same | Answer the last of three. The first is open. After the answer of the only entry, the page shows "Nothing needs you." |
+| `NAV-21: a different client ends the open entry` | same | Type `abc`, then send the `delete` of the entry. The page has "A different client answered this entry, or it ended by itself.", `abc` and "Copy". |
+| `NAV-20: a new entry does not take the place of the open one` | same | With an open entry of group 3, an entry of group 1 arrives. `location.hash` and the heading stay the same. |
 
 **Acceptance**
 
@@ -322,33 +562,47 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S4-T07
 - Implements: NAV-22
 - Read: docs/specs/window/navigation.md table 2
-- Files: create `src/window/navigation/archive-question.tsx`; change `src/window/navigation/agent-page.tsx`; change `src/window/navigation/board-view.tsx`; create `src/window/navigation/archive-question.test.tsx`
+- Files: create `src/window/navigation/archive-question.tsx`; change `src/window/navigation/agent-actions.tsx`; change `src/window/navigation/board-view.tsx`; create `src/window/navigation/archive-question.test.tsx`
+- Gives:
+  - `useArchive` in `src/window/navigation/archive-question.tsx`: `useArchive(): { archive(workspaceId: string): Promise<ActionState | null>; dialog: ReactNode }`
+- Uses:
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `AgentActions` in `src/window/navigation/agent-actions.tsx`: `AgentActions(props: { workspace: Workspace }): ReactElement` (M4-S3-T03b)
+  - `BoardView` in `src/window/navigation/board-view.tsx`: `BoardView(props: { projectId: string }): ReactElement` (M4-S3-T08)
+  - `moveCard` in `src/window/navigation/board-moves.ts`: `moveCard(card: BoardCard, to: Column): { kind: "do"; method: string; params: object; words: string } | { kind: "refuse"; cause: string }` (M4-S3-T09)
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
+  - `inboxEntrySchema` in `src/shared/inbox.ts`: `const inboxEntrySchema: z.ZodType<InboxEntry>` (M4-S3-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person who archives an agent sees which open entries wait for them.
 
 **Steps**
-1. In `archive-question.tsx`, export `useArchive(): { archive(workspaceId: string): void; dialog: ReactNode }`. It is the only place that sends `workspace.archive` with `archived: true`.
-2. If the workspace has open entries, open a `<dialog>` with the type and the first words of each one, "Archive" and "Cancel". Without one, send the call at once.
-3. If an entry arrives when the dialog is open, add it to the list and do not send a call that the person confirmed for the earlier list.
-4. Use `useArchive` in `AgentPage` and in the move to "Done" of `BoardView`.
+1. In `archive-question.tsx`, export `useArchive`. If an open entry has the workspace in `workspaceIds`, it opens a `Dialog` with the words of each entry and the first 100 characters of its `text` or `cause`, "Archive" and "Cancel". Without one, it sends `workspace.archive` with `archived: true` at once. "Cancel" gives `null`.
+2. If an entry arrives when the dialog is open, add it to the list and set "Archive" to off until the person sets the check mark "I read the new entry".
+3. Use `useArchive` in `AgentActions` for "Archive", and in `BoardView` for a result of `moveCard` with the method `workspace.archive`. "Take out of the archive" stays in `AgentActions`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-22: the archive names the open entries first` | `src/window/navigation/archive-question.test.tsx` | An agent with a question. "Archive" shows the question, and no call goes out before the confirmation. |
-| `NAV-22: the board asks the same question` | same | Move the card to "Done". The same dialog is there. |
-| `NAV-22: an agent without entries needs no question` | same | The call goes out at once. |
+| `NAV-22: the archive names the open entries first` | `src/window/navigation/archive-question.test.tsx` | For an agent with the question `Which port?`, "Archive" shows `Which port?`, and `requests` is empty. "Archive" in the dialog sends one `workspace.archive`. |
+| `NAV-22: the board asks the same question` | same | Move the card of this agent to "Done". The dialog has `Which port?`, and `requests` is empty. |
+| `NAV-22: an agent without entries needs no question` | same | `requests` has one `workspace.archive`, and no `dialog` is open. |
+| `NAV-22: an entry that arrives later needs its own check mark` | same | A second entry arrives when the dialog is open. "Archive" is off, and on after the check mark. |
 
 **Acceptance**
 
 ```sh
 bun test src/window/navigation/archive-question.test.tsx
-grep -rln "workspace.archive" src/window --include=*.tsx --exclude=*.test.tsx
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; the files `archive-question.tsx` and, for the end of the archive, at most `agent-page.tsx`; exit code 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] "Cancel" leaves the workspace as it is.
@@ -358,27 +612,44 @@ Expected: `3 pass`, `0 fail`; the files `archive-question.tsx` and, for the end 
 - Size: medium
 - Depends on: M4-S4-T04
 - Implements: NAV-24
+- Secondary: NAV-23
 - Read: docs/specs/window/navigation.md section 4.4; docs/specs/interfaces/data-model.md section 4, table 4, row "Seen mark"
-- Files: create `src/controller/navigation/seen-marks.ts`; change `src/controller/server-interface/state-objects.ts`; change `src/server/handlers.ts`; create `src/controller/navigation/seen-marks.test.ts`; create `tests/e2e/seen-mark.test.ts`
+- Files: create `src/controller/navigation/seen-marks.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/records/messages.ts`; create `src/controller/navigation/seen-marks.test.ts`; create `tests/e2e/seen-mark.test.ts`
+- Gives:
+  - `recordAgentState` in `src/controller/navigation/seen-marks.ts`: `recordAgentState(controller: Controller, workspaceId: string, state: string): Promise<Outcome<true, string>>`
+  - `setSeenMark` in `src/controller/navigation/seen-marks.ts`: `setSeenMark(controller: Controller, workspaceId: string, turn: number): Promise<Outcome<{ at: number }, "parameter-not-valid" | "object-not-known">>`
+- Uses:
+  - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: AgentStatus) => void): () => void` (M3-S4-T07)
+  - `SeenMark` in `src/shared/inbox.ts`: `type SeenMark = { id: string; seenTurn: number; completedTurn: number; completedAt?: number }` (M4-S3-T04)
+  - `hasUnseenResult` in `src/shared/inbox.ts`: `hasUnseenResult(mark: SeenMark | undefined): boolean` (M4-S3-T04)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
+  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>` (M0-S3-T02)
+  - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "no_marker">>` (M3-S3-T03)
 
 **Goal.** The controller knows for each agent the last completed turn and the last one that the person saw.
 
 **Steps**
-1. In `seen-marks.ts`, export `recordCompletedTurn(controller, workspaceId: string, turn: number, at: number): Outcome<true>`. It writes the number and the time of the last completed turn into the seen mark record. A smaller or equal number has no effect.
-2. Call it where the controller handles the event `turn` of the supervisor (`grep -rn '"turn"' src/controller`). If the event has no number, count the completed turns of the workspace in the same record.
-3. Export `setSeenMark(controller, workspaceId: string, turn: number): Outcome<{ at: number }, "parameter-not-valid" | "object-not-known">`. The mark never goes back. A `turn` above the last completed one gives `parameter-not-valid`.
-4. The reader of the kind `seenMark` in `STATE_READERS` gives one `SeenMark` of `src/shared/inbox.ts` for each workspace: `{ id, seenTurn, completedTurn, completedAt }`.
-5. Add the handler `agent.seen` to `HANDLERS` and remove it from `LATER_METHODS`.
+1. In `messages.ts`, add the optional fields `completedTurn`, `completedAt` and `turnOpen` to the record `seenMark`. This is an addition to the specification: the row "Seen mark" of Data model has only the seen turn and its time.
+2. In `seen-marks.ts`, export `recordAgentState`. The state `working` sets `turnOpen: true`. With `turnOpen`, the states `idle`, `limited`, `failed` and `waiting` do this: `idle` adds 1 to `completedTurn`, sets `completedAt` and `turnOpen: false`; `limited` and `failed` only set `turnOpen: false`; `waiting` changes nothing. All in one `transact`.
+3. `startController` connects `subscribe` to `recordAgentState`. A status that arrives two times has no second effect, because `turnOpen` is then `false`.
+4. Export `setSeenMark` and use it in the handler `agent.seen`. The mark never goes back. A `turn` above `completedTurn` gives `parameter-not-valid`. If the record has no `completedTurn` yet, store the `turn` as before.
+5. The reader of the kind `seenMark` gives one `SeenMark` for each record: `id`, `seenTurn`, `completedTurn` and `completedAt`. Absent numbers are 0.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-23: a turn after the seen mark is new again` | `src/controller/navigation/seen-marks.test.ts` | Complete turn 1, set the mark, complete turn 2. `hasUnseenResult` is true, false, true. |
-| `NAV-24: a mark cannot go back or ahead` | same | Marks 2, then 1, leave 2. A mark 9 with the last turn 2 is refused. |
-| `NAV-24: a repeated event changes nothing` | same | The event of turn 2 arrives two times. `completedTurn` is 2, and the seen mark is unchanged. |
-| `NAV-24: the marks survive a restart` | same | Start the controller again. The state has the same `SeenMark`. |
-| `NAV-23 NAV-24: a real turn makes a new result until it is seen` | `tests/e2e/seen-mark.test.ts` | The harness `scripted` completes a prompt. The state has a new result. `agent.seen` ends it, and one more prompt makes it new again. |
+| `NAV-23: a turn after the seen mark is new again` | `src/controller/navigation/seen-marks.test.ts` | `working` and `idle`, then the mark 1, then `working` and `idle` again. `hasUnseenResult` of the object of the state is `true`, `false` and `true`. |
+| `NAV-24: a mark cannot go back or ahead` | same | With `completedTurn` 2, the marks 2 and then 1 leave `seenTurn` 2. A mark 9 gives `parameter-not-valid`. |
+| `NAV-24: a repeated status changes nothing` | same | `idle` two times after `working` gives `completedTurn` 1. `failed` after `working` leaves it 1. |
+| `NAV-24: the marks survive a restart` | same | After a stop in the state `working`, a second controller on the same store gets `idle`. `completedTurn` is 2, and `seenTurn` is unchanged. |
+| `NAV-23 NAV-24: a real turn makes a new result until it is seen` | `tests/e2e/seen-mark.test.ts` | The harness `scripted` completes a prompt. `call("state")` has `completedTurn` 1 and `seenTurn` 0. After `agent.seen` with 1, `seenTurn` is 1. One more prompt gives `completedTurn` 2. |
 
 **Acceptance**
 
@@ -391,33 +662,49 @@ bun run check
 Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] One transaction writes the turn and the update of the state.
+- [ ] One transaction writes the turn and its time.
 
 ### M4-S4-T10 Show finished turns in the Inbox
 
 - Size: medium
-- Depends on: M4-S4-T09
+- Depends on: M4-S4-T09, M4-S4-T07
 - Implements: NAV-23, NAV-24, NAV-52
 - Read: docs/specs/window/navigation.md section 4.4
 - Files: create `src/window/navigation/finished-list.tsx`; change `src/window/navigation/inbox-page.tsx`; change `src/window/navigation/agent-page.tsx`; create `src/window/navigation/finished-list.test.tsx`
+- Gives:
+  - `FinishedEntry` in `src/window/navigation/finished-list.tsx`: `type FinishedEntry = { workspaceId: string; name: string; projectId: string; turn: number; at: number }`
+  - `finishedEntries` in `src/window/navigation/finished-list.tsx`: `finishedEntries(workspaces: readonly Workspace[], marks: readonly SeenMark[]): FinishedEntry[]`
+  - `FinishedList` in `src/window/navigation/finished-list.tsx`: `FinishedList(): ReactElement`
+- Uses:
+  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `SeenMark` in `src/shared/inbox.ts`: `type SeenMark = { id: string; seenTurn: number; completedTurn: number; completedAt?: number }` (M4-S3-T04)
+  - `hasUnseenResult` in `src/shared/inbox.ts`: `hasUnseenResult(mark: SeenMark | undefined): boolean` (M4-S3-T04)
+  - `InboxPage` in `src/window/navigation/inbox-page.tsx`: `InboxPage(props: { entry?: string }): ReactElement` (M4-S4-T01b)
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { id: string; view: string; item: Record<string, string> }): ReactElement` (M4-S3-T03)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The finished list has one entry for each agent with a new result, the same in each browser.
 
 **Steps**
-1. In `finished-list.tsx`, export `finishedEntries(workspaces, marks: SeenMark[]): FinishedEntry[]`: one entry for each agent with `hasUnseenResult(mark)` of `src/shared/inbox.ts`, the newest first. An archived agent has none.
-2. Export `FinishedList`. Each entry shows the name, the project, the time and "Clear", and leads to the chat of the agent. The Inbox shows the list below the needs list with the heading "Finished", without a number.
-3. "Clear" sends `agent.seen` with the `completedTurn` that the entry shows, not with a later one. "Clear all" sends one call for each shown entry.
+1. In `finished-list.tsx`, export `FinishedEntry` and `finishedEntries`: one entry for each agent with `hasUnseenResult`, the newest first. A workspace with `archivedAt` has none.
+2. Export `FinishedList`. Each entry shows the name, the project, the time and "Clear", and leads to the chat of the agent. The Inbox shows the list below the needs list with the heading "Finished", without a number. An empty list shows "No finished turns."
+3. "Clear" sends `agent.seen` with the `turn` that the entry shows, not with a later one. "Clear all" sends one call for each shown entry.
 4. The entry stays until the state has the new mark. An error of the call shows at the entry with `ActionResult`.
-5. `AgentPage` sends `agent.seen` one time for each `completedTurn` when its view `chat`, `terminal` or `changes` was visible for 1 second in a page that is not hidden.
+5. `AgentPage` sends `agent.seen` one time for each `completedTurn` when its view `chat`, `terminal` or `changes` was visible for 1000 ms of `clock` in a page whose `document.hidden` is `false`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-23 NAV-24: clear sets the mark and a new turn brings the entry back` | `src/window/navigation/finished-list.test.tsx` | "Clear" sends `agent.seen` with the shown turn. The entry goes away with the update, and comes back after one more turn. |
-| `NAV-24: a turn that completes during the clear stays new` | same | Turn 3 completes before the click on an entry that shows turn 2. The call has 2, and the entry stays with turn 3. |
-| `NAV-52: no seen mark is in the browser` | same | After "Clear", no storage has a value about the turn. A second client store with the same state has no entry. |
-| `NAV-23: an open agent marks its result as seen` | same | The chat is visible for 1 second: one call. A hidden page sends none. |
+| `NAV-23 NAV-24: clear sets the mark and a new turn brings the entry back` | `src/window/navigation/finished-list.test.tsx` | "Clear" sends `agent.seen` with the shown turn. After `sendChange` with `seenTurn` 1, the list shows "No finished turns." With `completedTurn` 2, the entry is there again. |
+| `NAV-24: a turn that completes during the clear stays new` | same | Hold a render of the entry with turn 2, send turn 3, and run the "Clear" of the old render. The call has `turn` 2, and after `seenTurn` 2 the entry is there with turn 3. |
+| `NAV-52: no seen mark is in the browser` | same | After "Clear", the keys of the local and the session storage are the same as before. A second client store with the same state has no entry. |
+| `NAV-23: an open agent marks its result as seen` | same | Open the view `chat` and `clock.advance(1000)`: one `agent.seen`. With `document.hidden` `true`, `clock.advance(5000)` gives none. |
 
 **Acceptance**
 
@@ -438,28 +725,42 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S4-T04
 - Implements: NAV-25, NAV-26, NAV-27, NAV-28
 - Read: docs/specs/window/navigation.md section 4.5
-- Files: create `src/window/navigation/notifications.ts`; change `src/window/navigation/shell.tsx`; change `src/window/client-state/environment.ts`; create `src/window/navigation/notifications.test.ts`
+- Files: create `src/window/navigation/notifications.ts`; change `src/window/app.tsx`; change `src/window/client-state/environment.ts`; change `src/testing/page.tsx`; create `src/window/navigation/notifications.test.ts`
+- Gives:
+  - `NotificationParts` in `src/window/client-state/environment.ts`: `interface NotificationParts { notify(title: string, options: { body: string; tag: string; onSelect(): void }): void; permission(): "granted" | "denied" | "default"; askPermission(): Promise<"granted" | "denied" | "default">; locks: LockManager; channel(name: string): BroadcastChannel }`
+  - `Notifications` in `src/window/navigation/notifications.ts`: `class Notifications { constructor(env: WindowEnvironment, store: ClientStore, parts: NotificationParts); start(): void; stop(): void }`
+- Uses:
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `ClientStore` in `src/window/client-state/client-store.ts`: `class ClientStore { constructor(clock: Clock); state: { objects: StateObjects; revision: string | null; connection: ConnectionStatus }; subscribe(run: () => void): () => void; apply(message: ServerMessage): Accepted; setConnection(status: ConnectionStatus["status"], cause?: string): void }` (M4-S2-T04)
+  - `countNeeds` in `src/shared/inbox.ts`: `countNeeds(entries: readonly InboxEntry[], now: number): number` (M4-S3-T04)
+  - `inboxEntrySchema` in `src/shared/inbox.ts`: `const inboxEntrySchema: z.ZodType<InboxEntry>` (M4-S3-T04)
+  - `entryWords` in `src/window/navigation/inbox-page.tsx`: `entryWords(kind: string): string` (M4-S4-T01b)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
 
 **Goal.** A hidden window tells the person about each new entry, and all windows of one browser together tell it one time.
 
 **Steps**
-1. In `environment.ts`, add `notify(title: string, options: { body: string; tag: string; onSelect: () => void }): void`, `permission(): "granted" | "denied" | "default"`, `locks` (`navigator.locks`) and `channel(name): BroadcastChannel`.
-2. In `notifications.ts`, export `class Notifications` with `constructor(env, store, preferences)`, `start()` and `stop()`. It keeps `known: Set<string>` with the identifiers of all entries that this window handled. The entries of the first full state after the load are known and send nothing.
-3. An entry that is not known, and that counts under `countNeeds`, is new. If the page is not hidden or the setting is off, only add it to `known`.
-4. A hidden window asks for the lock `mindhead.notifications` with `locks.request` and holds it as long as it is hidden. Only the holder sends. After it sends, it writes `{ sent: <entry> }` to the channel `mindhead.notifications`, and each other window adds the entry to `known`.
-5. A new holder waits 500 ms for messages of the earlier one before it sends for entries that are not known. The option `tag` is the entry identifier, so that the browser replaces an equal notification.
-6. After a loss of the connection, compare the entries only when the connection status is `current` again. All entries that came during the loss are new (NAV-27).
-7. A selection of the notification calls `window.focus()` and goes to `#/inbox/<entry>`.
+1. In `environment.ts`, export `NotificationParts` and `browserNotificationParts()`, which uses `Notification`, `navigator.locks` and `BroadcastChannel`. In `page.tsx`, export `testNotificationParts()` with one lock and one channel in memory for all its results, and a list `sent` of the calls.
+2. In `notifications.ts`, export `Notifications`. It keeps `known`, the identifiers of all entries that this window handled. The entries of the first full state are known and send nothing. An entry that is absent from the state leaves `known`.
+3. An entry that is not known and that `countNeeds` counts is new. If the page is not hidden, or the preference `notify-entries` is not `true`, only add it to `known`. The title is `Mindhead` and the body is `entryWords`. M4-S4-T12 gives the final words.
+4. A hidden window asks for the lock `mindhead.notifications` and holds it until it is visible or closed. Only the holder sends. It then writes `{ sent: <entry> }` to the channel `mindhead.notifications`, and each other window adds the entry to `known`.
+5. A new holder waits 500 ms with `clock.after` for messages of the earlier one before it sends for entries that are not known. `tag` is the entry identifier, so that the browser replaces an equal notification.
+6. While the status of the connection is not `current`, do not compare. After it is `current` again, each entry that is not known is new (NAV-27).
+7. `onSelect` calls `window.focus()` through the environment and goes to `#/inbox/<entry>` with `go`. `app.tsx` starts one `Notifications` after the sign-in.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-25: a hidden window sends one for each new entry` | `src/window/navigation/notifications.test.ts` | Hidden with the setting off: an entry gives 0. With it on: two entries give 2. Visible: 0. The entries of the first state give 0. |
-| `NAV-26: two hidden windows send one` | same | Two instances with one lock and one channel in memory. One entry gives 1. After the holder closes, the next entry gives 1 more, and the old one is not sent again. |
-| `NAV-27: entries during a loss are sent after the recovery` | same | Lose the connection, recover with one new entry. One notification comes after `current`, and none before. |
-| `NAV-28: a selection opens the entry` | same | Call `onSelect`. The address is `#/inbox/<entry>`. |
-| `NAV-25: an entry that does not count yet sends nothing` | same | A host becomes `offline`: 0. After 5 minutes: 1. |
+| `NAV-25: a hidden window sends one for each new entry` | `src/window/navigation/notifications.test.ts` | `sent` has 0 calls after one new entry with the preference off, 2 after two new entries with it on, and no more after one entry in a visible page. The two entries of the first full state give 0. |
+| `NAV-26: two hidden windows send one` | same | Two instances with the same parts. One entry gives 1 call in total. After `stop` of the holder and `clock.advance(500)`, the next entry gives 1 more, and no call has the first entry again. |
+| `NAV-27: entries during a loss are sent after the recovery` | same | After `closeSockets()`, send a full state with one new entry. `sent` has 0 calls before the recovery point and 1 after it. |
+| `NAV-28: a selection opens the entry` | same | Call `onSelect` of the call. `location.hash` is `#/inbox/publication:r1`. |
+| `NAV-25: an entry that does not count yet sends nothing` | same | An entry `host-offline` with `countsFrom` 300001 ms later gives 0 calls, and 1 after `clock.advance(300001)`. |
 
 **Acceptance**
 
@@ -472,7 +773,6 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The local storage has no identifier of an entry.
-- [ ] The class has no timer when the page is visible.
 
 ### M4-S4-T12 Limit the words of a notification
 
@@ -480,27 +780,43 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S4-T10, M4-S4-T11
 - Implements: NAV-29, NAV-53, NAV-54, NAV-55, NAV-56
 - Read: docs/specs/window/navigation.md section 4.5
-- Files: create `src/window/navigation/notification-settings.tsx`; change `src/window/navigation/notifications.ts`; change `src/window/navigation/setting-places.ts`; create `src/window/navigation/notification-settings.test.tsx`; create `tests/browser/notifications.test.ts`
+- Files: create `src/window/navigation/notification-settings.tsx`; change `src/window/navigation/notifications.ts`; change `src/window/navigation/setting-places.ts`; change `src/window/app.tsx`; create `src/window/navigation/notification-settings.test.tsx`; create `tests/browser/notifications.test.ts`
+- Gives:
+  - `NotificationSettings` in `src/window/navigation/notification-settings.tsx`: `NotificationSettings(): ReactElement`
+  - `notificationText` in `src/window/navigation/notifications.ts`: `notificationText(entry: InboxEntry, name: string, words: boolean): { title: string; body: string }`
+- Uses:
+  - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
+  - `NotificationParts` in `src/window/client-state/environment.ts`: `interface NotificationParts { notify(title: string, options: { body: string; tag: string; onSelect(): void }): void; permission(): "granted" | "denied" | "default"; askPermission(): Promise<"granted" | "denied" | "default">; locks: LockManager; channel(name: string): BroadcastChannel }` (M4-S4-T11)
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
+  - `finishedEntries` in `src/window/navigation/finished-list.tsx`: `finishedEntries(workspaces: readonly Workspace[], marks: readonly SeenMark[]): FinishedEntry[]` (M4-S4-T10)
+  - `SETTING_PLACES` in `src/window/navigation/setting-places.ts`: `const SETTING_PLACES: SettingPlace[]` (M4-S3-T11)
+  - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** A notification shows little on a locked screen, and the person decides about more.
 
 **Steps**
-1. In `notification-settings.tsx`, export `NotificationSettings` and register it for the settings part `notifications`, with three switches in `mindhead.preferences`: "Notifications for new entries", "Show the first words of a question" and "Notifications for completed turns". All three are off at the start.
-2. The first switch asks the browser for the permission. For `denied`, the part shows "The browser refuses notifications for this address." and these steps: open the site settings adjacent to the address, permit notifications, load the page again. The switch then shows "off".
-3. Export `notificationText(entry, agentName, preferences): { title: string; body: string }` from `notifications.ts`. By default, `title` is the name of the agent, or of the host or project without an agent, and `body` is the type in words from `INBOX_KINDS`.
-4. With the second switch, and only for the kind `question`, add the first 100 characters of the question. Count characters with `Array.from`. Replace control characters by a space.
-5. With the third switch, a hidden window sends one for each new finished entry: the name and "completed its turn". It uses the same lock and channel with the tag `turn:<workspace>:<turn>`.
-6. Add the three preferences to `SETTING_PLACES` at the level `window`.
+1. In `notification-settings.tsx`, export `NotificationSettings` and register it for the part `notifications`, with three switches: "Notifications for new entries" (`notify-entries`), "Show the first words of a question" (`notify-words`) and "Notifications for completed turns" (`notify-turns`). All three are off at the start. Keep them with `writePreference`.
+2. The first and the third switch ask the browser for the permission. For `denied`, the switch stays off, and the part shows "The browser refuses notifications for this address." and "Open the site settings adjacent to the address, permit notifications, and load the page again."
+3. In `notifications.ts`, export `notificationText`. `title` is `name`: the agent, or the host or project of an entry without an agent. `body` is the words of `INBOX_KINDS`.
+4. With `words` and only for the kind `question`, add `: ` and the first 100 characters of the question. Count with `Array.from`, and replace each control character by a space.
+5. With `notify-turns`, a hidden window sends one for each new entry of `finishedEntries`: the name and "completed its turn", with the tag `turn:<workspace>:<turn>` and the same lock and channel. Its selection opens the chat of the agent.
+6. Add the three preferences to `SETTING_PLACES` at the level `window`, with the address `#/settings/notifications`. The three switches have `data-setting` as the test of M4-S3-T11c needs it.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-53: the usual text has the name and the type only` | `src/window/navigation/notification-settings.test.tsx` | A question of 200 characters. The title and the body contain no word of it. |
-| `NAV-54: with the setting the text has 100 characters of the question` | same | The body has the first 100 characters and not the character 101. A different kind has no additional words. |
-| `NAV-55: a completed turn sends only with its setting` | same | Off: 0. On: 1. The same turn again: 0. |
-| `NAV-29: a refused permission shows the cause and the steps` | same | `permission()` gives `denied`. The part shows the text of step 2. |
-| `NAV-56: a notification causes no request outside the machine` | `tests/browser/notifications.test.ts` | Record all requests of the page and of the server during a notification. Each address is `127.0.0.1`, and no request body has the text of the notification. |
+| `NAV-53: the usual text has the name and the type only` | `src/window/navigation/notification-settings.test.tsx` | For a question of 200 characters, `notificationText` gives exactly the name of the agent and the words of the kind `question`. |
+| `NAV-54: with the setting the text has 100 characters of the question` | same | The body ends with the first 100 characters, and the character 101 is not in it. The kind `publication` gives the same text with and without `words`. |
+| `NAV-55: a completed turn sends only with its setting` | same | With `notify-turns` off, a new turn gives 0 calls. With it on, it gives 1. The same turn in a new state message gives no more. |
+| `NAV-29: a refused permission shows the cause and the steps` | same | With `askPermission` that gives `denied`, the part has the two texts of step 2, and the switch is off. |
+| `NAV-56: a notification causes no request outside the machine` | `tests/browser/notifications.test.ts` | Record the requests of the page from the event `request` during a notification with the words `zebra-7`. The host of each address is `127.0.0.1`, and no address and no body contains `zebra-7`. |
 
 **Acceptance**
 
@@ -521,25 +837,38 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Size: medium
 - Depends on: M4-S4-T08, M4-S4-T12
 - Implements: NAV-10, NAV-21, NAV-26
+- Secondary: NAV-16
 - Read: docs/build/conventions.md sections 6.4 and 8
 - Files: create `scripts/dev/demo-m4-s4.ts`; create `tests/browser/inbox.test.ts`; create `tests/e2e/inbox.test.ts`
+- Gives: none
+- Uses:
+  - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `findBrowser` in `src/testing/browser.ts`: `findBrowser(env: Record<string, string | undefined>, exists: (path: string) => boolean): Outcome<{ program: string } | { address: string }, "no_browser">` (M4-S2-T02)
+  - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "no_marker">>` (M3-S3-T03)
+  - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
+  - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `recordObjects` in `src/controller/server-interface/record-objects.ts`: `recordObjects(controller: Controller, kind: string, omit?: readonly string[]): { id: string }[]` (M4-S1-T12)
 
 **Goal.** Two real windows on one server show the same Inbox, and a real publication request goes through it.
 
 **Steps**
-1. In the browser test, open two pages of one browser profile with `BrowserTarget`. Replace `Notification` in each page by a function that records its calls, and grant the permission with the browser protocol.
-2. Put the entries into the store of the test server: one publication request and one confirmation request.
-3. In the end-to-end test, a workspace of the harness `scripted` makes a commit and runs `mindhead publish`. If the agent command does not exist before M5-S1, make the request with the controller function of M3-S9 that CLI-29 uses. Read the entry through the state connection, approve it with `inbox.publish`, and read the log of the bare origin.
-4. The demonstration does the same with a real browser. Step 1: print the entry with branch, destination and files. Step 2: print the three numbers. Step 3: approve it in the first window and print that the second window tells it. Step 4: print the commit in the origin. Step 5: end the engine connection of the host with an engine program that does not answer, and print the entry `host-offline` with the three numbers, which do not change.
-5. Print `STEP <n> OK: <text>` for each step and `M4-S4 DEMO PASSED` as the last line.
+1. In the browser test, open two pages of one browser profile with the same session token. Replace `Notification` in each page by a function that records its calls, and grant the permission with the protocol command `Browser.grantPermissions`. A `stateSource` of `parts` gives one publication request and one confirmation request as entries.
+2. In the end-to-end test, a workspace of the harness `scripted` makes a commit and runs `mindhead publish --title T`. Read the entry through the state connection, approve it with `inbox.publish`, and read the log of the bare origin.
+3. In `demo-m4-s4.ts`, do the same with a real browser of `findBrowser` and `dist/mindhead serve`. Step 1 prints the entry with branch, destination and files. Step 2 prints the numbers of the navigation, the title and Overview. Step 3 approves it in the first window and prints the notice of the second window.
+4. Step 4 prints the commit in the origin. Step 5 replaces the engine program of the host by one that does not answer, and prints the entry `host-offline` and the three numbers, which do not change.
+5. Print `STEP <n> OK: <text>` for each step and `M4-S4 DEMO PASSED` as the last line. Exit with 1 at the first step that fails, and remove the workspace, the containers and the directory in each case.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-21: the first window keeps its text when the second one answers` | `tests/browser/inbox.test.ts` | Type a reason in the first window and refuse in the second. The first shows the notice and has the text. |
-| `NAV-26: two hidden windows send one notification` | same | Hide the two pages and add an entry. The sum of the recorded calls is 1. |
-| `NAV-10 NAV-16: a real publication request is an entry until its approval` | `tests/e2e/inbox.test.ts` | The entry has the changed file of the commit. After the approval, the origin has the commit, and the entry is gone. |
+| `NAV-21: the first window keeps its text when the second one answers` | `tests/browser/inbox.test.ts` | Type `abc` as a reason in the first window and refuse in the second. The first shows "A different client answered this entry, or it ended by itself." and `abc`. |
+| `NAV-26: two hidden windows send one notification` | same | Hide the two pages with `Emulation.setFocusEmulationEnabled` off and a third page in front, and add an entry. The sum of the recorded calls is 1. |
+| `NAV-10 NAV-16: a real publication request is an entry until its approval` | `tests/e2e/inbox.test.ts` | The entry has the changed file of the commit. After the approval, the origin has the commit, and `call("state")` has no entry of the kind `publication`. |
 
 **Acceptance**
 
