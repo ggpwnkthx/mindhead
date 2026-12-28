@@ -187,6 +187,7 @@ test("a provider order in the window keeps the order of the ticks", async () => 
   await page.press("Enter", { shiftKey: true });
   expect(page.text()).toContain("$0.16 in, $0.80 out · 1M context");
   expect(page.text()).toContain("<Alpha>");
+  expect(page.text()).toContain("including session titles");
   const [first, second] = page.all(".endpoint input");
   await page.click(second!);
   await page.click(first!);

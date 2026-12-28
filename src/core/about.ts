@@ -89,6 +89,10 @@ const KNOWN: Record<string, Known[]> = {
 
 /** What is kept of the catalog. */
 interface Fact {
+  cacheRead?: number;
+  cacheWrite?: number;
+  output?: number;
+  reasoning?: boolean;
   description: string;
   price?: [number, number];
   context?: number;
@@ -223,6 +227,10 @@ export class About {
     return fact && (line(says(fact), fact) || undefined);
   }
 
+  openRouterModel(id: string): Partial<Fact> | undefined {
+    return this.catalog?.services.openrouter?.models[id];
+  }
+
   /** How much one of those takes in, in tokens. */
   context(service: Provider, id: string): number | undefined {
     const now = this.catalog?.services[service.id];
@@ -247,6 +255,11 @@ function elsewhere(id: string): Known | undefined {
   const name = id.split("/").at(-1)!.toLowerCase();
   const spelled = [".", "-"].map((sign) => name.replace(/(\d)[p._-](?=\d)/g, `$1${sign}`));
   return Object.values(KNOWN).flat().find((k) => { const like = new RegExp(k.like.source, "i"); return spelled.some((n) => like.test(n)); });
+}
+
+/** Before the first catalog refresh, use the same family information as the model picker. */
+export function knownOpenRouterModel(id: string): Partial<Fact> | undefined {
+  return elsewhere(id);
 }
 
 /** Mindhead's own words with today's facts, then what else is new there. */
@@ -316,6 +329,8 @@ export function digest(raw: unknown, at: number): Catalog {
       return [id, {
         // One line of plain text, whatever it is.
         description: typeof m.description === "string" ? m.description.replace(/[^\x20-\x7e]+/g, " ").replace(/["\\]/g, "'").trim().slice(0, 160) : "",
+        cacheRead: number(m.cost?.cache_read), cacheWrite: number(m.cost?.cache_write),
+        output: number(m.limit?.output), reasoning: typeof m.reasoning === "boolean" ? m.reasoning : undefined,
         price: i !== undefined && o !== undefined ? [i, o] : undefined, context: number(m.limit?.context), textOnly: (Array.isArray(m.modalities?.input) && !m.modalities.input.includes("image")) || undefined,
         released: day(m.release_date), retired: m.status === "deprecated" || undefined,
       }];

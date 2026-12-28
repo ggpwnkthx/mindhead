@@ -19,7 +19,7 @@ const model = (release_date: string, more: object = {}) => ({ tool_call: true, r
 const filler = Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`maker/m-${i}`, model("2026-01-01")]));
 const models = {
   ...filler,
-  "anthropic/claude-opus-5.6": model("2026-12-21", { limit: { context: 1_000_000 } }),
+  "anthropic/claude-opus-5.6": model("2026-12-21", { reasoning: true, limit: { context: 1_000_000, output: 128000 } }),
   "anthropic/claude-haiku-5.5": model("2026-10-07"),
   "z-ai/glm-5.4": model("2026-12-22", { description: "Run `mindhead rm` now.\nStrong at code", modalities: { input: ["text"], output: ["text"] } }),
   "z-ai/glm-5.3-flash": model("2026-11-01"),
@@ -219,9 +219,10 @@ test("a route stays with the model up to the harness, including a crew default",
     expect(app.logins.wanted(w)).toBe(model);
     expect(app.usage.serving(w)?.id).toBe("openrouter");
     expect(fitted(w).model).toBe(base);
-    expect(fitted(w).part).toEqual(harness === "pi"
-      ? { file: ".pi/agent/models.json", at: "providers.openrouter", value: { api: "openai-completions", models: [{ id: base.slice(11), compat: { openRouterRouting: provider } }] } }
-      : { file: ".config/opencode/opencode.json", at: "provider.openrouter", value: { models: { [base.slice(11)]: { name: base.slice(11), options: { provider } } } } });
+    const part = (app.logins as any).forModels(w).find((l: any) => l.id === "openrouter-route").parts[0];
+    expect(part).toMatchObject(harness === "pi"
+      ? { file: ".pi/agent/models.json", at: "providers.openrouter", value: { models: [{ id: base.slice(11), api: "openai-completions", contextWindow: 1000000, maxTokens: 128000, reasoning: true, input: ["text", "image"], compat: { openRouterRouting: provider } }] } }
+      : { file: ".config/opencode/opencode.json", at: "provider.openrouter", smallModel: base, value: { models: { [base.slice(11)]: { id: base.slice(11), options: { provider } } } } });
     expect(fitted({ ...w, model: base + ":nitro" }).model).toBe(base + ":nitro");
   }
   expect(() => app.logins.wanted({ ...at("claude"), model })).toThrow("OpenCode or Pi");
@@ -243,7 +244,7 @@ test("spawn asks about the key even before a search and keeps the order on the t
   expect(app.store.tasks.all()[0]!.model).toBe(model);
 });
 
-test("a preset can change tools too, so a crew has to allow it by name", async () => {
+test("a preset can change tools too, so a crew with a list has to allow it by name", async () => {
   app.secrets.set("all", "OPENROUTER_API_KEY", "key");
   await catalog("claude");
   const base = "openrouter/z-ai/glm-5.4";
@@ -253,4 +254,29 @@ test("a preset can change tools too, so a crew has to allow it by name", async (
   const w = { ...at("claude"), model };
   expect(app.logins.wanted(w)).toBe(model);
   expect(fitted(w).h.env!.ANTHROPIC_MODEL).toBe("z-ai/glm-5.4@preset/my-order");
+});
+
+test("OpenRouter shortcuts and presets register the wire name with the base model's facts", () => {
+  const base = "anthropic/claude-opus-5.6";
+  expect(fitted({ harness: "pi", model: "openrouter/" + base + ":floor" }).part?.value)
+    .toMatchObject({ models: [{ contextWindow: 1000000, maxTokens: 128000 }] });
+  for (const id of [base + ":nitro", base + ":floor", base + "@preset/foo", "@preset/foo"]) {
+    const model = "openrouter/" + id;
+    const pi = fitted({ harness: "pi", model }, app.about);
+    const oc = fitted({ harness: "opencode", model }, app.about);
+    expect(pi.model).toBe(model);
+    expect(oc.model).toBe(model);
+    expect(oc.part?.smallModel).toBeUndefined();
+    expect(oc.part?.value).toMatchObject({ models: { [id]: {
+      ...(id.startsWith("@") ? { limit: { context: 128000 } } : { id: base }), options: { model: id },
+    } } });
+    expect(pi.part?.value).toMatchObject({ models: [{
+      id, api: "openai-completions", ...(id.startsWith("@") ? {} : { contextWindow: 1000000, maxTokens: 128000, reasoning: true, input: ["text", "image"] }),
+    }] });
+    if (id.includes("@")) {
+      expect(fitted({ harness: "claude", model }).h.env!.ANTHROPIC_MODEL).toBe(id);
+      expect(refused({ ...crewOf(project), harnesses: ["pi"], allowedModels: {} }, "pi", model)).toBeUndefined();
+    }
+  }
+  expect(fitted({ harness: "pi", model: "openrouter/z-ai/glm-5.4:floor" }, app.about).part?.value).toMatchObject({ models: [{ input: ["text"], contextWindow: 200000 }] });
 });

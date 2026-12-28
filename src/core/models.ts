@@ -12,7 +12,8 @@
  * between them and their own service.
  */
 
-import { providerTag, route } from "../shared/routing.ts";
+import { knownOpenRouterModel, type About } from "./about.ts";
+import { catalogId, providerTag, route } from "../shared/routing.ts";
 import type { Harness, Provider } from "../shared/types.ts";
 import { CLAUDE_SETTINGS, harness, harnesses } from "./harnesses.ts";
 import { services } from "./providers.ts";
@@ -74,19 +75,35 @@ export function elsewhere(harnessId: string, model: string | undefined): Provide
 }
 
 /** The harness as it runs with this model, and what is left to tell it on its command line. */
-export function fitted(w: { harness: string; model?: string }): { h: Harness; model?: string; part?: { file: string; at: string; value: unknown } } {
+export function fitted(w: { harness: string; model?: string }, about?: About): { h: Harness; model?: string; part?: { file: string; at: string; value: unknown; smallModel?: string } } {
   const h = harness(w.harness);
   if (w.model) {
     const { base, order } = route(w.model);
     if (order && (!["pi", "opencode"].includes(h.id) || order.some((tag) => !providerTag.test(tag)) || !split(base).name)) throw new Error("This provider order needs OpenCode or Pi and valid OpenRouter provider slugs");
-    if (base !== w.model && (h.id === "pi" || h.id === "opencode")) {
-      // Register shortcut ids too. Both harnesses look up the id in a local catalog.
+    const original = catalogId(w.model);
+    if (original !== w.model && (h.id === "pi" || h.id === "opencode")) {
       const model = order ? base : w.model;
       const id = split(model).name!;
+      const source = split(original).name;
       const provider = order && { order, only: order, allow_fallbacks: false };
+      const facts = source && (about?.openRouterModel(source) ?? knownOpenRouterModel(source));
+      const { context, output, reasoning, textOnly, price, cacheRead, cacheWrite } = facts || {};
+      const input = textOnly ? ["text"] : ["text", "image"];
+      // Pi's modelOverrides leaves Claude on Messages, which ignores openRouterRouting.
+      // Set the API on this entry alone. A preset without a model has no catalog facts.
       const part = h.id === "pi"
-        ? { file: ".pi/agent/models.json", at: "providers.openrouter", value: { api: "openai-completions", models: [{ id, compat: { openRouterRouting: provider } }] } }
-        : { file: ".config/opencode/opencode.json", at: "provider.openrouter", value: { models: { [id]: { name: id, options: { provider } } } } };
+        ? { file: ".pi/agent/models.json", at: "providers.openrouter", value: { models: [{
+            id, api: "openai-completions", contextWindow: context || 128000, maxTokens: output || 128000,
+            reasoning: reasoning ?? true, input,
+            cost: price && { input: price[0], output: price[1], cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0 },
+            compat: provider && { openRouterRouting: provider },
+          }] } }
+        // OpenCode looks up facts by id. The OpenRouter SDK takes the wire id from options.model.
+        : { file: ".config/opencode/opencode.json", at: "provider.openrouter", smallModel: order && model,
+            value: { models: { [id]: {
+              ...(source ? { id: source } : { limit: { context: 128000, output: 16384 } }),
+              options: { model: id, provider },
+            } } } };
       return { h, model, part };
     }
   }

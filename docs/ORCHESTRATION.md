@@ -72,8 +72,19 @@ A model you allow stays allowed whichever way OpenRouter routes it. For example,
 `mindhead spawn --model openrouter/qwen/qwen3-coder:nitro` prefers speed and
 `:floor` prefers a low price. With OpenCode and Pi, put `~via~` before each provider
 slug in order, as in `openrouter/qwen/qwen3-coder~via~deepinfra~via~together`.
-Only those providers may serve the request. A preset can change prompts and tools too,
-so allow the name with `@preset/your-slug` explicitly if you want one.
+Mindhead restricts requests for that model to those providers. If none can serve it,
+the request fails. OpenCode uses the same routed model for its small tasks, including
+session titles, so those may cost more. Pi uses the selected model without a separate
+title request. The order doesn't cover other models selected by extensions, project
+settings or a later model switch.
+
+You can also use a [preset](https://openrouter.ai/docs/guides/features/presets)
+from your OpenRouter account, as in `openrouter/qwen/qwen3-coder@preset/your-slug`
+or `openrouter/@preset/your-slug`. With a preset alone, OpenRouter picks the model
+and the harness can't know its limits. Presets can change prompts and tools too.
+If the crew lists allowed models for that harness, include the exact preset name
+with its model, if any. Without a list, any model the logins can serve is available,
+presets included. Shortcuts and presets leave OpenCode's separate title model alone.
 
 It goes by usage as well. `mindhead status` shows it, for each harness and service it may
 use, how full the plan is, when it starts over, whether the service is turning requests

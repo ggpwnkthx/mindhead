@@ -486,7 +486,7 @@ export class Logins {
   private forModels(w: Agent): GivenLogin[] {
     // The keys to those are in the environment, like all others.
     const services = this.keyed(w).flatMap((p) => { const part = described(p, w.harness); return part ? [made(`service-${p.id}`, { files: {}, parts: [part] })] : []; });
-    const { part } = fitted(w);
+    const { part } = fitted(w, this.app.about);
     if (part) services.push(made("openrouter-route", { files: {}, parts: [part] }));
     const accounts = this.accounts(w).flatMap(({ provider, spec, login, how }) => {
       if ("env" in how) return [];
