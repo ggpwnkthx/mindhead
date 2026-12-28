@@ -455,7 +455,7 @@ Expected: `2 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 **Steps**
 1. Export `selectCredentials`. Each name of `secrets` that is in `keyNames` goes into `environment`. Then each provider of `accounts` is examined with the login that has its provider identifier. A login with the harness in `without` has the cause `not_for_harness`.
 2. An account with `needsRefresh: true` is never selected, with the cause `needs_refresh_token` (LGN-44). If `keyVariable` of the element is in `keyNames`, the key is selected and the account has the cause `key_selected` (LGN-11).
-3. A login with `gitOnly` has the cause `git_only` (LGN-15). For the provider `github` and a harness other than `copilot`, `hasModels` decides: `false` gives `no_models` (LGN-12), and `not_known` gives `models_not_known`.
+3. A login with `gitOnly` has the cause `git_only` (LGN-15). For the provider `github`, if the element of the harness has no `keyVariable`, `hasModels` decides: `false` gives `no_models` (LGN-12), and `not_known` gives `models_not_known`.
 4. A selected account with `variable` goes into `environment` with the full access token (LGN-14). A selected account with only `file` goes into `files`. A login with the group `git` or `other` whose `projects` has the project goes into `projectLogins`.
 5. In `claude-definition.ts`, add `accounts` with the provider `claude`: `variable` is the fact `accountVariable`, `file` has the path `credentials` and the fields of `credentialFields`, `keyVariable` is the fact `keyVariable`, and `needsRefresh` is `false`. Add the element "signIn" with the fact `signInCommand`.
 6. In `buildHarnessEnvironment`, use the function in the place of the selection by name. `hasAccountToken` is `true` if one entry comes from a login. If the definition has `accounts` or `secrets`, a login was left out with `needs_refresh_token` and `environment` and `files` are empty, give `failure("no_credential", "<harness> needs an API key.")`. `hasModels` is `() => "not_known"` until M3-S8.
@@ -465,8 +465,8 @@ Expected: `2 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `LGN-10: Claude Code gets the account token in its variable` | `src/controller/logins/select-credentials.test.ts` | With `claudeHarness` and a stored account, `environment` is one entry with the name `CLAUDE_CODE_OAUTH_TOKEN` from the login `claude`, and `files` is `[]`. |
-| `LGN-11 LGN-14: the key comes before the account of GitHub` | same | A test definition `copilot` with `keyVariable` `COPILOT_GITHUB_TOKEN` gets the key. Without the key, `buildHarnessEnvironment` gives the full stored token of the account. |
-| `LGN-12: an account without models serves no other harness` | same | With `hasModels` `false`, a second definition with the provider `github` gets no login and the cause `no_models`. With `not_known` it gets none and the cause `models_not_known`. |
+| `LGN-11 LGN-14: the key comes before the account of GitHub` | same | A test definition `first` has the provider `github` with `keyVariable` `FIRST_KEY`, and gets the key. Without the key, `buildHarnessEnvironment` gives the full stored token of the account. |
+| `LGN-12: an account without models serves no other harness` | same | With `hasModels` `false`, a second definition with the provider `github` and no `keyVariable` gets no login and the cause `no_models`. With `not_known` it gets none and the cause `models_not_known`. |
 | `LGN-15: a login for Git only is no model login` | same | With `gitOnly` `true`, the two definitions get no login and the cause `git_only`. |
 | `LGN-44: a harness that needs the refresh token gets only a key` | same | A definition with `needsRefresh: true` gets its key. Without the key, the cause is `needs_refresh_token`, and `buildHarnessEnvironment` gives `failure` `no_credential`. |
 
@@ -515,7 +515,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LGN-8 LGN-9: a converted login has the access token and an empty refresh field` | `src/controller/logins/workspace-copy.test.ts` | Three elements stand for OpenCode, Pi and Crush: (`a.json`, entry `openai`, fields `access`, `refresh`), (`b.json`, no entry, `token`, `renew`), (`c.json`, entry `x`, `t1`, `t2`). Each content has the original access token in its field and `""` in the refresh field. |
+| `LGN-8 LGN-9: a converted login has the access token and an empty refresh field` | `src/controller/logins/workspace-copy.test.ts` | The test has three test definitions with different paths, entries and field names, for harnesses outside the first complete case: (`a.json`, entry `openai`, fields `access`, `refresh`), (`b.json`, no entry, `token`, `renew`), (`c.json`, entry `x`, `t1`, `t2`). Each content has the original access token in its field and `""` in the refresh field. |
 | `LGN-43: no copy of any definition has the refresh token` | same | For each entry of `accounts` of `BUILT_IN_HARNESSES` and of the three elements, with a random refresh token, `assertNoRefreshToken` does not throw. With a content that has the token it throws, and the message does not contain the token. |
 | `LGN-43: an unknown field with a secret is not copied` | same | An original file with a field `backup` that repeats the refresh token gives a content without `backup`. |
 
