@@ -66,10 +66,12 @@ test("a service with many is there to look through once there is a key for it", 
 test("RouterPlus isn't in the catalog, so there is its known model to pick and nothing to look through", async () => {
   app.secrets.set("all", "TM_API_KEY", "tm");
   try {
-    for (const harness of ["claude", "codex", "opencode", "pi"]) {
+    for (const harness of ["claude", "opencode", "pi"]) {
       const { list, many, browse } = app.logins.models(at(harness));
       expect([list.map((m) => m.id), many, browse, await catalog(harness)]).toEqual([["routerplus/deepseek/deepseek-v4.1-flash-1214"], undefined, undefined, []]);
     }
+    // Codex isn't offered it.
+    expect([app.logins.models(at("codex")).list, await catalog("codex")]).toEqual([[], []]);
   } finally { app.secrets.delete("all", "TM_API_KEY"); }
 });
 

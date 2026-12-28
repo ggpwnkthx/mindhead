@@ -71,10 +71,10 @@ the real Claude Code sent a stand-in the names of such models as they are. No mo
 theirs has answered it yet, for want of a key.
 
 RouterPlus goes by its documentation of December 2026. Its three addresses exist and answered a
-made-up key with a refusal, and the real Claude Code, Codex, OpenCode, Pi and Crush sent the
+made-up key with a refusal, and the real Claude Code, OpenCode, Pi and Crush sent the
 right key and model to a stand-in and showed its answer. Nobody had a key or a pass, so no
 model of theirs has answered yet, and that a request is taken off the pass is their word.
-For Codex, they call it a preview with models that aren't OpenAI's.
+Codex isn't offered it for now: they call what it needs a preview with models that aren't OpenAI's.
 
 What an OpenRouter key may use was tried with made-up answers. It narrows what is shown, and
 OpenRouter does the refusing; how that looks in each harness hasn't been seen with a real

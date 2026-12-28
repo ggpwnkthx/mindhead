@@ -166,8 +166,7 @@ const BUILT_IN: Provider[] = [
     id: "routerplus", name: "RouterPlus", keys: ["TM_API_KEY"], readers: all("TM_API_KEY"), hosts: ["api.routerplus.com"],
     keyPage: "https://app.routerplus.com/console/keys", keyNote: "A RouterPlus Pass needs no key of its own: every key of the organization uses it, for DeepSeek V4.1 Flash 1214 only. Other models are paid from credits, and so is everything with a key that is set to “Use credit only” or has a routing policy. When the allowance is used up, requests go on with your credit unless you turn that off in Billing in RouterPlus's console. If a renewal isn't paid, the pass stops, and until you pay, requests use your credit at the regular price, if that is still on.",
     claude: { url: "https://api.routerplus.com", model: ROUTERPLUS_PASS },
-    // Its Responses API passes OpenAI's models on as they are. Others, this one too, are a "preview" there: translated to chat and back, without the reasoning of earlier turns.
-    codex: { url: "https://api.routerplus.com/v1", model: ROUTERPLUS_PASS },
+    // No Codex for now, as its Responses API is a "preview" for this model (https://app.routerplus.com/docs/api-responses.md): putting back a `codex:` line is all it takes.
     // The context is its model list's, a little less than the pass's pages say. What a program may answer is held from the balance while it does, so this isn't the most that the model could.
     told: { speaks: "chat", url: "https://api.routerplus.com/v1", models: [{ id: ROUTERPLUS_PASS, name: "DeepSeek V4.1 Flash 1214", context: 1_040_000, output: 32_768 }] },
   },

@@ -31,7 +31,7 @@ One that sat at its sign-in screen starts by itself.
 | GitHub (Copilot) | Copilot CLI, OpenCode, Pi, Crush | Copilot CLI, with a token just for that |
 | MiniMax, Z.AI (GLM), Kimi Code, DeepSeek | | Claude Code, Codex, OpenCode, Pi, Crush |
 | Moonshot AI, OpenRouter, Alibaba (Qwen) | | Claude Code, Codex, OpenCode, Crush, and Pi or Qwen Code |
-| RouterPlus | | Claude Code, Codex, OpenCode, Pi, Crush |
+| RouterPlus | | Claude Code, OpenCode, Pi, Crush |
 | Hugging Face, Fireworks, Vercel, Deep Infra | | Claude Code, and whichever of OpenCode, Pi and Crush know them |
 | xAI, Mistral, Groq, Cerebras, Together, NVIDIA and others | | whichever of OpenCode, Pi and Crush know them |
 
@@ -150,8 +150,9 @@ Crush can't be told a model; it picks in its own terminal.
 - RouterPlus has many other models. Mindhead has no list of them, since they aren't in the public
   catalog: choose **Another model** and type `routerplus/` and the name from
   [their list](https://routerplus.com/models/). Crush only has the pass's model.
-- RouterPlus calls what Codex needs a preview for all models but OpenAI's. The model's reasoning
-  isn't kept from one turn to the next there, and hosted tools, web search among them, are dropped.
+- Codex isn't offered RouterPlus for now. What it needs there is a preview for all models but
+  OpenAI's: the model's reasoning isn't kept from one turn to the next, and hosted tools, web
+  search among them, are dropped.
 - Claude Code's own web search doesn't work with this model there.
 
 ### What each is good for
