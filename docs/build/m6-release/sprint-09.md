@@ -287,7 +287,7 @@ bun test scripts/release/gate.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; `12 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No test contacts the public registry.
