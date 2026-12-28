@@ -1,7 +1,7 @@
 /** Finds out what a host has, without leaving anything on it. */
 
 import type { EngineName, HostConfig, HostFacts } from "../shared/types.ts";
-import { AGENT_UID } from "./spec.ts";
+import { AGENT_UID, validGid } from "./spec.ts";
 import { Engine } from "./engine.ts";
 import { LocalTransport, PodmanMachineTransport, shellQuote, SshTransport, type Transport } from "./transport.ts";
 
@@ -12,7 +12,7 @@ echo "os=$( (. /etc/os-release && echo "$PRETTY_NAME") 2>/dev/null || uname -s)"
 echo "cgroup=$(stat -fc %T /sys/fs/cgroup 2>/dev/null)"
 echo "selinux=$(getenforce 2>/dev/null)"
 echo "apparmor=$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)"
-if [ -c /dev/kvm ]; then echo "kvm=$(stat -c '%a %u %g' /dev/kvm)"; fi
+if [ -c /dev/kvm ]; then echo "kvm=$(stat -c '%a %u %g %G' /dev/kvm)"; fi
 if grep -qw hypervisor /proc/cpuinfo && ! grep -qwE 'vmx|svm' /proc/cpuinfo; then echo "noNested=1"; fi
 echo "tun=$(stat -c %a /dev/net/tun 2>/dev/null)"
 echo "fuse=$(stat -c %a /dev/fuse 2>/dev/null)"
@@ -70,7 +70,6 @@ function common(found: Record<string, string>, engine: EngineName) {
   return {
     engine,
     arch: /^(aarch64|arm64)$/.test(found.arch ?? "") ? ("arm64" as const) : ("x64" as const),
-    selinux: /^enforcing$/i.test(found.selinux ?? ""),
   };
 }
 
@@ -80,6 +79,7 @@ async function podmanFacts(transport: Transport, found: Record<string, string>):
   const rootless = Boolean(info.host?.security?.rootless);
   return {
     ...common(found, "podman"),
+    selinux: info.host?.security?.selinuxEnabled ?? /^(enforcing|permissive)$/i.test(found.selinux ?? ""),
     engineVersion: String(info.version?.Version ?? info.version?.version ?? "unknown"),
     rootless,
     userns: rootless,
@@ -109,6 +109,7 @@ async function dockerFacts(transport: Transport, found: Record<string, string>):
   return {
     ...common(found, "docker"),
     arch: /aarch64|arm64/.test(info.Architecture ?? "") ? "arm64" : "x64",
+    selinux: has("selinux") || (!elsewhere && /^(enforcing|permissive)$/i.test(found.selinux ?? "")),
     engineVersion: String(info.ServerVersion),
     rootless,
     userns: rootless || has("userns"),
@@ -165,7 +166,7 @@ export function nesting(found: Record<string, string>): HostFacts["nesting"] {
 /** Remapped containers can't acquire the host's kvm group with --group-add. */
 export function kvmAccess(found: Record<string, string>, remapped: boolean): NonNullable<HostFacts["kvm"]> {
   if (!found.kvm) return { ok: false, reason: found.noNested ? "nested virtualization is off" : "/dev/kvm missing or not visible to the probe" };
-  const match = /^([0-7]{3,4}) (\d+) (\d+)$/.exec(found.kvm);
+  const match = /^([0-7]{3,4}) (\d+) (\d+)(?: (\S+))?$/.exec(found.kvm);
   if (match) {
     const mode = Number.parseInt(match[1]!, 8);
     const owner = !remapped && Number(match[2]) === AGENT_UID;
@@ -173,7 +174,7 @@ export function kvmAccess(found: Record<string, string>, remapped: boolean): Non
     const group = !remapped && gid === AGENT_UID;
     const needed = owner ? 0o600 : group ? 0o060 : 0o006;
     if ((mode & needed) === needed) return { ok: true };
-    if (!remapped && !owner && (mode & 0o060) === 0o060 && Number.isSafeInteger(gid)) return { ok: true, gid };
+    if (!remapped && !owner && (mode & 0o060) === 0o060 && validGid(gid) && (!match[4] || match[4] === "kvm")) return { ok: true, gid };
   }
   return { ok: false, reason: `no read/write access to /dev/kvm for user ${AGENT_UID}${remapped ? " with remapped ids" : ""}` };
 }

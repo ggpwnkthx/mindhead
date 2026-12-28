@@ -712,6 +712,7 @@ export interface ListeningPort {
 }
 
 export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
+  vmDown?: boolean;
   /** The copies a person picked, without their files. */
   givenSkills?: Pick<PersonalSkill, "id" | "pick" | "rev" | "source">[];
   skillsMissing?: Record<string, string>;

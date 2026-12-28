@@ -1,6 +1,6 @@
 import type { VmMode, WorkspaceConfig } from "./types.ts";
 
-type VmSettings = Pick<WorkspaceConfig, "vms" | "kvm">;
+type VmSettings = Pick<WorkspaceConfig, "vms" | "kvm"> & { vmDown?: boolean };
 
 export function effectiveVms({ vms, kvm }: VmSettings): VmMode {
   if (vms === "kvm" && kvm?.ok) return "kvm";
@@ -8,6 +8,7 @@ export function effectiveVms({ vms, kvm }: VmSettings): VmMode {
 }
 
 export function vmStatus(settings: VmSettings): string {
+  if (settings.vmDown) return "virtual machines are down until the workspace is started again";
   switch (effectiveVms(settings)) {
     case "off": return "not available here";
     case "kvm": return "QEMU, accelerated with KVM";

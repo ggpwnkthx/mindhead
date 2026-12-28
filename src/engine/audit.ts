@@ -1,20 +1,20 @@
 /**
  * Checks what a container really is, not what it was asked to be.
  *
- * It reads the engine's own account of the running container, and for the
- * workspace also what the kernel told the supervisor from inside. A
- * workspace that fails doesn't get an agent.
+ * Check the engine's account against device nodes inside each container
+ * and what the kernel told the workspace supervisor. A workspace that
+ * fails doesn't get an agent.
  */
 
 import type { AuditCheck, ContainerUsage, KvmAccess } from "../shared/types.ts";
-import { AGENT_UID } from "./spec.ts";
+import { AGENT_UID, containerLevel, validGid } from "./spec.ts";
 
-interface VmGrant { code: string; kvm?: KvmAccess; network: string[] }
+interface VmGrant { code: string; kvm?: KvmAccess; network: string[]; level?: string; rootlessPodman?: boolean }
 
 const ENGINE_CAPS = new Set(["SETUID", "SETGID"]);
 const DANGEROUS_MOUNT = /docker\.sock|podman\.sock|containerd\.sock|crio\.sock/;
 
-export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: VmGrant): AuditCheck[] {
+export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: VmGrant, inside?: string): AuditCheck[] {
   const host = inspect.HostConfig ?? {};
   const config = inspect.Config ?? {};
   const checks: AuditCheck[] = [];
@@ -54,23 +54,58 @@ export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: 
 
   add("readonly", "The system is read-only", host.ReadonlyRootfs === true, `ReadonlyRootfs: ${host.ReadonlyRootfs}`);
 
-  const devices: string[] = (host.Devices ?? []).map((d: any) => String(d.PathOnHost));
+  const kvm = role === "vm" && vm?.kvm?.ok ? vm.kvm : undefined;
+  const allowed = role === "engine" ? ["/dev/fuse", "/dev/net/tun"] : kvm ? ["/dev/kvm"] : [];
+  const devices: any[] = host.Devices ?? [];
+  const reported = devices.every(d => allowed.includes(d.PathOnHost) && d.PathInContainer === d.PathOnHost)
+    && (!kvm || devices.length === 1 || (vm?.rootlessPodman && !devices.length));
+  const problem = checkNodes(inside, allowed, !!kvm);
+  const rules = !!(host.DeviceRequests?.length || host.DeviceCgroupRules?.length);
+  add("devices", kvm ? "Only the KVM device" : role === "engine" ? "Only the tun and fuse devices" : "No devices",
+    !!reported && !rules && !problem, [problem, rules && "extra device requests or rules", !reported && "unexpected device mapping", ...devices.map(d => d.PathOnHost)].filter(Boolean).join(", ") || (kvm ? "/dev/kvm" : "none unexpected"));
+  const groups = (host.GroupAdd ?? []).map(String);
+  add("groups", "Only the agreed groups", kvm?.gid === undefined ? !groups.length : validGid(kvm.gid) && groups.length === 1 && groups[0] === String(kvm.gid), groups.join(", ") || "none");
+
+  const labels = security.filter(o => /^label[=:]/.test(o));
+  const level = role === "vm" ? vm?.level : undefined;
+  if (role === "engine") {
+    add("label", "Only the nested engine may disable SELinux", labels.every(o => o === "label=disable"), labels.join(", ") || "default");
+  } else {
+    add("label", "Only the agreed SELinux level", level !== undefined
+      ? !!level && labels.length === 1 && labels[0] === "label=level:" + level && containerLevel(inspect) === level
+      : !labels.length, labels.join(", ") || "default");
+  }
   if (role === "vm") {
-    const kvm = vm?.kvm?.ok ? vm.kvm : undefined;
-    const exact = kvm ? devices.length === 1 && devices[0] === "/dev/kvm" && host.Devices[0].PathInContainer === "/dev/kvm" : devices.length === 0;
-    add("devices", kvm ? "Only the KVM device" : "No devices", exact && !host.DeviceRequests?.length && !host.DeviceCgroupRules?.length, devices.join(", ") || "none");
-    const groups = (host.GroupAdd ?? []).map(String);
-    add("groups", "Only the agreed groups", kvm?.gid === undefined ? !groups.length : groups.length === 1 && groups[0] === String(kvm.gid), groups.join(", ") || "none");
+    add("running", "Virtual machines are running", inspect.State?.Running === true, inspect.State?.Running ? "running" : "stopped");
     const volumes = mounts.filter((m) => m.Type === "volume");
     const tmp = [...mounts.filter((m) => m.Type === "tmpfs").map((m) => m.Destination), ...Object.keys(host.Tmpfs ?? {})];
     add("vm-mounts", "Only the code volume and temporary storage", volumes.length === 1 && volumes[0].Name === vm?.code && volumes[0].Destination === "/workspace" && tmp.every((path) => path === "/tmp"), mounts.map((m) => m.Destination).concat(tmp).join(", "));
     add("vm-network", "Shares the workspace network", !!vm?.network.some((id) => id && host.NetworkMode === `container:${id}`), String(host.NetworkMode));
-  } else {
-    const unexpected = devices.filter((d) => role !== "engine" || !["/dev/fuse", "/dev/net/tun"].includes(d));
-    add("devices", role === "engine" ? "Only the tun and fuse devices" : "No devices", unexpected.length === 0, devices.join(", ") || "none");
   }
 
   return checks;
+}
+
+// Linux device numbers in hex. A bind over a standard path must still be
+// the right device. Runtimes mask sensitive proc files with /dev/null.
+const nodes = new Map(Object.entries({
+  "/dev/null": "1:3", "/dev/zero": "1:5", "/dev/full": "1:7", "/dev/random": "1:8", "/dev/urandom": "1:9",
+  "/dev/tty": "5:0", "/dev/pts/ptmx": "5:2", "/dev/ptmx": "5:2",
+  "/dev/fuse": "a:e5", "/dev/net/tun": "a:c8", "/dev/kvm": "a:e8",
+}));
+
+function checkNodes(scan: string | undefined, allowed: string[], requireKvm: boolean): string | undefined {
+  const seen = new Set<string>();
+  for (const row of scan?.replace(/\n$/, "").split("\n") ?? []) {
+    const [, number, path] = /^2[0-9a-f]{3} ([0-9a-f]+:[0-9a-f]+) (.+)$/.exec(row) ?? [];
+    if (!number || !path) return "invalid device scan";
+    if (number === "1:3" && /^\/proc\/(kcore|keys|latency_stats|timer_list|timer_stats|interrupts|sched_debug)$/.test(path)) continue;
+    if (/^\/dev\/pts\/\d+$/.test(path) && /^8[89a-f]:/.test(number)) continue;
+    if (nodes.get(path) !== number || (number.startsWith("a:") && !allowed.includes(path))) return row;
+    seen.add(path);
+  }
+  if (!seen.has("/dev/null")) return "device scan unavailable";
+  if (requireKvm && !seen.has("/dev/kvm")) return "/dev/kvm missing";
 }
 
 /** From inside: what the kernel enforces on the supervisor, and so on everything it starts. */

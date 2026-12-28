@@ -103,7 +103,10 @@ export function testRuns(raw: unknown): TestRun[] | undefined {
 }
 
 export function kernel(raw: any): Record<string, string> {
-  return Object.fromEntries(["uid", "capEff", "capBnd", "noNewPrivs", "seccomp", "uidMap"].map((key) => [key, text(raw?.[key], 200)]));
+  const facts = Object.fromEntries(["uid", "capEff", "capBnd", "noNewPrivs", "seccomp", "uidMap"].map((key) => [key, text(raw?.[key], 200)]));
+  // Never truncate a scan: an unexpected node could be at the end.
+  if (typeof raw?.devices === "string" && raw.devices.length <= 65536) facts.devices = raw.devices;
+  return facts;
 }
 
 /** An older supervisor only says yes or no. */

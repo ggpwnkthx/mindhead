@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, 
 import { connect as netConnect, createServer, type Server, type Socket } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { FROM_THERE, Kind, Peer, PROTOCOL_VERSION, type Frame } from "../shared/protocol.ts";
+import { deviceScan } from "../shared/devices.ts";
 import { Share, Tunnel } from "../shared/tunnel.ts";
 import type { TerminalInfo } from "../shared/types.ts";
 import { engineUp } from "./engine.ts";
@@ -666,9 +667,11 @@ function baseEnv(): Record<string, string> {
 
 /** What the kernel says this container may do. Part of the audit. */
 function kernelFacts(): Record<string, string> {
+  const scan = Bun.spawnSync(["/bin/sh", "-c", deviceScan]);
   const status = readFileSync("/proc/self/status", "utf8");
   const field = (name: string) => new RegExp(`^${name}:\\s*(.+)$`, "m").exec(status)?.[1]?.trim() ?? "";
   return {
+    devices: scan.success ? scan.stdout.toString() : "",
     uid: field("Uid").split(/\s+/)[0] ?? "",
     capEff: field("CapEff"),
     capBnd: field("CapBnd"),

@@ -37,8 +37,8 @@ or login it was given, and, with an open network, send things out.
 Every container: user 59000 and never root, all capabilities dropped, a
 read-only image, a pid limit, no host namespace, and only named volumes. The type
 that describes containers ([spec.ts](../src/engine/spec.ts)) has no field for a
-bind mount, `--privileged` or an extra capability, so nothing in Mindhead can ask
-for one.
+bind mount, `--privileged` or an extra capability. Only the VM role can request
+KVM, its nonzero group and the workspace's SELinux level.
 
 Why 59000: on rootful Docker without user namespace remapping, a container's user
 ids are the host's. If a process got out, 1000 would probably be you.
@@ -117,7 +117,12 @@ device and reports the reason in the start log and `mindhead status`.
 
 Before an agent starts, Mindhead reads back from the engine what the containers
 really are, and from inside what the kernel enforces on them (`CapEff`, `CapBnd`,
-`NoNewPrivs`, `Seccomp`). If anything is off, the workspace is stopped. The
+`NoNewPrivs`, `Seccomp`). In each container it checks device nodes under
+`/dev` and mounted elsewhere against the role's allowed paths and device
+numbers. Rootless Podman can leave a bound device out of its report.
+Mindhead also checks extra groups, device requests and device rules. A VM
+that fails isolation with KVM is recreated without the device and checked
+again. If any check still fails, the workspace is stopped. The
 result is under Isolation, and `mindhead audit <workspace>` does it again.
 
 ## Git and credentials

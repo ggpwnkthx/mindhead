@@ -3,7 +3,7 @@
 import { Ban, Bot, Box, Check, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Blocked, ContainerUsage, Workspace } from "../../shared/types.ts";
-import { effectiveVms } from "../../shared/vms.ts";
+import { effectiveVms, vmStatus } from "../../shared/vms.ts";
 import { networkName } from "../agent-settings.tsx";
 import { Hardware } from "../devices.tsx";
 import { AgentModel } from "../models.tsx";
@@ -88,7 +88,7 @@ export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabPro
       <Section title="Containers" side={<span className="muted">{host?.name}</span>}>
         <List>{roles.map((r) => {
           const u = usage?.find((x) => x.role === r);
-          return <ListRow key={r} icon={ROLE[r].icon} title={ROLE[r].name} note={r === "vm" ? `${VM_NAME[vms]}. ${kvmReason ? `KVM is unavailable: ${kvmReason}` : ROLE.vm.note}` : ROLE[r].note} side={!!u?.memoryBytes && <span className="muted num">{u.cpu.toFixed(0)}% CPU, {bytes(u.memoryBytes)}</span>} />;
+          return <ListRow key={r} icon={ROLE[r].icon} title={ROLE[r].name} note={r === "vm" ? w.vmDown ? vmStatus(w) : `${VM_NAME[vms]}. ${kvmReason ? `KVM is unavailable: ${kvmReason}` : ROLE.vm.note}` : ROLE[r].note} side={!!u?.memoryBytes && <span className="muted num">{u.cpu.toFixed(0)}% CPU, {bytes(u.memoryBytes)}</span>} />;
         })}</List>
         {vms === "off" && <Hint small>Virtual machines are off.</Hint>}
       </Section>

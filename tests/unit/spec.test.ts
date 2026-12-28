@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { AGENT_UID, type ContainerSpec, render, type Role } from "../../src/engine/spec.ts";
+import { AGENT_UID, type ContainerSpec, containerLevel, render, type Role } from "../../src/engine/spec.ts";
 import { auditContainer, auditKernel } from "../../src/engine/audit.ts";
 import seccomp from "../../images/seccomp-engine.json" with { type: "json" };
 import plain from "../../images/seccomp-workspace.json" with { type: "json" };
 
 const profiles = { engine: "E", workspace: "W" };
 
-const spec = (role: Role, over: Partial<ContainerSpec> = {}): ContainerSpec => ({
+const spec = (role: Role, over: Pick<Partial<ContainerSpec>, "mounts" | "network"> = {}): ContainerSpec => ({
   name: "mindhead-x", role, image: "img", command: ["run"], labels: {}, limits: { pids: 100 },
   mounts: [{ type: "volume", name: "vol", at: "/workspace" }], network: { join: "network", name: "net" }, ...over,
 });
@@ -58,13 +58,15 @@ test("the engine's profile adds namespaces and nothing else that matters", () =>
   expect((seccomp as any).defaultAction).toBe("SCMP_ACT_ERRNO");
 });
 
+const baseline = "21b6 1:3 /dev/null\n21b6 1:3 /proc/kcore\n2190 88:0 /dev/pts/0\n";
 const good = {
+  State: { Running: true },
   Config: { User: "59000:59000" },
   HostConfig: { Privileged: false, CapDrop: ["ALL"], CapAdd: null, SecurityOpt: ["no-new-privileges", "seccomp={}"], PidMode: "", IpcMode: "private", UsernsMode: "", UTSMode: "", NetworkMode: "mindhead-x", ReadonlyRootfs: true, Devices: [] },
   Mounts: [{ Type: "volume", Source: "/var/lib/docker/volumes/x/_data", Destination: "/workspace" }],
 };
 const failed = (over: object, role: "workspace" | "engine" | "egress" = "workspace") =>
-  auditContainer(role, { ...good, ...over, HostConfig: { ...good.HostConfig, ...(over as any).HostConfig } }).filter((c) => !c.ok).map((c) => c.id);
+  auditContainer(role, { ...good, ...over, HostConfig: { ...good.HostConfig, ...(over as any).HostConfig } }, undefined, baseline).filter((c) => !c.ok).map((c) => c.id);
 
 test("the audit passes what is right and names what isn't", () => {
   expect(failed({})).toEqual([]);
@@ -80,7 +82,7 @@ test("the audit passes what is right and names what isn't", () => {
   expect(failed({ HostConfig: { NetworkMode: "host" } })).toEqual(["namespaces"]);
   expect(failed({ HostConfig: { ReadonlyRootfs: false } })).toEqual(["readonly"]);
   expect(failed({ HostConfig: { Devices: [{ PathOnHost: "/dev/kvm" }] } })).toEqual(["devices"]);
-  expect(failed({ HostConfig: { CapAdd: ["SETUID", "SETGID"], Devices: [{ PathOnHost: "/dev/fuse" }] } }, "engine")).toEqual([]);
+  expect(failed({ HostConfig: { CapAdd: ["SETUID", "SETGID"], Devices: [{ PathOnHost: "/dev/fuse", PathInContainer: "/dev/fuse" }] } }, "engine")).toEqual([]);
   expect(failed({ HostConfig: { CapAdd: ["SETUID", "SYS_ADMIN"] } }, "engine")).toEqual(["caps"]);
   expect(failed({ HostConfig: { SecurityOpt: ["seccomp=unconfined"] } }, "engine")).toEqual(["seccomp"]);
 });
@@ -97,7 +99,7 @@ test("only vm can receive KVM and its numeric group", () => {
   for (const engine of ["docker", "podman"] as const) {
     for (const role of ["vm", "workspace", "engine", "egress", "helper", "room"] as const) {
       for (const kvm of [true, false]) {
-        const { args, stdin } = render(spec(role, { kvm, kvmGid: 108 }), engine, { apparmor: true }, profiles);
+        const { args, stdin } = render({ ...spec(role), kvm, kvmGid: 108 } as ContainerSpec, engine, { apparmor: true }, profiles);
         const granted = role === "vm" && kvm;
         expect(args.includes("/dev/kvm")).toBe(granted);
         expect(args.join(" ").includes("--group-add 108")).toBe(granted);
@@ -117,7 +119,7 @@ test("the VM audit checks the actual grant, network, groups and volumes", () => 
   const grant = { ok: true as const, gid: 108 };
   const accelerated = { Devices: [device], GroupAdd: ["108"] };
   const check = (host: object, kvm?: typeof grant, mounts: object[] = [code]) =>
-    auditContainer("vm", { ...good, Mounts: mounts, HostConfig: { ...good.HostConfig, NetworkMode: "container:main", ...host } }, { code: "code", network: ["main"], kvm }).filter(c => !c.ok).map(c => c.id);
+    auditContainer("vm", { ...good, Mounts: mounts, HostConfig: { ...good.HostConfig, NetworkMode: "container:main", ...host } }, { code: "code", network: ["main"], kvm }, baseline + (kvm ? "21b0 a:e8 /dev/kvm" : "")).filter(c => !c.ok).map(c => c.id);
   expect(check({})).toEqual([]);
   expect(check(accelerated, grant)).toEqual([]);
   expect(check(accelerated)).toContain("devices");
@@ -128,4 +130,52 @@ test("the VM audit checks the actual grant, network, groups and volumes", () => 
   expect(check({ NetworkMode: "container:elsewhere" })).toContain("vm-network");
   expect(check({}, undefined, [code, { Type: "volume", Name: "extra", Destination: "/x" }])).toContain("vm-mounts");
   expect(check({ Tmpfs: { "/extra": "" } })).toContain("vm-mounts");
+});
+
+test("grants belong to the VM alone and never include group zero", () => {
+  // @ts-expect-error an engine cannot receive KVM
+  const invalid: ContainerSpec = { ...spec("engine"), role: "engine", kvm: true, kvmGid: 108 };
+  expect(invalid.role).toBe("engine");
+  for (const gid of [0, -1, 0.5, 2 ** 32]) {
+    expect(() => render({ ...spec("vm"), role: "vm", kvm: true, kvmGid: gid }, "docker", { apparmor: false }, profiles)).toThrow("KVM group");
+    expect(auditContainer("vm", { ...good, HostConfig: { GroupAdd: [String(gid)] } }, { code: "", network: [], kvm: { ok: true, gid } }, baseline).find(c => c.id === "groups")?.ok).toBe(false);
+  }
+});
+
+test("rootless Podman can hide a device from inspect", () => {
+  const grant = { code: "code", network: ["main"], rootlessPodman: true, kvm: { ok: true as const } };
+  const devices = (inside?: string, reported: object[] = []) => auditContainer("vm", { ...good, HostConfig: { Devices: reported } }, grant, inside).find(c => c.id === "devices")?.ok;
+  const seen = baseline + "21b0 a:e8 /dev/kvm";
+  expect(devices(seen)).toBe(true);
+  expect(devices(baseline)).toBe(false);
+  expect(devices()).toBe(false);
+  expect(devices(seen, [{ PathOnHost: "/dev/null", PathInContainer: "/dev/kvm" }])).toBe(false);
+  expect(devices(baseline + "21b6 1:3 /dev/kvm")).toBe(false);
+  for (const role of ["engine", "egress", "workspace", "vm"] as const) {
+    for (const extra of ["21b0 a:e8 /dev/kvm", "21b6 1:3 /tmp/hidden", "61b6 1:3 /dev/null"]) {
+      expect(auditContainer(role, good, undefined, baseline + extra).find(c => c.id === "devices")?.ok).toBe(false);
+    }
+    for (const field of ["GroupAdd", "DeviceRequests", "DeviceCgroupRules"]) {
+      const checks = auditContainer(role, { ...good, HostConfig: { ...good.HostConfig, [field]: ["1"] } }, undefined, baseline);
+      expect(checks.find(c => c.id === (field === "GroupAdd" ? "groups" : "devices"))?.ok).toBe(false);
+    }
+  }
+});
+
+test("only the workspace's SELinux categories are shared with QEMU", () => {
+  const level = "s0:c3,c451";
+  const ProcessLabel = "system_u:system_r:container_t:" + level;
+  expect(containerLevel({ ProcessLabel })).toBe(level);
+  expect(containerLevel({ MountLabel: ProcessLabel })).toBe(level);
+  const args = (value: string, selinux = true) => render({ ...spec("vm"), role: "vm", level: value }, "podman", { apparmor: false, selinux }, profiles).args;
+  expect(args(level)).toContain("label=level:" + level);
+  expect(args(level, false)).not.toContain("label=level:" + level);
+  for (const bad of ["s0", "s1:c1", "s0:c2,disable", "s0:c2\n"]) {
+    expect(containerLevel({ ProcessLabel: "u:r:t:" + bad })).toBeUndefined();
+    expect(() => args(bad)).toThrow();
+  }
+  const audit = (...opts: string[]) => auditContainer("vm", { ProcessLabel, HostConfig: { SecurityOpt: opts } }, { level, code: "", network: [] }, baseline).find(c => c.id === "label")?.ok;
+  expect(audit("label=level:" + level)).toBe(true);
+  expect(audit("label=level:s0:c4")).toBe(false);
+  expect(audit("label=level:" + level, "label=disable")).toBe(false);
 });
