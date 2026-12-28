@@ -47,7 +47,7 @@ Expected: exit code 0 for the first two; at least one test for each of the three
 - Files: change `scripts/build.ts`; create `scripts/platforms.ts`; create `scripts/program-file.test.ts`; create `tests/e2e/program-file.test.ts`
 - Gives:
   - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: readonly { name: "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64"; level: "supported" | "experimental" }[]`
-  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile`
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string }): Promise<number> // the exit code of bun build --compile`
 - Uses:
   - `scripts/build.ts`: `bun scripts/build.ts (makes dist/mindhead from src/cli/main.ts)` (M0-S1-T04)
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string): Promise<number> // the exit code of bun build --compile` (M0-S2-T02)
@@ -59,7 +59,7 @@ Expected: exit code 0 for the first two; at least one test for each of the three
 
 **Steps**
 1. In `platforms.ts`, export `PLATFORMS` with `linux-x64` (`supported`), `linux-arm64`, `darwin-x64` and `darwin-arm64` (`experimental`), as table 1 of Product definition gives them.
-2. Give `buildProgram` the parameter `options`. `platform` adds `--target=bun-<platform>` to `bun build --compile`. `version` has its use in T03. Without the options, the function does the same as before. The release workflow of M6-S9 calls it for each platform.
+2. Give `buildProgram` the parameter `options`. `platform` adds `--target=bun-<platform>` to `bun build --compile`. Without the options, the function does the same as before. The release workflow of M6-S9 calls it for each platform.
 3. In `program-file.test.ts`, run `bun run build` one time in `beforeAll` and copy only `dist/mindhead` to a new directory. Start it with an environment that has only `HOME` (a new directory) and `PATH` (a directory with links to `git` and `ssh`), as the present user.
 4. In the same file, assert with `id -u` that the test does not run as `root`. If it does, the test fails with `Run this test as a normal user.`
 5. In `tests/e2e/program-file.test.ts`, start the copied file with `serve --port <free port>` and with a directory without the source tree as its working directory. Add a project and start a workspace with the commands of the same file.
@@ -198,8 +198,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: change `scripts/build.ts`; change `src/shared/version.ts`; change `src/controller/lifecycle/workspace-view.ts`; create `src/controller/installation/upgrade.test.ts`
 - Gives:
   - `RESTART_CAUSE` in `src/controller/lifecycle/workspace-view.ts`: `const RESTART_CAUSE = "Needs a restart. The supervisor of this workspace is from a different release."`
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile`
 - Uses:
-  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
   - `package.json` in `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: { newest: ProtocolRules; previous: ProtocolRules | undefined }` (M2-S5-T08)
@@ -211,7 +212,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** A new program file continues with the workspaces that run, and the state tells which workspace needs a restart.
 
 **Steps**
-1. In `build.ts`, let the option `version` of `buildProgram` add `--define process.env.MINDHEAD_BUILD_VERSION='"<version>"'`. The main part passes the version of `package.json`, or that of `--product-version <version>`, and takes `--outfile <path>`.
+1. In `build.ts`, add the option `version` to `buildProgram`. If present, add `--define process.env.MINDHEAD_BUILD_VERSION='"<version>"'`. The main part passes the version of `package.json`, or that of `--product-version <version>`, and takes `--outfile <path>`.
 2. In `version.ts`, `PRODUCT_VERSION` is `process.env.MINDHEAD_BUILD_VERSION` if the build defined it, else the version of `package.json`. A test or a person cannot change the value of a built file with the environment, because the build replaces the expression.
 3. In `workspace-view.ts`, export `RESTART_CAUSE`. For a link with the state `refused` because of the protocol version, the field `cause` of the view is `<RESTART_CAUSE> Next step: mindhead restart <name>`. The stored state stays `running` (INS-17).
 4. Do not call a stop, a start or a removal in the path of a refused supervisor. The controller waits for a command of the person.
@@ -248,7 +249,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T02)
   - `RESTART_CAUSE` in `src/controller/lifecycle/workspace-view.ts`: `const RESTART_CAUSE = "Needs a restart. The supervisor of this workspace is from a different release."` (M6-S5-T03)
-  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
@@ -335,7 +336,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/installation.md section 4.5 and requirement INS-22; docs/specs/controller/store.md requirement STO-16
 - Files: change `src/controller/components/start-controller.ts`; change `src/cli/commands/serve.ts`; change `src/cli/server-connection.ts`; create `src/cli/migration-notice.test.ts`
 - Gives:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>`
+  - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }`
 - Uses:
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
@@ -348,7 +350,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** A person sees during a migration that it is in progress and must not be ended.
 
 **Steps**
-1. Give `startController` the options `onMigration` and `migrations`. If the schema of `readStoreRows` is lower than the one of the program, it calls `onMigration(from, to)` before `openStore`, thus before the store copy. It gives `migrations` to `openStore`.
+1. Export `ControllerStartOptions` for the existing options of `startController`. Extend the parameter with `onMigration` and `migrations`. If the schema of `readStoreRows` is lower than the one of the program, it calls `onMigration(from, to)` before `openStore`, thus before the store copy. It gives `migrations` to `openStore`.
 2. In `serve.ts`, `onMigration` writes to standard error: `Mindhead updates its store from schema <from> to <to>. This can take some minutes. Do not end it.` If standard error is not a terminal, it writes the line `MINDHEAD-MIGRATION <from> <to>` before it.
 3. `connectToServer`, which starts the server for a command (CLI-8), reads the standard error of the new process until the server answers. After the line `MINDHEAD-MIGRATION`, it prints the text one time on its own standard error, and waits without a time limit until the server answers or the process ends.
 4. If the process ends with a failure of the migration, print its message, which has the cause and the path of the store copy (STO-16), and end with 1.
@@ -380,10 +382,11 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: none
 - Implements: INS-20
 - Read: docs/specs/controller/projects.md requirements PRJ-22 to PRJ-28; docs/specs/interfaces/data-model.md table 9
-- Files: create `src/shared/json-position.ts`; create `src/shared/json-position.test.ts`; change `src/controller/settings/settings-file.ts`; change `src/controller/data-model/harness-file.ts`; change `src/controller/logins/credential-files.ts`; create `src/controller/installation/settings-error.test.ts`
+- Files: create `src/shared/json-position.ts`; create `src/shared/json-position.test.ts`; change `src/controller/settings/settings-file.ts`; change `src/controller/data-model/harness-file.ts`; change `src/controller/components/private-values.ts`; create `src/controller/installation/settings-error.test.ts`
 - Gives:
   - `findJsonError` in `src/shared/json-position.ts`: `findJsonError(text: string): Found<{ line: number; column: number; what: string }>`
 - Uses:
+  - `openPrivateValues` in `src/controller/components/private-values.ts`: `openPrivateValues(path: string, registry: SecretRegistry): PrivateValues` (M0-S4-T12)
   - `openSettingsFile` in `src/controller/settings/settings-file.ts`: `openSettingsFile(deps: { path: string; clock: Clock; onChange(state: SettingsState): void }): { state(): SettingsState; set(caller: "person" | "agent", setting: string, value: unknown): Promise<Outcome<true, string>>; close(): void }` (M1-S5-T12)
   - `parseGlobalSettings` in `src/shared/global-settings.ts`: `parseGlobalSettings(text: string): { settings: Found<GlobalSettings>; errors: { setting: string; cause: string }[]; unknownNames: string[] }` (M1-S5-T11)
   - `readHarnessDefinitions` in `src/controller/data-model/harness-file.ts`: `readHarnessDefinitions(path: string): Promise<Outcome<{ definitions: HarnessDefinitionInput[]; refused: { item: string; name: string; message: string }[] }, "not_readable" | "not_a_list">>` (M0-S3-T13)
@@ -398,16 +401,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `json-position.ts`, export the pure function `findJsonError`, because `JSON.parse` of the runtime gives no position. It is a small reader of JSON with a depth limit of 100 levels, and gives the first character that JSON does not permit. The line and the column start at 1.
 2. `what` is one of: `a value is absent`, `a comma is absent`, `a name must be in double quotes`, `a text has no end`, `this character is not permitted here`, `the text ends too early`, `there are too many levels`.
-3. In `settings-file.ts`, `harness-file.ts` and `credential-files.ts`, add `<path>, line <n>, column <n>: <what>` to the cause of each file with a syntax error. For a value that is not correct in the first two files, add the line and the column of its name.
+3. In `settings-file.ts`, `harness-file.ts` and `private-values.ts`, add `<path>, line <n>, column <n>: <what>` to the cause of each file with a syntax error. For a value that is not correct in the first two files, add the line and the column of its name.
 4. For the login file and the key file, `what` and the position are the only text about the contents. Do not print the line or a part of it, because it can contain a secret.
-5. In `settings-file.ts` and `credential-files.ts`, read the present file again before each write. If it cannot be read or has an error, do not write, and give the failure with the position. The server gives the code `settings-not-valid` for it. An absent file is not an error.
+5. In `settings-file.ts` and `private-values.ts`, read the present file again before each write. If it cannot be read or has an error, do not write, and give the failure with the position. The server gives the code `settings-not-valid` for it. An absent file is not an error.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `INS-20: the position of an error is found` | `src/shared/json-position.test.ts` | A table of ten texts gives the line, the column and `what`: for example `{"a":1 "b":2}` gives line 1, column 8, `a comma is absent`, and `{"a":1,}` gives column 8, `a name must be in double quotes`. For 200 texts of `JSON.stringify` on generated values, the result is `found: false`. |
-| `INS-20: a settings file with an error is not written` | `src/controller/installation/settings-error.test.ts` | `config.json`, `logins.json` and `keys.json` each have a syntax error in line 3. `set`, `writeLoginValues` and `writeKeys` give a `failure` whose message has the path and `line 3, column `. The bytes of the files are equal after it. |
+| `INS-20: a settings file with an error is not written` | `src/controller/installation/settings-error.test.ts` | `config.json`, `logins.json` and `keys.json` each have a syntax error in line 3. the settings setter and the setters of the two stores from `openPrivateValues` give a `failure` whose message has the path and `line 3, column `. The bytes of the files are equal after it. |
 | `INS-20: the harness definitions file gives the position` | same | `readHarnessDefinitions` on a file with an absent comma in line 2 gives a `failure` with `harnesses.json, line 2, column `. |
 | `INS-20: a secret is not in the message` | same | The line with the error in `keys.json` has the value `sk-known-value`. The message and the log do not contain it. |
 
@@ -1065,13 +1068,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/cli/commands/uninstall.ts`; create `src/cli/commands/uninstall.test.ts`; change `src/cli/command.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
   - `UNINSTALL_COMMANDS` in `src/cli/commands/uninstall.ts`: `const UNINSTALL_COMMANDS: CommandSpec[]`
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; automatic?: boolean; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>> // automatic is true if absent`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { automatic?: boolean; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>> // automatic is true if absent`
 - Uses:
+  - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }` (M6-S5-T04b)
   - `makeUninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `makeUninstallPlan(controller: Controller, options: { deleteWork: boolean }): Promise<UninstallPlan>` (M6-S5-T13)
   - `UninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `type UninstallPlan = { hosts: HostObjects[]; workspaces: { id: string; name: string; hostName: string }[]; directories: { path: string; bytes: number; delete: boolean }[]; savedWorks: number; programFile?: string }` (M6-S5-T13)
   - `releaseWorkspace` in `src/controller/installation/uninstall-work.ts`: `releaseWorkspace(controller: Controller, id: string, confirm: (effect: Effect) => Promise<boolean>): Promise<Outcome<true, "kept">>` (M6-S5-T13)
   - `listSavedWork` in `src/controller/installation/saved-work.ts`: `listSavedWork(clock: Clock, mirror: string): Promise<Outcome<{ ref: string; commit: string }[], "git_failed">>` (M6-S5-T08)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>` (M6-S5-T04b)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>` (M6-S5-T04b)
   - `holdStore` in `src/controller/store/store-access.ts`: `holdStore(stateDirectory: string): Outcome<{ release(): void }, "controller_runs"> // the exclusive write access of STO-25 without a migration` (M6-S5-T06)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
@@ -1278,7 +1282,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m6-s5.ts`
 - Gives: none
 - Uses:
-  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T03)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)

@@ -210,7 +210,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: PRT-1
 - Secondary: PRT-4
 - Read: docs/specs/interfaces/link-messages.md section 4 "Ports and devices", and requirement LNK-23
-- Files: change `src/shared/ports.ts`; change `src/shared/event-text.ts`; create `src/supervisor/ports/port-watch.ts`; create `src/supervisor/ports/port-watch.test.ts`; change `src/supervisor/status.ts`; change `src/supervisor/status.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: change `src/shared/ports.ts`; change `src/shared/link/event-text.ts`; create `src/supervisor/ports/port-watch.ts`; create `src/supervisor/ports/port-watch.test.ts`; change `src/supervisor/status.ts`; change `src/supervisor/status.test.ts`; change `src/supervisor/supervisor.ts`
 - Gives:
   - `PortsView` in `src/shared/ports.ts`: `type PortsView = { known: true; ports: WorkspacePort[] } | { known: false; cause: string }`
   - `applyPortsChange` in `src/shared/ports.ts`: `applyPortsChange(present: Map<string, unknown>, change: { full: boolean; set: Record<string, unknown>; removed: string[] }): Outcome<{ values: Map<string, unknown>; view: PortsView }, "bad_event">`
@@ -229,7 +229,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Steps**
 1. The event `ports` carries a map of texts to values. A known list has the entry `list: "known"` and one entry for each port, with the number as its key and a `WorkspacePort` as its value. A list that is not known has only the entry `list: <cause>`.
 2. In `src/shared/ports.ts`, export `PortsView` and the pure function `applyPortsChange`. With `full` it starts with an empty map, else with `present`. It applies `set` and `removed`, checks each port with `workspacePortSchema`, and gives the new map with its view, sorted by number. A value that does not fit gives `failure("bad_event", ...)`.
-3. In `src/shared/event-text.ts`, let `readStatusEvent` check the event `ports` with `applyPortsChange` and an empty map. Its earlier form with a list of numbers goes away. A program name becomes `outsideText(name, "agent")` there.
+3. In `src/shared/link/event-text.ts`, let `readStatusEvent` check the event `ports` with `applyPortsChange` and an empty map. Its earlier form with a list of numbers goes away. A program name becomes `outsideText(name, "agent")` there.
 4. In `port-watch.ts`, export `watchPorts`. It reads immediately and then each `PORT_READ_INTERVAL_MS = 1000 // PRT-1` after the end of the read before, and calls `publish` with the values of the first step after each read. `StateEvents.publish` sends only the differences (LNK-23).
 5. In `status.ts`, remove `parseListeners` and the read of the ports each 2 seconds. In `status.test.ts`, use a new terminal in the place of the new port in the test `CMP-7: only a change gives an event`.
 6. In `supervisor.ts`, start `watchPorts` in `startSupervisor` with `() => readListeningPorts("/proc", hiddenPorts)` and `(values) => stateEvents.publish("ports", values)`. `hiddenPorts` is an empty `Set` until M6-S2 fills it. The field `ports` of the answer to `hello` is `Object.fromEntries(watch.values())`.
@@ -836,12 +836,13 @@ Expected: `5 pass`, `0 fail`; `9 pass`, `0 fail` for each test target; exit code
 - Depends on: M6-S1-T12
 - Implements: PRT-35, PRT-36, PRT-37, PRT-38
 - Read: docs/specs/workspaces/ports.md section 4.7 with table 2; docs/specs/hosts/transport.md requirements TRN-46 to TRN-48
-- Files: create `src/controller/ports/connection-limit.ts`; create `src/controller/ports/connection-limit.test.ts`; create `src/controller/ports/unconfirmed-data.test.ts`; change `src/controller/ports/workspace-channel.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/preview/previews.ts`; change `tests/e2e/ports.test.ts`
+- Files: create `src/controller/ports/connection-limit.ts`; create `src/controller/ports/connection-limit.test.ts`; create `src/controller/ports/unconfirmed-data.test.ts`; change `src/controller/ports/workspace-channel.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/preview/local-forward.ts`; change `src/controller/preview/local-forward.test.ts`; change `tests/e2e/ports.test.ts`
 - Gives:
   - `ConnectionLimit` in `src/controller/ports/connection-limit.ts`: `interface ConnectionLimit { take(workspaceId: string): Outcome<() => void, "limit">; count(workspaceId: string): number }`
   - `CONNECTION_LIMIT` in `src/controller/ports/connection-limit.ts`: `const CONNECTION_LIMIT = 256`
   - `Controller.connectionLimit` in `src/controller/components/start-controller.ts`: `connectionLimit: ConnectionLimit // a member of Controller`
 - Uses:
+  - `openForwardListener` in `src/controller/ports/forward-listener.ts`: `openForwardListener(localPort: number, connect: ConnectToWorkspace, listen?: ListenFunction): Promise<Outcome<ForwardListener, ListenFailure>>` (M6-S1-T01)
   - `workspaceChannelMaker` in `src/controller/ports/workspace-channel.ts`: `workspaceChannelMaker(controller: Controller, workspaceId: string, port: number): ConnectToWorkspace` (M6-S1-T01)
   - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01)
   - `ForwardBudget` in `src/shared/forward-budget.ts`: `class ForwardBudget { open(channel: number): void; close(channel: number): void; queued(channel: number, bytes: number): void; mayTake(channel: number): number; sent(channel: number, bytes: number): void; confirmed(channel: number, bytes: number): void }` (M2-S6-T03)
@@ -856,11 +857,11 @@ Expected: `5 pass`, `0 fail`; `9 pass`, `0 fail` for each test target; exit code
 **Goal.** One workspace has a maximum of 256 forwarded connections, and a client that does not read cannot use all the memory.
 
 **Steps**
-1. Export `CONNECTION_LIMIT = 256 // PRT-35`, `ConnectionLimit` and `createConnectionLimit(person: PersonNotices, nameOf: (workspaceId: string) => string): ConnectionLimit`. The function that `take` returns gives the place back and has no second effect.
+1. Export `CONNECTION_LIMIT = 256 // PRT-35`, `ConnectionLimit` and `createConnectionLimit(person: PersonNotices, workspaceName: (workspaceId: string) => string): ConnectionLimit`. The function that `take` returns gives the place back and has no second effect.
 2. At the limit, `take` gives `failure("limit", ...)` and calls `person.tell` one time with the key `connection-limit:<workspaceId>`, `what` `The workspace <name> has 256 open connections. Mindhead refuses new ones.`, `cause` `Programs keep the connections open.` and `nextStep` `Close programs that use a forward of the workspace.` When the count falls below 256, call `person.end` (PRT-37).
 3. In `start-controller.ts`, make the member `connectionLimit` of `Controller`.
 4. In `workspace-channel.ts`, let the function of `workspaceChannelMaker` call `controller.connectionLimit.take(workspaceId)` before `openForward`. `limit` gives `failure("refused", ...)`, and the listener then resets the socket. Give the place back at `onEnd` of the two directions, at `onReset`, at `reset()`, and after a `failure` or an `unknown` of `openForward`.
-5. In `previews.ts`, let the preview open its connections to the workspace through `workspaceChannelMaker`, so that they count also. A channel of `device.open` does not count.
+5. In `local-forward.ts`, implement the preview listener with `openForwardListener(0, workspaceChannelMaker(controller, workspaceId, port))`. Keep the existing link check and link-close subscription. Return the selected port; on explicit close or link loss close the shared listener and notify `onClosed` listeners once. Map listener failures to the existing preview refusal.
 6. Do not add a second limit for data. The share of `ForwardBudget` and the limit of 256 connections give PRT-38 together. If the test of PRT-38 fails, the share for a new busy connection in `ForwardBudget` is wrong: write a question, do not change the numbers.
 
 **Tests**
@@ -871,16 +872,18 @@ Expected: `5 pass`, `0 fail`; `9 pass`, `0 fail` for each test target; exit code
 | `PRT-37: ten refused connections give one message` | same | Ten calls of `take` at the limit give 1 call of `person.tell`. After the count fell to 255 and rose to 256, one more refused call gives the second one. |
 | `PRT-38: unread downloads stay below the limit of table 2` | `src/controller/ports/unconfirmed-data.test.ts` | One `ForwardBudget` is the sender. Connections 1 to 32 become busy one after the other, each with 4 MiB in the queue, and each sends `mayTake` bytes without a confirmation. The sum of the unconfirmed bytes is below 5242880. With 256 connections it is below 12582912. |
 | `PRT-35 PRT-36 PRT-37: a workspace at the limit stays in operation` | `tests/e2e/ports.test.ts` | The test opens 256 connections to a forward of a server that sends each byte back (`python3 -c` with `socketserver.ThreadingTCPServer` on port 3200, whose handler writes each line back). 10 more get `ECONNRESET`. One of the 256 sends `ping` with a line feed and gets it back. `runPrompt` of `echo ok` gives `ok`. The controller has 1 notice with the key `connection-limit:<id>`. |
+| `PRT-35: a preview shares the workspace connection limit` | `src/controller/preview/local-forward.test.ts` | Fill all 256 entries of the workspace connection limit. Opening the preview listener succeeds, but its first client is reset. Give one place back and the next client receives the workspace reply. |
 
 **Acceptance**
 
 ```sh
 bun test src/controller/ports/connection-limit.test.ts src/controller/ports/unconfirmed-data.test.ts
+bun test src/controller/preview/local-forward.test.ts
 bun test tests/e2e/ports.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `10 pass`, `0 fail` for each test target; exit code 0.
+Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; `10 pass`, `0 fail` for each test target; exit code 0.
 
 **Done when**
 - [ ] The number 256 is in one constant.

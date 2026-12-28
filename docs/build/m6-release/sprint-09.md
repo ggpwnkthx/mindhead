@@ -54,8 +54,8 @@ The jobs for the other operating systems and the signature run only on the build
   - `buildRelease` in `scripts/release/build-files.ts`: `buildRelease(options: { root: string; version: string; steps?: readonly ReleaseStep[] }): Promise<Outcome<string[], "bad_version" | "in_use" | "step_failed">>`
   - `ReleaseStep` in `scripts/release/build-files.ts`: `type ReleaseStep = { name: string; when: "before_build" | "after_build"; run(options: { root: string; version: string; directory: string }): Promise<Outcome<true, string>> }`
 - Uses:
-  - `scripts/build.ts`: `bun scripts/build.ts --release [platform]` (M6-S5-T01)
-  - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: { name: string; target: string; level: "supported" | "experimental" }[]` (M6-S5-T01)
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T03)
+  - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: readonly { name: "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64"; level: "supported" | "experimental" }[]` (M6-S5-T01)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -65,9 +65,9 @@ The jobs for the other operating systems and the signature run only on the build
 **Steps**
 1. `parseVersion` accepts exactly three numbers with dots between them and without a zero at the front (INS-38). Each other text gives `bad_version`.
 2. `versionIsFree` runs `git tag --list v<version>` in `root`. A line gives `in_use`. If `git` ends with a code other than 0, it gives `unknown`: the version is possibly not free.
-3. `buildRelease` does this sequence: the two checks; the steps with `before_build`; a new and empty `RELEASE_DIRECTORY`; `bun scripts/build.ts --release`, which writes `mindhead-<version>-<platform>` for each entry of `PLATFORMS`, and `SHA256SUMS`; the steps with `after_build`. It gives the names of the files of the directory.
-4. The default of `steps` is the exported list `RELEASE_STEPS`, which is empty in this card. T02 and T03 add their steps.
-5. If a step or the build fails, remove `RELEASE_DIRECTORY` and give `step_failed` with the name of the step and its message.
+3. `buildRelease` runs the two checks, runs the `before_build` steps and makes a new, empty `RELEASE_DIRECTORY` under `root`. For each entry of `PLATFORMS`, call `buildProgram` with the absolute CLI entry and output paths, and `{ platform: name, version }`. Name each file `mindhead-<version>-<platform>`.
+4. Write `SHA256SUMS` with one SHA-256 and file basename per line, ordered by platform name. Then run the `after_build` steps and return the directory’s file names. The default `RELEASE_STEPS` is empty in this card. T02 and T03 add their steps.
+5. If a step or the build fails (including a nonzero build exit code), remove `RELEASE_DIRECTORY` and give `step_failed` with the name of the step and its message.
 6. The main part calls `buildRelease` with `PRODUCT_VERSION`, prints one line for each file, and exits with 1 at a failure. Add the script `"release:build": "bun scripts/release/build-files.ts"`.
 
 **Tests**
@@ -90,7 +90,7 @@ bun run check
 Expected: `4 pass`, `0 fail`; four program files and `SHA256SUMS`; exit code 0.
 
 **Done when**
-- [ ] The script `build:release` of M6-S5-T01 is unchanged.
+- [ ] The release wrapper and the ordinary build compile the program through the same function.
 
 **Out of scope.** The license files (T02), the change list (T03) and the signature (T05).
 
@@ -166,7 +166,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `MIGRATIONS` in `src/controller/store/migrations.ts`: `const MIGRATIONS: readonly Migration[]` (M0-S2-T08)
   - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01)
   - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: ProtocolSupport` (M2-S5-T08)
-  - `SCHEMA_RELEASES` in `src/controller/installation/releases.ts`: `const SCHEMA_RELEASES: SchemaRelease[]` (M6-S5-T02)
+  - `SCHEMA_RELEASES` in `src/controller/installation/releases.ts`: `const SCHEMA_RELEASES: readonly SchemaRelease[]` (M6-S5-T02)
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; default: unknown }[]` (M1-S5-T05)
   - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
@@ -422,6 +422,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `EXAMINATION_CHECKS` in `scripts/release/harness-checks.ts`: `const EXAMINATION_CHECKS: readonly GateCheck[]`
 - Uses:
+  - `fixtureGaps` in `src/testing/status-fixtures/releases.ts`: `fixtureGaps(tested: { harness: string; version: string }[]): string[]` (M3-S4-T11)
   - `GateCheck` in `scripts/release/gate.ts`: `type GateCheck = { name: string; run(context: GateContext): Promise<string[]> }` (M6-S9-T04)
   - `GateContext` in `scripts/release/gate.ts`: `type GateContext = { root: string; version: string; revision: string; now: number; results: readonly SuiteResult[] }` (M6-S9-T04)
   - `GATE_CHECKS` in `scripts/release/gate.ts`: `const GATE_CHECKS: readonly GateCheck[]` (M6-S9-T04)
@@ -437,7 +438,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** The gate needs the status fixtures, the measurement of the assessment and the examinations with a screen reader.
 
 **Steps**
-1. The check `status-fixtures`: the tested versions are the field `harnessVersion` of the passed records `real-model-podman` and `real-model-docker`. Add this optional field to `levelResultSchema`. The list has the texts of `releaseGaps`, and `no tested version of <harness>` for a `supported` harness without one.
+1. The check `status-fixtures`: the tested versions are the field `harnessVersion` of the passed records `real-model-podman` and `real-model-docker`. Add this optional field to `levelResultSchema`. The list has the texts of `fixtureGaps`, and `no tested version of <harness>` for a `supported` harness without one.
 2. The check `skill-assessment`: the table of `docs/release/skill-assessment.md` must have one row with a harness of the level `supported` and a date in the last 366 days before `now`. Else the text is `no measured model of a supported harness`.
 3. The check `accessibility`: the texts of `checkExaminations` with `release` and the version, those with `yearly`, and one text for each row of `docs/accessibility/wcag.md` with the result `not examined` or `fail`.
 4. Add the three checks to `GATE_CHECKS`.
@@ -480,7 +481,7 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `LICENSE`: `the text of the MIT license` (M6-S8-T07)
   - `requirePublicAccess` in `src/testing/public-access.ts`: `requirePublicAccess(host: string, env: Record<string, string | undefined>): void` (M1-S3-T02)
   - `RELEASE_DIRECTORY` in `scripts/release/build-files.ts`: `const RELEASE_DIRECTORY = "dist/release"` (M6-S9-T01)
-  - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: { name: string; target: string; level: "supported" | "experimental" }[]` (M6-S5-T01)
+  - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: readonly { name: "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64"; level: "supported" | "experimental" }[]` (M6-S5-T01)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -534,7 +535,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `signRelease` in `scripts/release/sign.ts`: `signRelease(options: { directory: string; repository: string; cosign?: string }): Promise<Outcome<true, "not_signed" | "not_verified">>` (M6-S9-T05)
   - `releaseGate` in `scripts/release/gate.ts`: `releaseGate(context: GateContext, checks?: readonly GateCheck[]): Promise<string[]>` (M6-S9-T04)
   - `scripts/workflows.test.ts`: `bun test scripts/workflows.test.ts` (M0-S1-T14)
-  - `scripts/scan-sample-data.ts`: `bun scripts/scan-sample-data.ts` (M6-S3-T11)
+  - `scripts/scan-sample-data.ts`: `bun scripts/scan-sample-data.ts [directory]` (M6-S3-T11)
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)
 
 **Goal.** The build service runs all suites, builds the files, signs them and publishes the release only after the gate permits it.
@@ -1204,6 +1205,7 @@ Expected: `3 pass`, `0 fail`; exit code 0; exit code 0.
 - Files: create `scripts/demo/m6.sh`; create `scripts/demo/m6-steps.ts`; create `scripts/dev/demo-m6-s9.ts`; create `scripts/demo/m6.test.ts`
 - Gives: none
 - Uses:
+  - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `RELEASE_DIRECTORY` in `scripts/release/build-files.ts`: `const RELEASE_DIRECTORY = "dist/release"` (M6-S9-T01)
   - `buildRelease` in `scripts/release/build-files.ts`: `buildRelease(options: { root: string; version: string; steps?: readonly ReleaseStep[] }): Promise<Outcome<string[], "bad_version" | "in_use" | "step_failed">>` (M6-S9-T01)
   - `releaseGate` in `scripts/release/gate.ts`: `releaseGate(context: GateContext, checks?: readonly GateCheck[]): Promise<string[]>` (M6-S9-T04)
@@ -1216,7 +1218,7 @@ Expected: `3 pass`, `0 fail`; exit code 0; exit code 0.
 
 **Steps**
 1. `m6.sh` examines the machine first: `ubuntu` and `24.04` in `${MINDHEAD_OS_RELEASE:-/etc/os-release}`, `x86_64`, and the programs `git`, `ssh`, `podman` and `bun`. It prints each absent one and exits with 1. Then it runs `bun scripts/demo/m6-steps.ts "$@"`.
-2. Step 1: `bun scripts/build.ts --release`, `sha256sum -c SHA256SUMS`, and a copy of the program file of `linux-x64` as `mindhead` to a new directory at the front of `PATH`. Step 2: `mindhead doctor local`, then `mindhead serve --demo --port 0`, and a `GET` for its address with the status 200.
+2. Step 1 calls `buildRelease` with the repository root, `PRODUCT_VERSION` and `steps: []`. Verify with `sha256sum -c SHA256SUMS` in `RELEASE_DIRECTORY`. Copy the `linux-x64` program as `mindhead` to a new directory at the front of `PATH`. Step 2 runs `mindhead doctor local`, then `mindhead serve --demo --port 0`, and checks that a GET to its address gives 200.
 3. Step 3: make a workspace with `node` as a server on the port 8000, run `mindhead forward` and read from it, run `mindhead backup <file>`, then `mindhead recover <file>` with a second `MINDHEAD_HOME`. The names of the hosts, projects and workspaces of `status --json` are equal.
 4. Step 4: `git worktree add <temporary directory> HEAD~1`, build its program file and start a workspace with it. Replace the file by the new one, and start `serve` again. Compare the container identifier and the start time of the process of the agent with `readEngine`.
 5. Step 5: run `bun run test:e2e`, `bun run test:browser` and `bun run test:perf` with the present environment. If `MINDHEAD_PERF_SHORT` is `1`, print `The records of this run are not complete.`

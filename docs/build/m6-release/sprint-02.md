@@ -322,10 +322,10 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/devices/device-list.ts`; create `src/controller/devices/device-list.test.ts`
 - Gives:
   - `DeviceEntry` in `src/controller/devices/device-list.ts`: `type DeviceEntry = { id: string; name: string; port: number; identities: string[]; path?: string; present: boolean; ownUsb: boolean }`
-  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }`
+  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddDeviceRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }`
   - `DevicePlace` in `src/controller/devices/device-list.ts`: `type DevicePlace = { id: string; path: string }`
   - `ListKnown` in `src/controller/devices/device-list.ts`: `type ListKnown = { known: true } | { known: false; cause: string }`
-  - `AddRefusal` in `src/controller/devices/device-list.ts`: `type AddRefusal = "absent" | "no_access" | "in_use" | "not_a_device" | "open_failed" | "not_saved"`
+  - `AddDeviceRefusal` in `src/controller/devices/device-list.ts`: `type AddDeviceRefusal = "absent" | "no_access" | "in_use" | "not_a_device" | "open_failed" | "not_saved"`
   - `createDeviceList` in `src/controller/devices/device-list.ts`: `createDeviceList(deps: { store: Store; devRoot: string; sysRoot: string; clock: Clock }): DeviceList`
 - Uses:
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
@@ -388,7 +388,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Controller.deviceList` in `src/controller/components/start-controller.ts`: `deviceList: DeviceList // a member of Controller`
   - `serialDevices` in `src/shared/api/types.ts`: `serialDevices: { known: boolean; cause?: string } // a field of the object server of the state, an addition to the specification`
 - Uses:
-  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }` (M6-S2-T05)
+  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddDeviceRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }` (M6-S2-T05)
   - `createDeviceList` in `src/controller/devices/device-list.ts`: `createDeviceList(deps: { store: Store; devRoot: string; sysRoot: string; clock: Clock }): DeviceList` (M6-S2-T05)
   - `DeviceEntry` in `src/controller/devices/device-list.ts`: `type DeviceEntry = { id: string; name: string; port: number; identities: string[]; path?: string; present: boolean; ownUsb: boolean }` (M6-S2-T05)
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions` (M6-S2-T03)
@@ -852,7 +852,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `SerialSettings` in `src/controller/devices/serial-calls.ts`: `type SerialSettings = { baud: number; dataBits: 5 | 6 | 7 | 8; parity: "none" | "odd" | "even" | "mark" | "space"; stopBits: 1 | 1.5 | 2 }` (M6-S2-T01)
   - `Lines` in `src/controller/devices/serial-port.ts`: `type Lines = { dtr: boolean; rts: boolean }` (M6-S2-T01b)
   - `FoundDevice` in `src/controller/devices/find-devices.ts`: `type FoundDevice = { path: string; name: string; identity: string; socket?: string; ownUsb: boolean }` (M6-S2-T04)
-  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }` (M6-S2-T05)
+  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddDeviceRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }` (M6-S2-T05)
   - `Controller.deviceList` in `src/controller/components/start-controller.ts`: `deviceList: DeviceList // a member of Controller` (M6-S2-T05b)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `RecordingSerialPort` in `src/testing/serial-pair.ts`: `class RecordingSerialPort implements SerialPort { constructor(port: SerialPort, clock: Clock); records: ({ at: number; apply: SerialSettings } | { at: number; lines: Lines })[] }` (M6-S2-T01b)
@@ -907,7 +907,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `DeviceSessions.onLost` in `src/controller/devices/device-sessions.ts`: `onLost(run: (deviceId: string) => void): () => void // a member of DeviceSessions, called when a device did not come back`
 - Uses:
   - `FoundDevice` in `src/controller/devices/find-devices.ts`: `type FoundDevice = { path: string; name: string; identity: string; socket?: string; ownUsb: boolean }` (M6-S2-T04)
-  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }` (M6-S2-T05)
+  - `DeviceList` in `src/controller/devices/device-list.ts`: `interface DeviceList { entries(): DeviceEntry[]; known(): ListKnown; deviceAt(port: number): Outcome<Found<DevicePlace>>; add(path: string): Promise<Outcome<{ id: string }, AddDeviceRefusal>>; findNow(): Promise<Outcome<FoundDevice[]>>; onChange(run: () => void): () => void; stop(): void }` (M6-S2-T05)
   - `deviceKind` in `src/shared/records/connections.ts`: `const deviceKind: RecordKind<DeviceRecord> // key: deviceIdentity; fields: name, devicePort, additionalIdentities` (M0-S3-T05)
   - `createDeviceSessions` in `src/controller/devices/device-sessions.ts`: `createDeviceSessions(deps: SessionDeps): DeviceSessions` (M6-S2-T03)
   - `SessionDeps` in `src/controller/devices/device-sessions.ts`: `type SessionDeps = { deviceAt(port: number): Outcome<Found<{ id: string; path: string }>>; mayUse(workspaceId: string, deviceId: string): Outcome<true, "no_permission">; findNow(): Promise<Outcome<FoundDevice[]>>; open: typeof openSerialPort; clock: Clock }` (M6-S2-T10)
@@ -1194,7 +1194,7 @@ Expected: `1 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 - Implements: DEV-18, DEV-21
 - Secondary: AGC-39, DEV-22
 - Read: docs/specs/workspaces/devices.md section 4.7; docs/specs/interfaces/agent-command.md requirement AGC-39 and its row in section 7
-- Files: change `src/controller/agent-command/resources.ts`; change `src/controller/agent-command/resources.test.ts`; change `src/agentcmd/commands/status.ts`; change `src/controller/devices/port-sync.ts`; change `tests/e2e/devices.test.ts`
+- Files: change `src/controller/agent-command/dispatch.ts`; change `src/controller/agent-command/resources.ts`; change `src/controller/agent-command/resources.test.ts`; change `src/agentcmd/commands/status.ts`; change `src/controller/devices/port-sync.ts`; change `tests/e2e/devices.test.ts`
 - Gives: none
 - Uses:
   - `listDevices` in `src/controller/agent-command/resources.ts`: `listDevices(ctx: AgentCommandContext, caller: Caller): Promise<Outcome<unknown>>` (M5-S1-T12)
@@ -1213,7 +1213,7 @@ Expected: `1 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `resources.ts`, let `listDevices` give only the devices for which `mayUse` gives `success` (DEV-18). Each item is `{ name, address, state, user?, cause? }`: the address `rfc2217://localhost:<port>`, the state of `deviceState` with the workspace as the viewer, the name of the user workspace, and the texts of `deviceNotes.of(id, workspaceId)`.
-2. Remove `deviceUsers` from `AgentCommandContext`.
+2. Replace the device-user lookup member of `AgentCommandContext` with the member in step 3.
 3. The context gets the member `devices: { list: DeviceList; permissions: DevicePermissions; sessions: DeviceSessions; notes: DeviceNotes }` in its place, and the bench of the test gives one with the real objects and a serial pair.
 4. In `status.ts`, let `mindhead devices` print for each item `<name>  <address>  <state text>`, and the cause in the next line with two spaces before it. Without an item, it prints `No device is shared with this workspace.`
 5. In `port-sync.ts`, read the result of `devices.put`. For `listening: false`, set the note `workspace:<id>` of the device: `The port <n> is in use by a program in the workspace.` Call `person.tell` one time with the key `device-port:<id>:<n>`, this text as `what`, the cause of the supervisor as `cause`, and `nextStep` `Stop the program that uses port <n> in <workspace>.` (DEV-21).

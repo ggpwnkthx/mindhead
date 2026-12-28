@@ -638,6 +638,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Gives:
   - `Recording` in `src/controller/demo-mode/sample-data.ts`: `type Recording = { recordedAt: string; harness: string; cols: number; rows: number; chunks: { at: number; data: string }[]; conversation: unknown[] }`
   - `scanText` in `scripts/scan-sample-data.ts`: `scanText(path: string, text: string): { path: string; kind: string }[]`
+  - `scripts/scan-sample-data.ts`: `bun scripts/scan-sample-data.ts [directory]`
 - Uses:
   - `SampleData` in `src/controller/demo-mode/sample-data.ts`: `type SampleData = { objects: StateObjects; files: Record<string, Record<string, string>>; conversations: Record<string, unknown[]>; terminals: SampleTerminal[] }` (M6-S3-T04)
   - `SampleTerminal` in `src/controller/demo-mode/sample-data.ts`: `type SampleTerminal = { workspaceId: string; terminalId: string; cols: number; rows: number; chunks: { at: number; data: string }[] }` (M6-S3-T04)

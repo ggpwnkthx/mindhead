@@ -902,9 +902,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: IMG-34
 - Read: docs/specs/hosts/images.md requirements IMG-34 to IMG-38; docs/specs/interfaces/server-interface.md row `host.prune`
-- Files: create `src/controller/images/keep-rules.ts`; create `src/controller/images/keep-rules.test.ts`; change `src/shared/api/hosts.ts`; change `src/controller/hosts/calls.ts`
+- Files: change `src/controller/images/keep-rules.ts`; change `src/controller/images/keep-rules.test.ts`; change `src/shared/api/hosts.ts`; change `src/controller/hosts/calls.ts`
 - Gives:
-  - `keepRules` in `src/controller/images/keep-rules.ts`: `keepRules(controller: Controller, hostId: string): Promise<Outcome<KeepRules>>`
+  - `makeKeepRules` in `src/controller/images/keep-rules.ts`: `makeKeepRules(controller: Controller, hostId: string): Promise<Outcome<KeepRules, "store_failed">>`
   - `host.prune` in `src/shared/api/hosts.ts`: `host.prune({ id: string }): { removed: string[]; failed: { name: string; cause: string }[] }`
 - Uses:
   - `KeepRules` in `src/controller/images/prune.ts`: `type KeepRules = { currentNames: ReadonlySet<string>; lastGood: ReadonlyMap<string, string>; keptVersions: ReadonlyMap<string, readonly string[]> }` (M1-S4-T02)
@@ -923,11 +923,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The method `host.prune` removes the images that no workspace and no rule needs, and gives each result.
 
 **Steps**
-1. In `keep-rules.ts`, export `keepRules`. `currentNames` has the two lists of `currentImageNames`. `lastGood` and `keptVersions` come from the records of `harnessOnHostKind` for this host: `lastGoodImage` and `versions`. A read that is `unknown` gives `unknown`, because a rule that is absent would remove too much.
+1. In `keep-rules.ts`, make `makeKeepRules` await `currentImageNames` and use its two lists as `currentNames`. Keep the existing last-good and version selection rules. Pass through an `unknown` and map a failure to `store_failed`. Inside the same file, make pruneHostImages await the result before deciding whether to prune.
 2. In `hosts.ts`, define `host.prune` with the class `host` and the parameters and results of table 18 of Server interface.
-3. Its handler calls `keepRules`, `pruneImages` with the engine access of the host, and `cleanDeepObjects`. `removed` has `<type> <name>` for each image and `<kind> <name>` for each object. `failed` has the names in the same form, with their causes.
+3. Its handler awaits `makeKeepRules`. On success, call `pruneImages` with those rules and the engine access of the host, then `cleanDeepObjects`. `removed` has `<type> <name>` for each image and `<kind> <name>` for each object. `failed` gives the corresponding names and causes.
 4. A host without an answer gives `host-no-answer` with the outcome of the read. Nothing is removed if the list or a rule is not known.
-5. Register the effect of `host.prune` with `Effects.register`. Its items are the images of `selectOldImages`, each with the kind `image` and the action `delete`. Its losses are empty.
+5. Register the effect of `host.prune` with `Effects.register`. Await `makeKeepRules` first and propagate any non-success. Its items are the images of `selectOldImages`, each with the kind `image` and the action `delete`. Its losses are empty.
 
 **Tests**
 
@@ -944,7 +944,7 @@ bun test src/controller/images/keep-rules.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `7 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No engine command of this card has a force option.
@@ -1069,7 +1069,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/server-interface.md row `token.replace`; docs/specs/isolation/threat-model.md requirement THR-7
 - Files: create `src/server/replace-token.ts`; create `src/server/replace-token.test.ts`; change `src/server/token.ts`; change `src/server/sign-in.ts`; change `src/server/server.ts`; change `src/server/serve.ts`
 - Gives:
-  - `replaceToken` in `src/server/replace-token.ts`: `replaceToken(deps: { ids: IdSource; write(token: Secret): Promise<Outcome<true, "not_writable">>; set(token: Secret): void; forgetCodes(): void }): Promise<Outcome<Secret, "file-not-writable">>`
+  - `replaceToken` in `src/server/replace-token.ts`: `replaceToken(deps: { ids: IdSource; write(token: Secret): Promise<Outcome<true, "not_writable">>; set(token: Secret): void; forgetCodes(): void; closeConnections(): void }): Promise<Outcome<Secret, "file-not-writable">>`
   - `token.replace` in `src/server/token.ts`: `token.replace({}): { token: string }`
   - `SignInCodes.forgetAll` in `src/server/sign-in.ts`: `forgetAll(): void // a member of SignInCodes`
 - Uses:
@@ -1087,17 +1087,17 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `replace-token.ts`, export `replaceToken`. It makes the token from `ids.randomBytes(32)` as `base64url` without `=`, as `loadServerToken` does.
-2. Call `write` first, which replaces the server contact file with a rename. If it does not give `success`, give `failure("file-not-writable", ...)` and keep the old token. Then call `set` and `forgetCodes`.
+2. Call `write` first, which replaces the server contact file with a rename. If it does not give `success`, give `failure("file-not-writable", ...)` and keep the old token. Then call `set`, `forgetCodes` and `closeConnections`, in that order, before returning the token.
 3. In `sign-in.ts`, add `forgetAll` to `SignInCodes`. It deletes each code that is not used.
 4. In `token.ts`, define `token.replace` with `defineMethod`, the class `record` and the result of table 27. In `server.ts`, the server answers this method itself, as it does for `login.code`, and reads the present token for each request, so that `set` has an effect at once.
-5. Send the answer to the caller, and then call `closeSockets`. Without an option for the contact file (demo mode), the method gives `not-available-in-demo`.
+5. Pass `closeSockets` as `closeConnections` to close the old event feeds and terminal WebSockets before sending the HTTP answer. Without an option for the contact file (demo mode), the method gives `not-available-in-demo`.
 6. Log the event `permission.granted` with the name `server token replaced` and without a value.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-65: the old token has no access after the change` | `src/server/replace-token.test.ts` | After `token.replace`, a call with the old token gets 401 and one with the new token gets 200. A state connection that was open before is closed with the code 1012. The server contact file has the new token and the mode `0600`. |
+| `CLI-65: the old token has no access after the change` | `src/server/replace-token.test.ts` | After `token.replace`, a call with the old token gets 401 and one with the new token gets 200. A state connection and a terminal WebSocket that were open before are closed with code 1012 before the method returns. The server contact file has the new token and the mode `0600`. |
 | `CLI-65: a contact file that cannot be written keeps the old token` | same | `write` gives `failure("not_writable", "x")`. The method gives `file-not-writable`, a call with the old token gets 200, and the connection stays open. |
 | `CLI-65: an old sign-in code gives no access` | same | A code of `login.code` from before the change gives 401 at `POST /login`. |
 | `CLI-65: the token is not in the log` | same | The log files contain neither the old token nor the new one. |
@@ -1140,7 +1140,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `token.ts`, export `TOKEN_COMMANDS` with `token replace`, and add them to `COMMANDS`.
-2. Print `Each open window must sign in again.` and `Continue? [y/N]` on standard error. Only `y` and `yes` continue. Each other answer, and the end of the input, end with 1 and change nothing. A replacement has no effect of `effect.get`, thus do not call `confirmEffect`.
+2. Print `Each open window must sign in again.` and `Continue? [y/N]` on standard error. Only `y` and `yes` continue. Each other answer, and the end of the input, end with 1 and change nothing. This terminal question is the only confirmation for a token replacement.
 3. Call `token.replace`. Make a new client with `createApiClient` and the new token, call `login.code`, and print `<address>/#code=<code>` as the only line of standard output.
 4. If `login.code` fails, print its error and `Next step: run "mindhead" to get a sign-in link.`, and end with the code of the error. Never print the token.
 
