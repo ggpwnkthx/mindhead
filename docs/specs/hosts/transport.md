@@ -1,6 +1,6 @@
-# Commands to an engine and the frame protocol
+# Transport
 
-Group: As-built
+Domain: Hosts
 Identifier: TRN
 
 ## 1. Purpose
@@ -13,19 +13,19 @@ It also tells you how the controller and the supervisor exchange data without an
 
 This specification includes:
 
-- the commands of the controller to the engine of a host
-- the quote rules, the SSH options and the time limits of these commands
-- the frame protocol on the link between the controller and a supervisor
-- the forwarded TCP connections on the link.
+- the route of a command from the controller to the engine of a host
+- the quote rules, the SSH options and the shared SSH connections
+- the limits that make the controller stop a command
+- the link between the controller and a supervisor, and its frame protocol
+- the forwarded connections on the link.
 
 These subjects are in other specifications:
 
-- the containers and the audit: `as-built/isolation.md` and `as-built/nested-engine.md`
-- the responsibilities of each component: `as-built/components.md`
-- the delivery of text to an agent: `as-built/delivery.md`
-- logins: `as-built/logins.md`
-- the preview of a forwarded port: `as-built/preview.md`
-- the results of engine commands: `target/engine-results.md`.
+- the result of a command and the use of that result: Engine results
+- the containers, the seccomp profiles and the audit: Containers and Nested engine
+- the responsibilities of the controller and the supervisor: Components
+- the delivery of text to an agent: Delivery
+- the preview of a forwarded port: Preview.
 
 No specification includes the local listener that opens a forwarded port on the machine of the person.
 No specification includes the serial devices that use `device.open`.
@@ -37,33 +37,299 @@ No specification includes the serial devices that use `device.open`.
 | controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 | workspace | The containers, the volumes and the network of one agent. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
 | host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
 | engine | Podman or Docker on a host. |
-| link | The data connection between the controller and one supervisor. |
+| engine command | One call of the engine program on a host. |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | audit | The set of checks that the controller does on the containers of a workspace. |
 | seccomp profile | The file that specifies which system calls the kernel permits. |
-| transport | The part of the controller that makes the command line for a host. |
+| build context | The archive of files from which an engine makes an image. |
 | SSH target | The text that tells `ssh` which remote machine to use. |
 | control socket | The local socket of `ssh` that lets many commands use one connection. |
 | slot | The number of one shared `ssh` connection to a host. |
 | session number | The number that the controller gives to each link. |
+| host login | The command `mindhead host login <name>`, with which a person opens the shared connections to a host. |
+| collected command | A command to a host for which the controller waits and keeps the output. |
+| time limit | The maximum time between the start and the end of a command or a request. |
+| idle limit | The maximum time during which a command can give no output. |
+| wait limit | The maximum time that a collected command can wait before it starts. |
+| link | The data connection between the controller and one supervisor. |
+| pause | The time between the end of a link and the next try to open it. |
+| protocol version | The number that identifies the rules of the frame protocol. |
 | frame | One unit of data on the link. |
 | channel | The number in a frame that identifies a terminal or a forwarded connection. |
 | request | A JSON message on the link that needs a response. |
+| response | A JSON message on the link that gives the answer to one request. |
+| event | A JSON message on the link that needs no response. |
+| unanswered request | A request that gets no response before its time limit or before the link closes. |
+| terminal client | A window or a command that shows a terminal of a workspace through the controller. |
 | forwarded connection | One TCP connection that goes through the link. |
+| unconfirmed data | The data of a forwarded connection that one end sent and the other end did not confirm. |
+| busy connection | A forwarded connection with more than 16 KiB of unconfirmed data. |
+| share | The unconfirmed data that one connection can have: 1 MiB divided by the number of busy connections, but at least 32 KiB. |
 | preview | The part of the window that shows a port of a workspace. |
-| engine command | One call of the engine program on a host. |
 
-## 4. Requirements
+## 4. Concepts
+
+### The engine and its command line
+
+A container engine is a program that makes, starts, stops and removes containers on one machine.
+Mindhead uses the engine that a host has: Podman or Docker.
+Each engine has a command-line program, `podman` or `docker`, with almost the same commands.
+Examples are `podman create`, `docker inspect` and `podman exec`.
+
+An engine can also have a network API.
+Mindhead does not use it, for these reasons:
+
+- Access to the API of an engine can give full control of the host.
+- Podman without root privileges needs no service, thus frequently no API is there.
+- The command line is almost the same for the two engines, and for a local and a remote host.
+
+Thus a remote host needs only an SSH server and an engine.
+Mindhead puts containers, volumes, networks and images on the host, but no program outside the engine.
+
+Some engine commands need the contents of a file, for example a seccomp profile or a build context.
+The engine can read this data from its standard input, stdin, thus the controller writes no file on the host.
+
+### The route to a host
+
+There are three routes to an engine:
+
+- **Local**: the controller starts the engine program in a process on its own machine.
+- **SSH**: the controller starts the `ssh` program, and `ssh` starts the engine program on the remote host.
+- **Podman machine**: on macOS, Podman keeps its containers in a virtual Linux machine.
+  The command `podman machine ssh` starts a command in that machine.
+
+The third route is necessary because the Podman program on macOS is only a client of the virtual machine.
+That client cannot send a seccomp profile.
+In the virtual machine, Podman operates the same way that it does on each Linux host.
+
+### Quote rules for a remote shell
+
+A local process gets a list of words for its arguments.
+`ssh` and `podman machine ssh` are different: they send one line of text, and a shell on the other side reads it.
+That shell divides the line at spaces and gives a special meaning to characters, for example `$`, `;`, `*` and quotes.
+
+Without quotes, one word can become two words, and a name can become a command.
+Thus the controller puts single quotes around each word that contains a character with a possible special meaning.
+A single quote in the word becomes `'\''`.
+For example, the words `echo` and `it's` become the line `echo 'it'\''s'`.
+
+### SSH without questions
+
+The controller uses the `ssh` program and the SSH configuration of the person.
+Thus the keys, the host names and the known hosts of the person apply without a second configuration.
+The controller keeps no password for a host.
+
+No person can answer a question of `ssh` when the controller sends a command.
+The option `BatchMode=yes` makes `ssh` fail immediately, and not wait for a password or a passphrase.
+Some hosts always need an answer, for example a code from a telephone.
+For these hosts, the person uses the host login in a terminal.
+The host login opens the shared connections, and later commands use them without a question.
+
+`ssh` reads its options before the SSH target.
+A target that starts with `-` can look like an option, for example one that starts a program on this machine.
+The pattern for the target and the word `--` prevent this.
+
+An SSH host key identifies the remote machine.
+A new or changed key can show an attack, thus only the person decides to accept a key.
+
+### Why forwarding is off
+
+SSH can carry more than one command.
+It can give the remote machine access to the SSH agent, the display and the ports of the person.
+The SSH configuration of the person can set these functions to on for all connections.
+
+A remote host does not need them for Mindhead.
+With a forwarded SSH agent, an administrator of the host can use the keys of the person.
+A forwarded port in the configuration can also conflict with the same port of a different connection.
+The option `PermitLocalCommand=no` prevents a command on this machine at each new connection.
+
+### Shared SSH connections
+
+A new SSH connection needs a key exchange and a login, and these can take seconds.
+`ssh` can keep one connection open and send many commands through it. Each command is then one session.
+The first `ssh` process makes a control socket, which is a local socket file.
+Later processes with the same socket path use that connection.
+The connection stays open for 600 seconds after the last session.
+
+An SSH server usually permits a maximum of 10 sessions on one connection.
+Each link uses one session during the full time that the workspace runs.
+Thus the controller divides the sessions between more than one connection, and gives each connection a slot:
+
+| Slot | Use |
+| --- | --- |
+| 0 | Commands without a session number. A maximum of 7 of these are collected commands. |
+| 1 | The links with the session numbers 0 to 7 |
+| 2 | The links with the session numbers 8 to 15 |
+| `1 + floor(n / 8)` | The link with the session number `n` |
+
+A new link gets the lowest session number that is free.
+On slot 0, some sessions stay free for git, which moves commits through `exec -i` and is not a collected command.
+If 7 collected commands run, the next one waits until one of them ends.
+
+A person who can open the control socket can send commands to the host without a login.
+Thus the folder of the control sockets needs the same protection as a private key.
+The controller keeps this folder with the temporary runtime data of the user account, where other accounts can possibly make files.
+
+### How the controller stops a command
+
+A command can take too long, become silent or become unnecessary.
+The controller can stop it for these reasons:
+
+- The command reached its time limit.
+- The command reached its idle limit. This limit is for work that can take hours but always shows progress.
+- The caller cancelled the command, for example because a person removed the workspace.
+
+The controller first asks the local process to end, with the signal `SIGTERM`.
+If the process does not end, the signal `SIGKILL` ends it immediately.
+A process that the command started can continue to run and keep the output open.
+Thus the controller does not wait for the end of the output after `SIGKILL`.
+
+The controller stops the process on its own machine.
+The command on a remote host possibly continues.
+Therefore the controller cannot tell if the engine did the command.
+Engine results gives the result of such a command and the action that follows.
+
+### The link
+
+The controller and the supervisor must exchange data during the full time that a workspace runs.
+A port on the host or in the workspace lets other programs connect.
+Thus the link uses the command that each engine already has for a process in a container: `exec`.
+
+With the option `-i`, `<engine> exec` connects its standard input and output, the stdio, to the process in the container.
+The controller starts `mindhead connect` in the main container in this way.
+That program connects to a local socket of the supervisor and copies the bytes in both directions.
+The full path of the data is thus:
+
+1. the controller
+2. the local process, which is `ssh` for a remote host
+3. `<engine> exec -i` on the host
+4. `mindhead connect` in the main container
+5. the supervisor.
+
+Each link has its own `exec -i` process.
+If the link breaks, the supervisor, the terminals and the agent continue to run.
+
+### Start, check and repair of a link
+
+After the process starts, the controller sends the request `hello`.
+The response contains the protocol version and the condition of the workspace, for example its terminals and its open ports.
+The link is open when the controller accepts this response.
+
+The protocol version is `1`.
+A workspace can be older than the controller, because its image does not change when the person updates Mindhead.
+If the two programs use different rules, each can read the data of the other incorrectly.
+A restart of the workspace gives it the supervisor that agrees with the controller.
+
+`ssh` finds a dead network connection, but it does not find an engine that hangs.
+Thus the controller also sends the request `ping` at regular intervals.
+
+When a link ends, the controller waits for a pause and opens the link again.
+The pause doubles after each failure: 0.5, 1, 2, 4, 8, 16 and then 30 seconds.
+A terminal client stays connected to the controller during the pause.
+When the link is open again, the terminal client gets the full screen of the terminal.
+If the controller closes the link, for example because the workspace stopped, no more data comes.
+
+### Frames
+
+The link carries a stream of bytes, and the stream has no message limits of its own.
+One read can give a part of a message, or the end of one message and the start of the next.
+Thus the two ends put all data into frames.
+
+Table 1: The parts of a frame, in sequence
+
+| Part | Size | Contents |
+| --- | --- | --- |
+| Length | 4 bytes | The number of bytes after this part: the payload size plus 5 |
+| Kind | 1 byte | A value from table 2 |
+| Channel | 4 bytes | The terminal or the forwarded connection. It is 0 for kind 0. |
+| Payload | The other bytes | The data |
+
+The length and the channel are unsigned numbers with the big-endian byte order.
+For example, a frame of kind 1 on channel 3 with the payload `ok` has these bytes: `00 00 00 07 01 00 00 00 03 6f 6b`.
+
+Table 2: The kinds of frames
+
+| Kind | Payload | Direction |
+| --- | --- | --- |
+| 0 | A JSON message from table 3, in UTF-8 | The two directions |
+| 1 | The output of a terminal | Supervisor to controller |
+| 2 | The input for a terminal | Controller to supervisor |
+| 3 | The data of a forwarded connection | The two directions |
+| 4 | The end of a forwarded connection. An empty payload ends one direction. A payload of 1 byte shows that the connection broke. | The two directions |
+| 5 | A confirmation: the number of bytes that the receiver wrote to its socket, in 4 big-endian bytes | The two directions |
+
+A workspace is not trusted, because an agent can run each program in it.
+A false length can make the controller keep data without a limit.
+Thus a frame has a maximum length, and a false length ends the link.
+
+### Requests, responses and events
+
+The JSON messages have three types.
+The field `t` gives the type.
+
+Table 3: The JSON messages
+
+| Type | Fields | Example |
+| --- | --- | --- |
+| Request | `id`: a number that the sender selects. `m`: the method. `p`: the parameters. | `{"t":"req","id":7,"m":"ping","p":{}}` |
+| Response, success | `id`: the number of the request. `ok`: `true`. `r`: the answer. | `{"t":"res","id":7,"ok":true,"r":"pong"}` |
+| Response, error | `id`: the number of the request. `ok`: `false`. `e`: the error text. | `{"t":"res","id":7,"ok":false,"e":"bad port"}` |
+| Event | `e`: the name. `d`: the data. | `{"t":"evt","e":"terminals","d":[]}` |
+
+The two ends can send requests and events.
+Each end numbers its own requests, and responses can come in a different sequence from the requests.
+Examples of controller requests are `hello`, `ping`, `term.attach` and `tcp.open`.
+The supervisor has two types of request: `device.open`, and requests that start with `agent.`.
+A request that starts with `agent.` carries a `mindhead` command of the agent.
+
+An error response and an unanswered request are different.
+An error response shows that the other end refused the request or that the work failed.
+For an unanswered request, the other end possibly did the work, or can do it later.
+Thus the caller must not send such a request again without a check.
+
+The usual time limit of a request is 60 seconds, and a caller can set a different value.
+The value 0 means that the request has no time limit.
+The commands of an agent use this value, because some of them wait for a person.
+
+### Forwarded connections
+
+A forwarded connection lets a program on the machine of the person use a server in a workspace.
+Each end of the link has a TCP socket.
+The data that one end reads from its socket becomes frames, and the other end writes that data to its own socket.
+
+The controller opens a connection with the request `tcp.open`, which gives the channel and the port.
+The supervisor opens a connection with `device.open`, for a serial device on the machine of the person.
+The two ends select channels independently.
+The controller numbers its channels from 1, and the supervisor numbers its channels from `0x80000000`.
+Thus the two ends do not use the same number for two connections.
+
+A TCP connection has two directions, and each direction can end alone.
+A client can send its last byte and then wait for the answer.
+A connection can also break. The program at the other end must then see an error.
+If not, a part of a download looks like the full file.
+
+All connections and terminals of a workspace use one link.
+Without a limit, a large download that nobody reads fills the memory and delays the terminals.
+Thus each end sends only a limited quantity of data before it gets a confirmation.
+The busy connections divide 1 MiB between them, and each connection can always use 32 KiB.
+With more than 32 busy connections, the total is thus more than 1 MiB.
+
+The two ends tell each other if they confirm data.
+The supervisor does this with the field `confirms` in its response to `hello`.
+A supervisor from an old version does not have this field and does not confirm data.
+
+## 5. Requirements
 
 ### Commands to a host
 
-- **TRN-1** The controller must use the CLI of the engine, not the network API of the engine.
+- **TRN-1** The controller must use the command-line program of the engine, not the network API of the engine.
 - **TRN-2** The controller must not install its own programs or services directly on a remote host.
 - **TRN-3** If a host has SSH settings, the controller must run engine commands there through `ssh`.
 - **TRN-4** If a host has no SSH settings, the controller must run engine commands directly on this machine.
-- **TRN-5** For local Podman on macOS, the controller must run the Podman CLI through `podman machine ssh`.
+- **TRN-5** For local Podman on macOS, the controller must run the `podman` program through `podman machine ssh`.
 - **TRN-6** The controller must send the seccomp profile and the build context to the engine through stdin.
 - **TRN-7** For a remote shell, the controller must quote each word so that the shell receives it unchanged.
 
@@ -81,23 +347,28 @@ No specification includes the serial devices that use `device.open`.
 
 - **TRN-15** The controller must set `ControlMaster=auto` and `ControlPersist=600`.
 - **TRN-16** The controller must use a different control socket for each target, port, identity file and slot.
+- **TRN-54** The controller must keep the control sockets in a folder that only its own user account can open.
+- **TRN-55** If that folder is a symbolic link or has a different owner, the controller must not start `ssh`.
 - **TRN-17** For a command without a session number, the controller must use slot 0.
 - **TRN-18** For session number `n`, the controller must use slot `1 + floor(n / 8)`.
-- **TRN-19** One SSH transport must run a maximum of 7 collected commands at the same time.
+- **TRN-19** The controller must run a maximum of 7 collected commands at the same time on slot 0 of a host.
+- **TRN-51** The controller must end the wait of a collected command at the wait limit.
+- **TRN-52** If the caller cancels a collected command that waits, the controller must end the wait.
+- **TRN-53** If a wait ends because of TRN-51 or TRN-52, the controller must not send the command.
 - **TRN-20** The host login must open the same control sockets as later commands, without `BatchMode=yes`.
 
-A collected command is a command for which the controller waits and keeps the output.
+### Limits of a command
 
-### Time limits and results
-
-- **TRN-21** If a command runs longer than its time limit, the controller must stop it and give exit code 124.
-- **TRN-22** If a command with an idle limit writes no output for that time, the controller must stop it.
+- **TRN-50** If a command reaches its time limit, the controller must stop the command.
+- **TRN-22** If a command reaches its idle limit, the controller must stop the command.
 - **TRN-23** If the caller cancels a command, the controller must stop the command.
 - **TRN-24** If a stopped process does not end in 1.5 seconds, the controller must kill it with `SIGKILL`.
 - **TRN-25** After `SIGKILL`, the controller must not wait for the output of the command.
-- **TRN-26** If the exit code is not 0, the controller must report an error, unless the caller permits failure.
+- **TRN-61** The controller must give each collected command one of the three results in ENG-1 of Engine results.
 
 The caller can set a value other than 1.5 seconds for one command.
+ENG-3 and ENG-32 of Engine results give the result of a command that the controller stopped.
+TRN-61 also applies to a command that does not call the engine, for example a command that reads the free memory.
 
 ### The link
 
@@ -109,174 +380,107 @@ The caller can set a value other than 1.5 seconds for one command.
 - **TRN-32** The controller must send `ping` every 30 seconds on an open link.
 - **TRN-33** If `ping` gets no response in 20 seconds, the controller must end the link process.
 - **TRN-34** After a link ends, the controller must try again unless it closed the link itself.
-- **TRN-35** The controller must double the pause from 500 milliseconds to a maximum of 30 seconds.
+- **TRN-35** After each failed try, the controller must double the pause, from 500 milliseconds to a maximum of 30 seconds.
+- **TRN-56** After a successful `hello`, the controller must start with a pause of 500 milliseconds again.
+- **TRN-57** When the controller closes a link, also during a pause, it must tell each terminal client that the link closed.
 - **TRN-36** The controller must refuse a supervisor request other than `device.open` or `agent.*`.
-
-After a successful `hello`, the pause starts at 500 milliseconds again.
 
 ### Frames and requests
 
-A frame has these parts in this sequence:
-
-- a length of 4 bytes, which counts all bytes after it
-- a kind of 1 byte
-- a channel of 4 bytes
-- the payload.
-
-The numbers have the big-endian byte order.
-A JSON frame has kind 0 and channel 0.
-
+- **TRN-58** A sender must write each frame in the format of table 1, with a kind from table 2.
+- **TRN-59** A sender must write each JSON message with the fields of table 3.
 - **TRN-37** A receiver must rebuild the same frames from a byte stream with cuts at any position.
 - **TRN-38** A sender must refuse a frame with a length of more than 32 MiB before it writes it.
 - **TRN-39** If a frame length is less than 5 or more than 32 MiB, the receiver must drop the link.
-- **TRN-40** If a request gets no response in its time limit, the caller must get an `Unanswered` error.
-- **TRN-41** When a link closes, each end must end all its open requests with an error.
-- **TRN-42** If a request handler fails, the receiver must send the error message in the response.
-
-The default time limit of a request is 60 seconds.
-A time limit of 0 means no limit.
+- **TRN-60** If the payload of a frame of kind 0 is not correct JSON, the receiver must drop the link.
+- **TRN-40** If a request reaches its time limit, the sender must tell its caller that the request is unanswered.
+- **TRN-41** When a link closes, each end must tell its callers that all open requests are unanswered.
+- **TRN-42** If the receiver cannot do a request, the receiver must send an error response with the error text.
 
 ### Forwarded connections
 
 - **TRN-43** The controller must refuse a `device.open` channel that is below `0x80000000` or in use.
-- **TRN-44** Each direction of a forwarded connection must end independently of the other direction.
+- **TRN-44** If one direction of a forwarded connection ends, each end must keep the other direction open.
 - **TRN-45** If a forwarded connection breaks at one end, the other end must reset its socket.
-- **TRN-46** Each busy connection must keep its unconfirmed data to its share of 1 MiB, minimum 32 KiB.
-- **TRN-47** A connection that nobody reads must not stop other connections on the same link.
+- **TRN-46** An end must not send data that increases the unconfirmed data of a connection above its share.
+- **TRN-47** If nobody reads one connection, each end must continue to carry the data of the other connections.
 - **TRN-48** If more than 4 MiB wait for a socket write, the receiver must break the connection.
 - **TRN-49** With a supervisor that does not confirm data, the controller must still forward connections.
 
-The controller numbers its channels from 1.
-The supervisor numbers its channels from `0x80000000`.
-A busy connection has more than 16 KiB of unconfirmed data.
-TRN-48 applies only if the other end confirms data.
+TRN-46 and TRN-48 apply only if the other end confirms data.
 
-## 5. Verification
+The numbers TRN-21 and TRN-26 are out of use. Engine results has the results of a command.
 
-| Requirement | Test |
+## 6. Verification
+
+Some procedures use a test `ssh`: a program that takes the place of `ssh`, records its arguments and gives a set answer.
+Some procedures use a test supervisor or a test controller: a program that obeys tables 1 to 3 and gives a set answer to each request.
+
+| Requirement | Procedure |
 | --- | --- |
-| TRN-1 | No test |
-| TRN-2 | No test |
-| TRN-3 | No test |
-| TRN-4 | `tests/unit/failed-start.test.ts:237` |
-| TRN-5 | No test |
-| TRN-6 | `tests/unit/spec.test.ts:17` shows the profile. No test for the build context. |
-| TRN-7 | `tests/unit/misc.test.ts:26` |
-| TRN-8 | `tests/unit/misc.test.ts:33` |
-| TRN-9 | `tests/unit/misc.test.ts:40` |
-| TRN-10 | `tests/unit/misc.test.ts:41` |
-| TRN-11 | No test |
-| TRN-12 | No test |
-| TRN-13 | No test |
-| TRN-14 | No test |
-| TRN-15 | No test |
-| TRN-16 | `tests/unit/misc.test.ts:36` shows the slot only |
-| TRN-17 | `tests/unit/misc.test.ts:36` shows a separate socket only |
-| TRN-18 | `tests/unit/misc.test.ts:37` |
-| TRN-19 | No test |
-| TRN-20 | `tests/unit/misc.test.ts:43` |
-| TRN-21 | `tests/unit/misc.test.ts:233` |
-| TRN-22 | `tests/unit/misc.test.ts:233` |
-| TRN-23 | `tests/unit/cancel-start.test.ts:399` |
-| TRN-24 | `tests/unit/cancel-start.test.ts:399` |
-| TRN-25 | `tests/unit/misc.test.ts:233` |
-| TRN-26 | `tests/unit/misc.test.ts:233` shows the permitted failure |
-| TRN-27 | No test |
-| TRN-28 | No test |
-| TRN-29 | No test |
-| TRN-30 | No test |
-| TRN-31 | No test |
-| TRN-32 | No test |
-| TRN-33 | No test |
-| TRN-34 | No test |
-| TRN-35 | No test |
-| TRN-36 | No test |
-| TRN-37 | `tests/unit/protocol.test.ts:4` |
-| TRN-38 | `tests/unit/protocol.test.ts:25` |
-| TRN-39 | `tests/unit/protocol.test.ts:19` shows the upper limit |
-| TRN-40 | `tests/unit/protocol.test.ts:37` |
-| TRN-41 | `tests/unit/protocol.test.ts:56` |
-| TRN-42 | `tests/unit/protocol.test.ts:37` |
-| TRN-43 | No test |
-| TRN-44 | `tests/unit/tunnel.test.ts:69` |
-| TRN-45 | `tests/unit/tunnel.test.ts:151` |
-| TRN-46 | `tests/unit/tunnel.test.ts:86`, `tests/unit/tunnel.test.ts:183` |
-| TRN-47 | `tests/unit/tunnel.test.ts:133` |
-| TRN-48 | `tests/unit/tunnel.test.ts:163` |
-| TRN-49 | `tests/unit/tunnel.test.ts:176` shows the two ends of a tunnel |
-
-## 6. Sources
-
-| Requirement | Source |
-| --- | --- |
-| TRN-1 | `src/engine/transport.ts:2`, `src/engine/engine.ts:39` |
-| TRN-2 | `src/engine/transport.ts:6`, `src/engine/probe.ts:8` |
-| TRN-3 | `src/engine/probe.ts:23`, `src/engine/transport.ts:125` |
-| TRN-4 | `src/engine/probe.ts:25`, `src/engine/transport.ts:68` |
-| TRN-5 | `src/engine/probe.ts:48`, `src/engine/transport.ts:80` |
-| TRN-6 | `src/engine/spec.ts:97`, `src/engine/engine.ts:55`, `src/engine/engine.ts:195` |
-| TRN-7 | `src/engine/transport.ts:52`, `src/engine/transport.ts:127` |
-| TRN-8 | `src/engine/transport.ts:99` |
-| TRN-9 | `src/engine/transport.ts:127`, `src/engine/transport.ts:137` |
-| TRN-10 | `src/engine/transport.ts:145`, `src/engine/transport.ts:136` |
-| TRN-11 | `src/engine/transport.ts:146` |
-| TRN-12 | `src/engine/transport.ts:153` |
-| TRN-13 | `src/engine/transport.ts:155` |
-| TRN-14 | `src/engine/transport.ts:143` |
-| TRN-15 | `src/engine/transport.ts:149`, `src/engine/transport.ts:151` |
-| TRN-16 | `src/engine/transport.ts:103`, `src/engine/transport.ts:150` |
-| TRN-17 | `src/engine/transport.ts:126` |
-| TRN-18 | `src/engine/transport.ts:126` |
-| TRN-19 | `src/engine/transport.ts:109` |
-| TRN-20 | `src/engine/transport.ts:135`, `src/cli/main.ts:682` |
-| TRN-21 | `src/engine/transport.ts:193`, `src/engine/transport.ts:201` |
-| TRN-22 | `src/engine/transport.ts:194` |
-| TRN-23 | `src/engine/transport.ts:190` |
-| TRN-24 | `src/engine/transport.ts:188` |
-| TRN-25 | `src/engine/transport.ts:188`, `src/engine/transport.ts:196` |
-| TRN-26 | `src/engine/transport.ts:205` |
-| TRN-27 | `src/core/link.ts:218`, `src/engine/engine.ts:44` |
-| TRN-28 | `src/guest/supervisor.ts:181`, `src/guest/main.ts:13` |
-| TRN-29 | `src/guest/main.ts:16` |
-| TRN-30 | `src/core/link.ts:257` |
-| TRN-31 | `src/core/link.ts:255`, `src/core/link.ts:283` |
-| TRN-32 | `src/core/link.ts:288` |
-| TRN-33 | `src/core/link.ts:289` |
-| TRN-34 | `src/core/link.ts:310` |
-| TRN-35 | `src/core/link.ts:316` |
-| TRN-36 | `src/core/link.ts:231` |
-| TRN-37 | `src/shared/protocol.ts:56` |
-| TRN-38 | `src/shared/protocol.ts:46` |
-| TRN-39 | `src/shared/protocol.ts:69`, `src/core/link.ts:294`, `src/guest/supervisor.ts:185` |
-| TRN-40 | `src/shared/protocol.ts:145` |
-| TRN-41 | `src/shared/protocol.ts:174` |
-| TRN-42 | `src/shared/protocol.ts:209` |
-| TRN-43 | `src/core/link.ts:202` |
-| TRN-44 | `src/shared/tunnel.ts:85`, `src/shared/tunnel.ts:138` |
-| TRN-45 | `src/shared/tunnel.ts:115`, `src/shared/tunnel.ts:173` |
-| TRN-46 | `src/shared/tunnel.ts:32`, `src/shared/tunnel.ts:129` |
-| TRN-47 | `src/shared/tunnel.ts:19`, `src/shared/tunnel.ts:130` |
-| TRN-48 | `src/shared/tunnel.ts:105` |
-| TRN-49 | `src/shared/tunnel.ts:129`, `src/core/link.ts:192` |
+| TRN-1 | Block all network ports and API sockets of the engine for the controller. Do a start and a removal of a workspace. Make sure that the two operations succeed. |
+| TRN-2 | Make a list of the files, processes and services of a remote host outside the engine. Add the host, then start and remove a workspace. Make sure that a second list shows no program or service of Mindhead. |
+| TRN-3, TRN-4 | Send an engine command to a host with SSH settings and to the local host. Make sure that only the first command starts the test `ssh`. |
+| TRN-5 | On macOS with Podman, start a workspace. Make sure that each engine command starts with `podman machine ssh`. |
+| TRN-6 | Start a workspace on a remote host, with an image that is not there. Make sure that the engine gets the seccomp profile and the build context. Make sure that the host has no copy of them outside the engine. |
+| TRN-7 | Send `printf` with these words to a remote shell: an empty word, `two words`, `it's`, `$(id)`, `a;b`, `*`, `\` and a word with a line break. Make sure that the output has the same words. |
+| TRN-8 | Add hosts with the targets `-oProxyCommand=x`, `a b`, `x;y`, `$(id)` and an empty text. Make sure that the controller refuses each target and starts no `ssh`. |
+| TRN-9 to TRN-13, TRN-15 | Send a command to a remote host. Make sure that the arguments of the test `ssh` contain each option, and that `--` comes immediately before the target. |
+| TRN-14 | Do the procedure for TRN-9. Make sure that no argument sets a host key option. Then connect to a host with an unknown key, with the default SSH configuration. Make sure that the controller does not accept the key. |
+| TRN-16 | Send commands to hosts that are different only in the target, the port or the identity file. Make sure that each command has a different `ControlPath`. |
+| TRN-17, TRN-18 | Open links with the session numbers 0, 7 and 8, and send a command without a session number. Make sure that links 0 and 7 have the same `ControlPath`, and that link 8 and the command have two other values. |
+| TRN-19 | Set the test `ssh` to give no answer. Send 8 collected commands to one host, and examine the host again between them. Make sure that only 7 processes start. |
+| TRN-20 | Record the `ControlPath` values of later commands and links. Do the host login. Make sure that it uses the same values and does not set `BatchMode=yes`. |
+| TRN-22 | Run a command that gives output at intervals shorter than the idle limit, and then becomes silent. Make sure that the controller stops it only after the silent time. |
+| TRN-23 | Cancel a command that runs. Make sure that its local process ends. |
+| TRN-24, TRN-25 | Run a command that ignores `SIGTERM` and starts a second process that keeps the output open. Let the command reach its time limit. Make sure that the first process ends after 1.5 seconds and that the caller then gets a result immediately. |
+| TRN-27, TRN-28 | Open a link. Make sure that the process list of the host shows `exec -i`. Make sure that the host and the workspace have no new TCP port that listens. |
+| TRN-29 | Run `mindhead connect` in a container without a supervisor. Make sure that it ends after 15 seconds, with an error text and an exit code that is not 0. |
+| TRN-30 | Set the test supervisor to give protocol version 2. Make sure that the link does not open and that the error tells the person to restart the workspace. |
+| TRN-31 | Set the test supervisor to give no response to `hello`. Make sure that the link process ends after 30 seconds. |
+| TRN-32, TRN-33 | Open a link. Make sure that the test supervisor gets `ping` each 30 seconds. Then give no response. Make sure that the link process ends 20 seconds after the last `ping`. |
+| TRN-34, TRN-35 | Set the link process to end immediately, 8 times. Make sure that the pauses are 0.5, 1, 2, 4, 8, 16, 30 and 30 seconds. Then close the link from the controller, and make sure that no new process starts. |
+| TRN-36 | Send the request `workspace.remove` from the test supervisor. Make sure that the response is an error and that nothing changes. |
+| TRN-37 | Send a sequence of frames one byte at a time, and then with cuts at random positions. Make sure that the receiver gets the same frames each time. |
+| TRN-38 | Send a request with parameters of more than 32 MiB. Make sure that the caller gets an error. Make sure that no byte goes to the link and that the link stays open. |
+| TRN-39 | Send a frame with the length 4, and on a new link a frame with a length of 32 MiB plus 1 byte. Make sure that the receiver drops each link. |
+| TRN-40, TRN-42 | Send a request that gets no response and a request that fails. Make sure that the first caller gets the information that the request is unanswered. Make sure that the second caller gets the error text of the other end. |
+| TRN-41 | Send a request, then close the link before the response. Do this from each end. Make sure that the caller immediately gets the information that the request is unanswered. |
+| TRN-43 | Send `device.open` with the channel 5, and two times with the channel `0x80000000`. Make sure that the first and the last request get an error. |
+| TRN-44 | Connect through a forwarded connection to a server that answers only after the client ends its direction. Make sure that the client gets the full answer. |
+| TRN-45 | Reset the socket of the server in the workspace after a part of the answer. Make sure that the client gets that part and then a connection reset. |
+| TRN-46 | Open 12 connections that send without a limit, and confirm the data at a steady rate. Make sure that the total of the unconfirmed data becomes 1 MiB or less and stays there. |
+| TRN-47 | Start a large download and do not read it. Make sure that a second connection on the same link gets its answer. |
+| TRN-48 | Send more than 4 MiB on a connection whose socket accepts no data, and ignore the confirmations. Make sure that the receiver breaks the connection. |
+| TRN-49 | Remove `confirms` from the `hello` response of the test supervisor. Make sure that a request and an answer go through a forwarded connection. |
+| TRN-50 | Run a command that takes longer than its time limit. Make sure that its local process ends. |
+| TRN-51, TRN-53 | Do the procedure for TRN-19. Let the wait limit end. Make sure that command 8 gives a result, and that no process starts for it later. |
+| TRN-52, TRN-53 | Do the procedure for TRN-19. Cancel command 8. Make sure that the caller gets a result immediately, and that no process starts for the command later. |
+| TRN-54 | Open a shared connection. Use a different user account. Make sure that it cannot list the folder of the control sockets or connect to a socket in it. |
+| TRN-55 | Before the controller starts, make the folder with a different user account. Do this again with a symbolic link in the place of the folder. Make sure that each command gives an error and that no `ssh` process starts. |
+| TRN-56 | Do the procedure for TRN-34. Let one `hello` succeed, then end the link. Make sure that the next pause is 0.5 seconds. |
+| TRN-57 | Open a terminal of a workspace. Close the link when it is open, and again during a pause. Make sure that the terminal client gets the message each time. |
+| TRN-58, TRN-59 | Record the bytes of a link with a request, a response, an event, terminal data and a forwarded connection. Make sure that each byte agrees with tables 1 to 3. |
+| TRN-60 | Send a frame of kind 0 with the payload `{`. Make sure that the receiver drops the link. |
+| TRN-61 | Do the procedures for ENG-3 to ENG-6 with a command that does not call the engine. Make sure that each result is not known. |
 
 ## 7. Open items
 
-- **The limit of commands for each connection is not complete.**
-  The controller counts only the collected commands of one transport object, at `src/engine/transport.ts:110`.
-  The git commands to a workspace also use slot 0, at `src/core/workspaces.ts:1340`, but the controller does not count them.
-  A new probe of a host makes a new transport object with its own count, at `src/engine/probe.ts:29`.
-  A person must decide if this limit must apply to the host.
-- **The wait for a free slot has no limit.**
-  The time limit and the cancel signal start only after the wait, at `src/engine/transport.ts:111`.
-- **A stopped command can continue on the host.**
-  The controller stops only the process on this machine, at `src/engine/transport.ts:186`.
-- **The control socket folder is possibly not private.**
-  Without `XDG_RUNTIME_DIR`, the folder has a known name in the temporary folder, at `src/core/paths.ts:21`.
-  The code does not examine the owner or the mode of a folder that is there already, at `src/engine/transport.ts:142`.
-- **A terminal client can get no message when a link closes.**
-  If the controller closes a link during the pause, the terminal clients get no `closed` call.
-  The call is only in the run loop, at `src/core/link.ts:310`, and `close` is at `src/core/link.ts:123`.
-- **The documentation and the code disagree about the 1 MiB limit.**
-  `docs/ARCHITECTURE.md` says that all connections of a workspace have a maximum of 1 MB in transit.
-  Each busy connection gets a minimum of 32 KiB, at `src/shared/tunnel.ts:33`.
-  Thus the total can be larger with more than 32 busy connections.
+1. **The value of the wait limit.**
+   TRN-51 needs a value.
+   Option A: 30 seconds for each command.
+   Option B: the time limit of the command also includes the wait.
+   With option B, a command with a short time limit fails quickly on a busy host, and a build can wait for a long time.
+   Recommendation: option A. The caller then knows the maximum total time, and the time limit measures only the host.
+2. **The git commands on slot 0.**
+   TRN-19 counts only collected commands. Git commands to a workspace also use slot 0 and can take many minutes.
+   With more than 3 git commands at the same time, an SSH server with a limit of 10 sessions refuses the next session.
+   Option A: the limit of 7 includes the git commands.
+   Option B: git gets its own slot with its own limit, and the host login also opens that slot.
+   Option C: git stays on slot 0, with a limit of 3 git commands for each host.
+   Recommendation: option C. Long git commands then do not delay short commands, and no new connection is necessary.
+3. **A stopped command that continues on the host.**
+   The controller stops only the process on its own machine.
+   Option A: the controller accepts this, and reads the object before the next command. ENG-17 and ENG-19 of Engine results tell this.
+   Option B: the controller also sets a time limit on the host, for example with the program `timeout`.
+   Recommendation: option A. Option B needs a program that some hosts do not have, and it does not help after a broken connection.

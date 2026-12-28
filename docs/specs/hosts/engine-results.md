@@ -1,6 +1,6 @@
-# Results of engine commands
+# Engine results
 
-Group: Target
+Domain: Hosts
 Identifier: ENG
 
 ## 1. Purpose
@@ -17,22 +17,21 @@ This specification includes:
 - the lists of containers that the controller reads from an engine
 - the use that the controller can make of each result
 - the host checks
-- the text that a person sees when a value is not known
+- the text that a person sees when a value is not known.
 
-This specification does not include:
+These subjects are in other specifications:
 
-- the route of a command to the engine and the frame protocol. Refer to `as-built/transport.md`.
-- the states of a workspace and their transitions. Refer to `target/lifecycle.md`.
-- the store and the owner of a workspace. Refer to `target/store.md`.
-- the snapshot before a removal. Refer to `target/snapshot.md`.
-- the arguments of the commands that make a container. Refer to `as-built/isolation.md` and `as-built/nested-engine.md`.
+- the route of a command to the engine, the stop of a command and the link: Transport
+- the states of a workspace and their transitions: Lifecycle
+- the store and the owner of a workspace: Store
+- the snapshot before a removal: Snapshot
+- the arguments of the commands that make a container: Containers and Nested engine
+- the state in the window and its connections: Client state.
 
-The names of the workspace states, for example `stopping` and `unreachable`, are in table 1 of `target/lifecycle.md`.
-
-This specification replaces these as-built requirements:
-
-- ENG-1 replaces TRN-21: a command that reaches its time limit gives the result not known, not exit code 124.
-- ENG-1 replaces TRN-26: a command gives one of three results, not an error or a permitted failure.
+The requirements apply to each engine command that ends with an answer.
+They do not apply to the `exec -i` command that carries a link, because that command has no end of its own.
+TRN-27 to TRN-35 of Transport apply to that command.
+No specification includes the results of the git commands that move commits through `exec -i`.
 
 ## 3. Terms
 
@@ -48,37 +47,160 @@ This specification replaces these as-built requirements:
 | main container | The container of a workspace that runs the supervisor and the agent. |
 | store | The database in which the controller keeps its records. |
 | Mindhead container | A container that has the label `mindhead.managed`. |
+| label | A name and a value that the engine keeps on a container. |
 | volume | A file system that the engine manages and keeps when a container stops. |
 | adoption | The operation that makes a record in the store for a workspace that the controller finds on a host. |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | engine command | One call of the engine program on a host. |
 | read | An engine command that changes nothing on the host, for example `inspect`, `ps`, `logs` or `stats`. |
 | object | A container, a volume, a network or an image on a host. |
+| time limit | The maximum time between the start and the end of a command or a request. |
+| idle limit | The maximum time during which a command can give no output. |
+| wait limit | The maximum time that a collected command can wait before it starts. |
 | result | What the controller knows after one engine command. It is a success, a failure or not known. |
 | success | The result when the engine did the command and the controller read the full answer. |
 | failure | The result when the answer of the engine shows that the engine did not do the command. |
 | not known | The result when the controller cannot tell if the engine did the command. |
 | absent | The answer of the engine that there is no such object. This answer is a success of a read. |
-| cause | The reason for a not-known result. Table 1 of `target/engine-results.md` gives the causes. |
+| cause | The reason for a not-known result. Table 1 of Engine results gives the causes. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | check interval | The time between two host checks of one host. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
+| forced removal | A removal with the option `--force`. |
 | reconciliation | The comparison of the stored states with the list of containers of a host. |
-| stored state | The state of a workspace in the store. Table 1 of `target/lifecycle.md` gives the values. |
+| stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. |
 | shown state | The state that a client shows. It is the stored state or `unreachable`. |
-| snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
+
+## 4. Concepts
+
+### How the controller knows a host
+
+A container engine makes, starts, stops and removes containers on one machine.
+The controller sends it commands through its command-line program, `podman` or `docker`.
+Transport tells how a command gets to the engine on this machine or on a remote host.
+
+On the host itself, no Mindhead program tells the controller that a container changed.
+Thus it knows a container only from the last answer of the engine.
+Between two answers, a container can end, and a person can remove it with the engine.
+
+Mindhead puts the label `mindhead.managed` on each of its objects.
+The controller uses the label to find the Mindhead containers between the other containers of the host.
+
+### What a command gives back
+
+A command that ends gives three things: an exit code, an output and an error output.
+The exit code 0 usually means that the engine did the command.
+A different exit code does not tell why the engine did not do it.
+These two answers of `inspect` can have the same exit code:
+
+- `Error: No such container: abc`: the engine looked, and the container is absent.
+- `Cannot connect to the Docker daemon`: nobody looked.
+
+The first answer tells something about the container. The second answer tells nothing about it.
+Thus the exit code alone is not sufficient, and the controller must also examine the text.
+
+### Four places where an answer can stop
+
+A command goes through a chain, and each part can fail:
+
+1. The controller starts a local process. For a remote host, this process is `ssh`.
+2. `ssh` connects to the host. If it cannot connect or if the connection breaks, `ssh` ends with the exit code 255.
+3. The engine program starts on the host. If there is no such program, the shell gives the exit code 127.
+4. The engine program does the work, or sends it to the engine service.
+
+Docker has an engine service. The `docker` program is only a client of that service.
+Podman usually has no service, and the `podman` program does the work itself.
+If the Docker service does not answer, the `docker` program still answers with an error text of its own.
+Some commands, for example `docker info`, can also give data about the program itself.
+This data does not show that the service operates.
+
+### The three results
 
 Table 1: The causes of a not-known result
 
 | Cause | Condition |
 | --- | --- |
-| Time limit | The engine command did not end before its time limit. |
-| No connection to the host | The controller did not get a connection to the host. |
+| Time limit | The engine command reached its time limit, its idle limit or its wait limit. |
+| Cancelled command | The caller cancelled the engine command before its end. |
+| No connection to the host | The controller did not get a connection to the host, or the connection broke before the command ended. |
+| No engine program | The host did not start the engine program. |
 | No connection to the engine service | The engine program did not get a connection to the engine service. |
 | Answer not readable | The exit code was 0, but the controller cannot read the full output. |
 
-## 4. Requirements
+Table 2: Examples of the three results
+
+| Command | What occurs | Result |
+| --- | --- | --- |
+| `inspect` | The engine gives the data of the container. | Success |
+| `inspect` | The engine answers that there is no such container. | Success, with the answer absent |
+| `rm` | The engine answers that there is no such container. | Success, with the answer absent |
+| `create` | The engine answers that the name is in use. | Failure |
+| `volume rm` | The engine answers that a container uses the volume. | Failure |
+| `stop` | No answer comes before the time limit. | Not known: time limit |
+| `create` | The connection breaks before the answer. | Not known: no connection to the host |
+| `ps` | The Docker service does not answer. | Not known: no connection to the engine service |
+| `inspect` | The exit code is 0, but the JSON output has no end. | Not known: answer not readable |
+
+### Why not known is not absent
+
+Assume that the controller sends `stop` and the connection breaks.
+Three things are possible: the command did not arrive, the container stopped, or the container stops a moment later.
+The controller cannot tell which of them is true.
+A time limit gives the same problem, because the controller stops only the process on its own machine.
+The engine can continue the command on the host.
+
+If the controller takes "no answer" for "no container", it makes incorrect decisions:
+
+- It shows the state `stopped` for a workspace although its agent works.
+- A start then removes the containers of that agent, and the agent loses its work in progress.
+- A removal deletes the record, and the containers stay on the host without an owner.
+
+A not-known result thus changes nothing that the controller knew before.
+It only shows that this knowledge is possibly out of date.
+
+After a command that changes an object, the controller can find the truth with a read.
+A read changes nothing, thus the controller can send it again without risk.
+A second `create` or `stop` is safe only after the read shows that it is necessary.
+
+### The list of containers
+
+The controller needs two commands for a list.
+The command `ps` gives the identifiers of all Mindhead containers.
+The command `inspect` then gives the data of each of them: the name, the labels and the condition.
+
+A container can go away between the two commands.
+The engine then gives the data of the other containers and an error text for that one.
+This is a complete list without one container, and it is correct.
+If `inspect` gives nothing because the connection broke, the list is not empty. It is not known.
+
+An empty list is a strong statement: the host has no workspace.
+Reconciliation uses the list to change the stored state of each workspace of the host.
+Thus one incorrect empty list has an effect on all workspaces of that host.
+
+### Host checks
+
+A host has one of these states:
+
+| State | Definition |
+| --- | --- |
+| `connecting` | The controller examines the host for the first time or after a failure. |
+| `online` | The engine answered the last host check. |
+| `offline` | The engine did not answer the last host check. |
+
+A host check sends the command `version` and reads the list of containers.
+`version` is a small command that shows if the engine answers.
+It does not show if the containers changed, thus the list is also necessary.
+An engine can also answer `version` and give no list, for example when its disk does not respond.
+
+### Values that a person sees
+
+The clients show values from an engine, for example the processor load, the memory and the blocked connections.
+Zero, an empty list and an empty text have a meaning for a person: "there is nothing".
+If the controller has no answer, that statement is false, and the person does not look for the problem.
+A clear statement that the value is not known, with the cause, tells the person what to repair.
+
+## 5. Requirements
 
 ### The three results
 
@@ -88,8 +210,13 @@ Table 1: The causes of a not-known result
 - **ENG-4** If the controller gets no connection to the host, the controller must give the result not known.
 - **ENG-5** If the engine program gets no connection to the engine service, the controller must give the result not known.
 - **ENG-6** If the exit code is 0 and the output is not readable, the controller must give the result not known.
+- **ENG-32** If the controller stops an engine command or ends its wait, the controller must give the result not known.
+- **ENG-33** If the connection to the host breaks before the command ends, the controller must give the result not known.
+- **ENG-34** If the host does not start the engine program, the controller must give the result not known.
 - **ENG-7** The controller must keep the text of the engine with each failure.
 - **ENG-8** The controller must keep the cause with each not-known result.
+
+TRN-22 to TRN-25 and TRN-50 to TRN-53 of Transport tell when the controller stops a command or ends its wait.
 
 ### Absent objects
 
@@ -120,7 +247,7 @@ Table 1: The causes of a not-known result
 
 ### Hosts
 
-- **ENG-24** If the engine gives no answer to a host check, the controller must show the host as `offline`.
+- **ENG-24** If the engine gives no answer to a host check, the controller must show the state `offline` for the host.
 - **ENG-25** The controller must do a host check of each host at intervals of not more than the check interval.
 - **ENG-26** At each host check of an `online` host, the controller must read the list of containers of that host.
 - **ENG-27** If a read gave not known, the controller must send that read again at the next host check.
@@ -132,28 +259,29 @@ Table 1: The causes of a not-known result
 - **ENG-30** The controller must not put zero, an empty list or an empty text in the place of a not-known value.
 - **ENG-31** Each client must show the cause together with a value that is not known.
 
-## 5. Verification
+## 6. Verification
 
-Each procedure uses a test engine. No procedure needs a real host.
+The procedures use a test engine. No procedure needs a real host.
+The test engine can also give the answers of a connection that fails or breaks.
 
 | Requirement | Procedure |
 | --- | --- |
 | ENG-1 | For each engine command, set the test engine to each condition of table 1. Make sure that the controller gives exactly one result. |
-| ENG-2 | Do a start and a removal of a workspace. Make sure that each recorded engine command has a time limit. The test at `tests/unit/interrupted.test.ts:342` does this now. |
+| ENG-2 | Do a start and a removal of a workspace. Make sure that each recorded engine command has a time limit. |
 | ENG-3 | Set the test engine to give no answer to `inspect`. Make sure that the result is not known with the cause "Time limit". |
 | ENG-4 | Set the test engine to give no connection to the host. Make sure that the result is not known with the cause "No connection to the host". |
 | ENG-5 | Set the test engine to answer that the engine service does not answer. Make sure that the result is not known. |
 | ENG-6 | Set the test engine to give exit code 0 and incomplete output. Make sure that the result is not known. |
 | ENG-7 | Set the test engine to answer `create` with an error text. Make sure that the failure has that text. |
-| ENG-8 | Do the procedures for ENG-3 to ENG-6 again. Make sure that each result has the cause from table 1. |
+| ENG-8 | Do the procedures for ENG-3 to ENG-6 and ENG-32 to ENG-34 again. Make sure that each result has the cause from table 1. |
 | ENG-9 | Set the test engine to answer "no such container" to `inspect`. Make sure that the answer is absent and the result is success. |
-| ENG-10 | Set the test engine to give no answer to `volume inspect`. Make sure that the controller does not take the result for the answer absent. The test at `tests/unit/interrupted.test.ts:359` does this now for one command. |
+| ENG-10 | Set the test engine to give no answer to `volume inspect`. Make sure that the controller does not take the result for the answer absent. |
 | ENG-11 | Set the test engine to give no answer to `network inspect` and to `image inspect`. Do a start. Make sure that the controller sends no `network create` and no `build`. |
 | ENG-12 | Set the test engine to give three containers for `ps` and the data of two for `inspect`. Make sure that the controller gives no list. |
 | ENG-13 | Set the test engine to answer `ps` and to give no answer to `inspect`. Make sure that the list result is not known. |
 | ENG-14 | Set the test engine to give three containers for `ps` and to answer absent for one of them. Make sure that the list has two containers. |
-| ENG-15 | Set the test engine to give no container for `ps`. Make sure that the list is empty and the result is success. Then do the procedure for ENG-13 and make sure that the list is not empty and not given. |
-| ENG-16 | Set the test engine to answer `stop` with an error, and to show the container as one that runs. Stop the workspace. Make sure that the stored state stays `stopping`. |
+| ENG-15 | Set the test engine to give no container for `ps`. Make sure that the list is empty and the result is success. Then do the procedure for ENG-13. Make sure that the controller gives no list, not an empty list. |
+| ENG-16 | Set the test engine to answer `stop` with an error, and to show that the container runs. Stop the workspace. Make sure that the stored state stays `stopping`. |
 | ENG-17 | Set the test engine to give no answer to `stop`. Make sure that the controller sends an `inspect` for the same container. |
 | ENG-18 | Do the procedure for ENG-16. Make sure that the caller of the stop gets an error with the text of the engine. |
 | ENG-19 | Set the test engine to give no answer to the first `create`. Make sure that the controller sends `inspect` before a second `create`. |
@@ -166,51 +294,12 @@ Each procedure uses a test engine. No procedure needs a real host.
 | ENG-26 | Do a host check of an `online` host. Make sure that the controller sends the commands that read the list of containers. |
 | ENG-27 | Set the test engine to give not known for one read and success for the next read. Do two host checks. Make sure that the value is known after the second host check. |
 | ENG-28 | Set the test engine to answer `version` and to give no answer to `ps`. Do a host check. Make sure that the window and `mindhead status` show that the containers of the host are not known. |
-| ENG-29 | Set the test engine to give no answer to `stats` and to `logs`. Make sure that the window shows "not known" for the usage and for the blocked connections. |
+| ENG-29 | Set the test engine to give no answer to `stats` and to `logs`. Make sure that the window shows that the usage and the blocked connections are not known. |
 | ENG-30 | Do the procedure for ENG-29. Make sure that the window shows no usage of zero and no empty list of blocked connections. |
 | ENG-31 | Do the procedure for ENG-29. Make sure that the window shows the cause from table 1. |
-
-## 6. Present behavior
-
-The present code has two results only: a command returns, or a command throws an error.
-Many commands use the option `allowFailure`. This option makes a failure look the same as an empty answer.
-The paragraphs below give each location and tell you why the behavior is not sufficient.
-
-**A list that failed is an empty list.**
-The list of containers uses two commands (`src/engine/engine.ts:87-98`).
-The second command, `inspect`, has `allowFailure`, and empty output becomes `[]` (`src/engine/engine.ts:91-92`).
-Reconciliation reads that list and finds no main container for each workspace (`src/core/workspaces.ts:716-717`).
-Then reconciliation shows each workspace as `stopped` (`src/core/workspaces.ts:751-752`).
-The containers and their agents continue to run, but the person sees a stopped workspace.
-
-**A stop that failed is a stop.**
-The `stop` command has `allowFailure` and returns nothing (`src/engine/engine.ts:68-70`).
-The stop of a workspace sets the state `stopped` after that call in all conditions (`src/core/workspaces.ts:1380-1397`).
-A container that did not stop continues to run behind a workspace that shows `stopped`.
-
-**Other reads take a failure for "absent" or for "nothing".**
-
-- `networkSubnet` returns "no network" for each exit code that is not 0 (`src/engine/engine.ts:169-171`). The start then makes the network again (`src/core/workspaces.ts:429`).
-- `hasImage` returns "no image" for each exit code that is not 0 (`src/engine/engine.ts:183-185`).
-- `ensureVolume` takes each failed `volume inspect` for "no volume" (`src/engine/engine.ts:123`).
-- `usage` and `logs` return empty data when the command fails (`src/engine/engine.ts:100-112`). The window then shows no usage and no blocked connections (`src/core/workspaces.ts:905-946`).
-
-**Some commands are correct now, and that behavior must stay.**
-
-- `inspect` of one container returns "absent" only if the engine says so, and throws an error for other failures (`src/engine/engine.ts:77-84`).
-- `remove`, `removeVolume` and `removeNetwork` accept "absent" and throw an error for other failures (`src/engine/engine.ts:72-75`, `130-133`, `176-179`).
-- The question "does this workspace have code" does not take a time limit for "no code" (`src/core/workspaces.ts:1528-1532`, `tests/unit/interrupted.test.ts:359`).
-- Each engine command of a start and a removal has a time limit (`tests/unit/interrupted.test.ts:342`).
-
-**The controller does not read a host again that answers `version`.**
-The first connection to a host does reconciliation one time (`src/core/hosts.ts:117`).
-The host check occurs each 45 seconds. It sends `version` only, and it ends if the exit code is 0 (`src/core/hosts.ts:10`, `131-139`).
-Thus the controller does not read the containers of an `online` host again.
-A container that ends or that a different program removes stays in the old state in the window.
-
-**A forced removal deletes the record in all conditions.**
-With `force`, the removal ignores each error of the engine and deletes the record (`src/core/workspaces.ts:1491-1509`).
-Objects can stay on the host, and the next reconciliation can find the workspace again through its labels.
+| ENG-32 | Set the test engine to give no answer. Cancel one engine command, and let one reach its idle limit and one its wait limit. Make sure that each result is not known, with the correct cause. |
+| ENG-33 | Set the test engine to break the connection after a part of the output. Make sure that the result is not known with the cause "No connection to the host". |
+| ENG-34 | Remove the engine program from the host after the first host check. Send an engine command. Make sure that the result is not known with the cause "No engine program". |
 
 ## 7. Open items
 
@@ -218,18 +307,21 @@ Objects can stay on the host, and the next reconciliation can find the workspace
    Option A: failure. Option B: not known.
    With option A, an unknown text of the engine service can look like a clear "no".
    With option B, each new error text of `create` gives a not-known result, and the controller must read the object.
-   Recommendation: option B. ENG-16 to ENG-19 make the two options safe, but option B needs no list of texts that is complete.
+   Recommendation: option B. ENG-16 to ENG-19 make the two options safe, but option B needs no complete list of texts.
 2. **The value of the check interval.**
-   The present value is 45 seconds (`src/core/hosts.ts:10`). ENG-26 adds one list of containers to each host check.
-   Option A: 45 seconds for the host check and the list. Option B: a longer interval for the list than for `version`.
+   ENG-26 adds one list of containers to each host check.
+   Option A: 45 seconds for `version` and for the list. Option B: 45 seconds for `version` and a longer interval for the list.
    Recommendation: option A. One `ps` and one `inspect` for each host in 45 seconds is a small load.
 3. **A forced removal when a remove command gives failure or not known.**
-   Option A: the controller deletes the record and keeps a list of the objects that stay, and removes them at a later host check.
+   Option A: the controller deletes the record and keeps a list of the objects that stay. It removes them at a later host check.
    Option B: the controller keeps the record in the state `error` until each object is absent.
-   Option C: the controller deletes the record and does nothing more. This is the present behavior.
+   Option C: the controller deletes the record and does nothing more.
    Recommendation: option A. The person wants the workspace to go, and the objects must not come back through adoption.
 4. **How the window shows a host that answers `version` but does not give the list of containers.**
-   Option A: the host state stays `online` with a text of warning. Option B: a new host state.
-   Recommendation: option A. ENG-24 and ENG-28 permit the two options. Refer to `target/client-state.md`.
-5. **The names of the three results in the clients.**
-   The text "not known" in ENG-29 is not a decision about the words that the window shows.
+   Option A: the host state stays `online`, with a warning text. Option B: a new host state.
+   Recommendation: option A. ENG-24 and ENG-28 permit the two options.
+5. **The words for a not-known value in the clients.**
+   ENG-29 and ENG-31 do not give the words that a person sees.
+   Option A: the words "not known" and then the cause, the same in all clients.
+   Option B: a different sentence for each cause, for example "The host does not answer".
+   Recommendation: option A. The words are then the same in the window, in the commands and in this specification.
