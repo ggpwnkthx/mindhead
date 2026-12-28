@@ -83,6 +83,8 @@ const KNOWN: Record<string, Known[]> = {
     { id: "qwen3.7-plus", like: /^qwen[\d.]+-plus$/, note: "For everyday coding and long inputs.", price: [0.4, 1.6], context: M },
     { id: "qwen3.8-flash", like: /^qwen[\d.]+-flash$/, note: "For small tasks, documents and images. Fast.", price: [0.15, 0.47], context: M },
   ],
+  // Only by its exact name, since a pass covers no successor. With the maker in front, another service's model isn't taken for this one either; see `elsewhere`.
+  routerplus: [{ id: "deepseek/deepseek-v4.1-flash-1214", like: /^deepseek\/deepseek-v4\.1-flash-1214$/, note: "For everyday coding with a clear description.", here: "The one model that a RouterPlus Pass covers, and this is what comes off the pass. Paid from credits, the price varies.", price: [0.3, 1.2], context: 1_040_000 }],
   xai: [{ id: "grok-4.7", like: /^grok-[\d.]+$/, who: "xAI's strongest.", note: "For coding and long tasks.", price: [2, 6], context: 500_000 }],
   mistral: [{ id: "mistral-large-latest", like: /^mistral-large-latest$/, who: "Mistral's strongest.", note: "For coding and tasks with many steps.", price: [0.7, 2.1], context: 1_048_576 }],
 };

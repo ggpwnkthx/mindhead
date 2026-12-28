@@ -398,6 +398,8 @@ export interface Provider {
   codex?: { url: string; model: string };
   /** A person's own addition: no harness knows it, so each is told. */
   own?: { speaks: Protocol; url: string; models: string[] };
+  /** In Mindhead's list, but no harness knows it: OpenCode, Pi and Crush are told where it is and of these models, OpenCode and Pi also of another one that the agent is on. */
+  told?: { speaks: Protocol; url: string; models: { id: string; name: string; context: number; output: number }[] };
   /** How long the service keeps a conversation's prompt cache after its last use, where its own documentation says so. */
   cache?: { ttlMs: number; /** Where that is written down. */ doc: string; /** Only for models whose name matches this; without it, for all. */ models?: string };
 }

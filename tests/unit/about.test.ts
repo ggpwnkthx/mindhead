@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { About, digest, merge } from "../../src/core/about.ts";
+import { About, digest, knownOpenRouterModel, merge } from "../../src/core/about.ts";
 import { harnesses } from "../../src/core/harnesses.ts";
 import { OFFLINE } from "../home.ts";
 import { paths } from "../../src/core/paths.ts";
@@ -166,4 +166,20 @@ test("the same models at another service, under its own spelling", () => {
   // What only its maker does isn't said of others.
   expect(at({ "deepseek-v4-pro": model("2026-08-01") })[0]!.note).not.toContain("UTC");
   expect(new About({} as any).note(service("deepseek"), "deepseek-v4-pro")).toMatch(/UTC\. Takes no images\./);
+});
+
+test("the model of a RouterPlus Pass stays that one, and lends its price to nobody", () => {
+  const about = new About({} as any);
+  const [first, ...rest] = about.of(service("routerplus"));
+  expect(rest).toEqual([]);
+  expect(first).toEqual({ id: "deepseek/deepseek-v4.1-flash-1214", note: "For everyday coding with a clear description. The one model that a RouterPlus Pass covers, and this is what comes off the pass. Paid from credits, the price varies. $0.30 in, $1.20 out per million tokens, 1M context." });
+  // What programs are told of it says the same.
+  expect(service("routerplus").told!.models.map((m) => [m.id, m.context])).toEqual([[first!.id, 1_040_000]]);
+  // Should the catalog have the service one day, a newer one of the kind doesn't take its place: the pass doesn't cover that.
+  const ids = { [first!.id]: model("2026-12-14"), "deepseek/deepseek-v4.1-flash-1301": model("2027-01-30") };
+  (about as any).catalog = digest({ routerplus: { models: ids } }, 1);
+  (about as any).merged.clear();
+  expect(about.of(service("routerplus"))[0]!.id).toBe(first!.id);
+  // The same model at OpenRouter has a price of its own there.
+  expect(knownOpenRouterModel(first!.id)).toBeUndefined();
 });

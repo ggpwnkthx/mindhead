@@ -44,6 +44,8 @@ test("the list holds together", () => {
     for (const url of [p.claude?.url, p.codex?.url]) if (url) expect(p.hosts).toContain(new URL(url).hostname);
     if (p.keyPage) expect(p.keyPage).toStartWith("https://");
     if (p.keys && !p.account) expect(names.length).toBeGreaterThan(0);
+    // One that programs are told of has to be where they are let, with the model that the others use first.
+    if (p.told) expect([p.hosts!.includes(new URL(p.told.url).hostname), p.told.models[0]!.id]).toEqual([true, p.claude!.model!]);
   }
   expect(harness("crush").secrets).toContain("KIMI_CODING_API_KEY");
   expect(harness("opencode").secrets).toContain("ZHIPU_API_KEY");
@@ -107,6 +109,53 @@ test("Codex on somebody else's models, also when it goes on", () => {
     expect(argv[argv.indexOf("--model") + 1]).toBe("MiniMax-M4");
   }
   expect(fitted({ harness: "codex" }).h.args.join(" ")).not.toContain("minimax");
+});
+
+test("RouterPlus: whoever picks its model is on the one that a pass covers, in every harness", () => {
+  const { secrets, logins, w, env, given } = central();
+  const PASS = "deepseek/deepseek-v4.1-flash-1214", full = `routerplus/${PASS}`;
+  // Without a key there is nothing of it.
+  expect(["claude", "codex", "opencode", "pi"].flatMap((id) => logins.models(w(id)).list)).toEqual([]);
+  expect(() => logins.wanted(w("claude", { model: "routerplus" }))).toThrow("RouterPlus needs an API key");
+  secrets.set("all", "TM_API_KEY", "tm_vk_x");
+  for (const id of ["claude", "codex", "opencode", "pi"]) expect(logins.models(w(id)).list).toEqual([{ id: full, name: PASS, of: "RouterPlus", note: expect.stringContaining("RouterPlus Pass covers") }]);
+  // With only this key, nobody has to pick at all.
+  expect([logins.wanted(w("claude")), logins.wanted(w("codex"))]).toEqual([full, full]);
+  for (const id of ["claude", "codex"]) expect(["routerplus", full].map((m) => logins.wanted(w(id, { model: m })))).toEqual([full, full]);
+
+  // Claude Code: "Use ANTHROPIC_AUTH_TOKEN, not ANTHROPIC_API_KEY", and the address without /v1.
+  secrets.set("p", "ANTHROPIC_API_KEY", "ant");
+  const claude = fitted({ harness: "claude", model: full });
+  expect(launchArgv(claude.h, { model: claude.model }).argv.slice(-2)).toEqual(["--model", PASS]);
+  expect(claude.h.env).toMatchObject({ ANTHROPIC_BASE_URL: "https://api.routerplus.com", ANTHROPIC_MODEL: PASS, ANTHROPIC_DEFAULT_HAIKU_MODEL: PASS, CLAUDE_CODE_SUBAGENT_MODEL: PASS, CLAUDE_CODE_MAX_CONTEXT_TOKENS: "1040000" });
+  expect(env("claude", { model: full })).toEqual({ TM_API_KEY: "tm_vk_x", ANTHROPIC_AUTH_TOKEN: "tm_vk_x" });
+  expect(claude.h.domains).toEqual(["api.routerplus.com"]);
+  // Another of its models, by name, isn't said to be as large.
+  const other = fitted({ harness: "claude", model: logins.wanted(w("claude", { model: "routerplus/z-ai/glm-5.3" })) });
+  expect([other.model, "CLAUDE_CODE_MAX_CONTEXT_TOKENS" in other.h.env!]).toEqual(["z-ai/glm-5.3", false]);
+
+  secrets.delete("p", "ANTHROPIC_API_KEY");
+  const codex = fitted({ harness: "codex", model: "routerplus" });
+  const { argv } = launchArgv(codex.h, { model: codex.model });
+  expect(argv).toContain('model_providers.mindhead-routerplus={name="RouterPlus",base_url="https://api.routerplus.com/v1",env_key="TM_API_KEY",wire_api="responses"}');
+  expect(argv.slice(-2)).toEqual(["--model", PASS]);
+  expect(env("codex", { model: "routerplus" })).toEqual({ TM_API_KEY: "tm_vk_x" });
+
+  // These don't know it, so they are told, without the key itself.
+  const told = (id: string, model?: string) => given(id, { model }).flatMap((l: any) => l.parts);
+  for (const id of ["opencode", "pi", "crush"]) {
+    expect(env(id)).toEqual({ TM_API_KEY: "tm_vk_x" });
+    expect(JSON.stringify(told(id))).not.toContain("tm_vk_x");
+    expect(logins.hostsFor(w(id))).toEqual(["api.routerplus.com"]);
+  }
+  for (const id of ["opencode", "pi"]) expect(launchArgv(fitted({ harness: id, model: full }).h, { model: fitted({ harness: id, model: full }).model }).argv.slice(-2)).toEqual(["--model", full]);
+  expect(told("opencode")).toEqual([{ file: ".config/opencode/opencode.json", at: "provider.routerplus", value: { npm: "@ai-sdk/openai-compatible", name: "RouterPlus", options: { baseURL: "https://api.routerplus.com/v1", apiKey: "{env:TM_API_KEY}" }, models: { [PASS]: { name: "DeepSeek V4.1 Flash 1214", limit: { context: 1_040_000, output: 32_768 } } } } }]);
+  expect(told("pi")).toEqual([{ file: ".pi/agent/models.json", at: "providers.routerplus", value: { baseUrl: "https://api.routerplus.com/v1", api: "openai-completions", apiKey: "$TM_API_KEY", models: [{ id: PASS, name: "DeepSeek V4.1 Flash 1214", contextWindow: 1_040_000, maxTokens: 32_768 }] } }]);
+  expect(told("crush")[0].value).toMatchObject({ type: "openai-compat", base_url: "https://api.routerplus.com/v1", api_key: "$TM_API_KEY", models: [{ id: PASS, context_window: 1_040_000 }] });
+  // Another model by its name has to be in there as well, or they wouldn't find it. The usual one isn't there twice.
+  expect(Object.keys(told("opencode", "routerplus/z-ai/glm-5.3")[0].value.models)).toEqual([PASS, "z-ai/glm-5.3"]);
+  expect(told("pi", "routerplus/z-ai/glm-5.3")[0].value.models.map((m: any) => m.id)).toEqual([PASS, "z-ai/glm-5.3"]);
+  expect([told("pi", full)[0].value.models.length, told("pi", "minimax/MiniMax-M4")[0].value.models.length]).toEqual([1, 1]);
 });
 
 test("harnesses add nothing of their own to commits and pull requests", () => {
