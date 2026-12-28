@@ -158,6 +158,37 @@ test("RouterPlus: whoever picks its model is on the one that a pass covers, in e
   expect([told("pi", full)[0].value.models.length, told("pi", "minimax/MiniMax-M4")[0].value.models.length]).toEqual([1, 1]);
 });
 
+test("RouterPlus: its bare name is the pass's model in every harness that is told of it", () => {
+  const { secrets, logins, w, given } = central();
+  secrets.set("all", "TM_API_KEY", "tm_vk_x");
+  const usage = new Usage({ logins, secrets } as any);
+  (logins as any).app.store = { workspaces: { all: () => [] } };
+  const full = "routerplus/deepseek/deepseek-v4.1-flash-1214";
+  const serving = (id: string) => usage.serving(w(id, { model: "routerplus" }))?.id;
+  for (const id of ["claude", "codex", "opencode", "pi", "crush"]) expect(named(id, "routerplus")).toBe(full);
+  // Claude Code and Codex get the model by the service's own name for it, the others with the service in front.
+  for (const id of ["claude", "codex"]) expect([logins.wanted(w(id, { model: "routerplus" })), serving(id)]).toEqual([full, "routerplus"]);
+  for (const id of ["opencode", "pi"]) {
+    expect([logins.wanted(w(id, { model: "routerplus" })), fitted({ harness: id, model: "routerplus" }).model, serving(id)]).toEqual([full, full, "routerplus"]);
+    expect(logins.models(w(id)).list.map((m) => m.id)).toEqual([full]);
+    expect(given(id, { model: "routerplus" }).length).toBe(1);
+  }
+  // Crush picks its model in its own terminal, so there is none to tell it or to list.
+  expect([fitted({ harness: "crush", model: "routerplus" }).model, logins.models(w("crush")).list]).toEqual([full, []]);
+  expect(() => logins.wanted(w("crush", { model: "routerplus" }))).toThrow("Crush can't be told which model to use");
+  // What an agent is switched to once the key is stored.
+  const picked = logins.all().find((l) => l.id === "routerplus")!.harnesses.map((h) => [h.id, h.model]);
+  expect(Object.fromEntries(picked)).toEqual({ claude: full, codex: full, opencode: full, pi: full, crush: undefined });
+  // Without a model none is made up for these: each program picks by itself.
+  for (const id of ["opencode", "pi", "crush"]) expect(logins.wanted(w(id))).toBeUndefined();
+});
+
+test("the bare name of a person's own service is left as it was typed", () => {
+  const { id } = putOwn({ name: "Mine", speaks: "chat", url: "https://mine.example/v1", models: ["first"] });
+  for (const h of ["opencode", "pi", "crush"]) expect(named(h, id)).toBe(id);
+  deleteOwn(id);
+});
+
 test("harnesses add nothing of their own to commits and pull requests", () => {
   const off = { commit: "", pr: "", sessionUrl: false };
   // Claude Code is told at every start, also when it runs on another service's model.

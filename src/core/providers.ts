@@ -164,7 +164,7 @@ const BUILT_IN: Provider[] = [
     // A pass goes by the organization and the model, not by a key, an address or a header:
     // "Every API key in it uses the pass automatically for deepseek/deepseek-v4.1-flash-1214."
     id: "routerplus", name: "RouterPlus", keys: ["TM_API_KEY"], readers: all("TM_API_KEY"), hosts: ["api.routerplus.com"],
-    keyPage: "https://app.routerplus.com/console/keys", keyNote: "A RouterPlus Pass needs no key of its own: every key of the organization uses it, for DeepSeek V4.1 Flash 1214 only. Other models are paid from credits, and so is everything with a key that is set to “Use credit only” or has a routing policy.",
+    keyPage: "https://app.routerplus.com/console/keys", keyNote: "A RouterPlus Pass needs no key of its own: every key of the organization uses it, for DeepSeek V4.1 Flash 1214 only. Other models are paid from credits, and so is everything with a key that is set to “Use credit only” or has a routing policy. When the allowance is used up, requests go on with your credit unless you turn that off in Billing in RouterPlus's console. If a renewal isn't paid, the pass stops, and until you pay, requests use your credit at the regular price, if that is still on.",
     claude: { url: "https://api.routerplus.com", model: ROUTERPLUS_PASS },
     // Its Responses API passes OpenAI's models on as they are. Others, this one too, are a "preview" there: translated to chat and back, without the reasoning of earlier turns.
     codex: { url: "https://api.routerplus.com/v1", model: ROUTERPLUS_PASS },

@@ -255,7 +255,7 @@ export class Logins {
         if (!account && !takesKey) return [];
         const off = stored?.without?.includes(h.id) || undefined;
         const works = !!stored && account && !off && !only && use === "login" && !unfit(stored, h.id) && !(p.git && key && takesKey);
-        return [{ id: h.id, name: h.name, account, key: takesKey, gets: works ? "login" as const : key && takesKey ? "key" as const : undefined, off, model: there && !(h.id === "claude" && p.claude?.any) ? named(h.id, p.id) : undefined }];
+        return [{ id: h.id, name: h.name, account, key: takesKey, gets: works ? "login" as const : key && takesKey ? "key" as const : undefined, off, model: (there && !(h.id === "claude" && p.claude?.any)) || (!!h.modelFlag && !p.own && !!p.told && !!described(p, h.id)) ? named(h.id, p.id) : undefined }];
       });
       return {
         id: p.id, name: p.name, group: p.git ? "git" : "models", accountName: spec?.label,

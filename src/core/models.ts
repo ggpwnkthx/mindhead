@@ -16,7 +16,7 @@ import { knownOpenRouterModel, type About } from "./about.ts";
 import { catalogId, providerTag, route } from "../shared/routing.ts";
 import type { Harness, Provider } from "../shared/types.ts";
 import { CLAUDE_SETTINGS, harness, harnesses } from "./harnesses.ts";
-import { services } from "./providers.ts";
+import { described, services } from "./providers.ts";
 
 /** Those that Mindhead has to point to a service. */
 const ONE_AT_A_TIME: Record<string, (p: Provider) => { url: string; model?: string } | undefined> = {
@@ -56,13 +56,18 @@ export function modelsOf(harnessId: string, p: Provider): string[] {
 
 /** The name with everything in it that is left out where it's clear: the usual model, or nothing for the harness's own service. */
 export function named(harnessId: string, model: string | undefined): string | undefined {
-  if (!oneAtATime(harnessId)) return model || undefined;
   const { provider: p, name } = split(model);
+  if (!oneAtATime(harnessId)) return (p && !name && toldFirst(harnessId, p)) || model || undefined;
   if (!p) return model || undefined;
   if (isOwn(harnessId, p)) return name;
   const known = modelsOf(harnessId, p);
   const which = name === undefined ? known[0] : (known.find((m) => m === plain(name)) ?? name);
   return which ? `${p.id}/${which}` : p.id;
+}
+
+/** What the bare name of a service means to a harness that is told of it: the first of those models. A person's own is left as it was typed. */
+function toldFirst(harnessId: string, p: Provider): string | undefined {
+  return !p.own && p.told && described(p, harnessId) ? `${calledIn(harnessId, p)}/${p.told.models[0]!.id}` : undefined;
 }
 
 const isOwn = (harnessId: string, p: Provider) => p.id in (harness(harnessId).accounts ?? {});
