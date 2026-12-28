@@ -45,7 +45,7 @@ Expected: exit code 0; `true`; `0 requirements without a test`.
 - Read: docs/specs/workspaces/lifecycle.md sections 4.1, 4.2 and 4.5
 - Files: create `src/shared/records/lifecycle-data.ts`; change `src/shared/records/projects.ts`; create `src/controller/lifecycle/start.ts`; create `src/controller/lifecycle/start.test.ts`; create `src/testing/lifecycle-bench.ts`; create `src/testing/test-agent.sh`
 - Gives:
-  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOperation?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }`
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }`
   - `StopCause` in `src/shared/records/lifecycle-data.ts`: `type StopCause = "failed_start" | "stop_command" | "removal_command"`
   - `MainEnd` in `src/shared/records/lifecycle-data.ts`: `type MainEnd = { exitCode: number | null; outOfMemory: boolean; endedAt: number }`
   - `StartStep` in `src/controller/lifecycle/start.ts`: `type StartStep = { name: "images" | "repository" | "containers" | "audit" | "checkout" | "nested_engine" | "setup" | "agent"; run(context: StartContext): Promise<Outcome<true>> }`
@@ -173,7 +173,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `StartStep` in `src/controller/lifecycle/start.ts`: `type StartStep = { name: "images" | "repository" | "containers" | "audit" | "checkout" | "nested_engine" | "setup" | "agent"; run(context: StartContext): Promise<Outcome<true>> }` (M2-S7-T01)
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T01)
-  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOperation?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks }` (M2-S7-T01b)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
   - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: { hostId: string; engine: EngineAccess; settings: BuildSettings; programs: MindheadFiles; signal?: AbortSignal; onProgress: (progress: ImageProgress) => void }): Promise<Outcome<{ base: string; helper: string; workspace: string }, BuildRefusal>>` (M1-S3-T15)
@@ -230,7 +230,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks }` (M2-S7-T01b)
-  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOperation?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
   - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
@@ -282,32 +282,33 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/workspaces/git-flow.md section 4.2
 - Files: create `src/controller/lifecycle/create-workspace.ts`; create `src/controller/lifecycle/create-workspace.test.ts`
 - Gives:
-  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string; role?: "independent" | "orchestrator" | "task"; parentId?: string; branch?: string; values?: Partial<WorkspaceValues> }`
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; values?: Partial<WorkspaceValues>; known?: KnownValues }`
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>`
   - `CreatedStart` in `src/controller/lifecycle/create-workspace.ts`: `type CreatedStart = { workspaceId: string; stale?: { cause: string; at: number } }`
   - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
-  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOperation?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
+  - `mayStartProject` in `src/controller/projects/setting-problems.ts`: `mayStartProject(project: ProjectRecord, request: Partial<WorkspaceValues>, known: KnownValues): Outcome<true, "setting_not_correct">` (M1-S5-T07)
   - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceRecord): Promise<Outcome<string, string>>` (M0-S3-T02)
   - `uniqueWorkspaceName` in `src/controller/data-model/names.ts`: `uniqueWorkspaceName(text: string, taken: ReadonlySet<string>): Outcome<string, "empty">` (M0-S3-T04)
   - `Refresher` in `src/controller/git/refresh.ts`: `type Refresher = { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; baseForStart(projectId: string, branch: string): Promise<Outcome<{ commit: string; stale?: { cause: string; at: number } }, "no_base_commit">>; start(): void; stop(): void }` (M1-S5-T09)
   - `keepBase` in `src/controller/git/workspace-refs.ts`: `keepBase(clock: Clock, mirror: string, workspaceId: string, commit: string): Promise<Outcome<true, GitRefusal | "base_is_different">>` (M1-S5-T10)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
-  - `workspaceRef` in `src/controller/git/workspace-refs.ts`: `workspaceRef(workspaceId: string, name: "base" | "head"): string` (M1-S5-T10)
-  - `WorkspaceValues` in `src/controller/projects/workspace-values.ts`: `type WorkspaceValues = { host: string; harness: string; model: string; nested: boolean; networkMode: "open" | "public" | "allowlist"; allow: string[]; memoryMiB: Found<number>; cpus: Found<number>; pids: number }` (M1-S5-T06)
   - `valuesForWorkspace` in `src/controller/projects/workspace-values.ts`: `valuesForWorkspace(request: Partial<WorkspaceValues>, project: ProjectRecord): WorkspaceValues` (M1-S5-T06)
 
 **Goal.** A new workspace has a record with the base commit of a fresh mirror before the first engine command.
 
 **Steps**
-1. In `create-workspace.ts`, export `makeWorkspaceRecord`. First call `refresher.baseForStart(projectId, branch)`, which does the refresh of the mirror (GIT-1). `branch` is that of the input, else the main branch of the project. Its failure ends the call, and no record is there. Its `stale` goes into the result.
-2. The name is `uniqueWorkspaceName` of `name`, else of the first line of `taskPrompt`, else of the text `workspace`. `taken` has the names of all workspaces of the store.
-3. Store the record with `createWorkspaceRecord`: the base commit, the branch `mindhead/<name>`, the values of `valuesForWorkspace` as `startSettings`, the state `creating`, the mark `none`, and `lifecycle` with the task prompt, `attempt: 1`, `adopted: false` and `promptTyped: false`.
-4. Then write the git reference of the base commit with `keepBase` at `mirrorPath` below `dirs` (GIT-5). If it does not succeed, delete the record and give its result.
-5. Export `createWorkspace`: `makeWorkspaceRecord`, then `startWorkspace` with the kind `first_start`. A start that fails keeps the record.
+1. In `create-workspace.ts`, export `makeWorkspaceRecord`. First call `mayStartOn` with the host and its status, and `mayStartProject` if `known` is there. A failure of one ends the call.
+2. Then call `refresher.baseForStart(projectId, branch)`, which does the refresh of the mirror (GIT-1). `branch` is that of the input, else the main branch of the project. Its failure ends the call, and no record is there. Its `stale` goes into the result.
+3. The name is `uniqueWorkspaceName` of `name`, else of the first line of `taskPrompt`, else of the text `workspace`. `taken` has the names of all workspaces of the store.
+4. Store the record with `createWorkspaceRecord`: the base commit, the branch `mindhead/<name>`, the values of `valuesForWorkspace` as `startSettings`, the state `creating`, the mark `none`, and `lifecycle` with the task prompt, `attempt: 1`, `adopted: false` and `promptTyped: false`.
+5. Then write the git reference of the base commit with `keepBase` at `mirrorPath` below `dirs` (GIT-5). If it does not succeed, delete the record and give its result.
+6. Export `createWorkspace`: `makeWorkspaceRecord`, then `startWorkspace` with the kind `first_start`. A start that fails keeps the record.
 
 **Tests**
 
@@ -315,7 +316,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `GIT-1: the refresh comes before the record` | `src/controller/lifecycle/create-workspace.test.ts` | The origin of the bench project gets a new commit. After `createWorkspace`, `baseCommit` of the record is this commit. |
 | `GIT-1: a branch that the mirror does not have makes no record` | same | `branch: "absent"` gives `failure` with `no_base_commit`. The store has 0 workspaces, and `engine.calls()` is empty. |
-| `GIT-5: the mirror keeps the base commit` | same | `git rev-parse` of `workspaceRef(id, "base")` in the mirror gives `baseCommit`. |
+| `GIT-5: the mirror keeps the base commit` | same | `git rev-parse refs/mindhead/<id>/base` in the mirror gives `baseCommit`. |
 | `GIT-5: a second workspace with the same prompt gets its own name` | same | Two calls with the task prompt `Fix it` give the names `fix-it` and `fix-it-2` and the branches `mindhead/fix-it` and `mindhead/fix-it-2`. |
 
 **Acceptance**
@@ -843,10 +844,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `runSetupCommand` in `src/controller/lifecycle/setup-command.ts`: `runSetupCommand(context: StartContext): Promise<Outcome<true>>`
   - `SetupMark` in `src/shared/records/lifecycle-data.ts`: `type SetupMark = { state: "started" | "still_running" } | { state: "ended"; exitCode: number }`
-  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; setup?: SetupMark; setupNotice?: string; agentOperation?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }`
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; setup?: SetupMark; setupNotice?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }`
 - Uses:
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T03)
-  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOperation?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
   - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
@@ -921,7 +922,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `agent-start.ts`, export `AgentCommands`. A later sprint makes it from a harness definition. The tests use `test-agent.sh` with the text as its argument and `--continue` for `resume()`; `start.test.ts` first writes the script to `/home/agent/test-agent.sh`. Add `agent` to `LifecycleParts` and to `makeStartSteps`.
-2. Export `setAgentStartMark`, the only writer of the mark after the record was made. `asked` after `started` throws a `Bug`. Its type has no `none` (LFC-42). `more` goes into `supervisorInstance` and `lifecycle.agentOperation` in the same transaction.
+2. Export `setAgentStartMark`, the only writer of the mark after the record was made. `asked` after `started` throws a `Bug`. Its type has no `none` (LFC-42). `more` goes into `supervisorInstance` and `lifecycle.agentOp` in the same transaction.
 3. Export `openAgentTerminal`. Make a new operation identifier. Before the request, store the instance of `context.hello`, the identifier and the mark `asked`; with the mark `started`, store only the first two (LFC-14). If this write fails, give its result and send no request.
 4. Then send `term.open` with `requestChange` for the terminal `AGENT_TERMINAL`, `argv`, `env` and the directory `/workspace`. After `success`, store `started` (LFC-15). A `failure` and an `unknown` end the start, and the mark stays as it is.
 5. Export `runAgentStep`. If `context.hello` has the terminal `AGENT_TERMINAL` with the state `running`, store only `started`. Else open it with `first(taskPrompt)` for the mark `none`, and with `resume()` for the other two marks (LFC-16). M2-S7-T13 makes the decision for `asked` exact.
@@ -931,7 +932,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-14: the store has asked and the instance before the command` | `src/controller/lifecycle/agent-start.test.ts` | The child runs with `--hold term.open` in a project without a setup command, and gets `SIGKILL` at `held`. The record has the mark `asked`, the instance of `hello`, and an `agentOperation` of 32 digits. With the mark `started` before, the mark stays `started`. |
+| `LFC-14: the store has asked and the instance before the command` | `src/controller/lifecycle/agent-start.test.ts` | The child runs with `--hold term.open` in a project without a setup command, and gets `SIGKILL` at `held`. The record has the mark `asked`, the instance of `hello`, and an `agentOp` of 32 digits. With the mark `started` before, the mark stays `started`. |
 | `LFC-16: a later start tells the program to continue` | same | With the mark `started`, `argv` of `term.open` is equal to `resume()` and does not contain the task prompt. |
 | `LFC-42: the mark never goes back to none` | same | A first start, a start that fails in the step `audit`, and a further start. After each one, the mark is `asked` or `started`. `setAgentStartMark(..., "asked")` after `started` throws. |
 | `LFC-14: a mark that the store refuses stops the start` | same | The store refuses the write with its fault `refuseCommit`. `received()` has no `term.open` for `agent`, and the result is not `success`. |

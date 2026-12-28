@@ -636,10 +636,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/lifecycle/adoption.ts`; create `src/controller/lifecycle/adoption.test.ts`; change `src/controller/lifecycle/host-events.ts`
 - Gives:
   - `adoptWorkspaces` in `src/controller/lifecycle/adoption.ts`: `adoptWorkspaces(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[]): Promise<void>`
+  - `HARNESS_NAMES` in `src/controller/lifecycle/adoption.ts`: `const HARNESS_NAMES: ReadonlySet<string>`
   - `limitedProject` in `src/controller/lifecycle/adoption.ts`: `limitedProject(data: DiscoveryData, hostId: string): ProjectRecord`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; setup?: SetupMark; setupNotice?: string; agentOperation?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T10)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; setup?: SetupMark; setupNotice?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T10)
   - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean }` (M1-S1-T09)
   - `DiscoveryData` in `src/controller/data-model/object-labels.ts`: `type DiscoveryData = { workspaceId: string; workspaceName: string; branch: string; baseCommit: string; harness: string; projectId: string; projectName: string; source: string; role?: "independent" | "orchestrator" | "task"; supervisorInstance?: string; values?: ProjectLabelValues }` (M2-S8-T07)
   - `readLabelData` in `src/controller/data-model/label-data.ts`: `readLabelData(labels: Readonly<Record<string, string>>, harnesses: ReadonlySet<string>): Outcome<DiscoveryData, LabelFault>` (M2-S8-T07)
@@ -658,8 +659,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. Take each container with the label `mindhead.role=workspace` whose workspace has no record and no removal record. Read it with `readLabelData` and the harnesses `new Set(["claude", "codex", "pi", "opencode"])`, the constant `HARNESS_NAMES` of this file until M3-S3. A fault makes no record. Log it with the level `warn` one time for each container identifier.
 3. If the project has no record, make one with `limitedProject`. It takes the identifier, the name, the source and the main branch. The publication setting is `ask`, or `deny` for `deny`. The port list is empty. The nested engine is `off`. The process limit is at most 4096. Each value has a line in one table with `// LFC-36`.
 4. Its network mode is `public`, or `allowlist` with the list of the label for `allowlist`. A project that has a record stays without a change.
-5. Make the workspace record: `lifecycle.adopted: true` with an empty task prompt, the mark `asked` (LFC-51), no `supervisorInstance`, and the state `running` (T2) or `stopped` (T3) from `running` of the container. `startSettings.nested` is `true` if the host shows its engine container. Write the project and the workspace in one `transact`.
-6. If the name is in use, take that of `uniqueWorkspaceName`. If the role is `orchestrator` and the project has a workspace with this role, use `independent` and log it (CMP-34). A fault of one workspace does not stop the others. Send no engine command.
+5. Make the workspace record: `adopted: true`, an empty task prompt, the mark `asked` (LFC-51), no `supervisorInstance`, and the state `running` (T2) or `stopped` (T3) from `running` of the container.
+6. `startSettings.nested` is `true` if the host shows its engine container. The two names of `lifecycle.images` are `Config.Image` of `raw` of the container. Write the two records in one `transact`.
+7. If the name is in use, take that of `uniqueWorkspaceName`. If the role is `orchestrator` and the project has a workspace with this role, use `independent` and log it (CMP-34). A fault of one workspace does not stop the others. Send no engine command.
 
 **Tests**
 
