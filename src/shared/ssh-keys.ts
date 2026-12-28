@@ -42,6 +42,17 @@ export interface SshKeyInfo {
   lastUse?: SshKeyUse;
 }
 
+/** An agent that something about a key didn't get to, and why. */
+export interface NotReached { workspace: string; why: string }
+
+/** What became of a change. `without`: running agents that can't use the key, whatever is tried. `failed`: ones that the change didn't get to yet. */
+export interface SshKeyChange { key: SshKeyInfo; without: NotReached[]; failed: NotReached[] }
+
+/** Said when a key was taken back and some couldn't be told. */
+export const STILL_REFUSED = "They can't use the key all the same: Mindhead refuses to sign with it for them";
+
+export const UNREACHED = "it can't be reached right now. It catches up when it can";
+
 /** A key as a workspace is given it. */
 export type GivenSshKey = Pick<SshKeyInfo, "name" | "publicKey" | "hosts">;
 

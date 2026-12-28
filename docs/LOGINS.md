@@ -365,7 +365,9 @@ the key isn't used for them. Use one or the other for a host.
 
 A key is shared with a project: every agent of it has it, the orchestrator too. Taking it
 back ends its use at once, though a connection that is open already can last. Deleting it
-does the same for every project; remove the public half where you put it, too. Hosts that
+does the same for every project; remove the public half where you put it, too. If a change
+doesn't get to an agent, Mindhead names it and says why, and tries again when its link is back
+or it starts. A key that was taken back is of no use there in the meantime. Hosts that
 logins are kept off (`mindhead host set <name> --logins off`) get no keys.
 
 ### What the agent sees

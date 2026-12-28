@@ -606,7 +606,8 @@ and shows the public half to copy, with what to limit where you put it. Each key
 projects that have it, to be ticked and unticked, its hosts with their fingerprints, its last
 use, and a record of uses. "Add a host" looks for the host's own keys and keeps them once you
 confirm the fingerprints. The private half is never shown. A project's settings and an agent's
-Environment tab name the keys its agents have.
+Environment tab name the keys its agents have, and the tab says if something keeps them from
+working there.
 
 ### Hosts
 

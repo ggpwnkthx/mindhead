@@ -2,7 +2,7 @@
 
 import type { Api, ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import type { AppState, ProjectConfig } from "../shared/types.ts";
-import { hostText, type SshKeyInfo } from "../shared/ssh-keys.ts";
+import { hostText, type NotReached, type SshKeyInfo, STILL_REFUSED } from "../shared/ssh-keys.ts";
 
 export interface SshKeyFlags {
   note?: string;
@@ -32,6 +32,15 @@ open to the agent, and to whatever the agent reads. So keep that small:
     and restrict,command="/path/to/deploy" leaves that one command`;
 
 const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+const say = (list: NotReached[]) => { for (const w of list) console.log(`Not ${w.workspace}: ${w.why}.`); };
+/** After a key was taken back. */
+const untold = (failed: NotReached[]) => {
+  if (!failed.length) return;
+  console.log("That didn't get to all of them:");
+  say(failed);
+  console.log(`${STILL_REFUSED}.`);
+};
 
 export async function sshKey(args: string[], flags: SshKeyFlags, { call, state, project, table }: Tools): Promise<void> {
   const [what, name] = args;
@@ -67,8 +76,10 @@ export async function sshKey(args: string[], flags: SshKeyFlags, { call, state, 
     const there = k.hosts.filter((h) => h.host === args[3]!.toLowerCase());
     const at = port ?? (there.length === 1 ? there[0]!.port : undefined);
     if (at === undefined && there.length > 1) throw new Error(`${k.name} is for ${there.map(hostText).join(" and ")}: say which with --port`);
-    await call("sshKey.host.delete", { name: k.name, host: args[3]!, port: at });
-    return console.log(`${k.name} isn't for ${args[3]} any more. It still opens it, if its public half is there.`);
+    const { failed } = await call("sshKey.host.delete", { name: k.name, host: args[3]!, port: at });
+    console.log(`${k.name} isn't for ${args[3]} any more. It still opens it, if its public half is there.`);
+    if (failed.length) console.log("Not every agent's workspace follows yet:");
+    return say(failed);
   }
   if (what === "host" && args.length === 3) {
     const k = known(await state(), name!);
@@ -83,23 +94,29 @@ export async function sshKey(args: string[], flags: SshKeyFlags, { call, state, 
       if (!process.stdin.isTTY) throw new Error("nothing was kept. Compare the fingerprints, then run this again with --yes");
       if (!/^y(es)?$/i.test(prompt("Are they right? [y/N]")?.trim() ?? "")) return console.log("Nothing was kept.");
     }
-    await call("sshKey.host.put", { name: k.name, host: found.host, port: found.port, user: flags.user, hostKeys: found.hostKeys.map((h) => `${h.type} ${h.key}`) });
-    return console.log(`${k.name} is for ${at}. Agents that have it know the host, and one with an allowlist can reach it on that port.`);
+    const { without, failed } = await call("sshKey.host.put", { name: k.name, host: found.host, port: found.port, user: flags.user, hostKeys: found.hostKeys.map((h) => `${h.type} ${h.key}`) });
+    if (!without.length && !failed.length) return console.log(`${k.name} is for ${at}. Agents that have it know the host, and one with an allowlist can reach it on that port.`);
+    console.log(`${k.name} is for ${at}, but not every agent that should have it can use it there yet.`);
+    return say([...without, ...failed]);
   }
   if (what === "share" && name) {
     if (!flags.project) throw new Error("mindhead ssh-key share <key> --project <p> [--off]");
     const s = await state();
     const k = known(s, name);
     const p = await project(s);
-    const { without } = await call("sshKey.share", { name: k.name, projectId: p.id, on: !flags.off });
-    if (flags.off) return console.log(`Agents of ${p.name} can't use ${k.name} any more. A connection that is open already can last until it ends, or until you stop the agent.`);
-    console.log(`Every agent of ${p.name} can use ${k.name} now, its orchestrator too. They find it with "mindhead ssh-keys".`);
-    for (const w of without) console.log(`Not ${w.workspace}: ${w.why}.`);
-    return;
+    const { without, failed } = await call("sshKey.share", { name: k.name, projectId: p.id, on: !flags.off });
+    if (flags.off) {
+      console.log(`Agents of ${p.name} can't use ${k.name} any more. A connection that is open already can last until it ends, or until you stop the agent.`);
+      return untold(failed);
+    }
+    if (!without.length && !failed.length) return console.log(`Every agent of ${p.name} can use ${k.name} now, its orchestrator too. They find it with "mindhead ssh-keys".`);
+    console.log(`${k.name} is shared with ${p.name}, but not every agent can use it yet. Those that can find it with "mindhead ssh-keys".`);
+    return say([...without, ...failed]);
   }
   if (what === "rm" && name) {
-    await call("sshKey.delete", { name: known(await state(), name).name });
-    return console.log(`${name} is gone, and nobody can use it any more. Remove its public half where you put it, too.`);
+    const { failed } = await call("sshKey.delete", { name: known(await state(), name).name });
+    console.log(`${name} is gone, and nobody can use it any more. Remove its public half where you put it, too.`);
+    return untold(failed);
   }
   if (what === "log") {
     const uses = await call("sshKey.log", { name });

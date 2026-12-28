@@ -9,14 +9,16 @@
  */
 
 import { createPrivateKey, generateKeyPairSync, sign } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { withoutControls } from "../shared/plain.ts";
-import { type GivenSshKey, type HeldSshKey, hostText, type SshHostKey, type SshKeyHost, type SshKeyInfo, type SshKeyUse, sshNameFor, sshNames } from "../shared/ssh-keys.ts";
+import { type GivenSshKey, type HeldSshKey, hostText, type SshHostKey, type SshKeyHost, type NotReached, type SshKeyChange, type SshKeyInfo, type SshKeyUse, sshNameFor, sshNames, UNREACHED } from "../shared/ssh-keys.ts";
 import { ED25519, fingerprint, publicBlob, signatureBlob, SshReader } from "../shared/ssh-wire.ts";
-import type { WorkspaceConfig } from "../shared/types.ts";
+import type { Workspace, WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
+import type { Hello } from "./link.ts";
 import { paths } from "./paths.ts";
+import { plain } from "./untrusted.ts";
 
 interface StoredSshKey {
   name: string;
@@ -37,7 +39,7 @@ const HOST_KEY = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed2
 
 /** The keys, in a file that only you can read. It is written like the one of `Secrets`. */
 export class SshKeyFile {
-  private readonly data: Record<string, StoredSshKey>;
+  private data: Record<string, StoredSshKey>;
 
   constructor(private readonly file = paths.sshKeysFile()) {
     this.data = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
@@ -65,29 +67,47 @@ export class SshKeyFile {
   }
 
   put(key: StoredSshKey): StoredSshKey {
-    this.data[key.name] = key;
-    this.save();
+    this.save({ ...this.data, [key.name]: key });
     return key;
   }
 
   delete(name: string): void {
     this.get(name);
-    delete this.data[name];
-    this.save();
+    const { [name]: _gone, ...rest } = this.data;
+    this.save(rest);
   }
 
-  private save(): void {
+  /** Only what is in the file counts. If it can't be written, all stays as it was. */
+  private save(next: Record<string, StoredSshKey>): void {
     const temp = `${this.file}.new`;
-    writeFileSync(temp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    chmodSync(temp, 0o600);
-    renameSync(temp, this.file);
+    try {
+      writeFileSync(temp, JSON.stringify(next, null, 2), { mode: 0o600 });
+      chmodSync(temp, 0o600);
+      renameSync(temp, this.file);
+    } catch (err) {
+      // There are private halves in it.
+      try { rmSync(temp, { force: true }); } catch { /* what went wrong first is what to hear of */ }
+      throw err;
+    }
+    this.data = next;
   }
 }
 
 const line = (k: StoredSshKey) => `${ED25519} ${k.public} mindhead:${k.name}`;
 
+const OFF = "logins are kept off its host";
+const TOO_OLD = "it was started by an older Mindhead. Stop it and start it again";
+const LATER = "It catches up when its link is back, or when you stop it and start it again";
+const reason = (err: unknown) => plain(err instanceof Error ? err.message : String(err), 200).replace(/\s+/g, " ").trim().replace(/\.$/, "") || "no reason was given";
+const missing = (told?: string, gate?: string) => {
+  const both = [told && `it couldn't be told: ${told}`, gate && `its network couldn't be changed: ${gate}`].filter(Boolean);
+  return both.length ? `${both.join(", and ")}. ${LATER}` : undefined;
+};
+
 export class SshKeys {
   private readonly file = new SshKeyFile();
+  /** What the last try to bring a workspace in line didn't get done, by its id. `n` counts the tries: an earlier one may end later. */
+  private readonly tries = new Map<string, { n: number; told?: string; gate?: string }>();
 
   constructor(private readonly app: Controller) {}
 
@@ -129,25 +149,21 @@ export class SshKeys {
     return this.info(made);
   }
 
-  /** Lets a project's agents use it, or ends that. `without`: running agents of the project that don't have it all the same, and why. */
-  async share(p: { name: string; projectId: string; on: boolean }): Promise<{ key: SshKeyInfo; without: { workspace: string; why: string }[] }> {
+  /** Lets a project's agents use it, or ends that. */
+  async share(p: { name: string; projectId: string; on: boolean }): Promise<SshKeyChange> {
     const k = this.file.get(p.name);
     this.app.project(p.projectId);
     const others = k.projects.filter((id) => id !== p.projectId);
     const now = this.file.put({ ...k, projects: p.on ? [...others, p.projectId] : others });
-    await this.spread([p.projectId]);
-    const without = !p.on ? [] : this.app.workspaces.all().filter((w) => w.projectId === p.projectId && w.state === "running").flatMap((w) => {
-      if (!this.held(w).length) return [{ workspace: w.name, why: "logins are kept off its host" }];
-      return this.app.workspaces.link(w.id).hello?.sshKeys ? [] : [{ workspace: w.name, why: "it was started by an older Mindhead. Stop it and start it again" }];
-    });
-    return { key: this.info(now), without };
+    return this.reached(now, await this.spread([p.projectId]), p.on ? [p.projectId] : []);
   }
 
-  async delete(name: string): Promise<void> {
+  /** `failed`: ones that couldn't be told. They can't use it either. */
+  async delete(name: string): Promise<Pick<SshKeyChange, "failed">> {
     const { projects } = this.file.get(name);
     this.file.delete(name);
     this.app.store.sshKeyUses.delete(name);
-    await this.spread(projects);
+    return { failed: await this.spread(projects) };
   }
 
   forgetProject(id: string): void {
@@ -164,22 +180,20 @@ export class SshKeys {
   }
 
   /** In place of what was there for this host and port. `hostKeys` are the lines the person agreed to. */
-  async putHost(p: { name: string; host: string; port?: number; user?: string; hostKeys: string[] }): Promise<SshKeyInfo> {
+  async putHost(p: { name: string; host: string; port?: number; user?: string; hostKeys: string[] }): Promise<SshKeyChange> {
     const k = this.file.get(p.name);
     const next: SshKeyHost = { host: hostName(p.host), port: portOf(p.port), user: userName(p.user), hostKeys: hostKeys(p.hostKeys) };
     const now = this.file.put({ ...k, hosts: [...k.hosts.filter((h) => h.host !== next.host || h.port !== next.port), next] });
-    await this.spread(now.projects);
-    return this.info(now);
+    return this.reached(now, await this.spread(now.projects), now.projects);
   }
 
-  async deleteHost(p: { name: string; host: string; port?: number }): Promise<SshKeyInfo> {
+  async deleteHost(p: { name: string; host: string; port?: number }): Promise<SshKeyChange> {
     const k = this.file.get(p.name);
     const host = hostName(p.host), port = portOf(p.port);
     const hosts = k.hosts.filter((h) => h.host !== host || h.port !== port);
     if (hosts.length === k.hosts.length) throw new Error(`${p.name} isn't for ${hostText({ host, port })}`);
     const now = this.file.put({ ...k, hosts });
-    await this.spread(now.projects);
-    return this.info(now);
+    return this.reached(now, await this.spread(now.projects), []);
   }
 
   // ── Workspaces ─────────────────────────────────────────────────────────
@@ -187,29 +201,83 @@ export class SshKeys {
   /** Brings a workspace in line with what is here. */
   async give(id: string): Promise<void> {
     const link = this.app.workspaces.link(id);
-    if (!link.hello?.sshKeys) return;
+    if (!link.hello) throw new Error("it doesn't answer");
+    if (!link.hello.sshKeys) return;
     const keys: GivenSshKey[] = this.held(this.app.workspaces.config(id)).map((k) => ({ name: k.name, publicKey: line(k), hosts: k.hosts }));
     await link.call("ssh.put", { by: this.app.logins.store.by, keys }, 20_000);
   }
 
-  /** One that can't be reached hears of it when it can be. It can't use what it no longer has in the meantime. */
-  private async spread(projects: string[], hostId?: string): Promise<void> {
-    this.app.changed();
-    const all = this.app.workspaces.all().filter((w) => w.state === "running" && (projects.includes(w.projectId) || w.hostId === hostId));
-    await Promise.allSettled(all.flatMap((w) => [this.give(w.id), this.app.workspaces.regate(w.id)]));
+  /** What can never work as things are, however often it is tried. */
+  private barred(w: Pick<WorkspaceConfig, "hostId">, hello: Pick<Hello, "sshKeys"> | undefined): string | undefined {
+    if (this.app.store.hosts.get(w.hostId)?.logins === false) return OFF;
+    return hello && !hello.sshKeys ? TOO_OLD : undefined;
   }
 
-  /** What was changed while it was starting, or out of reach. Its gate is only made again for a key: that cuts what goes through it. */
+  private hello(id: string): Pick<Hello, "sshKeys"> | undefined {
+    try { return this.app.workspaces.link(id).hello; } catch { return undefined; }
+  }
+
+  /** `having`: the projects whose agents are meant to use it now. */
+  private reached(k: StoredSshKey, failed: NotReached[], having: string[]): SshKeyChange {
+    const without = this.app.workspaces.all().filter((w) => w.state === "running" && having.includes(w.projectId)).flatMap((w) => {
+      const why = this.barred(w, this.hello(w.id));
+      return why ? [{ workspace: w.name, why }] : [];
+    });
+    return { key: this.info(k), without, failed };
+  }
+
+  /** What is in the way of using its project's keys in a workspace, for the window. */
+  why(w: WorkspaceConfig, state: Workspace["state"], hello: Pick<Hello, "sshKeys"> | undefined): string | undefined {
+    if (!this.file.all().some((k) => k.projects.includes(w.projectId))) return undefined;
+    const barred = this.barred(w, hello);
+    if (barred) return barred;
+    if (state === "unreachable") return UNREACHED;
+    return state === "running" ? this.missed(w) : undefined;
+  }
+
+  /** Of the last try. Its gate may have been made since for another reason, a login say. */
+  private missed(w: WorkspaceConfig): string | undefined {
+    const { told, gate } = this.tries.get(w.id) ?? {};
+    return missing(told, gate && this.app.workspaces.gateBehind(w) ? gate : undefined);
+  }
+
+  /** Tells a workspace and has its gate made again if need be. Gives back what didn't work, and keeps it for the window. */
+  private async bring(id: string, regate: boolean): Promise<string | undefined> {
+    const n = (this.tries.get(id)?.n ?? 0) + 1;
+    this.tries.set(id, { ...this.tries.get(id), n });
+    const [told, gate] = (await Promise.allSettled([this.give(id), regate ? this.app.workspaces.regate(id) : undefined])).map((r) => (r.status === "rejected" ? reason(r.reason) : undefined));
+    const last = this.tries.get(id)?.n;
+    // Removed in the meantime.
+    if (last === undefined) return undefined;
+    if (last === n) {
+      this.tries.set(id, { n, told, gate });
+      this.app.changed();
+    }
+    return missing(told, gate);
+  }
+
+  /** Gives back those that it didn't get to. They hear of it when they can be reached, and can't use what they no longer have in the meantime. */
+  private async spread(projects: string[], hostId?: string): Promise<NotReached[]> {
+    this.app.changed();
+    const all = this.app.workspaces.all().filter((w) => projects.includes(w.projectId) || w.hostId === hostId);
+    const failed = await Promise.all(all.map(async (w) => {
+      // On a host that logins are kept off it never had any.
+      if (w.state === "unreachable") return this.app.store.hosts.get(w.hostId)?.logins === false ? undefined : UNREACHED;
+      return w.state === "running" ? this.bring(w.id, true) : undefined;
+    }));
+    return all.flatMap((w, i) => (failed[i] ? [{ workspace: w.name, why: failed[i] }] : []));
+  }
+
+  /** What was changed while it was starting, or out of reach, or didn't work then. Its gate is only made again for a key: that cuts what goes through it. */
   async catchUp(id: string): Promise<void> {
     const w = this.app.store.workspaces.get(id);
     if (!w) return;
-    const regate = (this.app.store.settings.get(`gate-ssh:${id}`)?.value ?? "[]") !== JSON.stringify(this.rules(w));
-    await Promise.allSettled([this.give(id), ...(regate ? [this.app.workspaces.regate(id)] : [])]);
+    // Nothing is said about one from before there were keys. One whose gate failed has "" there, which is no list.
+    await this.bring(id, (this.app.store.settings.get(`gate-ssh:${id}`)?.value ?? "[]") !== JSON.stringify(this.rules(w)));
   }
 
-  /** Its gate is made with what its keys need now. */
-  gated(w: Pick<WorkspaceConfig, "id" | "projectId" | "hostId">): void {
-    this.app.store.settings.put({ id: `gate-ssh:${w.id}`, value: JSON.stringify(this.rules(w)) });
+  forgetWorkspace(id: string): void {
+    this.tries.delete(id);
   }
 
   /** Whether logins may be used on this host was changed. */

@@ -747,6 +747,8 @@ export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
   /** The last isolation audit. */
   audit?: AuditReport;
   pr?: { number: number; url: string; state: string };
+  /** Its project has SSH keys, but something is in the way of using them here: what, as in "it was started by an older Mindhead". */
+  sshKeysWhy?: string;
 }
 
 /** Something the network gate turned away. */
