@@ -34,6 +34,6 @@ dialog .start-box { border: 0; }
   .start-ways .segmented button { flex: 1 1 auto; height: 30px; }
   /* The box for a new agent is the screen. */
   dialog.top:has(.start-box) { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
-  dialog.top:has(.start-box) .dialog-body { flex: 1; align-content: start; overflow: auto; }
+  dialog.top:has(.start-box) > .dialog-body { flex: 1; align-content: start; overflow: auto; }
   dialog .start-more { max-height: none; }
 }

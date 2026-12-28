@@ -8,6 +8,7 @@
  * machine, a service or a file.
  */
 
+import { router } from "./catalog.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
 import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
 import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
@@ -248,7 +249,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.start": (p) => void start(p.id),
     "workspace.rename": (p) => edit(p.id, { name: p.name }),
     "workspace.model": (p) => edit(p.id, { model: p.model || undefined }),
-    "models.catalog": () => [],
+    "models.catalog": ({ projectId, harness }) => demo.state().models[projectId]?.[harness]?.browse?.length ? [router] : [],
     "workspace.usage": (p) => {
       const w = demo.workspace(p.id);
       const roles = ["workspace", ...(w.nested ? ["engine"] : []), ...(w.egress.mode === "open" ? [] : ["egress"])] as ("workspace" | "engine" | "egress")[];
