@@ -90,9 +90,15 @@ containers.
 
 Check `virtualMachines` in `mindhead status`. When enabled, run `qemu-img`,
 `genisoimage` and `qemu-system-x86_64` or `qemu-system-aarch64` under
-`/workspace`. Only that directory is shared. Use `-accel kvm` when available,
-otherwise plan short tests. User networking can forward ports to localhost.
-Set the same proxy URLs inside the guest for gated networks.
+`/workspace`. Only that directory is shared, and the shim doesn't pass
+environment variables to QEMU. Use `-accel kvm` when available, otherwise plan
+short tests. Keep disks and seeds in `/workspace/.vms`, which Mindhead creates
+and Git ignores. Anything outside it that isn't ignored is saved with the work.
+
+`-daemonize` with `-pidfile` gives a PID in the VM container that the agent can't
+signal. Keep QEMU in the foreground of a background job, or stop it through a
+monitor or QMP socket under `/workspace/.vms`. User networking can forward ports
+to localhost. On gated networks, configure the guest to use the workspace's proxy.
 
 # Working with other agents
 

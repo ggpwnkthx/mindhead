@@ -95,21 +95,31 @@ when it boots an untrusted disk.
 The commands in the agent's image pass their arguments, working directory and
 standard streams to a service over a Linux abstract Unix socket. Its name exists
 only in this workspace's network namespace. There is no TCP listener for the
-service. A nested engine in that namespace is part of the same trust boundary.
-The agent's container gets no device or extra capability.
+service. The agent container's configuration adds no device or extra
+capability. Programs in the VM container can pass an open `/dev/kvm` descriptor
+over Unix sockets to programs in the agent container or its nested engine
+because they share the network namespace. Granting KVM gives the workspace as a
+whole access. The VM service's command list is a convenience. The agent can
+run arbitrary programs in the VM container through QEMU options such as
+`-incoming exec:…`.
 
 QEMU user networking uses the same routes as the agent. With `public` and
 `allowlist` the network is internal and the gate remains the only way out.
 Configure the guest's HTTP and HTTPS clients with the proxy URLs from the
 agent's environment, for example in cloud-init. A guest doesn't inherit those
-variables automatically. Keep disks under `/workspace` and out of git. There is
-no disk quota or image cache shared between agents.
+variables automatically. Keep disks under `/workspace/.vms`, which Mindhead creates
+and Git ignores through the repository's local exclude file. Anything outside
+it that isn't ignored is saved with the work. There is no disk quota or image
+cache shared between agents.
 
 KVM exposes the host kernel's virtualization interface, including the calls
 that create virtual CPUs and manage guest memory. Leave it off for untrusted
 workloads or when that extra kernel attack surface isn't acceptable. Emulation
-is much slower. Mindhead checks device permissions, never assumes a host group
-maps through a rootless engine, and tries to create a VM as the container user.
+is much slower. On a rootless host, membership in the host's `kvm` group alone
+doesn't grant KVM. The host group doesn't map to a usable supplemental group
+for the VM container's user, so Mindhead requires a device open to all users
+in rootless mode. Mindhead checks device permissions and tries to create a VM
+as the container user.
 If the device or nested virtualization is unavailable, it runs without the
 device and reports the reason in the start log and `mindhead status`.
 
