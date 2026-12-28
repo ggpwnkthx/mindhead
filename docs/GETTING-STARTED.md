@@ -36,6 +36,9 @@ mindhead new "Add pagination to GET /orders" --containers
 mindhead attach add-pagination-get-orders       # or use the window
 ```
 
+For tests that need a guest OS or its own kernel, add `--vms on` when starting an
+agent. See [Virtual machines](WORKSPACES.md#virtual-machines) for KVM and a boot example.
+
 The first workspace on a host builds its images, which takes a few minutes.
 After that a new one takes a second or two.
 

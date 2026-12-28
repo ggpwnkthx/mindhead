@@ -4,9 +4,16 @@
 
 Projects are set up in the window, in the Settings tab of the project's page, or with
 `mindhead project set`: what new agents start with (harness, model, host, network,
-containers), setup command, test command, main branch, image, ports, limits, and whether
+containers, virtual machines), setup command, test command, main branch, image, ports, limits, and whether
 agents may publish without asking. What is picked for one agent goes first, then the
 project's setting.
+
+`mindhead project set shop --containers on` gives new agents their own container
+engine. `mindhead project set shop --vms on` enables emulated QEMU. Use
+`--vms kvm` to allow hardware acceleration with emulation as a fallback, or
+`--vms off` to turn virtual machines off (the default). The window has the same
+choices under **Containers** and **Virtual machines**. See
+[Virtual machines](WORKSPACES.md#virtual-machines) for what agents can run.
 
 **The test command** is what "Run tests" runs in a workspace, with `bash`, at the top of
 the repository. Left empty, Mindhead guesses one from what the repository has

@@ -8,6 +8,7 @@ import { Rare } from "./agent-settings.tsx";
 import { checkLook, failedStarts, hostLook } from "./status.ts";
 import { attempt, bytes, plural, rpc, toast, useApp } from "./store.ts";
 import { Act, Button, Card, Confirm, Field, Hint, IconButton, List, Menu, Notice, PageHead, Row, StatusDot, StatusSign, Switch } from "./ui.tsx";
+import { hostKvmWords } from "./vms.ts";
 import "./hosts.css";
 
 /** A page of the settings. */
@@ -97,6 +98,7 @@ function HostRow({ host: h, agents }: { host: Host; agents: number }) {
         <p>{h.ssh ? `${plain(h.ssh.target, 200)}${h.ssh.port ? `:${h.ssh.port}` : ""}` : "Where Mindhead runs"}</p>
         {h.state === "offline" && error && <Notice tone="failed">{error}</Notice>}
         {f && <p>{engine} {plain(f.engineVersion, 80)}{f.rootless ? ", rootless" : ""}. {plain(f.os, 120)}, {plural(f.cpus, "CPU")}, {bytes(f.memoryBytes)}.</p>}
+        {f && <p>{hostKvmWords(f.kvm)}.</p>}
         <Row label="Logins may be used here" note={h.ssh ? "Agents here get the logins they need. Whoever is root on this machine could read them" : "Agents here get the logins they need"}><Switch label="Logins may be used here" on={h.logins !== false} onChange={(logins) => void attempt(() => rpc("host.update", { id: h.id, logins }), logins ? "Its agents get their logins" : "Taken away from its agents")} /></Row>
         {f && <Rare title="Isolation and images" note={checks.every(([ok]) => ok) ? "all checks pass" : plural(checks.filter(([ok]) => !ok).length, "thing") + " it can't do"}>
           <ul className="host-checks">{checks.map(([ok, text]) => <li key={text}><StatusDot look={checkLook(ok)} />{text}</li>)}</ul>

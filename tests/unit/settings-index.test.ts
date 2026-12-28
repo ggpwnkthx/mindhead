@@ -30,6 +30,7 @@ test("hosts and usage are found where they are", () => {
 test("a setting is found by its name first, and by what else it is known as", () => {
   expect(findSettings("theme", projects)[0]).toEqual({ label: "Theme", where: "General", href: "#/settings/general/theme" });
   expect(findSettings("firewall", projects).map((f) => f.where)).toContain("storefront");
+  expect(findSettings("virtual machines qemu kvm vm", projects)).toContainEqual({ label: "Virtual machines", where: "storefront", href: "#/p/p_shop/settings/vms" });
   expect(findSettings("network atlas", projects)[0]).toEqual({ label: "Network", where: "atlas-api", href: "#/p/p_atlas/settings/network" });
   // The project one is looking at comes first.
   expect(findSettings("network", projects, "p_atlas")[0]!.where).toBe("atlas-api");

@@ -7,7 +7,7 @@
 
 import { FolderGit2, Globe, Lock, ShieldHalf } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { crewOf, type AppState, type Crew, type EgressMode, type ProjectConfig } from "../shared/types.ts";
+import { crewOf, type AppState, type Crew, type EgressMode, type ProjectConfig, type VmMode } from "../shared/types.ts";
 import { AllowedModels } from "./allowed.tsx";
 import { hostsIn, origin, type Own, type Start } from "./levels.ts";
 import { loginNote } from "./login-words.ts";
@@ -18,6 +18,7 @@ import { SkillDecisions } from "./public-skill.tsx";
 import { setSkillProject } from "./skills-data.ts";
 import { plural, useApp } from "./store.ts";
 import { Choice, type Item, Menu, Pick, Row, Switch } from "./ui.tsx";
+import { VM_NAME } from "./vms.ts";
 import "./agent-settings.css";
 
 export const NETWORKS: { value: EgressMode; label: string; note: string }[] = [
@@ -25,6 +26,9 @@ export const NETWORKS: { value: EgressMode; label: string; note: string }[] = [
   { value: "public", label: "Public only", note: "Not the host's network, not cloud metadata" },
   { value: "allowlist", label: "Allowlist", note: "Only hosts you list, the harness's own, and package registries" },
 ];
+const VM_WORDS: Record<VmMode, string> = { off: "no virtual machines", emulated: "emulated virtual machines", kvm: "virtual machines with KVM" };
+const KVM_NOTE = "KVM exposes the host kernel’s virtualization interface to this agent.";
+
 export const NET_ICON = { open: Globe, public: ShieldHalf, allowlist: Lock };
 export const networkName = (mode: EgressMode) => NETWORKS.find((n) => n.value === mode)!.label;
 
@@ -88,16 +92,17 @@ export function startWords(app: AppState, p: ProjectConfig, s: Start): { text: s
     { text: s.hostId.value ? `on ${hostName(app, s.hostId.value)}` : "no host is online", own: s.hostId.from !== "project" },
     { text: networkName(s.mode.value).toLowerCase(), own: s.mode.from === "agent" || (s.mode.value === "allowlist" && s.allow.from === "agent") },
     { text: s.nested.value ? "containers" : "no containers", own: s.nested.from === "agent" && !s.cant },
+    { text: VM_WORDS[s.vms.value === "kvm" && s.kvmUnavailable ? "emulated" : s.vms.value], own: s.vms.from === "agent" },
   ];
 }
 
-export type AgentRow = "harness" | "model" | "host" | "network" | "containers";
+export type AgentRow = "harness" | "model" | "host" | "network" | "containers" | "vms";
 
 /**
  * The choices for an agent, one below the other. For a project they are its
  * defaults; for an agent each says where it comes from, and has a way back.
  */
-export function AgentRows({ project: p, at, start: s, last = {}, rows = ["harness", "model", "host", "network", "containers"], compare, onChange }: {
+export function AgentRows({ project: p, at, start: s, last = {}, rows = ["harness", "model", "host", "network", "containers", "vms"], compare, onChange }: {
   project: ProjectConfig;
   at: "project" | "agent";
   start: Start;
@@ -123,6 +128,8 @@ export function AgentRows({ project: p, at, start: s, last = {}, rows = ["harnes
   const pickable = app.harnesses.some((h) => chosen.includes(h.id) && h.picks);
   const login = chosen.length === 1 ? loginNote(app, chosen[0]!, p.id) : undefined;
   const offline = app.hosts.find((h) => h.id === p.defaults.host);
+  const kvmReason = at === "agent" || s.hostId.value === p.defaults.host ? s.kvmUnavailable : undefined;
+  const kvmNote = kvmReason ? `${KVM_NOTE} Not on this host: ${kvmReason}. The agent’s machines will be emulated.` : KVM_NOTE;
   const show: Record<AgentRow, () => ReactNode> = {
     harness: () => (
       <Setting key="harness" spot={home("harness")} label="Harness" note={<>{login && <>{login}. </>}{from(s.harnesses, "harness", { under: harnessName(app, p.defaults.harness), last: last.harnesses?.join() === chosen.join() }, { harnesses: undefined })}</>}>
@@ -153,6 +160,18 @@ export function AgentRows({ project: p, at, start: s, last = {}, rows = ["harnes
     containers: () => (
       <Setting key="containers" spot={home("containers")} label="Containers" note={at === "agent" && s.cant ? `Not on this host: ${s.cant}` : <>It can run docker, podman and compose. {from(s.nested, "containers", { under: p.defaults.nested ? "them on" : "them off" }, { nested: undefined })}</>}>
         <Switch label="Containers" on={at === "project" ? p.defaults.nested : s.nested.value} disabled={at === "agent" && !!s.cant} onChange={(nested) => onChange({ nested })} />
+      </Setting>
+    ),
+    vms: () => (
+      <Setting key="vms" spot={home("vms")} label="Virtual machines" note={<>
+        {s.vms.value === "kvm" ? <>{kvmNote} </> : <>Run QEMU in this workspace. </>}
+        {from(s.vms, "vms", { under: VM_WORDS[p.defaults.vms ?? "off"] }, { vms: undefined })}
+      </>}>
+        <Choice label="Virtual machines" value={s.vms.value} onChange={(vms) => onChange({ vms })} options={[
+          { value: "off", label: VM_NAME.off },
+          { value: "emulated", label: VM_NAME.emulated, note: "Runs QEMU in software. Booting and CPU-heavy tests take longer." },
+          { value: "kvm", label: VM_NAME.kvm, note: kvmNote },
+        ]} />
       </Setting>
     ),
   };

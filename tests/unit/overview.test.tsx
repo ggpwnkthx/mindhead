@@ -69,7 +69,7 @@ test("room: a meter for each plan whose limit is known, what is left in words fo
     reset();
     room = part(page(), /<section class="overview-room"/, "</section>");
   } finally { setSystemTime(); }
-  expect([...room.matchAll(/<b title="([^"]*)"/g)].map((m) => m[1])).toEqual(["OpenAI", "Anthropic", "OpenRouter", "this machine", "build-server"]);
+  expect([...room.matchAll(/<b title="([^"]*)"/g)].map((m) => m[1])).toEqual(["OpenAI", "Anthropic", "OpenRouter", "this machine", "build-server", "test-server"]);
   // Each plan is one cell in the list; a plan's cell is found by its name.
   const cell = (name: string) => room.split("<li>").find((s) => s.includes(`<b title="${name}"`))!;
   expect(cell("Anthropic")).toContain('role="meter" aria-label="5-hour limit" aria-valuetext="62%"');

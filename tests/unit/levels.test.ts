@@ -43,6 +43,30 @@ test("a host that is offline is replaced, and one without containers has none wh
   expect([small.nested.value, small.cant]).toEqual([false, "no user namespaces"]);
 });
 
+test("virtual machines default to off and follow the project until chosen for the agent", () => {
+  expect(startOf(app, shop).vms).toEqual({ value: "off", from: "project" });
+  expect(differing(app, shop, { vms: "off" })).toEqual({});
+  const project = { ...shop, defaults: { ...shop.defaults, vms: "emulated" as const } };
+  expect(startOf(app, project).vms).toEqual({ value: "emulated", from: "project" });
+  for (const vms of ["off", "emulated", "kvm"] as const) {
+    expect(toDefaults(project.defaults, { vms })).toEqual({ vms });
+    expect(startOf(app, project, { vms }).vms).toEqual({ value: vms, from: "agent", under: "emulated" });
+  }
+  expect(differing(app, project, { vms: "emulated" })).toEqual({});
+  expect(differing(app, project, { vms: "off" })).toEqual({ vms: "off" });
+  expect(chosen(app, project, { vms: "kvm" }, { vms: undefined })).toEqual({});
+});
+
+test("a host without KVM explains the fallback without changing the requested mode", () => {
+  const project = { ...shop, defaults: { ...shop.defaults, vms: "kvm" as const } };
+  expect(startOf(app, project).kvmUnavailable).toBeUndefined();
+  const own = { hostId: "h_test" };
+  const fallback = startOf(app, project, own);
+  expect(fallback.kvmUnavailable).toBe("/dev/kvm is missing");
+  expect(fallback.vms).toEqual({ value: "kvm", from: "project" });
+  expect(startOf(app, project, { ...own, hostId: "local" }).kvmUnavailable).toBeUndefined();
+});
+
 test("the same as the project's is no choice of its own, so it goes on following", () => {
   const same = { hostId: "local", harnesses: ["claude"], models: { claude: "opus", codex: "" }, mode: "allowlist" as const, allow: [...shop.defaults.egress.allow], nested: true };
   expect(differing(app, withModel("opus"), same)).toEqual({});
