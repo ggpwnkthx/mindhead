@@ -212,7 +212,7 @@ Expected: `4 pass`, `0 fail`; `11 pass`, `0 fail`; exit code 0.
   - `containerPrograms` in `src/controller/images/container-programs.ts`: `containerPrograms(programFile: string): Promise<Outcome<MindheadFiles, "not_built">>`
   - `CONTAINER_PROGRAM_FILE` in `src/controller/images/container-programs.ts`: `const CONTAINER_PROGRAM_FILE = "mindhead-container"`
 - Uses:
-  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12)
+  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12b)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `testImages` in `src/testing/workspace-target.ts`: `testImages(target: E2eTarget): Promise<{ workspace: string; helper: string }>` (M2-S1-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -223,7 +223,7 @@ Expected: `4 pass`, `0 fail`; `11 pass`, `0 fail`; exit code 0.
 **Steps**
 
 1. In `scripts/build.ts`, export `buildContainerProgram`. It runs `bun build --compile --target=bun-linux-<processor> src/container/main.ts --outfile dist/mindhead-container` and returns the exit code. The main part calls it with `process.arch` after the build of `dist/mindhead`, and exits with the first code that is not 0.
-2. In `container-programs.ts`, export `containerPrograms`. It reads `programFile` and gives two files: "/opt/mindhead/bin/mindhead" with the mode `0o755`, and "/opt/mindhead/version" with the mode `0o644` and `PRODUCT_VERSION`. A file that is absent gives `failure("not_built", "<path> is absent: run bun run build")`.
+2. In `container-programs.ts`, export `containerPrograms`. It reads `programFile` and gives two files: "/opt/mindhead/bin/mindhead" with the mode `0o755`, and "/opt/mindhead/version" with the mode `0o644`, `PRODUCT_VERSION` and a line end. A file that is absent gives `failure("not_built", "<path> is absent: run bun run build")`.
 3. Export `CONTAINER_PROGRAM_FILE`. The caller joins it with the directory of the program file of the product. A later sprint starts the controller from there; the tests use the directory `dist`.
 4. In `workspace-target.ts`, let `testImages` call `buildContainerProgram(process.arch)` one time for each test process, and give the result of `containerPrograms("dist/mindhead-container")` as `programs`. The program is a build input, thus a changed program gives a new image name (IMG-20).
 5. In `tests/e2e/container-program.test.ts`, run each image with `run --rm --entrypoint /opt/mindhead/bin/mindhead <image> nothing` with `runProgram` and the program of `target.engine`.
@@ -771,7 +771,7 @@ Expected: `3 pass`, `0 fail` on the target `podman@local`; `4 pass`, `0 fail` on
   - `offerAllowlist` in `src/controller/network-access/network-mode.ts`: `offerAllowlist(input: { harnessDomains: string[]; registry: string | undefined }): { mode: "allowlist"; destinations: string[] }`
 - Uses:
   - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
-  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): { mode: "public" | "allowlist"; text: string; destinations: string[]; selected: boolean }[]` (M1-S5-T14)
+  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): NetworkOffer[]` (M1-S5-T14)
 
 **Goal.** No project and no agent gets open network access without the selection of a person, and each client gets the same offer.
 
@@ -787,7 +787,7 @@ Expected: `3 pass`, `0 fail` on the target `podman@local`; `4 pass`, `0 fail` on
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `EGR-45: open needs the selection of a person` | `src/controller/network-access/network-mode.test.ts` | No choice gives `public`. `open` from `agent` and from `default` gives `open_not_selected`. `open` from `person` for the project gives `open`; with `public` for the workspace as well, it gives `public`. |
-| `EGR-46: the offer has the harness and the registry destinations` | same | With `harnessDomains: ["api.h.example", "pypi.org"]`: `destinations` has `api.h.example` first, each name of `allow` one time, and no other name. With the registry `https://npm.shop.example:8443/x`, it has `npm.shop.example:8443` and not `registry.npmjs.org`. `networkOffer(destinations)` has these destinations for `allowlist`. |
+| `EGR-46: the offer has the harness and the registry destinations` | same | With `harnessDomains: ["api.h.example", "pypi.org"]`: `destinations` has `api.h.example` first, each name of `allow` one time, and no other name. With the registry `https://npm.shop.example:8443/x`, it has `npm.shop.example:8443` and not `registry.npmjs.org`. The entry of `networkOffer(destinations)` with the mode `allowlist` has these `destinations`. |
 
 **Acceptance**
 

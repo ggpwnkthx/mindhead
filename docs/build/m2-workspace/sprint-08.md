@@ -105,7 +105,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `createMemoryLog` in `src/shared/log/memory-log.ts`: `createMemoryLog(clock: Clock, limit: number): { log(input: LogInput): void; newest(): string }` (M0-S4-T10)
+  - `createMemoryLog` in `src/shared/log/memory-log.ts`: `createMemoryLog(clock: Clock, limit?: number): MemoryLog` (M0-S4-T10)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `SUPERVISOR_LOG_LIMIT_BYTES` in `src/shared/log/memory-log.ts`: `const SUPERVISOR_LOG_LIMIT_BYTES = 1048576` (M0-S4-T10)
@@ -151,16 +151,17 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
   - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(engine: HostEngine, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
-  - `keepSupervisorLog` in `src/controller/diagnostics/supervisor-log.ts`: `keepSupervisorLog(context: { stateDirectory: string; clock: Clock; logger: Logger }, workspaceId: string, fetch: () => Promise<Outcome<string>>): Promise<Outcome<string>>` (M0-S4-T10)
+  - `keepSupervisorLog` in `src/controller/diagnostics/supervisor-log.ts`: `keepSupervisorLog(context: { stateDirectory: string; clock: Clock; logger: Logger; registry: SecretRegistry }, workspaceId: string, fetchLog: () => Promise<Outcome<string>>): Promise<Outcome<string, "not_writable">>` (M0-S4-T10)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `endFailedStart` in `src/controller/lifecycle/failed-start.ts`: `endFailedStart(deps: LifecycleDeps, workspaceId: string, failed: FailedStep): Promise<Outcome<true, string>>` (M2-S7-T04)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `LifecycleDeps.registry` in `src/controller/lifecycle/start.ts`: `registry: SecretRegistry` (M2-S7-T02c)
 
 **Goal.** The log of a supervisor is in a file before its container stops.
 
 **Steps**
-1. In `close-link.ts`, export `closeLink`. If the workspace has a link, call `keepSupervisorLog` with a fetch that sends `supervisor.log` with `requestRead` and one try. Then call `links.close`, with each result.
+1. In `close-link.ts`, export `closeLink`. If the workspace has a link, call `keepSupervisorLog` with the state directory of `deps.dirs`, `clock`, `logger` and `registry` of `deps`, and a fetch that sends `supervisor.log` with `requestRead` and one try. Then call `links.close`, with each result.
 2. `keepSupervisorLog` has the limit of 5 seconds and writes the cause of a log that did not come. A failure here never changes the result of a stop.
 3. In `stop.ts` and `failed-start.ts`, call `closeLink` in the place of `links.close`. It is after the transition and before `stopContainers`.
 
@@ -259,8 +260,8 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `restartWorkspace` in `src/controller/lifecycle/restart.ts`: `restartWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "running" }, string>>` (M2-S8-T02)
-  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12)
-  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): ProjectRecord[]; get(id: string): Found<ProjectRecord>; update(id: string, change: (old: ProjectRecord) => ProjectRecord): Promise<Outcome<ProjectRecord, string>>; remove(id: string): Promise<Outcome<true, string>> }` (M1-S5-T04)
+  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12b)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
 
@@ -369,17 +370,17 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `connectLifecycle` in `src/controller/lifecycle/host-events.ts`: `connectLifecycle(deps: LifecycleDeps): { reconcile: ReconcileHost; settled(): Promise<void>; stop(): void }`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
-  - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
   - `MainEnd` in `src/shared/records/lifecycle-data.ts`: `type MainEnd = { exitCode: number | null; outOfMemory: boolean; endedAt: number }` (M2-S7-T01)
   - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { protocol: unknown; instance: string; revision: number; supports: string[]; needs: string[]; name?: unknown; kernel?: unknown; limits?: unknown; agent?: unknown; terminals?: unknown; ports?: unknown; engine?: unknown; tests?: unknown; repository?: unknown; prompted?: unknown }` (M2-S5-T02b)
-  - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean }` (M1-S1-T09)
-  - `ReconcileHost` in `src/controller/hosts/host-check.ts`: `type ReconcileHost = (hostId: string, containers: readonly ContainerData[]) => Promise<void>` (M1-S2-T09)
+  - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean; image: string; state: string; mounts: { volume?: string; target: string }[]; addresses: string[] }` (M1-S1-T09)
   - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(deps: LifecycleDeps, workspaceId: string, transition: TransitionId, more?: StateChange): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
   - `readMain` in `src/controller/lifecycle/read-before-start.ts`: `readMain(engine: HostEngine, workspaceId: string): Promise<Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>>` (M2-S7-T03)
   - `continueInterruptedStarts` in `src/controller/lifecycle/interrupted-start.ts`: `continueInterruptedStarts(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S7-T12)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `checkWorkspaceRoutes` in `src/controller/lifecycle/route-check.ts`: `checkWorkspaceRoutes(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S7-T15)
+  - `ReconcileHost` in `src/controller/hosts/host-check.ts`: `type ReconcileHost = (hostId: string, containers: readonly ContainerData[]) => Promise<void>` (M1-S2-T09)
 
 **Goal.** At each host check the stored states agree with the containers that the engine reported, and a workspace that works gets only reads.
 
@@ -388,7 +389,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. Export `reconcileHost`. Group the containers by the label `mindhead.workspace`. For each workspace record of the host without a sequence in `locks.busy`, make `SeenWorkspace` from its containers. `hello` is that of an open link, else `null`. Work on all workspaces at the same time, so that one without an answer does not hold the others.
 3. If the plan is not `none`, take the lock with the sequence name `reconcile`, read the record and `readMain` again, and plan again. An `unknown` does nothing. Then do the action. `main_ended` does T8 with `lifecycle: { mainEnd }` in the same transaction (LFC-31), and closes the link.
 4. Let T4 and T9 remove `mainEnd` from `lifecycle`. Thus a `stopped` workspace has `mainEnd` only if its container ended by itself.
-5. In `host-events.ts`, export `connectLifecycle`. `reconcile` starts `reconcileHost` and `continueInterruptedStarts` for the host, and returns without a wait for the actions: a host check must not wait for a start. `settled` resolves when all of them ended.
+5. In `host-events.ts`, export `connectLifecycle`. `reconcile` starts `reconcileHost`, then `checkWorkspaceRoutes`, and at the same time `continueInterruptedStarts` for the host, and returns without a wait for the actions: a host check must not wait for a start. `settled` resolves when all of them ended.
 6. With `links.onEnd`, read the main container with `readMain` at once and reconcile this one workspace, without a wait for the next host check (LFC-29). In `start-controller.ts`, give `reconcile` to the host service in the place of the function of M2-S7-T12.
 
 **Tests**
@@ -398,7 +399,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `LFC-29: the end of a link leads to a read of the main container` | `src/controller/lifecycle/reconcile.test.ts` | The test supervisor of a `running` workspace ends. The next engine call is `container inspect` of the main container. |
 | `LFC-13 LFC-30: a workspace that works gets only reads` | same | Two calls of `reconcile` for a `running` workspace with an open link. Each engine call is a `ps`, an `inspect` or a `version`. |
 | `LFC-31: a main container that ended gives stopped with its exit code` | same | The container ended with the code 137 and a lack of memory. The state is `stopped`, and `mainEnd` has `exitCode: 137` and `outOfMemory: true`. |
-| `LFC-31: a list that is not known changes nothing` | same | `checkHost` with an engine that answers `version` and hangs at `ps`. The records of the store are equal before and after it. |
+| `LFC-31: a read that is not known changes nothing` | same | The list has no main container for a `running` workspace, and the second read, `container inspect`, gives `unknown`. After `reconcile` and `settled()`, the records of the store are equal to those before. |
 
 **Acceptance**
 
@@ -538,37 +539,38 @@ Expected: `12 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: HST-45, HST-47, EGR-56
 - Read: docs/specs/hosts/hosts.md requirements HST-45 and HST-47
-- Files: change `src/controller/lifecycle/host-events.ts`; create `src/controller/lifecycle/host-online.test.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/components/running-count.test.ts`; change `tests/e2e/reconcile.test.ts`
+- Files: change `src/controller/lifecycle/host-events.ts`; create `src/controller/lifecycle/host-online.test.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/hosts/host-service.ts`; create `src/controller/components/running-count.test.ts`; change `tests/e2e/reconcile.test.ts`
 - Gives:
   - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>`
+  - `HostServiceDeps.onOnline` in `src/controller/hosts/host-service.ts`: `onOnline?: (hostId: string) => void`
 - Uses:
   - `connectLifecycle` in `src/controller/lifecycle/host-events.ts`: `connectLifecycle(deps: LifecycleDeps, continueRemoval?: ContinueRemoval): { reconcile: ReconcileHost; settled(): Promise<void>; stop(): void }` (M2-S8-T05)
   - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>): WorkspaceView[]` (M2-S7-T14)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `type HostService = { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | "same_engine">>; change(hostId: string, change: HostChange): Outcome<HostRecord, HostRefusal>; status(hostId: string): HostStatus }` (M1-S2-T08)
-  - `noticeStatusChange` in `src/controller/hosts/offline-notice.ts`: `noticeStatusChange(problems: Problems, host: HostRecord, before: HostStatus, after: HostStatus, runningWorkspaces: number): void` (M1-S2-T14)
-  - `Problems` in `src/controller/diagnostics/problems.ts`: `type Problems = { raise(key: string, error: ErrorBody): void; end(key: string): void; present(): readonly { key: string; error: ErrorBody; since: number }[]; onChange(listener: () => void): () => void }` (M0-S4-T08)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status, access, startChecks, stopChecks, view and remove have their own member signatures` (M1-S4-T11)
+  - `Problems` in `src/controller/diagnostics/problems.ts`: `interface Problems { raise(key: string, error: ErrorBody): void; end(key: string): void; present(): readonly Problem[]; onChange(listener: (event: { kind: "raised" | "changed" | "ended"; problem: Problem }) => void): () => void }` (M0-S4-T08)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `resumeReplacement` in `src/controller/network-access/resume-replacement.ts`: `resumeReplacement(store: Store, deps: ReplacementDeps, workspaceId: string): Promise<Outcome<true, string>>` (M2-S4-T09b)
-  - `gateReplacement` in `src/shared/records/gate-replacement.ts`: `const gateReplacement: RecordKind<{ operationId: string; projectId: string; network: string; subnet: string; image: string; newRules: GateRules; oldRules: GateRules; startedAt: number }>` (M2-S4-T09b)
+  - `gateReplacement` in `src/shared/records/gate-replacement.ts`: `const gateReplacement: RecordKind<{ workspaceId: string; operationId: string; projectId: string; network: string; subnet: string; image: string; newRules: GateRules; oldRules: GateRules; startedAt: number }>` (M2-S4-T09b)
   - `ReplacementDeps` in `src/controller/network-access/gate-replacement.ts`: `type ReplacementDeps = { engine: HostEngine; audit: Audit; clock: Clock; notify: (notice: GateNotice) => Promise<Outcome<true, string>> }` (M2-S4-T08)
+  - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: Omit<ErrorBody, "cause"> & { cause: ErrorCause }): ErrorBody` (M0-S4-T06)
 
 **Goal.** A person sees the end of a container that Mindhead did not stop, and one message for a host that went away. A gate replacement continues when its host answers again.
 
 **Steps**
 1. In `start-controller.ts`, give the host service a `countRunning` that counts the workspace records of the host with the state `running`. Until now the count was 0 or a stand-in. An adopted workspace counts too.
 2. In `tests/e2e/reconcile.test.ts`, end a main container with the engine, do one host check of the host service, wait for `settled()`, and read `readWorkspaceViews`.
-3. In `host-events.ts`, export `onHostOnline`. For each record `gateReplacement` whose workspace is on this host, call `resumeReplacement` in the lock of the workspace, all at the same time. Log a throw and a result other than `success` with the level `warn`. Later cards add their work for a host here.
-4. The `ReplacementDeps` have the engine of `hostOf`, the clock, the same audit as the step `audit` of a start but with `requireWorkspace: false`, and a `notify` that raises the problem `gate-replacement:<workspaceId>` with the cause.
-5. In `start-controller.ts`, call `onHostOnline` where the host service reports that a host became `online`, also after the start of the controller.
+3. In `host-events.ts`, export `onHostOnline`. For each record of `store.list(gateReplacement)` whose workspace is on this host, call `resumeReplacement` in the lock of the workspace, all at the same time. Log a throw and a result other than `success` with the level `warn`. Later cards add their work for a host here.
+4. The `ReplacementDeps` have the engine of `hostOf`, the clock, the same audit as the step `audit` of a start but with `requireWorkspace: false`, and a `notify` that raises the problem `gate-replacement:<workspaceId>` with `makeError`, the code `internal-error`, the cause of the notice and the next step `Start the workspace again.`
+5. In `start-controller.ts`, give the host service a new optional function `onOnline` that calls `onHostOnline`. In `host-service.ts`, call it when the state of a host changes to `online`, also at the first check after the start.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-47: a host with a running workspace gives one message` | `src/controller/components/running-count.test.ts` | A host with one `running` workspace has four checks without an answer. `problems` has one report with the key `host-offline:<host id>`, and its text has the cause. A host with one `stopped` workspace gives none. |
+| `HST-47: a host with a running workspace gives one message` | `src/controller/components/running-count.test.ts` | A host with one `running` workspace has four checks without an answer. `problems.present()` has one entry with the key `host-offline:<host id>`, and `error.cause` is not empty. A host with one `stopped` workspace gives none. |
 | `HST-45: a container that ended outside Mindhead shows stopped` | `tests/e2e/reconcile.test.ts` | After `podman kill` or `docker kill` of the main container and one host check, the view has the state `stopped`, and `mainEnd.exitCode` is 137. |
 | `EGR-56: a host that comes online continues its replacement` | `src/controller/lifecycle/host-online.test.ts` | Two workspaces of the host have a record `gateReplacement`; for the first, each read of the gate gives `unknown`. After `onHostOnline`, the record of the second is gone, and that of the first is still there. A record of a workspace on a different host gives no engine command. |
 
@@ -602,16 +604,17 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 
 - Uses:
   - `DiscoveryData` in `src/controller/data-model/object-labels.ts`: `type DiscoveryData = { workspaceId: string; workspaceName: string; branch: string; baseCommit: string; harness: string; projectId: string; projectName: string; source: string }` (M2-S1-T08)
   - `configLabel` in `src/controller/data-model/object-labels.ts`: `configLabel(data: DiscoveryData): Outcome<Record<string, string>, "bad_label">` (M2-S1-T08)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
-  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord = z.infer<typeof project.schema>` (M1-S5-T04)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]` (M2-S7-T11)
   - `createWorkspaceObjects` in `src/controller/containers/workspace-objects.ts`: `createWorkspaceObjects(engine: HostEngine, ids: IdSource, input: WorkspaceObjectsInput): Promise<Outcome<{ targets: AuditTarget[] }, ObjectReason>>` (M2-S3-T10b)
+  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
 
 **Goal.** The label `mindhead.config` has the data that a controller without a record needs, and a reader accepts only correct data.
 
 **Steps**
 1. In `object-labels.ts`, add `role`, `supervisorInstance` and `values` to the `zod` object of `DiscoveryData` (addition to the specification: the names of the fields). `configLabel` stays strict and refuses each other field.
-2. In `label-data.ts`, export `discoveryDataOf`. It builds the object field by field, and copies no record. The task prompt, the setup command and the names of secrets are not in it (CMP-29). In `start-steps.ts`, the step `containers` gives its result to `createWorkspaceObjects`.
+2. In `label-data.ts`, export `discoveryDataOf`. It builds the object field by field, and copies no record. A setting without a stored value has its `defaultValue` of `PROJECT_SETTINGS`; `publication` is `publish`. The task prompt, the setup command and the names of secrets are not in it (CMP-29). In `start-steps.ts`, the step `containers` gives its result to `createWorkspaceObjects`.
 3. Export `readLabelData`. A label that is absent, longer than 65536 characters, not JSON, or without the eight required fields gives `failure("not_readable", <cause>)`. It drops unknown fields, because a newer controller can write one. A bad optional field is dropped too.
 4. Then do each check of the list in Components section 4 "Discovery and ownership" as one function with its own `LabelFault`. The checks come in the sequence of the type. The message has the name of the check and at most 80 characters of the value, without control characters.
 
@@ -651,12 +654,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; setup?: SetupMark; setupNotice?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T10)
-  - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean }` (M1-S1-T09)
+  - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean; image: string; state: string; mounts: { volume?: string; target: string }[]; addresses: string[] }` (M1-S1-T09)
   - `DiscoveryData` in `src/controller/data-model/object-labels.ts`: `type DiscoveryData = { workspaceId: string; workspaceName: string; branch: string; baseCommit: string; harness: string; projectId: string; projectName: string; source: string; role?: "independent" | "orchestrator" | "task"; supervisorInstance?: string; values?: ProjectLabelValues }` (M2-S8-T07)
   - `readLabelData` in `src/controller/data-model/label-data.ts`: `readLabelData(labels: Readonly<Record<string, string>>, harnesses: ReadonlySet<string>): Outcome<DiscoveryData, LabelFault>` (M2-S8-T07)
   - `configLabel` in `src/controller/data-model/object-labels.ts`: `configLabel(data: DiscoveryData): Outcome<Record<string, string>, "bad_label">` (M2-S1-T08)
-  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord = z.infer<typeof project.schema>` (M1-S5-T04)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `uniqueWorkspaceName` in `src/controller/data-model/names.ts`: `uniqueWorkspaceName(text: string, taken: ReadonlySet<string>): Outcome<string, "empty">` (M0-S3-T04)
   - `connectLifecycle` in `src/controller/lifecycle/host-events.ts`: `connectLifecycle(deps: LifecycleDeps, continueRemoval?: ContinueRemoval): { reconcile: ReconcileHost; settled(): Promise<void>; stop(): void }` (M2-S8-T05)
   - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[], continueRemoval: ContinueRemoval): Promise<void>` (M2-S8-T05)
@@ -667,19 +670,19 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `adoption.ts`, export `adoptWorkspaces`. `reconcile` of `connectLifecycle` calls it after `reconcileHost`, at each host check. The list of the host check has only containers with the label `mindhead.managed=1` (CMP-30).
 2. Take each container with the label `mindhead.role=workspace` whose workspace has no record and no removal record. Read it with `readLabelData` and the harnesses `HARNESS_NAMES`, the constant `new Set(["claude"])` of this file. M3-S3 takes the names from the harness definitions. A fault makes no record. Log it with the level `warn` one time for each container identifier.
-3. If the project has no record, make one with `limitedProject`. It takes the identifier, the name, the source and the main branch. The publication setting is `ask`, or `deny` for `deny`. The port list is empty. The nested engine is `off`. The process limit is at most 4096. Each value has a line in one table with `// LFC-36`.
+3. If the project has no record, make one with `limitedProject`. It takes the identifier, the name and the source; `approvedAddresses` is empty. `settings` has `mainBranch`, `host`, `publish` (`ask`, or `deny` for `deny`), `ports` `[]`, `nested` `false` and `pids` (at most 4096). Each value has a line in one table with `// LFC-36`.
 4. Its network mode is `public`, or `allowlist` with the list of the label for `allowlist`. A project that has a record stays without a change.
 5. Make the workspace record: `adopted: true`, an empty task prompt, the mark `asked` (LFC-51), no `supervisorInstance`, and the state `running` (T2) or `stopped` (T3) from `running` of the container.
-6. `startSettings.nested` is `true` if the host shows its engine container. The two names of `lifecycle.images` are `Config.Image` of `raw` of the container. Write the two records in one `transact`.
+6. `startSettings.nested` is `true` if the host shows its engine container. The two names of `lifecycle.images` are `Config.Image` of `raw` of the container. Write the two records in one `transact`, with the two kinds of `src/shared/records/projects.ts`.
 7. If the name is in use, take that of `uniqueWorkspaceName`. If the role is `orchestrator` and the project has a workspace with this role, use `independent` and log it (CMP-34). A fault of one workspace does not stop the others. Send no engine command.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CMP-30: the list selects the managed containers` | `src/controller/lifecycle/adoption.test.ts` | The bench has one managed main container and one container without labels. `checkHost` sends `ps` with `label=mindhead.managed=1`, and the store gets one new workspace. |
+| `CMP-30: the list selects the managed containers` | `src/controller/lifecycle/adoption.test.ts` | `reconcile` gets a list with one managed main container and one container without labels. The store gets one new workspace, and the log has no line for the other container. |
 | `CMP-32: data that fails a check makes no record` | same | The branch of the label is `a..b`. After three calls of `reconcile`, the store has no new record, and the log has one line with `branch`. |
-| `LFC-36: a permission in the label is not taken` | same | The label has the publication setting `allow`, the ports 80 and 443 and the network mode `open`. The new project has `ask`, `[]` and `public`. |
+| `LFC-36: a permission in the label is not taken` | same | The label has the publication setting `allow`, the ports 80 and 443 and the network mode `open`. `settings` of the new project has `publish` `ask`, `ports` `[]` and `networkMode` `public`. |
 | `LFC-51: an adopted workspace has the mark asked` | same | The record has the mark `asked`, `adopted: true` and no `supervisorInstance`, although the label has one. |
 | `CMP-34: a project keeps one orchestrator` | same | The project has an orchestrator, and the label has the role `orchestrator`. The new record has the role `independent`. |
 | `LFC-13 CMP-30: an adoption changes nothing on the host` | same | Each engine call is a `ps`, an `inspect` or a `version`. |
@@ -776,7 +779,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
   - `connectLifecycle` in `src/controller/lifecycle/host-events.ts`: `connectLifecycle(deps: LifecycleDeps, continueRemoval?: ContinueRemoval): { reconcile: ReconcileHost; settled(): Promise<void>; stop(): void }` (M2-S8-T05)
   - `adoptWorkspaces` in `src/controller/lifecycle/adoption.ts`: `adoptWorkspaces(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[]): Promise<void>` (M2-S8-T08)
@@ -806,7 +809,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `CMP-36: only active workspaces under control get a link` | `src/controller/lifecycle/host-events.test.ts` | The host has a `running` workspace, a `stopped` one, an archived one and an adopted one that runs. After `reconcile`, `received()` has one `hello`, that of the first workspace. |
 | `CMP-36: one link that fails does not hold the others` | same | Three workspaces are `running`, and the supervisor of the first gives no `hello`. Without `clock.advance`, `links.get` finds an open link for the other two. |
-| `CMP-36: a list that is not known opens no link` | same | `checkHost` with an engine that hangs at `ps` opens no link. A second one with a list opens the link. |
+| `CMP-36: a list that is not known opens no link` | same | The host became `online`, and no list came: without a call of `reconcile`, `received()` is empty. After `reconcile` with a list, the link is open. |
 | `CMP-36: a listener gets each new link and its events` | `src/controller/lifecycle/control.test.ts` | The listeners are added before the first link. After two `connect`, `onLinkOpen` ran for each workspace. An event `ports` of one supervisor gives one call of `onStateEvent(..., "ports", ...)` with this workspace, and none for `terminals`. After the function of the listener ran, there are no more calls. |
 | `CMP-36: a link that is down is not open` | same | The supervisor of an open link ends. `onLinkStatus` gives `down`, `openLink` finds nothing, and `linkOf` still finds the link. For a workspace without a link, both find nothing. |
 

@@ -404,8 +404,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `StartedWorkspace` in `src/testing/workspace-target.ts`: `type StartedWorkspace = { result: Outcome<true, string>; stages: string[]; audits: AuditResult[]; workspace: TestWorkspace }`
   - `startTestWorkspace` in `src/testing/workspace-target.ts`: `startTestWorkspace(target: E2eTarget, change?: TestChange, afterCreate?: (workspace: TestWorkspace) => Promise<void>): Promise<StartedWorkspace>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> } and more methods` (M0-S2-T03)
-  - `auditResult` in `src/shared/records/runs.ts`: `const auditResult: RecordKind<{ checks: Record<string, "ok" | "fail" | "not_known"> }>` (M0-S3-T05)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `auditResultKind` in `src/shared/records/runs.ts`: `const auditResultKind: RecordKind<AuditResultRecord>` (M0-S3-T05)
   - `AuditResult` in `src/controller/containers/audit.ts`: `type AuditResult = { time: number; passed: boolean; containers: { name: string; role: ContainerRole; checks: AuditCheck[] }[] }` (M2-S2-T07)
   - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: AuditDeps): Audit` (M2-S2-T07)
   - `execKernelReport` in `src/controller/containers/kernel-report.ts`: `execKernelReport(engine: HostEngine): KernelReportSource` (M2-S2-T06)
@@ -413,7 +413,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `makeTestWorkspace` in `src/testing/workspace-target.ts`: `makeTestWorkspace(target: E2eTarget, change?: TestChange): Promise<TestWorkspace>` (M2-S1-T02)
   - `TestWorkspace` in `src/testing/workspace-target.ts`: `type TestWorkspace = { engine: HostEngine; id: string; name: string; images: { workspace: string; helper: string }; volumes: { code: string; home: string }; exec(argv: string[], user?: string): Promise<ProgramResult>; replace(): Promise<void>; cleanup(): Promise<void> }` (M2-S1-T06)
   - `TestChange` in `src/testing/workspace-target.ts`: `type TestChange = { remove?: string[]; add?: string[]; profile?: string; id?: string; projectId?: string; displayName?: string }` (M2-S1-T08)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
 
@@ -421,8 +421,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 
-1. In `audit-record.ts`, export `auditRecorder`. In one `transact` it deletes the records of the kind `auditResult` of this workspace and writes one new record with the key `[workspaceId, <time>]`. `checks` has one entry `<container>/<check>` with the state of each check. No `found` text goes into the store.
-2. Export `readLastAudit`. It reads the records of the kind `auditResult` with this workspace identifier and gives the one with the highest time. `passed` is `true` if each check is `ok` and there is at least one.
+1. In `audit-record.ts`, export `auditRecorder`. In one `transact` it deletes each record of `auditResultKind` with this `workspaceId`, and puts one record with `workspaceId`, `at` (the `time` of the result) and `checks`, a list with `{ name: "<container>/<check>", result: <state> }` for each check. Leave `cause` out: no `found` text goes into the store.
+2. Export `readLastAudit`. Of the records in `store.list(auditResultKind)` with this `workspaceId`, take the one with the highest `at`. `time` is this `at`, and `checks` gives the `result` below each `name`. `passed` is `true` if each check is `ok` and there is at least one.
 3. In `workspace-target.ts`, export `startTestWorkspace`. It calls `runStartup`. The stage `create` calls `makeTestWorkspace(target, change)` and then `afterCreate`, and gives one target with the role `workspace`. `checkout` and `startAgent` only add `checkout` and `agent` to `stages`.
 4. The audit of `startTestWorkspace` is `createAudit` with `execKernelReport`, `systemClock` and a `record` that adds the result to `audits`. The caller calls `workspace.cleanup()`.
 5. In the end-to-end test, `afterCreate` runs `pause <name>` with `engine.change`, so that no program answers in the container. Run `unpause <name>` before the cleanup. Give this one test a limit of 60 seconds.
@@ -431,7 +431,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ISO-36: the result with each check is in the store` | `src/controller/containers/audit-record.test.ts` | With a real store in a temporary directory: after one audit result with 3 checks, a new open and `readLastAudit` give the 3 states. A second result replaces it, and the store has 1 record of the kind. On a closed store, `auditRecorder` does not give `success`. |
+| `ISO-36: the result with each check is in the store` | `src/controller/containers/audit-record.test.ts` | With `openStore({ stateDirectory, kinds: ALL_RECORD_KINDS, clock: systemClock })` in a temporary directory: after one audit result with 3 checks, a new open and `readLastAudit` give the 3 states. A second result replaces it, and the store has 1 record of the kind. On a closed store, `auditRecorder` does not give `success`. |
 | `ISO-42: a container that does not answer starts no agent` | `tests/e2e/startup-sequence.test.ts` | With the paused main container: `result` is `failure` `audit_failed`, its message contains `kernel-report`, and `stages` is empty. The time from the start of the audit to the result is at most 15 seconds. |
 | `ISO-36: a correct workspace starts through the audit` | same | `startTestWorkspace(target)` gives `success`, `stages` is `["checkout", "agent"]`, and `audits` has one result with `passed: true`. |
 
@@ -512,14 +512,15 @@ Expected: `2 pass`, `0 fail` on the target `podman@local`; exit code 0.
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `auditRecorder` in `src/controller/containers/audit-record.ts`: `auditRecorder(store: Store, workspaceId: string): (result: AuditResult) => Promise<Outcome<true, string>>` (M2-S2-T08)
   - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Found<StoredAudit>` (M2-S2-T08)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
+  - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
 
 **Goal.** One script shows the audit of a correct workspace and the refusal of weaker ones.
 
 **Steps**
 
-1. Create the script. It makes an `E2eTarget` value in the same way as the script "scripts/dev/demo-m2-s1.ts", and a store with `openStore` in its `home`. Remove all objects in a `finally` part.
+1. Create the script. It makes an `E2eTarget` value in the same way as the script "scripts/dev/demo-m2-s1.ts", and a store with `openStore({ stateDirectory: <its home>, kinds: ALL_RECORD_KINDS, clock: systemClock })`. Remove all objects in a `finally` part.
 2. Step 1: call `startTestWorkspace(target)`. Print one line `<container> <check> <state> <found>` for each check of `audits[0]`. Each state must be `ok`.
 3. Step 2: call it with `remove: ["--cap-drop"]`, `remove: ["--read-only"]` and `remove: ["--security-opt seccomp=/dev/stdin"]`. Print each message and `the agent did not start`. The messages must contain `capabilities`, `read-only-root` and `seccomp-profile`, and `stages` must be empty.
 4. Step 3: call it with an `afterCreate` that removes the main container with `rm --force`. Print the message, which must contain `container`.

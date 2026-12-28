@@ -140,7 +140,7 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail` on the target `podman@local`; e
 - Uses:
   - `startProxy` in `src/supervisor/gate/proxy.ts`: `startProxy(deps: { rules: GateRules; resolve: (name: string) => Promise<Outcome<string[]>>; connect: (address: string, port: number) => Promise<Outcome<Socket>>; log: (line: GateLogLine) => void; clock: Clock }): ProxyServer` (M2-S3-T08)
   - `makeTestAuthority` in `src/testing/certificates.ts`: `makeTestAuthority(): Promise<TestAuthority>` (M1-S3-T06)
-  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority): Promise<TestCertificate>` (M1-S3-T06)
+  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority, host?: "127.0.0.1" | "localhost"): Promise<TestCertificate>` (M1-S3-T06)
 
 **Goal.** A tunnel tells the truth about its connection and carries each byte unchanged.
 
@@ -156,7 +156,7 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail` on the target `podman@local`; e
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `EGR-36: 200 comes only after the destination accepted` | `src/supervisor/gate/tunnel.test.ts` | `connect` gives a promise that the test keeps open: the client has 0 bytes. After `success`, its first line is `HTTP/1.1 200 Connection Established`. In a second case, after `failure("refused", "x")`, it is `HTTP/1.1 502 Bad Gateway`. |
-| `EGR-37: encrypted data passes unchanged` | same | A `node:tls` client and a TLS server with the certificate of `makeTestCertificate` talk through the proxy. 5 MiB of random bytes in each direction arrive with the same SHA-256. |
+| `EGR-37: encrypted data passes unchanged` | same | A `node:tls` client and a TLS server with the certificate of `makeTestCertificate(authority, "localhost")` talk through the proxy. 5 MiB of random bytes in each direction arrive with the same SHA-256. The client has the option `ca` with `authorityPem`. |
 | `EGR-37: one closed direction keeps the other open` | same | The client ends its side. After the server sees the end, it sends 1000 bytes and closes. The client gets 1000 bytes and then the end. |
 
 **Acceptance**
@@ -505,12 +505,12 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Read: docs/build/conventions.md section 5.4; docs/specs/isolation/network-access.md section 5 "Network reuse and gate replacement"
 - Files: create `src/shared/records/gate-replacement.ts`; change `src/shared/records/all-kinds.ts`; create `src/controller/network-access/resume-replacement.ts`; create `src/controller/network-access/resume-replacement.test.ts`; create `src/testing/replacement-child.ts`; change `tests/e2e/gate-replacement.test.ts`
 - Gives:
-  - `gateReplacement` in `src/shared/records/gate-replacement.ts`: `const gateReplacement: RecordKind<{ operationId: string; projectId: string; network: string; subnet: string; image: string; newRules: GateRules; oldRules: GateRules; startedAt: number }>`
+  - `gateReplacement` in `src/shared/records/gate-replacement.ts`: `const gateReplacement: RecordKind<{ workspaceId: string; operationId: string; projectId: string; network: string; subnet: string; image: string; newRules: GateRules; oldRules: GateRules; startedAt: number }>`
   - `startReplacement` in `src/controller/network-access/resume-replacement.ts`: `startReplacement(store: Store, deps: ReplacementDeps, operationId: string, input: ReplacementInput): Promise<Outcome<true, string>>`
   - `resumeReplacement` in `src/controller/network-access/resume-replacement.ts`: `resumeReplacement(store: Store, deps: ReplacementDeps, workspaceId: string): Promise<Outcome<true, string>>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> } and more methods` (M0-S2-T03)
-  - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(name: string, schema: z.ZodType<T>, refs?: (value: T) => readonly RecordKey[]): RecordKind<T>` (M0-S2-T01)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
   - `replaceGate` in `src/controller/network-access/gate-replacement.ts`: `replaceGate(deps: ReplacementDeps, input: ReplacementInput): Promise<Outcome<true, ReplacementReason>>` (M2-S4-T08)
@@ -524,11 +524,11 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 
 **Steps**
 
-1. In `src/shared/records/gate-replacement.ts`, make the kind `gateReplacement` with `defineKind` and the key `[workspaceId]` (addition to the specification), and add it to `ALL_RECORD_KINDS`.
-2. In `resume-replacement.ts`, export `startReplacement`. It calls `runOperation` with the method `gate.replace`, the object `workspaceId` and the SHA-256 of the JSON text of the input. The action writes the record `gateReplacement` first, then calls `replaceGate`, and deletes the record after a `success` or a `failure`. After `unknown`, the record stays.
+1. In `src/shared/records/gate-replacement.ts`, make the kind with `defineKind({ name: "gateReplacement", schema, key: (value) => [value.workspaceId] })` (addition to the specification). The schema is a `z.strictObject` with the fields of `Gives`. Add the kind to `ALL_RECORD_KINDS`.
+2. In `resume-replacement.ts`, export `startReplacement`. It calls `runOperation(store, deps.clock, …)` with the method `gate.replace`, the object `workspaceId` and the SHA-256 of the JSON text of the input. The action writes the record with `store.put(gateReplacement, …)` first, then calls `replaceGate`, and deletes the record after a `success` or a `failure`. After `unknown`, the record stays.
 3. Export `resumeReplacement`. Without a record of this workspace, give `success(true)`. Else read the two gates with `readGateState`. It uses no memory of the earlier process. An `unknown` read gives `unknown` and keeps the record.
 4. If `newGate` has offset 2 and `probeGate` gives `success`, complete the replacement: remove the old gate if it is there, and rename the new one.
-5. If only the name `gate` is there and answers at offset 2, compare its `rules` with `newRules` and `oldRules` of the record. Equal to one of them is a `success`. In each other condition, call `rollBack`.
+5. If only the name `gate` is there and answers at offset 2, compare its `rules` with `newRules` and `oldRules` of the record. Equal to one of them is a `success`. In each other condition, call `rollBack` with the fields of the record as the input.
 6. After a `success`, delete the record. After a `rollBack`, call `deps.notify` with the cause `the controller ended during the replacement`.
 7. M2-S8-T06b calls `resumeReplacement` for each record when a host comes `online`. In `src/testing/replacement-child.ts`, write a program that opens the store and the engine of its arguments, calls `startReplacement`, and prints each engine command before it sends it.
 
@@ -572,18 +572,19 @@ Expected: `2 pass`, `0 fail`; `5 pass`, `0 fail` on the target `podman@local`; e
   - `createGate` in `src/controller/network-access/gate-container.ts`: `createGate(engine: HostEngine, input: GateInput): Promise<Outcome<true, GateReason>>` (M2-S3-T03)
   - `GateInput` in `src/controller/network-access/gate-container.ts`: `type GateInput = { name: string; network: string; subnet: string; offset: number; image: string; rules: GateRules; labels: Record<string, string> }` (M2-S3-T03)
   - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, HostEngineRefusal>>` (M2-S1-T05)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> } and more methods` (M0-S2-T03)
-  - `workspace` in `src/shared/records/projects.ts`: `const workspace: RecordKind<{ state: "creating" | "running" | "stopping" | "stopped" | "error" | "removing"; networkFault?: { cause: string } }> (and the other fields of M0-S3-T02)` (M0-S3-T02)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `makeRecordingEngine` in `src/testing/recording-engine.ts`: `makeRecordingEngine(answer: (call: RecordedCall) => Outcome<unknown, string>, facts?: Partial<HostEngineFacts>): RecordingEngine & { calls: RecordedCall[] }` (M2-S1-T01)
   - `makeTestWorkspace` in `src/testing/workspace-target.ts`: `makeTestWorkspace(target: E2eTarget, change?: TestChange): Promise<TestWorkspace>` (M2-S1-T02)
   - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { readonly facts: HostEngineFacts; read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; run(args: string[], stdin?: string): ProgramReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply }` (M2-S1-T01)
+  - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
 
 **Goal.** The controller sees that the gate of a running workspace has no route, and keeps the state `running`.
 
 **Steps**
 
 1. In `network-fault.ts`, export `checkRoute`. It uses `readGateState` and `probeGate`. The causes are `the gate is absent`, `the gate does not run`, `the gate does not have its address` and `the proxy of the gate does not answer`. An `unknown` read or probe gives `unknown`: it is not a fault and not the end of a fault.
-2. Export `updateNetworkFault`. In one `transact`, for a fault it writes `networkFault: { cause }` to the record of the kind `workspace`. For `{ fault: false }` it removes the field. For `unknown` it changes nothing.
+2. Export `updateNetworkFault`. In one `transact`, it reads the record of `workspaceKind` and puts it again. For a fault, `networkFault` is `{ cause, at }`, with the `at` of an earlier fault with the same cause, else `systemClock.now()`. For `{ fault: false }` it removes the field. For `unknown` it changes nothing.
 3. `updateNetworkFault` never changes `state` of the record. A record that is absent gives `failure("absent", ...)`.
 4. Export `repairGate`. If the gate is there and does not run, call `startContainer`. If it is absent, call `createGate` with the input, which has the rules of the workspace. If it runs, change nothing. An `unknown` read ends the function with `unknown`.
 5. The caller (M2-S7) tries `repairGate` one time at each host check and then calls `checkRoute` and `updateNetworkFault`. A workspace in the mode `open` has no gate and no check.
@@ -592,7 +593,7 @@ Expected: `2 pass`, `0 fail`; `5 pass`, `0 fail` on the target `podman@local`; e
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `EGR-44: a fault does not change the stored state` | `src/controller/network-access/network-fault.test.ts` | With a real store and a workspace record with `state` `running`: for each of the four causes, `checkRoute` with `makeRecordingEngine` gives the exact text, and after `updateNetworkFault` the record has `networkFault.cause` with this text and `state` `running`. After `{ fault: false }`, `networkFault` is absent. |
+| `EGR-44: a fault does not change the stored state` | `src/controller/network-access/network-fault.test.ts` | With a real store and a workspace record with `state` `running`: for each of the four causes, `checkRoute` with `makeRecordingEngine` gives the exact text, and after `updateNetworkFault` the record has `networkFault.cause` with this text, a number as `networkFault.at` and `state` `running`. After `{ fault: false }`, `networkFault` is absent. |
 | `EGR-44: an unknown read keeps the earlier value` | same | `inspect` with `unknown` gives `unknown`. `updateNetworkFault` with it changes neither a record with a fault nor one without. |
 | `EGR-44: a stopped gate gives a fault and its start ends it` | `tests/e2e/network-fault.test.ts` | After `stop` of the gate: `checkRoute` gives `the gate does not run`, and `State.Running` of the main container is `true`. After `repairGate`: `checkRoute` gives `{ fault: false }` in at most 10 seconds, and `CONNECT 169.254.169.254:80` through the gate gets `403`. |
 
@@ -675,22 +676,24 @@ Expected: `2 pass`, `0 fail` on the target `podman@local`; exit code 0.
   - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<TestDestination>` (M2-S3-T01)
   - `replaceGate` in `src/controller/network-access/gate-replacement.ts`: `replaceGate(deps: ReplacementDeps, input: ReplacementInput): Promise<Outcome<true, ReplacementReason>>` (M2-S4-T08)
   - `ReplacementDeps` in `src/controller/network-access/gate-replacement.ts`: `type ReplacementDeps = { engine: HostEngine; audit: Audit; clock: Clock; notify: (notice: GateNotice) => Promise<Outcome<true, string>> }` (M2-S4-T08)
-  - `ReplacementInput` in `src/controller/network-access/gate-replacement.ts`: `type ReplacementInput = { workspaceId: string; projectId: string; network: string; subnet: string; image: string; newRules: GateRules; oldRules: GateRules }` (M2-S4-T06)
   - `checkRoute` in `src/controller/network-access/network-fault.ts`: `checkRoute(engine: HostEngine, input: { gate: string; network: string; address: string }): Promise<Outcome<RouteState, never>>` (M2-S4-T10)
   - `repairGate` in `src/controller/network-access/network-fault.ts`: `repairGate(engine: HostEngine, input: GateInput): Promise<Outcome<true, GateReason>>` (M2-S4-T10)
   - `updateNetworkFault` in `src/controller/network-access/network-fault.ts`: `updateNetworkFault(store: Store, workspaceId: string, route: Outcome<RouteState, never>): Promise<Outcome<true, string>>` (M2-S4-T10)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
+  - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
 
 **Goal.** One script shows a gate replacement, a failed replacement and a network fault.
 
 **Steps**
 
-1. Create the script. It makes an `E2eTarget` value in the same way as the script "scripts/dev/demo-m2-s1.ts", a store in its `home`, and one `startTestDestination`. Remove all objects in a `finally` part.
+1. Create the script. It makes an `E2eTarget` value in the same way as the script "scripts/dev/demo-m2-s1.ts", a store with `openStore({ stateDirectory: <its home>, kinds: ALL_RECORD_KINDS, clock: systemClock })`, and one `startTestDestination`. Remove all objects in a `finally` part.
 2. Step 1: start a workspace with the mode `allowlist` and `listed.test`. Print the answers for `listed.test` (`destination 80`) and `unlisted.test` (`403`).
 3. Step 2: call `replaceGate` with the rule `unlisted.test`. Its `audit` attaches the new gate to the destination. Print each engine command and the two answers, which are now `403` and `destination 80`.
 4. Step 3: call `replaceGate` with the image name `localhost/mindhead/absent:0`. Print the notice, which must have the rules `unlisted.test` in effect, and one answer `destination 80`.
-5. Step 4: write a workspace record with `state` `running`. Stop the gate with the engine, call `checkRoute` and `updateNetworkFault`, and print `state` and `networkFault.cause`. Call `repairGate`, and print `state` and that there is no fault.
+5. Step 4: write a workspace record with `state` `running` with `store.put(workspaceKind, …)`. Stop the gate with the engine, call `checkRoute` and `updateNetworkFault`, and print `state` and `networkFault.cause`. Call `repairGate`, and print `state` and that there is no fault.
 6. Step 5: call `replace()` of the workspace. Print the identifier of the network before and after it. They must be equal.
 7. Print `STEP <n> OK: <text>` after each step and `M2-S4 DEMO PASSED` as the last line. Exit with 1 at the first step with a different result.
 
