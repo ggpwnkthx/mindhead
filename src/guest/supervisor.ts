@@ -667,11 +667,15 @@ function baseEnv(): Record<string, string> {
 
 /** What the kernel says this container may do. Part of the audit. */
 function kernelFacts(): Record<string, string> {
-  const scan = Bun.spawnSync(["/bin/sh", "-c", deviceScan]);
+  let devices = "";
+  try {
+    const scan = Bun.spawnSync(["/bin/sh", "-c", deviceScan], { timeout: 15_000 });
+    if (scan.success) devices = scan.stdout.toString();
+  } catch { /* The controller retries through the engine. */ }
   const status = readFileSync("/proc/self/status", "utf8");
   const field = (name: string) => new RegExp(`^${name}:\\s*(.+)$`, "m").exec(status)?.[1]?.trim() ?? "";
   return {
-    devices: scan.success ? scan.stdout.toString() : "",
+    devices,
     uid: field("Uid").split(/\s+/)[0] ?? "",
     capEff: field("CapEff"),
     capBnd: field("CapBnd"),

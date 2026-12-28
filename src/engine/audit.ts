@@ -9,12 +9,14 @@
 import type { AuditCheck, ContainerUsage, KvmAccess } from "../shared/types.ts";
 import { AGENT_UID, containerLevel, validGid } from "./spec.ts";
 
-interface VmGrant { code: string; kvm?: KvmAccess; network: string[]; level?: string; rootlessPodman?: boolean }
+export type DeviceScan = string | { unavailable: string; partial: string };
+
+export interface VmGrant { code: string; kvm?: KvmAccess; network: string[]; level?: string; rootlessPodman?: boolean }
 
 const ENGINE_CAPS = new Set(["SETUID", "SETGID"]);
 const DANGEROUS_MOUNT = /docker\.sock|podman\.sock|containerd\.sock|crio\.sock/;
 
-export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: VmGrant, inside?: string): AuditCheck[] {
+export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: VmGrant, inside?: DeviceScan): AuditCheck[] {
   const host = inspect.HostConfig ?? {};
   const config = inspect.Config ?? {};
   const checks: AuditCheck[] = [];
@@ -59,10 +61,13 @@ export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: 
   const devices: any[] = host.Devices ?? [];
   const reported = devices.every(d => allowed.includes(d.PathOnHost) && d.PathInContainer === d.PathOnHost)
     && (!kvm || devices.length === 1 || (vm?.rootlessPodman && !devices.length));
-  const problem = checkNodes(inside, allowed, !!kvm);
+  const scan = typeof inside === "string" ? inside : inside?.partial;
+  const unavailable = typeof inside === "object" ? inside.unavailable : !scan?.trim() ? "no scan output" : undefined;
+  const problem = checkNodes(scan, allowed, !!kvm, !unavailable);
+  const note = unavailable && "not checked from inside: " + unavailable;
   const rules = !!(host.DeviceRequests?.length || host.DeviceCgroupRules?.length);
   add("devices", kvm ? "Only the KVM device" : role === "engine" ? "Only the tun and fuse devices" : "No devices",
-    !!reported && !rules && !problem, [problem, rules && "extra device requests or rules", !reported && "unexpected device mapping", ...devices.map(d => d.PathOnHost)].filter(Boolean).join(", ") || (kvm ? "/dev/kvm" : "none unexpected"));
+    !!reported && !rules && !problem && !(unavailable && vm?.rootlessPodman), [problem, note, rules && "extra device requests or rules", !reported && "unexpected device mapping", ...devices.map(d => d.PathOnHost)].filter(Boolean).join(", ") || (kvm ? "/dev/kvm" : "none unexpected"));
   const groups = (host.GroupAdd ?? []).map(String);
   add("groups", "Only the agreed groups", kvm?.gid === undefined ? !groups.length : validGid(kvm.gid) && groups.length === 1 && groups[0] === String(kvm.gid), groups.join(", ") || "none");
 
@@ -87,23 +92,27 @@ export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: 
 }
 
 // Linux device numbers in hex. A bind over a standard path must still be
-// the right device. Runtimes mask sensitive proc files with /dev/null.
+// the right device. Moby oci/defaults.go and containers/common pkg/config/default.go
+// mask these proc files with /dev/null. Other masks (asound, acpi, scsi and
+// the sysfs paths) are directories, never device nodes.
 const nodes = new Map(Object.entries({
   "/dev/null": "1:3", "/dev/zero": "1:5", "/dev/full": "1:7", "/dev/random": "1:8", "/dev/urandom": "1:9",
-  "/dev/tty": "5:0", "/dev/pts/ptmx": "5:2", "/dev/ptmx": "5:2",
+  "/dev/console": "5:1", "/dev/tty": "5:0", "/dev/pts/ptmx": "5:2", "/dev/ptmx": "5:2",
   "/dev/fuse": "a:e5", "/dev/net/tun": "a:c8", "/dev/kvm": "a:e8",
 }));
 
-function checkNodes(scan: string | undefined, allowed: string[], requireKvm: boolean): string | undefined {
+function checkNodes(scan: string | undefined, allowed: string[], requireKvm: boolean, complete: boolean): string | undefined {
+  if (!scan?.trim()) return;
   const seen = new Set<string>();
-  for (const row of scan?.replace(/\n$/, "").split("\n") ?? []) {
+  for (const row of scan.replace(/\n$/, "").split("\n")) {
     const [, number, path] = /^2[0-9a-f]{3} ([0-9a-f]+:[0-9a-f]+) (.+)$/.exec(row) ?? [];
     if (!number || !path) return "invalid device scan";
     if (number === "1:3" && /^\/proc\/(kcore|keys|latency_stats|timer_list|timer_stats|interrupts|sched_debug)$/.test(path)) continue;
-    if (/^\/dev\/pts\/\d+$/.test(path) && /^8[89a-f]:/.test(number)) continue;
+    if (/^\/dev\/(console|pts\/\d+)$/.test(path) && /^8[89a-f]:/.test(number)) continue;
     if (nodes.get(path) !== number || (number.startsWith("a:") && !allowed.includes(path))) return row;
     seen.add(path);
   }
+  if (!complete) return;
   if (!seen.has("/dev/null")) return "device scan unavailable";
   if (requireKvm && !seen.has("/dev/kvm")) return "/dev/kvm missing";
 }

@@ -120,6 +120,8 @@ really are, and from inside what the kernel enforces on them (`CapEff`, `CapBnd`
 `NoNewPrivs`, `Seccomp`). In each container it checks device nodes under
 `/dev` and mounted elsewhere against the role's allowed paths and device
 numbers. Rootless Podman can leave a bound device out of its report.
+If the scan is still unavailable after a retry, the check fails on rootless
+Podman and otherwise relies on the engine’s report and records why.
 Mindhead also checks extra groups, device requests and device rules. A VM
 that fails isolation with KVM is recreated without the device and checked
 again. If any check still fails, the workspace is stopped. The

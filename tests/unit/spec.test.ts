@@ -179,3 +179,35 @@ test("only the workspace's SELinux categories are shared with QEMU", () => {
   expect(audit("label=level:s0:c4")).toBe(false);
   expect(audit("label=level:" + level, "label=disable")).toBe(false);
 });
+
+test("only rootless Podman needs inside evidence when inspect has no surprises", () => {
+  for (const rootlessPodman of [false, true]) {
+    const grant = { code: "code", network: ["main"], rootlessPodman };
+    for (const role of ["workspace", "vm", "engine", "egress"] as const) {
+      const check = (inside?: string, Devices: object[] = []) =>
+        auditContainer(role, { ...good, HostConfig: { ...good.HostConfig, Devices } }, grant, inside).find(c => c.id === "devices")!;
+      for (const scan of [undefined, "", " \n"]) {
+        expect(check(scan).ok).toBe(!rootlessPodman);
+        expect(check(scan).found).toContain("not checked from inside: no scan output");
+        expect(check(scan, [{ PathOnHost: "/dev/sda", PathInContainer: "/dev/sda" }]).ok).toBe(false);
+      }
+      expect(check(baseline + "21b6 1:3 /tmp/hidden").ok).toBe(false);
+    }
+  }
+  const kvm = { code: "code", network: ["main"], kvm: { ok: true as const } };
+  const check = (Devices: object[]) => auditContainer("vm", { ...good, HostConfig: { Devices } }, kvm).find(c => c.id === "devices")!;
+  expect(check([]).ok).toBe(false);
+  expect(check([{ PathOnHost: "/dev/kvm", PathInContainer: "/dev/kvm" }]).ok).toBe(true);
+});
+
+test("Docker and Podman consoles and masked proc files have specific device numbers", () => {
+  const ok = (row: string) => auditContainer("workspace", good, undefined, baseline + row).find(c => c.id === "devices")!.ok;
+  for (const id of ["5:1", "88:0", "8f:ff"]) expect(ok("2190 " + id + " /dev/console")).toBe(true);
+  expect(ok("2190 1:3 /dev/console")).toBe(false);
+  expect(ok("2190 5:1 /dev/other")).toBe(false);
+  for (const file of ["interrupts", "kcore", "keys", "latency_stats", "timer_list", "timer_stats", "sched_debug"]) {
+    expect(ok("21b6 1:3 /proc/" + file)).toBe(true);
+    expect(ok("21b6 1:5 /proc/" + file)).toBe(false);
+  }
+  for (const dir of ["asound", "acpi", "scsi"]) expect(ok("21b6 1:3 /proc/" + dir)).toBe(false);
+});

@@ -26,7 +26,7 @@ import { COLD_MS } from "../shared/timers.ts";
 import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, isMissing, LABEL } from "../engine/engine.ts";
 import { deviceScan } from "../shared/devices.ts";
-import { auditContainer, auditKernel } from "../engine/audit.ts";
+import { auditContainer, auditKernel, type DeviceScan, type VmGrant } from "../engine/audit.ts";
 import { addressIn, createGate, proxyEnv } from "../engine/gate.ts";
 import { effectiveVms, vmStatus } from "../shared/vms.ts";
 import { ensureCore, ensureNestedEngine, ensureVm } from "../engine/images.ts";
@@ -613,7 +613,6 @@ export class Workspaces {
     const n = names(config.id);
     const main = engine.facts.selinux || (config.vms === "kvm" && engine.facts.kvm?.ok) ? await engine.inspect(n.main) : undefined;
     const level = engine.facts.selinux ? containerLevel(main) : undefined;
-    if (engine.facts.selinux && !level) throw new Error("missing or invalid workspace SELinux level");
     const start = async (grant: WorkspaceConfig["kvm"]): Promise<string | undefined> => {
       signal.throwIfAborted();
       const kvm = grant?.ok === true;
@@ -882,15 +881,16 @@ export class Workspaces {
     const engine = this.app.hosts.engine(config.hostId);
     const n = names(id);
     const containers: AuditReport["containers"] = [];
-    const vm = { network: [n.main], code: n.code, rootlessPodman: engine.name === "podman" && engine.facts.rootless, level: engine.facts.selinux ? "" : undefined, kvm: config.vms === "kvm" ? config.kvm : undefined };
+    const vm: VmGrant = { network: [n.main], code: n.code, rootlessPodman: engine.name === "podman" && engine.facts.rootless, kvm: config.vms === "kvm" ? config.kvm : undefined };
     for (const role of roles) {
       const name = containerName(id, role);
       const inspect = await engine.inspect(name);
       if (role === "workspace" && inspect?.Id) vm.network.push(inspect.Id);
-      if (role === "workspace" && engine.facts.selinux) vm.level = containerLevel(inspect) ?? "";
+      if (role === "workspace" && engine.facts.selinux) vm.level = containerLevel(inspect);
       if (role === "vm" && !inspect?.State?.Running) this.update(id, { vmDown: true });
       const kernel = this.live.get(id)?.link?.hello?.kernel;
-      const inside = inspect?.State?.Running ? (role === "workspace" ? kernel?.devices : undefined) ?? await scanDevices(engine, name) : undefined;
+      const devices = role === "workspace" ? kernel?.devices : undefined;
+      const inside = inspect?.State?.Running ? (devices?.trim() ? devices : await scanDevices(engine, name)) : undefined;
       const checks = inspect ? auditContainer(role, inspect, vm, inside) : [{ id: "exists", label: "Is there", ok: false, found: "the container is missing" }];
       if (role === "workspace" && kernel) checks.push(...auditKernel(kernel, engine.facts.seccomp));
       containers.push({ name, role, checks });
@@ -1695,9 +1695,23 @@ function seenFromInside({ open, error, ms }: EngineAnswer): string {
   return `Seen from the workspace: ${open ? "something listened on the engine's port, but gave no good answer" : "nothing listened on the engine's port"}${ms === undefined ? "" : `, for ${took(ms)}`}.${error ? ` Its last try: ${error}` : ""}`;
 }
 
-async function scanDevices(engine: Engine, name: string): Promise<string | undefined> {
-  const result = await engine.exec(["exec", name, "/bin/sh", "-c", deviceScan], { timeoutMs: 15_000, allowFailure: true });
-  return result.code === 0 ? result.stdout : undefined;
+async function scanDevices(engine: Engine, name: string): Promise<DeviceScan> {
+  let unavailable = "no scan output";
+  let partial = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await engine.exec(["exec", name, "/bin/sh", "-c", deviceScan], { timeoutMs: 15_000, allowFailure: true });
+      if (result.code === 0 && result.stdout.trim()) return partial + result.stdout;
+      // Even an incomplete scan can reveal an unexpected device.
+      for (const row of result.stdout.split("\n")) {
+        if (/^[0-9a-f]+ [0-9a-f]+:[0-9a-f]+ \//.test(row)) partial += row + "\n";
+      }
+      unavailable = result.code ? "device scan exited with code " + result.code : "no scan output";
+    } catch (err) {
+      unavailable = err instanceof Error && /timed? out|timeout/i.test(err.message) ? "device scan timed out" : "could not run the device scan";
+    }
+  }
+  return { unavailable, partial };
 }
 
 function recoveredGrant(label?: string): WorkspaceConfig["kvm"] {

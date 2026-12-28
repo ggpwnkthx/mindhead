@@ -347,3 +347,55 @@ test("a VM service error names the step and container without falling back", asy
   expect(error).toContain("mindhead-w11111-vm");
   expect(error).toContain("service took too long");
 });
+
+test("an absent or unrecognised workspace label means no VM label option even on SELinux", async () => {
+  delete ws().audit;
+  for (const ProcessLabel of [undefined, "", "u:r:t:s0", "u:r:t:s0:c1,disable"]) {
+    let options: string[] = [];
+    let created = false;
+    const engine = {
+      facts: { selinux: true },
+      inspect: async () => ({ ...RUNNING, ProcessLabel, HostConfig: { SecurityOpt: options } }),
+      create: async (spec: any) => { created = true; expect(spec.level).toBeUndefined(); },
+      start: async () => {},
+      exec: async () => ({ code: 0, stderr: "", stdout: "21b6 1:3 /dev/null" }),
+    };
+    app.hosts.engine = () => engine as any;
+    await ws().startVm(engine, { ...config, vms: "emulated" }, "image", {}, undefined, new AbortController().signal);
+    expect(created).toBe(true);
+    const label = async () => (await app.workspaces.audit(config.id, ["workspace", "vm"])).containers[1]!.checks.find(c => c.id === "label")!;
+    expect((await label()).ok).toBe(true);
+    options = ["label=level:s0:c1,c2"];
+    expect((await label()).ok).toBe(false);
+  }
+});
+
+test("an older supervisor or an empty scan triggers exec and one retry, preserving any unexpected nodes", async () => {
+  delete ws().audit;
+  const clean = { code: 0, stdout: "21b6 1:3 /dev/null\n" };
+  for (const [name, rootless] of [["docker", false], ["podman", false], ["podman", true]] as const) {
+    const required = name === "podman" && rootless;
+    for (const devices of [undefined, ""]) {
+      live().link = { hello: { kernel: { devices } }, close() {} };
+      const check = async (attempt: (n: number) => unknown) => {
+        let tries = 0;
+        app.hosts.engine = () => ({ name, facts: { rootless }, inspect: async () => RUNNING, exec: async () => attempt(++tries) }) as any;
+        const report = await app.workspaces.audit(config.id, ["workspace"]);
+        expect(tries).toBe(2);
+        return report.containers[0]!.checks.find(c => c.id === "devices")!;
+      };
+      expect((await check(n => n === 1 ? { code: 1, stdout: "" } : clean)).ok).toBe(true);
+      for (const [reason, attempt] of [
+        ["timed out", () => { throw new Error("exec timed out"); }],
+        ["could not run", () => { throw new Error("unreachable"); }],
+        ["no scan output", () => ({ code: 0, stdout: "" })],
+        ["code 127", () => ({ code: 127, stdout: "find not found", stderr: "" })],
+      ] as const) {
+        const result = await check(attempt);
+        expect(result.ok).toBe(!required);
+        expect(result.found).toContain(reason);
+      }
+      expect((await check(n => n === 1 ? { code: 1, stdout: "21b6 1:3 /tmp/hidden" } : clean)).ok).toBe(false);
+    }
+  }
+});
