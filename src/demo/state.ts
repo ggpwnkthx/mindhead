@@ -172,6 +172,8 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     task({ name: "a11y-check", brief: "Check the checkout for screen readers and the keyboard.", state: "waiting", publicSkills: [demoWish] }),
     task({ name: "admin-orders", brief: "A page that lists orders for staff.", state: "waiting", after: ["db-schema"], hostId: "h_build" }),
     task({ name: "legacy-cleanup", brief: "Remove the old basket code.", state: "dropped", workspaceId: "w_legacy", startedAt: ago(6 * HOUR), note: "cart-service replaced all of it already.", endedAt: ago(5 * HOUR) }),
+    // Not after cart-service, which is done: what it turned up is why this one exists.
+    task({ name: "fix-cart-rounding", brief: "Round the cart's total once, after the lines are added up.", state: "waiting", because: ["cart-service"], why: "totals were rounded twice", at: ago(100 * MIN) }),
     ...graphTasks(now),
   ];
 

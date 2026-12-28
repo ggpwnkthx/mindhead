@@ -318,7 +318,7 @@ describe("a planned task that waits for an approval", () => {
     expect(named("a11y-check").column).toBe("planned");
     // The request is on the orchestrator's card already, so it is counted once.
     expect(html).toContain("<h2>Needs you<span>3</span></h2>");
-    expect(html).toContain("<h2>Planned<span>6</span></h2>");
+    expect(html).toContain("<h2>Planned<span>7</span></h2>");
     for (const name of ["e2e-tests", "admin-orders", "translations"]) expect(cardOf(html, name)).not.toContain("board-acts");
   });
 

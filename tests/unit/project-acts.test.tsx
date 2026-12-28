@@ -35,7 +35,7 @@ test("start afresh shows the shared busy reason and names the saved ref in its c
   state = demoState();
   const busy = render(<ResetLeadButton w={lead()} />);
   expect(busy).toContain('aria-disabled="true"');
-  expect(busy).toContain("10 tasks are still open");
+  expect(busy).toContain("11 tasks are still open");
 
   const idle = lead("w_fw_lead");
   expect(render(<ResetLeadButton w={idle} />)).not.toContain("aria-disabled");

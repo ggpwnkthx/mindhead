@@ -346,20 +346,34 @@ ways:
 
 Done takes no other open task, so a drag there never drops one.
 
-![The task graph: tasks in columns by what they wait for, with lines between them and the longest chain of unfinished ones marked](graph.png)
+![The task graph: tasks in columns by what they wait for and came from, with lines between them, the longest chain of unfinished ones marked, and the tasks on their own in a grid below](graph.png)
 
-The **graph** puts each task to the right of what it waits for. A solid line still blocks,
-a dashed one no longer does, and the longest chain of unfinished tasks is marked: it
-decides how long the goal takes. A diamond on a card means that the task waits for something
-that isn't a task, like a host or your approval. Point at a task to see what leads to it and what it
-holds up, click it for its description, report and host, and to open its agent or drop
-it. Finished tasks can be folded away, and so can tasks without dependencies: those that
-come after no other task, whatever else they wait for. "Show outline" is the same as a list,
-and is what a narrow window starts with.
+The **graph** puts each task to the right of what it waits for and of what it came from. A solid
+line still blocks, a dashed one no longer does, and the longest chain of unfinished tasks is
+marked: it decides how long the goal takes. A dotted line leads from an earlier task to one that
+came from it, because of what it reported or turned up. It holds nothing up and never counts for
+the longest chain, and where a task also waits for the one it came from, only the line of waiting
+is drawn. The outline, the board's card and `mindhead tasks` say what a task came from as well.
+A diamond on a card means that the task waits for something that isn't a task, like a host or
+your approval.
 
-The graph is as you left it when you come back to it. What is folded, and whether it is the
-graph or the outline, is kept for each project in this browser. How far it is zoomed and where
-it stands is kept until the window is loaded again, and starts anew when you fold or unfold.
+A column has at most eight tasks. A longer one goes on in another column beside it, with tasks that
+lead to the same ones next to each other, and no line runs behind a card. Tasks on their own, which
+no line leads to or from, are in a grid below the others, by name, under a heading that says how
+many there are.
+
+Point at a task to see what leads to it and what it holds up or led to. Click it for its
+description, report and host, what it came from and why, and to open its agent or drop it. "Show
+only this" there leaves only the task with all that leads to it and all that follows from it, also
+in the outline, until you press "Show all tasks" in the toolbar. Finished tasks can be folded away,
+and so can tasks without dependencies: those that come after no other task and came from none,
+whatever else they wait for. "Show outline" is the same as a list, and is what a narrow window
+starts with.
+
+The graph is as you left it when you come back to it. What is folded, the one task that is shown,
+and whether it is the graph or the outline, is kept for each project in this browser. How far it is
+zoomed and where it stands is kept until the window is loaded again, and starts anew when you fold,
+unfold or show only one task.
 
 ## Agents that start agents
 
