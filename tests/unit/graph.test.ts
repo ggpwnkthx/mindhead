@@ -275,6 +275,8 @@ describe("the graph view", () => {
       const rows = [...host.querySelectorAll(".graph-outline .list-row")];
       expect(rows.map((row) => row.querySelector("b")?.textContent).sort()).toEqual(family);
       expect(rows.find((row) => row.textContent.includes("fix-cart-rounding"))!.textContent).toContain(origin);
+      // The chain is named whole, as with folds: with only part of it shown, a gap would read as a shorter chain.
+      expect(host.querySelector(".graph-outline .hint, .graph-outline p")?.textContent).toMatch(/^Critical chain · .*e2e-tests.*load-test/);
       await click("Show all tasks");
       expect(shown()).not.toContain("invoices");
       expect(shown()).toContain("load-test");

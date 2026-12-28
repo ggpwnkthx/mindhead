@@ -124,7 +124,6 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
     shown.current = only?.task.id;
     filters.current?.querySelector("button")?.focus();
   }, [only?.task.id]);
-  const told = family ? chain.filter((id) => family.has(id)) : chain;
   const blocked = [...rows.values()].filter(({ wait }) => wait && wait.on !== "room").length;
   const detail = selected ? rows.get(selected) : undefined;
 
@@ -152,7 +151,7 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
     </div>
     {outline && visible.size > 0 && <div className="graph-outline">
       <h2>Task outline</h2>
-      {told.length > 0 && <Hint>Critical chain · {nameList(told.map((id) => text(rows.get(id)!.task.name)), 200)}</Hint>}
+      {chain.length > 0 && <Hint>Critical chain · {nameList(chain.map((id) => text(rows.get(id)!.task.name)), 200)}</Hint>}
       <List>{[...rows].filter(([id]) => visible.has(id)).map(([id, row]) => <ListRow key={id} title={text(row.task.name)} look={row.look}
         note={<span>{row.look.label} · {row.before}{row.note && <> · {row.note}</>}{row.critical && " · Critical chain"}
           {row.task.state === "running" && row.agent && <> · <TurnTimer w={row.agent} /></>}{" "}

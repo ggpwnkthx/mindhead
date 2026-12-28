@@ -110,7 +110,7 @@ task is.
 
 A task that the orchestrator adds later usually comes from what earlier ones reported or
 turned up, like a fix after a review. It names them with
-`mindhead spawn --because cart-service,review --why "totals were rounded twice"`. That is something else than
+`mindhead spawn --because cart-service,review --why "totals were rounded twice" "<task>"`. That is something else than
 `--after`: the new task doesn't wait for them, and they may be done or dropped already. The reason
 is one line of at most 200 characters. The orchestrator is asked for this, but a task without it is
 planned all the same. `mindhead ls`, `mindhead show` and the task's history say what it came from, and
@@ -373,7 +373,7 @@ many there are.
 
 Point at a task to see what leads to it and what it holds up or led to. Click it for its
 description, report and host, what it came from and why, and to open its agent or drop it. "Show
-only this" there leaves only the task with all that leads to it and all that follows from it, also
+only this" there, for a task that a line leads to or from, leaves only the task with all that leads to it and all that follows from it, also
 in the outline, until you press "Show all tasks" in the toolbar. Finished tasks can be folded away,
 and so can tasks without dependencies: those that come after no other task and came from none,
 whatever else they wait for. "Show outline" is the same as a list, and is what a narrow window
