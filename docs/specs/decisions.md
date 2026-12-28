@@ -6,7 +6,7 @@ Thus each row has the status "Decided" and the date of the decision.
 The project owner can change each decision.
 
 If a decision changes, change the requirements that the row names, then write the new date in the last column.
-A number in this file does not change. The next free number is D-319.
+A number in this file does not change. The next free number is D-321.
 The file [open items](open-items.md) lists the items that wait for the project owner. It also tells which decision closed each earlier item.
 
 The column "Basis" gives the reason of each decision:
@@ -65,6 +65,7 @@ The column "Basis" gives the reason of each decision:
 | D-304 | Only the user account of the controller can open the directory of the control sockets. | A person who can open a control socket can send commands to the host without a login. Design rule 3. | TRN-54 and TRN-55 of Transport. | Decided 2026-12-28 |
 | D-305 | When the controller closes a link, it tells each terminal client. | Without a message, a terminal looks like a terminal of a silent program. Design rule 10. | TRN-57 of Transport. | Decided 2026-12-28 |
 | D-306 | The busy connections divide 1 MiB of unconfirmed data between them, and each one can always use 32 KiB. The total can thus be more than 1 MiB. | Two texts gave a different meaning to the limit of 1 MiB. Without a minimum, a connection becomes too slow. | TRN-46 of Transport. | Decided 2026-12-28 |
+| D-320 | Ubuntu 26.04 is the default operating system image of a workspace. The platform of the machine of the person and of a host is a different subject. | Decision of the orchestrator. | Table 2 of Projects. Section 4.1 of Images. | Decided 2026-12-28 |
 
 ## 3. Workspaces
 
@@ -154,10 +155,11 @@ The column "Basis" gives the reason of each decision:
 | D-137 | The secrets of a project do not go to a host with the login policy off. A secret that the harness uses is a key and still goes there. | Recommendation of the open item. LGN-19 of Logins gives the exception. | PRJ-60 to PRJ-62 of Projects. | Decided 2026-12-28 |
 | D-138 | The minimum is 1024 MiB of memory and 256 processes. | Recommendation of the open item. | PRJ-9 of Projects. Table 1 of Projects. | Decided 2026-12-28 |
 | D-139 | The window keeps the server token only in the session storage of its tab. | Components let the local storage keep only view preferences and text, and no requirement gave a location for the token. Design rule 3. | CMP-43 of Components. | Decided 2026-12-28 |
-| D-298 | A secret range has a maximum of 100 secrets of 64 KiB. The controller refuses a secret above a limit. | Decision of the orchestrator. Recommendation of the list of open items. Design rule 11. | PRJ-64 and PRJ-65 of Projects. | Decided 2026-12-28 |
+| D-298 | A project has a maximum of 100 secrets, and one secret has a maximum of 64 KiB. The controller refuses a secret above a limit. | Decision of the orchestrator. Recommendation of the list of open items. Design rule 11. | PRJ-64 and PRJ-65 of Projects. | Decided 2026-12-28 |
 | D-307 | A controller removes a room or an assessment container only if it knows that it owns the container. | A second controller can use the same host. Design rule 7. | CMP-39 of Components. | Decided 2026-12-28 |
 | D-308 | An error in one request does not stop the other requests. | Design rule 12. | CMP-38 of Components. | Decided 2026-12-28 |
 | D-309 | With an absent or empty server token, the server refuses each access. | An empty file must not switch the protection off. Design rule 3. | CMP-37 of Components. | Decided 2026-12-28 |
+| D-319 | All secrets that one workspace gets, also those of all projects, have a maximum of 1 MiB together. The controller refuses a secret that breaks a limit when the person sets it, and names the limit. | The operating system limits the environment of a new process. On Linux, the usual limit is approximately 2 MiB with the arguments. | PRJ-65 and PRJ-66 of Projects. | Decided 2026-12-28 |
 
 ## 5. Agents
 
@@ -357,7 +359,7 @@ The column "Basis" gives the reason of each decision:
 | D-38 | Mindhead needs no account and no server of its maker, and sends no data about use. The release check is the only new automatic contact, and its default value is off. | The product operates on the machines of the person. Practice of tools that a person operates on machines of the person. | PRD-7 to PRD-10 and PRD-37 of Product definition. | Decided 2026-12-28 |
 | D-267 | The clients show the text of Mindhead in English only. | Recommendation of the open item. Design rule 15. | PRD-40 of Product definition. CLS-56 of Client state. | Decided 2026-12-28 |
 | D-268 | The product is for one person on one machine, with hosts of that person. A team is not a user, and the first complete case has no functions for a team. Two controllers on one host must still not cause damage to each other. | Decision of the orchestrator. Recommendation of the open item for two persons on one host. | PRD-1 and PRD-6 of Product definition. Sections 4.3 and 4.6 of Product definition. | Decided 2026-12-28 |
-| D-269 | The platform of the first complete case is Ubuntu 24.04 LTS on x64, for the machine of the person and for a host. Each other Linux distribution is `experimental`. | Recommendation of the open item. Design rule 15. The system is a usual test target of build services, and its packages have Podman 4.9. | PRD-21, PRD-22, PRD-24 and PRD-25 of Product definition. Table 5 of Product definition. | Decided 2026-12-28 |
+| D-269 | The platform of the first complete case is Ubuntu 24.04 LTS or newer on x64, for the machine of the person and for a host. Each other Linux distribution is `experimental`. | Recommendation of the open item. Design rule 15. The system is a usual test target of build services, and its packages have Podman 4.9. | PRD-21, PRD-22, PRD-24 and PRD-25 of Product definition. Table 5 of Product definition. | Decided 2026-12-28 |
 | D-270 | The minimum versions are Podman 4.9 and Docker 27.1. Each engine has one test target. | Recommendation of the open item. Design rule 11. | PRD-26 of Product definition. Table 5 of Product definition. | Decided 2026-12-28 |
 | D-271 | The minimum version of the browser is the two newest main versions of the Chromium engine at the date of the release. The window tells the person if the browser is not `supported`. | Recommendation of the open item. Design rule 10. | PRD-23 and PRD-39 of Product definition. Table 5 of Product definition. | Decided 2026-12-28 |
 | D-272 | Claude Code is the harness of the first complete case. Codex is the second harness. | Decision of the orchestrator. Recommendation of the open item. | PRD-29 and PRD-31 of Product definition. Table 5 of Product definition. | Decided 2026-12-28 |

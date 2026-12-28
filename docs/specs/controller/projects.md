@@ -258,6 +258,10 @@ A value in the arguments of a command stays in the history of the shell, and eac
 An agent can read each secret of its workspace and can send it to each destination that the network mode permits.
 Mindhead cannot prevent this. The person limits the damage with a key that has few permissions.
 
+The operating system limits the environment and the arguments of a new process. On Linux, the usual limit is approximately 2 MiB for all of them together.
+Above this limit, the process does not start. Thus the secrets of one workspace have a total limit, and the other variables have sufficient space.
+The controller examines the limit when the person sets a secret, because a failure at a later start is more difficult to understand.
+
 An administrator of a host can also read the secrets of the workspaces there.
 A person sets the login policy of a host to off because the person does not trust this administrator.
 The secrets of a project then do not go to that host. The keys for the harness still go there, as LGN-19 of Logins tells.
@@ -349,8 +353,14 @@ LFC-36 of Lifecycle limits the project settings that come from label data.
 ### Secrets
 
 - **PRJ-31** The controller must refuse a secret name that does not match `^[A-Za-z_][A-Za-z0-9_]*$` or that table 4 contains.
-- **PRJ-64** The controller must keep up to 100 secrets of 64 KiB for each secret range.
-- **PRJ-65** The controller must refuse a secret above a limit of PRJ-64, give the limit and keep the earlier secrets.
+- **PRJ-64** The controller must keep up to 100 secrets for each project, and up to 64 KiB for each secret.
+- **PRJ-66** All secrets that one workspace gets, also those of all projects, must have at most 1 MiB together.
+- **PRJ-65** If a secret breaks a limit when a person sets it, the controller must refuse it and name the limit.
+
+The size of a secret is the size of its name and its value.
+For PRJ-66, the controller calculates the total for each project and each harness: the secrets of the project, and the secrets of all projects that the harness uses.
+After a refusal, the earlier secrets stay the same.
+
 - **PRJ-32** The controller must refuse an empty secret value.
 - **PRJ-33** For a secret, the server must send only the name, the secret range and the change time to a client.
 - **PRJ-35** The controller must send a secret of one project only to workspaces of that project.
@@ -418,7 +428,8 @@ The procedures use a controller, an engine and a local git server with one repos
 | PRJ-26 | Write the name `alow` in the file. Make sure that the client shows this name. |
 | PRJ-27, PRJ-28 | Add an unknown name to the file, then change a preference with the CLI. Stop the controller during many such writes. Make sure that the file is always complete and has the unknown name. |
 | PRJ-31, PRJ-32 | Set secrets with the names `1A`, `A-B`, `PATH` and `LD_PRELOAD`, and one with an empty value. Make sure that the controller refuses each one. |
-| PRJ-64, PRJ-65 | Set 100 secrets for a project, one of them with a value of 64 KiB. Make sure that each one is there. Set one more secret. Then change the value of a secret to 64 KiB plus 1 byte. Make sure that the controller refuses the two, gives the limit and keeps the earlier values. |
+| PRJ-64, PRJ-65 | Set 100 secrets for a project, one of them with a name and a value of 64 KiB together. Make sure that each one is there. Set one more secret. Then make the secret of 64 KiB larger by 1 byte. Make sure that the controller refuses the two, names the limit and keeps the earlier values. |
+| PRJ-65, PRJ-66 | Set secrets of 1000 KiB together for a project. For all projects, set a secret of 24 KiB that the harness uses. Start a workspace. Make sure that its harness starts with all these secrets. Make the secret for all projects larger by 1 byte. Then add a small secret to the project. Make sure that the controller refuses the two, and that each message names the limit of 1 MiB. |
 | PRJ-33 | Set a secret with a known text. Record all data from the server to a window. Make sure that the text is absent. |
 | PRJ-35 to PRJ-37 | Set secrets with the same names for two projects and for all projects. Read the environment of a harness in each project. Make sure that each value obeys the three requirements. |
 | PRJ-60 to PRJ-62 | Set the login policy of a host to off. Give a project a key that its harness uses and a different secret. Start one workspace as a person and one as an agent. Make sure that the two workspaces get only the key. Make sure that the client and the answer to the agent name the other secret. |

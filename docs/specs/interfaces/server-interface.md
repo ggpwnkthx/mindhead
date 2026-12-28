@@ -562,7 +562,7 @@ Table 13: Logins, secrets, use and harnesses
 | `git.login` | Store a token for a git host | Address, token and optional user name | The account without the token | External | GIT-13 and GIT-16 of Git flow |
 | `service.put` | Add or change a provider definition | Name, protocol, address, models and optional key | The provider definition | Record | CLI-34 of Command line |
 | `service.delete` | Delete a provider definition | Provider | Confirmation | Record | CLI-34 of Command line |
-| `secret.set` | Store a secret | Secret range, name and value | Name and change time | Record | PRJ-31 to PRJ-38, PRJ-64 and PRJ-65 of Projects |
+| `secret.set` | Store a secret | Secret range, name and value | Name and change time | Record | PRJ-31 to PRJ-38, PRJ-64 to PRJ-66 of Projects |
 | `secret.delete` | Delete a secret | Secret range and name | Workspaces with the old value | Record | PRJ-38 of Projects |
 | `usage.refresh` | Ask the providers for their usage | Optional provider | Usage figures with their time | External | USG-13 to USG-18 of Usage |
 | `usage.bias` | Set the preference for a provider | Provider and preference | The preference | Record | USG-36 to USG-39 of Usage |

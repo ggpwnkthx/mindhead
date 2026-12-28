@@ -286,7 +286,7 @@ Table 6: Usage, logins and secrets
 | `login remove <name>` | Deletes a provider definition. | CLI-34 |
 | `login share <name> [--project] [--for harnesses] [--models on/off] [--off]` | Changes which projects and harnesses get a login. | LGN-13 and LGN-15 of Logins |
 | `logout <name>` | Deletes a login and its copies in the workspaces. | LGN-27 of Logins |
-| `secret set <name> [--project]`, `secret rm <name> [--project]` | Stores or deletes a secret. The value comes from the terminal or from standard input. | PRJ-31 to PRJ-38, PRJ-64 and PRJ-65 of Projects |
+| `secret set <name> [--project]`, `secret rm <name> [--project]` | Stores or deletes a secret. The value comes from the terminal or from standard input. | PRJ-31 to PRJ-38, PRJ-64 to PRJ-66 of Projects |
 
 Table 7: Skills and harnesses
 

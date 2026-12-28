@@ -318,8 +318,8 @@ Table 5: The supported platforms and the first complete case
 
 | Row | Item in the first complete case | Minimum version | Items that come later through the same level tests |
 | --- | --- | --- | --- |
-| Machine of the person | Linux on x64 | Ubuntu 24.04 LTS | Other Linux distributions on x64, Linux on arm64, macOS on arm64, macOS on x64 |
-| Host | Linux on x64, as the local machine and as a remote host through SSH | Ubuntu 24.04 LTS | Other Linux distributions on x64, Linux on arm64 |
+| Machine of the person | Linux on x64 | Ubuntu 24.04 LTS or newer | Other Linux distributions on x64, Linux on arm64, macOS on arm64, macOS on x64 |
+| Host | Linux on x64, as the local machine and as a remote host through SSH | Ubuntu 24.04 LTS or newer | Other Linux distributions on x64, Linux on arm64 |
 | Engine | Rootless Podman and rootful Docker | Podman 4.9 and Docker 27.1 | Rootful Podman, rootless Docker, Podman on macOS |
 | Browser | A browser with the Chromium engine on a desktop system | The two newest main versions at the date of the release | Firefox, Safari, browsers on phones |
 | Harness | Claude Code | Each version that passed the harness tests of HRN-19 of Harnesses | Codex, then each other harness |
