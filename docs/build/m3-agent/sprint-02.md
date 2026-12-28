@@ -168,7 +168,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `openBrowser` in `src/cli/browser.ts`: `openBrowser(url: string, tab: boolean, env: Record<string, string | undefined>): Promise<Outcome<true, "no-browser">>`
 - Uses:
   - `notKnown` in `src/shared/known.ts`: `notKnown(cause: string): Known<never>` (M1-S2-T02)
-  - `HostView` in `src/shared/host-view.ts`: `type HostView = { id: string; name: string; state: string; cause?: string; hint?: string; lastGoodCheck?: number; engine: Known<string>; containerCount: Known<number>; load: HostLoadView; warnings: string[] }` (M1-S2-T13)
+  - `HostView` in `src/shared/host-view.ts`: `type HostView = { id: string; name: string; state: string; cause?: string; hint?: string; lastGoodCheck?: number; engine: Known<string>; containerCount: Known<number>; load?: HostViewLoad; warnings: string[] }` (M1-S2-T13)
   - `hostLines` in `src/shared/host-view.ts`: `hostLines(view: HostView, now: number): string[]` (M1-S2-T13)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `login.code` in `src/shared/api/login.ts`: `login.code({}): { code: string }` (M3-S1-T06)
@@ -278,7 +278,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `CliBench` in `src/testing/cli-bench.ts`: `type CliBench = { client: ApiClient; run(argv: string[], options?: { answers?: string[]; terminal?: boolean; stdin?: string; cwd?: string }): Promise<{ exitCode: number; stdout: string; stderr: string }>; stop(): Promise<void> }`
   - `Delivery` in `src/shared/api/delivery.ts`: `type Delivery = { status: "sent" | "waits" | "started" | "failed" | "maybe"; queueId?: string; position?: number; cause?: string }`
 - Uses:
-  - `HOST` in `src/shared/records/hosts.ts`: `const HOST: RecordKind<HostRecord> // key [hostId]` (M0-S3-T02)
+  - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
   - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
   - `apiErrorSchema` in `src/shared/api/errors.ts`: `const apiErrorSchema: z.ZodType<ApiError>` (M3-S1-T04)
@@ -345,7 +345,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `readRepository` in `src/cli/repository.ts`: `readRepository(cwd: string, clock: Clock): Promise<Outcome<Found<Repository>, "git-failed">>`
 - Uses:
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M1-S5-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `CommandResult` in `src/cli/command.ts`: `type CommandResult = { kind: "success" | "wait"; data: unknown; text: string } | { kind: "failure" | "not-known"; error: ApiError }` (M3-S2-T01)
   - `commandFailure` in `src/cli/command.ts`: `commandFailure(code: ErrorCode, what: string, cause: string): CommandResult` (M3-S2-T01)
 
@@ -399,9 +399,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Check` in `src/shared/api/hosts.ts`: `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }`
   - `hostHandlers` in `src/controller/hosts/calls.ts`: `hostHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
-  - `examineHost` in `src/controller/hosts/examination.ts`: `examineHost(access: HostAccess, records: HostRecords, hostId: string): Promise<Outcome<HostFacts, "no_engine_answers">>` (M1-S2-T05)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; mark?: Known<string> }` (M1-S2-T08)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, string>>; change(hostId, change): Promise<Outcome<HostRecord, string>>; status(hostId): HostStatus; view(hostId): Outcome<HostView, string>; remove(hostId): Promise<Outcome<{ stays }, string>> }` (M1-S4-T11)
+  - `examineHost` in `src/controller/hosts/examination.ts`: `examineHost(access: HostAccess, records: HostRecords, hostId: string): Promise<Outcome<HostFacts, ExaminationFailure>>` (M1-S2-T05)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status, access, startChecks, stopChecks, view and remove have their own member signatures` (M1-S4-T11)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
@@ -415,9 +415,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `src/shared/api/hosts.ts`, define the four methods with `defineMethod`. The class of `host.update` is `record`, and that of the others is `host`.
-2. In `host-service.ts`, add `examine(hostId: string): Promise<Outcome<HostStatus, "not_found">>` to `HostService`. It calls `examineHost` with the access of the host, stores the new status and returns it, also for a failed examination.
-3. In `src/controller/hosts/calls.ts`, export `hostHandlers`. `host.add`, `host.update` and `host.remove` call `add`, `change` and `remove` of `controller.hosts`, and answer with `hostObject` or with the objects that stayed.
-4. Map the reasons with `withCode`: `name_in_use` gives `name-in-use`; `target_in_use`, `same_engine`, `host_in_use`, `has_workspaces` and `used_by_projects` give `object-in-use`; `local_host` gives `state-not-permitted`; `not_found` gives `object-not-known`; each other `HostRefusal` gives `parameter-not-valid`.
+2. In `host-service.ts`, add `examine(hostId: string): Promise<Outcome<HostStatus, "not_found">>` to `HostService`. It calls `examineHost` with the result of `access`, stores the new status and returns it, also for a failed examination.
+3. In `src/controller/hosts/calls.ts`, export `hostHandlers`. `host.add`, `host.update` and `host.remove` call `add`, `change` and `remove` of `controller.hosts`, and answer with `hostObject`, or for `remove` with one entry of `stayed` for each entry of `stays` whose `result` is `stays`: its `object` as `name`, and its `cause`.
+4. Map the reasons with `withCode`: `name_in_use` gives `name-in-use`; `target_in_use`, `same_engine`, `host_in_use`, `in_use`, `has_workspaces` and `used_by_projects` give `object-in-use`; `local_host` gives `state-not-permitted`; `not_found` and `absent` give `object-not-known`; `not_saved`, `no_free_identifier` and `bad_record` give `store-not-writable`; all others give `parameter-not-valid`.
 5. `host.probe` calls `examine` and gives five checks in this sequence: `engine`, `seccomp`, `user-namespaces`, `control-groups` and `processor`. A fact that is known and good is `ok`, one that is known and bad is `fail`, and one that is not known is `not known` with its cause. Without an answer of the engine, all five are `not known`.
 6. `deep: true` gives `failure("function-not-available", ...)` until M6-S4. Add `hostHandlers` to `productHandlers`.
 
@@ -518,8 +518,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `projectHandlers` in `src/controller/projects/calls.ts`: `projectHandlers(controller: Controller): Map<string, Handler>`
   - `flattenPatch` in `src/controller/projects/calls.ts`: `flattenPatch(patch: object): Record<string, unknown>`
 - Uses:
+  - `ProjectService.set` in `src/controller/projects/project-service.ts`: `set(caller: ActionCaller, projectId: string, values: Record<string, unknown>, signal?: AbortSignal): Promise<Outcome<StoredProject, SetRefusal>>` (M1-S5-T05b)
+  - `ProjectService.add` in `src/controller/projects/project-service.ts`: `add(caller: ActionCaller, input: { source: string; name?: string; mainBranch?: string; settings?: Record<string, unknown> }, signal?: AbortSignal): Promise<Outcome<StoredProject, AddRefusal | "not_permitted">>` (M1-S5-T05b)
+  - `PROJECT_FIELDS` in `src/shared/project-fields.ts`: `const PROJECT_FIELDS: Readonly<Record<ProjectSettingKey, string>>` (M3-S1-T08d)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; default: unknown }[] // key is the path of the field in the type Project, for example defaults.limits.pids` (M1-S5-T05)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>` (M3-S1-T08)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
@@ -531,10 +533,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `src/shared/api/projects.ts`, define `project.add` (class `external`, `unanswered: "origin-no-answer"`) and `project.update` (class `record`).
-2. In `src/controller/projects/calls.ts`, export `flattenPatch`. It gives one entry for each value of the patch. The key is the path of the field with points, as in `PROJECT_SETTINGS`, for example `defaults.host` or `defaults.egress.mode`. A list is one value.
-3. Export `projectHandlers`. `project.add` calls `add` of `controller.projects` with the caller `{ kind: "person" }`. If the call has `host`, `harness` or `egress`, call `set` with these values after it. A refused value then removes nothing: the project stays with its defaults, and the answer is the failure.
+2. In `src/controller/projects/calls.ts`, export `flattenPatch`. It gives one entry for each value of the patch. The key is the setting whose path `PROJECT_FIELDS` has, for example `pids` for `defaults.limits.pids`. A path without a setting is its own key. A list is one value.
+3. Export `projectHandlers`. `project.add` calls `add` of `controller.projects` with the caller `{ kind: "person" }`. Its input `settings` has `host`, `harness`, `networkMode` and `allow` for the values that the call has. The service checks them before it makes a project, thus a refused value leaves no project.
 4. `project.update` calls `set` with the caller `{ kind: "person" }` and the entries of `flattenPatch`. An unknown key gives `parameter-not-valid`. The answer is `projectObject`.
-5. Map the reasons with `withCode`: `name_in_use` gives `name-in-use`; `not_permitted`, `name_not_valid`, `source_not_valid`, `source_has_login`, `no_directory`, `no_repository`, `no_commit`, `main_branch_needed` and `main_branch_absent` give `parameter-not-valid`; `git_refused` and `git_absent` give `origin-refused`; `not_found` gives `object-not-known`.
+5. Map the reasons with `withCode`: `name_in_use` gives `name-in-use`; `not_found` gives `object-not-known`; `not_saved` gives `store-not-writable`; `host_not_online` gives `engine-no-answer`; each reason of `EngineRefusal` gives `engine-refused`, and each of `GitRefusal` gives `origin-refused`. All others are values that are not permitted: they give `parameter-not-valid`.
 6. Add `projectHandlers` to `productHandlers`. `examine` of `project.add` looks for a project with the same source and gives its `projectObject`, or `ABSENT`.
 
 **Tests**
@@ -569,7 +571,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `PROJECT_COMMANDS` in `src/cli/commands/project.ts`: `const PROJECT_COMMANDS: CommandSpec[]`
 - Uses:
-  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; default: unknown }[] // key is the path of the field in the type Project, for example defaults.limits.pids` (M1-S5-T05)
+  - `PROJECT_FIELDS` in `src/shared/project-fields.ts`: `const PROJECT_FIELDS: Readonly<Record<ProjectSettingKey, string>>` (M3-S1-T08d)
+  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
   - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16` (M3-S1-T10)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
@@ -582,7 +585,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 1. In `project.ts`, export `PROJECT_COMMANDS` and add it to `COMMANDS`. `project add <address or directory> [--name] [--host] [--harness] [--network mode]` makes a path of an existing directory absolute, and sends `project.add` with a time limit of 600000 ms, because the first copy can be large.
 2. `--network` accepts `public`, `allowlist` and `open` and goes into `egress: { mode, allow: [] }`. Another value is a usage failure. Without the option, send no `egress`: the controller then uses `public` (PRJ-52). `--host` takes a name and sends the identifier that `selectHost` gives.
 3. After a success, print the lines `Project: <name>`, `Main branch: <branch>` and `Network mode: <mode>`.
-4. `project set <project> <options>` has the options of `PROJECT_SETTINGS`, and makes its `options` from this list. Each given value goes to the field of the patch that `key` names.
+4. `project set <project> <options>` has the options of `PROJECT_SETTINGS`, and makes its `options` from this list. Each given value goes to the field of the patch at the path that `PROJECT_FIELDS` has for its `key`.
 5. The form of a value: `on` and `off` become `true` and `false`; `--allow` and `--ports` are lists with commas; `--memory`, `--cpus`, `--pids`, `--test-limit` and `--ports` are numbers, and a text that is not a number is a usage failure. An empty value sends `null`, which means the default.
 6. `project set` without an option is a usage failure. After a success, print one line `<label>: <value>` for each changed setting.
 
@@ -622,18 +625,18 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace`
   - `workspace.pin` in `src/shared/api/workspaces.ts`: `workspace.pin({ id: string; pinned?: boolean }): null`
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>`
-  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }`
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { id?: string; projectId: string; hostId: string; name?: string; taskPrompt: string; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; base?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }`
 - Uses:
+  - `benchController` in `src/testing/test-controller.ts`: `benchController(bench: LifecycleBench): Promise<{ controller: Controller; stop(): Promise<void> }>` (M3-S1-T08c)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `WORKSPACE` in `src/shared/records/projects.ts`: `const WORKSPACE: RecordKind<WorkspaceRecord> // key [workspaceId]` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
   - `valuesForWorkspace` in `src/controller/projects/workspace-values.ts`: `valuesForWorkspace(request: Partial<WorkspaceValues>, project: ProjectRecord): WorkspaceValues` (M1-S5-T06)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>` (M3-S1-T08)
-  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(view: WorkspaceView): Workspace` (M3-S1-T10)
+  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(controller: Controller, view: WorkspaceView): Workspace` (M3-S1-T10)
   - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
   - `viewsOf` in `src/controller/components/workspace-access.ts`: `viewsOf(controller: Controller): WorkspaceView[]` (M3-S1-T08b)
 
@@ -641,10 +644,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `src/shared/api/workspaces.ts`, define `workspace.create` (class `host`) and `workspace.pin` (class `record`).
-2. In `src/shared/records/projects.ts`, add to `WORKSPACE` the optional fields `operationId` (32 hexadecimal digits), `createdAt` and `pinnedAt`. `pinnedAt` takes the place of `pinned`: an entry with `pinned: true` and without a time counts as a pin with the time 0. They are an addition to the specification.
-3. In `create-workspace.ts`, add the optional field `operation` to `CreateInput`. `makeWorkspaceRecord` stores it as `operationId`, and `clock.now()` as `createdAt`, in the transaction that makes the record. It stays the only function that makes a record.
+2. In `src/shared/records/projects.ts`, add to the schema of `workspaceKind` the optional fields `operationId` (32 hexadecimal digits), `createdAt` and `pinnedAt`. `pinnedAt` takes the place of `pinned`: an entry with `pinned: true` and without a time counts as a pin with the time 0. They are an addition to the specification.
+3. In `create-workspace.ts`, add the optional fields `id` and `operation` to `CreateInput`. The other fields stay. A given `id` is the identifier of the workspace; without it, `makeWorkspaceRecord` makes one as before. `makeWorkspaceRecord` stores it as `operationId`, and `clock.now()` as `createdAt`, in the transaction that makes the record. It stays the only function that makes a record.
 4. In `src/controller/lifecycle/calls.ts`, export `lifecycleHandlers`. `workspace.create` calls `makeWorkspaceRecord` with the prompt, `base` as `branch`, the host of the call or of `valuesForWorkspace`, and the other values as `values`. Then it runs `startWorkspace` with `first_start` in `runBackgroundTask` with the name `start:<id>`, and answers with `workspaceObject`.
-5. Map the reasons of `makeWorkspaceRecord` with `withCode`: `name_in_use` gives `name-in-use`; `invalid` and `name_not_valid` give `parameter-not-valid`; `no_base_commit` gives `origin-no-answer`; `settings_not_correct` and `setting_not_correct` give `settings-not-valid`.
+5. Map the reasons of `makeWorkspaceRecord` with `withCode`: `invalid` gives `parameter-not-valid`; `not_found`, `host_absent` and `project_absent` give `object-not-known`; `no_base_commit` gives `origin-no-answer`; `setting_not_correct` gives `settings-not-valid`; `host_not_online` gives `engine-no-answer`; each other `StartRefusal` gives `state-not-permitted`.
 6. `examine` of `workspace.create` looks for the workspace whose `operationId` is `context.operation`. It gives its `workspaceObject`, or `ABSENT`. If its state is `creating`, the continuation of the controller start does the rest.
 7. `workspace.pin` writes `pinnedAt` with `clock.now()`, or removes it for `pinned: false`. An unknown workspace gives `object-not-known`. Let `workspaceObject` give `pinnedAt`. Add `lifecycleHandlers` to `productHandlers`.
 
@@ -652,7 +655,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-16: workspace.create answers before the start is complete` | `src/controller/lifecycle/calls.test.ts` | On `startTestController` with `programs` of a fake engine whose rules all have `hang: true`, the call gives a `Workspace` with `state: "creating"` and the given name and host. `viewsOf` has one more entry. |
+| `CLI-16: workspace.create answers before the start is complete` | `src/controller/lifecycle/calls.test.ts` | On `benchController` with a bench that holds the engine command `create`, the call gives a `Workspace` with `state: "creating"` and the given name and host. `viewsOf` has one more entry. |
 | `CLI-16: a repeat after an interruption makes no second workspace` | same | The test calls `makeWorkspaceRecord` with `operation: O`, puts the record `OPERATION` with the state `intended` for O into the store, and sends `workspace.create` with O. The answer has the identifier of the first workspace, and the store has one workspace. |
 | `CLI-17: a pin has its time and goes away` | same | `workspace.pin` gives `pinnedAt` equal to the time of the `TestClock` in `state`. With `pinned: false`, the field is absent. |
 
@@ -753,9 +756,10 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `effectHandlers` in `src/controller/server-interface/effects.ts`: `effectHandlers(controller: Controller): Map<string, Handler>`
   - `Controller.effects` in `src/controller/components/start-controller.ts`: `controller.effects: Effects`
 - Uses:
+  - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>` (M0-S2-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `newShortId` in `src/shared/records/identifiers.ts`: `newShortId(ids: IdSource): string` (M0-S3-T01)
-  - `CONFIRMATION_REQUEST` in `src/shared/records/texts.ts`: `const CONFIRMATION_REQUEST: RecordKind<{ method: string; parameters: unknown; effectIdentifier: string; endsAt: number; decision?: "approved" | "refused"; actor?: string; reason?: string }> // key [requestId]` (M0-S3-T07)
+  - `confirmationRequestKind` in `src/shared/records/texts.ts`: `const confirmationRequestKind: RecordKind<ConfirmationRequestRecord>` (M0-S3-T07c)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
@@ -769,7 +773,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 3. In `effects.ts`, export `Effects`. `register` keeps the read function of a method. A second one for the same method throws a `Bug`. `get` calls it and adds the identifier. A method without an entry gives `failure("parameter-not-valid", "The method <method> has no effect to confirm.")`.
 4. `check` reads the effect again. A different identifier gives `failure("effect-changed", "The effect changed after the question.")`. A `failure` and an `unknown` of the read stay as they are.
 5. In `start-controller.ts`, add the field `effects` with one new `Effects` to `Controller`.
-6. Export `effectHandlers` and add it to `productHandlers`. `effect.get` calls `get`. `confirmation.add` writes the record `CONFIRMATION_REQUEST` with a new identifier of `newShortId`, the method, the parameters, the effect identifier and `endsAt`, which is `clock.now() + 86400000`. It does no operation.
+6. Export `effectHandlers` and add it to `productHandlers`. `effect.get` calls `get`. `confirmation.add` writes a record of `confirmationRequestKind` with `Store.put`: a new identifier of `newShortId`, the method, `parameters`, the effect identifier and `endsAt`, which is `clock.now() + 86400000`. The answer gives `endsAt` as `expiresAt`. It does no operation.
 
 **Tests**
 
@@ -864,39 +868,39 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `answerOrContinue` in `src/controller/lifecycle/calls.ts`: `answerOrContinue(controller: Controller, name: string, task: () => Promise<Outcome<unknown>>): Promise<Outcome<null>>`
   - `processesThatEnd` in `src/controller/lifecycle/restart.ts`: `processesThatEnd(link: WorkspaceLink): Promise<Outcome<string[]>>`
 - Uses:
+  - `Controller.effects` in `src/controller/components/start-controller.ts`: `controller.effects: Effects` (M3-S2-T09)
+  - `benchController` in `src/testing/test-controller.ts`: `benchController(bench: LifecycleBench): Promise<{ controller: Controller; stop(): Promise<void> }>` (M3-S1-T08c)
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { supervisor?: SupervisorScript; hosts?: number }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `archiveWorkspace` in `src/controller/lifecycle/marks.ts`: `archiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ archived: true; stopped: Outcome<true> }>>` (M2-S7-T15)
-  - `unarchiveWorkspace` in `src/controller/lifecycle/marks.ts`: `unarchiveWorkspace(store: Store, workspaceId: string): Promise<Outcome<true>>` (M2-S7-T15)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `archiveWorkspace` in `src/controller/lifecycle/marks.ts`: `archiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ archived: true; stopped: Outcome<true> }, string>>` (M2-S7-T15)
+  - `unarchiveWorkspace` in `src/controller/lifecycle/marks.ts`: `unarchiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, string>>` (M2-S7-T15)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `restartWorkspace` in `src/controller/lifecycle/restart.ts`: `restartWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "running" }, string>>` (M2-S8-T02)
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>` (M3-S1-T08)
-  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(view: WorkspaceView): Workspace` (M3-S1-T10)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: LinkDeps); start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; sendData(frame: Frame): Outcome<true, "too_large" | "not_open"> }` (M2-S5-T07)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
-  - `Controller.effects` in `src/controller/components/start-controller.ts`: `controller.effects: Effects` (M3-S2-T09)
+  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(controller: Controller, view: WorkspaceView): Workspace` (M3-S1-T10)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** A client stops, starts, renews and archives one workspace, and gets the answer before a long sequence ends.
 
 **Steps**
 1. Define the four methods with the class `host` and `unanswered: "engine-no-answer"`. In `restart.ts`, export `processesThatEnd`. It sends the link request `others` and gives its `processes`. An answer without this list is `unknown("bad_answer", ...)`.
 2. In `calls.ts`, export `answerOrContinue`. It runs the task in `runBackgroundTask`. If the task ends in `ANSWER_WAIT_MS = 2000` on the `Clock`, give its result, with `null` for a success. Else give `success(null)`: the operation continues, and the state shows the result. The value is an addition to the specification.
-3. The handlers call `startWorkspace` with `other_start`, `stopWorkspace`, `restartWorkspace` and `archiveWorkspace` through `answerOrContinue`. `workspace.archive` with `archived: false` calls `unarchiveWorkspace` directly. Its answer is `workspaceObject`.
-4. Map the reasons with `withCode`: `archived`, `removing`, `not_permitted` and `ended_by_command` give `state-not-permitted`; `not_owner` gives `not-owner`; `not_found` gives `object-not-known`; `audit_failed` gives `audit-failed`; each reason of an engine gives `engine-refused`.
+3. The handlers call `startWorkspace` with `other_start`, `stopWorkspace`, `restartWorkspace` and `archiveWorkspace` through `answerOrContinue`. `workspace.archive` with `archived: false` calls `unarchiveWorkspace` directly. Its answer is `workspaceObject`; the `stopped` of `archiveWorkspace` is no failure of the call, because the state shows it.
+4. Map the reasons with `withCode`: `archived`, `removing`, `not_permitted` and `ended_by_command` give `state-not-permitted`; `not_owner` gives `not-owner`; `not_found` gives `object-not-known`; `host_not_online` gives `engine-no-answer`; `audit_failed` gives `audit-failed`; each reason of an engine gives `engine-refused`.
 5. `examine` of each method compares the record with the wanted state: `running` or `creating` for a start and a renew, `stopped` or `stopping` for a stop, and the mark for the archive. If it agrees, the effect is found, else `ABSENT`.
-6. Register the effect of `workspace.renew` with `controller.effects.register`: one item `container` with `replace` for each container of the workspace, and one item `process` with `stop` for each text of `processesThatEnd` on the link of `linkOf`. If the processes are not known, the effect is not known.
+6. Register the effect of `workspace.renew` with `controller.effects.register`: one item `container` with `replace` for each container of the workspace, and one item `process` with `stop` for each text of `processesThatEnd` on the link of `linkToWorkspace`. If the processes are not known, the effect is not known.
 7. The handler of `workspace.renew` calls `controller.effects.check` first, and does nothing if this is not a `success`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-18: an archived workspace does not start` | `src/controller/lifecycle/calls.test.ts` | On the parts of `makeLifecycleBench`, `workspace.start` for a workspace with the archived mark gives `failure` with `state-not-permitted`, and `engineCalls()` is empty. |
-| `CLI-18: a stop without an answer of the engine continues` | same | The rule for `stop` has `hang: true`. After `advance(2000)`, the answer is `success(null)`. The stored state is `stopping`, and after `advance(120000)` it is still `stopping`. |
+| `CLI-18: an archived workspace does not start` | `src/controller/lifecycle/calls.test.ts` | On `benchController` of a `makeLifecycleBench`, `workspace.start` for a workspace with the archived mark gives `failure` with `state-not-permitted`, and `engine.calls()` of the bench is empty. |
+| `CLI-18: a stop without an answer of the engine continues` | same | `engine.hold(["stop"])` holds the engine command. After `advance(2000)`, the answer is `success(null)`. The stored state is `stopping`, and after `advance(120000)` it is still `stopping`. |
 | `CLI-18: only the workspace of the call changes` | same | With two workspaces that run, `workspace.stop` for the first gives engine calls that contain the identifier of the first, and 0 calls that contain that of the second. |
-| `CLI-18: a renew needs the present effect` | same | The test supervisor answers `others` with `["sleep 1000"]`, then with `["sleep 1000", "vim"]`. `workspace.renew` with the first effect gives `effect-changed` and no engine call that removes a container. |
-| `LFC-57: an archive without an answer of the host sets only the mark` | same | With the host state `offline`, `workspace.archive` gives a `Workspace` with `archivedAt`, the stored state is `running`, and `engineCalls()` is empty. |
+| `CLI-18: a renew needs the present effect` | same | With `setSupervisor` and an open link, `others` has the answers `{ processes: ["sleep 1000"] }`, and then `{ processes: ["sleep 1000", "vim"] }`. `workspace.renew` with the first effect gives `effect-changed` and no engine call that removes a container. |
+| `LFC-57: an archive without an answer of the host sets only the mark` | same | The bench has `hosts: 1` and a workspace that runs, and `deps.hostOf` gives `host_not_online`. `workspace.archive` gives a `Workspace` with `archivedAt`, the stored state is `running`, and `engine.calls()` is empty. |
 | `LFC-56: the end of the archived mark starts nothing` | same | `workspace.archive` with `archived: false` gives a `Workspace` without `archivedAt`, the state `stopped`, and no engine call. |
 
 **Acceptance**
@@ -921,10 +925,15 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CLI-18
 - Read: docs/specs/interfaces/link-messages.md section 4, row `others`
-- Files: create `src/supervisor/others.ts`; create `src/supervisor/others.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: create `src/supervisor/others.ts`; create `src/supervisor/others.test.ts`; change `src/supervisor/main.ts`; change `src/supervisor/terminals.ts`
 - Gives:
+  - `othersPart` in `src/supervisor/others.ts`: `othersPart(agentPid: () => number | undefined): SupervisorPart`
+  - `Terminals.pid` in `src/supervisor/terminals.ts`: `pid(terminal: string): number | undefined`
   - `listOtherProcesses` in `src/supervisor/others.ts`: `listOtherProcesses(procDirectory: string, own: number, agentPid: number | undefined): Promise<Outcome<string[]>>`
-- Uses: none
+- Uses:
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
 
 **Goal.** The supervisor answers the link request `others` with the processes that a restart ends.
 
@@ -933,7 +942,8 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 2. Leave out the process 1, the supervisor (`own`) and its relay programs with the argument `connect`, each process of the agent terminal that has the identifier `agentPid`, and a shell (`sh`, `bash`, `zsh`) without a child process.
 3. The text of a process is its arguments with spaces between them, without control characters and cut after 200 characters. Sort the list by process identifier.
 4. If the directory is not readable, give `unknown("no_answer", ...)`, never an empty list.
-5. In `supervisor.ts`, add the handler of `others` with `/proc` and the process identifiers of the supervisor and of the agent terminal. The answer is `{ processes: string[]; drafts: [] }`. M3-S5-T06 fills `drafts`.
+5. Export `othersPart`. Its `handlers` has `others`, which calls `listOtherProcesses` with `/proc`, `process.pid` and the process of the agent terminal. The answer is `{ processes: string[]; drafts: [] }`. M3-S5-T06 fills `drafts`.
+6. In `src/supervisor/main.ts`, give it to `startSupervisor` in `parts`, with a function that calls `pid` of `Terminals` for the newest terminal that is `agent` or starts with `agent-`.
 
 **Tests**
 
@@ -1136,31 +1146,37 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `terminal.shell` in `src/shared/api/terminals.ts`: `terminal.shell({ id: string }): TerminalInfo`
   - `TerminalServerMessage` in `src/shared/api/terminals.ts`: `type TerminalServerMessage = { type: "reset"; snapshot: string; cols: number; rows: number } | { type: "ended"; exitCode?: number }`
   - `TerminalClientMessage` in `src/shared/api/terminals.ts`: `type TerminalClientMessage = { cols: number; rows: number }`
-  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "link_down">; resize(cols: number, rows: number): Promise<Outcome<true>>; detach(): void }`
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onEnd(exitCode?: number): void; onLinkClosed(): void }`
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }`
+  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "too_large" | "not_open">; resize(cols: number, rows: number): Promise<Outcome<true, string>>; detach(): Promise<void> }`
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onTerminalEnded(exitCode?: number): void; onLinkClosed(): void }`
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)`
 - Uses:
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>>; sendFrame(frame: Frame): Outcome<true, "link_down">; status(): LinkStatus }` (M2-S5-T07)
+  - `WorkspaceLink.onStateEvent` in `src/controller/transport/workspace-link.ts`: `onStateEvent(listener: (name: string, changes: StateChanges) => void): () => void` (M2-S6-T08b)
+  - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
+  - `WorkspaceLink.workspaceStatus` in `src/controller/transport/workspace-link.ts`: `readonly workspaceStatus: WorkspaceStatus` (M3-S1-T08c)
+  - `TerminalConnection` in `src/controller/transport/terminal-clients.ts`: `type TerminalConnection = { input(bytes: Uint8Array): void; detach(): Promise<void> }` (M2-S5-T12b)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<TerminalConnection, string>> } (and the members of M2-S5-T10b and M2-S5-T12b)` (M2-S6-T06b)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void; onTerminalEnded(): void }` (M2-S6-T14)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `TerminalInfo` in `src/shared/api/state.ts`: `type TerminalInfo = { id: string; title: string; kind: "agent" | "shell" | "setup" | "command"; cols: number; rows: number; running: boolean; exitCode?: number }` (M3-S1-T10)
 
 **Goal.** The controller opens a shell in a workspace, and one object of the controller carries the screen, the input and the size of a terminal.
 
 **Steps**
 1. In `terminals.ts`, define `terminal.shell` (class `host`, `unanswered: "workspace-no-answer"`) and export the schemas and types of the messages. The name `type` of the message `ended` is an addition to the specification. Bytes go in binary messages in the two directions.
-2. In `terminal-clients.ts`, let `attach` give an `OpenTerminal`. `input` sends one frame of the kind 2 on the channel of the terminal with `link.sendFrame`. `resize` sends `term.resize`. `detach` sends `term.detach` and ends no process (CMP-25).
-3. Give `TerminalClient` the size in `onScreen`, and the new function `onEnd`. Call `onEnd` one time when the event `terminals` shows that the process of the terminal ended, with its exit code.
-4. In `calls.ts`, add the handler of `terminal.shell`. It gets the link with `linkOf` and sends `term.open` with `requestChange` and `context.operation`: `{ terminal: "shell-<10 hexadecimal digits>", argv: ["bash", "-l"], env: {}, cols: 80, rows: 24, cwd: "/workspace" }`.
-5. The answer is `{ id, title: "Shell", kind: "shell", cols: 80, rows: 24, running: true }`. `examine` looks for a terminal with the operation identifier in the terminal list of the link, and gives `ABSENT` without one.
+2. In `terminal-clients.ts`, replace `TerminalConnection` by `OpenTerminal` as the result of `attach`. `input` sends one frame of the kind 2 on the channel with `link.sendData` and now gives its result. `resize` sends `term.resize` with the generation of the terminal. `detach` stays: it sends `term.detach` and ends no process (CMP-25).
+3. Give `onTerminalEnded` of `TerminalClient` the exit code. Call it one time and remove the client also when the event `terminals` shows that the process of the terminal ended, and not only for a terminal that is absent after a new `hello`. Use the state events of the link and its `workspaceStatus`.
+4. In `calls.ts`, add the handler of `terminal.shell`. It gets the link with `linkToWorkspace` and sends `term.open` with `requestChange` and `context.operation`: `{ terminal: "shell-<10 hexadecimal digits>", argv: ["bash", "-l"], env: {}, cols: 80, rows: 24, cwd: "/workspace" }`.
+5. The answer is `{ id, title: "Shell", kind: "shell", cols: 80, rows: 24, running: true }`. The 10 digits are the first ones of `context.operation`. `examine` looks for this terminal in `terminals()` of `statusOf`, and gives `ABSENT` without it. Without an open link, it gives `unknown`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CMP-25: the end of an attachment sends no close` | `src/controller/transport/terminal-clients.test.ts` | On a link to `startTestSupervisor` that answers `term.attach` with `abc`, `attach` calls `onScreen("abc", 80, 24)`. After `detach()`, `received()` has `term.detach` and no `term.close`. |
-| `CMP-25: input goes out one time` | same | `input` with the bytes of `ls` gives one frame of the kind 2. After the test stops the supervisor, `input` gives `failure` with `link_down`, and no frame goes out after the next link opens. |
+| `CMP-25: the end of an attachment sends no close` | `src/controller/transport/terminal-clients.test.ts` | On a link to `startTestSupervisor` that answers `term.attach` with the screen `abc`, `attach` with the generation 1 calls `onScreen("abc", 80, 24)`. After `detach()`, `received()` has `term.detach` and no `term.close`. |
+| `CMP-25: input goes out one time` | same | `input` with the bytes of `ls` gives one frame of the kind 2. After the test stops the supervisor, `input` gives `failure` with `not_open`, and no frame goes out after the next link opens. |
 | `CMP-25: terminal.shell opens one shell` | `src/controller/lifecycle/calls.test.ts` | `terminal.shell` gives a `TerminalInfo` with `kind: "shell"` and an `id` that matches `^shell-[0-9a-f]{10}$`. The test supervisor got one `term.open` with `argv` `["bash", "-l"]` and `cwd` `/workspace`. |
 
 **Acceptance**
@@ -1188,20 +1204,21 @@ Expected: `19 pass`, `0 fail`; exit code 0.
 - Gives:
   - `terminalRoute` in `src/server/terminal-socket.ts`: `terminalRoute(controller: Controller): SocketRoute`
 - Uses:
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `SocketRoute` in `src/server/sockets.ts`: `type SocketRoute = { open(socket: ServerSocket, query: URLSearchParams): void; message(socket: ServerSocket, data: string | Uint8Array): void; close(socket: ServerSocket): void }` (M3-S1-T07)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }` (M3-S2-T13)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)` (M3-S2-T13)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A client opens one terminal of one workspace over `/ws/terminal`, gets its screen, sends input and gets output. This is the thin form that `attach` needs.
 
 **Steps**
 1. In `terminal-socket.ts`, export `terminalRoute` for `/ws/terminal?workspace=<id>&terminal=<id>&version=<n>&client=<id>`. Register it in `serveController` with the option `sockets`.
-2. On `open`, get the link with `linkOf`. If there is no link, or the terminal is not in the terminal list of this link, close the socket with the code 1008 and the cause. Send no attach request.
-3. Call `attach` of `TerminalClients`. `onScreen` sends the JSON message `reset` first, and after it `onOutput` sends binary messages. `onEnd` sends `ended` and closes with 1000. `onLinkClosed` and an answer other than `success` close with 1011.
+2. On `open`, get the link with `linkToWorkspace`. If there is no link, or `terminals()` of `statusOf` does not have the terminal, close the socket with the code 1008 and the cause. Send no attach request.
+3. Call `attach` of `link.terminals` (the class `TerminalClients`) with the identifier and the `generation` from this list. Keep the messages that arrive before its result. `onScreen` sends the JSON message `reset` first, and after it `onOutput` sends binary messages. `onTerminalEnded` sends `ended` and closes with 1000. `onLinkClosed` and an answer other than `success` close with 1011.
 4. A binary message goes to `input` one time. If this gives a `failure`, close the socket with the code 1011. Do not send the input again.
 5. A text message is a size. If the two values are integers from 1 to 1000, call `resize`. Else ignore the message. The close of the socket calls `detach`.
 
@@ -1240,27 +1257,30 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `workspace.audit` in `src/shared/api/workspaces.ts`: `workspace.audit({ id: string }): { at: number; containers: { name: string; role: string; checks: Check[] }[] }`
   - `auditWorkspace` in `src/controller/lifecycle/start-steps.ts`: `auditWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<AuditResult, string>>`
 - Uses:
-  - `AuditCheck` in `src/controller/containers/audit-report.ts`: `type AuditCheck = { id: string; requirement: string; ok: boolean; found: string }` (M2-S2-T01)
+  - `benchController` in `src/testing/test-controller.ts`: `benchController(bench: LifecycleBench): Promise<{ controller: Controller; stop(): Promise<void> }>` (M3-S1-T08c)
+  - `auditRecorder` in `src/controller/containers/audit-record.ts`: `auditRecorder(store: Store, workspaceId: string): (result: AuditResult) => Promise<Outcome<true, string>>` (M2-S2-T08)
+  - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: AuditDeps): Audit` (M2-S2-T07)
+  - `AuditCheck` in `src/controller/containers/audit-report.ts`: `type AuditCheck = { id: string; requirement: string; state: "ok" | "fail" | "not_known"; found: string }` (M2-S2-T01)
   - `AuditResult` in `src/controller/containers/audit.ts`: `type AuditResult = { time: number; passed: boolean; containers: { name: string; role: ContainerRole; checks: AuditCheck[] }[] }` (M2-S2-T07)
-  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { supervisor?: SupervisorScript; hosts?: number }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Found<StoredAudit>` (M2-S2-T08)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `Check` in `src/shared/api/hosts.ts`: `type Check = { id: string; label: string; result: "ok" | "fail" | "not known"; cause?: string }` (M3-S2-T06)
 
 **Goal.** A client lets the controller do the audit of a workspace again and gets a result for each check.
 
 **Steps**
 1. Define `workspace.audit` with the class `host` and `unanswered: "engine-no-answer"`.
-2. In `start-steps.ts`, move the body of the step `audit` into the exported function `auditWorkspace`. It does the audit of all containers of the workspace, stores the result, and gives the result of `readLastAudit` also when a check failed. The step gives `failure("audit_failed", ...)` if `passed` is `false`, as before.
+2. In `start-steps.ts`, move the body of the step `audit` into the exported function `auditWorkspace`. It does the audit of all containers with `createAudit`, whose `record` stores the result with `auditRecorder` and keeps it. It gives this `AuditResult` also when a check failed. The step gives `failure("audit_failed", ...)` if `passed` is `false`, as before.
 3. In `calls.ts`, add the handler of `workspace.audit`. It works only for the stored state `running`; each other state gives `state-not-permitted`. It calls `auditWorkspace`.
-4. Each `AuditCheck` becomes a `Check`: `id` and `label` are its `id`, `ok: true` gives `ok`, and `ok: false` gives `fail` with `found` as the cause. A `found` that starts with `not known` gives `not known`. Nothing else gives `ok`.
+4. Each `AuditCheck` becomes a `Check`: `id` and `label` are its `id`. The state `ok` gives `ok`, `fail` gives `fail`, and `not_known` gives `not known`. The last two have `found` as the cause.
 5. `examine` gives `ABSENT`: an audit that was interrupted runs again, because it changes no object.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-20: workspace.audit gives each check` | `src/controller/lifecycle/calls.test.ts` | On `makeLifecycleBench` with a workspace that runs and a correct engine report, `containers[0].role` is `workspace`, each `result` is `ok`, and `readLastAudit` has the time `at`. |
-| `CLI-20: a check without an answer is not known` | same | The rule for `inspect` has `hang: true`. After `advance(60000)`, no check has `ok`, and the check `kernel-report` or the check of the container has `not known` with a cause. |
+| `CLI-20: workspace.audit gives each check` | `src/controller/lifecycle/calls.test.ts` | On `benchController` with a workspace that runs and `engine.answer` for `inspect` with a correct report, `containers[0].role` is `workspace`, each `result` is `ok`, and `readLastAudit` has the time `at`. |
+| `CLI-20: a check without an answer is not known` | same | `engine.answer(["inspect"], unknown("timeout", "x"))`: no container has only checks with `ok`, and the check `container` has `not known` with a cause that is not empty. |
 | `CLI-20: a workspace that is stopped has no audit` | same | The stored state `stopped` gives `failure` with `state-not-permitted`, and no engine call. |
 
 **Acceptance**

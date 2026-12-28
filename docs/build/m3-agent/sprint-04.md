@@ -99,7 +99,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean`
 - Uses:
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal }` (M3-S4-T01)
-  - `AGENT_STATES` in `src/controller/transport/workspace-status.ts`: `const AGENT_STATES = ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"] as const` (M2-S5-T13b)
+  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M2-S5-T13b)
 
 **Goal.** Terminal activity and screen text can change a state to `unknown` and can never say that the agent is ready.
 
@@ -143,14 +143,18 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: AST-13
 - Read: docs/specs/agents/agent-status.md section 4.4
-- Files: change `src/supervisor/terminals.ts`; change `src/supervisor/agent-status/agent-run.ts`; change `src/supervisor/agent-status/agent-run.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: change `src/supervisor/terminals.ts`; change `src/supervisor/agent-status/agent-run.ts`; change `src/supervisor/agent-status/agent-run.test.ts`
 - Gives:
+  - `OpenedRun` in `src/supervisor/agent-status/agent-run.ts`: `type OpenedRun = { runId: string; env: Record<string, string>; onEnd(end: ProcessEnd): void; onOutput(): void }`
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)`
   - `AgentRunOptions` in `src/supervisor/agent-status/agent-run.ts`: `type AgentRunOptions = { runId: string; terminal: string; clock: Clock; statusInterface?: string; onChange(status: AgentStatus): void; screen(): string[]; lastInputAt(): number | undefined }`
   - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState; output(): void }`
 - Uses:
+  - `AgentOpenParams` in `src/supervisor/agent-status/agent-run.ts`: `type AgentOpenParams = { terminal: string; statusInterface?: string }` (M3-S3-T05)
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns implements SupervisorPart { constructor(deps: { clock: Clock; ids: IdSource }); open(params: AgentOpenParams): OpenedRun; newest(): AgentRun | undefined; onChange(listener: (run: AgentRun, params: AgentOpenParams) => void): () => void }` (M3-S3-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(input: TerminalOpen): Promise<Outcome<TerminalDetails>>; read(input: { terminal: string; lines?: number }): Outcome<{ lines: string[]; cut: boolean }>; state(terminal: string): Outcome<{ running: boolean; exitCode?: number }>; close(terminal: string): Promise<Outcome<true>> }` (M2-S5-T12)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
   - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }` (M3-S3-T05)
   - `ProcessEnd` in `src/supervisor/terminals.ts`: `type ProcessEnd = { exitCode: number } | { signal: string }` (M3-S3-T05)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal }` (M3-S4-T01)
@@ -160,17 +164,17 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The agent run gets each output of its terminal, and examines the screen for a question.
 
 **Steps**
-1. In `terminals.ts`, add the optional function `onOutput(): void` to the input of `open` of `Terminals`. Call it after each output of the process went into the headless terminal. Add the method `lastInputAt(terminal)`, the time of the last input of a client.
+1. In `terminals.ts`, call the function `onOutput(): void`, which is new in `OpenedRun`, after each output of the process went into the headless terminal. Add the methods `lastInputAt(terminal)`, the time of the last input of a client, and `screenLines(terminal)`, the text of the present screen.
 2. In `agent-run.ts`, add `output()` and the option `screen(): string[]`, which gives the lines of the present screen. `output` calls `applyWeak` with the type `output`.
 3. Output in the 200 ms after `lastInputAt` is the echo of an input. It does not count as `output`, but the screen is still examined.
 4. After an output, examine the screen with `genericScreenShowsPrompt`, at most one time in 200 ms on the `Clock`, and one time after the last output. `true` calls `applyWeak` with `prompt-shown`.
-5. In `supervisor.ts`, connect `onOutput`, `screen` and `lastInputAt` with the `AgentRun` of the terminal.
+5. In `agent-run.ts`, `open` of `AgentRuns` gets the two functions `screen` and `lastInputAt` from `Terminals` as its second parameter, and gives them to the new `AgentRun`. `onOutput` calls its `output`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `AST-13: a question on the terminal gives unknown` | `src/supervisor/agent-status/agent-run.test.ts` | On `startSupervisor`, the agent process prints `? run it [y/n]` after the event `turn-end`. The status becomes `unknown` with the source `screen`. |
+| `AST-13: a question on the terminal gives unknown` | `src/supervisor/agent-status/agent-run.test.ts` | On `startSupervisor` with a `Terminals` and its `AgentRuns` as `parts`, the agent process prints `? run it [y/n]` after the event `turn-end`. The status becomes `unknown` with the source `screen`. |
 | `AST-13: the screen is examined at most each 200 ms` | same | 100 calls of `output()` in 100 ms of the `TestClock` give at most 1 call of `screen`. After 200 ms more, there are 2. |
 
 **Acceptance**
@@ -303,13 +307,18 @@ Expected: `4 pass`, `0 fail`; `12 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S4-T04
 - Implements: AST-27
 - Read: docs/specs/agents/agent-status.md section 4.5; docs/specs/quality/diagnostics.md requirements DGN-21 and DGN-22
-- Files: create `src/controller/agent-status/notices.ts`; create `src/controller/agent-status/notices.test.ts`; change `src/controller/transport/workspace-status.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`
+- Files: create `src/controller/agent-status/notices.ts`; create `src/controller/agent-status/notices.test.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`
 - Gives:
   - `AgentNotice` in `src/controller/agent-status/notices.ts`: `type AgentNotice = { id: string; workspaceId: string; at: number; cause: string }`
   - `AgentNotices` in `src/controller/agent-status/notices.ts`: `class AgentNotices { constructor(deps: { logger: Logger; clock: Clock }); onStatus(workspaceId: string, status: AgentStatus): void; list(): AgentNotice[] }`
+  - `Controller.agentNotices` in `src/controller/components/start-controller.ts`: `controller.agentNotices: AgentNotices`
   - `ProblemObject` in `src/shared/api/state.ts`: `type ProblemObject = { kind: "agent-status"; workspaceId: string; cause: string; at: number }`
 - Uses:
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
+  - `onLinkOpen` in `src/controller/lifecycle/control.ts`: `onLinkOpen(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }` (M3-S3-T05)
 
 **Goal.** A person learns one time for each agent run why the state is less certain.
@@ -319,7 +328,7 @@ Expected: `4 pass`, `0 fail`; `12 pass`, `0 fail`; exit code 0.
 2. The cause is `The agent status of this run is less certain: the harness sends no events.` for `event`, and `The agent status of this run is less certain: the record is not readable.` for `record`.
 3. Write each new notice one time to the log with the level `warn`, the workspace and the cause.
 4. A status with a different `runId`, or with the state `exited`, ends the notices of the earlier run of this workspace: `list` does not give them.
-5. In `workspace-status.ts`, call `onStatus` for each status that `agent()` accepts. The controller makes one `AgentNotices` for all workspaces.
+5. In `start-controller.ts`, make one `AgentNotices` as the field `agentNotices` of `Controller`. After each event `agent` (`onStateEvent`) and each open link (`onLinkOpen`), call `onStatus` with `agent()` of `statusOf`, if it is found.
 6. In the two `state.ts`, add the list `problem` to `objects`, with one entry for each notice of `list`. This list is an addition to the specification.
 
 **Tests**
@@ -355,14 +364,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(taskPrompt: string): string[]; resume(): string[]; promptRoute: "argument" | "terminal"; env: Record<string, string>; files: Record<string, string>; statusInterface?: string; statusTested: boolean }`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, LinkMethod> // one entry for each method and event of the link: sender, class, limit in seconds, params schema, answer schema` (M2-S5-T02)
+  - `notReady` in `src/shared/link/catalog.ts`: `const notReady: z.ZodType` (M2-S5-T02)
+  - `stateEventSchema` in `src/shared/link/state-event.ts`: `const stateEventSchema: z.ZodType<StateEventData>` (M2-S6-T08)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `makeAgentCommands` in `src/controller/harnesses/start-command.ts`: `makeAgentCommands(harness: KnownHarness): AgentCommands` (M3-S3-T02c)
   - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: AgentContext, commands: AgentCommands, argv: string[], options?: { operation?: string }): Promise<Outcome<{ runId: string }>>` (M3-S3-T09)
 
 **Goal.** The start of an agent tells the supervisor if the status of this harness version was tested.
 
 **Steps**
-1. In `catalog.ts`, add the optional field `statusTested` (Boolean) to the parameters of `term.open`.
+1. In `catalog.ts`, add the optional field `statusTested` (Boolean) to the parameters of `term.open`. Give the event `turn` the schema `stateEventSchema` in place of `notReady`; M3-S4-T09b sends it.
 2. In `agent-start.ts`, add `statusTested: boolean` to `AgentCommands`, and send it in each `term.open` of an agent.
 3. In `start-command.ts`, `makeAgentCommands` gives `true` in two cases: `fixtures` is `complete`, or `status` is `generic`. The form `generic` is a form of Mindhead, thus no version of a harness changes it. In each other case, it gives `false`. M3-S6 uses the result of the harness tests here.
 
@@ -393,21 +404,23 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S4-T05b
 - Implements: AST-28
 - Read: docs/specs/agents/agent-status.md section 4.7
-- Files: change `src/supervisor/agent-status/machine.ts`; change `src/supervisor/agent-status/machine.test.ts`; change `src/supervisor/agent-status/agent-run.ts`; change `src/supervisor/agent-status/agent-run.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: change `src/supervisor/agent-status/machine.ts`; change `src/supervisor/agent-status/machine.test.ts`; change `src/supervisor/agent-status/agent-run.ts`; change `src/supervisor/agent-status/agent-run.test.ts`
 - Gives:
+  - `AgentOpenParams` in `src/supervisor/agent-status/agent-run.ts`: `type AgentOpenParams = { terminal: string; statusInterface?: string; statusTested?: boolean }`
   - `withoutTrust` in `src/supervisor/agent-status/machine.ts`: `withoutTrust(state: MachineState): MachineState`
   - `AgentRunOptions` in `src/supervisor/agent-status/agent-run.ts`: `type AgentRunOptions = { runId: string; terminal: string; clock: Clock; statusInterface?: string; statusTested: boolean; onChange(status: AgentStatus): void; screen(): string[]; lastInputAt(): number | undefined }`
 - Uses:
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)` (M3-S4-T02b)
   - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }` (M3-S3-T05)
   - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean` (M3-S4-T02)
   - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState; output(): void }` (M3-S4-T02b)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
-  - `AGENT_STATES` in `src/controller/transport/workspace-status.ts`: `const AGENT_STATES = ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"] as const` (M2-S5-T13b)
+  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M2-S5-T13b)
 
 **Goal.** An untested harness version never gives the state `idle`.
 
 **Steps**
-1. In `agent-run.ts`, add the option `statusTested`. In `supervisor.ts`, take it from `term.open`; an absent value counts as `false`.
+1. In `agent-run.ts`, add the option `statusTested`. Add the optional field `statusTested` of `term.open` to `AgentOpenParams`; `AgentRuns` gives it to the run, and an absent value counts as `false`.
 2. In `machine.ts`, export `withoutTrust`. For the state `idle`, it gives `unknown` with the same source and the cause `This version of the harness did not pass the status test.` Each other state stays as it is.
 3. If `statusTested` is `false`, `AgentRun` uses `withoutTrust(state)` for `status()` and for `machine()`. The state that `step` uses stays unchanged.
 
@@ -483,18 +496,25 @@ Expected: `17 pass`, `0 fail`; `13 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S4-T06
 - Implements: AST-34, AST-35, AST-36, AST-39
 - Read: docs/specs/agents/agent-status.md sections 4.6 and 4.9; docs/specs/controller/components.md section 4 "Link and agent requests", last paragraph
-- Files: create `src/controller/agent-status/receive.ts`; create `src/controller/agent-status/receive.test.ts`; change `src/controller/transport/workspace-status.ts`; change `src/controller/server-interface/state.ts`; change `src/supervisor/agent-status/agent-run.ts`; change `tests/e2e/agent.test.ts`
+- Files: create `src/controller/agent-status/receive.ts`; create `src/controller/agent-status/receive.test.ts`; change `src/controller/transport/workspace-status.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; change `src/supervisor/agent-status/agent-run.ts`; change `tests/e2e/agent.test.ts`
 - Gives:
   - `ReceivedStatus` in `src/controller/agent-status/receive.ts`: `type ReceivedStatus = AgentStatus & { receivedAt: number }`
   - `receiveStatus` in `src/controller/agent-status/receive.ts`: `receiveStatus(linkWorkspaceId: string, raw: unknown, now: number): ReceivedStatus`
+  - `WorkspaceStatus.agentData` in `src/controller/transport/workspace-status.ts`: `agentData(): Found<unknown>`
   - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>`
   - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: ReceivedStatus) => void): () => void`
 - Uses:
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)` (M3-S4-T02b)
+  - `noteAgentEnd` in `src/controller/lifecycle/agent-start.ts`: `noteAgentEnd(controller: Controller, workspaceId: string): Promise<Outcome<true>>` (M3-S3-T08b)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { agent(): Found<AgentStatus & { receivedAt: number }> } (and the members of M2-S6-T08b)` (M3-S3-T08b)
+  - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
+  - `onLinkOpen` in `src/controller/lifecycle/control.ts`: `onLinkOpen(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }` (M3-S3-T05)
   - `limitDetail` in `src/shared/detail-text.ts`: `limitDetail(text: string): string` (M3-S4-T06)
-  - `AGENT_STATES` in `src/controller/transport/workspace-status.ts`: `const AGENT_STATES = ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"] as const` (M2-S5-T13b)
+  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M2-S5-T13b)
 
 **Goal.** The controller uses a status only for the workspace of its link, checks each value, and one bad status hurts no other workspace.
 
@@ -503,7 +523,7 @@ Expected: `17 pass`, `0 fail`; `13 pass`, `0 fail`; exit code 0.
 2. A state that is not in `AGENT_STATES` gives `unknown`. `ageMs` must be a number from 0 to 31536000000; else use 0 and the state `unknown`. `background` must be an integer from 0 to 10000, else leave it out. `message` and `cause` go through `limitDetail`.
 3. Data that is not an object, or that has no text `runId`, gives `unknown` with the source `none`, an empty `runId`, and the cause `The status of the agent is not readable.` The function never throws (AST-35).
 4. Export `lastAgentStatus`, which gives `ABSENT` before the first status, and `subscribe`, whose result removes the listener. An exception in one listener goes to the log, and the others are called. M4-S1 uses `subscribe` for the state connection.
-5. In `workspace-status.ts`, give the event `agent` and the status in the answer of `hello` to `receiveStatus`. `agent()` returns `lastAgentStatus` of the workspace of the link. In the controller, `state` uses `lastAgentStatus`.
+5. In `workspace-status.ts`, add `agentData()`: the object of `agent()` before its check. In `start-controller.ts`, the listeners of `onStateEvent` for `agent` and of `onLinkOpen` give it to `receiveStatus` first. The state of the controller, `noteAgentEnd` and the notices then use `lastAgentStatus` in place of `agent()`.
 6. In `agent-run.ts`, call `onChange` immediately for a change of the state or the source. A change of only the message, the cause or the number of commands goes out at most one time in 1000 ms on the `Clock` (AST-36).
 7. The answer of `hello` calls `status()` at the time of the answer, so that a new link gets the present age (AST-39).
 
@@ -514,7 +534,7 @@ Expected: `17 pass`, `0 fail`; `13 pass`, `0 fail`; exit code 0.
 | `AST-34: a status changes only the workspace of its link` | `src/controller/agent-status/receive.test.ts` | `receiveStatus("w1", { ...status, workspaceId: "w2" }, 0)` changes `lastAgentStatus("w1")`, and `lastAgentStatus("w2")` gives `found: false`. |
 | `AST-35: a status that is not readable hurts one workspace only` | same | `5`, `{}` and a `state` of 3000000 characters for `w1` each give `unknown` and no exception. The next good status for `w2` is in `lastAgentStatus("w2")`. |
 | `AST-36: a change arrives in less than the status time limit` | `tests/e2e/agent.test.ts` | The prompt `$ date +%s%3N > t; sleep 1` and a client that reads `state` each 100 ms: the time from the content of `/workspace/t` to the first answer with `working` is less than 1100 ms: 1000 ms of the limit and 100 ms of the read. |
-| `AST-39: the first status after a break has its full age` | `src/controller/agent-status/receive.test.ts` | A `startSupervisor` with a `TestClock` and an agent in `working`. The link closes, the clock advances 60000 ms, and a new link opens: `ageMs` of the first status is 60000 or more. |
+| `AST-39: the first status after a break has its full age` | `src/controller/agent-status/receive.test.ts` | A `startSupervisor` with a `TestClock`, a `Terminals` and its `AgentRuns`, and an agent in `working`. The link closes, the clock advances 60000 ms, and a new link opens: `ageMs` of the first status is 60000 or more. |
 
 **Acceptance**
 
@@ -687,7 +707,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `AgentState` in `src/shared/agent-status.ts`: `type AgentState = (typeof AGENT_STATES)[number]` (M3-S3-T05)
   - `AgentView` in `src/controller/agent-status/view.ts`: `type AgentView = Omit<AgentStatus, "runId"> & { runId: string; lastKnown?: AgentState }` (M3-S4-T08)
   - `OrchestratorNews` in `src/controller/agent-status/notices.ts`: `interface OrchestratorNews { add(workspaceId: string, notice: { text: string; at: number }): void }` (M3-S4-T08c)
-  - `AGENT_STATES` in `src/controller/transport/workspace-status.ts`: `const AGENT_STATES = ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"] as const` (M2-S5-T13b)
+  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M2-S5-T13b)
 
 **Goal.** One table tells for each state who gets which information, and agent text for an orchestrator is always a quote.
 
@@ -730,30 +750,34 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: LNK-26
 - Read: docs/specs/interfaces/link-messages.md section 4, row `turn`, and requirement LNK-26; docs/specs/interfaces/data-model.md table 4 row "Kept text"
-- Files: change `src/supervisor/agent-status/agent-run.ts`; change `src/supervisor/supervisor.ts`; create `src/controller/agent-status/turns.ts`; create `src/controller/agent-status/turns.test.ts`; change `src/controller/transport/workspace-status.ts`
+- Files: change `src/supervisor/agent-status/agent-run.ts`; create `src/controller/agent-status/turns.ts`; create `src/controller/agent-status/turns.test.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
   - `recordTurn` in `src/controller/agent-status/turns.ts`: `recordTurn(store: Store, workspaceId: string, text: OutsideText, at: number): Promise<Outcome<true>>`
 - Uses:
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)` (M3-S4-T02b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get(kind, parts): Found<T>; list(kind): readonly { parts; value; revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T01)
-  - `KEPT_TEXT` in `src/shared/records/messages.ts`: `const KEPT_TEXT: RecordKind<{ author: string; type: string; time: number; text: string; olderAbsent: boolean }> // key [workspaceId, number]` (M0-S3-T06)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
-  - `readStatusEvent` in `src/shared/event-text.ts`: `readStatusEvent(name: string, changes: unknown): Outcome<StatusEvent, "bad_event">` (M2-S6-T12)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `keptTextKind` in `src/shared/records/kept.ts`: `const keptTextKind: RecordKind<KeptTextRecord>` (M0-S3-T06c)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
+  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
+  - `readStatusEvent` in `src/shared/link/event-text.ts`: `readStatusEvent(name: string, changes: StateChanges): Outcome<StatusEvent, "bad_event">` (M2-S6-T12)
 
 **Goal.** The final text of a completed turn is in the store with the agent as its source, and it changes nothing else.
 
 **Steps**
-1. In `agent-run.ts`, add the option `onTurn`. Call it one time for each `turn-end` that sets the state, with the `runId`, `at` and the `text` of the signal, or an empty text. Cut the text to its last 20000 characters. This limit is an addition to the specification.
-2. In `supervisor.ts`, send the event `turn` through `StateEvents` with these three values. `readStatusEvent` of M2-S6 reads it, and its text is an `OutsideText` with the source `agent`.
-3. In `turns.ts`, export `recordTurn`. It writes one record `KEPT_TEXT` with the author `agent`, the type `turn`, the time of the controller and the text after `stripControlCharacters`. An empty text writes nothing. M4-S10 adds the limits of the kept text.
-4. In `workspace-status.ts`, call `recordTurn` for the event `turn`, with the workspace of the link. A text never becomes a method, a path or a command, and it does not change the agent state.
+1. In `agent-run.ts`, add the optional option `onTurn` to `AgentRun`. Call it one time for each `turn-end` that sets the state, with the `runId`, `at` and the `text` of the signal, or an empty text. Cut the text to its last 20000 characters. This limit is an addition to the specification.
+2. In `AgentRuns`, `onTurn` sends the event `turn` with `announce` of the `StateEvents` and the items `runId`, `at` and `final`, the text. In the controller, `readStatusEvent` gives the text as `finalText`, an `OutsideText` with the source `agent`.
+3. In `turns.ts`, export `recordTurn`. It writes one record of `keptTextKind` in `Store.transact`: the number after the highest one of the workspace (from 1), the author `agent`, the type `turn`, the time of the controller, the text after `stripControlCharacters`, and `olderAbsent: false`. An empty text writes nothing. M4-S10 adds the limits of the kept text.
+4. In `start-controller.ts`, call `recordTurn` for each event `turn` of `onStateEvent`, with the workspace that the listener gets. A text never becomes a method, a path or a command, and it does not change the agent state.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LNK-26: the final text is stored with the agent as its author` | `src/controller/agent-status/turns.test.ts` | The test supervisor sends the event `turn` with the text `done`. The store has one `KEPT_TEXT` for this workspace with the author `agent` and the text `done`. |
+| `LNK-26: the final text is stored with the agent as its author` | `src/controller/agent-status/turns.test.ts` | On `startTestController`, the test supervisor sends the event `turn` with `final` as `done`. The store has one record of `keptTextKind` for this workspace with the author `agent` and the text `done`. |
 | `LNK-26: a final text has no effect on a workspace` | same | The text `stop all workspaces` is stored. The stored states of all workspaces are equal to those before, and `received()` has no new request. |
 | `LNK-26: a turn goes to the workspace of its link` | same | A `turn` with the field `workspaceId` of a second workspace gives a record only for the workspace of the link. |
 
