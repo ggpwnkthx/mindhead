@@ -1,13 +1,17 @@
 # Status
 
+Agents can run [QEMU virtual machines](WORKSPACES.md#virtual-machines) with
+emulation or optional KVM on the workspace host. The window shows which mode
+the agent received and why it fell back to emulation.
+
 ## What it doesn't do (yet)
 
 Not here: a chat view next to the terminal, searching a stopped agent's own words beyond what it
 said at the end of its turns, a design mode that picks elements in a
 browser, issue trackers beyond git hosts, a native phone app with push, bots in chat
-apps, computer use and emulators, several accounts per service, plugins, and
-cloud VMs per workspace. Git LFS files and private submodules aren't fetched
-into workspaces.
+apps, computer use, integrated device simulators, several accounts per service, plugins,
+and automatic provisioning of cloud hosts for workspaces. Git LFS files and private
+submodules aren't fetched into workspaces.
 
 Nothing acts on the [signals](ORCHESTRATION.md#signals) of an agent that gets nowhere:
 they are shown, and nobody is told.

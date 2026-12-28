@@ -17,7 +17,7 @@ const rows = (at: "project" | "agent", own = {}, last = {}) => renderToStaticMar
 
 test("the project's settings and the box for a new agent have the same rows in the same order", () => {
   state = demoState();
-  expect(labels(rows("project"))).toEqual(["Harness", "Model", "Host", "Network", "Allowed hosts", "Containers"]);
+  expect(labels(rows("project"))).toEqual(["Harness", "Model", "Host", "Network", "Allowed hosts", "Containers", "Virtual machines"]);
   expect(labels(rows("agent"))).toEqual(labels(rows("project")));
 });
 
@@ -45,6 +45,32 @@ test("the line in the box marks what isn't the project's", () => {
   const own = (o = {}) => startWords(state, shop(), startOf(state, shop(), o)).filter((w) => w.own).map((w) => w.text);
   expect(own()).toEqual([]);
   expect(own({ harnesses: ["claude", "codex"], mode: "open", nested: false })).toEqual(["Claude Code +1", "open network", "no containers"]);
+});
+
+test("virtual machine settings show each mode and link to the project's choice", () => {
+  state = demoState();
+  const projectRow = () => text(rows("project"));
+  expect(projectRow()).toContain("Virtual machines Run QEMU in this workspace. Off");
+  shop().defaults.vms = "emulated";
+  expect(projectRow()).toContain("Virtual machines Run QEMU in this workspace. Emulated");
+  expect(rows("agent")).toContain('href="#/p/p_shop/settings/vms"');
+  expect(text(rows("agent"))).toContain("Virtual machines Run QEMU in this workspace. From storefront Emulated");
+  const own = text(rows("agent", { vms: "kvm" }));
+  expect(own).toContain("KVM exposes the host kernel’s virtualization interface to this agent.");
+  expect(own).toContain("Only this agent. storefront has emulated virtual machines Use the project's With KVM");
+});
+
+test("a KVM choice explains the fallback on a host without the device", () => {
+  state = demoState();
+  const own = { vms: "kvm", hostId: "h_test" } as const;
+  const shown = text(rows("agent", own));
+  expect(shown).toContain("Not on this host: /dev/kvm is missing. The agent’s machines will be emulated.");
+  expect(shown).toContain("With KVM");
+  expect(startWords(state, shop(), startOf(state, shop(), own)).at(-1)).toEqual({ text: "emulated virtual machines", own: true });
+  shop().defaults.vms = "kvm";
+  shop().defaults.host = "h_test";
+  expect(text(rows("project"))).toContain("Not on this host: /dev/kvm is missing.");
+  expect(text(rows("agent", { vms: "emulated" }))).not.toContain("Not on this host");
 });
 
 test("an orchestrator's choices say when they are the same as for new agents", () => {

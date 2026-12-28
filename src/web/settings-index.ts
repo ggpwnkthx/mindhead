@@ -57,6 +57,7 @@ export const PROJECT_SETTINGS: readonly Setting[] = [
   { label: "Network", to: "p/network", words: "internet firewall allowlist open public egress" },
   { label: "Allowed hosts", to: "p/network", words: "network allowlist domains" },
   { label: "Containers", to: "p/containers", words: "docker podman compose nested" },
+  { label: "Virtual machines", to: "p/vms", words: "virtual machines qemu kvm vm" },
   { label: "Setup command", to: "p/setup", words: "install dependencies start" },
   { label: "Test command", to: "p/test", words: "tests run" },
   { label: "Main branch", to: "p/branch", words: "base git default" },

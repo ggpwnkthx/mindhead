@@ -74,7 +74,7 @@ starts one of three things:
 
 "Templates" puts in a prompt you keep ([TEMPLATES.md](TEMPLATES.md)), "From issue" takes
 the task from the project's issues. The line below says what the agent will start with.
-Press it to choose the harness, the model, the host, the network, containers, the branch to
+Press it to choose the harness, the model, the host, the network, containers, virtual machines, the branch to
 start from and a name for this agent only. What you don't change comes from the project's
 settings.
 
@@ -195,7 +195,7 @@ as in the Inbox. It is there whichever tab you are on.
 | [Preview](#previews) | the ports, and the pages the agent built |
 | [Files](#files-and-shells) | everything in its workspace |
 | [Shell](#files-and-shells) | terminals of your own in there |
-| Environment | the network, the isolation checks, containers and what they use, its [skills](SKILLS.md), [hardware](HARDWARE.md), and details |
+| Environment | the network, the isolation checks, containers and what they use, [virtual machines](WORKSPACES.md#virtual-machines) and their KVM status, its [skills](SKILLS.md), [hardware](HARDWARE.md), and details |
 
 A number on a tab says what is in it: changed files, failed tests, addresses the network
 turned away.

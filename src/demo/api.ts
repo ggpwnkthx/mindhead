@@ -27,7 +27,7 @@ import { demoIssues } from "./issues.ts";
 import { demoFetched, demoPublicSkill, demoSkillText } from "./public-skills.ts";
 import { search } from "./search.ts";
 import { sessionFor } from "./terminals.ts";
-import { auditOf, sha, summaryOf, terminal } from "./state.ts";
+import { auditOf, demoRoles, sha, summaryOf, terminal } from "./state.ts";
 
 export type DemoApi = { [M in ApiMethod]: (params: ApiParams<M>) => ApiResult<M> | Promise<ApiResult<M>> };
 
@@ -93,16 +93,19 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   };
   const fixedSkills = (w: Workspace) => w.skillsFixed || demo.state().tasks.some((t) => t.workspaceId === w.id);
   const skillHarness = (id: string) => demo.state().harnesses.find((h) => h.id === id);
-  const create = (p: { projectId: string; name?: string; prompt?: string; harness?: string; model?: string; hostId?: string; role?: "orchestrator"; issue?: Workspace["issue"]; skills?: SkillPick[]; fillIn?: FillIn }) => change((s) => {
+  const create = (p: ApiParams<"workspace.create"> & Pick<Workspace, "role" | "issue">) => change((s) => {
     const config = project(p.projectId);
     const id = newId("w");
     const name = p.name || `task-${ids}`;
     const harness = p.harness ?? config.defaults.harness;
     if (p.skills?.length && !skillHarness(harness)?.takesSkills) throw new Error("Pick a harness that takes skills");
     const givenSkills = p.skills?.map(pickSkill);
+    const hostId = p.hostId ?? config.defaults.host;
+    const vms = p.vms ?? config.defaults.vms ?? "off";
     const w: Workspace = {
-      id, name, projectId: config.id, hostId: p.hostId ?? config.defaults.host, harness, model: p.model, role: p.role, prompt: p.prompt && p.fillIn ? fillAtStart(p.prompt, { name, branch: `mindhead/${name}` }, p.fillIn) : p.prompt, asked: p.fillIn ? p.prompt : undefined, issue: p.issue,
+      id, name, projectId: config.id, hostId, harness, model: p.model, role: p.role, prompt: p.prompt && p.fillIn ? fillAtStart(p.prompt, { name, branch: `mindhead/${name}` }, p.fillIn) : p.prompt, asked: p.fillIn ? p.prompt : undefined, issue: p.issue,
       branch: `mindhead/${name}`, base: sha("main"), nested: config.defaults.nested, egress: config.defaults.egress, limits: config.defaults.limits, image: "", createdAt: Date.now(),
+      vms, kvm: vms === "kvm" ? s.hosts.find((h) => h.id === hostId)?.facts?.kvm : undefined,
       state: "creating", detail: "Get the images", terminals: [], ports: [], agent: { state: "none", since: Date.now() },
       skills: givenSkills?.map((g) => g.pick), givenSkills,
       progress: { steps: [{ id: "images", label: "Get the images", state: "doing", startedAt: Date.now() }, { id: "containers", label: "Create the containers", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "The demo makes no containers, so this stays as it is.\n" },
@@ -259,9 +262,8 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "models.catalog": ({ projectId, harness }) => demo.state().models[projectId]?.[harness]?.browse?.length ? [{ ...router, models: router.models.slice(0, 63), notice: "The OpenRouter key limits the list to 63 of 84 models." }] : [],
     "workspace.usage": (p) => {
       const w = demo.workspace(p.id);
-      const roles = ["workspace", ...(w.nested ? ["engine"] : []), ...(w.egress.mode === "open" ? [] : ["egress"])] as ("workspace" | "engine" | "egress")[];
       const busy = w.agent.state === "working";
-      return roles.map((role) => ({ role, cpu: role === "workspace" ? (busy ? 74 : 3) : 1, memoryBytes: (role === "workspace" ? 1400 : role === "engine" ? 260 : 24) * 2 ** 20 }));
+      return demoRoles(w).map((role) => ({ role, cpu: role === "workspace" ? (busy ? 74 : 3) : 1, memoryBytes: (role === "workspace" ? 1400 : role === "engine" ? 260 : role === "vm" ? 512 : 24) * 2 ** 20 }));
     },
     "workspace.others": () => ["dev-server"],
     "workspace.renew": none,
