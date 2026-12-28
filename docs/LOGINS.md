@@ -77,7 +77,16 @@ different names for the same key, and Mindhead gives each the one it expects.
 
 OpenCode, Pi and Crush list the service's models themselves. For Claude Code and Codex
 they are in Mindhead's **Model** menu, next to the harness, wherever you start an agent.
-Another service's model has the service in front:
+For a service with a long list, open **Model** and choose **All … models of OpenRouter**
+(or the service you use). Type words from the name, maker or description in any order.
+Filter by maker or sort by release date, input price, output price or context size.
+Prices are in dollars per million tokens. Use ↑ and ↓ and press Enter to pick a model.
+
+In the project's orchestrator settings, **Only these models** opens the same list for
+each harness. Enter ticks or unticks a model. **Picked only** shows your choices, and
+**Done** closes the list. You can still choose **Another model** to type a name.
+
+For a model from another service, put the service in front of its name.
 
 ![The box for a new agent, opened up: harness, model, host, network and containers, with the Model menu and a line on what each model is good for and what it costs](models.png)
 

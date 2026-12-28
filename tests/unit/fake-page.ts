@@ -265,6 +265,10 @@ class FakeField extends FakeElement {
   setSelectionRange(from: number, to: number): void { this.selectionStart = from; this.selectionEnd = to; }
   select(): void { this.setSelectionRange(0, this.written.length); }
 }
+class FakeSelect extends FakeField {
+  get options() { return this.querySelectorAll("option"); }
+}
+
 class FakeInput extends FakeField {
   defaultValue = "";
   override get value(): string { return super.value; }
@@ -284,7 +288,7 @@ class FakeDialog extends FakeElement {
 }
 class FakeFrame extends FakeElement {}
 
-const CLASSES: Record<string, new (name: string, doc: FakeDocument) => FakeElement> = { input: FakeInput, textarea: FakeTextArea, dialog: FakeDialog, iframe: FakeFrame };
+const CLASSES: Record<string, new (name: string, doc: FakeDocument) => FakeElement> = { select: FakeSelect, input: FakeInput, textarea: FakeTextArea, dialog: FakeDialog, iframe: FakeFrame };
 
 class FakeDocument extends FakeNode {
   hidden = false;
@@ -403,8 +407,9 @@ export function openPage() {
     type: (el: FakeElement, text: string) => does(() => {
       el.focus();
       // Past React, which follows what is written to the element itself.
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, text);
-      el.dispatchEvent(new FakeEvent("input"));
+      if (el instanceof FakeSelect) el.value = text;
+      else Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, text);
+      el.dispatchEvent(new FakeEvent(el instanceof FakeSelect ? "change" : "input"));
     }),
     /** A key, where the keyboard is. False if somebody took it, so that the browser does nothing with it. */
     async press(key: string, held: Keys = {}): Promise<boolean> {
