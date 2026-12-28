@@ -34,13 +34,12 @@ export function Routes({ projectId, harness, model, onClose, pick }: {
       <Button onClick={() => pick(model.id + ":floor")}>Prefer low price</Button>
     </div>
     <p>{manual ? "Pick one provider or several in the order to try them. Clear a tick to remove it." : "Claude Code can pass a model name but can’t send a provider order in the request."}</p>
-    {!manual && <>
-      <div className="catalog-tools">
-        <input aria-label="OpenRouter preset slug" placeholder="Existing preset slug" value={preset} onChange={(e) => setPreset(e.target.value)} />
-        <Button disabled={!/^[\w-]+$/.test(preset) || model.id.length + preset.length + 8 > 200} onClick={() => pick(model.id + "@preset/" + preset)}>Use preset</Button>
-      </div>
-      <small className="muted">An existing OpenRouter preset can set the order. Check its prompts and tools too. OpenRouter guarantees Claude Code only with Anthropic.</small>
-    </>}
+    {manual && <small className="muted">The order covers this model{harness === "opencode" && " and OpenCode’s small tasks, including session titles, which will use this model too"}. Other models selected by project settings or extensions are outside the order.</small>}
+    <div className="catalog-tools">
+      <input aria-label="OpenRouter preset slug" placeholder="Existing preset slug" value={preset} onChange={(e) => setPreset(e.target.value)} />
+      <Button disabled={!/^[\w-]+$/.test(preset) || model.id.length + preset.length + 8 > 200} onClick={() => pick(model.id + "@preset/" + preset)}>Use preset</Button>
+    </div>
+    <small className="muted">An existing OpenRouter preset can set the order. Check its prompts and tools too. {!manual && "OpenRouter guarantees Claude Code only with Anthropic."}{harness === "opencode" && "A preset leaves the separate title model unchanged."}</small>
     <small className="muted">These are public listings. OpenRouter checks provider access when you send a request.{manual && " If none of your picks qualify, the request fails."}</small>
     <small className="muted">Prices per million tokens · Median speed over 30 minutes</small>
     {status && <span role="status">{status}</span>}

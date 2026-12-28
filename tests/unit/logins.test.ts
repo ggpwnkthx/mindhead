@@ -1,3 +1,5 @@
+import { fitted } from "../../src/core/models.ts";
+import { parse } from "jsonc-parser";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, utimesSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tempDir } from "../home.ts";
@@ -416,4 +418,45 @@ test("Claude Code says when a turn failed for want of a login, and a turn that w
   status.launched("claude");
   expect(status.signedOut).toBe(false);
   expect(seen).toContain(true);
+});
+
+test("routing preserves personal models, settings and JSONC across puts, switches and stops", () => {
+  for (const harness of ["pi", "opencode"]) {
+    const home = temp();
+    const part = (suffix: string) => fitted({ harness, model: "openrouter/a/m.1" + suffix }).part!;
+    const file = join(home, part(":floor").file);
+    mkdirSync(join(file, ".."), { recursive: true });
+    const put = (suffix: string) => new Logins(home).put("a", suffix ? [{ id: "openrouter-route", rev: suffix, files: {}, parts: [part(suffix)] }] : []);
+    const read = () => readFileSync(file, "utf8");
+    const original = harness === "pi"
+      ? '{"providers":{"openrouter":{"baseUrl":"mine","models":[ { "id":"my.model" } ]}}}'
+      : '{ // keep\n "theme":"mine", "small_model": "old/model", "provider":{"openrouter":{"options":{"baseURL":"mine"},"models":{ /* my model */ "my.model":{},},}},}';
+    for (const text of [original, original.replace("my.model", "a/m.1"), "{}"]) {
+      writeFileSync(file, text);
+      put("~via~first");
+      put("~via~first");
+      const data = parse(read());
+      if (harness === "opencode") {
+        expect(data.small_model).toBe("openrouter/a/m.1");
+        expect(data.provider.openrouter.models["a/m.1"].options.provider.only).toEqual(["first"]);
+      } else {
+        expect(data.providers.openrouter.models.filter((m: any) => m.id === "a/m.1")).toHaveLength(1);
+      }
+      if (text === original) {
+        expect(read()).toContain("mine");
+        expect(read()).toContain("my.model");
+      }
+      put(":floor");
+      expect(read()).not.toContain("first");
+      expect(parse(read()).small_model).toBe(parse(text).small_model);
+      new Logins(home).clear();
+      expect(read()).toBe(text);
+      put("~via~second");
+      put("");
+      expect(read()).toBe(text);
+    }
+    writeFileSync(file, '{"incomplete":');
+    expect(() => put(":floor")).toThrow("Cannot parse");
+    expect(read()).toBe('{"incomplete":');
+  }
 });

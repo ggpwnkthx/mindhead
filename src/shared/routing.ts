@@ -10,7 +10,7 @@ export function route(id: string) {
   return { base: id };
 }
 
-// Presets can also add tools and prompts. A crew has to allow one explicitly.
+// Presets can also add tools and prompts. A crew with a model list must list each preset explicitly. Without a list, logins decide.
 export const catalogId = (id: string) => id.startsWith("openrouter/") ? route(id).base.replace(/@preset\/[\w-]+$/, "") : id;
 
 export const sameModel = (a: string, b: string) => route(a).base === route(b).base;
