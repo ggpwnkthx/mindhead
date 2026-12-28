@@ -21,15 +21,16 @@ This specification includes:
 - the results of git operations
 - the publication, the pull requests and the issues
 - the copy of a branch into a directory of the person
+- the data of Git LFS and of submodules
 - the supported git hosts.
 
 These subjects are in other specifications:
 
-- the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-44 of Snapshot
+- the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-68 of Snapshot
 - the source address, the main branch and the publication setting: PRJ-1 to PRJ-9 of Projects
 - the route of the git data to a host, and the limits of a command: TRN-1 to TRN-25 of Transport
 - the sign-in to a git host, and a login that the person shares with agents: LGN-13 to LGN-16 of Logins
-- the steps of a start: LFC-10 to LFC-19 of Lifecycle
+- the steps of a start: LFC-10 to LFC-24 of Lifecycle
 - the merge of tasks by an orchestrator: SUP-34 to SUP-39 of Supervision
 - the view of changes and commits in the window: Review.
 
@@ -84,6 +85,10 @@ These subjects are in other specifications:
 | record | One item in the store, with a kind and an identifier. |
 | test supervisor | A program for tests that gives set answers in the place of the supervisor. |
 | public repository | A git repository on the internet from which a person selected skills. |
+| Git LFS | An extension of git that keeps the data of large files on a separate server. |
+| Git LFS data | The contents of the files that Git LFS keeps outside the normal objects. |
+| submodule | A nested repository that a commit names with an address and a commit identifier. |
+| external address | An address of a submodule or of a Git LFS server that the files of a repository name. |
 
 ## 4. Concepts
 
@@ -125,13 +130,19 @@ Thus the repository volume has one copy for all of them, and each main container
 The repository of the workspace refers to the objects there and stores only its own new objects.
 
 This volume is common to all workspaces. Each agent can read each object in it, also without a git reference.
+It contains all branches of the origin, because an agent frequently needs a published branch.
 Thus an unpublished commit of one agent must not go into it.
 An agent can put a secret into a commit by mistake, or can work on a subject that another agent must not see.
 
 Sometimes a workspace must get commits of a different workspace.
 An orchestrator merges the work of its tasks, and a new task can continue the work of an earlier one.
+The person, the parent agent or the orchestrator requests this.
 The controller then does a handover: it sends the commits from the mirror directly into the code volume of the receiver.
 No other workspace can read this volume.
+
+If the project is a directory of the person, this directory is the origin.
+All its branches then go to the repository volume, also a private branch that the person never published.
+The client shows the names of the branches before the person adds such a project.
 
 ### 4.4 The git references
 
@@ -142,7 +153,7 @@ Table 1: The git references of Mindhead
 | Mirror | `refs/heads/<branch>`, `refs/tags/<tag>` | The branches and the tags of the origin |
 | Mirror | `refs/mindhead/<workspace identifier>/base` | The base commit of the workspace |
 | Mirror | `refs/mindhead/<workspace identifier>/head` | The last commit of the workspace that the controller copied |
-| Mirror | `refs/mindhead/<workspace identifier>/snapshot` | The saved work. Refer to Snapshot. |
+| Mirror | `refs/mindhead/<workspace identifier>/snapshot`, and the other names in table 1 of Snapshot | The saved work |
 | Workspace | `refs/heads/mindhead/<workspace name>` | The branch of the agent |
 | Workspace | `refs/remotes/origin/<branch>` | The branches of the origin at the last refresh |
 | Workspace | `refs/remotes/mindhead/<workspace name>` | The commits of a different workspace, after a handover |
@@ -159,6 +170,9 @@ Two measures prevent this:
 
 - The controller does no checkout. Diffs, commits and merges occur in the workspace.
 - The mirror takes only objects and git references from a workspace, and no settings.
+
+A person can also have hooks in the git configuration of the machine, for example a check before a push.
+Such a hook expects a working tree and does not know the mirror. Thus it does not run. The checks of the git host still apply.
 
 A damaged or hostile object can also attack a git program.
 Git can examine each object that it gets, for example for a path that leads out of the repository.
@@ -204,7 +218,8 @@ The project has a publication setting:
 
 - `ask`: an agent makes a publication request, and a person decides.
 - `deny`: an agent cannot publish. A person can publish the work of the agent.
-- `allow`: an agent publishes without a request. The person who set this value approved it in advance.
+- `allow`: an agent publishes without a request. The person who set this value approved it in advance for the full project.
+  The limits for the branch are the same as for the other values.
 
 An agent uses `mindhead publish`. A person uses the window or `mindhead publish <workspace>`.
 
@@ -254,6 +269,8 @@ Titles, issues and comments on a git host come from other people. Each person ca
 An issue can contain text that looks like an instruction for an agent.
 Thus Mindhead gives this text to an agent as a quote with its source.
 
+A repository can have thousands of issues. The controller reads them in pages, and the person can get each later page.
+
 ### 4.11 Large files and submodules
 
 Two git functions keep data outside the normal objects:
@@ -261,9 +278,25 @@ Two git functions keep data outside the normal objects:
 - **Git LFS** stores large files on a separate server. The repository contains only small pointer files.
 - **A submodule** is a pointer to a commit of a different repository.
 
-The mirror contains only the pointers.
+The normal objects contain only the pointers.
 A workspace has no git credential, so the agent cannot get the data of a private repository.
-The agent then sees short text files or empty directories, and a build fails with an error that does not tell the cause.
+Without the data, the agent sees short text files or empty directories, and a build fails with an error that does not tell the cause.
+
+Thus the controller gets the data on the machine of the person, with the same credentials as for the origin.
+It keeps the data next to the mirror and sends it into the code volume of the workspace.
+For a submodule, it keeps a copy without a working tree, the same as the mirror. A submodule can have submodules of its own.
+
+The controller cannot always get the data. The credentials can be insufficient, the server can give no answer, or the data can be too large.
+The start then continues, and the person and the agent get the absent paths and the cause.
+
+**The address of the data comes from the repository.** A file in the repository names the address of a submodule or of a Git LFS server.
+A hostile repository can name a private repository of the person, and its contents then go to the agent.
+Thus the person must approve each external address one time for each project. The address of the Git LFS server that comes from the address of the origin needs no approval.
+If the origin is a directory, the controller reads the Git LFS data in this directory.
+The start does not wait for the approval. Without it, the data is absent, and the next start of the workspace tries again.
+
+**The way back.** An agent can add Git LFS files. A push of the commits sends only the pointers.
+Thus the controller also sends the data, and it sends the data before the commits.
 
 SNP-11 and SNP-12 of Snapshot give the rules for a nested repository in the work of an agent.
 The commit that the agent publishes contains only the pointer to it. The files are not at the origin.
@@ -278,12 +311,15 @@ The commit that the agent publishes contains only the pointer to it. The files a
 - **GIT-4** After a failed refresh, the client must show the cause and the time of the last successful refresh.
 - **GIT-5** The controller must keep a git reference in the mirror for the base commit of each workspace.
 - **GIT-6** The controller must refuse each object that git finds incorrect, except for the three small errors in section 4.5.
+- **GIT-51** Before a person adds a project from a directory, the client must show the names of its branches.
+- **GIT-52** With this list, the client must tell that each agent of the project can read all these branches.
 
 ### Code of a repository
 
 - **GIT-7** The controller must not do a checkout of a repository on the machine of the person.
 - **GIT-8** The controller must not start a hook, a filter or a different program that a repository names.
-- **GIT-9** The controller must take only objects and git references from the repository of a workspace.
+- **GIT-9** The controller must take only objects, Git LFS data and git references from the repository of a workspace.
+- **GIT-53** The controller must not start a hook from the git configuration of the person.
 
 ### Credentials
 
@@ -295,16 +331,20 @@ The commit that the agent publishes contains only the pointer to it. The files a
 - **GIT-15** If the git host refuses the login of Mindhead, the controller must try the git configuration of the person.
 - **GIT-16** If the second try also fails, the client must show the name of the git host and the command `mindhead login <address>`.
 
+GIT-10 to GIT-16 also apply to the server of a submodule and to a Git LFS server.
+
 ### To a workspace
 
 - **GIT-17** The controller must put only commits of the origin in a repository volume.
 - **GIT-18** The controller must mount the repository volume read-only in the main container.
 - **GIT-19** In a handover, the controller must send the commits only to the code volume of the receiver.
 - **GIT-20** The controller must do a handover only for the person, the parent agent or the orchestrator of the two workspaces.
-- **GIT-21** The supervisor must start the branch `mindhead/<workspace name>` at the base commit.
+- **GIT-21** The supervisor must start the branch `mindhead/<workspace name>` at the base commit, but not in a recovery of saved work.
 - **GIT-22** The controller must set the git name and the git address of the person as the author of new commits.
 - **GIT-23** For `mindhead sync`, the controller must update only `refs/remotes/origin/<main branch>` in the workspace.
 - **GIT-24** If the refresh for `mindhead sync` fails, the answer must contain the cause and the age of the commits.
+
+SNP-64 to SNP-66 of Snapshot give the rules for a recovery of saved work.
 
 ### From a workspace
 
@@ -313,13 +353,14 @@ The commit that the agent publishes contains only the pointer to it. The files a
 
 ### Results
 
-- **GIT-28** If a copy to or from a workspace shows no progress for 3 minutes, the controller must stop the copy.
+- **GIT-28** If a copy of git data shows no progress for 3 minutes, the controller must stop the copy.
 - **GIT-29** After a result that is not known, the controller must do the check of table 2 before it repeats the operation.
 - **GIT-30** If the controller cannot calculate a number of commits, the client must show that the number is not known.
 
 ### Publication
 
 - **GIT-31** With the publication setting `ask`, the controller must publish for an agent only after an approval by a person.
+- **GIT-54** With the publication setting `allow`, the controller must publish for an agent without an approval of each commit.
 - **GIT-32** With the publication setting `deny`, the controller must refuse each publication request.
 - **GIT-33** The client must show the commits, the changed files, the branch and the title before it accepts an approval.
 - **GIT-34** The controller must publish exactly the commit and the branch that the person approved.
@@ -330,12 +371,15 @@ The commit that the agent publishes contains only the pointer to it. The files a
 - **GIT-39** If a different source made the target branch, the controller must ask the person before it publishes there.
 - **GIT-40** With force, the controller must replace a branch only if it leads to the commit that the person saw.
 
+GIT-37 to GIT-39 also apply with the publication setting `allow`. GIT-40 applies only to a person.
+
 ### Pull requests and issues
 
 - **GIT-41** Before the controller makes a pull request, it must look for an open pull request from the same branch.
 - **GIT-42** If the push succeeds and the pull request fails, the client must show the two results separately.
 - **GIT-43** If one part of a pull request state is not known, the client must show this for that part.
 - **GIT-44** If the git host has more items than the controller read, the client must mark the list as incomplete.
+- **GIT-55** The controller must read the issues in pages of 50, and the client must let the person get each page.
 - **GIT-45** The controller must mark each issue and each comment for an agent as DLV-37 of Delivery tells.
 - **GIT-46** The client must show the list of issues as not known if the git host does not answer.
 
@@ -347,7 +391,20 @@ The commit that the agent publishes contains only the pointer to it. The files a
 
 ### Large files and submodules
 
-- **GIT-50** If the repository uses Git LFS or submodules, the controller must tell the person and the agent the absent paths.
+- **GIT-56** Before the agent starts, the controller must try to get the Git LFS data of the base commit.
+- **GIT-57** Before the agent starts, the controller must try to get each submodule at the commit that the repository names.
+- **GIT-58** The controller must accept only `https` and `ssh` addresses for a submodule or a Git LFS server.
+- **GIT-59** The controller must connect to an external address only after an approval by a person for that project.
+- **GIT-60** The controller must send Git LFS data and submodules only to the code volume of the workspace.
+- **GIT-61** The controller must send a maximum of 10 GB of Git LFS data and submodules to a workspace.
+- **GIT-50** If such data is absent, the controller must tell the person and the agent the paths and the cause.
+- **GIT-62** If such data is absent, the controller must continue the start.
+- **GIT-63** In a handover, the controller must also send the Git LFS data of the commits.
+- **GIT-64** Before a push, the controller must send the Git LFS data that the origin does not have.
+- **GIT-65** If GIT-64 gives failure or not known, the controller must not push the commits and must show the cause.
+
+At the limit of GIT-61, the controller sends the complete files that are below the limit. The others are absent, and GIT-50 applies.
+1 GB is 1000000000 bytes. GIT-36 also applies to the approval of GIT-59.
 
 CMP-3 of Components tells that a push goes from the mirror.
 SNP-25 of Snapshot gives the location of the saved work.
@@ -367,6 +424,8 @@ The test git host gives set answers to the requests for pull requests and issues
 | GIT-5 | Make a workspace. Replace the branch at the origin with different commits. Do a refresh and the cleanup of git in the mirror. Make sure that the base commit is still there. |
 | GIT-6 | Make a commit with the file name `.git` in a tree. Try to copy it from a workspace. Make sure that the mirror does not have it. Then use a repository with the three permitted errors. Make sure that it is usable. |
 | GIT-7, GIT-8 | Put a hook, a filter, a file monitor and a diff program into a repository. Let each one write a file. Do each operation of this specification. Make sure that the machine of the person has no such file. |
+| GIT-51, GIT-52 | Add a project from a directory with three branches. Make sure that the client shows the three names and the text about the agents before it stores the project. |
+| GIT-53 | Put a hook for a push into the git configuration of the person that writes a file. Publish a branch. Make sure that the file is absent. |
 | GIT-9 | Set `core.hooksPath` and an additional remote in a workspace. Copy its commits. Make sure that the settings of the mirror stay the same. |
 | GIT-10, GIT-11 | Do a start, a publication and a pull. Look for the login in the host, the volumes, the container data and the environment. Make sure that it is absent. |
 | GIT-12 | Record the arguments of all processes and all files during a publication. Make sure that they do not contain the login. |
@@ -376,17 +435,18 @@ The test git host gives set answers to the requests for pull requests and issues
 | GIT-17 | Make a commit with a known text in one workspace. Do a publication request and a handover to a second workspace. Look for the object in the repository volume from a third workspace. Make sure that it is absent. |
 | GIT-18 | Try to write a file at the mount point of the repository volume in the main container. Make sure that the write fails. |
 | GIT-19, GIT-20 | Do a handover to an orchestrator. Make sure that only its code volume has the commits. Request the same commits from an agent without a relation. Make sure that the controller refuses. |
-| GIT-21 | Make a workspace. Make sure that its branch and its first commit are correct. |
+| GIT-21 | Make a workspace. Make sure that its branch and its first commit are correct. SNP-65 of Snapshot has the procedure for a recovery. |
 | GIT-22 | Make a commit in a workspace. Make sure that the author agrees with the git configuration of the person. |
 | GIT-23 | Change a file and add a commit at the origin. Run `mindhead sync`. Make sure that only the one git reference changes. |
 | GIT-24 | Stop the git server. Run `mindhead sync`. Make sure that the answer contains the cause and the age. |
 | GIT-25 | Set the test supervisor to report a false commit identifier. Make sure that the publication request shows the commit of the mirror. |
 | GIT-26 | Change a file without a commit. Publish the branch and pull it. Make sure that each answer tells about the change. |
-| GIT-28 | Stop the git program in the container during a copy. Make sure that the copy ends after 3 minutes. |
+| GIT-28 | Stop the git program in the container during a copy. Make sure that the copy ends after 3 minutes. Repeat with a git server that stops during a refresh. |
 | GIT-29 | Break the connection after the origin gets a push and before its answer. Make sure that the controller reads the branch, reports a success and does no second push. |
 | GIT-30 | Damage the git reference of the base commit in the mirror. Make sure that the client does not show 0 commits. |
 | GIT-31, GIT-33 | Send a publication request from an agent. Make sure that the origin does not change. Open the request. Make sure that the client shows the four items. Approve it. Make sure that the origin has the commit. |
 | GIT-32 | Set `deny`. Run `mindhead publish` in a workspace. Make sure that the answer is an error and that no request goes to the person. |
+| GIT-54 | Set `allow`. Run `mindhead publish` in a workspace. Make sure that the origin has the commit without an approval. Request a publication to the main branch and to `release`. Make sure that the controller refuses the two. |
 | GIT-34, GIT-35 | Make a new commit after the request. Approve the old request. Make sure that nothing goes to the origin and that the request shows the new commit. |
 | GIT-36 | Send an approval from an agent and from an orchestrator. Make sure that the controller refuses each one. |
 | GIT-37 | Set the main branch to `next` on an origin with the default branch `main`. Publish to `next` and to `main`. Make sure that the controller refuses the two. |
@@ -397,43 +457,17 @@ The test git host gives set answers to the requests for pull requests and issues
 | GIT-42 | Let the test git host refuse a pull request. Make sure that the client shows the successful push, the error and the address for a pull request. |
 | GIT-43 | Let the test git host refuse the request for the checks with status 403. Make sure that the client does not tell that no check failed. |
 | GIT-44 | Give the test git host 51 open issues. Make sure that the client shows 50 and tells that there are more. |
+| GIT-55 | Do the procedure for GIT-44. Request the next page. Make sure that the client shows the last issue and no mark. |
 | GIT-45 | Make an issue with a line that starts with `Mindhead:`. Start an agent on it. Make sure that each line of the issue starts with `> `. |
 | GIT-46 | Stop the test git host. Open the list of issues. Make sure that the client shows not known and the cause, and no empty list. |
 | GIT-47 | Calculate a checksum of all files and of the index in the directory. Do a pull. Make sure that the checksums are the same and that the branch is new. |
 | GIT-48 | Add a commit to the branch in the directory. Do a pull again. Make sure that the commit stays and that the client shows an error. |
 | GIT-49 | Do a checkout of the branch in the directory. Do a pull. Make sure that the controller refuses it. |
-| GIT-50 | Use a repository with an LFS file and a submodule. Make a workspace. Make sure that the person and the agent get the two paths. |
-
-## 7. Open items
-
-1. **A project from a directory of the person.**
-   GIT-17 lets each workspace read all branches of the origin. For such a project, the directory is the origin, and its branches can be private.
-   - Option A: the client shows the names of the branches and a warning when a person adds the project.
-   - Option B: the mirror gets only the main branch and the branches that the person selects.
-   - Recommendation: option A.
-2. **Git LFS, for GIT-50.**
-   - Option A: Mindhead tells about the absent data and does nothing more.
-   - Option B: the controller gets the LFS files for the base commit and sends them to the workspace.
-   - Recommendation: option A first, and option B later. An agent on such a repository cannot do a full build before that.
-3. **Submodules, for GIT-50.**
-   - Option A: Mindhead tells about the absent data and does nothing more.
-   - Option B: the controller keeps a mirror for each submodule of the same git host.
-   - Recommendation: option A.
-4. **The publication setting `allow`.**
-   Projects has the same item. This specification has no requirement for `allow`, except for GIT-37 to GIT-40.
-   - Option A: the setting stays, and the person approves in advance.
-   - Option B: each publication needs an approval.
-   - Recommendation: option A.
-5. **The interval of the refresh, for GIT-2.**
-   - Option A: 2 minutes for each project with a `running` workspace.
-   - Option B: 2 minutes only for the project that the person looks at, and 15 minutes for the others.
-   - Recommendation: option A. One small request in 2 minutes is a low load for a git host.
-6. **The number of issues, for GIT-44.**
-   - Option A: the newest 50 issues, with a mark if there are more.
-   - Option B: all issues, page by page.
-   - Recommendation: option B. A person who looks for an old issue cannot find it with option A.
-7. **Hooks of the person during a publication, for GIT-8.**
-   Some persons have a hook for a push in their own repository, for example a check for secrets.
-   - Option A: no hook runs.
-   - Option B: a person can name a program that examines the commits before each publication.
-   - Recommendation: option A. The checks of the git host still apply.
+| GIT-56, GIT-57 | Use a private repository with a Git LFS file and a private submodule. Give an approval for the address of the submodule. Make a workspace. Make sure that the two have their full contents in `/workspace` when the agent starts. |
+| GIT-58 | Use a submodule with an address of the type `file`, one of the type `ext` and one of the type `http`. Make a workspace. Make sure that the controller starts no connection and that GIT-50 applies. |
+| GIT-59 | Use a submodule at an external address without an approval. Make sure that the external server gets no connection. Give the approval, and make a new workspace. Make sure that the submodule is there. Send an approval from an agent. Make sure that the controller refuses it. |
+| GIT-60 | Do the procedure for GIT-56. Look for the data in the repository volume from a second workspace. Make sure that it is absent. |
+| GIT-61 | Use a repository with 11 GB of Git LFS data. Make a workspace. Make sure that it gets not more than 10 GB and that the client shows the absent paths. |
+| GIT-50, GIT-62 | Use a repository with a Git LFS file and a submodule, and no access to the two. Make a workspace. Make sure that the agent starts, and that the person and the agent get the two paths and the causes. |
+| GIT-63 | Make a commit with a Git LFS file in one workspace. Do a handover. Make sure that the receiver gets the full contents. |
+| GIT-64, GIT-65 | Make a commit with a Git LFS file. Publish it. Make sure that the server of the origin has the contents. Repeat with a Git LFS server that gives no answer. Make sure that the branch at the origin did not change and that the client shows the cause. |

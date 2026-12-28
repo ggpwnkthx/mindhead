@@ -17,7 +17,7 @@ This specification includes:
 - the data that the controller stores about the state, and the moment when it stores them
 - the start, the restart, the stop and the removal of a workspace
 - a start that the end of the controller interrupts
-- a host that goes away and comes back
+- a host that goes away and comes back, and a host that is lost
 - the adoption of a workspace that the controller finds through labels
 - the explanation of a failed start.
 
@@ -65,6 +65,8 @@ This specification does not include:
 | repository volume | The volume on a host that contains the commits of one project. All workspaces of the project on that host read it. |
 | object | A container, a volume, a network or an image on a host. |
 | adoption | The operation that makes a record in the store for a workspace that the controller finds on a host. |
+| adopted workspace | A workspace whose record comes from an adoption, before a takeover. |
+| controlled workspace | A workspace whose owner is this controller. |
 | harness | The program that connects a model to its tools, for example Claude Code or Codex. |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | agent terminal | The terminal in which the supervisor runs the agent. |
@@ -98,6 +100,10 @@ This specification does not include:
 | loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
 | terminal | The text interface that gives input to a program and shows its output. |
 | record | One item in the store, with a kind and an identifier. |
+| removal record | The record that tells who removed a workspace, when, and where its saved work is. |
+| saved work | A snapshot that is in the mirror. |
+| snapshot run | A run of the main container only for a snapshot. The controller starts no agent in it. |
+| network fault | The condition of a `running` workspace that has no route through its gate. |
 | repository | The git repository of the workspace, in `/workspace`. |
 | start limit | The maximum number of attempts in a project until the person renews the limit. |
 | agent run | One process of a harness that works as the agent, from its start to its end. |
@@ -238,12 +244,14 @@ A second start of the agent can put two agents into the same files.
 If no controller starts the agent, the task gets no work.
 
 The agent-start mark makes this moment visible.
+The mark belongs to the workspace and not to one start. A later start does not set it back to `none`.
+Thus the value `none` shows that no agent worked in the workspace.
 
 Table 2: The values of the agent-start mark
 
 | Value | Definition |
 | --- | --- |
-| `none` | The controller did not send the command that starts the agent. |
+| `none` | The controller never sent the command that starts the agent in this workspace. |
 | `asked` | The controller is about to send the command, or sent it, and the store has no answer. |
 | `started` | The supervisor answered that the agent started. |
 
@@ -256,6 +264,12 @@ When a new controller finds the mark `asked`, the first answer of the supervisor
   The container started again after the command, and the old list is lost. It is not known if the agent started.
   The harness knows the answer: either it has a conversation, or it ends immediately.
 
+A start that continues after an interruption is the same attempt.
+The end of the controller is not a failure of the task. Thus the count for the start limit does not change.
+
+The host can give no answer when the new controller finds the state `creating`.
+The start then waits until the host answers. The clients show `unreachable` during this time.
+
 ### 4.8 Reconciliation
 
 The store and the host can disagree. A host can start again, a person can use the engine directly, or a controller can end during a stop.
@@ -263,6 +277,18 @@ Reconciliation finds these differences when a host answers again and at the host
 The controller reads the list of containers and compares it with the stored states of that host.
 It continues a sequence that did not end, corrects a stored state, or stops a container that has no permission to run.
 If the list is not known, there is nothing to compare, and the stored states stay.
+
+A main container can run although its workspace has the stored state `stopped`.
+There are four cases:
+
+- An agent is at work in it, for example because a person started the container with the engine.
+  The controller connects, and the state becomes `running`.
+- The container ended by itself, and the engine started it again. The controller continues the agent.
+- A person or an agent stopped the workspace, and the container runs without an agent. The controller stops it.
+- The controller itself started it for a snapshot run. SNP-50 and SNP-51 of Snapshot apply.
+
+A main container that ended and stays down has a cause that a person must see.
+Thus the controller does not start it again by itself. The engine already tries this.
 
 A container that ended on a host that answers is a different case from a host that does not answer.
 In the first case, the engine tells how the container ended. The cause is then an exit code or a lack of memory.
@@ -286,6 +312,13 @@ Without it, an agent works and no person sees it.
 An adoption is an observation. The agent in the workspace can be at work, and a different controller can be the owner.
 Thus the adoption makes only a record. Control comes only with a takeover. Refer to STO-37 to STO-40 of Store.
 
+The controller has no link to an adopted workspace. This is correct and not a failure.
+Thus the clients do not show `unreachable` for this reason. They show the state of the main container and the word "adopted".
+
+The label data do not tell if an agent worked in the workspace.
+Thus the record of an adopted workspace gets the agent-start mark `asked` and never `none`.
+A later removal then needs a snapshot or a loss confirmation.
+
 Label data are not fully reliable, for two reasons:
 
 - Each program that can use the engine can write labels.
@@ -303,6 +336,10 @@ An archived workspace cannot start until the person removes the mark.
 A person can also archive a workspace on a host that does not answer.
 The controller then sets only the mark, and the containers can continue to run until the host answers again.
 
+The archived mark is not a state. The workspace keeps its stored state, and table 3 has no transition for the mark.
+When the person removes the mark, the workspace stays `stopped`. The person can then start it.
+A person can remove an archived workspace. The snapshot run of this removal is not a start.
+
 ### 4.11 The explanation of a failed start
 
 A start can fail for many reasons: an image is not available, the host has no memory, or the audit finds an incorrect value.
@@ -312,6 +349,42 @@ These facts disappear when the controller stops or replaces the containers.
 Thus the controller collects them immediately after the failure and keeps them with the state `error`.
 
 The host can be the cause of the failure and can also give no answer to these reads. The explanation has a time limit for this reason.
+
+### 4.12 A removal during a start
+
+A removal command can come during a start. The controller then ends the start first. The next step depends on the agent-start mark:
+
+- **The mark is `none`.** No agent worked in the workspace, and there is no work that a removal can delete.
+  No snapshot is necessary, and the removal continues immediately.
+- **The mark is `asked` or `started`.** The volumes can contain work, for example from before a restart.
+  The controller stops the containers, and the workspace gets the state `stopped`.
+  The removal then continues as for each `stopped` workspace, with a snapshot run. Refer to section 4.6 of Snapshot.
+
+If the snapshot fails and the person gives no loss confirmation, the workspace stays `stopped`. The person can start it again.
+A removal with force follows the same rules, because force is a loss confirmation.
+
+A removal command can also come in the state `stopping`. The controller then completes the stop first.
+If the engine gives no answer, the snapshot fails, and only a loss confirmation lets the removal continue.
+
+### 4.13 A host that is lost
+
+A removal ends only when the engine answers that each object is absent.
+A host that never answers again cannot give this answer. The records of its workspaces then stay without an end.
+
+A person can know more than the controller, for example that somebody destroyed the machine.
+The person then gives a loss confirmation for the host. The controller deletes the records of its workspaces and keeps a removal record for each.
+Hosts gives the conditions and the removal of the host itself. SNP-58 to SNP-60 of Snapshot give the rules for the saved work.
+
+This operation changes only the store, because no command gets to the host.
+If the person is wrong, the containers and the volumes are still on the host.
+When a person adds that host again, the controller finds the workspaces through their labels and adopts them. No work is lost then.
+
+### 4.14 A network fault
+
+The gate of a workspace can fail, or its replacement can fail. The main container and the agent then continue without a route.
+The workspace is not stopped, and its state is known. Thus the stored state stays `running`.
+The clients show the network fault separately, because the person must repair the network and not the workspace.
+EGR-43 and EGR-44 of Network access give the rules for the replacement of a gate.
 
 ## 5. Requirements
 
@@ -325,25 +398,29 @@ Table 3: The permitted transitions of the stored state
 | T2 | No record | `running` | Adoption, and the main container runs. The owner does not change. |
 | T3 | No record | `stopped` | Adoption, and the main container does not run. The owner does not change. |
 | T4 | `creating` | `running` | The last step of the start is complete. |
-| T5 | `creating` | `stopping` | A step of the start failed, or a stop command came. |
-| T6 | `running` | `creating` | A restart command came, or the supervisor showed a new supervisor instance. |
+| T5 | `creating` | `stopping` | A step of the start gave failure or not known. Or a stop command came. Or a removal command came and the agent-start mark is not `none`. |
+| T6 | `running` | `creating` | A restart command came, or the supervisor showed a supervisor instance that differs from the stored one. |
 | T7 | `running` | `stopping` | A stop command came, or a person archived the workspace. |
 | T8 | `running` | `stopped` | An engine answer showed that the main container does not run or is absent. |
-| T9 | `stopping` | `stopped` | An engine answer showed that no container runs, after a stop command. |
+| T9 | `stopping` | `stopped` | An engine answer showed that no container runs, after a stop command or a removal command. |
 | T10 | `stopping` | `error` | An engine answer showed that no container runs, after a failed start. |
 | T11 | `stopped` | `creating` | A start command came. |
 | T12 | `error` | `creating` | A start command came. |
 | T13 | `error` | `stopping` | Reconciliation found a container of the workspace that runs. |
-| T14 | All states but `removing` | `removing` | A removal command came, and SNP-18 to SNP-24 of Snapshot permit the removal. |
-| T15 | `removing` | `error` | An engine command of the removal gave a failure, or the controller cannot get the snapshot that SNP-23 of Snapshot needs. |
+| T14 | All states but `removing` | `removing` | A removal command came, no start is in progress, and SNP-18 to SNP-24, SNP-48 and SNP-49 of Snapshot permit the removal. |
+| T15 | `removing` | `error` | An engine command of the removal gave a failure, or the controller cannot get the snapshot or the loss confirmation that SNP-22 and SNP-23 of Snapshot need. |
 | T16 | `removing` | No record | Each object of the workspace is absent. |
+| T17 | `stopped` | `running` | Reconciliation found that the main container runs, and LFC-47, LFC-48 or LFC-53 applies. |
+| T18 | All states | No record | A person gave a loss confirmation for the host of the workspace, and the host is `offline`. |
 
 T2 and T3 make only a record. They do not give control of the workspace.
+T18 deletes only the record in the store, thus it also applies to an adopted workspace. T8 and T17 only correct the record of an adopted workspace.
 STO-33 of Store applies to all other transitions and to reconciliation: only the owner starts, changes, stops or removes a workspace.
-If a removal command comes and T14 does not occur, the stored state does not change.
+If a removal command comes and T14 does not occur, only T5 and T9 of LFC-43 or T9 of a stop in progress change the stored state.
+Force has no transition of its own. SNP-49 of Snapshot makes it a loss confirmation.
 
-For SNP-39 of Snapshot, the main container of a `stopped` workspace runs for a short time.
-This run is not a start, and the stored state stays `stopped`.
+A snapshot run is not a start. The stored state stays `stopped` or `error` during it.
+T5, T13 and T17 do not apply to the main container of a snapshot run.
 
 - **LFC-1** The controller must keep exactly one stored state for each workspace, with a value from table 1.
 - **LFC-2** The controller must change the stored state only through a transition of table 3.
@@ -351,12 +428,19 @@ This run is not a start, and the stored state stays `stopped`.
 - **LFC-4** The controller must store `running`, `stopped` and `error` only after the answer that table 3 gives for the cause.
 - **LFC-5** The controller must not do two sequences that change the containers of one workspace at the same time.
 - **LFC-6** If a start command comes for an archived workspace or a workspace in `removing`, the controller must give an error.
+- **LFC-54** If a `running` workspace gets a network fault, the controller must keep the stored state `running` and store the fault.
+- **LFC-56** When a person removes the archived mark, the controller must not start the workspace.
+- **LFC-57** If the host does not answer, the controller must set the archived mark without a change of the stored state.
 
 ### The shown state
 
 - **LFC-7** If the state of the main container is not known, each client must show the state `unreachable`.
-- **LFC-8** If the main container runs and the link is down, each client must show the state `unreachable`.
+- **LFC-8** If the main container of a controlled workspace runs and its link is down, each client must show the state `unreachable`.
 - **LFC-9** With the state `unreachable`, each client must show the stored state, the cause and the time of the last answer.
+- **LFC-52** For an adopted workspace, each client must show the state of its main container and the word "adopted".
+- **LFC-55** Each client must show a network fault separately from the shown state, with its cause.
+
+LFC-7 also applies to an adopted workspace, for example when its host does not answer.
 
 ### Start
 
@@ -364,30 +448,44 @@ This run is not a start, and the stored state stays `stopped`.
 - **LFC-11** If that read gives not known, the controller must end the start and must not change an object.
 - **LFC-12** For a start command, the controller must not remove or replace a container whose agent process runs.
 - **LFC-13** The controller must remove a container whose agent process runs only for a stop, a restart or a removal.
-- **LFC-14** Before the controller sends the command that starts the agent, it must store the mark `asked` and the supervisor instance.
+- **LFC-14** Before each command that starts the agent, the controller must store the supervisor instance, and `asked` unless the mark is `started`.
 - **LFC-15** When the supervisor answers that the agent started, the controller must store the agent-start mark `started`.
 - **LFC-16** If the agent-start mark is `started`, the controller must tell the harness to continue the conversation.
+- **LFC-42** The controller must not change the agent-start mark back to `none`.
+- **LFC-44** If a step of a start gives not known, the controller must end the start as a failed start.
+
+The controller does the read of LFC-10 before T6, T11 or T12. Thus the stored state does not change if LFC-11 ends the start.
+LFC-45 applies in the place of LFC-11 and LFC-44 if the start is an interrupted start on a host that does not answer.
 
 ### An interrupted start
 
 - **LFC-17** If a new controller finds the stored state `creating`, the controller must continue that start without a command.
 - **LFC-18** If the controller process ends during a start, the next controller process must not record a failed start.
-- **LFC-19** With the mark `asked` and an agent terminal, the controller must store `started` and must not start a second agent.
+- **LFC-19** If a start that continues finds an agent terminal, the controller must store `started` and must not start a second agent.
 - **LFC-20** With a lost answer on the stored supervisor instance, the controller must start the agent with the task prompt.
 - **LFC-21** With a lost answer on a new supervisor instance, the controller must first tell the harness to continue the conversation.
 - **LFC-22** If the harness then ends because it has no conversation, the controller must start the agent with the task prompt.
 - **LFC-23** If the record shows that the task prompt went into the terminal, the controller must not give it again.
 - **LFC-24** If a step of a start is complete in the volumes, the controller must not do that step again.
+- **LFC-45** If the host does not answer, the controller must continue an interrupted start when the host answers again.
+- **LFC-46** When the controller continues an interrupted start, it must keep the same attempt and not count a new one.
 
 ### Stop and restart
 
-- **LFC-25** When a stop command comes during a start, the controller must end that start and record no failed start.
+- **LFC-25** If a stop or removal command comes during a start, the controller must end it and record no failed start.
 - **LFC-26** If the engine does not show that each container stopped, the controller must keep the stored state `stopping`.
-- **LFC-27** When the host answers again, the controller must continue a stop or a removal that is in `stopping` or `removing`.
+- **LFC-27** When a new controller starts or a host answers again, the controller must continue each incomplete stop and removal.
+
+LFC-27 needs no command from a person, because T14 occurs only after the snapshot or a loss confirmation.
 
 ### Removal
 
-- **LFC-28** If T14 occurs during a start, the controller must end that start and show `removing` in less than 1 second.
+- **LFC-28** For a removal with the mark `none`, the controller must end the start and show `removing` in less than 1 second.
+- **LFC-43** For a removal with a different mark, the controller must complete T5 and T9 before the snapshot run.
+- **LFC-58** After a loss confirmation for a host, the controller must do T18 for each workspace of that host.
+- **LFC-59** When a person adds a lost host again, the controller must adopt its workspaces and must not remove them.
+
+LFC-28 and LFC-43 apply to a removal command during a start.
 
 ### Hosts and reconciliation
 
@@ -396,11 +494,22 @@ This run is not a start, and the stored state stays `stopped`.
 - **LFC-31** If the main container does not run, the controller must change `running` to `stopped` and store how the container ended.
 - **LFC-32** If reconciliation finds a container that runs for a workspace in `error`, the controller must stop that container.
 - **LFC-33** If reconciliation finds a container that runs for an archived workspace, the controller must stop that workspace.
+- **LFC-47** If the main container of a `stopped` workspace runs with an agent terminal, the controller must store `running`.
+- **LFC-48** If the main container runs again after T8 without an agent terminal, the controller must do T17 and then T6.
+- **LFC-49** If the main container runs after a stop command without an agent terminal, the controller must stop the containers.
+
+LFC-33 has priority over LFC-47 to LFC-49.
+After T8, only a command or LFC-48 starts the workspace again.
 
 ### Adoption
 
 - **LFC-36** The controller must not take from label data a project value that permits more than the default value.
 - **LFC-41** The controller must not take the supervisor instance of an adopted workspace from its label data.
+- **LFC-50** After a takeover without an agent terminal, the controller must start an agent only for a command.
+- **LFC-51** When the controller adopts a workspace, it must store the agent-start mark `asked`.
+- **LFC-53** The controller must change the stored state of an adopted workspace only through T8, T17 and T18.
+
+A start of LFC-50 obeys LFC-21, because there is no stored supervisor instance.
 
 CMP-32 of Components gives the checks of the label data before an adoption.
 STO-41 and STO-43 of Store tell that an adoption gives no control of the workspace.
@@ -439,27 +548,27 @@ Each procedure uses a test engine and a test supervisor, but the procedure for L
 | LFC-5 | Send a start and a removal at the same moment. Make sure that the engine commands of the two sequences do not mix. |
 | LFC-6 | Send a start to an archived workspace and to a workspace in `removing`. Make sure that the two commands give an error and no engine command. |
 | LFC-7 | Set the test engine to give not known for the list of containers and for all reads. Make sure that the window and `mindhead ls` show `unreachable`. |
-| LFC-8 | Close the link of the test supervisor. Set the test engine to show the main container as one that runs. Make sure that the shown state is `unreachable`. |
+| LFC-8 | Close the link of a controlled workspace. Set the test engine to show the main container as one that runs. Make sure that the shown state is `unreachable`. |
 | LFC-9 | Do the procedure for LFC-7. Make sure that the client shows the stored state, the cause and the time. |
 | LFC-10 | Send a start to a workspace in `stopped`. Make sure that a read of the main container comes before the first command that removes a container. |
-| LFC-11 | Set the test engine to give no answer to that read. Make sure that the start ends with an error and that the controller removes and makes no object. |
-| LFC-12 | Give the store the state `stopped` for a workspace whose test supervisor has an agent that runs. Send a start. Make sure that the controller removes no container and that the agent process stays. |
+| LFC-11 | Set the test engine to give no answer to that read. Make sure that the start ends with an error, that the controller removes and makes no object, and that the stored state is still `stopped`. |
+| LFC-12 | Give the store the state `stopped` for a workspace whose test supervisor has an agent that runs. Send a start. Make sure that the controller removes no container, that the agent process stays and that the state becomes `running`. |
 | LFC-13 | Do an adoption, a reconciliation and a start for a workspace with an agent that runs. Make sure that the controller sends no command that stops or removes its containers. |
-| LFC-14 | End the controller at the command that starts the agent. Make sure that the store has the mark `asked` and the supervisor instance. |
+| LFC-14 | End the controller at the command that starts the agent. Make sure that the store has the mark `asked` and the supervisor instance. Repeat with the mark `started`. Make sure that the mark stays `started`. |
 | LFC-15 | Do a full start on a real engine. Make sure that the store has the mark `started` and the state `running`. |
 | LFC-16 | Stop and start a workspace with the mark `started`. Make sure that the command that starts the agent tells the harness to continue. |
 | LFC-17 | Give the store a workspace in `creating`. Start a controller. Make sure that the start continues and the agent gets the task prompt. |
 | LFC-18 | End the controller during a start. Start a new controller. Make sure that the number of failed starts is 0 and that the state does not become `error`. |
-| LFC-19 | Give the store the mark `asked` and the test supervisor an agent terminal. Start a controller. Make sure that the mark is `started` and that no second agent terminal opens. |
+| LFC-19 | Give the store the mark `asked` and the test supervisor an agent terminal. Start a controller. Make sure that the mark is `started` and that no second agent terminal opens. Repeat with the mark `started`. |
 | LFC-20 | Give the store the mark `asked`. Give the test supervisor the stored instance and no agent terminal. Start a controller. Make sure that the agent starts with the task prompt. |
 | LFC-21 | Give the store the mark `asked`. Give the test supervisor a new instance and no agent terminal. Start a controller. Make sure that the first command that starts the agent tells the harness to continue. |
 | LFC-22 | Do the procedure for LFC-21 with a harness that ends with an exit code that is not 0. Make sure that the next command that starts the agent contains the task prompt. |
 | LFC-23 | Do the procedure for LFC-22 with a record that says that the task prompt went into the terminal. Make sure that the agent gets the text about the lost conversation and not the task prompt. |
 | LFC-24 | Continue a start with a checkout that is complete, and one with a checkout that is not complete. Make sure that only the second start does the checkout again. |
-| LFC-25 | Send a stop during each step of a start. Make sure that the start ends, the state becomes `stopped` and the number of failed starts is 0. |
+| LFC-25 | Send a stop during each step of a start. Make sure that the start ends, the state becomes `stopped` and the number of failed starts is 0. Repeat with a removal. Make sure that the number of failed starts is 0. |
 | LFC-26 | Set the test engine to answer `stop` with an error and to show the container as one that runs. Stop the workspace. Make sure that the stored state stays `stopping`. |
-| LFC-27 | Do the procedure for LFC-26. Then set the test engine to accept `stop` and do a host check. Make sure that the state becomes `stopped`. Do the same with a removal, and make sure that the record is absent. |
-| LFC-28 | Send a removal with a loss confirmation during each step of a start. Make sure that the shown state is `removing` in less than 1 second. |
+| LFC-27 | Do the procedure for LFC-26. Then set the test engine to accept `stop` and do a host check. Make sure that the state becomes `stopped`. Do the same with a removal, and make sure that the record is absent. Repeat the two, but end the controller during `stopping` and `removing` and start a new one. Make sure that the results are the same without a command. |
+| LFC-28 | Send a removal during each step of a first start before the command that starts the agent. Make sure that the shown state is `removing` in less than 1 second. Make sure that the controller makes no snapshot and that the workspace goes away. |
 | LFC-29 | Close the link of the test supervisor. Make sure that the controller sends a read of the main container. |
 | LFC-30 | Do reconciliation two times for a workspace in `running`. Make sure that the controller sends only reads. |
 | LFC-31 | Set the test engine to show that the main container ended with code 137 on a host that answers. Do a host check. Make sure that the state is `stopped` and that the store has the exit code. |
@@ -471,65 +580,19 @@ Each procedure uses a test engine and a test supervisor, but the procedure for L
 | LFC-39 | Make a step of a start fail, and make the sequence that writes the explanation fail also. Make sure that the person gets the error text of the failed step. |
 | LFC-40 | Make a start fail. Start a new controller. Make sure that the state is `error` and that the explanation is the same. |
 | LFC-41 | Give the label data a supervisor instance that is different from the one of the test supervisor. Do an adoption and a takeover. Make sure that the controller does no start and that the agent process stays. |
-
-## 7. Open items
-
-1. **A main container that ends by itself on a host that answers.**
-   LFC-31 sets `stopped` and stores how the container ended.
-   - Option A: the workspace stays `stopped` until a person starts it.
-   - Option B: the controller starts it again by itself, a maximum of N times.
-   - Recommendation: option A. The engine starts a container again by itself, and T6 then continues the agent.
-     A container that stays down has a cause that a person must see.
-2. **A container that runs for a workspace in the stored state `stopped`.**
-   The controller did not start it. A different controller or a person at the engine did.
-   - Option A: the controller connects and the state becomes `running`. This needs a transition from `stopped` to `running` in table 3.
-   - Option B: the controller stops the container.
-   - Recommendation: option A, because an agent can be at work in it. STO-33 of Store applies to the two options.
-3. **An adopted workspace whose supervisor shows no agent terminal.**
-   - Option A: the controller starts no agent. A person or the orchestrator gives the command.
-   - Option B: the controller starts the agent. LFC-21 gives the procedure.
-     This is possible only if the controller is the owner.
-   - Recommendation: option A. The controller does not know the workspace, and a different controller can be in the middle of its start.
-4. **A removal that the end of the controller interrupts.**
-   LFC-27 continues it when the host answers.
-   - Option A: the next controller continues the removal without a command.
-   - Option B: the next controller shows `error` and waits for a person. LFC-27 then needs an exception.
-   - Recommendation: option A. T14 occurs only after the snapshot or a loss confirmation.
-5. **A step of a start that gives not known.**
-   - Option A: it is a failed step. T5 occurs, and T10 occurs when the host answers again. Table 3 has this option.
-   - Option B: the controller waits for the host and continues the start.
-   - Recommendation: option A. A person gets an explanation and can start again.
-6. **The archived mark.**
-   - Option A: it is a mark and not a state. A person can archive a workspace on a host that does not answer.
-   - Option B: a seventh stored state `archived`.
-   - Recommendation: option A. CLS-41 and CLS-42 of Client state then need no change.
-7. **The state `stopping` in the window.**
-   - Option A: the window shows `stopping` as a state with its own name and sign.
-   - Option B: the window shows the state before the stop, with the detail "Stopping".
-   - Recommendation: option A. The person then sees the same state that the store has.
-     CLS-42 of Client state and its open item for the words of the states agree with this option.
-8. **The time limits of LFC-28 and LFC-38.**
-   - Option A: 1 second for LFC-28 and 8 seconds for LFC-38.
-   - Option B: different values, after measurements on a remote host.
-   - Recommendation: option A. The two values do not depend on an answer of the host.
-9. **A removal command during a start.**
-   T14 occurs only after a snapshot or a loss confirmation. Refer to SNP-23 and SNP-24 of Snapshot.
-   No requirement tells what occurs to the start before T14.
-   - Option A: the controller ends the start, and then the supervisor makes the snapshot.
-   - Option B: if the agent did not start, no snapshot is necessary, and T14 occurs immediately. SNP-24 then needs an exception.
-   - Option C: a new stored state shows that a snapshot is in progress.
-   - Recommendation: option B. Without an agent, a first start has no work that a removal can delete.
-10. **The number of attempts for a start that continues.**
-    LFC-17 continues an interrupted start, and SUP-12 of Supervision recovers it.
-    SUP-15 of Supervision counts each attempt against the start limit, but does not tell if this start is a new attempt.
-    - Option A: the same attempt continues, and the count does not change.
-    - Option B: each start that continues is a new attempt.
-    - Recommendation: option A. The end of the controller is not a failure of the task.
-11. **The shown state of an adopted workspace.**
-    T2 stores `running` for an adopted workspace whose main container runs.
-    CMP-36 of Components opens a link only to a workspace that the controller controls.
-    LFC-8 thus gives `unreachable` for each adopted workspace, although its main container runs.
-    - Option A: LFC-8 applies only to a workspace that the controller controls. The clients show the stored state and the owner.
-    - Option B: LFC-8 applies always, and each adopted workspace has the shown state `unreachable`.
-    - Option C: the controller opens a link that only reads. CMP-36 and STO-35 of Store then need an exception.
-    - Recommendation: option A, because `unreachable` tells the person about a failure, and there is no failure.
+| LFC-42 | Do a first start, a stop, a start that fails and a restart. After each one, read the mark. Make sure that it is never `none` after the first command that starts the agent. |
+| LFC-43 | Write a file in a workspace. Restart it, and send a removal during the restart. Make sure that the states are `stopping`, `stopped` and `removing` in this sequence, and that the saved work contains the file. Repeat with a snapshot that fails and no loss confirmation. Make sure that the state stays `stopped`. |
+| LFC-44 | Set the test engine to give no answer to `create`. Send a start. Make sure that the start ends and that the state is `stopping`. Let the engine answer. Make sure that the state becomes `error` with an explanation. |
+| LFC-45 | Give the store the state `creating`. Start a controller, and let the host give no answer for 5 minutes. Make sure that the shown state is `unreachable`. Let the host answer. Make sure that the start continues and that the number of failed starts is 0. |
+| LFC-46 | End the controller during the start of a task. Start a new controller. Make sure that the task has one attempt and that the count for the start limit did not change. |
+| LFC-47 | Give the store the state `stopped` and the test supervisor an agent terminal. Do reconciliation. Make sure that the state is `running` and that the controller stops no container. |
+| LFC-48 | Set the test engine to show that the main container ended, and later that it runs with a new supervisor instance. Do two host checks. Make sure that the harness continues its conversation. |
+| LFC-49 | Stop a workspace with a command. Start its main container with the engine. Do a host check. Make sure that the controller stops the container and that no agent starts. |
+| LFC-50 | Adopt a workspace without an agent terminal. Do a takeover. Make sure that no agent starts. Send a start. Make sure that the agent starts. |
+| LFC-51 | Adopt a workspace and do a takeover. Remove the workspace. Make sure that the controller makes a snapshot. |
+| LFC-52, LFC-53 | Adopt a workspace that runs. Make sure that each client shows `running` and the word "adopted". Stop its main container with the engine and do a host check. Make sure that each client shows `stopped` and that the controller sent only reads. |
+| LFC-54, LFC-55 | Remove the gate of a `running` workspace with the engine and make its replacement fail. Make sure that the stored state stays `running`. Make sure that the window and `mindhead ls` show the network fault and its cause. |
+| LFC-56 | Archive a workspace and remove the mark. Make sure that the state is `stopped` and that the controller sends no engine command. |
+| LFC-57 | Archive a `running` workspace on a host that does not answer. Make sure that the mark is set and that the stored state is still `running`. |
+| LFC-58 | Use an `offline` host with a workspace in each stored state and an adopted workspace. Give a loss confirmation for the host. Make sure that no workspace record of the host stays and that each workspace has a removal record. Repeat with a host that is `online`. Make sure that the records stay. |
+| LFC-59 | Do the procedure for LFC-58. Let the host answer, and add it again. Make sure that each workspace appears with the word "adopted" and that the controller removes no object. |

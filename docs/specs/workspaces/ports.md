@@ -60,7 +60,7 @@ UDP ports are not a part of the product. No specification includes them.
 | terminal | The text interface that gives input to a program and shows its output. |
 | busy connection | A forwarded connection with more than 16 KiB of unconfirmed data. |
 | unconfirmed data | The data of a forwarded connection that one end sent and the other end did not confirm. |
-| connection limit | The maximum number of open forwarded connections of one workspace. |
+| connection limit | The maximum number of open forwarded connections of one workspace. It is 256. |
 | not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | control character | A character that can change how a terminal or display shows text. |
 | local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
@@ -114,6 +114,7 @@ The program behind it is the work of an agent, and it is not trusted.
 
 The person can use the window from a different machine, for example a phone.
 A forward is not available there, because it listens only on the machine of the controller.
+This is a limit of the product. A route through the server needs a sign-in for each request to a program in a workspace.
 
 ### 4.4 The permission to open a forward
 
@@ -145,7 +146,8 @@ Table 1: The sequence of the selection
 
 Some programs accept only one address, for example the return address of a sign-in.
 The person then requests an exact local port: `mindhead forward shop 3000:3000`.
-If the forward of a different workspace has this number, the two forwards change.
+If the forward of a different workspace has this number, the controller moves that forward immediately.
+It does not ask first, because the person requested the number. The message shows the effect.
 
 A person can keep the address of a forward, for example in a bookmark or in a configuration.
 Thus the store keeps the local port, and the same number comes back after a restart.
@@ -178,7 +180,10 @@ This rule gives no fixed limit of 1 MiB for the workspace:
 
 For `n` open connections, the unconfirmed data in one direction is thus always less than 4 MiB plus `n` times 32 KiB.
 This is a limit only if `n` has a limit. A program that opens connections without an end otherwise uses all the memory.
-Thus a workspace has a connection limit.
+Thus a workspace has a connection limit of 256. A browser opens some hundred connections only with many tabs.
+
+A fixed limit for all connections together is not possible without a different fault.
+Connections that nobody reads then use the full limit and stop all the others.
 
 Table 2: The limit of the unconfirmed data in one direction
 
@@ -226,6 +231,7 @@ Table 2: The limit of the unconfirmed data in one direction
 - **PRT-22** After PRT-21, the client must show the workspace and the new address of the moved forward.
 - **PRT-23** If the machine refuses a local port below 1024, the error must tell that an administrator permission is necessary.
 - **PRT-24** The client must show the address of each open forward.
+- **PRT-39** If the window has no loopback address, it must tell that forwards operate only on the machine of the controller.
 
 ### Restart and end
 
@@ -242,7 +248,7 @@ Table 2: The limit of the unconfirmed data in one direction
 
 ### Limits
 
-- **PRT-35** The controller must refuse a new forwarded connection of a workspace above the connection limit.
+- **PRT-35** If a workspace has 256 open forwarded connections, the controller must refuse a new one.
 - **PRT-36** At the connection limit, the controller must keep the open connections and the terminals in operation.
 - **PRT-37** When the controller refuses a connection because of the limit, it must tell the person one time.
 - **PRT-38** For `n` open connections, the unconfirmed data in one direction must stay below 4 MiB plus `n` times 32 KiB.
@@ -276,6 +282,7 @@ The procedures use a workspace on the local host and one on a remote host, each 
 | PRT-21, PRT-22 | Open port 3000 of two workspaces. Request 3000 for the second one. Make sure that it gets 3000, and that the client shows the new address of the first one. |
 | PRT-23 | Request the local port 80 without the permission. Make sure that the error names the permission. |
 | PRT-24 | Open three forwards. Make sure that the window and `mindhead ports` show the three addresses. |
+| PRT-39 | Open the window from a second machine. Make sure that it shows the text about the machine of the controller next to the address of a forward. |
 | PRT-25, PRT-26 | Open a forward. Restart the workspace, then the controller. Make sure that the address is the same each time. |
 | PRT-27 | Open a forward and stop the controller. Start a different program on its local port. Start the controller. Make sure that the client shows the old and the new number. |
 | PRT-28 | Store three forwards. Make the first one fail at the start of the controller. Make sure that the other two open and that the client shows the cause of the first. |
@@ -284,26 +291,5 @@ The procedures use a workspace on the local host and one on a remote host, each 
 | PRT-31, PRT-32 | Interrupt the link for 5 seconds. Connect during this time. Make sure that the answer comes. Interrupt it for a longer time. Make sure that the connection breaks after 10 seconds. |
 | PRT-33 | Start a download. Close the forward. Make sure that the program gets a connection reset and not a normal end. |
 | PRT-34 | Remove a workspace with a forward. Make sure that the store has no record of the forward. |
-| PRT-35 to PRT-37 | Open connections up to the limit, and then 10 more. Make sure that the 10 connections break and that one message comes. Make sure that a terminal and an open connection still answer. |
+| PRT-35 to PRT-37 | Open 256 connections, and then 10 more. Make sure that the 10 connections break and that one message comes. Make sure that a terminal and an open connection still answer. |
 | PRT-38 | Open 32 downloads one after the other, and do not read them. Do the same with 256. Make sure that the unconfirmed data is less than 5 MiB and 12 MiB. |
-
-## 7. Open items
-
-1. **The connection limit, for PRT-35.**
-   - Option A: 128 connections for each workspace, with a maximum of 8 MiB in one direction.
-   - Option B: 256 connections, with a maximum of 12 MiB.
-   - Option C: 1024 connections, with a maximum of 36 MiB.
-   - Recommendation: option B. A browser opens some hundred connections only with many tabs, and the memory stays small.
-2. **A true limit for all connections together, for PRT-38.**
-   - Option A: the rule of Transport stays, and the total can be above 1 MiB.
-   - Option B: a connection sends only if the total of the workspace is below 1 MiB.
-   - Recommendation: option A. With option B, connections that nobody reads can stop all the others.
-3. **The move of a different forward, for PRT-21.**
-   - Option A: the controller moves it immediately, and the client tells the person.
-   - Option B: the client asks the person first.
-   - Recommendation: option A. The person requested the number, and the message shows the effect.
-4. **Forwards for a person on a different machine.**
-   With the window on a different machine, a forward is not reachable from there.
-   - Option A: this stays a limit of the product, and the client tells it.
-   - Option B: the server passes the data of a preview to the window.
-   - Recommendation: option A. Option B needs a sign-in for each request to a workspace server.
