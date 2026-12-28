@@ -10,8 +10,8 @@
 
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { editPart, merged, type KeptPart, type Part } from "./parts.ts";
 
-interface Part { file: string; at: string; value: unknown }
 export interface Given { id: string; rev: string; files: Record<string, string>; settings?: Record<string, unknown>; parts?: Part[] }
 
 const MAX = 256 * 1024;
@@ -19,7 +19,7 @@ const KEPT = ".mindhead/logins.json";
 
 export class Logins {
   /** What was sent, by login: its revision, its files, and which Mindhead sent it. */
-  private have: Record<string, { rev: string; files: string[]; parts?: Omit<Part, "value">[]; by: string }>;
+  private have: Record<string, { rev: string; files: string[]; parts?: KeptPart[]; by: string }>;
 
   constructor(private readonly home: string) {
     try { this.have = JSON.parse(readFileSync(join(home, KEPT), "utf8")); } catch { this.have = {}; }
@@ -35,15 +35,15 @@ export class Logins {
       if (from !== by && !logins.some((l) => l.id === id)) continue;
       const next = logins.find((l) => l.id === id);
       for (const file of files) if (!next || !(file in next.files)) rmSync(join(this.home, file), { force: true });
-      for (const part of parts) if (!next?.parts?.some((p) => p.file === part.file && p.at === part.at)) this.setPart({ ...part, value: undefined });
+      for (const part of parts) if (!next?.parts?.some((p) => p.file === part.file && p.at === part.at)) this.setPart({ ...part, value: undefined }, part);
       if (!next) delete this.have[id];
     }
     for (const { id, rev, files, settings, parts = [] } of logins) {
       const paths = Object.keys(files);
-      if (this.have[id]?.rev !== rev || paths.some((path) => !existsSync(join(this.home, path))) || parts.some((part) => this.part(part) === undefined)) {
+      if (this.have[id]?.rev !== rev || paths.some((path) => !existsSync(join(this.home, path))) || id === "openrouter-route" || parts.some((part) => this.part(part) === undefined)) {
         for (const path of paths) this.write(path, Buffer.from(files[path]!, "base64"));
-        for (const part of parts) this.setPart(part);
-        this.have[id] = { rev, files: paths, ...(parts.length ? { parts: parts.map(({ file, at }) => ({ file, at })) } : {}), by };
+        const kept = parts.map((part) => this.setPart(part, this.have[id]?.parts?.find((p) => p.file === part.file && p.at === part.at)));
+        this.have[id] = { rev, files: paths, ...(parts.length ? { parts: kept } : {}), by };
       }
       for (const [path, wanted] of Object.entries(settings ?? {})) this.merge(path, wanted);
     }
@@ -57,9 +57,21 @@ export class Logins {
 
   /** The workspace stops: what was sent doesn't stay on its volume. */
   clear(): void {
-    for (const { files, parts = [] } of Object.values(this.have)) {
+    let clearedRoute = false;
+    for (const [id, { files, parts = [] }] of Object.entries(this.have)) {
       for (const file of files) rmSync(join(this.home, file), { force: true });
-      for (const part of parts) this.setPart({ ...part, value: undefined });
+      try {
+        for (const part of parts) this.setPart({ ...part, value: undefined }, part);
+        if (id === "openrouter-route") clearedRoute = true;
+      } catch (err) {
+        // A broken config mustn't prevent clearing the remaining logins.
+        console.warn(String(err));
+      }
+    }
+    // The supervisor clears twice. Never restore a displaced model or small_model twice.
+    if (clearedRoute) {
+      delete this.have["openrouter-route"];
+      this.write(KEPT, JSON.stringify(this.have));
     }
   }
 
@@ -114,20 +126,21 @@ export class Logins {
     try { return JSON.parse(readFileSync(join(this.home, file), "utf8")); } catch { return undefined; }
   }
 
-  private part({ file, at }: Omit<Part, "value">): unknown {
+  private part({ file, at }: KeptPart): unknown {
     return at.split(".").reduce((v, key) => v?.[key], this.json(file));
   }
 
   /** A login's own place in a file that has others next to it. Without a value it's taken out. */
-  private setPart({ file, at, value }: Part): void {
-    const now = this.json(file);
-    if (value === undefined && this.part({ file, at }) === undefined) return;
-    const set = (v: any, [key, ...rest]: string[]): any => {
-      const { [key!]: old, ...others } = v && typeof v === "object" && !Array.isArray(v) ? v : {};
-      const next = rest.length ? set(old, rest) : value;
-      return next === undefined ? others : { ...others, [key!]: next };
-    };
-    this.write(file, `${JSON.stringify(set(now, at.split(".")), null, 2)}\n`);
+  private setPart(part: Part, previous?: KeptPart): KeptPart {
+    let text: string;
+    try { text = readFileSync(join(this.home, part.file), "utf8"); }
+    catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      text = "{}\n";
+    }
+    const next = editPart(text, part, previous);
+    if (text !== next.text) this.write(part.file, next.text);
+    return next.kept;
   }
 
   private merge(file: string, wanted: unknown): void {
@@ -135,10 +148,4 @@ export class Logins {
     const next = JSON.stringify(merged(now, wanted), null, 2);
     if (next !== JSON.stringify(now, null, 2)) this.write(file, `${next}\n`);
   }
-}
-
-function merged(a: any, b: any): any {
-  const plain = (x: any) => x && typeof x === "object" && !Array.isArray(x);
-  if (!plain(a) || !plain(b)) return b;
-  return Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((key) => [key, key in b ? merged(a[key], b[key]) : a[key]]));
 }

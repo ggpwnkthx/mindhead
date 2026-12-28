@@ -12,8 +12,9 @@
  * such: anybody can propose a change there.
  */
 
+import { contextSize, dollars } from "../shared/model-format.ts";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { Provider } from "../shared/types.ts";
+import type { CatalogModel, Provider } from "../shared/types.ts";
 import { loadConfig } from "./config.ts";
 import type { Controller } from "./controller.ts";
 import { paths } from "./paths.ts";
@@ -88,6 +89,10 @@ const KNOWN: Record<string, Known[]> = {
 
 /** What is kept of the catalog. */
 interface Fact {
+  cacheRead?: number;
+  cacheWrite?: number;
+  output?: number;
+  reasoning?: boolean;
   description: string;
   price?: [number, number];
   context?: number;
@@ -98,7 +103,7 @@ interface Fact {
 interface Catalog {
   at: number;
   services: Record<string, {
-    /** Too many to list. */
+    /** Too many to list. All that aren't retired are in `models` all the same, for whoever looks through them. */
     many?: number;
     /** It speaks Anthropic's protocol, at the address that Claude Code is given. */
     anthropic?: boolean;
@@ -139,7 +144,12 @@ export class About {
   start(): void {
     try {
       const kept = JSON.parse(readFileSync(paths.catalogFile(), "utf8")) as Catalog;
-      if (typeof kept.at === "number" && kept.services) this.catalog = kept;
+      // An older version's has no models for the services with many. The rest of it will do until it is read anew.
+      if (typeof kept.at === "number" && kept.services) {
+        // An earlier version could keep something other than a string here, which can't be sorted.
+        for (const s of Object.values(kept.services)) for (const fact of Object.values(s.models)) fact.released = day(fact.released);
+        this.catalog = kept;
+      }
     } catch { /* there is none yet */ }
     void this.refresh();
   }
@@ -151,7 +161,12 @@ export class About {
 
   /** A first login, or a first key: only now is there a reason to. */
   loginsChanged(): void {
-    if (!this.catalog) void this.refresh();
+    if (!this.catalog || this.lacking) void this.refresh();
+  }
+
+  /** An older version kept nothing of the services with many but how many it was. */
+  private get lacking(): boolean {
+    return Object.values(this.catalog?.services ?? {}).some((s) => s.many && !Object.keys(s.models).length);
   }
 
   private async read(): Promise<void> {
@@ -196,10 +211,43 @@ export class About {
     return this.catalog?.services[service.id]?.many;
   }
 
+  /** All the models of a service that has too many to list, the newest first, by the service's own ids. */
+  all(service: Provider): CatalogModel[] {
+    const now = this.catalog?.services[service.id];
+    if (!now?.many) return [];
+    return Object.entries(now.models).filter(([, f]) => !f.retired)
+      .sort(([a, x], [b, y]) => y.released.localeCompare(x.released) || a.localeCompare(b))
+      .map(([id, f]) => ({ id, ...madeBy(id), description: f.description || undefined, price: f.price, context: f.context, textOnly: f.textOnly, released: f.released || undefined }));
+  }
+
+  /** What the catalog says of one of those, in a line. */
+  told(service: Provider, id: string): string | undefined {
+    const now = this.catalog?.services[service.id];
+    const fact = now?.many ? now.models[id] : undefined;
+    return fact && (line(says(fact), fact) || undefined);
+  }
+
+  openRouterModel(id: string): Partial<Fact> | undefined {
+    return this.catalog?.services.openrouter?.models[id];
+  }
+
+  /** How much one of those takes in, in tokens. */
+  context(service: Provider, id: string): number | undefined {
+    const now = this.catalog?.services[service.id];
+    return now?.many ? now.models[id]?.context : undefined;
+  }
+
   /** Whether all of a service's models can be had where Claude Code is sent. */
   forClaude(service: Provider): boolean {
     return this.catalog?.services[service.id]?.anthropic ?? false;
   }
+}
+
+/** "anthropic/claude-opus-5.6" says who made it. "accounts/fireworks/models/kimi-k3" only says whose service it is. */
+function madeBy(id: string): { maker: string; name: string } {
+  const parts = id.split("/");
+  if (parts.length < 2) return { maker: "", name: id };
+  return parts[0] === "accounts" ? { maker: "", name: parts.at(-1)! } : { maker: parts[0]!, name: parts.slice(1).join("/") };
 }
 
 /** What Mindhead knows of a model that another service has as well, under its own spelling: "accounts/fireworks/models/kimi-k3p1-pro", "claude-opus-5.6". */
@@ -207,6 +255,11 @@ function elsewhere(id: string): Known | undefined {
   const name = id.split("/").at(-1)!.toLowerCase();
   const spelled = [".", "-"].map((sign) => name.replace(/(\d)[p._-](?=\d)/g, `$1${sign}`));
   return Object.values(KNOWN).flat().find((k) => { const like = new RegExp(k.like.source, "i"); return spelled.some((n) => like.test(n)); });
+}
+
+/** Before the first catalog refresh, use the same family information as the model picker. */
+export function knownOpenRouterModel(id: string): Partial<Fact> | undefined {
+  return elsewhere(id);
 }
 
 /** Mindhead's own words with today's facts, then what else is new there. */
@@ -223,7 +276,7 @@ export function merge(known: Known[], now: Catalog["services"][string] | undefin
   // What was there when the table was written, and isn't in it, was left out on purpose.
   const written = known.flatMap((k) => now?.models[k.id]?.released ?? []).sort().at(-1) ?? "";
   const more = now?.many ? [] : models.filter(([id, f]) => f.released > written && !VARIANT.test(id) && !mine.some((m) => m.id === id) && !known.some((k) => k.like.test(id)));
-  const quoted = ([id, f]: [string, Fact], words: Words = [f.description && `The catalog says: "${f.description}"`]) => ({ id, note: line(words, f) });
+  const quoted = ([id, f]: [string, Fact], words: Words = says(f)) => ({ id, note: line(words, f) });
   if (known.length) return [...mine, ...more.slice(0, Math.max(0, MOST - mine.length)).map((m) => quoted(m))];
   // Somebody else's models: the newest of each kind that Mindhead knows, then whatever else is new.
   const kinds = new Map<Known, [string, Fact]>();
@@ -234,12 +287,18 @@ export function merge(known: Known[], now: Catalog["services"][string] | undefin
 
 type Words = (string | undefined)[];
 
-function line(words: Words, { price, context, textOnly }: Pick<Fact, "price" | "context" | "textOnly">): string {
-  const dollars = (x: number) => `$${Number.isInteger(x) ? x : x.toFixed(2).length < String(x).length ? Number(x.toFixed(3)) : x.toFixed(2)}`;
+const says = (f: Fact): Words => [f.description && `The catalog says: "${f.description}"`];
+
+/** "$1.40 in, $4.40 out per million tokens, 1M context", as far as it is known. */
+export function facts({ price, context }: Pick<Fact, "price" | "context">): string {
   const cost = price && (price[0] || price[1]) ? `${dollars(price[0])} in, ${dollars(price[1])} out per million tokens` : "";
-  const size = context ? `${context >= 950_000 ? `${Math.round(context / 100_000) / 10}M` : `${Math.round(context / 1000)}k`} context` : "";
-  const facts = [cost, size].filter(Boolean).join(", ");
-  return [...words, textOnly && "Takes no images.", facts && `${facts}.`].filter(Boolean).join(" ");
+  const size = context ? contextSize(context) : "";
+  return [cost, size].filter(Boolean).join(", ");
+}
+
+function line(words: Words, fact: Pick<Fact, "price" | "context" | "textOnly">): string {
+  const known = facts(fact);
+  return [...words, fact.textOnly && "Takes no images.", known && `${known}.`].filter(Boolean).join(" ");
 }
 
 /** By the first number in which they differ. */
@@ -250,6 +309,9 @@ function older(id: string, than: string): boolean {
   return n >= 0 && (a[n] ?? 0) < b[n]!;
 }
 
+/** A date as the catalog writes one. Only a string will do: what is kept gets sorted as text. */
+const day = (x: unknown): string => (typeof x === "string" && /^\d{4}-\d{2}(-\d{2})?$/.test(x) ? x : "");
+
 /** Of a few megabytes, the part that matters here. It comes from outside, so nothing in it is taken for granted. */
 export function digest(raw: unknown, at: number): Catalog {
   const all = raw as Record<string, { npm?: unknown; api?: unknown; models?: Record<string, any> }> | null;
@@ -259,19 +321,22 @@ export function digest(raw: unknown, at: number): Catalog {
     const there = all[p.called?.opencode ?? p.id];
     if (!there?.models || typeof there.models !== "object") return [];
     const usable = Object.entries(there.models).filter(([id, m]) => m && typeof m === "object" && m.tool_call === true && /^[\w./:@+-]{1,120}$/.test(id) && !OTHER.test(id) && (!Array.isArray(m.modalities?.output) || m.modalities.output.includes("text")));
-    const many = usable.length > MANY ? usable.length : undefined;
-    const kept = many && !KNOWN[p.id] ? [] : usable;
+    const many = usable.length > MANY && !KNOWN[p.id] ? usable.length : undefined;
+    // Nobody is to pick a retired one. With few models it is kept, since it says that a known one is gone.
+    const kept = many ? usable.filter(([, m]) => m.status !== "deprecated") : usable;
     const models = Object.fromEntries(kept.map(([id, m]): [string, Fact] => {
       const [i, o] = [number(m.cost?.input), number(m.cost?.output)];
       return [id, {
         // One line of plain text, whatever it is.
         description: typeof m.description === "string" ? m.description.replace(/[^\x20-\x7e]+/g, " ").replace(/["\\]/g, "'").trim().slice(0, 160) : "",
+        cacheRead: number(m.cost?.cache_read), cacheWrite: number(m.cost?.cache_write),
+        output: number(m.limit?.output), reasoning: typeof m.reasoning === "boolean" ? m.reasoning : undefined,
         price: i !== undefined && o !== undefined ? [i, o] : undefined, context: number(m.limit?.context), textOnly: (Array.isArray(m.modalities?.input) && !m.modalities.input.includes("image")) || undefined,
-        released: /^\d{4}-\d{2}(-\d{2})?$/.test(m.release_date) ? m.release_date : "", retired: m.status === "deprecated" || undefined,
+        released: day(m.release_date), retired: m.status === "deprecated" || undefined,
       }];
     }));
-    const anthropic = there.npm === "@ai-sdk/anthropic" && !!p.claude && String(there.api).replace(/\/v1\/?$/, "") === p.claude.url.replace(/\/$/, "");
-    return [[p.id, { many: KNOWN[p.id] ? undefined : many, anthropic: anthropic || undefined, models }] as const];
+    const anthropic = there.npm === "@ai-sdk/anthropic" && !!p.claude && typeof there.api === "string" && there.api.replace(/\/v1\/?$/, "") === p.claude.url.replace(/\/$/, "");
+    return [[p.id, { many, anthropic: anthropic || undefined, models }] as const];
   });
   return { at, services: Object.fromEntries(services_) };
 }

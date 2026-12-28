@@ -12,6 +12,8 @@
  * between them and their own service.
  */
 
+import { knownOpenRouterModel, type About } from "./about.ts";
+import { catalogId, providerTag, route } from "../shared/routing.ts";
 import type { Harness, Provider } from "../shared/types.ts";
 import { CLAUDE_SETTINGS, harness, harnesses } from "./harnesses.ts";
 import { services } from "./providers.ts";
@@ -26,6 +28,14 @@ export const oneAtATime = (harnessId: string): boolean => harnessId in ONE_AT_A_
 
 /** Can this harness be pointed to it? */
 export const reaches = (harnessId: string, p: Provider): boolean => !!p.keys && !!ONE_AT_A_TIME[harnessId]?.(p);
+
+/** What a service goes by in front of a model, in this harness. */
+export const calledIn = (harnessId: string, p: Provider): string => (harnessId === "opencode" || harnessId === "pi" ? p.called?.[harnessId] : undefined) ?? p.id;
+
+/** OpenRouter accepts a full id as well as Claude Code's own names. */
+export const allMakers = (p: Provider) => p.id === "openrouter" || !!p.claude?.any;
+
+export const offers = (harnessId: string, p: Provider, id: string): boolean => (harnessId === "claude" ? !!p.claude && !p.claude.model && (allMakers(p) || id.startsWith("anthropic/")) : harnessId === "opencode" || harnessId === "pi");
 
 /** "minimax/MiniMax-M4" and just "minimax" are MiniMax's. */
 export function split(model: string | undefined): { provider?: Provider; name?: string } {
@@ -65,8 +75,38 @@ export function elsewhere(harnessId: string, model: string | undefined): Provide
 }
 
 /** The harness as it runs with this model, and what is left to tell it on its command line. */
-export function fitted(w: { harness: string; model?: string }): { h: Harness; model?: string } {
+export function fitted(w: { harness: string; model?: string }, about?: About): { h: Harness; model?: string; part?: { file: string; at: string; value: unknown; smallModel?: string } } {
   const h = harness(w.harness);
+  if (w.model) {
+    const { base, order } = route(w.model);
+    if (order && (!["pi", "opencode"].includes(h.id) || order.some((tag) => !providerTag.test(tag)) || !split(base).name)) throw new Error("This provider order needs OpenCode or Pi and valid OpenRouter provider slugs");
+    const original = catalogId(w.model);
+    if (original !== w.model && (h.id === "pi" || h.id === "opencode")) {
+      const model = order ? base : w.model;
+      const id = split(model).name!;
+      const source = split(original).name;
+      const provider = order && { order, only: order, allow_fallbacks: false };
+      const facts = source && (about?.openRouterModel(source) ?? knownOpenRouterModel(source));
+      const { context, output, reasoning, textOnly, price, cacheRead, cacheWrite } = facts || {};
+      const input = textOnly ? ["text"] : ["text", "image"];
+      // Pi's modelOverrides leaves Claude on Messages, which ignores openRouterRouting.
+      // Set the API on this entry alone. A preset without a model has no catalog facts.
+      const part = h.id === "pi"
+        ? { file: ".pi/agent/models.json", at: "providers.openrouter", value: { models: [{
+            id, api: "openai-completions", contextWindow: context || 128000, maxTokens: output || 128000,
+            reasoning: reasoning ?? true, input,
+            cost: price && { input: price[0], output: price[1], cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0 },
+            compat: provider && { openRouterRouting: provider },
+          }] } }
+        // OpenCode looks up facts by id. The OpenRouter SDK takes the wire id from options.model.
+        : { file: ".config/opencode/opencode.json", at: "provider.openrouter", smallModel: order && model,
+            value: { models: { [id]: {
+              ...(source ? { id: source } : { limit: { context: 128000, output: 16384 } }),
+              options: { model: id, provider },
+            } } } };
+      return { h, model, part };
+    }
+  }
   const p = elsewhere(w.harness, w.model);
   if (!p) return { h, model: named(w.harness, w.model) };
   return h.id === "claude" ? asClaude(h, p, split(w.model).name) : asCodex(h, p, split(w.model).name);

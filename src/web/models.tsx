@@ -2,16 +2,27 @@
 
 import { type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { route } from "../shared/routing.ts";
 import type { AppState, Workspace } from "../shared/types.ts";
 import { modelFor, type Picked } from "./levels.ts";
 import { settingPath } from "./settings-index.ts";
 import { attempt, go, rpc, useApp } from "./store.ts";
+import { Catalog, catalogItems, catalogName, useCatalog } from "./catalog.tsx";
 import { Button, Dialog, Field, type Item, Menu, Pick } from "./ui.tsx";
 
 const choices = (app: AppState, projectId: string, harness: string) => app.models[projectId]?.[harness] ?? { list: [] };
 
 export function modelName(app: AppState, projectId: string, harness: string, id: string): string {
-  return choices(app, projectId, harness).list.find((m) => m.id === id)?.name ?? (id.includes("/") ? id.slice(id.indexOf("/") + 1) : id);
+  const { base, order } = route(id);
+  if (order) return `${modelName(app, projectId, harness, base)} via ${order.map((tag) => `«${tag}»`).join(" → ")}`;
+  if (base !== id) return modelName(app, projectId, harness, base) + id.slice(base.length);
+  const { list, browse } = choices(app, projectId, harness);
+  const known = list.find((m) => m.id === id)?.name ?? catalogName(projectId, harness, id);
+  if (known) return known;
+  // After a reload the catalog hasn't been opened yet. Drop the maker too for service/maker/name.
+  const [service, maker, ...rest] = id.split("/");
+  if (rest.length && browse?.some((s) => s.service === service)) return rest.join("/");
+  return maker === undefined ? id : id.slice(id.indexOf("/") + 1);
 }
 
 /** What Mindhead knows about a model. A price stays in one piece at the end of a line. */
@@ -35,6 +46,7 @@ interface Props {
 /** The menu around any button. It stays away for a harness that can't be told. */
 export function ModelMenu({ projectId, harnesses, value, onChange, there, trigger }: Props & { trigger(label: string, props: Parameters<Parameters<typeof Menu>[0]["trigger"]>[0]): ReactNode }) {
   const app = useApp();
+  const { target, open, close } = useCatalog();
   const [naming, setNaming] = useState<string>();
   const project = app.projects.find((p) => p.id === projectId)!;
   const able = harnesses.flatMap((id) => app.harnesses.filter((h) => h.id === id && h.picks));
@@ -42,7 +54,7 @@ export function ModelMenu({ projectId, harnesses, value, onChange, there, trigge
   const current = (id: string) => (there ? (value[id] ?? "") : modelFor(app, project, id, value[id]).value);
   const labels = [...new Set(able.map((h) => { const now = current(h.id); return now ? modelName(app, projectId, h.id, now) : "Default model"; }))];
   const items = able.flatMap((h, i): Item[] => {
-    const { list, usual } = choices(app, projectId, h.id);
+    const { list, usual, browse } = choices(app, projectId, h.id);
     const now = current(h.id);
     // Nobody is signed in to the harness's own service. And most can't leave a model that a conversation has, except for another one.
     const noDefault = there ? !!now && (!!usual || h.switches !== "any") : !!usual;
@@ -51,7 +63,8 @@ export function ModelMenu({ projectId, harnesses, value, onChange, there, trigge
       ...(able.length > 1 ? [...(i ? ["line" as const] : []), { title: h.name }] : there ? [{ title: "Only this agent, which goes on in the same conversation" }] : []),
       ...(noDefault ? [] : [{ label: "Default", note: `Whatever ${h.name} picks`, checked: !now, run: () => onChange(h.id, "") }]),
       ...[...other, ...list].map((m) => ({ label: m.name, note: noteOn(app, h, m), checked: m.id === now, run: () => onChange(h.id, m.id) })),
-      { label: "Another model", note: "By its name", always: true, run: () => setNaming(h.id) },
+      ...catalogItems(h.id, browse, open),
+      { label: "Another model", note: "By its name", always: true, close: true, run: () => setNaming(h.id) },
       // The way from the one agent to all that come after it.
       ...(there ? ["line" as const, { label: "The model for new agents", note: `In the settings of ${project.name}`, run: () => go(settingPath(projectId, "model").slice(1)) }] : []),
     ];
@@ -59,6 +72,7 @@ export function ModelMenu({ projectId, harnesses, value, onChange, there, trigge
   return (
     <>
       <Menu items={items} search={items.length > 12 ? "Find a model" : undefined} trigger={(p) => trigger(labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0]!, p)} />
+      {target && <Catalog projectId={projectId} target={target} picked={[current(target.harness)]} onClose={close} onPick={(id) => onChange(target.harness, id)} />}
       {naming && <NameDialog harness={able.find((h) => h.id === naming)!.name} example={choices(app, projectId, naming).list.find((m) => m.id.includes("/"))?.id} onClose={() => setNaming(undefined)} onPick={(m) => onChange(naming, m)} />}
     </>
   );

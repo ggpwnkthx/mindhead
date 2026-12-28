@@ -31,7 +31,8 @@ One that sat at its sign-in screen starts by itself.
 | GitHub (Copilot) | Copilot CLI, OpenCode, Pi, Crush | Copilot CLI, with a token just for that |
 | MiniMax, Z.AI (GLM), Kimi Code, DeepSeek | | Claude Code, Codex, OpenCode, Pi, Crush |
 | Moonshot AI, OpenRouter, Alibaba (Qwen) | | Claude Code, Codex, OpenCode, Crush, and Pi or Qwen Code |
-| xAI, Mistral, Groq, Cerebras, Fireworks, Together, NVIDIA, Hugging Face, Vercel and others | | whichever of OpenCode, Pi and Crush know them |
+| Hugging Face, Fireworks, Vercel, Deep Infra | | Claude Code, and whichever of OpenCode, Pi and Crush know them |
+| xAI, Mistral, Groq, Cerebras, Together, NVIDIA and others | | whichever of OpenCode, Pi and Crush know them |
 
 Two of these accounts stay with one harness because their owners want it so.
 [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) keeps Claude plans
@@ -77,7 +78,16 @@ different names for the same key, and Mindhead gives each the one it expects.
 
 OpenCode, Pi and Crush list the service's models themselves. For Claude Code and Codex
 they are in Mindhead's **Model** menu, next to the harness, wherever you start an agent.
-Another service's model has the service in front:
+For a service with a long list, open **Model** and choose **All … models of OpenRouter**
+(or the service you use). Type words from the name, maker or description in any order.
+Filter by maker or sort by release date, input price, output price or context size.
+Prices are in dollars per million tokens. Use ↑ and ↓ and press Enter to pick a model.
+
+In the project's orchestrator settings, **Only these models** opens the same list for
+each harness. Enter ticks or unticks a model. **Picked only** shows your choices, and
+**Done** closes the list. You can still choose **Another model** to type a name.
+
+For a model from another service, put the service in front of its name.
 
 ![The box for a new agent, opened up: harness, model, host, network and containers, with the Model menu and a line on what each model is good for and what it costs](models.png)
 
@@ -134,6 +144,42 @@ starts, if you have a login or a key for any service, and the notes for your ser
 change with it: a new price, a successor in the place of an old model, one that is gone. For
 a new model that Mindhead has no words for, it quotes the catalog and says so. Without a
 network, what was known last stays.
+
+Some services sell hundreds of models of many makers: OpenRouter, Vercel, Hugging Face and
+others. The notes only say how many, and how they are named, like
+`openrouter/<maker>/<model>`. Mindhead keeps the whole list from the catalog, with prices and
+context sizes, for you to look through and for an orchestrator to
+[search](ORCHESTRATION.md). Models that are retired, or can't call tools, aren't in it.
+
+Claude Code is offered all models of Hugging Face, Fireworks, Vercel and Deep Infra, since
+those services document that. Name one, like `huggingface/zai-org/GLM-5.3`: Claude's own names
+may mean nothing there. At OpenRouter, Claude Code, OpenCode and Pi can pick from the whole
+list. [OpenRouter](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration)
+guarantees only Anthropic's models with Claude Code. Others may not work correctly.
+**Claude's models at OpenRouter** still leaves the name up to Claude Code.
+
+When you open the list, Mindhead asks [OpenRouter](https://openrouter.ai/docs/api_reference/models)
+which models the project's key can use. The menu counts them all until the first answer.
+The list says how many are left if the key limits them. If the check fails, you get
+the whole list and a warning; open it again to have Mindhead ask again. It asks anew once
+an answer is five minutes old.
+
+That only narrows what is shown: this list, what `mindhead models` finds and what
+`mindhead status` names. Mindhead refuses no model because of it, since OpenRouter takes more
+names than it lists. OpenRouter does the refusing, when the agent sends a request. An
+orchestrator that starts a task with a model that isn't in the list is told that the key may
+not allow it. A model you allowed by name stays allowed.
+
+To see who serves a model, tick **Choose providers** before picking it, or press
+Shift+Enter on it. Compare prices per million tokens in and out, context, speed and
+quantization. OpenRouter publishes the providers of a model but doesn't tell an ordinary
+key which of them it allows. It checks that when the agent asks for an answer.
+
+Leave the choice to OpenRouter, or [prefer speed or a low price](https://openrouter.ai/docs/guides/routing/provider-selection).
+In OpenCode and Pi, tick one provider or several in the order to try them. If none can
+serve the request, it fails. Claude Code can't send that order. You can give it the
+slug of an existing [OpenRouter preset](https://openrouter.ai/docs/guides/features/presets)
+that sets one. Check the preset first. It can add prompts and tools too.
 
 With an account instead of a key, the prices don't apply; those plans have limits. The
 orchestrator is told which it is.

@@ -387,8 +387,10 @@ export interface Provider {
   /** Claude Code and Codex can work with its models, too. As its own documentation says how. */
   claude?: {
     url: string;
-    /** For everything Claude Code uses a model for. Without one, the service understands Claude's own names. */
+    /** For everything Claude Code uses a model for. Without one, the service understands Claude's own names, or see `any`. */
     model?: string;
+    /** Its documentation says that Claude Code can have any of its models there. One has to be named, since Claude's own names may mean nothing. */
+    any?: boolean;
     /** What the key goes by there; usually ANTHROPIC_AUTH_TOKEN. */
     key?: string;
     env?: Record<string, string>;
@@ -1134,6 +1136,50 @@ export interface ModelChoices {
   usual?: string;
   /** Services with too many to list, and how theirs are named. */
   many?: string[];
+  /** The same services, for a window that lets a person look through them: "models.catalog" has their models. */
+  browse?: { service: string; name: string; count: number }[];
+}
+
+/** One model of a service that has too many to list, as "models.catalog" gives it. */
+export interface CatalogModel {
+  /** To pick it with this harness, as `workspace.model` and a crew's models take it: "openrouter/anthropic/claude-opus-5.6". */
+  id: string;
+  /** Who made it, as the service writes it: "anthropic". Empty where the service doesn't say. */
+  maker: string;
+  /** Without the service and the maker: "claude-opus-5.6". */
+  name: string;
+  /** One line of plain text from the catalog. Somebody else's words. */
+  description?: string;
+  /** For a million tokens in, and out, in dollars. */
+  price?: [number, number];
+  /** Tokens. */
+  context?: number;
+  /** It takes no images. */
+  textOnly?: boolean;
+  /** "2026-11-03" or "2026-11". */
+  released?: string;
+}
+
+/** All the models of one such service that a harness can use in a project. */
+export interface ServiceCatalog {
+  notice?: string;
+  /** "openrouter" */
+  service: string;
+  /** "OpenRouter" */
+  name: string;
+  /** When the catalog was read. */
+  at?: number;
+  models: CatalogModel[];
+}
+
+/** What an orchestrator finds among those with `mindhead models`. */
+export interface ModelHits {
+  notices?: string[];
+  /** How many it could have been, and how many it was. */
+  among: number;
+  found: number;
+  /** The first of them. The descriptions are quoted already. */
+  models: { id: string; harnesses: string[]; facts: string; description?: string }[];
 }
 
 // ── The whole state, as the UI gets it ───────────────────────────────────
@@ -1191,4 +1237,13 @@ export interface AppState {
   /** Forwarded ports that are open a second time, with our script in the pages. See core/preview.ts. */
   previews: { workspaceId: string; port: number; url: string; origin: string }[];
   devices: DeviceInfo[];
+}
+
+export interface ModelEndpoint {
+  name: string;
+  tag?: string;
+  price?: [number, number];
+  context?: number;
+  speed?: number;
+  quantization?: string;
 }

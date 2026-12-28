@@ -3,6 +3,7 @@
  * Times are counted back from `now`, so that "5 min ago" stays true.
  */
 
+import { browse } from "./catalog.ts";
 import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, ReviewNote, Task, TerminalInfo, Workspace } from "../shared/types.ts";
 import { freshWork, WORK } from "./code.ts";
 import { counts } from "./diff.ts";
@@ -208,9 +209,9 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
 
   const list = (...models: [string, string, string][]) => ({ list: models.map(([id, name, of]) => ({ id, name, of })) });
   const choices = {
-    claude: list(["opus", "Opus", "Claude Code"], ["sonnet", "Sonnet", "Claude Code"], ["haiku", "Haiku", "Claude Code"], ["minimax/MiniMax-M4", "MiniMax-M4", "MiniMax"]),
+    claude: { ...list(["opus", "Opus", "Claude Code"], ["sonnet", "Sonnet", "Claude Code"], ["haiku", "Haiku", "Claude Code"], ["minimax/MiniMax-M4", "MiniMax-M4", "MiniMax"], ["openrouter", "Claude's models at OpenRouter", "OpenRouter"]), browse },
     codex: list(["gpt-5.5", "GPT-5.5", "Codex"], ["gpt-5.5-mini", "GPT-5.5 mini", "Codex"]),
-    opencode: list(["openrouter/qwen3-coder", "Qwen3 Coder", "OpenRouter"], ["openrouter/kimi-k3", "Kimi K3", "OpenRouter"]),
+    opencode: { ...list(["openrouter/qwen3-coder", "Qwen3 Coder", "OpenRouter"], ["openrouter/kimi-k3", "Kimi K3", "OpenRouter"]), browse },
     gemini: list(["gemini-3-pro", "Gemini 3 Pro", "Gemini CLI"]),
   };
 

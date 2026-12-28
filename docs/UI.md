@@ -274,6 +274,25 @@ And `Button`, `Act` (a button that shows it is at it), `IconButton`, `Menu`,
 arrow keys pick, as radio groups do. Without it they only move along and Space picks, which is for
 a pick that takes the keyboard elsewhere.
 
+### Looking through models
+
+[ModelMenu](../src/web/models.tsx) and [AllowedModels](../src/web/allowed.tsx) add one
+entry per service in `ModelChoices.browse`. Only opening the [dialog](../src/web/catalog.tsx)
+asks for `models.catalog` for that project and harness. Search and sort the whole answer
+for the chosen service, then draw 60 rows, and 60 more with each **Show more**. Descriptions belong to the service.
+Show them as plain text in `<q>` after removing control characters.
+
+In the demo, open New agent, Change, Model, then **All 84 models of OpenRouter**.
+The key leaves 63. In Claude Code, check that the warning about other makers is there.
+With **Choose providers** ticked, picking a model opens its providers. Shift+Enter
+does the same without the tick. Only then ask for `models.endpoints`. Escape takes
+you back to the same search. Try OpenCode and tick two providers in reverse order.
+The numbers follow the ticks. Provider names and quantizations are quoted plain text.
+The search box has the keyboard. Check that ↓ reads one model and Enter picks it.
+In storefront's settings under **Only these models**, Enter changes the tick and leaves
+the list open. The active row and a tick are different things. Tab to **Picked only**
+to check the ticks, then Escape should return to the harness's button.
+
 ## The table
 
 Many things of one kind, to sort and to go to. It comes from `ui/table.tsx` and not from

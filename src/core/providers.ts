@@ -14,6 +14,13 @@
  * Which harness knows which service, and what it calls the key, was read out
  * of the programs themselves: OpenCode 1.19, Pi and Crush 1.2.
  *
+ * Where Claude Code can have any model of a service with many (`claude.any`), read
+ * in December 2026: https://huggingface.co/docs/inference-providers/integrations/claude-code,
+ * https://docs.fireworks.ai/nexus/harnesses/claude-code,
+ * https://vercel.com/docs/ai-gateway/coding-agents/claude-code and
+ * https://docs.deepinfra.com/integrations/anthropic. Poe has only Claude's models there,
+ * OpenCode Zen and Novita some of theirs, and Venice needs a program in between.
+ *
  * Where a service's own documentation says how long it keeps a conversation's
  * prompt cache, that is beside it as `cache`, with the page it is written on.
  * The timers count down from it; see core/cache.ts.
@@ -107,7 +114,10 @@ const BUILT_IN: Provider[] = [
     keyPage: "https://github.com/settings/personal-access-tokens/new",
   },
   // ── With an API key only ─────────────────────────────────────────────────
-  { id: "openrouter", name: "OpenRouter", keys: ["OPENROUTER_API_KEY"], readers: all("OPENROUTER_API_KEY"), hosts: ["openrouter.ai"], keyPage: "https://openrouter.ai/settings/keys", claude: { url: "https://openrouter.ai/api" } },
+  // "Claude Code with OpenRouter is only guaranteed to work with the Anthropic first-party provider": https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration
+  // Its key goes in ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_API_KEY has to be there and empty, not just unset:
+  // https://openrouter.ai/docs/guides/guides/claude-code-integration
+  { id: "openrouter", name: "OpenRouter", keys: ["OPENROUTER_API_KEY"], readers: all("OPENROUTER_API_KEY"), hosts: ["openrouter.ai"], keyPage: "https://openrouter.ai/settings/keys", claude: { url: "https://openrouter.ai/api", env: { ANTHROPIC_API_KEY: "" } } },
   {
     id: "minimax", name: "MiniMax", keys: ["MINIMAX_API_KEY"], readers: all("MINIMAX_API_KEY"), hosts: ["api.minimax.io"],
     keyPage: "https://platform.minimax.io/console/plan", keyNote: "The key of a plan, or one that is paid by use. This is for minimax.io, not for the service in China.",
@@ -149,12 +159,12 @@ const BUILT_IN: Provider[] = [
     // "All cached data automatically expires after 2 hours without use."
     cache: { ttlMs: 2 * 60 * 60_000, doc: "https://console.groq.com/docs/prompt-caching" } },
   { id: "cerebras", name: "Cerebras", keys: ["CEREBRAS_API_KEY"], readers: all("CEREBRAS_API_KEY"), hosts: ["api.cerebras.ai"], keyPage: "https://cloud.cerebras.ai" },
-  { id: "huggingface", name: "Hugging Face", keys: ["HF_TOKEN"], readers: all("HF_TOKEN"), hosts: ["router.huggingface.co"], keyPage: "https://huggingface.co/settings/tokens" },
-  { id: "fireworks", name: "Fireworks AI", called: { opencode: "fireworks-ai", pi: "fireworks" }, keys: ["FIREWORKS_API_KEY"], readers: all("FIREWORKS_API_KEY"), hosts: ["api.fireworks.ai"], keyPage: "https://app.fireworks.ai/settings/users/api-keys" },
+  { id: "huggingface", name: "Hugging Face", keys: ["HF_TOKEN"], readers: all("HF_TOKEN"), hosts: ["router.huggingface.co"], keyPage: "https://huggingface.co/settings/tokens", claude: { url: "https://router.huggingface.co", any: true } },
+  { id: "fireworks", name: "Fireworks AI", called: { opencode: "fireworks-ai", pi: "fireworks" }, keys: ["FIREWORKS_API_KEY"], readers: all("FIREWORKS_API_KEY"), hosts: ["api.fireworks.ai"], keyPage: "https://app.fireworks.ai/settings/users/api-keys", claude: { url: "https://api.fireworks.ai/inference", any: true } },
   { id: "together", name: "Together AI", called: { opencode: "togetherai", pi: "together" }, keys: ["TOGETHER_API_KEY"], readers: { opencode: "TOGETHER_API_KEY", pi: "TOGETHER_API_KEY" }, hosts: ["api.together.xyz", "api.together.ai"], keyPage: "https://api.together.ai/settings/api-keys" },
   { id: "xiaomi", name: "Xiaomi MiMo", keys: ["XIAOMI_API_KEY", "XIAOMI_MIMO_API_KEY"], readers: { opencode: "XIAOMI_API_KEY", pi: "XIAOMI_API_KEY", crush: "XIAOMI_MIMO_API_KEY" }, hosts: ["*.xiaomimimo.com"], keyPage: "https://platform.xiaomimimo.com" },
   { id: "nvidia", name: "NVIDIA", keys: ["NVIDIA_API_KEY"], readers: { opencode: "NVIDIA_API_KEY", pi: "NVIDIA_API_KEY" }, hosts: ["integrate.api.nvidia.com"], keyPage: "https://build.nvidia.com/settings/api-keys" },
-  { id: "vercel", name: "Vercel AI Gateway", called: { pi: "vercel-ai-gateway" }, keys: ["AI_GATEWAY_API_KEY", "VERCEL_API_KEY"], readers: { opencode: "AI_GATEWAY_API_KEY", pi: "AI_GATEWAY_API_KEY", crush: "VERCEL_API_KEY" }, hosts: ["ai-gateway.vercel.sh"], keyPage: "https://vercel.com/ai-gateway" },
+  { id: "vercel", name: "Vercel AI Gateway", called: { pi: "vercel-ai-gateway" }, keys: ["AI_GATEWAY_API_KEY", "VERCEL_API_KEY"], readers: { opencode: "AI_GATEWAY_API_KEY", pi: "AI_GATEWAY_API_KEY", crush: "VERCEL_API_KEY" }, hosts: ["ai-gateway.vercel.sh"], keyPage: "https://vercel.com/ai-gateway", claude: { url: "https://ai-gateway.vercel.sh/claude-code", any: true } },
   { id: "baseten", name: "Baseten", keys: ["BASETEN_API_KEY"], readers: all("BASETEN_API_KEY"), hosts: ["inference.baseten.co"], keyPage: "https://app.baseten.co/settings/api_keys" },
   { id: "nebius", name: "Nebius Token Factory", keys: ["NEBIUS_API_KEY"], readers: { opencode: "NEBIUS_API_KEY", crush: "NEBIUS_API_KEY" }, hosts: ["api.tokenfactory.nebius.com"], keyPage: "https://tokenfactory.nebius.com" },
   { id: "synthetic", name: "Synthetic", keys: ["SYNTHETIC_API_KEY"], readers: { opencode: "SYNTHETIC_API_KEY", crush: "SYNTHETIC_API_KEY" }, hosts: ["api.synthetic.new"], keyPage: "https://synthetic.new" },
@@ -162,7 +172,7 @@ const BUILT_IN: Provider[] = [
   { id: "venice", name: "Venice AI", keys: ["VENICE_API_KEY"], readers: { opencode: "VENICE_API_KEY", crush: "VENICE_API_KEY" }, hosts: ["api.venice.ai"], keyPage: "https://venice.ai/settings/api" },
   { id: "scaleway", name: "Scaleway", keys: ["SCALEWAY_API_KEY", "SCW_SECRET_KEY"], readers: { opencode: "SCALEWAY_API_KEY", crush: "SCW_SECRET_KEY" }, hosts: ["api.scaleway.ai"], keyPage: "https://console.scaleway.com/iam/api-keys" },
   { id: "ollama", name: "Ollama Cloud", called: { opencode: "ollama-cloud" }, keys: ["OLLAMA_API_KEY"], readers: { opencode: "OLLAMA_API_KEY" }, hosts: ["ollama.com"], keyPage: "https://ollama.com/settings/keys" },
-  { id: "deepinfra", name: "Deep Infra", keys: ["DEEPINFRA_API_KEY"], readers: { opencode: "DEEPINFRA_API_KEY" }, hosts: ["api.deepinfra.com"], keyPage: "https://deepinfra.com/dash/api_keys" },
+  { id: "deepinfra", name: "Deep Infra", keys: ["DEEPINFRA_API_KEY"], readers: { opencode: "DEEPINFRA_API_KEY" }, hosts: ["api.deepinfra.com"], keyPage: "https://deepinfra.com/dash/api_keys", claude: { url: "https://api.deepinfra.com/anthropic", any: true } },
   { id: "novita", name: "Novita AI", called: { opencode: "novita-ai" }, keys: ["NOVITA_API_KEY"], readers: { opencode: "NOVITA_API_KEY" }, hosts: ["api.novita.ai"], keyPage: "https://novita.ai/settings/key-management" },
   { id: "siliconflow", name: "SiliconFlow", keys: ["SILICONFLOW_API_KEY"], readers: { opencode: "SILICONFLOW_API_KEY" }, hosts: ["api.siliconflow.com"], keyPage: "https://cloud.siliconflow.com/account/ak" },
   { id: "sambanova", name: "SambaNova", keys: ["SAMBANOVA_API_KEY"], readers: { opencode: "SAMBANOVA_API_KEY" }, hosts: ["api.sambanova.ai"], keyPage: "https://cloud.sambanova.ai/apis" },

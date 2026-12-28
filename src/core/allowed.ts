@@ -5,8 +5,12 @@
  * allowed. Nothing said means any model that the logins can serve, as it
  * always was. This is the one place that decides it, so that planning,
  * starting over, dispatching, taking over and status can't drift apart.
+ *
+ * What a key may use at its service plays no part here. That only narrows
+ * what is shown: see `Logins.unlisted`.
  */
 
+import { sameModel } from "../shared/routing.ts";
 import type { Crew, ProjectConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
 import { harness as harnessOf } from "./harnesses.ts";
@@ -25,7 +29,7 @@ export function allowedOf(crew: Crew, harness: string): string[] | undefined {
 export function refused(crew: Crew, harness: string, model: string | undefined): string | undefined {
   if (!crew.harnesses.includes(harness)) return `"${harness}" isn't one of the harnesses this project lets you use: ${crew.harnesses.join(", ")}`;
   const allowed = allowedOf(crew, harness);
-  if (allowed && model && !allowed.includes(named(harness, model) ?? model)) return `"${model}" isn't one of the models this project lets you use with ${harnessOf(harness).name}: ${allowed.join(", ")}`;
+  if (allowed && model && !allowed.some((id) => sameModel(id, named(harness, model) ?? model))) return `"${model}" isn't one of the models this project lets you use with ${harnessOf(harness).name}: ${allowed.join(", ")}`;
   return undefined;
 }
 
@@ -34,8 +38,8 @@ export function modelsFor(app: Controller, project: ProjectConfig, crew: Crew, h
   const allowed = allowedOf(crew, harness);
   if (allowed) return allowed;
   const { list, many } = app.logins.models({ harness, projectId: project.id, hostId });
-  const named = (many ?? []).map((text) => /named ([\w-]+)\//.exec(text)?.[1]).filter((prefix): prefix is string => !!prefix);
-  return [...list.map((m) => m.id), ...named.map((prefix) => `${prefix}/<maker>/<model>`)];
+  const named = (many ?? []).map((text) => /named (\S+\/<model>)$/.exec(text)?.[1]).filter((name): name is string => !!name);
+  return [...list.map((m) => m.id), ...named];
 }
 
 /** The model a task gets when it asks for none: the one the person picked for the harness, the project's own, or what the logins leave. With a list of allowed models it has to be one of them, or the first one is taken. */
@@ -43,7 +47,7 @@ export function usualModel(app: Controller, project: ProjectConfig, crew: Crew, 
   const picked = crew.models?.[harness] || (harness === project.defaults.harness ? project.defaults.model : undefined);
   const usual = (picked ? named(harness, picked) : undefined) ?? app.logins.models({ harness, projectId: project.id, hostId }).usual;
   const allowed = allowedOf(crew, harness);
-  return !allowed || (usual !== undefined && allowed.includes(usual)) ? usual : allowed[0];
+  return usual && (!allowed || allowed.some((id) => sameModel(id, usual))) ? usual : allowed?.[0];
 }
 
 /** The model for a task on this harness: the one it asks for, or the usual one if a person narrowed the models down. Otherwise none is settled here: the workspace does it when it starts, as it always did. */

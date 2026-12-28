@@ -55,6 +55,37 @@ can start tasks again, with its count of starts back at zero.
 well-described work to a cheap one, a review to another maker's than the one that wrote
 the code. If you want a certain one for something, say so in the goal.
 
+Of a service with hundreds of models, like OpenRouter, `mindhead status` only says how many
+there are. The orchestrator looks for one by its name, maker or description:
+
+```sh
+mindhead models glm flash                      # for every harness it may use
+mindhead models "claude opus" --harness claude
+```
+
+It gets the ten that fit best, with price and context, under the names it can give to a task.
+If you picked models for a harness, it only finds those. OpenRouter's list is narrowed
+to what the project's key can use. If the check fails, the search says so and uses
+the public list. OpenRouter guarantees only Anthropic's models with Claude Code.
+
+A model you allow stays allowed whichever way OpenRouter routes it. For example,
+`mindhead spawn --model openrouter/qwen/qwen3-coder:nitro` prefers speed and
+`:floor` prefers a low price. With OpenCode and Pi, put `~via~` before each provider
+slug in order, as in `openrouter/qwen/qwen3-coder~via~deepinfra~via~together`.
+Mindhead restricts requests for that model to those providers. If none can serve it,
+the request fails. OpenCode uses the same routed model for its small tasks, including
+session titles, so those may cost more. Pi uses the selected model without a separate
+title request. The order doesn't cover other models selected by extensions, project
+settings or a later model switch.
+
+You can also use a [preset](https://openrouter.ai/docs/guides/features/presets)
+from your OpenRouter account, as in `openrouter/qwen/qwen3-coder@preset/your-slug`
+or `openrouter/@preset/your-slug`. With a preset alone, OpenRouter picks the model
+and the harness can't know its limits. Presets can change prompts and tools too.
+If the crew lists allowed models for that harness, include the exact preset name
+with its model, if any. Without a list, any model the logins can serve is available,
+presets included. Shortcuts and presets leave OpenCode's separate title model alone.
+
 It goes by usage as well. `mindhead status` shows it, for each harness and service it may
 use, how full the plan is, when it starts over, whether the service is turning requests
 away right now, and how many agents are on it. When it plans a task or starts one over

@@ -8,7 +8,7 @@ import { Pick } from "./controls.tsx";
 import "./menu.css";
 
 export type Item =
-  | { label: string; note?: string; icon?: LucideIcon; keys?: string; checked?: boolean; danger?: boolean; disabled?: boolean; /** Not left out by a search. */ always?: boolean; run(): void }
+  | { label: string; note?: string; icon?: LucideIcon; keys?: string; checked?: boolean; danger?: boolean; disabled?: boolean; /** Not left out by a search. */ always?: boolean; close?: boolean; run(): void }
   | "line"
   | { title: string };
 
@@ -68,7 +68,7 @@ export function MenuList({ at, items, search, sticky, empty, align = "start", on
   const pick = (n: number | undefined) => {
     const item = n === undefined ? undefined : shown[n];
     if (!item || item === "line" || !("run" in item) || item.disabled) return;
-    if (!sticky) onClose(true);
+    if (!sticky || item.close) onClose(true);
     item.run();
   };
   const onKeyDown = (e: KeyboardEvent) => {

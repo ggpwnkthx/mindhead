@@ -268,9 +268,18 @@ may do, and that you decide what is published.
 and, if you have a login or a key for a service, reads the catalog at models.dev. Neither
 is told anything about you or your projects. The catalog is open to contributions, and
 a line of it can end up in front of an orchestrator. So Mindhead takes only names, numbers and
-one line of plain text per model from it, and quotes that line as the catalog's. A wrong
+one line of plain text per model from it, and quotes that line as the catalog's, also in what
+`mindhead models` finds. A wrong
 line could still make an orchestrator pick a poor or a dear model, among those of services
 that you have a key for. `"modelCatalog": ""` turns it off.
+
+To ask what an OpenRouter key allows, the controller sends it to
+`https://openrouter.ai/api/v1/models/user`. It doesn't follow redirects. It keeps the
+model ids in memory only, and asks anew when they are needed and five minutes old. Opening a
+model's providers sends its public model id to OpenRouter without the key.
+The answer narrows which models are shown, and is no barrier: Mindhead still starts an agent
+with a model that isn't in it. OpenRouter enforces the key's limits on each request. What
+Mindhead itself enforces is the list of models that you allow an orchestrator.
 
 **Harnesses update themselves through Mindhead.** A new version from npm is used without
 anybody looking at it. If one were malicious, it would run where harnesses run: in
