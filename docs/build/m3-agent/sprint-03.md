@@ -39,47 +39,44 @@ Expected: exit code 0 for each command; the trace prints `0 requirements without
 - Depends on: none
 - Implements: HRN-1, HRN-2, HRN-3
 - Read: docs/specs/agents/harnesses.md sections 4.1 and 4.2; docs/specs/interfaces/data-model.md table 10
-- Files: change `src/shared/harness-definition.ts`; create `src/shared/harness-definition.test.ts`; create `src/controller/harnesses/definitions.ts`; create `src/controller/harnesses/definitions.test.ts`; change `src/controller/components/services.ts`; change `src/controller/components/start-controller.ts`
+- Files: change `src/shared/harness-definition.ts`; create `src/shared/harness-definition.test.ts`; create `src/controller/harnesses/definitions.ts`; create `src/controller/harnesses/definitions.test.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
-  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition = z.infer<typeof HarnessDefinitionInput>`
   - `missingElement` in `src/shared/harness-definition.ts`: `missingElement(definition: HarnessDefinition): string | undefined`
   - `hasStructuredSource` in `src/shared/harness-definition.ts`: `hasStructuredSource(definition: HarnessDefinition): boolean`
   - `BuiltInHarness` in `src/controller/harnesses/definitions.ts`: `type BuiltInHarness = { definition: HarnessDefinition; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }`
   - `BUILT_IN_HARNESSES` in `src/controller/harnesses/definitions.ts`: `const BUILT_IN_HARNESSES: BuiltInHarness[]`
-  - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = { definition: HarnessDefinition; builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }`
-  - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness_not_known" | "harness_not_complete">; all(): KnownHarness[]; refused: { id: string; element: string; cause: string }[] }`
+  - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }`
+  - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness-not-known" | "harness-not-complete">; list(): KnownHarness[]; refused: { id: string; element: string; cause: string }[] }`
   - `loadHarnesses` in `src/controller/harnesses/definitions.ts`: `loadHarnesses(builtIn: BuiltInHarness[], path: string): Promise<HarnessSet>`
-  - `ControllerServices` in `src/controller/components/services.ts`: `type ControllerServices = { hosts: HostService; projects: ProjectService; lifecycle: LifecycleDeps; harnesses: HarnessSet }`
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>`
+  - `Controller.harnesses` in `src/controller/components/start-controller.ts`: `controller.harnesses: HarnessSet`
 - Uses:
-  - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number; refuseCommit?: boolean; delayMs?: number; pause?: boolean }` (M0-S2-T04)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // the paths serverContact, harnessDefinitions, logFile(name) and the other rows of table 9` (M0-S3-T12)
-  - `readHarnessDefinitions` in `src/controller/data-model/harness-file.ts`: `readHarnessDefinitions(path: string): Promise<Outcome<{ definitions: HarnessDefinitionInput[]; refused: { item: string; name: string; message: string }[] }, "not_readable" | "not_a_list">>` (M0-S3-T13)
-  - `HarnessDefinitionInput` in `src/shared/harness-definition.ts`: `const HarnessDefinitionInput: z.ZodObject // the names and types of table 10 of Data model; only id is mandatory` (M0-S3-T13)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, string>>; change(hostId, change): Promise<Outcome<HostRecord, string>>; status(hostId): HostStatus; view(hostId): Outcome<HostView, string>; remove(hostId): Promise<Outcome<{ stays }, string>> }` (M1-S4-T11)
-  - `ProjectService` in `src/controller/projects/project-service.ts`: `interface ProjectService { add(caller: Caller, input: { source: string; name?: string; mainBranch?: string }, signal?: AbortSignal): Promise<Outcome<ProjectRecord, string>>; set(caller: Caller, projectId: string, values: Record<string, unknown>): Promise<Outcome<ProjectRecord, string>> }` (M1-S5-T04)
-  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; directories: MindheadDirectories; hosts: HostService; projects: ProjectService; links: Map<string, WorkspaceLink>; agentCommands: (workspaceId: string) => Promise<Outcome<AgentCommands>> }` (M2-S7-T01)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; services: ControllerServices; effects: Effects; stop(): Promise<void> }` (M3-S2-T09)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `harnessDefinitionSchema` in `src/shared/harness-definition.ts`: `const harnessDefinitionSchema: z.ZodType<HarnessDefinition>` (M0-S3-T13)
+  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition // z.infer of harnessDefinitionSchema: the names and types of table 10 of docs/specs/interfaces/data-model.md; only id is not optional` (M0-S3-T13)
+  - `readHarnessFile` in `src/controller/data-model/harness-file.ts`: `readHarnessFile(path: string): Promise<Outcome<HarnessFile, "not_readable" | "not_a_list">>` (M0-S3-T13)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink }): Promise<Outcome<Controller, string>>` (M3-S1-T08b)
 
 **Goal.** The controller has a checked set of harness definitions, and a start from an incomplete one is refused with the name of the element.
 
 **Steps**
-1. In `harness-definition.ts`, export the type `HarnessDefinition` from the present schema `HarnessDefinitionInput`. Do not make a second schema.
-2. Export `missingElement`. It returns the name of the first absent element of this list: `id`; `install` if `npm` and `install` are absent; `bin`; `args`; `prompt`. Else it returns `undefined`. Export `hasStructuredSource`, which is `true` if `status` is there.
+1. The schema `harnessDefinitionSchema` and the type `HarnessDefinition` are in `harness-definition.ts`. Do not make a second schema.
+2. In the same file, export `missingElement`. It returns the name of the first absent element of this list: `id`; `install` if `npm` and `install` are absent; `bin`; `args`; `prompt`. Else it returns `undefined`. Export `hasStructuredSource`, which is `true` if `status` is there.
 3. In `definitions.ts`, export `BUILT_IN_HARNESSES` with one entry, `shell`: `install: "true"`, `bin: "bash"`, `args: ["-l"]`, `prompt: { via: "type" }`, no `status`, an empty `updateOff` and `fixtures: "incomplete"`. The first real harness comes in M3-S6.
-4. Export `loadHarnesses`. It reads the file with `readHarnessDefinitions`. An item with the identifier of a built-in definition replaces only the elements that it has (HRN-2); `builtIn` stays `true`. An item with a new identifier gives an entry with `builtIn: false`, an empty `updateOff` and `incomplete`.
-5. An item that the schema refuses, and an item with a `missingElement` after the merge, goes into `refused` with its element. A file that is not readable gives one entry in `refused` with the identifier `harnesses.json`, and all built-in definitions stay.
-6. `get` gives `harness_not_known` for an identifier in no list, and `harness_not_complete` for one in `refused`, with the message `The harness <id> has no element <element>.`
-7. In `start-controller.ts`, add the option `builtInHarnesses` with `BUILT_IN_HARNESSES` as its default. Load the set from the path `harnessDefinitions` of `controllerFiles`, and put it into `services.harnesses`.
+4. Export `loadHarnesses`. It reads the file with `readHarnessFile`. A `KnownHarness` has the elements of its definition as its own fields. An item with the identifier of a built-in definition replaces only the elements that it has (HRN-2); `builtIn` stays `true`. An item with a new identifier gives an entry with `builtIn: false`, an empty `updateOff` and `incomplete`.
+5. Each entry of `refused` of the file, with its `item` as `id`, and an item with a `missingElement` after the merge, goes into `refused` with its element. A `failure` of `readHarnessFile` gives one entry in `refused` with the identifier `harnesses.json`, and all built-in definitions stay.
+6. `get` gives `harness-not-known` for an identifier in no list, and `harness-not-complete` for one in `refused`, with the message `The harness <id> has no element <element>.`
+7. In `start-controller.ts`, add the option `builtInHarnesses` with `BUILT_IN_HARNESSES` as its default. Load the set from the path `harnessDefinitions` of `controllerFiles`, and put it into the new field `harnesses` of `Controller`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HRN-1: a definition without a necessary element is refused with its name` | `src/controller/harnesses/definitions.test.ts` | For each of `install`, `bin`, `args` and `prompt`, one custom definition without it: `get` gives `failure` with `harness_not_complete`, and the message ends with `has no element <element>.` |
+| `HRN-1: a definition without a necessary element is refused with its name` | `src/controller/harnesses/definitions.test.ts` | For each of `install`, `bin`, `args` and `prompt`, one custom definition without it: `get` gives `failure` with `harness-not-complete`, and the message ends with `has no element <element>.` |
 | `HRN-2: a custom definition replaces only its own elements` | same | A built-in definition of the test with `args`, `bin`, `secrets` and `skills`, and an item with the same identifier and `args: ["new"]`: `args` is `["new"]`, and the three other elements are equal to the built-in ones. |
 | `HRN-3: a mount or a capability in a definition is refused` | same | Items with `mounts`, `capabilities` and `privileged` each give one entry in `refused` with this name as the `element`. `get` of a good item in the same file gives `success`. |
-| `HRN-1: the schema accepts each name of table 10` | `src/shared/harness-definition.test.ts` | `missingElement` of a definition with each name of table 10 is `undefined`. `HarnessDefinitionInput` refuses `bin: 5`, and the path of the error is `["bin"]`. |
+| `HRN-1: the schema accepts each name of table 10` | `src/shared/harness-definition.test.ts` | `missingElement` of a definition with each name of table 10 is `undefined`. `harnessDefinitionSchema` refuses `bin: 5`, and the path of the error is `["bin"]`. |
 
 **Acceptance**
 
@@ -158,6 +155,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `buildScripted` in `src/testing/scripted-harness/definition.ts`: `buildScripted(): Promise<BuiltInHarness>`
   - `writeScriptedDefinition` in `src/testing/scripted-harness/definition.ts`: `writeScriptedDefinition(directories: MindheadDirectories): Promise<void>`
+  - `SCRIPTED` in `src/testing/scripted-harness/definition.ts`: `const SCRIPTED: BuiltInHarness`
 - Uses:
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // the paths serverContact, harnessDefinitions, logFile(name) and the other rows of table 9` (M0-S3-T12)
@@ -169,8 +167,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** Each end-to-end test target has the scripted harness as a harness definition.
 
 **Steps**
-1. In `definition.ts`, export `buildScripted`. It builds the program of M3-S3-T02 to one file with `Bun.build` and `target: "bun"`, one time for each process.
-2. It returns the definition `scripted`: `install: "true"`, `bin: "bun"`, `args: ["/home/agent/.scripted/main.js"]`, `prompt: { via: "arg" }`, `resume: ["--continue"]`, `status: "generic"`, `seed` with the built text at `/home/agent/.scripted/main.js`, `updateOff.env` with `SCRIPTED_UPDATE` as `off`, and `fixtures: "complete"`.
+1. In `definition.ts`, export `SCRIPTED`, the definition without its program, for a test that starts no harness. Export `buildScripted`. It builds the program of M3-S3-T02 to one file with `Bun.build` and `target: "bun"`, one time for each process.
+2. It returns `SCRIPTED` with a `seed`. The definition `scripted` has `install: "true"`, `bin: "bun"`, `args: ["/home/agent/.scripted/main.js"]`, `prompt: { via: "arg" }`, `resume: ["--continue"]`, `status: "generic"`, and only in the result of `buildScripted` `seed` with the built text at `/home/agent/.scripted/main.js`, `updateOff.env` with `SCRIPTED_UPDATE` as `off`, and `fixtures: "complete"`.
 3. Export `writeScriptedDefinition`. It writes the same definition, with `SCRIPTED_UPDATE` in its `env`, as the only item of the file `harnessDefinitions` of `controllerFiles`, for a server that runs as its own process.
 4. In `e2e-target.ts`, call `writeScriptedDefinition` for the `home` of each target before the tests of the target.
 
@@ -178,7 +176,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `the scripted definition is complete` | `src/testing/scripted-harness/definition.test.ts` | `missingElement` of the definition of `buildScripted()` is `undefined`, and `hasStructuredSource` is `true`. |
+| `the scripted definition is complete` | `src/testing/scripted-harness/definition.test.ts` | For `SCRIPTED` and the result of `buildScripted()`, `missingElement` of the definition is `undefined` and `hasStructuredSource` is `true`. Only the second one has `seed`. |
 | `a controller reads the scripted definition from its file` | same | After `writeScriptedDefinition`, `loadHarnesses([], <path>)` gives `success` for `get("scripted")` and an empty `refused`. |
 | `the built file runs without the source tree` | same | The text of `seed`, written into an empty temporary directory, runs with `bun <file> -- "$ echo hi"` in a pseudo terminal and prints `MINDHEAD-SCRIPTED-DONE 1`. |
 
@@ -208,18 +206,20 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(taskPrompt: string): string[]; resume(): string[]; promptRoute: "argument" | "terminal"; env: Record<string, string>; files: Record<string, string>; statusInterface?: string }`
   - `isAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `isAgentTerminal(terminal: string): boolean`
   - `makeAgentCommands` in `src/controller/harnesses/start-command.ts`: `makeAgentCommands(harness: KnownHarness): AgentCommands`
+  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }`
 - Uses:
-  - `startAgent` in `src/controller/lifecycle/agent-start.ts`: `startAgent(context: StartContext, commands: AgentCommands): Promise<Outcome<{ started: true }>>` (M2-S7-T11)
-  - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = { definition: HarnessDefinition; builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
+  - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: StartContext, commands: AgentCommands, argv: string[]): Promise<Outcome<true>>` (M2-S7-T11)
+  - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(text: string): string[]; resume(): string[]; env: Record<string, string>; promptRoute: "argument" | "terminal" }` (M2-S7-T11)
 
 **Goal.** The start of an agent takes its command, its environment and its terminal identifier from the harness definition.
 
 **Steps**
-1. In `agent-start.ts`, add `env`, `files` and `statusInterface` to `AgentCommands`. The tests of M2-S7 give an empty `env` and empty `files`.
-2. In `start-command.ts`, export the pure function `makeAgentCommands`. The arguments of a start are `bin`, `args` and `updateOff.args`, then the arguments of `resume` or of the prompt. `env` has `env` of the definition and then `updateOff.env`. `files` is `seed`, and `statusInterface` is `status`.
-3. The route `arg` adds `--` and the prompt as the last argument. The route `flag` adds one argument `<flag>=<prompt>`. The route `type` adds nothing and gives `promptRoute: "terminal"`; M3-S5 types the prompt. Thus a prompt that starts with a hyphen is never an option (HRN-5).
-4. A definition without `resume` gives for `resume()` the same arguments as a start without a prompt.
-5. In `startAgent`, send `env` in `term.open`. Use a new terminal identifier `agent-<10 digits of the operation identifier>` in place of `agent` for each new agent run. A repeat of the same operation keeps its identifier.
+1. In `agent-start.ts`, add `files` and `statusInterface` to `AgentCommands`. The tests of M2-S7 give empty `files`.
+2. In `start-command.ts`, export the pure function `buildStartCommand`. `argv` has `bin`, `args` and `updateOff.args`, then `modelFlag` and `model` if the two are there, then the arguments of `resume` if `resume` is `true`, then the prompt. `env` has `env` of the definition and then `updateOff.env`.
+3. The route `arg` adds `--` and the prompt as the last argument. The route `flag` adds one argument `<flag>=<prompt>`. The route `type` adds no argument and gives the prompt in `typed`; M3-S5 types it. Thus a prompt that starts with a hyphen is never an option (HRN-5). Without `prompt`, no route adds anything.
+4. Export `makeAgentCommands`. `first(text)` and `resume()` are the `argv` of `buildStartCommand`. `files` is `seed`, `statusInterface` is `status`, and `promptRoute` is `terminal` for the route `type`. A definition without `resume` gives for `resume()` the same arguments as a start without a prompt.
+5. In `openAgentTerminal`, use a new terminal identifier `agent-<10 digits of the operation identifier>` in place of `agent` for each new agent run. A repeat of the same operation keeps its identifier.
 6. In `agent-start.ts`, export `isAgentTerminal`. It is `true` for `agent` and for each identifier that starts with `agent-`. Use it at each place in `src/controller/lifecycle/` that looks for the terminal `agent`.
 
 **Tests**
@@ -227,9 +227,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `HRN-5: a task prompt with a hyphen is text` | `src/controller/harnesses/start-command.test.ts` | `first("--help me with the tests")` ends with `"--", "--help me with the tests"` for `arg`, and with the one argument `--prompt=--help me with the tests` for the flag `--prompt`. |
-| `HRN-6: each start has the settings that switch the update function off` | same | With `updateOff: { args: ["--no-update"], env: { U: "off" } }`, `first("x")` and `resume()` each contain `--no-update`, and `env.U` is `off`. |
-| `HRN-5: a typed prompt is not an argument` | same | For the route `type`, `first("x")` does not contain `x`, and `promptRoute` is `terminal`. |
-| `HRN-6: the environment goes to the terminal of the agent` | `src/controller/lifecycle/agent-start.test.ts` | `startAgent` with `env: { U: "off" }` gives one `term.open` with this `env` and a `terminal` that matches `^agent-[0-9a-f]{10}$`. A second agent run has a different identifier. |
+| `HRN-6: each start has the settings that switch the update function off` | same | With `updateOff: { args: ["--no-update"], env: { U: "off" } }`, `first("x")` and `resume()` each contain `--no-update`, and `env.U` is `off`. The same is true for `buildStartCommand` with `model: "m"`, whose `argv` has `--model`, `m` for `modelFlag: "--model"`. |
+| `HRN-5: a typed prompt is not an argument` | same | For the route `type`, `first("x")` does not contain `x`, `promptRoute` is `terminal`, and `buildStartCommand` gives `typed: "x"`. |
+| `HRN-6: the environment goes to the terminal of the agent` | `src/controller/lifecycle/agent-start.test.ts` | `openAgentTerminal` with `env: { U: "off" }` gives one `term.open` with this `env` and a `terminal` that matches `^agent-[0-9a-f]{10}$`. A second agent run has a different identifier. |
 
 **Acceptance**
 
@@ -244,7 +244,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - [ ] `agent-start.ts` names no harness.
 - [ ] The identifier of an agent terminal is never used for a second agent run.
 
-**Out of scope.** The files of `files` (M3-S3-T02d). `modelFlag` and `switches` (M5-S7).
+**Out of scope.** The files of `files` (M3-S3-T02d). The change of a model and `switches` (M5-S7).
 
 **Common mistakes.** Do not join the arguments into one text for a shell. Each one stays one entry of `argv`.
 
@@ -263,7 +263,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `openInside` in `src/supervisor/workspace-path.ts`: `openInside(roots: string[], path: string, flags: number): Promise<Outcome<{ handle: FileHandle; realPath: string }, "outside" | "absent" | "not_readable">>` (M2-S6-T10)
   - `fs.write` in `src/supervisor/files.ts`: `fs.write({ op: string; path: string; contents: string; saveVersion: string | "absent" }): { path: string; version: string }` (M2-S6-T11)
-  - `startAgent` in `src/controller/lifecycle/agent-start.ts`: `startAgent(context: StartContext, commands: AgentCommands): Promise<Outcome<{ started: true }>>` (M2-S7-T11)
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: StartContext, commands: AgentCommands, argv: string[]): Promise<Outcome<true>>` (M2-S7-T11)
 
 **Goal.** The settings files of a harness definition are in the home volume before the harness starts, and a file that the agent changed stays.
 
@@ -271,7 +271,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 1. In `src/supervisor/files.ts`, let `fs.write` with `saveVersion: "absent"` make the absent directories of the path, with the mode `0755`. Each step goes through `openInside`, so that a link to a directory outside `/workspace` and `/home/agent` gives the present refusal.
 2. In `agent-start.ts`, export `writeAgentFiles`. For each entry of `files`, send `fs.write` with `requestChange`, the contents in Base64 and `saveVersion: "absent"`.
 3. The answer `version_changed` means that the file is there. It counts as a success, and the file stays. Each other `failure` and each `unknown` ends the function with this result.
-4. Call `writeAgentFiles` in `startAgent` before the mark `asked` is stored. A result other than `success` ends the start without a `term.open`.
+4. Call `writeAgentFiles` in `openAgentTerminal` before the mark `asked` is stored. A result other than `success` ends the start without a `term.open`.
 
 **Tests**
 
@@ -302,31 +302,38 @@ Expected: `14 pass`, `0 fail`; exit code 0.
 - Implements: HRN-5, HRN-6
 - Secondary: TST-11
 - Read: docs/specs/workspaces/lifecycle.md sections 4.5 step 8, 4.6 and 4.7; docs/specs/agents/harnesses.md section 4.1
-- Files: change `src/controller/components/services.ts`; change `src/controller/components/services.test.ts`; create `src/testing/scripted-workspace.ts`; create `tests/e2e/agent.test.ts`
+- Files: create `src/controller/harnesses/start-agent.ts`; create `src/controller/harnesses/start-agent.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/lifecycle/open-lifecycle.ts`; change `src/controller/components/start-controller.ts`; create `src/testing/scripted-workspace.ts`; create `tests/e2e/agent.test.ts`
 - Gives:
   - `ScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `type ScriptedWorkspace = { id: string; name: string; home: string; client: ApiClient; exec(argv: string[]): Promise<{ exitCode: number; stdout: string }>; type(text: string): Promise<void>; output(): string; workspace(): Promise<Workspace>; close(): void }`
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>`
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>`
   - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>`
+  - `AgentStep` in `src/controller/lifecycle/start-steps.ts`: `type AgentStep = (context: StartContext) => Promise<Outcome<true>>`
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands | AgentStep): StartStep[]`
+  - `agentStepOf` in `src/controller/harnesses/start-agent.ts`: `agentStepOf(controller: Controller): AgentStep`
 - Uses:
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `interface E2eTarget { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown> & { error?: ApiError }> }` (M3-S1-T09)
-  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
   - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Promise<Outcome<Found<ServerConnection>, "contact-file-not-readable">>` (M3-S2-T02)
   - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace` (M3-S2-T08)
   - `makeAgentCommands` in `src/controller/harnesses/start-command.ts`: `makeAgentCommands(harness: KnownHarness): AgentCommands` (M3-S3-T02c)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]` (M2-S7-T11)
+  - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: StartContext, commands: AgentCommands): Promise<Outcome<true>>` (M2-S7-T11)
+  - `Controller.harnesses` in `src/controller/components/start-controller.ts`: `controller.harnesses: HarnessSet` (M3-S3-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The last step of a workspace start runs the harness of the project in the agent terminal with the task prompt.
 
 **Steps**
-1. In `services.ts`, set `agentCommands` of `lifecycle`. It reads the `harness` of the workspace record, gets it from `services.harnesses` and gives `makeAgentCommands`. A `failure` of `get` keeps its message and gets the reason `harness_not_available`. The start then ends as a failed start with this cause.
-2. In `scripted-workspace.ts`, export `startScriptedWorkspace`. The test starts the server with `startServe(target.home)` first. The function makes a client from `readConnection`, and adds a repository of `makeGitRepository` as a project with the harness `scripted`, if there is no project yet.
-3. It then sends `workspace.create`, and reads `state` each 500 ms, at most 240000 ms, until `shown` is `running`. A different end state gives `start_failed` with the `cause` of the workspace.
-4. It opens `/ws/terminal` for the newest terminal with the `kind` `agent`. `output()` is all text of `reset` and of the output, without the escape sequences. `type` sends the bytes of the text. `exec` runs the engine command `exec` for the main container with `changeEngine`.
-5. `waitForText` reads `output()` each 100 ms until it contains the text, at most 60000 ms. `waitForMarker` waits for `MINDHEAD-SCRIPTED-DONE <n>`.
+1. In `start-steps.ts`, export `AgentStep`. The parameter `agent` of `makeStartSteps` and the part `agent` of `LifecycleParts` take `AgentCommands` or an `AgentStep`. For `AgentCommands`, the step calls `runAgentStep` as before.
+2. In `start-agent.ts`, export `agentStepOf`. It gets the harness of the start settings of the workspace from `controller.harnesses` and calls `runAgentStep` with `makeAgentCommands`. A `failure` of `get` becomes `failure("harness-not-available", <its message>)`, and the start ends as a failed start with this cause. In `start-controller.ts`, this step is the default of the option `agent`.
+3. In `scripted-workspace.ts`, export `startScriptedWorkspace`. The test starts the server with `startServe(target.home)` first. The function makes a client from `readConnection`, and adds a repository of `makeGitRepository` as a project with the harness `scripted`, if there is no project yet.
+4. It then sends `workspace.create`, and reads `state` each 500 ms, at most 240000 ms, until `shown` is `running`. A different end state gives `start_failed` with the `cause` of the workspace.
+5. It opens `/ws/terminal` for the newest terminal with the `kind` `agent`. `output()` is all text of `reset` and of the output, without the escape sequences. `type` sends the bytes of the text. `exec` runs the engine command `exec` for the main container with `changeEngine`.
+6. `waitForText` reads `output()` each 100 ms until it contains the text, at most 60000 ms. `waitForMarker` waits for `MINDHEAD-SCRIPTED-DONE <n>`.
 
 **Tests**
 
@@ -335,21 +342,21 @@ Expected: `14 pass`, `0 fail`; exit code 0.
 | `HRN-5 TST-11: the agent does the command lines of its task prompt` | `tests/e2e/agent.test.ts` | The prompt `$ echo hi > hi.txt` leads to `MINDHEAD-SCRIPTED-DONE 1`, and `exec(["cat", "/workspace/hi.txt"])` gives `hi`. |
 | `HRN-5: the harness gets the text with a hyphen as its task` | same | With the prompt `--help me with the tests`, the first `prompt` line of `/home/agent/.scripted/record.jsonl` has exactly this `text`. |
 | `HRN-6: the harness does not update itself` | same | `exec(["test", "-e", "/home/agent/.scripted/updated"])` gives the exit code 1 after the first marker. |
-| `HRN-5: a harness that is not known gives no start` | `src/controller/components/services.test.ts` | `agentCommands` for a workspace with the harness `none` gives `failure` with `harness_not_available` and the message of `get`. |
+| `HRN-5: a harness that is not known gives no start` | `src/controller/harnesses/start-agent.test.ts` | On `startTestController`, the step of `agentStepOf` for a workspace with the harness `none` gives `failure` with `harness-not-available` and the message of `get`. The test supervisor got no `term.open`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/components/services.test.ts
+bun test src/controller/harnesses/start-agent.test.ts
 bun test tests/e2e/agent.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The task prompt is in no label and in no log.
-- [ ] Only `services.ts` connects the harness definitions with the start sequence.
+- [ ] Only `start-agent.ts` connects the harness definitions with the start sequence.
 
 **Out of scope.** The state of the agent (M3-S3-T05 to M3-S3-T08c). The typed prompt route (M3-S5 delivers it).
 
@@ -365,12 +372,12 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `withSetupNotice` in `src/controller/lifecycle/agent-start.ts`: `withSetupNotice(taskPrompt: string, notice: string | undefined): string`
 - Uses:
   - `runSetupCommand` in `src/controller/lifecycle/setup-command.ts`: `runSetupCommand(context: StartContext): Promise<Outcome<SetupResult>>` (M2-S7-T10)
-  - `startAgent` in `src/controller/lifecycle/agent-start.ts`: `startAgent(context: StartContext, commands: AgentCommands): Promise<Outcome<{ started: true }>>` (M2-S7-T11)
+  - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: StartContext, commands: AgentCommands): Promise<Outcome<true>>` (M2-S7-T11)
 
 **Goal.** An agent whose setup command failed gets the exit code with its task prompt.
 
 **Steps**
-1. `runSetupCommand` of M2-S7 stores the text for the agent in the field `setupNotice` of the workspace record. Read this field in `startAgent` only for the command `first`.
+1. `runSetupCommand` of M2-S7 stores the text for the agent in the field `lifecycle.setupNotice` of the workspace record. Read this field in `runAgentStep` only for the command `first`.
 2. Export `withSetupNotice`. It returns the prompt if there is no notice. Else it returns `[Mindhead] <notice>`, an empty line and the prompt. The notice has one line, for example `The setup command ended with the exit code 3.`
 3. After the answer that the agent started, remove `setupNotice` in the transaction that stores `started`. A later start does not give the notice again.
 
@@ -407,20 +414,20 @@ Expected: `8 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; directories: MindheadDirectories; hosts: HostService; projects: ProjectService; links: Map<string, WorkspaceLink>; agentCommands: (workspaceId: string) => Promise<Outcome<AgentCommands>> }` (M2-S7-T01)
   - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: { projectId: string; hostId: string; name?: string; taskPrompt: string }): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace` (M3-S2-T08)
   - `buildScripted` in `src/testing/scripted-harness/definition.ts`: `buildScripted(): Promise<BuiltInHarness>` (M3-S3-T02b)
   - `writeScriptedDefinition` in `src/testing/scripted-harness/definition.ts`: `writeScriptedDefinition(directories: MindheadDirectories): Promise<void>` (M3-S3-T02b)
   - `makeAgentCommands` in `src/controller/harnesses/start-command.ts`: `makeAgentCommands(harness: KnownHarness): AgentCommands` (M3-S3-T02c)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `loadHarnesses` in `src/controller/harnesses/definitions.ts`: `loadHarnesses(builtIn: BuiltInHarness[], path: string): Promise<HarnessSet>` (M3-S3-T01)
 
 **Goal.** Each earlier end-to-end test and demonstration that needs an agent starts the scripted harness, and runs on each test target.
 
 **Steps**
-1. The default harness of a project is the one of the first complete case, and its definition comes in M3-S6. Until then, a start with the default fails with `harness_not_available`. Thus each test must select a harness.
+1. The default harness of a project is the one of the first complete case, and its definition comes in M3-S6. Until then, a start with the default fails with `harness-not-available`. Thus each test must select a harness.
 2. In `command-line.test.ts` and `demo-m3-s2.ts`, add `"--harness", "scripted"` to `project add`. In `demo-m3-s2.ts`, call `writeScriptedDefinition` for the temporary home before `serve`.
-3. In the four files of M2 (`start`, `startup-sequence`, `stop` and `reconcile`) and in `m2.ts`, the test makes its own `LifecycleDeps`. Set `agentCommands` there to a function that gives `success(makeAgentCommands({ ...(await buildScripted()), builtIn: true }))`, in place of `test-agent.sh`.
+3. In the four files of M2 (`start`, `startup-sequence`, `stop` and `reconcile`) and in `m2.ts`, the test gives its own `AgentCommands` as the option or the part `agent`. Give `makeAgentCommands` of the harness `scripted` there, from `loadHarnesses([await buildScripted()], <an absent path>)`, in place of `test-agent.sh`.
 4. Where such a test reads `/home/agent/test-agent.log`, read the lines with the type `prompt` of `/home/agent/.scripted/record.jsonl`. Change no name of a test, no expected number and no time limit.
 5. In `lifecycle-tests.test.ts`, read each file of `tests/e2e/` as text. A file that contains `createWorkspace(`, `workspace.create`, `startScriptedWorkspace` or `"new"` must contain `forEachTarget(`, and one of `startScriptedWorkspace`, `buildScripted` and `"scripted"`.
 
@@ -457,27 +464,27 @@ Expected: `2 pass`, `0 fail`; `0 fail`; the last line is `M2 DEMO PASSED`; the l
 - Read: docs/specs/agents/agent-status.md sections 4.2 and 4.6
 - Files: create `src/shared/agent-status.ts`; change `src/shared/link/catalog.ts`; create `src/supervisor/agent-status/agent-run.ts`; create `src/supervisor/agent-status/agent-run.test.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/supervisor.ts`
 - Gives:
-  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]`
   - `AgentState` in `src/shared/agent-status.ts`: `type AgentState = (typeof AGENT_STATES)[number]`
   - `StatusSource` in `src/shared/agent-status.ts`: `type StatusSource = "process" | "event" | "record" | "activity" | "screen" | "none"`
   - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }`
   - `agentStatusSchema` in `src/shared/agent-status.ts`: `const agentStatusSchema: z.ZodType<AgentStatus>`
   - `AgentRunOptions` in `src/supervisor/agent-status/agent-run.ts`: `type AgentRunOptions = { runId: string; terminal: string; clock: Clock; statusInterface?: string; onChange(status: AgentStatus): void }`
-  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; ended(exit: ProcessEnd): void; status(): AgentStatus }`
+  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; ended(exit: ProcessEnd): void; status(): AgentStatus }`
   - `ProcessEnd` in `src/supervisor/terminals.ts`: `type ProcessEnd = { exitCode: number } | { signal: string }`
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
   - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(input: TerminalOpen): Promise<Outcome<TerminalDetails>>; read(input: { terminal: string; lines?: number }): Outcome<{ lines: string[]; cut: boolean }>; state(terminal: string): Outcome<{ running: boolean; exitCode?: number }>; close(terminal: string): Promise<Outcome<true>> }` (M2-S5-T12)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
+  - `AGENT_STATES` in `src/controller/transport/workspace-status.ts`: `const AGENT_STATES = ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"] as const` (M2-S5-T13b)
 
 **Goal.** The supervisor knows each agent run, its identifier and how its process ended.
 
 **Steps**
-1. In `src/shared/agent-status.ts`, export the names of Gives. In `catalog.ts`, use `agentStatusSchema` for the state in the answer of `hello` and in the event `agent`, in place of the present schema. The value `"not_known"` stays permitted before the first agent run.
+1. In `src/shared/agent-status.ts`, export the names of Gives. The words of `AgentState` are those of `AGENT_STATES`; make no second list. In `catalog.ts`, use `agentStatusSchema` for the state in the answer of `hello` and in the event `agent`, in place of the present schema. The value `"not_known"` stays permitted before the first agent run.
 2. In `catalog.ts`, add the optional field `statusInterface` (text) to the parameters of `term.open`, and the optional field `runId` to its answer.
 3. In `terminals.ts`, export `ProcessEnd` and add the optional function `onEnd(end: ProcessEnd): void` to the input of `open` of `Terminals`. Call it one time when the process of the terminal ends, with the exit code, or with `signalCode` of `Bun.spawn` for a signal.
-4. In `agent-run.ts`, export `AgentRun`. At the start, the state is `starting` with the source `process`. `ended` sets `exited` with the source `process` and the exit code or the signal. No other function sets `exited`.
+4. In `agent-run.ts`, export `AgentRun`. `startedAt` is the time on the `Clock` at which it was made. At the start, the state is `starting` with the source `process`. `ended` sets `exited` with the source `process` and the exit code or the signal. No other function sets `exited`.
 5. `ageMs` is the time on the `Clock` after the last signal that agrees with the state. `status()` contains no absolute time.
 6. In `supervisor.ts`, make a new `AgentRun` for each `term.open` whose terminal identifier starts with `agent-`. Its identifier has 32 hexadecimal digits of the `IdSource`. Put `MINDHEAD_RUN_ID` with this value into the environment of the process, and `runId` into the answer.
 7. Give the status of the newest `AgentRun` in the answer of `hello`. Send it as the event `agent` through `StateEvents` when `onChange` is called.
@@ -520,7 +527,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `handleHook` in `src/supervisor/agent-status/hook-request.ts`: `handleHook(line: string, run: AgentRun | undefined, accept: (body: string) => void, logger: Logger): boolean`
 - Uses:
   - `SUPERVISOR_WORDS` in `src/container/main.ts`: `const SUPERVISOR_WORDS: readonly string[]` (M2-S3-T02)
-  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; ended(exit: ProcessEnd): void; status(): AgentStatus }` (M3-S3-T05)
+  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; ended(exit: ProcessEnd): void; status(): AgentStatus }` (M3-S3-T05)
 
 **Goal.** A harness hook gives an event to the supervisor in a short time and without an effect on the harness.
 
@@ -573,9 +580,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `step` in `src/supervisor/agent-status/machine.ts`: `step(state: MachineState, signal: StatusSignal): MachineState`
   - `readGenericEvent` in `src/supervisor/agent-status/generic.ts`: `readGenericEvent(body: string, at: number): StatusSignal`
 - Uses:
-  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M3-S3-T05)
   - `AgentState` in `src/shared/agent-status.ts`: `type AgentState = (typeof AGENT_STATES)[number]` (M3-S3-T05)
   - `StatusSource` in `src/shared/agent-status.ts`: `type StatusSource = "process" | "event" | "record" | "activity" | "screen" | "none"` (M3-S3-T05)
+  - `AGENT_STATES` in `src/controller/transport/workspace-status.ts`: `const AGENT_STATES = ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"] as const` (M2-S5-T13b)
 
 **Goal.** One pure function gives the state of an agent from its signals.
 
@@ -624,7 +631,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/agent-status.md sections 4.3 and 4.10; docs/specs/interfaces/link-messages.md section 4 "Events with a revision"
 - Files: change `src/supervisor/agent-status/agent-run.ts`; change `src/supervisor/agent-status/agent-run.test.ts`; change `src/supervisor/supervisor.ts`
 - Gives:
-  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState }`
+  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState }`
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }` (M3-S3-T05)
@@ -680,7 +687,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `AGENT_RUN` in `src/shared/records/runs.ts`: `const AGENT_RUN: RecordKind<{ harnessVersion: string; model: string; startedAt: number; endedAt?: number }> // key [workspaceId, runId]` (M0-S3-T05)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: { host: Host[]; project: Project[]; workspace: Workspace[]; seenMark: SeenMarkObject[] } }` (M3-S1-T10)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: Record<string, object[]> } // one list for each kind of table 4 of docs/specs/interfaces/server-interface.md that has a card; here host, project, workspace and seenMark` (M3-S1-T10)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }` (M3-S3-T05)
   - `agentStatusSchema` in `src/shared/agent-status.ts`: `const agentStatusSchema: z.ZodType<AgentStatus>` (M3-S3-T05)
@@ -709,7 +716,7 @@ bun test src/controller/transport/workspace-status.test.ts src/controller/server
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The controller keeps the status in memory and not in the store.
@@ -768,45 +775,54 @@ Expected: `1 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: LFC-14, LFC-15, LFC-16
 - Read: docs/specs/workspaces/lifecycle.md sections 4.6 and 4.7; docs/specs/interfaces/server-interface.md table 21 row `agent.launch`
-- Files: change `src/shared/api/terminals.ts`; change `src/controller/lifecycle/agent-start.ts`; change `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
+- Files: change `src/shared/api/terminals.ts`; change `src/controller/lifecycle/agent-start.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/harnesses/start-agent.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
 - Gives:
   - `agent.launch` in `src/shared/api/terminals.ts`: `agent.launch({ id: string; prompt?: string; resume?: boolean }): TerminalInfo`
-  - `launchAgent` in `src/controller/lifecycle/agent-start.ts`: `launchAgent(deps: LifecycleDeps, workspaceId: string, options: { prompt?: string; resume: boolean }): Promise<Outcome<{ terminal: string }, "not_running" | "agent_runs" | "harness_not_available">>`
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>`
+  - `launchAgent` in `src/controller/harnesses/start-agent.ts`: `launchAgent(controller: Controller, workspaceId: string, options: { prompt?: string; resume: boolean; operation: string }): Promise<Outcome<{ terminal: string }, "not_running" | "agent_runs" | "harness-not-available" | "start-refused">>`
+  - `AgentContext` in `src/controller/lifecycle/agent-start.ts`: `type AgentContext = Pick<StartContext, "workspaceId" | "deps" | "hello">`
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: AgentContext, commands: AgentCommands, argv: string[], options?: { operation?: string }): Promise<Outcome<{ runId: string }>>`
+  - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: AgentContext, commands: AgentCommands): Promise<Outcome<{ runId: string }>>`
 - Uses:
-  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; directories: MindheadDirectories; hosts: HostService; projects: ProjectService; links: Map<string, WorkspaceLink>; agentCommands: (workspaceId: string) => Promise<Outcome<AgentCommands>> }` (M2-S7-T01)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { supervisor?: SupervisorScript; hosts?: number }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `startAgent` in `src/controller/lifecycle/agent-start.ts`: `startAgent(context: StartContext, commands: AgentCommands): Promise<Outcome<{ started: true }>>` (M2-S7-T11)
   - `TerminalInfo` in `src/shared/api/state.ts`: `type TerminalInfo = { id: string; title: string; kind: "agent" | "shell" | "setup" | "command"; cols: number; rows: number; running: boolean; exitCode?: number }` (M3-S1-T10)
   - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(taskPrompt: string): string[]; resume(): string[]; promptRoute: "argument" | "terminal"; env: Record<string, string>; files: Record<string, string>; statusInterface?: string }` (M3-S3-T02c)
-  - `writeAgentFiles` in `src/controller/lifecycle/agent-start.ts`: `writeAgentFiles(link: WorkspaceLink, files: Record<string, string>): Promise<Outcome<true>>` (M3-S3-T02d)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
+  - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
+  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T02c)
+  - `agentStepOf` in `src/controller/harnesses/start-agent.ts`: `agentStepOf(controller: Controller): AgentStep` (M3-S3-T03)
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: StartContext, commands: AgentCommands, argv: string[]): Promise<Outcome<true>>` (M2-S7-T11)
+  - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: StartContext, commands: AgentCommands): Promise<Outcome<true>>` (M2-S7-T11)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A client can start a harness that ended, and the task prompt never goes to the agent a second time.
 
 **Steps**
 1. In `terminals.ts`, define `agent.launch` (class `host`, `unanswered: "workspace-no-answer"`). The default of `resume` is `true`.
-2. In `agent-start.ts`, export `launchAgent`. It works in the lock of the workspace. A stored state other than `running` gives `not_running`. An agent terminal whose process runs gives `agent_runs`.
-3. It gets the `AgentCommands`, calls `writeAgentFiles`, stores the supervisor instance, and sends `term.open` as `startAgent` does, with a new terminal identifier. The mark stays `started`. If the mark is `none` or `asked`, it stores `asked` first, and `started` after the answer.
-4. With `resume: true`, the arguments are `resume()`. A `prompt` of the call is added as in `first`, after the arguments of `resume`. With `resume: false`, they are `first(prompt)`, or the start without a prompt. The stored task prompt is never used here.
-5. In `calls.ts`, add the handler of `agent.launch`. `not_running` and `agent_runs` give `state-not-permitted`, and `harness_not_available` gives `harness-not-available`. The answer is the `TerminalInfo` of the new terminal.
-6. `examine` looks in the terminal list of the link for the terminal of this operation: `agent-<10 digits of the operation identifier>`. It gives its `TerminalInfo`, or `ABSENT`.
+2. In `agent-start.ts`, let `runAgentStep` and `openAgentTerminal` take an `AgentContext`, and give the `runId` of the answer of `term.open`, or that of `hello` for an agent that runs. `openAgentTerminal` uses `options.operation` as its operation identifier if it is there.
+3. In `start-agent.ts`, export `startAgent`. It makes the commands of the harness and gets `hello` with `links.connect`. Without `options`, it calls `runAgentStep`. A `failure` has the reason `harness-not-available` or `start-refused` with its message, and an `unknown` stays. `agentStepOf` now calls `startAgent`: no other function starts an agent.
+4. With `options`, `startAgent` calls `openAgentTerminal` with the `argv` of `buildStartCommand` for `resume`, `prompt` and `model`. `resume` is `true` if it is absent. A prompt comes after the arguments of `resume`. The stored task prompt is never used here. `openAgentTerminal` keeps the mark `started`, and changes `none` and `asked` as in a first start.
+5. Export `launchAgent`. It works in the lock of the workspace. A stored state other than `running` gives `not_running`. An agent terminal whose process runs gives `agent_runs`. Then it calls `startAgent` with its options.
+6. In `calls.ts`, add the handler of `agent.launch`. `not_running` and `agent_runs` give `state-not-permitted`, and `harness-not-available` and `start-refused` give `harness-not-available`. The answer is the `TerminalInfo` of the new terminal.
+7. `examine` looks in the terminal list of the link for the terminal of this operation: `agent-<10 digits of the operation identifier>`. It gives its `TerminalInfo`, or `ABSENT`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-15: launch refuses a second agent` | `src/controller/lifecycle/agent-start.test.ts` | With an agent terminal that runs, `launchAgent` gives `failure` with `agent_runs`, and `received()` has no second `term.open`. |
+| `LFC-15: launch refuses a second agent` | `src/controller/harnesses/start-agent.test.ts` | With an agent terminal that runs, `launchAgent` gives `failure` with `agent_runs`, and `received()` has no second `term.open`. |
 | `LFC-16: launch does not give the task prompt again` | same | After the end of the agent process, `launchAgent` with `resume: true` sends the arguments of `resume()`, and no argument contains the task prompt. With `resume: false` it is the same. |
 | `LFC-14: launch stores the instance before the command` | same | At the `term.open`, the store has the supervisor instance of the link and the mark `started`. |
+| `LFC-16: each start goes through startAgent` | same | The step of `agentStepOf` for the mark `none` sends one `term.open` with the task prompt, and `startAgent` without options then gives the `runId` of the agent that runs and sends none. |
 | `LFC-15: a repeated launch finds its terminal` | `src/controller/lifecycle/calls.test.ts` | `examine` of `agent.launch` gives the terminal with the 10 digits of the operation, and `ABSENT` for a different operation. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/lifecycle/agent-start.test.ts src/controller/lifecycle/calls.test.ts
+bun test src/controller/harnesses/start-agent.test.ts src/controller/lifecycle/calls.test.ts
 bun run check
 ```
 
-Expected: `25 pass`, `0 fail`; exit code 0.
+Expected: `19 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No path of the code sends the stored task prompt two times for one workspace.
@@ -872,14 +888,13 @@ Expected: `7 pass`, `0 fail`; `10 pass`, `0 fail`; exit code 0.
   - `checkForPerson` in `src/controller/harnesses/selection.ts`: `checkForPerson(harness: KnownHarness): { notices: ("no-structured-source" | "terms")[] }`
   - `checkForOrchestrator` in `src/controller/harnesses/selection.ts`: `checkForOrchestrator(harness: KnownHarness): Outcome<true, "no-structured-source" | "no-status-fixtures" | "not-built-in">`
   - `HarnessObject` in `src/shared/api/state.ts`: `type HarnessObject = { id: string; name?: string; structuredSource: boolean; terms: boolean; refused?: { element: string; cause: string } }`
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: { host: Host[]; project: Project[]; workspace: Workspace[]; seenMark: SeenMarkObject[]; harness: HarnessObject[] } }`
 - Uses:
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, LinkMethod> // one entry for each method and event of the link: sender, class, limit in seconds, params schema, answer schema` (M2-S5-T02)
   - `project.add` in `src/shared/api/projects.ts`: `project.add({ source: string; name?: string; host?: string; harness?: string; egress?: Egress }): Project` (M3-S2-T07)
   - `project.update` in `src/shared/api/projects.ts`: `project.update({ id: string; patch: Partial<Project> }): Project` (M3-S2-T07)
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace` (M3-S2-T08)
-  - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = { definition: HarnessDefinition; builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
-  - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness_not_known" | "harness_not_complete">; all(): KnownHarness[]; refused: { id: string; element: string; cause: string }[] }` (M3-S3-T01)
+  - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
+  - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness-not-known" | "harness-not-complete">; list(): KnownHarness[]; refused: { id: string; element: string; cause: string }[] }` (M3-S3-T01)
 
 **Goal.** The controller refuses a harness that is not known, and refuses one without a trusted status for an orchestrator.
 
@@ -888,7 +903,7 @@ Expected: `7 pass`, `0 fail`; `10 pass`, `0 fail`; exit code 0.
 2. Export `checkForOrchestrator`. It refuses in this sequence: a definition without `status`, a definition with `builtIn: false`, a definition with `fixtures: "incomplete"`. The message is `The harness <id> cannot be used by an orchestrator: <cause>.`
 3. In the handler of `project.update`, use `checkForOrchestrator` for the setting `orchestrator.harness` and for each item of `orchestrator.harnesses`. A refusal gives `harness-not-available`, and the call stores nothing. M5-S2 calls the same function for `spawn`.
 4. In the handlers of `project.add`, `project.update` and `workspace.create`, refuse a harness that the call contains and for which `HarnessSet` gives a `failure`, with `harness-not-available` and its message. A project without a harness in the call keeps the default of the settings, also before its definition exists (M3-S6).
-5. In the two `state.ts`, add the list `harness` to `objects`: one entry for each harness of `all()` and for each entry of `refused`. `structuredSource` and `terms` come from `checkForPerson`. This list is an addition to the specification.
+5. In the two `state.ts`, add the list `harness` to `objects`: one entry for each harness of `list()` and for each entry of `refused`. `structuredSource` and `terms` come from `checkForPerson`. This list is an addition to the specification.
 6. A request of an agent for a harness definition has no method in `LINK_CATALOG`, thus the supervisor requests of M2-S5 refuse it. Add no such method.
 
 **Tests**
@@ -897,7 +912,7 @@ Expected: `7 pass`, `0 fail`; `10 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `HRN-64: an orchestrator cannot use a harness without a structured source` | `src/controller/harnesses/selection.test.ts` | `project.update` with `orchestrator.harness: "shell"` gives `harness-not-available` with `cannot be used by an orchestrator`. The settings are equal to those before. `workspace.create` with the harness `shell` gives a `Workspace`. |
 | `HRN-65: an orchestrator needs complete status fixtures` | same | A built-in harness with `status` and `fixtures: "incomplete"` gives `no-status-fixtures`. The same with `complete` gives `success`. A custom one gives `not-built-in`. |
-| `HRN-4: an agent cannot change a harness definition` | same | The test supervisor sends the requests `harness.put` and `agent.harness` over its link. Each one gets an error, and `all()` is equal to the list before. |
+| `HRN-4: an agent cannot change a harness definition` | same | The test supervisor sends the requests `harness.put` and `agent.harness` over its link. Each one gets an error, and `list()` is equal to the list before. |
 | `HRN-64: a harness that is not known is refused` | same | `project.add` and `workspace.create` with the harness `none` each give `harness-not-available`, and the store has no new record. |
 
 **Acceptance**
@@ -929,7 +944,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
   - `project.add` in `src/shared/api/projects.ts`: `project.add({ source: string; name?: string; host?: string; harness?: string; egress?: Egress }): Project` (M3-S2-T07)
   - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace` (M3-S2-T08)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: { host: Host[]; project: Project[]; workspace: Workspace[]; seenMark: SeenMarkObject[]; harness: HarnessObject[] } }` (M3-S3-T10)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: Record<string, object[]> } // one list for each kind of table 4 of docs/specs/interfaces/server-interface.md that has a card; here host, project, workspace and seenMark` (M3-S1-T10)
   - `HarnessObject` in `src/shared/api/state.ts`: `type HarnessObject = { id: string; name?: string; structuredSource: boolean; terms: boolean; refused?: { element: string; cause: string } }` (M3-S3-T10)
 
 **Goal.** A person learns what a harness lacks, and that they accept its terms, before a call selects it.

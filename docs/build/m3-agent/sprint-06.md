@@ -106,10 +106,10 @@ Expected: `2 pass`, `0 fail`; a line that starts with the version of the facts f
 - Uses:
   - `servePackage` in `src/testing/download-server.ts`: `servePackage(server: DownloadServer, name: string, version: string, files: Record<string, string>): { integrity: string }` (M1-S3-T06)
   - `startDownloadServer` in `src/testing/download-server.ts`: `startDownloadServer(options?: { tls?: TestCertificate }): Promise<DownloadServer>` (M1-S3-T06)
-  - `SCRIPTED` in `src/testing/scripted-harness/definition.ts`: `const SCRIPTED: BuiltInHarness` (M3-S3-T02)
+  - `SCRIPTED` in `src/testing/scripted-harness/definition.ts`: `const SCRIPTED: BuiltInHarness` (M3-S3-T02b)
   - `BuiltInHarness` in `src/controller/harnesses/definitions.ts`: `type BuiltInHarness = { definition: HarnessDefinition; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
-  - `buildScripted` in `src/testing/scripted-harness/definition.ts`: `buildScripted(): Promise<BuiltInHarness>` (M3-S3-T02)
+  - `buildScripted` in `src/testing/scripted-harness/definition.ts`: `buildScripted(): Promise<BuiltInHarness>` (M3-S3-T02b)
 
 **Goal.** Tests get harness packages from a real HTTP server on the loopback address that a test fully controls.
 
@@ -273,7 +273,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SCRIPTED_PACKAGE` in `src/testing/scripted-package.ts`: `const SCRIPTED_PACKAGE: BuiltInHarness` (M3-S6-T02)
   - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> } // and one member for each later service` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
 
 **Goal.** The controller asks for new versions at the correct times and records the exact version with its integrity value before any download.
 
@@ -510,8 +510,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string): Promise<Outcome<true, "not_owner" | "no_record">> }` (M2-S9-T04)
-  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T03)
-  - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: StatusSource[] }` (M3-S3-T05)
+  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T02c)
+  - `AgentStatus` in `src/shared/agent-status.ts`: `type AgentStatus = { runId: string; state: AgentState; source: StatusSource; ageMs: number; message?: string; cause?: string; background?: number; exitCode?: number; signal?: string; stopped?: ("event" | "record")[] }` (M3-S3-T05)
   - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
 
 **Goal.** A temporary container runs a harness with the supervisor, and it has nothing of the person and no network.
@@ -556,7 +556,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/harnesses.md section 4.3 table 2
 - Files: create `src/controller/harnesses/test-steps-run.ts`; change `tests/e2e/harness-tests.test.ts`
 - Gives:
-  - `runSteps` in `src/controller/harnesses/test-steps-run.ts`: `const runSteps: Pick<HarnessTestSteps, "installation" | "start" | "task_prompt" | "continuation" | "continuation_from_current">`
+  - `basicTestSteps` in `src/controller/harnesses/test-steps-run.ts`: `const basicTestSteps: Pick<HarnessTestSteps, "installation" | "start" | "task_prompt" | "continuation" | "continuation_from_current">`
   - `textInHarness` in `src/controller/harnesses/test-steps-run.ts`: `textInHarness(container: TestContainer, text: string): Promise<Outcome<number>>`
 - Uses:
   - `startTestContainer` in `src/controller/harnesses/test-container.ts`: `startTestContainer(context: HarnessTestContext, options?: { image?: string; home?: Uint8Array }): Promise<Outcome<TestContainer, string>>` (M3-S6-T07)
@@ -720,12 +720,12 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `TestContainer` in `src/controller/harnesses/test-container.ts`: `type TestContainer = HarnessControl & { name: string; exec(argv: string[], stdin?: Uint8Array): Promise<Outcome<{ exitCode: number; stdout: Uint8Array; stderr: string }>>; copyHome(): Promise<Outcome<Uint8Array>>; remove(): Promise<Outcome<true>> }` (M3-S6-T07)
   - `HarnessControl` in `src/controller/harnesses/test-container.ts`: `type HarnessControl = { openHarness(input: HarnessStart): Promise<Outcome<true>>; closeHarness(): Promise<Outcome<true>>; type(text: string): Promise<Outcome<true>>; screen(): Promise<Outcome<string>>; waitForState(states: AgentState[], limitMs: number): Promise<Outcome<AgentStatus, "not_seen">> }` (M3-S6-T07)
   - `startTestContainer` in `src/controller/harnesses/test-container.ts`: `startTestContainer(context: HarnessTestContext, options?: { image?: string; home?: Uint8Array }): Promise<Outcome<TestContainer, string>>` (M3-S6-T07)
-  - `runSteps` in `src/controller/harnesses/test-steps-run.ts`: `const runSteps: Pick<HarnessTestSteps, "installation" | "start" | "task_prompt" | "continuation" | "continuation_from_current">` (M3-S6-T07b)
+  - `basicTestSteps` in `src/controller/harnesses/test-steps-run.ts`: `const basicTestSteps: Pick<HarnessTestSteps, "installation" | "start" | "task_prompt" | "continuation" | "continuation_from_current">` (M3-S6-T07b)
   - `providerSteps` in `src/controller/harnesses/test-steps-provider.ts`: `const providerSteps: Pick<HarnessTestSteps, "model_option" | "skills">` (M3-S6-T08b)
   - `HarnessTestSteps` in `src/controller/harnesses/harness-tests.ts`: `type HarnessTestSteps = Record<HarnessTestName, (context: HarnessTestContext) => Promise<Outcome<"passed" | "not_applicable", string>>>` (M3-S6-T06)
   - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
-  - `CONDITIONS` in `src/testing/status-fixtures/conditions.ts`: `const CONDITIONS: readonly { id: string; states: AgentState[]; background?: true }[]` (M3-S4-T10)
-  - `AgentState` in `src/shared/agent-status.ts`: `type AgentState = "starting" | "idle" | "working" | "waiting" | "limited" | "signed-out" | "failed" | "exited" | "unknown"` (M3-S3-T05)
+  - `CONDITIONS` in `src/testing/status-fixtures/conditions.ts`: `const CONDITIONS: readonly { id: string; row: string; states: AgentState[]; background?: true }[]` (M3-S4-T10)
+  - `AgentState` in `src/shared/agent-status.ts`: `type AgentState = (typeof AGENT_STATES)[number]` (M3-S3-T05)
 
 **Goal.** A version without status fixtures of the release gets its status test from the conditions themselves.
 
@@ -735,7 +735,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 3. For `claude`, use `provider.control`: a `tool` named `Bash` with the inputs `{ "command": "sleep 61" }` and `{ "command": "sleep 30", "run_in_background": true }`; the same tool with `test.permissionArgs` for the permission prompts, with Enter or Escape as the answer; `AskUserQuestion` for the question; Escape during `hang`; 401, 429 and 500 for the errors; `closeHarness` for the end.
 4. In `test-step-status.ts`, export `statusStep`. For each condition with a `make` for `status` of the definition, start the harness in one container, make the condition, and call `waitForState` with its states and 30000 ms. Compare the states and not the bytes. Close the harness between two conditions.
 5. The first condition that does not come gives `failure` with `<condition>: expected <states with "or">, found <state>.` A definition without `status` gives `not_applicable`. Each call makes the conditions with the stand-in: the product contains no status fixtures, and a release plays them in its own tests (M3-S4-T11).
-6. Export `HARNESS_STEPS` from `runSteps`, `providerSteps` and `statusStep`.
+6. Export `HARNESS_STEPS` from `basicTestSteps`, `providerSteps` and `statusStep`.
 
 **Tests**
 
@@ -841,13 +841,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `readVersion` in `src/controller/harnesses/version-store.ts`: `readVersion(store: Store, harnessId: string, version: string): Found<HarnessVersionRecord>` (M3-S6-T04)
   - `listVersions` in `src/controller/harnesses/version-store.ts`: `listVersions(store: Store, harnessId: string): { version: string; record: HarnessVersionRecord }[]` (M3-S6-T04)
   - `changeVersion` in `src/controller/harnesses/version-store.ts`: `changeVersion(store: Store, harnessId: string, version: string, change: Partial<Omit<HarnessVersionRecord, "integrity" | "current">>): Promise<Outcome<true, "absent">>` (M3-S6-T04)
-  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition // the names and types of table 10 of docs/specs/interfaces/data-model.md; only id is mandatory` (M3-S3-T01)
   - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
   - `testVersion` in `src/controller/harnesses/harness-tests.ts`: `testVersion(deps: HarnessTestDeps, harness: KnownHarness, version: string): Promise<Outcome<HarnessTestResult[], "no_host" | "test_failed" | "absent">>` (M3-S6-T06)
   - `VersionSchedule` in `src/controller/harnesses/version-wait.ts`: `class VersionSchedule { constructor(deps: { store: Store; clock: Clock; harnesses: HarnessSet; run: (harness: KnownHarness, version: string) => Promise<Outcome<unknown, string>> }); check(harnessId: string): void; start(): void; stop(): void }` (M3-S6-T09)
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
   - `HarnessTestName` in `src/shared/records/hosts.ts`: `type HarnessTestName = "installation" | "start" | "task_prompt" | "continuation" | "continuation_from_current" | "model_option" | "skills" | "status"` (M3-S6-T04)
+  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition // z.infer of harnessDefinitionSchema: the names and types of table 10 of docs/specs/interfaces/data-model.md; only id is not optional` (M0-S3-T13)
 
 **Goal.** A failed version stays failed until a person or an upgrade asks again, and a changed definition gets new tests before it starts an agent.
 
@@ -943,7 +943,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: HRN-29
 - Secondary: HRN-28
 - Read: docs/specs/agents/harnesses.md section 4.4
-- Files: change `src/controller/lifecycle/start-steps.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/images/prune.ts`; create `tests/e2e/harness-selection.test.ts`
+- Files: change `src/controller/lifecycle/start-steps.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/images/prune.ts`; change `src/shared/records/lifecycle-data.ts`; create `tests/e2e/harness-selection.test.ts`
 - Gives:
   - `StartContext.harness` in `src/controller/lifecycle/start.ts`: `harness?: SelectedVersion`
   - `keepRulesOf` in `src/controller/images/prune.ts`: `keepRulesOf(controller: Controller, hostId: string): KeepRules`
@@ -953,19 +953,19 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `versionsToKeep` in `src/controller/harnesses/version-selection.ts`: `versionsToKeep(store: Store, harnessId: string): string[]` (M3-S6-T11)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { deps: LifecycleDeps; workspaceId: string; workspace: WorkspaceRecord; images?: { base: string; helper: string; workspace: string } }` (M2-S7-T01)
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
   - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<{ harnessVersion: string; model?: string; startedAt: number; endedAt?: number }>` (M0-S3-T05)
   - `KeepRules` in `src/controller/images/prune.ts`: `type KeepRules = { currentNames: ReadonlySet<string>; lastGood: ReadonlyMap<string, string>; keptVersions: ReadonlyMap<string, readonly string[]> }` (M1-S4-T02)
   - `pruneImages` in `src/controller/images/prune.ts`: `pruneImages(engine: EngineAccess, keep: KeepRules): Promise<Outcome<PruneResult, EngineRefusal>>` (M1-S4-T02)
   - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
   - `harnessOnHostKind` in `src/shared/records/hosts.ts`: `const harnessOnHostKind: RecordKind<{ versions: string[]; lastGoodVersion?: string; failureCause?: string; lastGoodImage?: string }>` (M0-S3-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `launchAgent` in `src/controller/harnesses/start-agent.ts`: `launchAgent(controller: Controller, workspaceId: string, options: { prompt?: string; resume: boolean; operation: string }): Promise<Outcome<{ terminal: string }, "not_running" | "agent_runs" | "harness-not-available" | "start-refused">>` (M3-S3-T09)
 
 **Goal.** One place in the start of a workspace selects the version, and the agent run records it.
 
 **Steps**
-1. In `start-steps.ts`, the step `images` calls `selectVersion` for a harness with `npm` and puts the result into `context.harness` and its workspace image into `context.images`. A harness without `npm` keeps the present path. A `failure` ends the start with its message, and an `unknown` stays `unknown`.
-2. In `start-agent.ts`, write the record of `agentRunKind` with `harnessVersion` before `term.open`: the version of `context.harness`, or for a harness without `npm` the text `built-in` (HRN-29).
+1. In `start-steps.ts`, the step `images` calls `selectVersion` for a harness with `npm` and puts the result into `context.harness` and its workspace image into `context.images`. It stores the version as `harnessVersion` in `lifecycle` of the record (addition to the specification). A harness without `npm` keeps the present path. A `failure` and an `unknown` end the start.
+2. In `start-agent.ts`, after the answer of `term.open` gave the `runId`, write `harnessVersion` into its record of `agentRunKind`, in place of `not known` (HRN-29). The value is `lifecycle.harnessVersion`, also for `launchAgent`, because the container is the same. For a harness without `npm`, it is the text `built-in`.
 3. In `start-agent.ts`, replace the value of `statusTested`: it is `true` if the last result of the test `status` in the record of the version is `ok`, or if the harness has no `npm` and `fixtures` `complete`.
 4. In `prune.ts`, export `keepRulesOf`: `keptVersions` has `versionsToKeep` of each harness, and `lastGood` has `lastGoodImage` of each harness on this host. Use it in each place that calls `pruneImages` in the controller.
 
@@ -987,7 +987,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The start of a workspace has one place that selects a version.
-- [ ] The agent run record exists before the harness process starts.
+- [ ] No agent run record that the controller made after the answer of `term.open` keeps the version `not known`.
 
 **Common mistakes.** The tests set a version current with `makeCurrent` and a test controller without a schedule. They do not wait for the harness tests.
 
@@ -1010,10 +1010,10 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `readVersion` in `src/controller/harnesses/version-store.ts`: `readVersion(store: Store, harnessId: string, version: string): Found<HarnessVersionRecord>` (M3-S6-T04)
   - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(deps: SelectionDeps, harness: KnownHarness, hostId: string): Promise<Outcome<SelectedVersion, "installation_failed" | "no_version" | "pin_failed">>` (M3-S6-T11)
   - `readFailedVersions` in `src/controller/harnesses/approval.ts`: `readFailedVersions(store: Store, harnessId: string): { version: string; test: HarnessTestName; cause: OutsideText; at: number }[]` (M3-S6-T10)
-  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition // the names and types of table 10 of docs/specs/interfaces/data-model.md; only id is mandatory` (M3-S3-T01)
   - `HarnessDiscovery` in `src/controller/harnesses/discovery.ts`: `class HarnessDiscovery { constructor(deps: { store: Store; clock: Clock; harnesses: HarnessSet; registry: () => string; onAnswer: (harnessId: string) => void }); start(): void; askNow(harnessId?: string): Promise<void>; stop(): void }` (M3-S6-T04b)
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
   - `HarnessSet` in `src/controller/harnesses/definitions.ts`: `interface HarnessSet { get(id: string): Outcome<KnownHarness, "harness-not-known" | "harness-not-complete">; list(): KnownHarness[]; refused: { id: string; element: string; cause: string }[] }` (M3-S3-T01)
+  - `HarnessDefinition` in `src/shared/harness-definition.ts`: `type HarnessDefinition // z.infer of harnessDefinitionSchema: the names and types of table 10 of docs/specs/interfaces/data-model.md; only id is not optional` (M0-S3-T13)
 
 **Goal.** A person who writes an exact version in the install source gets that version or a refusal, never a different one.
 
@@ -1066,10 +1066,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `HARNESS_STEPS` in `src/controller/harnesses/test-step-status.ts`: `const HARNESS_STEPS: HarnessTestSteps` (M3-S6-T08c)
   - `HARNESS_TESTS` in `src/controller/harnesses/harness-tests.ts`: `const HARNESS_TESTS: readonly HarnessTestName[] // the eight names in the sequence of table 2 of Harnesses` (M3-S6-T06)
   - `TEST_PROVIDER_PORT` in `src/supervisor/test-provider/main.ts`: `const TEST_PROVIDER_PORT = 8099` (M3-S6-T08)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `ensureVersionImages` in `src/controller/harnesses/version-image.ts`: `ensureVersionImages(deps: LifecycleDeps, hostId: string, harness: KnownHarness, version: string): Promise<Outcome<{ workspace: string; harness: string }, VersionImageRefusal>>` (M3-S6-T05b)
   - `readNewestVersion` in `src/controller/harnesses/registry-query.ts`: `readNewestVersion(registry: string, packageName: string, clock: Clock): Promise<Outcome<PackageVersion, RegistryRefusal>>` (M3-S6-T03)
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T02c)
 
 **Goal.** The definition with the identifier `claude` has each element that Claude Code supports, and its real package passes the harness tests without a model service.
 
@@ -1078,7 +1078,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. `buildStartCommand` writes `--` before the prompt. If the fact `endOfOptions` is not `--`, throw a `Bug` at the load.
 3. `updateOff` is `{ args: [], env: <noUpdateEnv> }`, so that the harness does not change its own version. `test` is `{ env: { <baseUrlVariable>: "http://127.0.0.1:8099", <accountVariable>: "mindhead-harness-test" }, permissionArgs: <permissionArgs> }`.
 4. `seed` has two files in the home directory: the path of the fact `settings` with a JSON object that has the setting of `noPermissionQuestionSetting` with `true`, and the path of `firstStartFile` with its contents.
-5. Set `fixtures` to `incomplete`. In `start-agent.ts` nothing changes: in `definitions.ts`, `HarnessSet.get("claude")` gives `harness-not-complete` for a built-in definition with `status` and `incomplete` fixtures, so that it starts no agent until M3-S6-T14b. Add `claudeHarness` to `BUILT_IN_HARNESSES`.
+5. Set `fixtures` to `incomplete`. The start code does not change: in `definitions.ts`, `HarnessSet.get("claude")` gives `harness-not-complete` for a built-in definition with `status` and `incomplete` fixtures, so that it starts no agent until M3-S6-T14b. Add `claudeHarness` to `BUILT_IN_HARNESSES`.
 6. Create `scripts/dev/test-real-harness.ts`. It calls `requirePublicAccess("registry.npmjs.org", process.env)` first. It starts a controller on a temporary `MINDHEAD_HOME`, records the version of `claudeFacts`, makes its images with `ensureVersionImages` and runs `HARNESS_STEPS` in the sequence of `HARNESS_TESTS` on `podman@local`, up to the name of `--until`.
 7. The script prints one line `<test> <result> <cause>` for each test and exits with 1 if one is not `ok` or `not_applicable`. It is not a test of a suite.
 
@@ -1121,13 +1121,13 @@ Expected: `3 pass`, `0 fail`; seven lines from `installation` to `skills`, each 
   - `CLAUDE_EVENTS` in `src/controller/harnesses/claude-definition.ts`: `const CLAUDE_EVENTS: readonly string[]`
   - `playFixture` in `src/testing/status-fixtures/player.ts`: `playFixture(fixture: StatusFixture, adapter: "generic" | "claude"): Promise<{ at: number; state: string; source: string }[]>`
 - Uses:
-  - `StatusSignal` in `src/supervisor/agent-status/signals.ts`: `type StatusSignal = { source: "event" | "record"; at: number } & StatusSignalKind // type: ready, turn-start, turn-end, prompt-open, prompt-answer, helper-start, helper-end, turn-error or not-readable, with the fields of each` (M3-S3-T07)
+  - `StatusSignal` in `src/supervisor/agent-status/signals.ts`: `type StatusSignal = { source: "event" | "record"; at: number } & SignalData` (M3-S3-T07)
   - `readGenericEvent` in `src/supervisor/agent-status/generic.ts`: `readGenericEvent(body: string, at: number): StatusSignal` (M3-S3-T07)
-  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { readonly runId: string; readonly startedAt: number; status(): AgentStatus; acceptHook(body: string): void }` (M3-S3-T08)
+  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState; output(): void }` (M3-S4-T02b)
   - `claudeHarness` in `src/controller/harnesses/claude-definition.ts`: `const claudeHarness: BuiltInHarness` (M3-S6-T13)
   - `claudeFact` in `src/controller/harnesses/claude-facts.ts`: `claudeFact<T>(name: ClaudeFactName, schema: z.ZodType<T>): T` (M3-S6-T01)
   - `STATUS_CONDITIONS` in `src/controller/harnesses/status-conditions.ts`: `const STATUS_CONDITIONS: readonly StatusCondition[]` (M3-S6-T08c)
-  - `CONDITIONS` in `src/testing/status-fixtures/conditions.ts`: `const CONDITIONS: readonly { id: string; states: AgentState[]; background?: true }[]` (M3-S4-T10)
+  - `CONDITIONS` in `src/testing/status-fixtures/conditions.ts`: `const CONDITIONS: readonly { id: string; row: string; states: AgentState[]; background?: true }[]` (M3-S4-T10)
   - `scripts/dev/test-real-harness.ts`: `bun scripts/dev/test-real-harness.ts [--until <test name>]` (M3-S6-T13)
 
 **Goal.** The events of the real Claude Code give the agent states of table 3.
@@ -1182,7 +1182,7 @@ Expected: `5 pass`, `0 fail`; eight lines, `status ok`, and each other line with
   - `startTestContainer` in `src/controller/harnesses/test-container.ts`: `startTestContainer(context: HarnessTestContext, options?: { image?: string; home?: Uint8Array }): Promise<Outcome<TestContainer, string>>` (M3-S6-T07)
   - `missingConditions` in `src/testing/status-fixtures/format.ts`: `missingConditions(set: StatusFixtureSet): string[]` (M3-S4-T10)
   - `playFixture` in `src/testing/status-fixtures/player.ts`: `playFixture(fixture: StatusFixture, adapter: "generic" | "claude"): Promise<{ at: number; state: string; source: string }[]>` (M3-S6-T14)
-  - `compareFixture` in `src/testing/status-fixtures/player.ts`: `compareFixture(fixture: StatusFixture, played: { at: number; state: string; source: string }[]): string[]` (M3-S4-T10)
+  - `compareFixture` in `src/testing/status-fixtures/player.ts`: `compareFixture(fixture: StatusFixture, played: ExpectedState[]): string[]` (M3-S4-T10)
   - `fixturesFor` in `src/testing/status-fixtures/releases.ts`: `fixturesFor(harness: string, version: string): Outcome<Found<StatusFixtureSet>>` (M3-S4-T11)
   - `StatusFixtureSet` in `src/testing/status-fixtures/format.ts`: `type StatusFixtureSet = { harness: string; version: string; recordedAt: string; fixtures: StatusFixture[]; absent: { condition: string; statement: string }[] }` (M3-S4-T10)
   - `readClaudeEvent` in `src/supervisor/agent-status/claude-adapter.ts`: `readClaudeEvent(body: string, at: number): StatusSignal | null` (M3-S6-T14)
@@ -1299,11 +1299,11 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `harness.update` in `src/shared/api/harnesses.ts`: `harness.update({ id?: string }): null` (M3-S6-T15)
   - `harness.except` in `src/shared/api/harnesses.ts`: `harness.except({ id: string; version: string }): null` (M3-S6-T09)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "no-server">>` (M3-S2-T03)
-  - `resultOf` in `src/cli/output.ts`: `resultOf(outcome: Outcome<unknown, ErrorCode> & { error?: ApiError }, toText: (data: unknown) => string): CommandResult` (M3-S2-T04)
+  - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
+  - `resultOf` in `src/cli/output.ts`: `resultOf<T>(outcome: Outcome<T> & { error?: ApiError }, what: string, toText: (value: T) => string): CommandResult` (M3-S2-T04)
   - `table` in `src/cli/output.ts`: `table(columns: string[], rows: string[][]): string` (M3-S2-T04)
   - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: Record<string, object[]> } // one list for each row of table 4 of docs/specs/interfaces/server-interface.md, for example objects.workspace` (M3-S1-T10)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: Record<string, object[]> } // one list for each kind of table 4 of docs/specs/interfaces/server-interface.md that has a card; here host, project, workspace and seenMark` (M3-S1-T10)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
 

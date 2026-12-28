@@ -50,7 +50,7 @@ Expected: exit code 0 for each command; the trace prints `0 requirements without
 - Uses:
   - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(input: TerminalOpen): Promise<Outcome<TerminalDetails>>; read(input: { terminal: string; lines?: number }): Outcome<{ lines: string[]; cut: boolean }>; state(terminal: string): Outcome<{ running: boolean; exitCode?: number }>; close(terminal: string): Promise<Outcome<true>> }` (M2-S5-T12)
   - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean` (M3-S4-T02)
-  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState; output(): void }` (M3-S4-T02b)
+  - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState; output(): void }` (M3-S4-T02b)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
 
 **Goal.** The supervisor puts a text into the input field of an idle harness, submits it, and tells how much it wrote.
@@ -410,7 +410,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: { host: Host[]; project: Project[]; workspace: Workspace[]; seenMark: SeenMarkObject[]; harness: HarnessObject[]; problem: ProblemObject[] } }` (M3-S4-T05)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: Record<string, object[]> } // one list for each kind of table 4 of docs/specs/interfaces/server-interface.md that has a card; here host, project, workspace and seenMark` (M3-S1-T10)
   - `agent.say` in `src/shared/api/messages.ts`: `agent.say({ id: string; text: string; force?: string }): Delivery` (M3-S5-T01b)
   - `MESSAGE_COMMANDS` in `src/cli/commands/messages.ts`: `const MESSAGE_COMMANDS: CommandSpec[]` (M3-S5-T01c)
 
@@ -605,29 +605,32 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 ### M3-S5-T06c Give the typed task prompt from the controller
 
-- Size: small
+- Size: medium
 - Depends on: M3-S5-T06b
 - Implements: none
 - Secondary: DLV-14, DLV-15
 - Read: docs/specs/workspaces/lifecycle.md section 4.6; docs/specs/interfaces/link-messages.md row `told`
-- Files: change `src/controller/lifecycle/agent-start.ts`; change `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/transport/workspace-status.ts`; change `src/controller/transport/workspace-status.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
-- Gives: none
+- Files: change `src/controller/lifecycle/agent-start.ts`; change `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/transport/workspace-status.ts`; change `src/controller/transport/workspace-status.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
+- Gives:
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: AgentContext, commands: AgentCommands, argv: string[], options?: { operation?: string; typed?: { text: string; deliveryId: string } }): Promise<Outcome<{ runId: string }>>`
 - Uses:
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `startAgent` in `src/controller/lifecycle/agent-start.ts`: `startAgent(context: StartContext, commands: AgentCommands): Promise<Outcome<{ started: true }>>` (M2-S7-T11)
   - `decideAgentStart` in `src/controller/lifecycle/lost-answer.ts`: `decideAgentStart(input: { mark: "none" | "asked" | "started"; storedInstance: string | null; instance: string; agentTerminal: boolean; promptTyped: boolean }): AgentStartDecision` (M2-S7-T13)
   - `processesThatEnd` in `src/controller/lifecycle/restart.ts`: `processesThatEnd(link: WorkspaceLink): Promise<Outcome<string[]>>` (M2-S8-T02)
   - `effect.get` in `src/shared/api/effects.ts`: `effect.get({ method: string; params: object }): Effect` (M3-S2-T09)
   - `workspace.renew` in `src/shared/api/workspaces.ts`: `workspace.renew({ id: string; effect: string }): null` (M3-S2-T10)
   - `withSetupNotice` in `src/controller/lifecycle/agent-start.ts`: `withSetupNotice(taskPrompt: string, notice: string | undefined): string` (M3-S3-T03b)
-  - `launchAgent` in `src/controller/lifecycle/agent-start.ts`: `launchAgent(deps: LifecycleDeps, workspaceId: string, options: { prompt?: string; resume: boolean }): Promise<Outcome<{ terminal: string }, "not_running" | "agent_runs" | "harness_not_available">>` (M3-S3-T09)
+  - `launchAgent` in `src/controller/harnesses/start-agent.ts`: `launchAgent(controller: Controller, workspaceId: string, options: { prompt?: string; resume: boolean; operation: string }): Promise<Outcome<{ terminal: string }, "not_running" | "agent_runs" | "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: AgentContext, commands: AgentCommands, argv: string[], options?: { operation?: string }): Promise<Outcome<{ runId: string }>>` (M3-S3-T09)
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: AgentContext, commands: AgentCommands): Promise<Outcome<{ runId: string }>>` (M3-S3-T09)
 
 **Goal.** The controller sends the task prompt of the route `terminal` and stores that the agent got it. The effect of a restart names the drafts.
 
 **Steps**
-1. In `startAgent`, for `promptRoute: "terminal"` and the command `first`, send `typed` in `term.open` with the prompt after `withSetupNotice`. The `deliveryId` is the first 32 hexadecimal digits of the SHA-256 of `task-<workspace identifier>`. A repeat thus has the same identifier.
+1. Add the option `typed` to `openAgentTerminal`, which sends it in `term.open`. `runAgentStep` gives it for `promptRoute: "terminal"` and the command `first`, with the prompt after `withSetupNotice`. The `deliveryId` is the first 32 hexadecimal digits of the SHA-256 of `task-<workspace identifier>`. A repeat thus has the same identifier.
 2. In `workspace-status.ts`, for the event `told` with an agent terminal of this workspace, store `promptTyped: true` in the workspace record. `decideAgentStart` of M2-S7 already reads it.
-3. In `launchAgent`, for `promptRoute: "terminal"`, send the `prompt` of the call in the same field, with a new `deliveryId`. The other routes do not change.
+3. In `startAgent`, for `promptRoute: "terminal"`, send the `prompt` of its options in the same field, with a new `deliveryId`. The other routes do not change.
 4. In `calls.ts`, add one item `{ kind: "draft", id: <terminal>, name: "a draft in <terminal>", action: "delete" }` for each entry of `drafts` in the answer of `others` to the effect of `workspace.renew`. `processesThatEnd` keeps its result; read `drafts` with `requestRead` of the same method.
 
 **Tests**
@@ -645,7 +648,7 @@ bun test src/controller/lifecycle/agent-start.test.ts src/controller/transport/w
 bun run check
 ```
 
-Expected: `32 pass`, `0 fail`; exit code 0.
+Expected: `30 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The event `told` of a different workspace changes nothing: the workspace is that of the link.
@@ -762,9 +765,8 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: DLV-23, DLV-24
 - Read: docs/specs/interfaces/server-interface.md table 9 rows `queue.*`, table 16 rows `QueueEntry` and `TakenOut`, and table 21; docs/build/conventions.md section 10.4
-- Files: create `src/shared/api/queue.ts`; create `src/controller/delivery/queue-calls.ts`; create `src/controller/delivery/queue-calls.test.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/services.ts`
+- Files: create `src/shared/api/queue.ts`; create `src/controller/delivery/queue-calls.ts`; create `src/controller/delivery/queue-calls.test.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
-  - `ControllerServices` in `src/controller/components/services.ts`: `type ControllerServices = { hosts: HostService; projects: ProjectService; lifecycle: LifecycleDeps; harnesses: HarnessSet; queue: MessageQueue }`
   - `QueueEntry` in `src/shared/api/queue.ts`: `type QueueEntry = { id: string; workspaceId: string; text: string; position: number; at: number; by: string; revision: number; status: string; cause?: string }`
   - `queue.list` in `src/shared/api/queue.ts`: `queue.list({ workspaceId: string }): { revision: number; paused: boolean; entries: QueueEntry[] }`
   - `queue.add` in `src/shared/api/queue.ts`: `queue.add({ workspaceId: string; text: string }): QueueEntry`
@@ -776,6 +778,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `queue.send` in `src/shared/api/queue.ts`: `queue.send({ workspaceId: string; id?: string; text?: string; force?: string }): Delivery`
   - `queueHandlers` in `src/controller/delivery/queue-calls.ts`: `queueHandlers(controller: Controller): Map<string, Handler>`
   - `isHeld` in `src/controller/delivery/queue-calls.ts`: `isHeld(controller: Controller, entryId: string): boolean`
+  - `Controller.queue` in `src/controller/components/start-controller.ts`: `controller.queue: MessageQueue`
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
@@ -791,7 +794,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `src/shared/api/queue.ts`, define the methods of Gives, and also `queue.hold({ id: string; on: boolean }): null` and `queue.putBack({ workspaceId: string; items: QueueEntry[]; order: string[] }): { order: string[] }`. The class of `queue.send` is `delivery`, and that of the others is `record`. `queue.send` gives `function-not-available` until M3-S5-T10.
 2. Define `queue.list` (class `read`). It is an addition to the specification, because a client needs the revision with the positions. The `revision` of a `QueueEntry` is that of its queue.
-3. In `services.ts`, make one `MessageQueue` for the controller as the field `queue`. In `queue-calls.ts`, export `queueHandlers` and `queueEntryObject`, and add the handlers to `productHandlers`. Each reason of `QueueRefusal` is an error code already. `status` of a `QueueEntry` is `waits`, `maybe` or `held`, and `by` is `person`.
+3. In `start-controller.ts`, make one `MessageQueue` for the controller as the field `queue`. In `queue-calls.ts`, export `queueHandlers` and `queueEntryObject`, and add the handlers to `productHandlers`. Each reason of `QueueRefusal` is an error code already. `status` of a `QueueEntry` is `waits`, `maybe` or `held`, and `by` is `person`.
 4. `queue.hold` keeps an entry from automatic delivery while a client edits it. The hold is in memory, belongs to the `client` of the call, and ends after 300000 ms on the `Clock` or with `on: false`. This time is an addition to the specification. Export `isHeld` for the scheduler.
 5. Add the list `queueEntry` to `objects` of `state`, sorted by the workspace and the position. Add `queues` with one entry `{ workspaceId, paused, revision }` for each queue status.
 
@@ -850,7 +853,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. `paused` gives the cause `The queue is paused.`; `active` gives `A different delivery is active.` (DLV-27). In `limited`, `limitEnded: true` gives `ok` with `limitTry: true`, else `The agent waits for the end of a usage limit.` Each other state than `idle` gives `The agent is not idle.` (DLV-31).
 3. With `turnSinceSubmit`, or without a `lastSubmitAt`: less than `IDLE_WAIT_MS` after `idleSince` gives `The agent just became idle.` and `again` (DLV-32). Without `turnSinceSubmit`: less than `AFTER_SUBMIT_WAIT_MS` after `lastSubmitAt` gives `The agent did not start a turn after the last message.` and `again` (DLV-34).
 4. Export `DeliveryScheduler`. It examines a workspace after a call of `subscribe` or `onChange`, and at `again`. `turnSinceSubmit` becomes `true` when a status with `working` or `waiting` comes after the submission. `limitEnded` comes from the interface `LimitInfo`, whose stand-in gives `false`. M5-S6 gives the real one.
-5. It takes the first entry of `services.queue` that is not held (`isHeld`). With the new function `setActive(workspaceId, active | undefined)` of `MessageQueue`, it stores the entry and its `deliveryId` before it sends `agent.tell` with `automatic: true`, `recordCheck: true`, `retry: false`, and in `keep` the identifiers of all entries, at most 200.
+5. It takes the first entry of `controller.queue` that is not held (`isHeld`). With the new function `setActive(workspaceId, active | undefined)` of `MessageQueue`, it stores the entry and its `deliveryId` before it sends `agent.tell` with `automatic: true`, `recordCheck: true`, `retry: false`, and in `keep` the identifiers of all entries, at most 200.
 6. `submitted` removes the entry, removes `active` and stores `lastSubmitAt` in one transaction (DLV-33). `refused` removes `active` and keeps the entry with the cause of its wait. An answer that is lost keeps `active` for M3-S5-T09.
 7. Start the scheduler in `start-controller.ts` with `runBackgroundTask`, one task for each workspace. An error in one task does not stop the others.
 
@@ -890,7 +893,7 @@ Expected: `4 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
   - `deliverWithRetry` in `src/controller/delivery/retry.ts`: `deliverWithRetry(send: (request: TellRequest) => Promise<Outcome<TellAnswer>>, request: TellRequest, waitForLink: () => Promise<boolean>): Promise<DeliveryResult>`
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
   - `Delivery` in `src/shared/api/delivery.ts`: `type Delivery = { status: "sent" | "waits" | "started" | "failed" | "maybe"; queueId?: string; position?: number; cause?: string }` (M3-S2-T04)
   - `TellAnswer` in `src/shared/delivery.ts`: `type TellAnswer = { status: "submitted" | "refused" | "not-known"; written: "all" | "part" | "none"; reason?: string }` (M3-S5-T01)
   - `say` in `src/controller/delivery/say.ts`: `say(controller: Controller, workspaceId: string, text: string, authorization?: string): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T01b)
@@ -1053,14 +1056,14 @@ Expected: `2 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S5-T10
 - Implements: DLV-28, DLV-29, DLV-30, DLV-35
 - Read: docs/specs/agents/delivery.md section 4 "Agents without a structured source", last paragraph; docs/specs/interfaces/data-model.md table 4 row "Agent message"
-- Files: create `src/controller/delivery/news.ts`; create `src/controller/delivery/news.test.ts`; change `src/shared/records/messages.ts`; change `src/controller/delivery/scheduler.ts`; change `src/controller/delivery/scheduler.test.ts`; change `src/controller/components/services.ts`
+- Files: create `src/controller/delivery/news.ts`; create `src/controller/delivery/news.test.ts`; change `src/shared/records/messages.ts`; change `src/controller/delivery/scheduler.ts`; change `src/controller/delivery/scheduler.test.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
-  - `ControllerServices` in `src/controller/components/services.ts`: `type ControllerServices = { hosts: HostService; projects: ProjectService; lifecycle: LifecycleDeps; harnesses: HarnessSet; queue: MessageQueue; news: NewsQueue }`
   - `NewsBatch` in `src/controller/delivery/news.ts`: `type NewsBatch = { workspaceId: string; group: string; deliveryId: string; at: number; text: string }`
   - `NewsDeps` in `src/controller/delivery/news.ts`: `type NewsDeps = { store: Store; clock: Clock; ids: IdSource }`
   - `News` in `src/controller/delivery/news.ts`: `type News = { text: string; source: string }`
-  - `NewsQueue` in `src/controller/delivery/news.ts`: `class NewsQueue { constructor(controller: NewsDeps); add(workspaceId: string, news: News): Promise<Outcome<string>>; nextBatch(workspaceId: string): Promise<Outcome<Found<NewsBatch>>>; sent(batch: NewsBatch): Promise<Outcome<true>>; markMaybe(batch: NewsBatch): Promise<Outcome<true>> }`
+  - `NewsQueue` in `src/controller/delivery/news.ts`: `class NewsQueue { add(workspaceId: string, news: News): Promise<Outcome<string, "store-not-writable">>; nextBatch(workspaceId: string): Promise<Outcome<Found<NewsBatch>>>; sent(batch: NewsBatch): Promise<Outcome<true>>; markMaybe(batch: NewsBatch): Promise<Outcome<true>> } // new NewsQueue(deps)`
   - `AGENT_MESSAGE` in `src/shared/records/messages.ts`: `const AGENT_MESSAGE: RecordKind<{ text: string; source: string; time: number; group?: string; deliveryId?: string; maybe?: true }> // key [receiverId, messageId]`
+  - `Controller.news` in `src/controller/components/start-controller.ts`: `controller.news: NewsQueue`
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `type RecordKind<T> = { readonly name: string; readonly schema: z.ZodType<T>; readonly refs?: (value: T) => readonly RecordKey[] }` (M0-S2-T01)
   - `newLongId` in `src/shared/records/identifiers.ts`: `newLongId(ids: IdSource): string` (M0-S3-T01)
@@ -1073,7 +1076,7 @@ Expected: `2 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `messages.ts` of the records, add the optional fields `deliveryId` and `maybe` to `AGENT_MESSAGE`. They are an addition to the specification.
-2. In `news.ts`, export `NewsQueue`, and make one in `services.ts` as the field `news`. `add` stores one message with a new identifier of `newLongId`, the time and no group.
+2. In `news.ts`, export `NewsQueue`, and make one in `start-controller.ts` as the field `news`. `add` stores one message with a new identifier of `newLongId`, the time and no group, and gives the identifier. A refused write gives `store-not-writable`.
 3. `nextBatch` gives the group of an earlier try, if there is one without `maybe` (DLV-30). Else it puts all messages without a group into a new group in one transaction, with one new `deliveryId` (DLV-29). Without a message, it gives `ABSENT`.
 4. `at` is the time of the oldest message of the group. `text` is `[Mindhead]`, a line feed, and the messages by their time with one empty line between them. The text is the same at each call for the same group.
 5. In `scheduler.ts`, after the entries with `sendNow`, compare `at` of the news with the `time` of the first queue entry. The older one goes first (DLV-28). With the same time, the news go first (DLV-35). A pause of the queue does not hold the news. `active` has the field `group` for a batch.
@@ -1112,7 +1115,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/delivery.md section 4 "Quotes of agent text"
 - Files: change `src/shared/outside-text.ts`; change `src/shared/quote.ts`; change `src/shared/quote.test.ts`; change `src/controller/agent-status/receive.ts`; change `src/controller/agent-status/receive.test.ts`; change `src/controller/agent-status/news.ts`; change `src/controller/agent-status/news.test.ts`
 - Gives:
-  - `quoteCommand` in `src/shared/quote.ts`: `quoteCommand(command: OutsideText): string`
+  - `quoteAgentCommand` in `src/shared/quote.ts`: `quoteAgentCommand(command: OutsideText): string`
 - Uses:
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
   - `limitDetail` in `src/shared/detail-text.ts`: `limitDetail(text: string): string` (M3-S4-T06)
@@ -1125,9 +1128,9 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `src/shared/outside-text.ts`, make `stripControlCharacters` remove the four groups: U+0000 to U+001F, U+007F to U+009F, U+2028 to U+202E and U+2066 to U+2069. Line feed and tab stay. A carriage return with a line feed becomes one line feed.
 2. In `src/shared/quote.ts`, `quoteAgentText(text: OutsideText): string` uses it and puts `> ` before each line, also before an empty one and before the last one.
-3. Export `quoteCommand(command: OutsideText): string`. Remove the control characters. The delimiter has one backtick more than the longest sequence of backticks in the command, and at least 3. The form is the delimiter, a line feed, the command, a line feed, the delimiter.
+3. Export `quoteAgentCommand(command: OutsideText): string`. Remove the control characters. The delimiter has one backtick more than the longest sequence of backticks in the command, and at least 3. The form is the delimiter, a line feed, the command, a line feed, the delimiter.
 4. In `receive.ts`, apply `stripControlCharacters` to `message` and `cause` of a status before `limitDetail` (DLV-38). The controller does this, because the agent can change what the supervisor sends.
-5. In `news.ts`, use `quoteCommand` for the question of `waiting`, because it usually contains a command, and `quoteAgentText` for other texts. Change the expected text of the test AST-33 to this form.
+5. In `news.ts`, use `quoteAgentCommand` for the question of `waiting`, because it usually contains a command, and `quoteAgentText` for other texts. Change the expected text of the test AST-33 to this form.
 
 **Tests**
 
@@ -1216,10 +1219,10 @@ Expected: `8 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
   - `QUEUE_COMMANDS` in `src/cli/commands/queue.ts`: `const QUEUE_COMMANDS: CommandSpec[]`
   - `askYesNo` in `src/cli/confirm.ts`: `askYesNo(question: string, context: CliContext): Promise<Outcome<true, "refused" | "no-terminal">>`
 - Uses:
-  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
-  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string>>` (M3-S2-T09b)
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09b)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
   - `queue.list` in `src/shared/api/queue.ts`: `queue.list({ workspaceId: string }): { revision: number; paused: boolean; entries: QueueEntry[] }` (M3-S5-T07b)
   - `queue.delete` in `src/shared/api/queue.ts`: `queue.delete({ id: string; workspaceId?: string; revision: number }): { items: QueueEntry[]; order: string[] }` (M3-S5-T07b)
