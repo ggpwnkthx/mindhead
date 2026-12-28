@@ -5,110 +5,87 @@ Identifier: ISO
 
 ## 1. Purpose
 
-An agent can run code that can damage the host. The controller checks the isolation of each workspace before the agent starts.
+An agent can run code that can damage the host. The controller does an audit of each workspace before it starts the agent.
 
 ## 2. Scope
 
-This specification covers the containers of a workspace and the checks at startup.
-See [Nested engine](nested-engine.md) for exceptions for the nested engine.
-See [Network access](egress.md) for destination rules.
+This specification includes the containers of a workspace and the audit at startup.
+For the exceptions for the nested engine, refer to `as-built/nested-engine.md`.
+For the destination rules, refer to `as-built/egress.md`.
+For the rooms, refer to `as-built/logins.md`.
+No specification includes the assessment containers.
 
 ## 3. Terms
 
-- The host engine is Docker or Podman on the host.
-- The controller is the Mindhead component that starts the containers.
-- A workspace is the environment for one agent.
-- The main container runs the supervisor that starts the agent.
-- The supervisor is the program that reports kernel status to the controller.
-- The gate is the container that controls network access.
-- The nested engine is the rootless Podman service for one workspace.
-- The audit is the set of checks that the controller does on these containers.
-- A capability is a Linux permission for a privileged operation.
-- The bounding set limits the capabilities that a program can get when it starts.
-- A namespace separates a set of kernel resources from other processes.
-- A seccomp profile specifies which system calls the kernel permits.
-- A volume is a file system that the host engine manages.
-- A mount makes a file system available at a path in a container.
-- A `tmpfs` mount keeps temporary files in memory.
-- A socket is a communication endpoint for a service.
+| Term | Definition |
+| --- | --- |
+| controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| workspace | The containers, the volumes and the network of one agent. |
+| host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
+| engine | Podman or Docker on a host. |
+| nested engine | The rootless Podman service of one workspace. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
+| gate | The container of a workspace that runs the proxy and controls network access. |
+| link | The data connection between the controller and one supervisor. |
+| volume | A file system that the engine manages and keeps when a container stops. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| audit | The set of checks that the controller does on the containers of a workspace. |
+| capability | A Linux permission for a privileged operation. |
+| bounding set | The set that limits the capabilities that a program can get when it starts. |
+| namespace | A Linux function that separates a set of kernel resources from other processes. |
+| seccomp profile | The file that specifies which system calls the kernel permits. |
+| mount | A file system at a path in a container. |
+| `tmpfs` mount | A mount that keeps temporary files in memory. |
+| socket | A communication endpoint for a service. |
 
 ## 4. Requirements
 
 ### Container settings
 
 - **ISO-1** The controller must specify user and group `59000:59000` for each container.
-
 - **ISO-2** The controller must remove all capabilities from the main container and the gate.
-
 - **ISO-3** The controller must specify a read-only root file system for each container.
-
 - **ISO-4** The controller must not request privileged mode for any container.
-
 - **ISO-5** The controller must set `no-new-privileges` for the main container and the gate.
-
-- **ISO-6** The controller must send `seccomp-workspace.json` through standard input for the main container and the gate.
-
+- **ISO-6** The controller must send `seccomp-workspace.json` through stdin for the main container and the gate.
 - **ISO-7** The seccomp profile for the workspace must block `unshare` for the agent.
-
-- **ISO-8** The controller must not assign host devices to the main container or the gate.
-
+- **ISO-8** The controller must not give host devices to the main container or the gate.
 - **ISO-9** The main container must start the supervisor under `tini`.
 
 ### Files and limits
 
-- **ISO-10** The controller must reject volume names that contain a slash.
-
-- **ISO-11** The controller must reject mount paths that contain a colon.
-
+- **ISO-10** The controller must refuse volume names that contain a slash.
+- **ISO-11** The controller must refuse mount paths that contain a colon.
 - **ISO-12** The controller must mount the code volume at `/workspace` in the main container.
-
 - **ISO-13** The controller must mount the home volume at `/home/agent` in the main container.
-
 - **ISO-14** The controller must use `tmpfs` for `/tmp` and `/var/tmp` in the main container.
-
-- **ISO-15** The controller must limit the `tmpfs` mount at `/run` in the main container to 64 mebibytes.
-
+- **ISO-15** The controller must limit the `tmpfs` mount at `/run` in the main container to 64 MiB.
 - **ISO-16** The controller must permit program execution on `tmpfs` mounts.
-
 - **ISO-17** The controller must set `nosuid,nodev` on each `tmpfs` mount.
-
 - **ISO-18** The controller must apply the process limit of the workspace to the main container.
-
-- **ISO-19** For a positive memory limit, the controller must specify that limit in mebibytes for the main container.
-
+- **ISO-19** For a positive memory limit, the controller must specify that limit in MiB for the main container.
 - **ISO-20** For a positive processor limit, the controller must specify that limit in processor units for the main container.
 
 ### Startup
 
-- **ISO-21** Before checkout, the controller must audit the main container and any gate.
-
-- **ISO-22** After the nested engine starts, the controller must audit all workspace containers again before agent startup.
-
+- **ISO-21** Before checkout, the controller must do an audit of the main container and of the gate, if there is one.
+- **ISO-22** After the nested engine starts, the controller must do the audit of all workspace containers again before agent startup.
 - **ISO-23** If the startup audit fails, the controller must not start the agent.
+- **ISO-24** If the engine cannot find a container, the controller must fail the audit.
 
-- **ISO-24** If the host engine cannot find a container, the controller must fail the audit.
+### Checks of the engine report
 
-### Checks of the host engine report
-
-- **ISO-25** The controller must reject a container unless `Privileged` equals `false`.
-
-- **ISO-26** The controller must reject a container unless `User` equals `59000:59000`.
-
-- **ISO-27** In `CapAdd` or `BoundingCaps`, the controller must reject capabilities outside the set for the role.
-
-- **ISO-28** Without `BoundingCaps`, the controller must reject a container unless `CapDrop` includes `ALL`.
-
-- **ISO-29** The controller must reject a main container or gate without `no-new-privileges`.
-
-- **ISO-30** The controller must reject each mount type except `volume` and `tmpfs`.
-
-- **ISO-31** The controller must reject mount sources or destinations that contain a socket name from the socket table below.
-
-- **ISO-32** The controller must reject `host` mode for each namespace in the table below.
-
-- **ISO-33** The controller must reject a container unless `ReadonlyRootfs` equals `true`.
-
-- **ISO-34** The controller must reject any entry in `Devices` for the main container or the gate.
+- **ISO-25** The controller must refuse a container unless `Privileged` equals `false`.
+- **ISO-26** The controller must refuse a container unless `User` equals `59000:59000`.
+- **ISO-27** In `CapAdd` or `BoundingCaps`, the controller must refuse capabilities that the role of the container does not permit.
+- **ISO-28** If the engine report has no `BoundingCaps`, the controller must refuse a container unless `CapDrop` includes `ALL`.
+- **ISO-29** The controller must refuse a main container or gate without `no-new-privileges`.
+- **ISO-30** The controller must refuse each mount type except `volume` and `tmpfs`.
+- **ISO-31** The controller must refuse mount sources or destinations that contain a socket name from the socket table below.
+- **ISO-32** The controller must refuse `host` mode for each namespace in the table below.
+- **ISO-33** The controller must refuse a container unless `ReadonlyRootfs` equals `true`.
+- **ISO-34** The controller must refuse any entry in `Devices` for the main container or the gate.
 
 | Socket name |
 | --- |
@@ -137,14 +114,10 @@ The supervisor reports these fields.
 | `Seccomp` | Mode of the system call filter |
 
 - **ISO-35** The supervisor must report its kernel status from `/proc/self/status` to the controller.
-
 - **ISO-36** For the main container, the controller must include the available supervisor report in the audit.
-
-- **ISO-37** The controller must reject a supervisor report unless `CapEff` and `CapBnd` contain only zeros.
-
-- **ISO-38** The controller must reject a supervisor report unless `NoNewPrivs` equals `1`.
-
-- **ISO-39** If the host supports seccomp, the controller must reject a supervisor report unless `Seccomp` equals `2`.
+- **ISO-37** The controller must refuse a supervisor report unless `CapEff` and `CapBnd` contain only zeros.
+- **ISO-38** The controller must refuse a supervisor report unless `NoNewPrivs` equals `1`.
+- **ISO-39** If the host supports seccomp, the controller must refuse a supervisor report unless `Seccomp` equals `2`.
 
 ## 5. Verification
 
@@ -236,6 +209,6 @@ The supervisor reports these fields.
 
 ## 7. Open items
 
-- The audit identifies any `seccomp=` value without `unconfined` as the Mindhead profile. How can the audit verify the profile? See `src/engine/audit.ts:44`.
+- The audit accepts each `seccomp=` value without `unconfined`, and shows it with the name of the Mindhead profile. How can the audit identify the profile? See `src/engine/audit.ts:44`.
 - All workspaces of a project on one host mount the same read-only repository volume. The volume includes parent references. Which references can each workspace read? See `src/core/workspaces.ts:512-557`.
-- The second audit uses the first supervisor report again. Does this audit need a new report? See `src/core/link.ts:269` and `src/core/workspaces.ts:801-802`.
+- The second audit uses the first supervisor report again. Is a new report necessary for this audit? See `src/core/link.ts:269` and `src/core/workspaces.ts:801-802`.

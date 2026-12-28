@@ -9,87 +9,68 @@ An agent can send project data to a remote service. The gate limits the destinat
 
 ## 2. Scope
 
-This specification covers workspace networks and the proxy.
-See [Isolation](isolation.md) for container checks.
-See [Nested engine](nested-engine.md) for the connection to the nested engine.
+This specification includes the workspace networks and the proxy.
+For the audit of the containers, refer to `as-built/isolation.md`.
+For the connection to the nested engine, refer to `as-built/nested-engine.md`.
 
 ## 3. Terms
 
-- A workspace is the environment for one agent.
-- The controller is the Mindhead component that starts the containers.
-- The host engine is Docker or Podman on the host.
-- The main container runs the agent.
-- The nested engine runs containers for the workspace.
-- The harness is the program that runs the agent.
-- The gate is the container that runs the proxy.
-- The proxy is the service that checks requests and connects to destinations.
-- A destination consists of a host name or address and a port.
-- An allowlist is a set of rules for destination names and ports.
-- A wildcard is the prefix `*.` that selects subdomains.
-- A bridge connects containers on a network.
-- A subnet is an address range on a network.
-- An internal network has no direct route to the internet.
-- IPv4 and IPv6 are versions 4 and 6 of the Internet Protocol.
-- A mapped address represents an IPv4 address in IPv6.
-- The resolver gets addresses for a host name through the Domain Name System or local records.
-- A public address passes the address checks below.
-- HTTP is the Hypertext Transfer Protocol.
-- HTTPS is HTTP with transport encryption.
-- The proxy variables specify the gate address and port for HTTP and HTTPS clients.
-  - `HTTP_PROXY`
-  - `HTTPS_PROXY`
-  - `http_proxy`
-  - `https_proxy`
-- A tunnel carries data in both directions through the proxy.
-- `CONNECT` is the HTTP method that requests a tunnel.
+| Term | Definition |
+| --- | --- |
+| controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| workspace | The containers, the volumes and the network of one agent. |
+| host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
+| engine | Podman or Docker on a host. |
+| nested engine | The rootless Podman service of one workspace. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
+| gate | The container of a workspace that runs the proxy and controls network access. |
+| proxy | The service in the gate that examines requests and connects to destinations. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| audit | The set of checks that the controller does on the containers of a workspace. |
+| destination | A host name or an address, together with a port. |
+| allowlist | A set of rules for destination names and ports. |
+| wildcard | The characters `*.` at the start of a rule, which select subdomains. |
+| bridge network | A network that connects containers on one host. |
+| subnet | An address range on a network. |
+| internal network | A network without a direct route to the internet. |
+| IPv4 and IPv6 | Versions 4 and 6 of the Internet Protocol. |
+| mapped address | An IPv6 address that represents an IPv4 address. |
+| resolver | The service that gets addresses for a host name from the Domain Name System or from local records. |
+| public address | An address that passes the address checks of `as-built/egress.md`. |
+| HTTP | The Hypertext Transfer Protocol. |
+| proxy variables | The variables `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` and `https_proxy`. They give the gate address and port to programs. |
+| tunnel | A connection through the proxy that carries data in both directions. |
+| `CONNECT` | The HTTP method that requests a tunnel. |
 
 ## 4. Requirements
 
 ### Workspace network
 
-- **EGR-1** For each new workspace network, the host engine must create a bridge with a `/28` subnet from `10.213.0.0/16`.
-
+- **EGR-1** For each new workspace network, the engine must create a bridge with a `/28` subnet from `10.213.0.0/16`.
 - **EGR-2** For a new workspace in `open` mode, the controller must give direct network access without a gate.
-
 - **EGR-3** In `public` and `allowlist` modes, the controller must request an internal network for a new workspace.
-
 - **EGR-4** For an internal Podman network, the controller must disable name resolution with `--disable-dns`.
-
 - **EGR-5** For an internal network on Docker version `27.1` or later, the controller must set the IPv4 gateway mode to `isolated`.
-
-- **EGR-6** The controller must use subnet offset 3 for the main container and offset 2 for any gate.
-
+- **EGR-6** The controller must use subnet offset 3 for the main container and offset 2 for a gate.
 - **EGR-7** Before gate startup, the controller must connect the gate to the workspace network and `mindhead-out`.
-
 - **EGR-8** The proxy must listen on port `3128` at the gate address on the workspace network.
-
-- **EGR-9** With a gate, the controller must set the proxy variables for the main container and the nested engine.
-
-- **EGR-10** With a gate, the controller must set `NO_PROXY` and `no_proxy` to `localhost,127.0.0.1,::1`.
-
+- **EGR-9** If there is a gate, the controller must set the proxy variables for the main container and the nested engine.
+- **EGR-10** If there is a gate, the controller must set `NO_PROXY` and `no_proxy` to `localhost,127.0.0.1,::1`.
 - **EGR-11** In `open` mode, the controller must not add proxy variables for the gate.
 
 ### Destination rules
 
 - **EGR-12** In `public` mode, the proxy must accept any host name for the ports in the public port table.
-
-- **EGR-13** In `public` mode, the proxy must reject all other ports.
-
+- **EGR-13** In `public` mode, the proxy must refuse all other ports.
 - **EGR-14** In `allowlist` mode, the controller must combine the four rule sources below without duplicate rules.
-
-- **EGR-15** In `allowlist` mode, the proxy must reject destinations that match no rule.
-
+- **EGR-15** In `allowlist` mode, the proxy must refuse destinations that match no rule.
 - **EGR-16** The proxy must ignore letter case and one final dot in the requested host name.
-
 - **EGR-17** For a rule without a wildcard, the proxy must match the complete name.
-
 - **EGR-18** For a wildcard rule, the proxy must match subdomains at any depth except the base domain itself.
-
 - **EGR-19** For a rule without a port, the proxy must accept only ports `80` and `443`.
-
 - **EGR-20** For a rule with a port, the proxy must accept only that port.
-
-- **EGR-21** If the destination fails the name or port check, the proxy must return `403` without name resolution.
+- **EGR-21** If the rules do not permit the destination, the proxy must return `403` without name resolution.
 
 | Public port |
 | --- |
@@ -108,26 +89,16 @@ The controller uses these rule sources.
 ### Address checks
 
 - **EGR-22** For a permitted name, the proxy must request all addresses in one resolver call.
-
-- **EGR-23** For a numeric destination, the proxy must check the address directly.
-
+- **EGR-23** For a numeric destination, the proxy must do the address checks without a resolver call.
 - **EGR-24** The proxy must use the first public address for the connection without a second name lookup.
-
 - **EGR-25** If no address in the result passes the checks, the proxy must return `403`.
-
 - **EGR-26** For each refusal with status `403`, the proxy must log the destination and the reason.
-
-- **EGR-27** The proxy must reject the IPv4 ranges in the IPv4 table below.
-
+- **EGR-27** The proxy must refuse the IPv4 ranges in the IPv4 table below.
 - **EGR-28** The proxy must accept other valid IPv4 addresses at the address check.
-
 - **EGR-29** For a mapped address of the form `::ffff:a.b.c.d`, the proxy must apply the IPv4 checks to `a.b.c.d`.
-
-- **EGR-30** The proxy must reject the IPv6 ranges in the table below.
-
-- **EGR-31** The proxy must reject the IPv6 transition range `2002::/16`.
-
-- **EGR-32** The proxy must reject invalid addresses from the resolver.
+- **EGR-30** The proxy must refuse the IPv6 ranges in the table below.
+- **EGR-31** The proxy must refuse the IPv6 transition range `2002::/16`.
+- **EGR-32** The proxy must refuse invalid addresses from the resolver.
 
 | IPv6 exclusion |
 | --- |
@@ -156,20 +127,13 @@ The controller uses these rule sources.
 
 ### HTTP requests
 
-- **EGR-33** For requests other than `CONNECT`, the proxy must reject relative targets with status `400`.
-
-- **EGR-34** Without `CONNECT`, the proxy must reject protocols other than HTTP with status `400`.
-
+- **EGR-33** For requests other than `CONNECT`, the proxy must refuse relative targets with status `400`.
+- **EGR-34** For requests other than `CONNECT`, the proxy must refuse protocols other than HTTP with status `400`.
 - **EGR-35** For a `CONNECT` target without a port, the proxy must return `400`.
-
 - **EGR-36** For a tunnel, the proxy must send status `200` only after the destination accepts the connection.
-
 - **EGR-37** The proxy must transfer tunnel data in both directions without decryption.
-
 - **EGR-38** For an HTTP request outside a tunnel, the proxy must set `Host` from the target address.
-
 - **EGR-39** For an HTTP request outside a tunnel, the proxy must remove the `Proxy-Authorization` header.
-
 - **EGR-40** For an HTTP request outside a tunnel, the proxy must send `Connection: close`.
 
 ## 5. Verification
@@ -264,6 +228,6 @@ The controller uses these rule sources.
 
 ## 7. Open items
 
-- The controller reads only the subnet label to identify a network for reuse. Which network properties must the controller verify before reuse? See `src/engine/engine.ts:169-173`.
-- The controller removes the gate before it creates the replacement for a new allowlist. How can the controller keep access if replacement fails? See `src/core/workspaces.ts:949-966`.
-- The proxy compares IPv6 text prefixes. It misses `2001:0db8::1` and accepts `2::1` outside `2000::/3`. It also rejects `2001:db80::1`. Which address ranges must the proxy exclude after normalization? See `src/guest/egress.ts:55`.
+- The controller reads only the subnet label to identify a network that it can use again. Which network properties must the controller examine before it uses the network again? See `src/engine/engine.ts:169-173`.
+- The controller removes the gate before it creates the replacement for a new allowlist. How can the controller keep access if the replacement fails? See `src/core/workspaces.ts:949-966`.
+- The proxy compares IPv6 text prefixes. It does not find `2001:0db8::1`, and it accepts `2::1` outside `2000::/3`. It also refuses `2001:db80::1`. Which address ranges must the proxy exclude after normalization? See `src/guest/egress.ts:55`.

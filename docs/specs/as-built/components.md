@@ -22,9 +22,11 @@ These subjects are in other specifications:
 
 - commands to an engine and the frame protocol: `as-built/transport.md`
 - containers and the audit: `as-built/isolation.md`
+- the nested engine: `as-built/nested-engine.md`
+- network access: `as-built/egress.md`
 - the delivery of text to an agent: `as-built/delivery.md`
 - logins: `as-built/logins.md`
-- the internal structure of the store: `target/store.md`
+- the internal structure of the store, and the owner of a workspace: `target/store.md`
 - the states of a workspace: `target/lifecycle.md`
 - the state in the window: `target/client-state.md`.
 
@@ -32,19 +34,34 @@ These subjects are in other specifications:
 
 | Term | Definition |
 | --- | --- |
-| controller | The program on the machine of the person that manages hosts, projects and workspaces. |
-| supervisor | The main program in a workspace container. |
-| window | The browser user interface. |
+| controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| window | The Mindhead user interface in a browser tab. |
 | server | The HTTP server in the controller process. It serves the window and the CLI. |
 | CLI | The `mindhead` command on the machine of the person. |
 | agent command | The `mindhead` command in a workspace. |
-| agent | The program of a harness in a terminal of a workspace. |
+| client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
+| workspace | The containers, the volumes and the network of one agent. |
+| host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
+| engine | Podman or Docker on a host. |
+| nested engine | The rootless Podman service of one workspace. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
 | link | The data connection between the controller and one supervisor. |
-| main container | The container of a workspace that runs the supervisor. |
-| store | The database of the controller. |
-| mirror | The copy of a project repository that the controller keeps. |
-| label | A name and value that the engine keeps on a container. |
-| adoption | The controller makes a record for a workspace that it finds on a host. |
+| store | The database in which the controller keeps its records. |
+| mirror | The git repository of a project that the controller keeps on its machine. |
+| label | A name and a value that the engine keeps on a container. |
+| adoption | The operation that makes a record in the store for a workspace that the controller finds on a host. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| orchestrator | The agent that divides a goal into tasks, plans them and examines the results. |
+| task | A unit of work for an agent. |
+| task prompt | The first text that an agent gets. It gives the task. |
+| audit | The set of checks that the controller does on the containers of a workspace. |
+| room | A temporary container for sign-in or renewal. |
+| agent request | A request that an agent sends to the controller through the supervisor. |
+| lease | An ownership that ends at a specified time if the owner does not renew it. |
+| repository | The git repository of the workspace, in `/workspace`. |
+| full state | A complete copy of the state that the server sends to a window. |
 
 ## 4. Requirements
 
@@ -104,7 +121,7 @@ These subjects are in other specifications:
 
 The label is `mindhead.config`.
 The checks include the identifiers, the project source, the name, the branch, the base commit and the harness.
-An active workspace in CMP-36 has a main container that runs and is not archived.
+An active workspace in CMP-36 is not archived, and its main container runs.
 For a workspace in the store, adoption does not occur.
 
 ## 5. Verification
@@ -194,17 +211,17 @@ For a workspace in the store, adoption does not occur.
 - **Two controllers have no owner or lease for a workspace.**
   Each controller adopts a workspace that it does not know, at `src/core/workspaces.ts:718`.
   Each controller then connects to it, at `src/core/workspaces.ts:747`.
-  A lease or an owner check is not in `src/core/workspaces.ts:713` or `src/core/workspaces.ts:766`.
+  There is no lease and no examination of the owner in `src/core/workspaces.ts:713` or `src/core/workspaces.ts:766`.
   The supervisor sends events to all controllers, at `src/guest/supervisor.ts:242`.
   It sends agent requests to the last controller that connected, at `src/guest/supervisor.ts:467`.
   See `target/store.md`.
 - **A second controller removes temporary containers of the first controller.**
-  It removes each sign-in container and assessment container that it does not know.
+  It removes each room and each assessment container that it does not know.
   The locations are `src/core/logins.ts:711` and `src/core/assessments.ts:310`.
 - **The server has no process-level error handler.**
   The code has no handler for `uncaughtException` or `unhandledRejection`.
   The server command handles only `SIGINT` and `SIGTERM`, at `src/cli/main.ts:337`.
-- **An empty token file disables authentication.**
-  The server takes the content of the file as the token, at `src/server/server.ts:56`.
+- **An empty token file sets authentication to off.**
+  The server uses the content of the file for the token, at `src/server/server.ts:56`.
   An empty token is equal to an absent token in the comparison, at `src/server/server.ts:74`.
   A person who can reach the port can then use the API and the WebSockets.

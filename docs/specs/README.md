@@ -9,7 +9,13 @@ There are two groups:
 - `target/` tells you the behavior that Mindhead must have after a new implementation.
   The idea stays. The implementation changes.
 
+An as-built requirement stays in force unless a target requirement replaces it.
+If a target requirement replaces an as-built requirement, the target requirement applies.
+The target specification must name each as-built requirement that it replaces, in its Scope section.
+
 ## Specifications in this folder
+
+The [glossary](glossary.md) gives one definition for each technical name in these files.
 
 | File | Group | Subject |
 | --- | --- | --- |
@@ -30,6 +36,8 @@ There are two groups:
 | `target/supervision.md` | Target | How the orchestrator monitors tasks |
 | `target/orchestrator-guide.md` | Target | The instructions for the orchestrator |
 | `target/client-state.md` | Target | State in the window and the connection |
+| `glossary.md` | All | The technical names and their definitions |
+| `open-items.md` | All | The contradictions, the subjects without a specification and the open items |
 
 ## Structure of a specification
 
@@ -54,12 +62,15 @@ Identifier: <PREFIX>
 - **Purpose**: two or three sentences. Tell the reader why the subject is necessary.
 - **Scope**: what the specification includes and what it does not include.
   Refer to the other specification for each subject that is not included.
+  Give its path from this folder, for example `as-built/egress.md`.
+  If no specification includes the subject, write this.
 - **Terms**: each technical name that the file uses, with one definition.
   Use the same technical name for the same thing in all files.
+  Copy the definition from `glossary.md` without a change. Add a new technical name there first.
   Use the names that the code and the other documents in `docs/` use.
 - **Requirements**: numbered statements. See below.
 - **Verification**: for each requirement, the test or the procedure that shows compliance.
-  For as-built files, give the test file and line. If no test exists, write "No test".
+  For as-built files, give the test file and line. If there is no test, write "No test".
 - **Sources** (as-built): for each requirement, the source file and line that has the behavior.
 - **Present behavior** (target): a short description of what the code does now and
   why that is not sufficient, with source file and line.
@@ -70,7 +81,8 @@ Identifier: <PREFIX>
 ## Requirements
 
 - Give each requirement an identifier: `<PREFIX>-<number>`, for example `ISO-7`.
-  The prefix is in the task for the file. Do not change the number of a requirement after its release.
+  The `Identifier` line of the file gives the prefix. Do not change the number of a requirement after its release.
+- Write each requirement as a list item, with the identifier in bold, then a space and no colon: `- **ISO-7** The controller must ...`.
 - Write one requirement in one sentence. Each requirement must be something that a test can show.
 - Use "must" for a requirement. Use "must not" for a prohibition.
 - Start with the component that does the action: "The controller must ...".
