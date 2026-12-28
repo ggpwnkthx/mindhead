@@ -24,8 +24,8 @@ This specification includes:
 This specification does not include:
 
 - the requirements of each use case. Table 7 gives the specifications that have them.
-- the assets, the adversaries and the trust boundaries. Refer to THR-2 to THR-31 of Threat model.
-- how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-50 of Installation.
+- the assets, the adversaries and the trust boundaries. Refer to THR-2 to THR-41 of Threat model.
+- how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-63 of Installation.
 - the limits of time and capacity. Refer to PRF-1 to PRF-22 of Performance.
 - the tests and the status page. Refer to TST-1 to TST-51 of Tests.
 - the definitions and the versions of harnesses. Refer to HRN-1 to HRN-50 of Harnesses.
@@ -121,6 +121,12 @@ This specification does not include:
 | screen text | The characters that a terminal shows at one time. |
 | saved command | One line for the shell that a person keeps and starts in a workspace. |
 | fault report | One file with diagnostic data that a person can attach to a description of a fault. |
+| release | A version of Mindhead that the project publishes for persons. |
+| product version | The version number of a release, in the form `MAJOR.MINOR.PATCH`. |
+| release location | The address at which the project publishes the releases of Mindhead. |
+| release check | The automatic contact that reads the newest product version from the release location. |
+| main version | The first number of a version. |
+| encrypted route | A connection with encryption, from a program of the person, between a client on a different machine and the server. |
 
 ## 4. Concepts
 
@@ -150,27 +156,29 @@ Mindhead has these parts:
 - The CLI gives the same operations in a terminal on the machine of the person.
 - The agent command lets an agent ask a question, give a report or start other agents.
 
-A project can have an orchestrator. The person gives it a goal.
-The orchestrator divides the goal into tasks, and the controller starts an agent for each task.
+A project can have one orchestrator, and it cannot have a second one. The person gives it one or more goals.
+The orchestrator divides each goal into tasks, and the controller starts an agent for each task.
 The orchestrator examines the reports and merges the results.
 
 ### 4.3 The users
 
-Mindhead has three types of users.
+Mindhead has two types of users.
 
 **One person.** This user is a software developer who works alone on one machine, frequently a laptop.
 The person wants to give tasks, go away, and come back to results that are easy to examine.
 The person decides alone what agents publish and which hosts and model services they use.
-
-**A team.** A team is a small group of persons who use the same hosts or the same projects.
-Each person has a controller of their own, with logins and keys of their own.
-Each workspace has one owner. A different controller shows the workspace but cannot change it before a takeover.
-Open item 1 gives the options for a team.
+The hosts are machines of that person.
 
 **An orchestrator.** This user is a model, not a person. It uses only the agent command.
 It reads the text of other agents, and that text can contain hostile instructions.
 It cannot give a permission that belongs to a person, for example a publication or a loss confirmation.
 An agent with a task is a user of the same type, with fewer operations.
+
+**A team is not a user.** A team is two or more persons who use the same hosts or the same projects.
+The first complete case has no functions for a team.
+If two persons use one host, each person has a controller, with logins and keys of that person.
+Each workspace has one owner. A different controller shows the workspace but cannot change it before a takeover.
+R-8 of Threat model gives the risk of a host that more than one person uses.
 
 ### 4.4 The use cases of a person
 
@@ -207,7 +215,7 @@ Table 2: The use cases of a person
 | UC-18 | Stop and remove a workspace | The person removes a workspace. The controller first saves the work in the mirror. | `W`, `C` |
 | UC-19 | Give instructions to all agents | The person keeps skills, templates and saved commands. The agents of the selected projects get them. | `W`, `C` |
 | UC-20 | Use a serial device | The person gives a board on the local machine to one agent. The agent writes a program to the board. | `W`, `C` |
-| UC-21 | Use the window from a different machine | The person starts the server with a listen address and opens the window on a phone. | `W` |
+| UC-21 | Use the window from a different machine | The person starts the server with a listen address and an encrypted route. The person opens the window on a phone. | `W` |
 | UC-22 | Find the cause of a fault | A start fails. The person reads the explanation, examines the host and makes a fault report. | `W`, `C` |
 | UC-23 | Maintain Mindhead | The person does an upgrade, makes a backup, moves to a new machine or deletes Mindhead. | `C` |
 | UC-24 | Monitor the model services | The person sees how much of each plan the agents used and when a usage limit ends. | `W`, `C` |
@@ -245,6 +253,8 @@ A person who reads this list knows what to get from a different product.
 - Mindhead is not a hosted service. The maker of Mindhead operates no server for it.
 - Mindhead does not make machines. The person adds hosts that are available.
 - Mindhead has no accounts and no roles for persons. Each client with the server token has all rights.
+- Mindhead has no functions for a team. It keeps no record of which person did an operation.
+- Mindhead shows its text in English only.
 - Mindhead has no application for phones. A phone uses the window in a browser.
 - Mindhead does not protect a host against a fault in its kernel. Refer to Threat model.
 - Mindhead does not work on a project without a git repository.
@@ -287,6 +297,10 @@ Table 4: The external systems
 | Public repository | A git repository with skills that a person selected. | That a skill is safe. That its contents stay the same. |
 | Serial device | A serial port on the machine of the person. | That the device stays connected. That its program is safe. |
 
+The release check is an automatic contact, and its default value is off.
+With the value on, the controller reads only the newest product version from the release location.
+The controller shows a newer product version to the person. It installs nothing.
+
 ### 4.8 Support levels and the first complete case
 
 Mindhead can work with many harnesses, engines and platforms.
@@ -304,15 +318,21 @@ Table 5: The supported platforms and the first complete case
 
 | Row | Item in the first complete case | Minimum version | Items that come later through the same level tests |
 | --- | --- | --- | --- |
-| Machine of the person | Linux on x64 | Open item 2 | Linux on arm64, macOS on arm64, macOS on x64 |
-| Host | Linux on x64, as the local machine and as a remote host through SSH | Open item 2 | Linux on arm64 |
-| Engine | Rootless Podman and rootful Docker | Open item 3 | Rootful Podman, rootless Docker, Podman on macOS |
-| Browser | A browser with the Chromium engine | Open item 4 | Firefox, Safari, browsers on phones |
-| Harness | Claude Code | Open item 5 | Codex, then each other harness |
-| Git host | A git server without a git host interface, and one git host | Open item 6 | Each other git host |
+| Machine of the person | Linux on x64 | Ubuntu 24.04 LTS | Other Linux distributions on x64, Linux on arm64, macOS on arm64, macOS on x64 |
+| Host | Linux on x64, as the local machine and as a remote host through SSH | Ubuntu 24.04 LTS | Other Linux distributions on x64, Linux on arm64 |
+| Engine | Rootless Podman and rootful Docker | Podman 4.9 and Docker 27.1 | Rootful Podman, rootless Docker, Podman on macOS |
+| Browser | A browser with the Chromium engine on a desktop system | The two newest main versions at the date of the release | Firefox, Safari, browsers on phones |
+| Harness | Claude Code | Each version that passed the harness tests of HRN-19 of Harnesses | Codex, then each other harness |
+| Git host | A git server without a git host interface, and the public service of GitHub | No version | GitLab, Gitea, then each other git host |
 
 The engine row has two items because the two engines have different security properties.
 A workspace that is safe on one engine is not always safe on the other engine.
+Each engine has one test target with Ubuntu 24.04 LTS.
+
+A minimum version has one of two effects.
+An engine below its minimum version gets no workspace, because a security setting is possibly absent there.
+A platform or a browser outside the first complete case is `experimental`, and the clients tell the person.
+The window on a phone is thus `experimental` until the browser tests include a phone.
 
 Table 6: The level tests
 
@@ -332,6 +352,10 @@ The real-model test of a harness has these steps, each with a real model:
 4. The workspace starts again, and the harness continues the conversation.
 5. The person signs in with a real account, and the controller renews the login.
 6. The agent asks a question and gives a report with the agent command.
+
+The real-model test and the level tests of a git host need paid accounts at real services.
+A person of the project starts these tests by hand before each release and records the results.
+An automatic run with accounts that have a cost limit can later do the same tests.
 
 ### 4.9 How the other specifications come from this one
 
@@ -382,7 +406,7 @@ Table 7: From a use case to its specifications
 - **PRD-3** The CLI must let a person do each use case that table 2 marks with `C`.
 - **PRD-4** The agent command must let an agent or an orchestrator do each use case of table 3.
 - **PRD-5** The agent command must not make an orchestrator use the window or the CLI for a use case of table 3.
-- **PRD-6** The controller must operate correctly on a host that the controller of a different person also uses.
+- **PRD-6** The controller must operate correctly on a host that a second controller also uses.
 
 ### Independence
 
@@ -392,6 +416,8 @@ Table 7: From a use case to its specifications
 - **PRD-10** The controller must let a person set each automatic contact to off.
 - **PRD-11** The controller must run each harness only in a container that Mindhead made for it.
 - **PRD-12** The controller and the supervisor must send a prompt to a model only through a harness.
+- **PRD-37** The controller must do the release check only if the person set the release check to on.
+- **PRD-38** With the release check on, the controller must read the release location a maximum of one time in 24 hours.
 
 ### External systems
 
@@ -411,6 +437,8 @@ Table 7: From a use case to its specifications
 - **PRD-24** If the platform of its machine is not `supported`, the controller must tell the person this fact at each start.
 - **PRD-25** When a person adds a host, the controller must show the support level of its platform and its engine.
 - **PRD-26** If an engine is below its minimum version, the controller must refuse workspaces on that host and show both versions.
+- **PRD-39** If its browser does not have the level `supported`, the window must show this fact after each sign-in.
+- **PRD-40** Each client must show the text of Mindhead in English.
 
 ### Support levels
 
@@ -422,6 +450,7 @@ Table 7: From a use case to its specifications
 - **PRD-32** The controller must not give a task of an orchestrator to an `experimental` harness unless the person permitted that harness.
 - **PRD-33** The real-model test must use a real model of a model service and no stand-in for the model.
 - **PRD-35** The status page must list each item with its support level and the date of its level tests.
+- **PRD-41** Before each release, the project must run the real-model test and the level tests of GitHub with real accounts.
 
 ### Relation to the other specifications
 
@@ -450,19 +479,23 @@ The other procedures use a test engine and stand-ins for the external systems, u
 | PRD-10 | Set each automatic contact to off. Repeat the procedure for PRD-9. Make sure that the controller opens no connection. |
 | PRD-11 | Start an agent, a sign-in and an assessment. List the processes on the machine of the person. Make sure that each harness process is in a container with the label `mindhead.managed`. |
 | PRD-12 | Put a stand-in in the place of the model service. Do UC-3, UC-11 and UC-14. Make sure that each prompt at the stand-in came from a harness process. |
+| PRD-37 | Start the controller with no settings and run it for 24 hours. Make sure that it opens no connection to the release location. Set the release check to on. Make sure that the next read gets only the product version. |
+| PRD-38 | Set the release check to on. Record the connections to a stand-in release location for 72 hours. Make sure that no two reads are less than 24 hours apart. Publish a newer version there. Make sure that each client shows it and that the program file stays the same. |
 | PRD-14 | Make the git host give no answer. Start a task and send a message. Make sure that the two operations succeed. Repeat with the model catalog and the package registry. |
 | PRD-15 | Make the git host give no answer. Request a publication. Make sure that the person gets one message that names the git host and the publication. |
 | PRD-16 | Let each stand-in answer with data of an incorrect type and with 100 MiB of data. Make sure that the controller refuses each answer and continues its work. |
 | PRD-17 | Install only an SSH server and a supported engine on a new machine. Add it as a host and start a workspace. List the files and services of the machine. Make sure that Mindhead installed none outside the engine. |
 | PRD-18 | Add a host that needs a password. Make sure that the controller asks the person to do the host login. Search the directories of Mindhead. Make sure that the password is absent. |
 | PRD-19 | Use a bare git repository on an SSH server as the origin. Approve a publication. Make sure that the branch is in the origin. |
-| PRD-20 | Start the server with a listen address. Open the window on a second machine with a sign-in link. Do UC-5 and UC-6. |
+| PRD-20 | Start the server with a listen address and an encrypted route. Open the window on a second machine with a sign-in link. Do UC-5 and UC-6. |
 | PRD-21 | Run the unit suite and the end-to-end suite with the controller on each `supported` platform. Make sure that they pass. |
 | PRD-22 | Run the end-to-end suite with each `supported` host platform and engine as the test target. Make sure that it passes. |
 | PRD-23 | Run the browser tests in each `supported` browser. Make sure that they pass. |
 | PRD-24 | Start the controller on a platform that is `experimental`. Make sure that the CLI and the window show this fact. Start it again. Make sure that they show it again. |
 | PRD-25 | Add a host with an `experimental` engine and a host with a `supported` engine. Make sure that each client shows the correct level for each host. |
-| PRD-26 | Set the test engine to report a version below the minimum. Add the host and start a workspace on it. Make sure that the controller refuses the start and shows the version of the engine and the minimum version. |
+| PRD-26 | Set the test engine to report Podman 4.8, then Docker 27.0. Add the host and start a workspace on it. Make sure that the controller refuses the start and shows the version of the engine and the minimum version. |
+| PRD-39 | Open the window in a `supported` browser. Make sure that no message comes. Open it in an older version of that browser and in a browser on a phone. Make sure that the message comes after each sign-in. |
+| PRD-40 | Set the language of the operating system and of the browser to a language other than English. Open each page of the window and run each command. Make sure that each text of Mindhead is in English. |
 | PRD-27 | List all harnesses, engines, platforms, browsers and git hosts that the product names. Make sure that each one has exactly one level. |
 | PRD-28 | For each `supported` item of a release, find the result of each level test in the records of that release. Make sure that each result is a pass. |
 | PRD-29 | Examine the list of a release in which one item of the first complete case is `experimental`. Make sure that no item outside that case is `supported`. |
@@ -471,51 +504,5 @@ The other procedures use a test engine and stand-ins for the external systems, u
 | PRD-32 | Let a scripted orchestrator select an `experimental` harness for a task. Make sure that the controller refuses. Permit the harness in the project settings. Make sure that the task starts. |
 | PRD-33 | Examine the record of the real-model test. Make sure that the requests went to the address of the model service and that no stand-in answered. |
 | PRD-35 | Compare the status page with the list of the procedure for PRD-27. Make sure that each item is there with its level and a date. |
+| PRD-41 | Examine the records of a release. Make sure that the real-model test and the level tests of the git host have a result for the revision of that release. Make sure that the requests went to the real services. |
 | PRD-36 | For each use case, read the specifications that table 7 names. Make sure that each step of the example has a requirement in one of them. |
-
-## 7. Open items
-
-1. **The use of Mindhead by a team.**
-   - Option A: each person has a controller. The persons share hosts and git repositories, and a takeover moves a workspace.
-   - Option B: one controller serves many persons, with an account and rights for each person.
-   - Recommendation: option A. Option B needs accounts, rights and a record of who did each action, and these change most specifications.
-2. **The minimum versions of the operating systems, for table 5.**
-   - Option A: each Linux distribution with a kernel of version 5.15 or later and cgroup version 2.
-   - Option B: a list of distributions and releases, each with its own test target.
-   - Recommendation: option B for the level `supported`, because the level tests need a real test target. Each other system is `experimental`.
-3. **The minimum versions of the engines, for PRD-26.**
-   EGR-5 of Network access needs Docker `27.1` or later for one setting.
-   - Option A: Podman 4.9 and Docker 27.1.
-   - Option B: Podman 5.0 and Docker 28.0.
-   - Recommendation: option A, if the end-to-end suite passes on these versions. Give the two engines one test target each.
-4. **The minimum version of the browser.**
-   - Option A: the two newest main versions of the Chromium engine at the date of each release.
-   - Option B: one fixed version for each release.
-   - Recommendation: option A.
-5. **The harness of the first complete case.**
-   - Option A: Claude Code only, and Codex as the second harness.
-   - Option B: Claude Code and Codex together.
-   - Recommendation: option A. The two harnesses give defined signals for a turn, but one complete harness shows the level tests first.
-6. **The git host of the first complete case.**
-   - Option A: GitHub.
-   - Option B: GitLab.
-   - Option C: Gitea.
-   - Recommendation: option A, because most persons use it. The level tests then need an account at the real service.
-7. **The window on a phone, for UC-21.**
-   - Option A: the window on a phone is `experimental` until the browser tests include a phone.
-   - Option B: UC-21 goes out of the product.
-   - Recommendation: option A.
-8. **A check for a new release of Mindhead.**
-   PRD-7 and PRD-8 permit an automatic contact that sends no data about the person.
-   - Option A: the controller does no check. The person reads the change list.
-   - Option B: the controller reads the newest version number from the release location, and PRD-10 can set this to off.
-   - Recommendation: option B, with the default value off.
-9. **The language of the window and of the messages.**
-   - Option A: English only.
-   - Option B: English and other languages.
-   - Recommendation: option A, until the first complete case is complete.
-10. **The accounts for the real-model test, for PRD-33.**
-    The test needs a paid account at a model service and an account at a git host.
-    - Option A: the project owner gives accounts with a cost limit to the automatic run.
-    - Option B: a person runs the real-model test by hand before each release and records the result.
-    - Recommendation: option B first, then option A.
