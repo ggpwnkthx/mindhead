@@ -132,6 +132,11 @@ The supervisor reads its own kernel status inside the main container.
 It sends the fields to the controller on the link.
 This report shows the restrictions that the kernel applies to the process that starts the agent.
 Seccomp mode `2` indicates an active filter.
+Each audit uses a new report, because the supervisor can change between two audits.
+
+The filter is one of the main limits of a workspace.
+A host without seccomp thus cannot run a workspace.
+The host examination of Hosts tells if the kernel and the engine support seccomp.
 
 Neither this mode nor the input path identifies the rules.
 The controller can compare the actual profile contents with the Mindhead profile for the role.
@@ -168,6 +173,8 @@ TRN-6 of Transport tells how the profile of ISO-6 gets to the engine.
 
 ### Startup
 
+- **ISO-43** Before a start makes an object, the controller must refuse a host that does not show support for seccomp.
+- **ISO-44** After such a refusal, the controller must tell the person if the support is absent or not known.
 - **ISO-21** Before checkout, the controller must audit the main container and any gate.
 - **ISO-22** After the nested engine starts, the controller must do the audit of all workspace containers again before agent startup.
 - **ISO-23** If the startup audit fails, the controller must not start the agent.
@@ -213,10 +220,12 @@ The kernel status has these fields.
 | `Seccomp` | Mode of the system call filter |
 
 - **ISO-35** The supervisor must report its kernel status from `/proc/self/status` to the controller.
-- **ISO-36** For the main container, the controller must include the available supervisor report in the audit.
+- **ISO-36** For the main container, the controller must include the supervisor report in the audit.
+- **ISO-41** For each audit, the controller must request a new supervisor report after the start of that audit.
+- **ISO-42** If the supervisor does not give this report in 10 seconds, the controller must fail the startup audit.
 - **ISO-37** The controller must refuse a supervisor report unless `CapEff` and `CapBnd` contain only zeros.
 - **ISO-38** The controller must refuse a supervisor report unless `NoNewPrivs` equals `1`.
-- **ISO-39** If the host supports seccomp, the controller must refuse a supervisor report unless `Seccomp` equals `2`.
+- **ISO-39** The controller must refuse a supervisor report unless `Seccomp` equals `2`.
 
 ### Profile identity
 
@@ -270,24 +279,23 @@ The kernel status has these fields.
   - Set each namespace field in turn to `host`.
   - Set `ReadonlyRootfs` to `false`.
   - Add a device to the main container or gate.
-- **ISO-35 to ISO-39** On a host with seccomp, compare the supervisor report with its process status in the kernel.
+- **ISO-35 to ISO-39** Compare the supervisor report with its process status in the kernel.
   Expect identical values for the four fields.
   Expect acceptance for zero capability sets with `NoNewPrivs=1` and `Seccomp=2`.
   Change each field in turn to a value outside these limits in the report alone.
   Expect audit failure each time.
-
-  Repeat without host support for seccomp and with only `Seccomp=0` different.
-  Expect the kernel checks to pass.
+- **ISO-41** Start a workspace with a nested engine.
+  Change the kernel status of the supervisor report between the two audits.
+  Expect two requests for the report.
+  Expect failure of the second audit.
+- **ISO-42** Hold back the supervisor report at each audit in turn.
+  Expect failure of the startup audit after 10 seconds and no agent startup.
+- **ISO-43, ISO-44** Start a workspace on a host without support for seccomp.
+  Repeat on a host that gives no answer about seccomp.
+  Expect refusal and no new object on the host each time.
+  Expect a message that tells which of the two causes applies.
 - **ISO-40** For each role, audit a container with the correct profile.
   Expect acceptance.
   Repeat with one rule different but the same profile name and filter mode.
   Repeat without evidence of profile identity.
   Expect refusal in both cases.
-
-## 7. Open items
-
-1. **The supervisor report for the second audit.**
-   Can the second audit use the first supervisor report?
-   - Option A: use the first report again.
-   - Option B: get a new report.
-   - Recommendation: option B, because a new report shows a change of the supervisor.

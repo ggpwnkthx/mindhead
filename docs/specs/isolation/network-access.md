@@ -9,9 +9,11 @@ An agent can send project data to a remote service. The gate limits the destinat
 
 ## 2. Scope
 
-This specification covers workspace networks and the proxy.
+This specification covers workspace networks, the proxy and the replacement of a gate.
 For the audit, see ISO-21 to ISO-40 of Containers.
 For access to the nested engine, see NST-2 to NST-6 of Nested engine.
+For the default network mode of a project, see table 1 of Projects.
+For the display of a network fault, see Client state.
 
 ## 3. Terms
 
@@ -48,6 +50,10 @@ For access to the nested engine, see NST-2 to NST-6 of Nested engine.
 | DNS | The Domain Name System, which maps host names to addresses. |
 | DNS rebinding | A change in the address for a name between a security check and a connection. |
 | label | A name and a value that the engine keeps on a container. |
+| client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| network fault | The condition of a `running` workspace that has no functional route through its gate. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 
 ## 4. Concepts
 
@@ -63,6 +69,12 @@ An offset counts from the first address, which has offset zero.
 - In `allowlist` mode, the gate checks a name and port against rules before the address check.
 
 In the last two modes, the main container has only an internal network.
+The default mode of a new project is `public`.
+This mode keeps an agent away from the local network, and programs that use the proxy operate.
+The mode `allowlist` also limits the servers to which an agent can send data.
+Each client offers this mode when a person makes a project, with a first set of destinations.
+The mode `open` gives the most access, thus only a person can select it.
+
 The gate connects this network to the external bridge `mindhead-out` through an HTTP proxy.
 A program without proxy support has no direct route to the internet.
 Podman can send DNS queries outside the network unless the controller disables this function.
@@ -76,7 +88,21 @@ The nested engine shares the network namespace of the main container.
 A network label records the intended subnet.
 The engine report gives the actual properties.
 A network with the correct name and a different route can bypass the gate.
-A change to the allowlist can also interrupt access if a replacement gate fails.
+
+### The replacement of a gate
+
+A gate gets its rules at its start. A change to the allowlist thus needs a new gate.
+Two gates cannot have the same address on one network, and the proxy variables of the agent contain that address.
+The new gate thus starts at a temporary address, and the old gate continues its work during this time.
+
+The new gate is ready when it passes the audit and its proxy answers.
+Then the old gate gives its address to the new gate, and the controller examines the proxy again.
+Open tunnels end at this moment, and a program must connect again.
+If a step fails, the old gate gets its address back and applies its old rules.
+
+A gate can also fail at a different time. The workspace then has no route.
+The agent keeps its work and can continue without a network, thus the state stays `running`.
+The network fault is a separate condition, so that the person sees the two facts.
 
 ### Name and port checks
 
@@ -107,6 +133,15 @@ An IPv6 address can also represent an IPv4 destination.
 A mapped address carries the IPv4 address in the last 32 bits.
 The transition range `2002::/16` encodes an IPv4 address after the prefix.
 
+One IPv6 address has many text forms. For example, `2001:db8::1` and `2001:0db8:0::1` are the same address.
+A comparison of texts can thus miss an address. The proxy converts each address to a number of 128 bits first.
+All public IPv6 addresses are in `2000::/3`. The proxy refuses all other ranges, also those that get a use later.
+In `2000::/3`, some ranges have a special use:
+
+- `2001::/23` for protocol functions and tests, which includes the Teredo transition mechanism
+- `2001:db8::/32` and `3fff::/20` for documentation
+- `2002::/16` for the 6to4 transition mechanism.
+
 ### HTTP and tunnels
 
 An ordinary request gives a full address such as `http://example.org/page`.
@@ -127,12 +162,26 @@ The client and destination can exchange encrypted data without a decryption key 
 - **EGR-3** In `public` and `allowlist` modes, the controller must request an internal network for a new workspace.
 - **EGR-4** For an internal Podman network, the controller must disable name resolution with `--disable-dns`.
 - **EGR-5** For an internal network on Docker version `27.1` or later, the controller must set the IPv4 gateway mode to `isolated`.
-- **EGR-6** The controller must use subnet offset 3 for the main container and offset 2 for a gate.
+- **EGR-6** The controller must use subnet offset 3 for the main container and offset 2 for the gate in use.
 - **EGR-7** Before gate startup, the controller must connect the gate to the workspace network and `mindhead-out`.
 - **EGR-8** The proxy must listen on port `3128` at the gate address on the workspace network.
 - **EGR-9** With a gate, the controller must set the proxy variables in the main container and the nested engine.
 - **EGR-10** If there is a gate, the controller must set `NO_PROXY` and `no_proxy` to `localhost,127.0.0.1,::1`.
 - **EGR-11** In `open` mode, the controller must not add proxy variables for the gate.
+- **EGR-45** The controller must use the mode `open` only after a person selected it for the project or the workspace.
+- **EGR-46** When a person makes a project, each client must offer the mode `allowlist` with the harness and registry destinations.
+
+The registry destinations are these:
+
+| Packages | Destinations |
+| --- | --- |
+| Node | `registry.npmjs.org` |
+| Python | `pypi.org`, `files.pythonhosted.org` |
+| Rust | `index.crates.io`, `static.crates.io` |
+| Go | `proxy.golang.org`, `sum.golang.org` |
+
+If `build.registry` has a value, its host name takes the place of `registry.npmjs.org` in this table.
+The person can remove each destination and add others.
 
 ### Destination rules
 
@@ -170,19 +219,19 @@ The controller gets rules from four sources.
 - **EGR-26** For each refusal with status `403`, the proxy must log the destination and the reason.
 - **EGR-27** The proxy must refuse the IPv4 ranges in the IPv4 exclusion table.
 - **EGR-28** The proxy must accept other valid IPv4 addresses at the address check.
-- **EGR-29** For a mapped address of the form `::ffff:a.b.c.d`, the proxy must apply the IPv4 checks to `a.b.c.d`.
-- **EGR-30** The proxy must refuse the ranges in the IPv6 exclusion table.
-- **EGR-31** The proxy must refuse the IPv6 transition range `2002::/16`.
+- **EGR-47** Before the IPv6 checks, the proxy must convert each IPv6 address to a number.
+- **EGR-29** For each address in `::ffff:0:0/96`, the proxy must apply the IPv4 checks to the last 32 bits.
+- **EGR-30** The proxy must refuse each other IPv6 address that is not in `2000::/3`.
+- **EGR-31** The proxy must refuse the ranges in the IPv6 exclusion table.
+- **EGR-48** The proxy must accept all other addresses in `2000::/3` at the address check.
 - **EGR-32** The proxy must refuse invalid addresses from the resolver.
 
 | IPv6 exclusion |
 | --- |
-| `::/128` |
-| `::1/128` |
-| `fc00::/7` |
-| `fe80::/10` |
-| `ff00::/8` |
-| `64:ff9b::/96` |
+| `2001::/23` |
+| `2001:db8::/32` |
+| `2002::/16` |
+| `3fff::/20` |
 
 | IPv4 exclusion |
 | --- |
@@ -215,8 +264,19 @@ The controller gets rules from four sources.
 
 - **EGR-41** Before network reuse, the controller must compare the actual network properties with the expected properties in the table.
 - **EGR-42** If any property differs or lacks confirmation, the controller must refuse network reuse.
-- **EGR-43** If gate replacement fails, the controller must notify the person of the failure and the status of network access.
-- **EGR-44** After a failed gate replacement, the controller must not report `running` without a functional route through a gate.
+- **EGR-49** For a gate replacement, the controller must start the new gate at subnet offset 4 with the new rules.
+- **EGR-50** Until the new gate passes the audit and its proxy answers, the controller must not change the old gate.
+- **EGR-51** When the new gate is ready, the controller must move the address at offset 2 to the new gate.
+- **EGR-52** The controller must remove the old gate only after the proxy of the new gate answers at offset 2.
+- **EGR-53** If a step of the replacement fails or needs more than 30 seconds, the controller must stop the replacement.
+- **EGR-54** After it stops a replacement, the controller must put the old gate with its old rules back at offset 2.
+- **EGR-57** When the old gate answers at offset 2, the controller must remove the new gate that failed.
+- **EGR-55** If the result of a step is not known, the controller must read the two gates before it removes one.
+- **EGR-56** After an interruption of a gate replacement, the next controller must complete the replacement or apply EGR-54.
+- **EGR-43** If gate replacement fails, the controller must notify the person of the failure and the rules in effect.
+- **EGR-44** If a `running` workspace has no route through its gate, the controller must keep `running` and report a network fault.
+
+ISO-25 to ISO-34 and ISO-40 of Containers give the audit of the new gate.
 
 | Property | Expected value |
 | --- | --- |
@@ -250,11 +310,30 @@ The controller gets rules from four sources.
   Repeat with each applicable property different and then absent from the actual report.
   Keep the subnet label unchanged.
   Expect refusal each time.
-- **EGR-43, EGR-44** Change the allowlist of a workspace in state `running`.
-  Force replacement gate startup to fail.
-  Expect a notice with the failure and access status.
-  If the controller reports `running`, request a permitted destination through the gate.
-  Expect success.
+- **EGR-45, EGR-46** Make a project without a selection of a network mode.
+  Expect a mode other than `open`.
+  Make a project in the window and in the CLI.
+  Expect an offer of `allowlist` with the harness destinations and each registry destination.
+  Select `open`.
+  Expect a new workspace of this project in that mode.
+- **EGR-49 to EGR-52** Request one destination each second through the gate.
+  Change the allowlist of the workspace, and hold back the first proxy answer of the new gate.
+  Expect the new gate at offset 4 and the old gate at offset 2 during the delay.
+  Release the answer.
+  Expect the new gate at offset 2, the new rules and then the removal of the old gate.
+- **EGR-43, EGR-53, EGR-54, EGR-57** Make each step of the replacement fail, in separate trials.
+  Repeat with a delay of more than 30 seconds.
+  Repeat with a new gate that fails its audit.
+  Expect one gate at offset 2 with the old rules each time.
+  Expect one notice with the failure and the rules in effect.
+- **EGR-55, EGR-56** Set the test engine to lose the answer of each step in turn.
+  Expect a read of the two gates before a removal.
+  End the controller after each step in turn and start it again.
+  Expect one gate at offset 2 with one complete set of rules.
+- **EGR-44** Stop the gate of a workspace in state `running`, and prevent its start.
+  Expect the state `running` and a network fault in each client.
+  Start the gate again.
+  Expect the end of the network fault.
 
 ### Rules
 
@@ -301,13 +380,19 @@ Expect refusal for `api.example.org:443` and `a.api.example.org:8443`.
   Check all `403` records from the rule and address procedures for the destination and reason.
 - **EGR-27 to EGR-32** Request a permitted name for each trial.
   Return each boundary address of each exclusion range as the sole resolver result.
-  Include `2002::/16` and an invalid result such as `999.0.0.1`.
+  Include an invalid result such as `999.0.0.1`.
+  Expect refusal each time.
+  Return `::1`, `2::1`, `fc00::1`, `fe80::1`, `ff02::1` and `64:ff9b::a00:1`.
   Expect refusal each time.
   Try each adjacent valid IPv4 address outside all exclusions.
   Expect acceptance.
 
-  Repeat the IPv4 cases in mapped form.
+  Repeat the IPv4 cases in mapped form, for example with `::ffff:10.0.0.1` and `::ffff:a00:1`.
   Expect identical decisions.
+- **EGR-47, EGR-48** Return `2001:0db8::1`, `2001:DB8:0:0::1` and `2001:0:0::1`.
+  Expect refusal each time.
+  Return `2001:db80::1` and `2001:200::1`.
+  Expect a connection attempt to each address.
 
 ### HTTP
 
@@ -324,23 +409,3 @@ Expect refusal for `api.example.org:443` and `a.api.example.org:8443`.
   Examine the request at the destination.
   Expect `Host: example.org` and `Connection: close`.
   Expect no `Proxy-Authorization`.
-
-## 7. Open items
-
-1. **The IPv6 ranges that the proxy refuses.**
-   Which IPv6 ranges must the proxy refuse after it converts an address to a number?
-   - Option A: only the ranges in EGR-30 and EGR-31.
-   - Option B: the proxy applies the IPv4 checks to all mapped forms, and accepts other addresses only in `2000::/3`.
-     It also refuses these ranges:
-     - `2001::/32` for the Teredo transition mechanism
-     - `2001:db8::/32` for documentation
-     - `2002::/16` for the 6to4 transition mechanism.
-   - Recommendation: option B. It refuses `2001:0db8::1` and `2::1`.
-     The comparison of numbers also shows that `2001:db80::1` is not in the documentation range.
-2. **The state after a failed gate replacement.**
-   EGR-44 does not permit `running` without a functional route through a gate.
-   Table 3 of Lifecycle has no transition from `running` for this failure, and LFC-7 and LFC-8 give no other shown state.
-   - Option A: a gate replacement is a restart, and a failure gives `error`. Each change of the allowlist then stops the agent.
-   - Option B: table 3 of Lifecycle gets a transition from `running` to `error`. LFC-32 of Lifecycle then stops the main container.
-   - Option C: the state stays `running`, and the clients show the network failure separately. EGR-44 then needs a change.
-   - Recommendation: option C. The agent keeps its work, and EGR-43 tells the person about the failure.
