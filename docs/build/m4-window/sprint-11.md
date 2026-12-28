@@ -631,7 +631,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `field.tsx`, export `Field`. It connects the label, the help text and the error with `for`, `aria-describedby` and `aria-invalid`. The error text starts with the label: "Name: use at most 40 characters."
-2. Export `fieldError`. For the code `parameter-not-valid`, the field name in the error details selects the field. Else it gives `undefined`. If `ActionState` does not have the error, add `error?: ErrorBody` to its member `failure`.
+2. Export `fieldError`. For the kind `failed` with the code `parameter-not-valid`, the field name in the details of `error` selects the field. Else it gives `undefined`.
 3. Use `Field` in the forms of `NewAgentPage`, the settings page and the hosts.
 4. After a refused form, put the focus on the first field with an error. If no field has the name of the details, show the error with `ActionResult` at the start of the form.
 
