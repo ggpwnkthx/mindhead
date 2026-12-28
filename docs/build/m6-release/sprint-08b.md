@@ -84,7 +84,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)` (M2-S5-T09)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; close(): void; setRules(rules: ProtocolRules): void; setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } // also constructor, request, sendData, receive of M2-S5-T03, M2-S5-T08` (M2-S5-T09)
   - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string | undefined): Promise<Outcome<true, "not_owner" | "no_record">>; owner(): Promise<Outcome<Found<OwnershipRecord>>> }` (M2-S9-T04)
   - `OwnershipRecord` in `src/shared/ownership.ts`: `type OwnershipRecord = { version: 1; controllerId: string; controllerName: string; revision: number; changedAt: number }` (M2-S9-T01)
   - `supervisorHandlers` in `src/controller/transport/supervisor-requests.ts`: `supervisorHandlers(workspaceId: string, handle: SupervisorRequestHandler): LinkHandlers` (M2-S5-T11)

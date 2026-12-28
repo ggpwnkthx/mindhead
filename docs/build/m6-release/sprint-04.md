@@ -215,7 +215,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: change `src/supervisor/gate/gate-check.ts`; change `src/supervisor/gate/gate-check.test.ts`; change `src/shared/link/schemas.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/supervisor.test.ts`
 - Gives:
   - `mindhead gate-check` in `src/supervisor/gate/gate-check.ts`: `mindhead gate-check <address> [--route <host> <port>] // with --route, one line of JSON { "result": "ok" | "refused" | "no_answer", "text": string } and the exit code 0 for each result`
-  - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { version?: string } (and the fields of M2-S5-T02b and M2-S9-T04)`
+  - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { needs: string[]; name?: unknown; kernel?: unknown; limits?: unknown; agent?: unknown; ports?: unknown; engine?: unknown; tests?: unknown; access?: "owner"; version?: string } // also repository, terminals, supports, prompted, protocol, instance, revision of M2-S5-T02b, M2-S9-T04`
 - Uses:
   - `runSupervisorProgram` in `src/supervisor/main.ts`: `runSupervisorProgram(argv: string[], env: Record<string, string | undefined>): Promise<number>` (M2-S3-T02)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
@@ -524,7 +524,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `DeepStep` in `src/controller/hosts/deep-examination.ts`: `type DeepStep = () => Promise<Outcome<string, string>>` (M6-S4-T05)
   - `makeDeepSteps` in `src/controller/hosts/deep-steps.ts`: `makeDeepSteps(run: DeepRun): DeepStep[]` (M6-S4-T05b)
   - `deepExamination` in `src/controller/hosts/deep-steps.ts`: `deepExamination(deps: LifecycleDeps, hostId: string, onStep: (check: Check) => void): Promise<Check[]>` (M6-S4-T05b)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { run(args: string[], stdin?: string, options?: { limitMs?: number; signal?: AbortSignal }): ProgramReply } // the other members stay as they are` (M5-S9-T03)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; run(args: string[], stdin?: string, options?: { limitMs?: number; signal?: AbortSignal }): ProgramReply } // also facts, inspect, readHostFile, openStream of M2-S5-T06b` (M5-S9-T03)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[]; env?: Record<string, string> }): Promise<Controller>` (M6-S2-T06b)

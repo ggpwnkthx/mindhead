@@ -42,8 +42,8 @@ Expected: each exits with 0.
 - Read: docs/specs/interfaces/data-model.md section 4 "Identity" with table 1
 - Files: create `src/shared/records/identifiers.ts`; create `src/shared/records/identifiers.test.ts`; change `src/shared/records/operation.ts`
 - Gives:
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId`
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName`
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>`
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName`
   - `newShortId` in `src/shared/records/identifiers.ts`: `newShortId(ids: IdSource): string`
   - `newLongId` in `src/shared/records/identifiers.ts`: `newLongId(ids: IdSource): string`
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string`
@@ -112,8 +112,8 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
   - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<StoredOperation>` (M0-S2-T11)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
@@ -168,8 +168,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
@@ -332,7 +332,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `uniqueWorkspaceName` in `src/controller/data-model/names.ts`: `uniqueWorkspaceName(text: string, taken: ReadonlySet<string>): Outcome<string, "empty">`
   - `taskNameFrom` in `src/controller/data-model/names.ts`: `taskNameFrom(input: string): Outcome<string, "empty">`
 - Uses:
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
 
 **Goal.** A name comes from the first words of a task prompt and stays in the limits of table 1, also with a suffix.
 
@@ -384,7 +384,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
@@ -444,8 +444,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
@@ -500,8 +500,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
@@ -563,8 +563,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
@@ -628,7 +628,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
@@ -688,8 +688,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
@@ -746,8 +746,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
@@ -805,7 +805,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
-  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f; the same form of constant: HostId (or "local"), DiscoveryId, LongId, OperationId` (M0-S3-T01)
+  - `ShortId` in `src/shared/records/identifiers.ts`: `const ShortId: z.ZodType<string> // 10 of 0-9a-f. HostId, DiscoveryId, LongId and OperationId are also z.ZodType<string>` (M0-S3-T01)
   - `Timestamp` in `src/shared/records/common.ts`: `const Timestamp: z.ZodType<number> // milliseconds since 1970, an integer of 0 or more` (M0-S3-T02)
   - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
   - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<StoredOperation>` (M0-S2-T11)
@@ -1199,7 +1199,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `HarnessFile` in `src/controller/data-model/harness-file.ts`: `type HarnessFile = { definitions: HarnessDefinition[]; refused: { item: string; element: string; cause: string }[] }`
   - `readHarnessFile` in `src/controller/data-model/harness-file.ts`: `readHarnessFile(path: string): Promise<Outcome<HarnessFile, "not_readable" | "not_a_list">>`
 - Uses:
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
   - `readPrivateFile` in `src/controller/data-model/private-file.ts`: `readPrivateFile(path: string): Promise<Outcome<Found<string>, "not_readable">>` (M0-S3-T12)
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
 

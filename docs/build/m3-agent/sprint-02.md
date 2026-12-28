@@ -931,9 +931,9 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `Terminals.pid` in `src/supervisor/terminals.ts`: `pid(terminal: string): number | undefined`
   - `listOtherProcesses` in `src/supervisor/others.ts`: `listOtherProcesses(procDirectory: string, own: number, agentPid: number | undefined): Promise<Outcome<string[]>>`
 - Uses:
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void; onStart?(events: StateEvents): void }` (M2-S6-T08)
 
 **Goal.** The supervisor answers the link request `others` with the processes that a restart ends.
 
@@ -1148,16 +1148,16 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `TerminalClientMessage` in `src/shared/api/terminals.ts`: `type TerminalClientMessage = { cols: number; rows: number }`
   - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "too_large" | "not_open">; resize(cols: number, rows: number): Promise<Outcome<true, string>>; detach(): Promise<void> }`
   - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onTerminalEnded(exitCode?: number): void; onLinkClosed(): void }`
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)`
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>>; onData(frame: Frame): void }`
 - Uses:
   - `WorkspaceLink.onStateEvent` in `src/controller/transport/workspace-link.ts`: `onStateEvent(listener: (name: string, changes: StateChanges) => void): () => void` (M2-S6-T08b)
   - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
   - `WorkspaceLink.workspaceStatus` in `src/controller/transport/workspace-link.ts`: `readonly workspaceStatus: WorkspaceStatus` (M3-S1-T08c)
   - `TerminalConnection` in `src/controller/transport/terminal-clients.ts`: `type TerminalConnection = { input(bytes: Uint8Array): void; detach(): Promise<void> }` (M2-S5-T12b)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<TerminalConnection, string>> } (and the members of M2-S5-T10b and M2-S5-T12b)` (M2-S6-T06b)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void }` (M2-S6-T06b)
   - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void; onTerminalEnded(): void }` (M2-S6-T14)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `TerminalInfo` in `src/shared/api/state.ts`: `type TerminalInfo = { id: string; title: string; kind: "agent" | "shell" | "setup" | "command"; cols: number; rows: number; running: boolean; exitCode?: number }` (M3-S1-T10)
@@ -1210,7 +1210,7 @@ Expected: `19 pass`, `0 fail`; exit code 0.
   - `SocketRoute` in `src/server/sockets.ts`: `type SocketRoute = { open(socket: ServerSocket, query: URLSearchParams): void; message(socket: ServerSocket, data: string | Uint8Array): void; close(socket: ServerSocket): void }` (M3-S1-T07)
   - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)` (M3-S2-T13)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>>; onData(frame: Frame): void }` (M3-S2-T13)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A client opens one terminal of one workspace over `/ws/terminal`, gets its screen, sends input and gets output. This is the thin form that `attach` needs.

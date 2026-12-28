@@ -441,7 +441,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `Controller.credentials` in `src/controller/components/start-controller.ts`: `controller.credentials: CredentialStore` (M3-S7-T02)
   - `CredentialRefusal` in `src/controller/logins/credential-store.ts`: `type CredentialRefusal = "not_readable" | "not_writable" | "store_refused"` (M3-S7-T02)
-  - `LoginRecord` in `src/shared/records/credentials.ts`: `type LoginRecord // the fields of M3-S7-T02, and renewedAt?: number; problem?: { cause: string; at: number }; toSend?: boolean` (M3-S8-T03)
+  - `LoginRecord` in `src/shared/records/credentials.ts`: `type LoginRecord = { id: string; provider: string; name: string; account?: string; expiresAt?: number; at: number; revision: number; renewedAt?: number; problem?: { cause: string; at: number }; toSend?: boolean } // also group, projects, harnesses, without, gitOnly, git, valueRef of M3-S7-T02` (M3-S8-T03)
   - `StoredLogin` in `src/controller/logins/credential-store.ts`: `type StoredLogin = { id: string; providerId: string; record: LoginRecord }` (M3-S7-T02)
   - `loginHandlers` in `src/controller/logins/calls.ts`: `loginHandlers(controller: Controller): Map<string, Handler>` (M3-S7-T03)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)

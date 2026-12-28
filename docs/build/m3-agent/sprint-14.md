@@ -296,7 +296,7 @@ Expected: `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `checkNetwork` in `src/controller/network-access/network-reuse.ts`: `checkNetwork(facts: HostEngineFacts, report: unknown, expected: { name: string; labels: Record<string, string>; internal: boolean }): Outcome<{ subnet: string }, "property_differs">` (M2-S4-T04)
   - `networkCreateArgs` in `src/controller/network-access/workspace-network.ts`: `networkCreateArgs(facts: HostEngineFacts, input: { name: string; subnet: string; internal: boolean; labels: Record<string, string> }): Outcome<string[], "bad_version">` (M2-S3-T01b)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply; openStream(args: string[]): ByteProcess } // also run, facts of M2-S1-T01` (M2-S5-T06b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `createNetwork` in `src/controller/network-access/workspace-network.ts`: `createNetwork(engine: HostEngine, ids: IdSource, input: { name: string; internal: boolean; labels: (subnet: string) => Record<string, string> }): Promise<Outcome<{ name: string; subnet: string }, NetworkReason>>` (M2-S3-T01b)
 
@@ -343,7 +343,7 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `listContainers` in `src/controller/engine-results/container-list.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], never>>` (M1-S1-T09)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } // also hostId, projectId, deps, clock, engine, directory, addWorkspace, read, stop` (M2-S7-T01b)
   - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[], continueRemoval: ContinueRemoval): Promise<void>` (M2-S8-T05)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
 

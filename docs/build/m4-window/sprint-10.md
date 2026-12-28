@@ -189,7 +189,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }` (M4-S10-T02)
   - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): SearchMatch[] | undefined` (M4-S10-T02)
   - `makePassage` in `src/shared/search-query.ts`: `makePassage(text: string, places: SearchMatch[], limit: number): { text: string; hit?: boolean }[]` (M4-S10-T02)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>` (M2-S9-T04)

@@ -51,9 +51,9 @@ Expected: exit code 0 for each command; the trace prints `0 requirements without
 - Uses:
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `notReady` in `src/shared/link/catalog.ts`: `const notReady: z.ZodType` (M2-S5-T02)
-  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
-  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)` (M3-S4-T02b)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void; onStart?(events: StateEvents): void }` (M2-S6-T08)
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { constructor(deps: { clock: Clock; ids: IdSource }); open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun; newest(): AgentRun | undefined; onChange(listener: (run: AgentRun, params: AgentOpenParams) => void): () => void }` (M3-S4-T02b)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean` (M3-S4-T02)
   - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState; output(): void }` (M3-S4-T02b)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
@@ -472,7 +472,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord; field(): FieldContent }`
 - Uses:
   - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals, record: DeliveryRecord): SupervisorPart` (M3-S5-T02)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
   - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { constructor(path: string, clock: Clock); lost: boolean; load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Saved; submitted(id: string): Saved; restore(id: string): void; prune(keep: ReadonlySet<string>): void }` (M3-S5-T03)
 
@@ -584,7 +584,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals, record: DeliveryRecord, drafts: TerminalDrafts, clock: Clock): SupervisorPart` (M3-S5-T06)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `stateEventSchema` in `src/shared/link/state-event.ts`: `const stateEventSchema: z.ZodType<StateEventData>` (M2-S6-T08)
-  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)` (M3-S4-T02b)
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { constructor(deps: { clock: Clock; ids: IdSource }); open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun; newest(): AgentRun | undefined; onChange(listener: (run: AgentRun, params: AgentOpenParams) => void): () => void }` (M3-S4-T02b)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean` (M3-S4-T02)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)

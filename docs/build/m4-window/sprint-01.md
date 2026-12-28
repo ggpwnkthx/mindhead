@@ -1092,7 +1092,7 @@ Expected: `4 pass`, `0 fail`; exit code 0; `there`; exit code 0.
 **Steps**
 1. In `calls.ts`, look for the method in `ALL_METHODS`. The parameters that go to the handler are the result of the schema. If a handler of `src/controller/` parses its parameters a second time, remove that.
 2. Before an answer with 200, check the value with the schema `result` of the definition. A value that does not fit gives `internal-error` and a log entry with the path of the fault. It is never a changed or empty result.
-3. In `open-methods.ts`, export `OPEN_METHODS` from each method of `ALL_METHODS` that has no handler to the sprint of `docs/build/roadmap.md` that has its specification, for example `"search": "M4-S10"`. The first test prints the methods that are in neither place.
+3. In `open-methods.ts`, export `OPEN_METHODS` from each method of `ALL_METHODS` that has no handler to the sprint of `docs/build/roadmap.md` that has its specification, for example `"search": "M4-S10"`. The value for `workspace.usage`, `workspace.blocked`, `workspace.allow` and `project.image` is `"M4-S12"`. The first test prints the methods that are in neither place.
 4. In `call-target.ts`, a method without a handler gives `failure("function-not-available", "This version of Mindhead cannot do <method> yet.")`.
 5. In `call-target.ts`, give an `unknown` of a handler to the caller without a change, with its cause (API-44). The definition has the code in `unanswered`. If a handler fails the last test because it returns an empty value, write a question that names it: that is a fault of an earlier card.
 6. An answer that does not contain all items has the field `cut` or `more` of its row with `true` (API-43). The schema makes the field mandatory where the row has no `?`.

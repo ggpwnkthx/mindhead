@@ -377,13 +377,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `HarnessPackage` in `src/controller/images/harness-image.ts`: `type HarnessPackage = { id: string; version: string; packageName: string; bin: string; lock: string }`
   - `harnessImageDefinition` in `src/controller/images/harness-image.ts`: `harnessImageDefinition(from: string, harness: HarnessPackage, settings: BuildSettings): ImageDefinition`
   - `ImageSet` in `src/controller/images/image-set.ts`: `type ImageSet = { base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }`
-  - `ImageSetRequest` in `src/controller/images/image-set.ts`: `type ImageSetRequest = { harness?: HarnessPackage } (and the fields of M1-S3-T15 and M2-S11-T03)`
+  - `ImageSetRequest` in `src/controller/images/image-set.ts`: `type ImageSetRequest = { hostId: string; engine: EngineAccess; settings: BuildSettings; programs: MindheadFiles; pins?: Pins; signal?: AbortSignal; onProgress: (progress: ImageProgress) => void; custom?: StoredCustomImage; harness?: HarnessPackage }`
   - `ensureVersionImages` in `src/controller/harnesses/version-image.ts`: `ensureVersionImages(deps: VersionImageDeps, hostId: string, harness: KnownHarness, version: string, custom?: StoredCustomImage): Promise<Outcome<VersionImages, VersionImageRefusal>>`
   - `VersionImageDeps` in `src/controller/harnesses/version-image.ts`: `type VersionImageDeps = Pick<LifecycleDeps, "store" | "ids" | "hostOf"> & Pick<LifecycleParts, "builder" | "images">`
   - `VersionImages` in `src/controller/harnesses/version-image.ts`: `type VersionImages = { workspace: string; helper: string; harness: string }`
   - `VersionImageRefusal` in `src/controller/harnesses/version-image.ts`: `type VersionImageRefusal = "installation_failed" | "integrity_changed" | "absent"`
 - Uses:
-  - `ImageSetRequest` in `src/controller/images/image-set.ts`: `type ImageSetRequest = { custom?: StoredCustomImage } (and the fields of M1-S3-T15)` (M2-S11-T03)
+  - `ImageSetRequest` in `src/controller/images/image-set.ts`: `type ImageSetRequest = { hostId: string; engine: EngineAccess; settings: BuildSettings; programs: MindheadFiles; pins?: Pins; signal?: AbortSignal; onProgress: (progress: ImageProgress) => void; custom?: StoredCustomImage }` (M2-S11-T03)
   - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
   - `StoredCustomImage` in `src/shared/custom-image.ts`: `type StoredCustomImage = { name: string; digest: string; at: number }` (M1-S4-T04)
   - `LifecycleParts` in `src/controller/lifecycle/open-lifecycle.ts`: `type LifecycleParts = { clock: Clock; ids: IdSource; hosts: HostService; projects: ProjectRecords; refresher: Refresher; builder: ImageBuilder; images(host: LifecycleHost): Outcome<ProductBuild, string>; accessOf: HostServiceDeps["accessOf"]; agent: AgentCommands }` (M2-S11-T01)
@@ -444,7 +444,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `selectTestHost` in `src/controller/harnesses/harness-tests.ts`: `selectTestHost(hosts: readonly TestHost[]): Found<string>`
   - `TestHost` in `src/controller/harnesses/harness-tests.ts`: `type TestHost = { id: string; state: string }`
 - Uses:
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply; openStream(args: string[]): ByteProcess } // also run, facts of M2-S1-T01` (M2-S5-T06b)
   - `KnownHarness` in `src/controller/harnesses/definitions.ts`: `type KnownHarness = HarnessDefinition & { builtIn: boolean; updateOff: { args: string[]; env: Record<string, string> }; fixtures: "complete" | "incomplete" }` (M3-S3-T01)
   - `HarnessTestName` in `src/shared/records/hosts.ts`: `type HarnessTestName = "installation" | "start" | "task_prompt" | "continuation" | "continuation_from_current" | "model_option" | "skills" | "status"` (M3-S6-T04)
   - `HarnessTestResult` in `src/shared/records/hosts.ts`: `type HarnessTestResult = { test: HarnessTestName; result: "ok" | "fail" | "not_known" | "not_applicable"; cause: string; at: number }` (M3-S6-T04)
@@ -513,7 +513,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, CreateReason>>` (M2-S1-T05)
   - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, HostEngineRefusal>>` (M2-S1-T05)
   - `SUPERVISOR_COMMAND` in `src/controller/containers/main-container.ts`: `const SUPERVISOR_COMMAND: readonly string[] = ["tini", "--", "/opt/mindhead/bin/mindhead", "supervisor"]` (M2-S5-T05b)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string | undefined): Promise<Outcome<true, "not_owner" | "no_record">>; owner(): Promise<Outcome<Found<OwnershipRecord>>> }` (M2-S9-T04)

@@ -698,7 +698,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `INS-52: the sealed part is in the age format` | same | The first line is `age-encryption.org/v1`, the second one starts with `-> scrypt `, and only one line starts with `-> `. |
 | `INS-53: a short passphrase is refused` | `src/cli/commands/backup.test.ts` | `runWithAnswer(["bun", "src/cli/main.ts", "backup", <file>, "--credentials"], ["abcdefghijk"], { env: { MINDHEAD_HOME: <home> } })` on a home with a store gives the exit code 1 and `The passphrase has fewer than 12 characters.` The output does not contain `abcdefghijk`, and there is no file. An empty answer gives the same. |
 | `INS-53: the passphrase is not an argument` | same | `runCli(["backup", <file>, "--credentials", "abcdefghijklmn"], { home })` exits with 1, and `stderr` does not contain `abcdefghijklmn`. |
-| `INS-52: the program file finds the worker` | src/cli/commands/backup.test.ts | After `buildProgram("src/cli/main.ts", <temporary file>)`, `runWithAnswer` of this program with `backup <file> --credentials` and two answers `correct horse 12` gives the exit code 0, and the description of the file has the part `credentials.age`. |
+| `INS-52: the program file finds the worker` | same | After `buildProgram("src/cli/main.ts", <temporary file>)`, `runWithAnswer` of this program with `backup <file> --credentials` and two answers `correct horse 12` gives the exit code 0, and the description of the file has the part `credentials.age`. |
 
 **Acceptance**
 
@@ -707,7 +707,7 @@ bun test src/controller/installation/credentials-part.test.ts src/cli/commands/b
 bun run check
 ```
 
-Expected: `9 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The passphrase is a `Secret` in each function.

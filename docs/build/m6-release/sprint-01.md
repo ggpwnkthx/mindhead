@@ -219,7 +219,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `readListeningPorts` in `src/supervisor/ports/listening-ports.ts`: `readListeningPorts(procRoot: string, hiddenPorts: ReadonlySet<number>): Promise<Outcome<WorkspacePort[], "not_readable">>` (M6-S1-T03)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void; onStart?(events: StateEvents): void }` (M2-S6-T08)
   - `SupervisorStatus` in `src/supervisor/status.ts`: `class SupervisorStatus implements SupervisorPart { constructor(deps: { clock: Clock; terminals(): TerminalDetails[]; readPorts(): Promise<Outcome<number[], string>> }); terminalsChanged(): void; start(): void; stop(): void }` (M2-S6-T08)
 
 **Goal.** The supervisor tells the controller of a changed port list at most one second after the change.
@@ -281,7 +281,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `src/testing/nested-rootfs.sh`: `sh src/testing/nested-rootfs.sh <directory>` (M2-S10-T11)
   - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { agent(): Found<AgentStatus & { receivedAt: number }> } (and the members of M2-S6-T08b)` (M3-S3-T08b)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, changes: StateChanges): void; view(): LinkStatusView | undefined; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]>; agent(): Found<AgentStatus & { receivedAt: number }> }` (M3-S3-T08b)
 
 **Goal.** The state shows the workspace ports of each workspace less than 3 seconds after a program starts to listen.
 

@@ -775,7 +775,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `removeInstalledCopies` in `src/supervisor/logins/copy-record.ts`: `removeInstalledCopies(home: string): Promise<Outcome<{ removed: string[]; left: { path: string; cause: string }[] }, "not_readable">>`
 - Uses:
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `readCopyRecord` in `src/supervisor/logins/copy-record.ts`: `readCopyRecord(home: string): Promise<Outcome<Found<CopyRecord>, "not_readable">>` (M3-S7-T07)
   - `writeCopyRecord` in `src/supervisor/logins/copy-record.ts`: `writeCopyRecord(home: string, record: CopyRecord): Promise<Outcome<true, "not_writable">>` (M3-S7-T07)
   - `removeCopy` in `src/supervisor/logins/copy-record.ts`: `removeCopy(home: string, copy: { path: string; entry?: string }): Promise<Outcome<true, "bad_target" | "not_writable">>` (M3-S7-T07)

@@ -151,7 +151,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/logins/renew-login.ts`; change `src/shared/records/credentials.ts`; change `src/controller/logins/login-view.ts`; change `src/controller/logins/renew-login.test.ts`; change `tests/e2e/login-renewal.test.ts`
 - Gives:
   - `renewLogin` in `src/controller/logins/renew-login.ts`: `renewLogin(controller: Controller, loginId: string, hostId: string): Promise<Outcome<{ expiresAt?: number }, string>>`
-  - `LoginRecord` in `src/shared/records/credentials.ts`: `type LoginRecord // the fields of M3-S7-T02, and renewedAt?: number; problem?: { cause: string; at: number }; toSend?: boolean`
+  - `LoginRecord` in `src/shared/records/credentials.ts`: `type LoginRecord = { id: string; provider: string; name: string; account?: string; expiresAt?: number; at: number; revision: number; renewedAt?: number; problem?: { cause: string; at: number }; toSend?: boolean } // also group, projects, harnesses, without, gitOnly, git, valueRef of M3-S7-T02`
 - Uses:
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `Rooms.removeOld` in `src/controller/logins/room.ts`: `removeOld(): Promise<Outcome<true>>` (M3-S7-T04b)

@@ -398,7 +398,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `BROWSER_MAIN_VERSIONS` in `src/shared/browser-level.ts`: `const BROWSER_MAIN_VERSIONS: readonly [number, number]`
   - `browserLevel` in `src/shared/browser-level.ts`: `browserLevel(facts: BrowserFacts | undefined): SupportLevel`
   - `BrowserMessage` in `src/window/navigation/browser-message.tsx`: `BrowserMessage(props: { env: WindowEnvironment }): ReactNode`
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { browser(): BrowserFacts | undefined } (and the members of M4-S5-T05)`
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document; browser(): BrowserFacts | undefined }`
 - Uses:
   - `SupportLevel` in `src/shared/support-levels.ts`: `type SupportLevel = "supported" | "experimental"` (M6-S8-T01)
   - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)

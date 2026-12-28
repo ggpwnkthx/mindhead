@@ -112,7 +112,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ProjectService.updateImage` in `src/controller/projects/project-service.ts`: `updateImage(caller: ActionCaller, projectId: string, signal?: AbortSignal): Promise<Outcome<StoredProject, SetRefusal | "no_custom_image">>` (M1-S5-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply; openStream(args: string[]): ByteProcess } // also run, facts of M2-S1-T01` (M2-S5-T06b)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
@@ -124,7 +124,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. `workspace.usage`: read `stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"` for the containers `main`, `gate` and `engine` of `workspaceNames` that exist. `cpu` is the percent value. The memory is the part before `/`, with the units `kB`, `MB`, `GB` (1000) and `KiB`, `MiB`, `GiB` (1024).
 4. The volumes come from `readVolumeSizes`: a `null` is an absent `bytes`. A line of `stats` that has a different form gives a container without values.
 5. `workspace.blocked`: read `logs --tail 1000` of the container `gate`. Each line that is a JSON object of `GateLogLine` gives one entry, the newest first. `destination` is `<host>:<port>`, and the last `:` divides it. Ignore each other line. `why` is `reason`.
-6. In `projectHandlers`, add `project.image`. It calls `controller.projects.updateImage` with `{ kind: "person" }` and gives `imageDigest` and `imageAt`. `no_custom_image` and `no_digest` give `parameter-not-valid`, `not_found` gives `object-not-known`, `host_not_online` gives `host-no-answer`, and an engine reason gives `image-failed`.
+6. In `projectHandlers`, add `project.image`. It calls `controller.projects.updateImage` with `{ kind: "person" }` and gives `imageDigest` and, as `imageAt`, the `imageDigestAt` of the project that it returns. `no_custom_image` and `no_digest` give `parameter-not-valid`, `not_found` gives `object-not-known`, `host_not_online` gives `host-no-answer`, and an engine reason gives `image-failed`.
 
 **Tests**
 

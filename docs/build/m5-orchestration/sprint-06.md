@@ -320,7 +320,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `providerOf` in `src/controller/usage/agent-provider.ts`: `providerOf(definition: HarnessDefinition, model: string | undefined): string`
   - `presentAccount` in `src/controller/usage/agent-provider.ts`: `presentAccount(store: Store, provider: string): string`
-  - `usageCredential` in `src/controller/usage/agent-provider.ts`: `usageCredential(controller: Controller, provider: string): Outcome<Found<Secret>, "not_readable">`
+  - `usageCredential` in `src/controller/usage/agent-provider.ts`: `usageCredential(controller: Controller, provider: string): Promise<Outcome<Found<Secret>, "not_readable">>`
   - `Controller.usageQuestions` in `src/controller/components/start-controller.ts`: `controller.usageQuestions: QuestionTimer`
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>`
 - Uses:
@@ -342,7 +342,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `agent-provider.ts`, export `providerOf`. It gives the text before the first `/` of the model, else the first key of `accounts` of the definition, else its `id`.
 2. Export `presentAccount`. It gives the `account` of the record of `loginKind` for this provider, or its login identifier if it has none. Without a login record it gives `key`, because the provider is then used with a key (addition to the specification).
-3. Export `usageCredential`. It takes the name of `keyNameOf(controller.harnesses.list(), provider)` and gives `controller.credentials.keys.get(<name>)`. Without a name or a key, it gives the `accessToken` of `controller.credentials.values(provider)`, else `ABSENT`. A `failure` of a read stays a `failure`. It uses no other entry (USG-10).
+3. Export `usageCredential`. It takes the name of `keyNameOf(controller.harnesses.list(), provider)` and gives the answer of `await controller.credentials.keys.get(<name>)`. Without a name or a key, it gives the `accessToken` of `await controller.credentials.values(provider)`, else `ABSENT`. A `failure` of a read stays a `failure`. It uses no other entry (USG-10).
 4. In `start-controller.ts`, add the option `providerInterfaces` with the default `PROVIDER_INTERFACES`. All options of the earlier form stay, also those that the signature in Gives does not show. Make the field `usageQuestions`, a `QuestionTimer`. Its `ask` calls `askProvider` with `presentAccount` and `usageCredential`, and its `save` calls `recordFigures`. Start and stop it with the controller.
 5. `providersInUse` gives each provider of `providerInterfaces` that `providerOf` gives for the harness and the model of a workspace record in the state `running`.
 6. In a function of `onCommit`, compare the `revision` of each record of `loginKind` with the earlier one, and call `signedIn` for each provider with a higher or a new one. No function of this card renews or writes a login (USG-12).

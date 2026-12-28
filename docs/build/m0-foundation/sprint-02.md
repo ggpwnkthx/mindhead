@@ -94,7 +94,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `StoredRecord` in `src/controller/store/store.ts`: `type StoredRecord<T> = { readonly parts: readonly string[]; readonly value: T; readonly revision: number }`
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }`
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>`
-  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null`
+  - `src/controller/store/messages.ts`: `type StoreRow = { kind: string; key: string; value: string; revision: number }; type StoreWrite = { kind: string; key: string; value: string | null; revision: number }; types ToWorker and FromWorker`
   - `src/controller/store/writer-worker.ts`: `the writer thread: it owns the only Database object of the store`
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>`
   - `TEST_REMOVAL_KIND` in `src/testing/test-kind.ts`: `const TEST_REMOVAL_KIND: RecordKind<{ id: string }>`
@@ -210,7 +210,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `StoredRecord` in `src/controller/store/store.ts`: `type StoredRecord<T> = { readonly parts: readonly string[]; readonly value: T; readonly revision: number }` (M0-S2-T01b)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
-  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null` (M0-S2-T01b)
+  - `src/controller/store/messages.ts`: `type StoreRow = { kind: string; key: string; value: string; revision: number }; type StoreWrite = { kind: string; key: string; value: string | null; revision: number }; types ToWorker and FromWorker` (M0-S2-T01b)
   - `src/controller/store/writer-worker.ts`: `the writer thread: it owns the only Database object of the store` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
@@ -363,7 +363,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `OpenRefusal` in `src/controller/store/store.ts`: `type OpenRefusal = "not_writable" | "locked" | "migration_failed" | "newer_schema"` (M0-S2-T01b)
-  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null` (M0-S2-T01b)
+  - `src/controller/store/messages.ts`: `type StoreRow = { kind: string; key: string; value: string; revision: number }; type StoreWrite = { kind: string; key: string; value: string | null; revision: number }; types ToWorker and FromWorker` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
 
@@ -525,7 +525,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
-  - `src/controller/store/messages.ts`: `worker messages ToWorker and FromWorker; StoreRow is { kind: string; key: string; value: string; revision: number }; StoreWrite has the same fields with value: string | null` (M0-S2-T01b)
+  - `src/controller/store/messages.ts`: `type StoreRow = { kind: string; key: string; value: string; revision: number }; type StoreWrite = { kind: string; key: string; value: string | null; revision: number }; types ToWorker and FromWorker` (M0-S2-T01b)
   - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `TEST_KIND` in `src/testing/test-kind.ts`: `const TEST_KIND: RecordKind<{ id: string; text: string; count: number }>` (M0-S2-T01b)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)

@@ -460,7 +460,7 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail` on the target `podman@local`; e
 - Gives:
   - `ByteProcess` in `src/controller/transport/host-command.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(run: (bytes: Uint8Array) => void): void; onEnd(run: (cause: string) => void): void; kill(): void }`
   - `openHostStream` in `src/controller/transport/host-command.ts`: `openHostStream(route: HostRoute, argv: readonly string[]): ByteProcess`
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)`
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply; openStream(args: string[]): ByteProcess } // also run, facts of M2-S1-T01`
   - `RecordedCall` in `src/testing/recording-engine.ts`: `type RecordedCall = { method: "read" | "change" | "run" | "inspect" | "readHostFile" | "openStream"; args: string[]; stdin?: string }`
 - Uses:
   - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
@@ -519,7 +519,7 @@ Expected: `2 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `RequestReason` in `src/shared/link/session.ts`: `type RequestReason = "refused" | "too_large" | "function_absent" | "not_in_protocol"` (M2-S5-T03)
   - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { protocol: unknown; instance: string; revision: number; supports: string[]; needs: string[]; name?: unknown; kernel?: unknown; limits?: unknown; agent?: unknown; terminals?: unknown; ports?: unknown; engine?: unknown; tests?: unknown; repository?: unknown; prompted?: unknown }` (M2-S5-T02b)
   - `ByteProcess` in `src/controller/transport/host-command.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(run: (bytes: Uint8Array) => void): void; onEnd(run: (cause: string) => void): void; kill(): void }` (M2-S5-T06b)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply; openStream(args: string[]): ByteProcess } // also run, facts of M2-S1-T01` (M2-S5-T06b)
   - `openHostStream` in `src/controller/transport/host-command.ts`: `openHostStream(route: HostRoute, argv: readonly string[]): ByteProcess` (M2-S5-T06b)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
@@ -574,8 +574,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail` on the target `podman@local`; e
   - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: ProtocolSupport`
   - `selectProtocol` in `src/shared/link/protocol.ts`: `selectProtocol(support: ProtocolSupport, version: unknown): Outcome<ProtocolRules, "unsupported_version">`
   - `LINK_REFUSED_TEXT` in `src/shared/link/protocol.ts`: `const LINK_REFUSED_TEXT: string`
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setRules(rules: ProtocolRules): void } (and the members of M2-S5-T03)`
-  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; protocol?: ProtocolSupport } (and the optional fields of M2-S5-T07)`
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; sendData(frame: Frame): Outcome<true, "too_large">; receive(data: Uint8Array): void; close(): void; setRules(rules: ProtocolRules): void } // also constructor, request of M2-S5-T03`
+  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; onStatus?: (status: LinkStatus) => void; onEvent?: (name: string, data: unknown) => void; onData?: (frame: Frame) => void; handlers?: LinkHandlers; catalog?: Record<string, LinkCatalogEntry>; protocol?: ProtocolSupport }`
 - Uses:
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: LinkDeps); start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; sendData(frame: Frame): Outcome<true, "too_large" | "not_open"> }` (M2-S5-T07)
@@ -630,9 +630,9 @@ Expected: `6 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `LinkFunction` in `src/shared/link/functions.ts`: `type LinkFunction = "tcp.confirm" | "devices" | "engine.details" | "file.version"`
   - `functionFor` in `src/shared/link/functions.ts`: `functionFor(method: string): LinkFunction | undefined`
   - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, never>`
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)`
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; close(): void; setRules(rules: ProtocolRules): void; setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } // also constructor, request, sendData, receive of M2-S5-T03, M2-S5-T08`
 - Uses:
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setRules(rules: ProtocolRules): void } (and the members of M2-S5-T03)` (M2-S5-T08)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; sendData(frame: Frame): Outcome<true, "too_large">; receive(data: Uint8Array): void; close(): void; setRules(rules: ProtocolRules): void } // also constructor, request of M2-S5-T03` (M2-S5-T08)
 
 **Goal.** No end sends a request for a function that the other end did not confirm.
 
@@ -675,10 +675,10 @@ Expected: `8 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `FunctionLists` in `src/controller/transport/workspace-link.ts`: `type FunctionLists = { supports: readonly string[]; needs: readonly string[] }`
   - `CONTROLLER_FUNCTIONS` in `src/controller/transport/workspace-link.ts`: `const CONTROLLER_FUNCTIONS: FunctionLists`
   - `SUPERVISOR_FUNCTIONS` in `src/supervisor/supervisor.ts`: `const SUPERVISOR_FUNCTIONS: { supports: readonly string[]; needs: readonly string[] }`
-  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; functions?: FunctionLists } (and the optional fields of M2-S5-T07 and M2-S5-T08)`
+  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; onEvent?: (name: string, data: unknown) => void; onData?: (frame: Frame) => void; handlers?: LinkHandlers; catalog?: Record<string, LinkCatalogEntry>; functions?: FunctionLists } // also protocol, onStatus of M2-S5-T07, M2-S5-T08`
   - `SupervisorDeps` in `src/supervisor/supervisor.ts`: `type SupervisorDeps = { runDirectory: string; clock: Clock; ids: IdSource; parts: SupervisorPart[]; catalog?: Record<string, LinkCatalogEntry>; functions?: { supports: readonly string[]; needs: readonly string[] } }`
 - Uses:
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)` (M2-S5-T09)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; close(): void; setRules(rules: ProtocolRules): void; setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } // also constructor, request, sendData, receive of M2-S5-T03, M2-S5-T08` (M2-S5-T09)
   - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: LinkDeps); start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; sendData(frame: Frame): Outcome<true, "too_large" | "not_open"> }` (M2-S5-T07)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
@@ -728,7 +728,7 @@ Expected: `8 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: LinkDeps); start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; sendData(frame: Frame): Outcome<true, "too_large" | "not_open"> }` (M2-S5-T07)
-  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; functions?: FunctionLists } (and the optional fields of M2-S5-T07 and M2-S5-T08)` (M2-S5-T09b)
+  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; onEvent?: (name: string, data: unknown) => void; onData?: (frame: Frame) => void; handlers?: LinkHandlers; catalog?: Record<string, LinkCatalogEntry>; functions?: FunctionLists } // also protocol, onStatus of M2-S5-T07, M2-S5-T08` (M2-S5-T09b)
   - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer }` (M2-S5-T07)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
@@ -780,10 +780,10 @@ Expected: `11 pass`, `0 fail`; `2 pass`, `0 fail` on the target `podman@local`; 
 - Gives:
   - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }`
   - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void }`
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)`
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07`
 - Uses:
   - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: LinkDeps); start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; sendData(frame: Frame): Outcome<true, "too_large" | "not_open"> }` (M2-S5-T07)
-  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; functions?: FunctionLists } (and the optional fields of M2-S5-T07 and M2-S5-T08)` (M2-S5-T09b)
+  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; onEvent?: (name: string, data: unknown) => void; onData?: (frame: Frame) => void; handlers?: LinkHandlers; catalog?: Record<string, LinkCatalogEntry>; functions?: FunctionLists } // also protocol, onStatus of M2-S5-T07, M2-S5-T08` (M2-S5-T09b)
 
 **Goal.** Each client of a terminal learns one time that the controller closed the link.
 
@@ -830,13 +830,13 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `LinkCatalogEntry` in `src/shared/link/catalog.ts`: `type LinkCatalogEntry = { sender: "controller" | "supervisor"; seconds: number | "event"; roomSeconds?: number; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }` (M2-S5-T02)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
-  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; functions?: FunctionLists } (and the optional fields of M2-S5-T07 and M2-S5-T08)` (M2-S5-T09b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
+  - `LinkDeps` in `src/controller/transport/workspace-link.ts`: `type LinkDeps = { open: () => ByteProcess; clock: Clock; onEvent?: (name: string, data: unknown) => void; onData?: (frame: Frame) => void; handlers?: LinkHandlers; catalog?: Record<string, LinkCatalogEntry>; functions?: FunctionLists } // also protocol, onStatus of M2-S5-T07, M2-S5-T08` (M2-S5-T09b)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `requestController` in `src/supervisor/supervisor.ts`: `requestController(supervisor: Supervisor, method: string, params: unknown): Promise<Outcome<unknown, RequestReason>>` (M2-S5-T05)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)` (M2-S5-T09)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; close(): void; setRules(rules: ProtocolRules): void; setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } // also constructor, request, sendData, receive of M2-S5-T03, M2-S5-T08` (M2-S5-T09)
 
 **Goal.** Requests go in both directions on one link, and the controller refuses each supervisor request that is not permitted.
 
@@ -884,7 +884,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void }` (M2-S5-T05)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `TerminalDetails` in `src/shared/link/schemas.ts`: `type TerminalDetails = { terminal: string; cols: number; rows: number; state: "running" | "ended"; exitCode: number | null }` (M2-S5-T02b)
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)` (M2-S5-T09)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; close(): void; setRules(rules: ProtocolRules): void; setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } // also constructor, request, sendData, receive of M2-S5-T03, M2-S5-T08` (M2-S5-T09)
   - `Frame` in `src/shared/link/frames.ts`: `type Frame = { kind: 0 | 1 | 2 | 3 | 4 | 5; channel: number; payload: Uint8Array }` (M2-S5-T01)
 
 **Goal.** A program runs in a terminal of the supervisor, and a link gets the present screen and the new output.
@@ -934,11 +934,11 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/transport/terminal-clients.ts`; change `src/controller/transport/terminal-clients.test.ts`; change `src/controller/transport/workspace-link.ts`; change `tests/e2e/link.test.ts`
 - Gives:
   - `TerminalConnection` in `src/controller/transport/terminal-clients.ts`: `type TerminalConnection = { input(bytes: Uint8Array): void; detach(): Promise<void> }`
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void } (and the members of M2-S5-T10b)`
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void }`
 - Uses:
   - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }` (M2-S5-T10b)
   - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void }` (M2-S5-T10b)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
   - `workspaceLink` in `src/controller/transport/workspace-link.ts`: `workspaceLink(engine: HostEngine, container: string, workspaceId: string, deps: Omit<LinkDeps, "open" | "handlers"> & { handle?: SupervisorRequestHandler }): WorkspaceLink` (M2-S5-T11)
   - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals implements SupervisorPart { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void> }` (M2-S5-T12)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
@@ -991,7 +991,7 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail` on the target `podman@local`; e
   - `StateEvent` in `src/shared/link/schemas.ts`: `type StateEvent = { instance: string; revision: number; changes: { set: Record<string, unknown>; removed: string[] } }` (M2-S5-T02b)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `Supervisor` in `src/supervisor/supervisor.ts`: `type Supervisor = { instance: string; session(): LinkSession | undefined; stop(): Promise<void> }` (M2-S5-T05)
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)` (M2-S5-T09)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; close(): void; setRules(rules: ProtocolRules): void; setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } // also constructor, request, sendData, receive of M2-S5-T03, M2-S5-T08` (M2-S5-T09)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** The supervisor sends each change of its terminals and ports, and the full status in `hello`.
@@ -1045,7 +1045,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `StateEvent` in `src/shared/link/schemas.ts`: `type StateEvent = { instance: string; revision: number; changes: { set: Record<string, unknown>; removed: string[] } }` (M2-S5-T02b)
   - `workspaceLink` in `src/controller/transport/workspace-link.ts`: `workspaceLink(engine: HostEngine, container: string, workspaceId: string, deps: Omit<LinkDeps, "open" | "handlers"> & { handle?: SupervisorRequestHandler }): WorkspaceLink` (M2-S5-T11)
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void } (and the members of M2-S5-T10b)` (M2-S5-T12b)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void }` (M2-S5-T12b)
 
 **Goal.** The controller knows the terminals and ports of a workspace, and uses no value that it did not check.
 
@@ -1095,7 +1095,7 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail` on the target `podman@local`; e
 - Uses:
   - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void }` (M2-S5-T05)
   - `KernelReportSource` in `src/controller/containers/kernel-report.ts`: `type KernelReportSource = (container: string) => Promise<Outcome<KernelStatus, string>>` (M2-S2-T06)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
   - `workspaceLink` in `src/controller/transport/workspace-link.ts`: `workspaceLink(engine: HostEngine, container: string, workspaceId: string, deps: Omit<LinkDeps, "open" | "handlers"> & { handle?: SupervisorRequestHandler }): WorkspaceLink` (M2-S5-T11)
   - `parseKernelStatus` in `src/shared/kernel-status.ts`: `parseKernelStatus(text: string): Outcome<KernelStatus, "bad_status">` (M2-S2-T06)
   - `execKernelReport` in `src/controller/containers/kernel-report.ts`: `execKernelReport(engine: HostEngine): KernelReportSource` (M2-S2-T06)
@@ -1159,8 +1159,8 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; `3 pass`, `0 fail` on the targ
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `openHostStream` in `src/controller/transport/host-command.ts`: `openHostStream(route: HostRoute, argv: readonly string[]): ByteProcess` (M2-S5-T06b)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void } (and the members of M2-S5-T10b)` (M2-S5-T12b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void }` (M2-S5-T12b)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
 
 **Goal.** One script shows the supervisor, the link and a terminal.
