@@ -276,6 +276,7 @@ A price in the catalog is for a key. Usage tells why it does not apply to a plan
 - **HRN-5** If a task prompt starts with a hyphen, the controller must give it as text and not as an option.
 - **HRN-6** The controller must start each harness without the update function of the harness.
 - **HRN-7** If a harness definition has no structured source, each client must show this fact before a person selects the harness.
+- **HRN-66** When a person selects a harness, the client must tell that the person accepts the terms of its maker.
 - **HRN-64** The controller must refuse a harness without a structured source for an orchestrator and for a task of an orchestrator.
 - **HRN-65** The controller must refuse a built-in definition without complete status fixtures for an orchestrator and its tasks.
 
@@ -372,6 +373,7 @@ A test package registry is a server that gives the packages and the version numb
 | HRN-5 | Start an agent with the task prompt `--help me with the tests`. Make sure that the harness gets this text as its task. |
 | HRN-6 | Offer a newer version to a harness in a test container. Make sure that the version of its program does not change. |
 | HRN-7 | Add a custom definition without a status interface. Open the selection of a harness. Make sure that the fact is there. |
+| HRN-66 | In each client, select a harness for a new project. Make sure that the client tells that the maker of the harness has terms and that the person accepts them. |
 | HRN-64 | Select a harness without a structured source for the orchestrator, and then in `mindhead spawn`. Make sure that the controller refuses the two with the cause. Start the same harness as a person. Make sure that it starts. |
 | HRN-65 | Remove one status fixture from a built-in definition, without a statement about it. Plan a task with this harness. Make sure that the controller refuses it. |
 | HRN-8 | Write one good and one bad custom definition. Start an agent with a built-in definition and one with the good definition. Make sure that the two agents work. |

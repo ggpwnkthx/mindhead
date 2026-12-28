@@ -19,7 +19,7 @@ This specification includes:
 - the upgrade of Mindhead when workspaces run
 - the backup, the recovery from a backup and the machine move
 - the uninstallation, with the objects on hosts
-- the releases: versions, change lists, checksums and signatures
+- the releases: versions, change lists, checksums, signatures and license texts
 - the commands for these operations.
 
 This specification does not include:
@@ -33,7 +33,8 @@ This specification does not include:
 - the records and the stored files in detail. Refer to DAT-9 and DAT-34 of Data model.
 - the supported platforms. Refer to PRD-27 to PRD-33 of Product definition.
 - the logs. Refer to DGN-1 to DGN-15, DGN-45 to DGN-48 and DGN-50 of Diagnostics.
-- packages for the package managers of operating systems. No specification includes them.
+- the license, the price and the conditions for an external part. Refer to PRD-42 to PRD-46 of Product definition.
+- packages for the package managers of operating systems. They are not in the first complete case, and no specification includes them. A person installs Mindhead from a release or from source.
 
 ## 3. Terms
 
@@ -123,6 +124,10 @@ This specification does not include:
 | passphrase | Secret text that a person types and from which a program makes an encryption key. |
 | machine-move mark | The record in a store that tells that a different machine controls the workspaces. |
 | view preference | A choice of a person about the display, for example the width of a panel. |
+| external part | A program, a file or an image of a different maker that a release contains or that an image build downloads. |
+| license | The conditions of a maker for the use, the copies and the changes of a program. |
+| license notice | The part of a release that lists each external part with its license. |
+| MIT license | A license that permits use, copies, changes and distribution without payment. Each copy must contain the text of the license. |
 
 ## 4. Concepts
 
@@ -285,7 +290,15 @@ It tells the person how to delete these values, and the window deletes them when
 
 ### 4.9 A release
 
-A release has a product version, one program file for each platform, a change list, a checksum file and a signature.
+A release has these parts:
+
+- a product version
+- one program file for each platform
+- a change list
+- a checksum file and a signature
+- the text of the MIT license
+- a license notice.
+
 A checksum lets a person find a damaged or changed download.
 A signature shows that the checksum file comes from the project and not from a different person.
 
@@ -303,6 +316,10 @@ A second build of the same revision does not always give the same bytes.
 The first complete case does not need this property. The package list of INS-5 is the base for it.
 The change list tells a person before an upgrade what the upgrade changes.
 The most important parts of the change list are a new schema version, a new protocol version and a corrected security fault.
+
+The license notice lists the external parts in two groups: the parts in the release, and the parts that an image build downloads.
+The project does not distribute the second group. The host of the person gets these parts directly from their makers.
+A harness that a person defines and an image that a person selects are not external parts of Mindhead.
 
 ## 5. Requirements
 
@@ -372,6 +389,10 @@ The most important parts of the change list are a new schema version, a new prot
 - **INS-40** The change list must name each corrected security fault and the oldest release from which a direct upgrade is possible.
 - **INS-41** The project must make a release only from a revision for which the automatic run passed.
 - **INS-42** The controller must not download or install a new release of Mindhead by itself.
+- **INS-64** Each release must contain the text of the MIT license.
+- **INS-65** Each release must contain a license notice that lists each external part with its maker and its license.
+- **INS-66** The license notice must tell for each external part if the release contains it or an image build downloads it.
+- **INS-67** If the license of an external part is not known, the build service must stop the build of the release.
 
 ### Uninstallation
 
@@ -452,6 +473,10 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
 | INS-40 | Read the change list of a release that corrects a security fault. Make sure that it names the fault and the oldest release for a direct upgrade. |
 | INS-41 | For a release, find the automatic run of its revision. Make sure that it passed. |
 | INS-42 | Publish a newer release in a stand-in location. Run the controller for 24 hours. Make sure that the program file stays the same. |
+| INS-64 | List the files of a release. Compare its license text with the published text of the MIT license. Make sure that the conditions are the same. |
+| INS-65 | List the packages and the files of different makers in a release. Build each image and list its downloads. Make sure that the license notice has each of them, with its maker and its license. |
+| INS-66 | Compare the two groups of the license notice with the lists of the procedure for INS-65. Make sure that each external part is in the correct group. |
+| INS-67 | Add a package without a license to the source. Start the build of a release. Make sure that the build fails, names the package and makes no release. Repeat with a new download in an image definition. |
 | INS-43 | Start the uninstallation with two hosts and three workspaces. Make sure that the list comes before the first delete and names each object of each host and each directory. |
 | INS-44 | Put an unreadable file into a workspace. Start the uninstallation. Make sure that the volumes stay until a person gives a loss confirmation. |
 | INS-45 | Remove two workspaces with work. Start the uninstallation with the option that deletes the saved work, and give no answer. Make sure that the mirrors stay. Answer, and make sure that the question gave the number 2. |

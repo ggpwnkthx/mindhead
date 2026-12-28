@@ -31,7 +31,7 @@ This specification does not include:
 - the assessment of a public skill. Refer to SKL-20 to SKL-39 and SKL-55 to SKL-63 of Skills.
 - the ports and the serial devices. Refer to PRT-7 to PRT-14 of Ports and DEV-12 to DEV-17 of Devices.
 - the contents of logs and fault reports. Refer to DGN-5 to DGN-7, DGN-33 and DGN-50 of Diagnostics.
-- the security of the machine of the person, of a model service and of a git host. No specification includes them.
+- the security of the machine of the person and its operating system, of a model service and of a git host. No specification includes them.
 
 ## 3. Terms
 

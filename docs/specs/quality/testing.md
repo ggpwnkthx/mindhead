@@ -21,6 +21,7 @@ This specification includes:
 - the integrity check of the downloads of the image builds
 - the status page.
 
+It does not include the steps of the real-model test. Section 4.8 of Product definition gives them.
 It does not include the behavior that the tests examine.
 These specifications give that behavior:
 
@@ -87,6 +88,8 @@ These specifications give that behavior:
 | screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
 | digest | A value that identifies the exact contents of an image. |
 | release | A version of Mindhead that the project publishes for persons. |
+| real-model test | A test in which a harness does complete turns with a real model of a model service. |
+| project owner | The person who makes the final decisions about the product and its releases. |
 
 ## 4. Concepts
 
@@ -239,6 +242,11 @@ Table 1: The start of each suite
 A person can start each suite at all other times.
 INS-41 of Installation permits a release only from a revision for which the automatic run passed.
 
+The real-model test is not in table 1, because it needs accounts that cost money.
+The project does it by hand before each release, with accounts of the project owner.
+An automatic run of the real-model test is not in the first complete case.
+PRD-33, PRD-41 and PRD-47 of Product definition give the requirements.
+
 ### Downloads of the image builds
 
 Mindhead builds its images on the host that uses them.
@@ -385,6 +393,7 @@ HRN-19 of Harnesses gives the tests that a new harness version must pass before 
 - **TST-50** The status page must not say that the product lacks a function that the product has.
 - **TST-33** The status page must state on which systems and engines the project did the end-to-end tests.
 - **TST-49** The status page must give the date of each test result that it reports.
+- **TST-65** The status page must give the date and the result of the newest real-model test of each harness.
 - **TST-34** If a test used a stand-in for a real service or harness, the status page must tell this.
 - **TST-35** The status page must list the parts and systems that the project did not try.
 
@@ -435,4 +444,5 @@ HRN-19 of Harnesses gives the tests that a new harness version must pass before 
 | TST-48, TST-63 | Approve a harness version. Change the package and the integrity value on a test package registry. Build on a second host. The build stops. |
 | TST-64 | Remove the integrity value from the answer of the test package registry. No agent gets that version, and no build starts for it. |
 | TST-32, TST-33, TST-34, TST-35, TST-49 | Read the status page. It has these lists and statements, and each test result has a date. |
+| TST-65 | Compare the status page with the record of the last real-model test of each harness. The date and the result are the same. |
 | TST-50 | Try each function that the status page calls absent. The product does not have it. |

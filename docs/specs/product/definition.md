@@ -19,17 +19,17 @@ This specification includes:
 - the external systems, with what Mindhead needs from each one and what it cannot assume
 - the supported platforms and the support levels
 - the first complete case
+- the license and the price of the product
 - the relation between the use cases and the other specifications.
 
 This specification does not include:
 
 - the requirements of each use case. Table 7 gives the specifications that have them.
 - the assets, the adversaries and the trust boundaries. Refer to THR-2 to THR-41 of Threat model.
-- how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-63 of Installation.
+- how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-67 of Installation.
 - the limits of time and capacity. Refer to PRF-1 to PRF-40 of Performance.
-- the tests and the status page. Refer to TST-1 to TST-64 of Tests.
-- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-65 of Harnesses.
-- the price of the product and its license. No specification includes them.
+- the tests and the status page. Refer to TST-1 to TST-65 of Tests.
+- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-66 of Harnesses.
 
 ## 3. Terms
 
@@ -127,6 +127,11 @@ This specification does not include:
 | release check | The automatic contact that reads the newest product version from the release location. |
 | main version | The first number of a version. |
 | encrypted route | A connection with encryption, from a program of the person, between a client on a different machine and the server. |
+| external part | A program, a file or an image of a different maker that a release contains or that an image build downloads. |
+| license | The conditions of a maker for the use, the copies and the changes of a program. |
+| license notice | The part of a release that lists each external part with its license. |
+| MIT license | A license that permits use, copies, changes and distribution without payment. Each copy must contain the text of the license. |
+| project owner | The person who makes the final decisions about the product and its releases. |
 
 ## 4. Concepts
 
@@ -258,6 +263,8 @@ A person who reads this list knows what to get from a different product.
 - Mindhead has no application for phones. A phone uses the window in a browser.
 - Mindhead does not protect a host against a fault in its kernel. Refer to Threat model.
 - Mindhead does not work on a project without a git repository.
+- Mindhead is not a paid product. The person pays only for the services and the machines that the person selects.
+- Mindhead has no packages for the package managers of operating systems in the first complete case. A person installs it from a release or from source.
 
 ### 4.7 The external systems
 
@@ -355,9 +362,31 @@ The real-model test of a harness has these steps, each with a real model:
 
 The real-model test and the level tests of a git host need paid accounts at real services.
 A person of the project starts these tests by hand before each release and records the results.
-An automatic run with accounts that have a cost limit can later do the same tests.
+The accounts belong to the project owner.
+An automatic run of these tests is not in the first complete case, and no release waits for it.
+It needs accounts with a cost limit, and only the project owner can give them.
 
-### 4.9 How the other specifications come from this one
+### 4.9 The license and the price
+
+The license of Mindhead is the MIT license.
+It lets each person use, copy, change and distribute Mindhead without payment.
+Thus Mindhead has no price.
+
+Mindhead uses external parts, and each one has a license of its own.
+There are two groups of external parts:
+
+- A release contains some external parts, for example libraries. The project distributes them.
+- An image build downloads the others from their makers to the host of the person. The harnesses are in this group. The project does not distribute them.
+
+The license of a harness can prohibit distribution by other persons. Such a harness can only be in the second group.
+The person accepts the terms of the maker of a harness, and HRN-66 of Harnesses tells the person this fact.
+INS-64 to INS-67 of Installation give the license texts in a release.
+
+A model service, a git host and a supplier of remote machines can ask for money.
+The person has a contract with each of them, and Mindhead has no part in it.
+Usage gives the amounts of money that the clients show.
+
+### 4.10 How the other specifications come from this one
 
 Each use case needs requirements. Table 7 gives the specifications that have them.
 A specification can serve many use cases. Glossary terms and design rules apply to all of them.
@@ -449,8 +478,21 @@ Table 7: From a use case to its specifications
 - **PRD-31** The controller must use a `supported` harness as the default harness of a new project.
 - **PRD-32** The controller must not give a task of an orchestrator to an `experimental` harness unless the person permitted that harness.
 - **PRD-33** The real-model test must use a real model of a model service and no stand-in for the model.
-- **PRD-35** The status page must list each item with its support level and the date of its level tests.
-- **PRD-41** Before each release, the project must run the real-model test and the level tests of GitHub with real accounts.
+- **PRD-35** The status page must list each item with its support level and the date and result of its level tests.
+- **PRD-41** Before each release, the project must do the real-model test and the level tests of GitHub by hand.
+- **PRD-47** The project must do the tests of PRD-41 with accounts of the project owner at the real services.
+
+### License and price
+
+- **PRD-42** The project must publish each release under the MIT license.
+- **PRD-43** The project must not ask for a payment for a release or for a function of Mindhead.
+- **PRD-44** The project must put an external part into a release only if its license permits distribution with an MIT product.
+- **PRD-45** An image build must download an external part only if its license lets the person download and use it.
+- **PRD-46** When a person selects one of these, the client must tell that Mindhead does not include its costs:
+
+  - a model service
+  - a git host
+  - a remote host.
 
 ### Relation to the other specifications
 
@@ -503,6 +545,12 @@ The other procedures use a test engine and stand-ins for the external systems, u
 | PRD-31 | Add a new project with no settings. Make sure that its default harness is `supported`. |
 | PRD-32 | Let a scripted orchestrator select an `experimental` harness for a task. Make sure that the controller refuses. Permit the harness in the project settings. Make sure that the task starts. |
 | PRD-33 | Examine the record of the real-model test. Make sure that the requests went to the address of the model service and that no stand-in answered. |
-| PRD-35 | Compare the status page with the list of the procedure for PRD-27. Make sure that each item is there with its level and a date. |
-| PRD-41 | Examine the records of a release. Make sure that the real-model test and the level tests of the git host have a result for the revision of that release. Make sure that the requests went to the real services. |
+| PRD-35 | Compare the status page with the list of the procedure for PRD-27. Make sure that each item is there with its level, a date and a result. |
+| PRD-41 | Examine the records of a release. Make sure that the real-model test has a result for the revision of that release. Make sure that the level tests of the git host also have one. Make sure that each record names the person who did the test. |
+| PRD-47 | Examine the records of the procedure for PRD-41. Make sure that the requests went to the real services. Make sure that each account belongs to the project owner. |
+| PRD-42 | Read the text of a release and its license. Make sure that the two name the MIT license and no other license for Mindhead. |
+| PRD-43 | Get a release from the release location and do each use case of table 2. Make sure that no step asks for a payment to the project or for a license key. |
+| PRD-44 | Read the license notice of a release. For each external part that the release contains, compare its license with the conditions for distribution with an MIT product. Make sure that each license permits it. |
+| PRD-45 | List the downloads of each image build. For each external part, read the terms of its maker. Make sure that they let a person download and use the part. |
+| PRD-46 | In each client, select a model service, a git host and a remote host. Make sure that each client tells each time that Mindhead does not include the costs. |
 | PRD-36 | For each use case, read the specifications that table 7 names. Make sure that each step of the example has a requirement in one of them. |
