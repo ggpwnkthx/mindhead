@@ -1,34 +1,37 @@
-# The controller, the supervisor and the window
+# Components
 
-Group: As-built
+Domain: Controller
 Identifier: CMP
 
 ## 1. Purpose
 
-Mindhead has three components that run at different places and end at different times.
-This specification tells you the responsibilities of each component and the limits between them.
-It also tells you how the agents continue without a controller or a window.
+Mindhead uses three components so that an agent can continue when the person closes the window or stops the controller.
+This specification gives the responsibilities of each component and the rules for their connections.
 
 ## 2. Scope
 
 This specification includes:
 
 - the responsibilities of the controller, the supervisor and the window
-- the component that can start a connection to each other component
-- the behavior when the controller or the window goes away
-- the discovery of workspaces from container labels.
+- server access and the start and end of connections
+- the discovery of workspaces from container labels
+- the protection of temporary containers on a shared host.
 
 These subjects are in other specifications:
 
-- commands to an engine and the frame protocol: `as-built/transport.md`
-- containers and the audit: `as-built/isolation.md`
-- the nested engine: `as-built/nested-engine.md`
-- network access: `as-built/egress.md`
-- the delivery of text to an agent: `as-built/delivery.md`
-- logins: `as-built/logins.md`
-- the internal structure of the store, and the owner of a workspace: `target/store.md`
-- the states of a workspace: `target/lifecycle.md`
-- the state in the window: `target/client-state.md`.
+- commands to hosts and the link protocol, in TRN-1 and TRN-27 through TRN-42 of Transport
+- container isolation and the workspace mounts, in ISO-1 through ISO-20 of Containers
+- the nested engine, in NST-1 through NST-5 of Nested engine
+- workspace network access, in EGR-1 through EGR-4 of Network access
+- the delivery of text to an agent, in DLV-1 through DLV-4 of Delivery
+- the storage of account data and secrets, in LGN-1 and LGN-2 of Logins
+- store changes, in STO-1 through STO-11 of Store
+- ownership, adoption and takeover, in STO-30 through STO-41 and STO-43 of Store
+- workspace states and label permissions, in LFC-1 through LFC-4 and LFC-34 through LFC-36 of Lifecycle
+- the full state and later updates, in CLS-1 and CLS-2 of Client state.
+
+The procedure to assess a skill is outside this specification.
+No specification gives that procedure.
 
 ## 3. Terms
 
@@ -38,190 +41,252 @@ These subjects are in other specifications:
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 | window | The Mindhead user interface in a browser tab. |
 | server | The HTTP server in the controller process. It serves the window and the CLI. |
+| HTTP | The Hypertext Transfer Protocol. |
 | CLI | The `mindhead` command on the machine of the person. |
+| API | Application programming interface. Here it is the set of operations that clients request through the server. |
+| WebSocket | A connection that carries messages in both directions after the initial HTTP request. |
+| server token | A secret value that gives a client access to the server. |
+| sign-in code | A temporary value that a client exchanges for the server token. |
+| demo mode | The mode that uses sample data for the product. |
+| server contact file | A private file in the state directory of the controller that contains the address and the server token. |
+| local storage | The browser storage that keeps values for a site after the window closes. |
 | agent command | The `mindhead` command in a workspace. |
+| agent request | A request that an agent sends to the controller through the supervisor. |
 | client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
 | workspace | The containers, the volumes and the network of one agent. |
+| workspace status | The data from the supervisor about the agent, terminals, ports and repository. |
+| active workspace | A workspace that is not archived and has a main container that runs. |
 | host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
 | engine | Podman or Docker on a host. |
-| nested engine | The rootless Podman service of one workspace. |
 | main container | The container of a workspace that runs the supervisor and the agent. |
 | link | The data connection between the controller and one supervisor. |
+| socket | A communication endpoint for a service. |
+| Unix socket | A socket that processes on the same system can open by path. |
 | store | The database in which the controller keeps its records. |
+| record | One item in the store, with a kind and an identifier. |
 | mirror | The git repository of a project that the controller keeps on its machine. |
+| origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
 | label | A name and a value that the engine keeps on a container. |
 | adoption | The operation that makes a record in the store for a workspace that the controller finds on a host. |
+| owner | The one controller that has permission to control a workspace. |
+| controller identifier | The value that identifies one controller and its store. |
+| takeover | The operation that makes a controller the owner of a workspace that it did not own. |
 | harness | The program that connects a model to its tools, for example Claude Code or Codex. |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | orchestrator | The agent that divides a goal into tasks, plans them and examines the results. |
-| task | A unit of work for an agent. |
 | task prompt | The first text that an agent gets. It gives the task. |
-| audit | The set of checks that the controller does on the containers of a workspace. |
 | room | A temporary container for sign-in or renewal. |
-| agent request | A request that an agent sends to the controller through the supervisor. |
-| lease | An ownership that ends at a specified time if the owner does not renew it. |
+| assessment container | A temporary container for the assessment of a skill. |
+| skill | A separate set of instructions and files for a specific operation. |
 | repository | The git repository of the workspace, in `/workspace`. |
 | full state | A complete copy of the state that the server sends to a window. |
+| revision | A value that identifies a version of the state. |
+| update | A message with the changes between two revisions. |
 
-## 4. Requirements
+## 4. Concepts
+
+### Components and data
+
+The controller runs on the machine of the person.
+It uses an engine on that machine or on a remote host to operate each workspace.
+The store keeps a record for each host, project and workspace across controller restarts.
+The controller keeps the secrets and logins apart from these records, on the same machine.
+The mirror has its own copy of the commits and branches of a project.
+A push from the mirror uses the access of the person on the machine of the controller.
+
+The supervisor runs in the main container on the host.
+It owns the terminals and their processes, so a break in a connection does not end the agent.
+A terminal attachment gives a client the current screen and then the new output.
+The process and its screen stay with the supervisor after the last client detaches.
+The engine restart policy `unless-stopped` lets the engine restart the main container after a restart of the engine.
+An explicit stop keeps the main container stopped.
+
+The window runs in a browser tab.
+It moves input from the person to the server and displays state from the server.
+The full state gives the window a complete view before updates apply changes to that view.
+The browser can keep view preferences in local storage for a later tab on the same site.
+
+### Server access
+
+The server runs in the controller process and serves the window and the CLI.
+It accepts API requests over HTTP. It uses WebSockets for state and terminal data.
+The default listen address is the loopback address `127.0.0.1`, and the default port is `4310`.
+Demo mode uses sample data and has no connection to a real controller.
+
+The server token identifies a client with access to the operations of the controller.
+The controller keeps the token in private configuration data so a window can reconnect after a restart.
+The server also puts its address and token in the server contact file for the local CLI.
+API requests carry the token in the `Authorization` header with the prefix `Bearer `.
+For a WebSocket, the client offers `mindhead` and then the token as the two subprotocol values.
+
+A sign-in link carries a sign-in code in its `#code=` fragment.
+The code gives access for one exchange, so the link contains no server token.
+The CLI can get a new code through an authenticated call to `login.code`.
+The browser sends the code to `POST /login` and gets the token if the code is valid.
+The server can refuse a request without any change to the process or the other connections.
+
+### Link and agent requests
+
+The controller uses the standard input and output of an engine command to open the link.
+The command connects the controller to the supervisor without a network port in the workspace.
+The link carries requests in both directions and also carries status notices and terminal data.
+The controller first sends `hello` to get a report from the supervisor.
+The report includes the workspace name and the initial workspace status.
+
+Workspace status has data about these items:
+
+- the agent and its state
+- the terminals and their sizes
+- the ports with services that listen
+- the changes in the repository.
+
+The Unix socket at `/run/mindhead/guest.sock` gives the agent command a local path to the supervisor.
+For an operation that needs the controller, the supervisor sends an agent request over the link to the owner.
+If the link is down, the supervisor waits for the owner to connect before it sends the request.
+
+The agent can change the workspace status that the controller receives.
+The controller checks data types and ranges.
+It drops invalid entries and removes control characters from status messages.
+The controller uses `none` for an unknown agent state.
+It omits a port of `0` from the port list.
+
+### Discovery and ownership
+
+The engine keeps labels on containers even if the controller stops or loses its store.
+The label `mindhead.managed=1` identifies containers that Mindhead manages.
+A main container has `mindhead.role=workspace` and a workspace identifier in `mindhead.workspace`.
+The `mindhead.config` label contains the workspace and project data for discovery.
+The project data identifies the repository source, and the workspace data identifies the branch, base commit and harness.
+
+These checks identify data that a controller can use for discovery:
+
+- A workspace or project identifier has 6 to 32 characters from `a-z` and `0-9`.
+- The workspace identifier in `mindhead.config` agrees with `mindhead.workspace`.
+- The project source has one of these forms:
+  - an absolute path without a null character or newline
+  - a git URL with a scheme from this list and a nonempty part after `://` without white space:
+    - `http`
+    - `https`
+    - `ssh`
+    - `git`
+  - an SSH source of the form `user@host:path` with no white space.
+- A workspace name has 1 to 40 lowercase letters, digits or hyphens.
+- A workspace name starts and ends with a letter or digit and has no adjacent hyphens.
+- A branch name starts with a letter, digit or underscore and has at most 201 characters.
+- The other branch characters are letters, digits or characters from `_./-`.
+- The branch name contains none of `..`, `//` or `/.`, and ends in neither `/` nor `.`.
+- No part of the branch name ends in `.lock`.
+- A base commit has 40 to 64 lowercase hexadecimal digits.
+- The controller knows the harness.
+
+Adoption gives the controller a local record for a workspace that it finds.
+An active workspace can have a different owner, whose permission does not come from the configuration label.
+A takeover transfers control to a new owner.
+A room or assessment container is temporary and belongs to the controller that makes it.
+The controller identifier lets a controller distinguish its temporary containers from those of other controllers on the same host.
+
+## 5. Requirements
 
 ### The controller
 
 - **CMP-1** The controller must keep the records of hosts, projects and workspaces in its store.
 - **CMP-2** The controller must keep the secrets and logins of the person on the machine of the person.
 - **CMP-3** The controller must push project branches to the origin from its mirror.
-- **CMP-4** For each API method other than `login.code`, the server must call the controller.
+- **CMP-4** Outside demo mode, the server must send each valid API call other than `login.code` to the controller.
 
 ### The supervisor
 
 - **CMP-5** The supervisor must own the terminals of its workspace and their processes.
-- **CMP-6** When a controller attaches to a terminal, the supervisor must send the current screen.
-- **CMP-7** The supervisor must send changes of agent status, terminals, ports and repository to the controller.
+- **CMP-6** When the controller attaches to a terminal, the supervisor must send the current screen.
+- **CMP-7** The supervisor must send each change in workspace status to the controller.
 - **CMP-8** The supervisor must listen for connections on the Unix socket `/run/mindhead/guest.sock`.
-- **CMP-9** The agent command must send its requests to the supervisor through this socket.
-- **CMP-10** The controller must clean the status data from a supervisor before it uses the data.
+- **CMP-9** The agent command must send its requests to the supervisor through the Unix socket of CMP-8.
+- **CMP-10** The controller must apply the workspace status checks in section 4 before it uses data from a supervisor.
 
 ### The window and the server
 
 - **CMP-11** If the person gives no listen address, the server must listen only on `127.0.0.1`.
-- **CMP-12** Outside demo mode, the server must refuse an API call without the correct token.
-- **CMP-13** Outside demo mode, the server must refuse a WebSocket without the correct token.
-- **CMP-14** A sign-in code must work only one time and for a maximum of 10 minutes.
-- **CMP-15** The server must send the full state when a window connects and after each state change.
+- **CMP-12** Outside demo mode, the server must refuse an API call without the correct server token.
+- **CMP-13** Outside demo mode, the server must refuse a WebSocket without the correct server token.
+- **CMP-14** The server must accept each sign-in code at most one time and only for 10 minutes after issue.
 - **CMP-16** The window must get the state of hosts, projects and workspaces from the server.
 - **CMP-17** The window must keep its view preferences in the local storage of the browser.
+- **CMP-37** Outside demo mode, the server must refuse API and WebSocket access if its token is absent or empty.
+- **CMP-38** The server must continue to serve other requests after an error in one request.
 
-### Which component starts a connection
+CLS-1 and CLS-2 of Client state give the rules for the full state and subsequent updates.
+STO-42 of Store gives the rule for a fault in one record.
 
-- **CMP-18** The controller must start each link, and the supervisor must not start one.
-- **CMP-19** On an open link, the controller and the supervisor must each be able to send requests.
-- **CMP-20** The window must start each connection to the server.
-- **CMP-21** The CLI must read the address and token of a server from `server.json`.
-- **CMP-22** If no controller connects in 15 seconds, the supervisor must fail the agent command.
+### Start of connections
 
-### The controller or the window goes away
+- **CMP-18** The controller must start each link.
+- **CMP-19** On an open link, the controller and the supervisor must each accept requests from the other.
+- **CMP-20** The window must start each of its connections to the server.
+- **CMP-21** The CLI must read the address and the server token from the server contact file.
+- **CMP-22** If the owner does not connect in 15 seconds, the supervisor must return an error to the agent command.
+
+### Loss of connections
 
 - **CMP-23** When the controller stops, it must not stop the workspaces.
 - **CMP-24** When a link closes, the supervisor must keep the terminals and their processes.
 - **CMP-25** When a window closes a terminal socket, the controller must not end the terminal.
-- **CMP-26** When a link opens again, the controller must attach again each terminal that a client uses.
+- **CMP-26** When a link opens again, the controller must attach each terminal that a client still uses.
 - **CMP-27** The controller must create the main container with the restart policy `unless-stopped`.
 
 ### Discovery of workspaces
 
-- **CMP-28** The controller must write the workspace record and the project record in a label of the main container.
-- **CMP-29** The controller must not write the task prompt in that label.
+STO-37, STO-40, STO-41 and STO-43 of Store give the rules for adoption and control.
+
+- **CMP-28** The controller must put the workspace and project data for discovery in the `mindhead.config` label of the main container.
+- **CMP-29** The controller must not put the task prompt in the `mindhead.config` label.
 - **CMP-30** When a host comes online, the controller must list the containers with `mindhead.managed=1`.
-- **CMP-31** If a main container has no record in the store, the controller must adopt it from its label.
-- **CMP-32** If a label does not pass the checks, the controller must not adopt the workspace.
-- **CMP-33** The controller must not let a label of an unknown project set the publish mode `allow`.
-- **CMP-34** The controller must not give an adopted project a second orchestrator.
-- **CMP-35** At the first `hello` after adoption, the controller must take a valid, unused name from the supervisor.
-- **CMP-36** When a host comes online, the controller must connect to its active workspaces.
+- **CMP-32** The controller must refuse adoption if the label data does not pass the discovery checks in section 4.
+- **CMP-33** For a project unknown to the controller, the controller must not use a label to set the publish mode `allow`.
+- **CMP-34** The controller must not use adoption to give a project a second orchestrator.
+- **CMP-35** After takeover of an adopted workspace, the controller must accept a valid, unused name from the first `hello` response.
+- **CMP-36** When a host comes online, the controller must connect to each active workspace under its control on that host.
 
-The label is `mindhead.config`.
-The checks include the identifiers, the project source, the name, the branch, the base commit and the harness.
-An active workspace in CMP-36 is not archived, and its main container runs.
-For a workspace in the store, adoption does not occur.
+### Temporary containers
 
-## 5. Verification
+- **CMP-39** The controller must remove a room or assessment container only if it can verify that it owns the container.
 
-| Requirement | Test |
+## 6. Verification
+
+Use a temporary store and a host for tests. Use a real controller.
+
+| Requirement | Procedure |
 | --- | --- |
-| CMP-1 | `tests/e2e/lifecycle.test.ts:509` shows that tasks stay after a restart |
-| CMP-2 | No test |
-| CMP-3 | No test |
-| CMP-4 | `tests/unit/server.test.ts:43` |
-| CMP-5 | No test |
-| CMP-6 | `tests/e2e/lifecycle.test.ts:332` |
-| CMP-7 | No test |
-| CMP-8 | No test |
-| CMP-9 | `tests/e2e/lifecycle.test.ts:353` |
-| CMP-10 | `tests/unit/misc.test.ts:156` |
-| CMP-11 | No test |
-| CMP-12 | `tests/unit/server.test.ts:36` |
-| CMP-13 | No test |
-| CMP-14 | `tests/unit/server.test.ts:41` shows the single use. No test for the time limit. |
-| CMP-15 | No test |
-| CMP-16 | No test |
-| CMP-17 | No test |
-| CMP-18 | No test |
-| CMP-19 | `tests/e2e/lifecycle.test.ts:353` |
-| CMP-20 | No test |
-| CMP-21 | No test |
-| CMP-22 | No test |
-| CMP-23 | `tests/e2e/lifecycle.test.ts:279` |
-| CMP-24 | `tests/e2e/lifecycle.test.ts:509` |
-| CMP-25 | `tests/e2e/lifecycle.test.ts:332` shows that output stays whole after a detach |
-| CMP-26 | No test |
-| CMP-27 | No test |
-| CMP-28 | No test |
-| CMP-29 | No test |
-| CMP-30 | No test |
-| CMP-31 | No test |
-| CMP-32 | No test |
-| CMP-33 | No test |
-| CMP-34 | No test |
-| CMP-35 | No test |
-| CMP-36 | No test |
-
-## 6. Sources
-
-| Requirement | Source |
-| --- | --- |
-| CMP-1 | `src/core/controller.ts:49`, `src/core/store.ts:88` |
-| CMP-2 | `src/core/store.ts:166`, `src/core/logins.ts:168` |
-| CMP-3 | `src/core/controller.ts:450` |
-| CMP-4 | `src/server/server.ts:68`, `src/server/server.ts:131` |
-| CMP-5 | `src/guest/supervisor.ts:87`, `src/guest/main.ts:8` |
-| CMP-6 | `src/guest/supervisor.ts:523` |
-| CMP-7 | `src/guest/supervisor.ts:97`, `src/guest/supervisor.ts:198`, `src/guest/supervisor.ts:242` |
-| CMP-8 | `src/guest/supervisor.ts:37`, `src/guest/supervisor.ts:181` |
-| CMP-9 | `src/guest/cli.ts:113`, `src/guest/supervisor.ts:368` |
-| CMP-10 | `src/core/link.ts:258`, `src/core/link.ts:320` |
-| CMP-11 | `src/server/server.ts:78` |
-| CMP-12 | `src/server/server.ts:121` |
-| CMP-13 | `src/server/server.ts:111` |
-| CMP-14 | `src/server/server.ts:84`, `src/server/server.ts:101` |
-| CMP-15 | `src/server/server.ts:172`, `src/core/controller.ts:207` |
-| CMP-16 | `src/web/store.ts:159` |
-| CMP-17 | `src/web/store.ts:15` |
-| CMP-18 | `src/core/link.ts:215`, `src/guest/supervisor.ts:181` |
-| CMP-19 | `src/core/link.ts:231`, `src/guest/supervisor.ts:464` |
-| CMP-20 | `src/server/server.ts:97` |
-| CMP-21 | `src/cli/main.ts:187`, `src/server/server.ts:201` |
-| CMP-22 | `src/guest/supervisor.ts:464` |
-| CMP-23 | `src/core/controller.ts:102`, `src/core/workspaces.ts:1534` |
-| CMP-24 | `src/guest/supervisor.ts:75`, `src/guest/supervisor.ts:192` |
-| CMP-25 | `src/server/server.ts:163`, `src/core/link.ts:153` |
-| CMP-26 | `src/core/link.ts:281` |
-| CMP-27 | `src/engine/engine.ts:55` |
-| CMP-28 | `src/core/workspaces.ts:545` |
-| CMP-29 | `src/core/workspaces.ts:536` |
-| CMP-30 | `src/core/workspaces.ts:716`, `src/engine/engine.ts:86` |
-| CMP-31 | `src/core/workspaces.ts:718`, `src/core/workspaces.ts:766` |
-| CMP-32 | `src/core/workspaces.ts:769`, `src/core/workspaces.ts:785` |
-| CMP-33 | `src/core/workspaces.ts:777` |
-| CMP-34 | `src/core/workspaces.ts:780` |
-| CMP-35 | `src/core/workspaces.ts:613` |
-| CMP-36 | `src/core/workspaces.ts:740` |
-
-## 7. Open items
-
-- **Two controllers have no owner or lease for a workspace.**
-  Each controller adopts a workspace that it does not know, at `src/core/workspaces.ts:718`.
-  Each controller then connects to it, at `src/core/workspaces.ts:747`.
-  There is no lease and no examination of the owner in `src/core/workspaces.ts:713` or `src/core/workspaces.ts:766`.
-  The supervisor sends events to all controllers, at `src/guest/supervisor.ts:242`.
-  It sends agent requests to the last controller that connected, at `src/guest/supervisor.ts:467`.
-  See `target/store.md`.
-- **A second controller removes temporary containers of the first controller.**
-  It removes each room and each assessment container that it does not know.
-  The locations are `src/core/logins.ts:711` and `src/core/assessments.ts:310`.
-- **The server has no process-level error handler.**
-  The code has no handler for `uncaughtException` or `unhandledRejection`.
-  The server command handles only `SIGINT` and `SIGTERM`, at `src/cli/main.ts:337`.
-- **An empty token file sets authentication to off.**
-  The server uses the content of the file for the token, at `src/server/server.ts:56`.
-  An empty token is equal to an absent token in the comparison, at `src/server/server.ts:74`.
-  A person who can reach the port can then use the API and the WebSockets.
+| CMP-1 | Add a host and a project. Create a workspace. Restart the controller. Confirm that all three records remain. |
+| CMP-2 | Save a login and a secret for a project on a remote host. Confirm that the controller keeps the originals locally. |
+| CMP-3 | Give a project a writable git origin. Publish a branch from a workspace. Confirm that the push comes from the mirror and updates the branch at the origin. |
+| CMP-4 | Record calls to the controller. Send a valid API call for each method. Confirm that the controller gets each call except `login.code`. |
+| CMP-5 | Open a terminal. Start a process in it. Inspect the processes in the main container. Confirm that the supervisor owns the terminal and its process. |
+| CMP-6 | Put text on a terminal screen before a client attaches. Attach the client. Confirm that the text appears without new terminal output. |
+| CMP-7 | Change each type of workspace status in turn. Confirm that each change reaches the controller. |
+| CMP-8 | Examine the Unix sockets in the main container. Confirm that the supervisor listens at `/run/mindhead/guest.sock`. |
+| CMP-9 | Record the socket connections from an agent command. Run a command that needs the controller. Confirm that it sends the request through the Unix socket of CMP-8. |
+| CMP-10 | Send a status report with an unknown agent state. Include a control character in a message. Include a port of `0`. Confirm that the controller uses `none`. Confirm that it omits the control character and the port. |
+| CMP-11 | Start the server without a listen address. Inspect its listen sockets. Confirm that it listens only on `127.0.0.1`. |
+| CMP-12, CMP-13 | Send an API request and start a WebSocket with the correct token. Repeat with an incorrect token and with no token. Confirm that only the two requests with the correct token succeed. |
+| CMP-14 | Exchange a fresh sign-in code for the token. Use the same code again. Issue a second code. Use it after 10 minutes. Confirm that only the first exchange succeeds. |
+| CMP-16 | Open a new browser session. Make a host, project and workspace available through the server. Confirm that all three appear in the window. |
+| CMP-17 | Change a view preference. Confirm that the browser stores the value in local storage. Close the tab. Open a new tab on the same site. Confirm that the preference stays. |
+| CMP-18, CMP-19 | Record both ends of a new link. Confirm that only the controller starts the link. Send a request in each direction. Confirm that each receiver accepts the request. |
+| CMP-20 | Open a window with no connections. Record its API and WebSocket connections. Confirm that the window starts each connection. |
+| CMP-21 | Start the server on a port other than the default. Run an authenticated CLI command. Confirm that the command uses the address and token from the server contact file. |
+| CMP-22 | Leave the supervisor up with no owner connection. Start an agent command that needs the owner. Confirm that the supervisor returns an error when the 15-second wait ends. |
+| CMP-23 | Start a workspace. Record the container identifier and the process identifier of the agent. Stop the controller. Confirm that the same container and agent process continue to run. |
+| CMP-24 | Break the link with a process active in a terminal. Connect again. Confirm that the same terminal and process still run. |
+| CMP-25 | Close the terminal socket in one window with a process active in the terminal. Attach to the same terminal from another window. Confirm that the same process still runs. |
+| CMP-26 | Break the link with a client still attached to a terminal. Restore the link. Confirm that the same client receives the screen and new output without a new attach request. |
+| CMP-27 | Create a workspace. Read the restart policy of its main container from the engine. Confirm that the value is `unless-stopped`. |
+| CMP-28, CMP-29 | Create a workspace with a unique task prompt. Read `mindhead.config` from its main container. Confirm that it contains workspace and project data and omits the task prompt. |
+| CMP-30 | Connect a host with managed containers and unrelated containers. Record the list command. Confirm that it selects containers with `mindhead.managed=1`. |
+| CMP-32 | Start with valid labels for an unknown workspace. Repeat with one discovery check invalid at a time. Confirm that each invalid case produces no workspace record. |
+| CMP-33 | Give an unknown project a label with publish mode `allow`. Do adoption. Confirm that the controller does not set that mode from the label. |
+| CMP-34 | Give a project with an orchestrator a label for a second orchestrator. Do adoption. Confirm that the project still has only one orchestrator. |
+| CMP-35 | Adopt a workspace. Do a takeover. Give its first `hello` response a valid, unused name. Confirm that the controller uses the name. Repeat with an invalid name and with a name in use. Confirm that the controller keeps the name from its record in both cases. |
+| CMP-36 | Use a host with workspaces of two owners. Include active workspaces of each owner. Include an archived workspace and a stopped workspace. Bring the host online. Confirm that the controller opens links only to the active workspaces under its control. |
+| CMP-37 | Start the server with absent token data. Repeat with empty token data. On each run, try an API request and a WebSocket without a token and with an empty token. Confirm that none succeeds. |
+| CMP-38 | Cause an error during one API request. Repeat for a WebSocket request. After each error, send a valid request on a separate connection. Confirm that the same process serves it. |
+| CMP-39 | On one host, make a room and an assessment container from each of two controllers. Make the second controller do cleanup. Confirm that both containers of the first controller remain. Repeat with ownership data absent. Confirm that the container with no ownership data also remains. |
