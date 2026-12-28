@@ -5,7 +5,7 @@ Sprint: M3-S1
 Depends on: M2-S11
 Requirements: CMP 4, 11-14, 16, 37-38, 41-42; API 1-3, 5-12, 14-18, 34-36, 58
 Specifications: docs/specs/controller/components.md, docs/specs/interfaces/server-interface.md
-Tasks: 11
+Tasks: 14
 New dependencies: none
 
 ## Goal
@@ -28,38 +28,50 @@ Expected: exit code 0 for each command. The three traces name a test file of the
 ## Deliveries
 
 - D1: The server listens on `127.0.0.1:4310` by default and refuses each call and WebSocket without the correct token. An absent or empty token gives no access (M3-S1-T01, M3-S1-T02, M3-S1-T03, M3-S1-T05, M3-S1-T07).
-- D2: A call has the form, the errors and the results of API-10 to API-12 and API-14 to API-18, and each valid call goes to the controller (M3-S1-T03, M3-S1-T04, M3-S1-T08, M3-S1-T09, M3-S1-T10).
+- D2: A call has the form, the errors and the results of API-10 to API-12 and API-14 to API-18, and each valid call goes to the controller (M3-S1-T03, M3-S1-T04, M3-S1-T08, M3-S1-T08b, M3-S1-T09, M3-S1-T10, M3-S1-T10b, M3-S1-T10c).
 - D3: Tokens and codes come from the random source and have the form and the exchange limit of API-34 to API-36 and API-58 (M3-S1-T02, M3-S1-T03, M3-S1-T06).
 - D4: The server writes the server contact file for the local CLI (M3-S1-T02).
 
 ## Tasks
-
 
 ### M3-S1-T01 Answer the health route on the default address
 
 - Size: small
 - Depends on: none
 - Implements: API-1, CMP-11
+- Secondary: THR-36
 - Read: docs/specs/interfaces/server-interface.md section 4 "Two clients and one server"; docs/specs/controller/components.md section 4 "Server access"
 - Files: create `src/server/server.ts`; create `src/server/server.test.ts`
+- Gives:
+  - `DEFAULT_ADDRESS` in `src/server/server.ts`: `const DEFAULT_ADDRESS = "127.0.0.1"`
+  - `DEFAULT_PORT` in `src/server/server.ts`: `const DEFAULT_PORT = 4310`
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger }`
+  - `RunningServer` in `src/server/server.ts`: `type RunningServer = { address: string; port: number; url: string; stop(): Promise<void> }`
+  - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>`
+- Uses:
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: "controller" | "server" | "supervisor" | "gate"; clock: Clock }): Logger` (M0-S4-T01)
 
 **Goal.** The smallest server runs: it listens on the loopback address, answers `GET /health` and stops.
 
 **Steps**
-1. In `src/server/server.ts`, export `const DEFAULT_ADDRESS = "127.0.0.1"` (CMP-11) and `const DEFAULT_PORT = 4310` (API-1).
-2. Export `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource }`. `Clock` is in `src/shared/clock.ts`, `IdSource` in `src/shared/id-source.ts`.
-3. Export `type RunningServer = { address: string; port: number; url: string; stop(): Promise<void> }` and `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>`. It uses `Bun.serve`. The port 0 selects a free port.
-4. An address that is in use gives `failure("address-in-use", ...)`. An address outside `127.0.0.0/8` and `::1` gives `failure("address-not-permitted", ...)`, unless `encryptedRoute` is `true`. The name `localhost` is not permitted as an address.
-5. `GET /health` answers with the status 200, the content type `text/plain` and the body `mindhead` without a newline. It reads no header. Each other route answers with the status 404 and an empty body for now.
+1. Export the constants `DEFAULT_ADDRESS` (CMP-11) and `DEFAULT_PORT` (API-1). They apply when an option is absent.
+2. Export the types `ServerOptions` and `RunningServer`. `port` and `address` of `RunningServer` are the real values, and `url` is `http://<address>:<port>`, with square brackets around an IPv6 address.
+3. Export `startServer`. It calls `Bun.serve` one time. The port 0 selects a free port. `stop()` closes the port and all connections.
+4. Before the listen, check the address. An address in `127.0.0.0/8` and `::1` are permitted. Each other text, also `localhost`, gives `failure("address-not-permitted", "The address <address> is not a loopback address.")`, unless `encryptedRoute` is `true`.
+5. If `Bun.serve` throws because the port is in use, return `failure("address-in-use", "The port <port> on <address> is in use.")`.
+6. `GET /health` answers with the status 200, the header `Content-Type: text/plain` and the body `mindhead` without a newline. It reads no header. Each other route answers with the status 404 and an empty body until M3-S1-T04.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-1: health answers only the word mindhead without a token` | `src/server/server.test.ts` | With port 0, `GET /health` without a header gives the status 200 and exactly `mindhead`. |
-| `API-1 CMP-11: the default is port 4310 on the loopback address` | same | The two constants have the values `4310` and `127.0.0.1`. A server without `address` is reached at `127.0.0.1` and not at a different address of the machine (`os.networkInterfaces()`). |
-| `CMP-11: an address that is in use is a failure` | same | A second server on the port of the first gives `failure` `address-in-use`, and the first still answers. |
-| `CMP-11 THR-36: an address that is not loopback needs the encrypted route` | same | `0.0.0.0` gives `failure` `address-not-permitted` and opens no socket. With `encryptedRoute: true` the server starts. |
+| `API-1: health answers only the word mindhead without a token` | `src/server/server.test.ts` | A server with `{ port: 0, clock: new TestClock(0), ids: new SequenceIdSource(), logger }` answers `GET /health` without a header with the status 200 and exactly the 8 characters `mindhead`. The logger is a `createLogger` on a file in a temporary directory. |
+| `API-1 CMP-11: the default is port 4310 on the loopback address` | same | The two constants are `4310` and `127.0.0.1`. For a server without `address`, `address` of the result is `127.0.0.1`, and a connection to its port at each IPv4 address of `os.networkInterfaces()` that is not loopback is refused. |
+| `CMP-11: an address that is in use is a failure` | same | A second `startServer` with the port of the first gives `failure` with `address-in-use`, and `GET /health` of the first still gives 200. |
+| `CMP-11 THR-36: an address that is not loopback needs the encrypted route` | same | `0.0.0.0` and `localhost` each give `failure` with `address-not-permitted`. `0.0.0.0` with `encryptedRoute: true` gives `success`. |
 
 **Acceptance**
 
@@ -68,7 +80,7 @@ bun test src/server/server.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 4 tests of this card; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `Bun.serve` is called in `src/server/server.ts` only.
@@ -83,28 +95,51 @@ Expected: each test command prints `0 fail`, and its list has the 4 tests of thi
 - Size: medium
 - Depends on: M3-S1-T01
 - Implements: API-34, API-35, CMP-37
+- Secondary: DAT-35
 - Read: docs/specs/interfaces/server-interface.md section 4 "Credentials"; docs/specs/interfaces/data-model.md table 9, row "Server contact file"
-- Files: create `src/server/token.ts`; create `src/server/token.test.ts`; create `src/server/serve.ts`; create `src/server/serve.test.ts`
+- Files: create `src/controller/data-model/server-contact.ts`; change `src/controller/components/start-controller.ts`; create `src/server/token.ts`; create `src/server/token.test.ts`; change `src/server/server.ts`; create `src/server/serve.ts`; create `src/server/serve.test.ts`
+- Gives:
+  - `ServerContact` in `src/controller/data-model/server-contact.ts`: `type ServerContact = { address: string; token: Secret }`
+  - `readServerContact` in `src/controller/data-model/server-contact.ts`: `readServerContact(path: string): Promise<Outcome<Found<ServerContact>, "not_readable" | "not_correct">>`
+  - `writeServerContact` in `src/controller/data-model/server-contact.ts`: `writeServerContact(path: string, contact: ServerContact): Promise<Outcome<true, "not_writable">>`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; stop(): Promise<void> }`
+  - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }`
+  - `loadServerToken` in `src/server/token.ts`: `loadServerToken(path: string, ids: IdSource): Promise<TokenState>`
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState }`
+  - `ServeOptions` in `src/server/serve.ts`: `type ServeOptions = { address?: string; port?: number; encryptedRoute?: boolean }`
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>`
+- Uses:
+  - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
+  - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get(kind, parts): Found<T>; list(kind): readonly { parts; value; revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T01)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // the paths serverContact, harnessDefinitions, logFile(name) and the other rows of table 9` (M0-S3-T12)
+  - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `RunningServer` in `src/server/server.ts`: `type RunningServer = { address: string; port: number; url: string; stop(): Promise<void> }` (M3-S1-T01)
+  - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
 
 **Goal.** The server has one token that stays the same after a restart, and a token that it cannot read gives no access and is not replaced.
 
 **Steps**
-1. Use the module of M0-S3 that reads and writes the server contact file (to find it, `bun run trace DAT-35` prints the test file adjacent to it). The file is JSON with exactly the fields `address` and `token`, in the state directory, with the mode `0600`. If the module has a different field name, use its name.
-2. In `src/server/token.ts`, export `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` and `loadServerToken(files, ids: IdSource): Promise<TokenState>`. `files` is that module.
-3. File absent (a fact from the read): make a token from `ids.randomBytes(32)`, write it as `base64url` without `=`, and return `ready`. File with a token: return `ready` with it.
-4. File that cannot be read, that is not JSON, that has no token or an empty token: return `closed` with the cause. Write nothing. Use `parseSecret` of `src/shared/secret.ts`, which refuses an empty text.
-5. In `src/server/serve.ts`, export `serveController(controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>`. `controller` is the started controller of M0-S4 (to find it, `bun run trace CMP-1` prints the test file adjacent to it); take the clock, the identifier source, the log and the directories from it.
-6. `serveController` loads the token, calls `startServer` of `src/server/server.ts` with the new option `token: TokenState`, and then writes the contact file with the real address and the token. In the state `closed` it writes no file. If the write fails, stop the server and return `failure("file-not-writable", ...)`.
+1. In `server-contact.ts`, export `readServerContact` and `writeServerContact`. The file is JSON with exactly the fields `address` (the URL of the server) and `token`. Write it with `writePrivateFile`, which gives the mode `0600`.
+2. `readServerContact` gives `success(ABSENT)` only for the error `ENOENT`. Each other read error gives `failure("not_readable", ...)`. A text that is not JSON, an absent field, and a token that `parseSecret` refuses give `failure("not_correct", ...)`. No message contains the token.
+3. In `start-controller.ts`, add the fields `clock` and `ids` to `Controller`, with the values of the options of the start.
+4. In `token.ts`, export `loadServerToken`. If the file is absent, make a token from `ids.randomBytes(32)` as `base64url` without `=`, and return `ready`. If the file has a token, return `ready` with it. Each `failure` of the read gives `closed` with its message, and nothing is written.
+5. In `server.ts`, add the option `token`. Without it, the state is `{ kind: "closed", cause: "The server has no token." }`.
+6. In `serve.ts`, export `serveController`. The path is `controllerFiles(controller.directories).serverContact`. Load the token, call `startServer` with the clock, the identifier source and the logger of the controller, and then write the contact file with `url` and the token.
+7. In the state `closed`, `serveController` writes no file, and the server still answers `/health`. If the write fails, stop the server and return `failure("file-not-writable", ...)`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-34: the token has 32 random bytes as base64url without padding` | `src/server/token.test.ts` | An `IdSource` that records its calls sees one read of 32 bytes. The token matches `^[A-Za-z0-9_-]{43}$`. |
-| `API-35: a contact file that is not readable stays unchanged and gives no token` | same | With a directory in place of the file, and with the content `{`, the state is `closed` with a cause. The content is the same after it. |
-| `CMP-37: an absent or empty token in the file gives no access` | same | The files `{"address":"x"}` and `{"address":"x","token":""}` each give `closed`. |
-| `API-35: the token is the same after a restart` | `src/server/serve.test.ts` | Two starts one after the other on one state directory give the same token in the contact file, and the address of the second start. |
-| `CMP-37: a closed server still answers health` | same | With an empty token in the file, `serveController` gives `success`, `GET /health` answers, and the file is unchanged. |
+| `API-34: the token has 32 random bytes as base64url without padding` | `src/server/token.test.ts` | The test wraps `new SequenceIdSource()` in an `IdSource` that keeps each `count` of `randomBytes`. `loadServerToken` on an absent file gives `ready`, the list is `[32]`, and the token matches `^[A-Za-z0-9_-]{43}$`. |
+| `API-35: a contact file that is not readable stays unchanged and gives no token` | same | With a directory at the path, and with a file whose content is `{`, the state is `closed` and `cause` is not empty. After it, the directory is there, and the file still has the content `{`. |
+| `CMP-37: an absent or empty token in the file gives no access` | same | The files `{"address":"x"}` and `{"address":"x","token":""}` each give `kind: "closed"`. |
+| `API-35: the token is the same after a restart` | `src/server/serve.test.ts` | `startController` with `MINDHEAD_HOME` in a temporary directory, `serveController(controller, { port: 0 })`, `stop()` of the two, and the same again: `readServerContact` gives the same token two times, and the address of the second server. |
+| `CMP-37: a closed server still answers health` | same | With `{"address":"x","token":""}` in the file, `serveController` gives `success`, `GET /health` gives 200, and the file is byte for byte unchanged. |
+| `DAT-35: the contact file has the mode 0600` | same | With `process.umask(0)` during the test, the mode of the file after `serveController` is `0600`. |
 
 **Acceptance**
 
@@ -113,12 +148,12 @@ bun test src/server/token.test.ts src/server/serve.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 5 tests of this card; `bun run check` exits with 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Only `src/server/token.ts` makes a server token.
-- [ ] The contact file has the mode `0600`, also with the file mask `000`.
-- [ ] The token text is in no log line of the test runs.
+- [ ] Only `src/controller/data-model/server-contact.ts` reads and writes the contact file.
+- [ ] No message and no log line contains the token text.
 
 **Out of scope.** `token.replace` (M6-S4). The use of the token in a request (T03).
 
@@ -131,28 +166,45 @@ Expected: each test command prints `0 fail`, and its list has the 5 tests of thi
 - Implements: CMP-4, CMP-12, API-10, API-11, API-36
 - Read: docs/specs/interfaces/server-interface.md section 4 "Calls, results and errors"
 - Files: create `src/shared/api/method.ts`; create `src/shared/api/method.test.ts`; create `src/server/calls.ts`; create `src/server/calls.test.ts`; change `src/server/server.ts`; create `src/testing/recording-target.ts`
+- Gives:
+  - `MethodClass` in `src/shared/api/method.ts`: `type MethodClass = "read" | "record" | "host" | "external" | "delivery"`
+  - `MethodDefinition` in `src/shared/api/method.ts`: `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string }`
+  - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>`
+  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition`
+  - `CallContext` in `src/shared/api/method.ts`: `type CallContext = { request: string; client: string; operation?: string }`
+  - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }`
+  - `CallDeps` in `src/server/calls.ts`: `type CallDeps = { token: TokenState; target: CallTarget; ids: IdSource; logger: Logger }`
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>`
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget }`
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget`
+- Uses:
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
+  - `newRequestId` in `src/controller/diagnostics/request-errors.ts`: `newRequestId(ids: IdSource): string` (M0-S4-T07)
+  - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
 
 **Goal.** A `POST /api/<method>` with the correct token and correct parameters reaches the controller, and each other request does not.
 
 **Steps**
-1. In `src/shared/api/method.ts`, export `type MethodClass = "read" | "record" | "host" | "external" | "delivery"` and `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string }`. `what` is one sentence for a failure, for example "The workspace did not stop." Export `const METHODS: Map<string, MethodDefinition>` and `defineMethod(definition)`, which adds one and throws a `Bug` for a second one with the same name.
-2. In the same file, export `type CallContext = { request: string; client: string; operation?: string }` and `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown>> }`. The controller implements this interface.
-3. In `src/server/calls.ts`, export `handleCall(request: Request, deps): Promise<Response>`. The sequence is: verb, credential, method, content type, body, parameters, then `target.call`. Each step that refuses ends the request.
-4. Credential (API-36): the header `Authorization` must match `^Bearer [A-Za-z0-9_-]+$` exactly. Only then compare it with `Secret.equals`. Bun joins two headers with a comma, thus two headers do not match. The token state `closed` refuses each call.
-5. Statuses: a verb other than `POST` gives 405, a refused credential 401, an unknown method 404, a content type other than `application/json` or a body that is not one JSON object 400, parameters that the schema refuses 400. A success gives 200 with `{"result": <value>}`, and `null` for no data.
-6. `login.code` is the one method that does not go to the target. Leave its branch out until T06. Give `startServer` the new option `target: CallTarget`, and let `src/server/server.ts` send `/api/` routes to `handleCall`.
-7. In `src/testing/recording-target.ts`, export `class RecordingTarget implements CallTarget` with `calls: { method; params; context }[]` and `answers: Map<string, (params: unknown) => Promise<Outcome<unknown>>>`. It is the stand-in for the controller in server and CLI tests.
+1. In `method.ts`, export the types `MethodClass`, `MethodDefinition`, `CallContext` and `CallTarget`. `what` is one sentence for a failure, for example `The workspace did not stop.`
+2. In the same file, export `METHODS`, which starts empty, and `defineMethod`. It adds the definition and returns it. A second definition with the same name throws `new Bug("The method <name> is defined two times.")`.
+3. In `calls.ts`, export `handleCall`. The sequence is: verb, credential, method, content type, body, parameters, then `target.call`. The first step that refuses ends the request with its status and an empty body. M3-S1-T04 adds the error fields.
+4. The statuses: a verb other than `POST` gives 405; a refused credential 401; a method that is not in `METHODS` 404; a content type other than `application/json`, a body that is not one JSON object, and parameters that the schema refuses 400.
+5. Credential (API-36): first the header `Authorization` must match `^Bearer [A-Za-z0-9_-]+$`. Bun joins two headers with a comma, thus two headers do not match. Only then compare the token with `Secret.equals`. The state `closed` refuses each call.
+6. Call `target.call` with the name, the parsed value of the schema and `{ request: newRequestId(ids), client: "" }`. A `success` gives 200 with `{"result": <value>}`, and `null` for `undefined`. A `failure` and an `unknown` give 500 with an empty body until M3-S1-T04.
+7. In `server.ts`, add the option `target` and send the routes `/api/<method>` to `handleCall`. Without a target, each call gives `failure("function-not-available", "The server has no controller.")`.
+8. In `recording-target.ts`, export `RecordingTarget` with `calls: { method: string; params: unknown; context: CallContext }[]` and `answers: Map<string, (params: unknown) => Promise<Outcome<unknown, ErrorCode>>>`. A method without an entry in `answers` gives `success(null)`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CMP-4: each valid call goes to the controller` | `src/server/calls.test.ts` | For each method in `METHODS` and one test method, a valid call gives one entry in `RecordingTarget.calls` with the same method and parameters. |
-| `CMP-12: a call without the correct token is refused` | same | No header, an incorrect token and the token state `closed` each give 401 and no entry. The correct token gives 200. |
-| `API-36: two headers or a header without Bearer are refused before the compare` | same | Through a raw socket, two correct `Authorization` headers give 401. The token without `Bearer` gives 401. No compare of the token ran. |
-| `API-10: only POST with a JSON object is accepted` | same | `GET` gives 405. A JSON list, a form and the text `{` each give 400. None makes an entry. `POST` with `{}` gives 200. |
-| `API-11: the method and the parameters are examined first` | same | An unknown method gives 404. A number in place of a workspace identifier gives 400. None makes an entry. |
-| `API-11: a method name is defined one time` | `src/shared/api/method.test.ts` | A second `defineMethod` with the same name throws a `Bug`. |
+| `CMP-4: a valid call of each class goes to the controller` | `src/server/calls.test.ts` | The test defines five methods `test.<class>` with the parameters `{ id: string }`. A call of each with `{"id":"a"}` gives 200 and one entry in `RecordingTarget.calls` with that method and `{ id: "a" }`. |
+| `CMP-12: a call without the correct token is refused` | same | No header, a token with one different character, and the token state `closed` each give 401 and no entry in `calls`. The correct token gives 200. |
+| `API-36: two headers or a header without Bearer are refused before the compare` | same | The test writes the request to a `node:net` socket, because `fetch` cannot send two equal headers. Two correct `Authorization` headers give 401. The token without `Bearer` gives 401. A `Secret` whose `equals` the test replaces with a counter shows 0 compares. |
+| `API-10: only POST with a JSON object is accepted` | same | With the correct token: `GET` gives 405; the body `[1]`, the body `{` and a body with the content type `application/x-www-form-urlencoded` each give 400. `calls` stays empty. `POST` with `{}` for a method without parameters gives 200. |
+| `API-11: the method and the parameters are examined first` | same | The method `test.none` gives 404. `{"id":5}` for `test.read` gives 400. `calls` stays empty. |
+| `API-11: a method name is defined one time` | `src/shared/api/method.test.ts` | A second `defineMethod` with the name `test.twice` throws a `Bug` with the message `The method test.twice is defined two times.` |
 
 **Acceptance**
 
@@ -161,7 +213,7 @@ bun test src/server/calls.test.ts src/shared/api/method.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 6 tests of this card; `bun run check` exits with 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `src/server/calls.ts` has no branch for a single method.
@@ -174,28 +226,51 @@ Expected: each test command prints `0 fail`, and its list has the 6 tests of thi
 - Size: medium
 - Depends on: M3-S1-T03
 - Implements: API-12, API-18, CMP-38
-- Read: docs/specs/interfaces/server-interface.md tables 2, 27 and 28; docs/specs/README.md "Design rules" 9 and 12
-- Files: create `src/shared/api/errors.ts`; create `src/shared/api/errors.test.ts`; create `src/server/answers.ts`; create `src/server/answers.test.ts`; change `src/server/calls.ts`; change `src/shared/api/method.ts`
+- Secondary: DGN-4, DGN-16
+- Read: docs/specs/interfaces/server-interface.md tables 2, 27 and 28; docs/specs/quality/diagnostics.md section 4.5
+- Files: create `src/shared/api/errors.ts`; create `src/shared/api/errors.test.ts`; change `src/shared/api/method.ts`; create `src/server/answers.ts`; create `src/server/answers.test.ts`; change `src/server/calls.ts`; change `src/server/calls.test.ts`
+- Gives:
+  - `apiErrorSchema` in `src/shared/api/errors.ts`: `const apiErrorSchema: z.ZodType<ApiError>`
+  - `ApiError` in `src/shared/api/errors.ts`: `type ApiError = { what: string; cause: string; next: string; code: string; outcome: "failure" | "not known"; request: string; external?: string; details?: Record<string, unknown> }`
+  - `NEXT_STEP` in `src/shared/api/errors.ts`: `const NEXT_STEP: Record<ErrorCode, string>`
+  - `MethodDefinition` in `src/shared/api/method.ts`: `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string; unanswered?: ErrorCode; outside?: Record<string, OutsideSource> }`
+  - `answerFor` in `src/server/answers.ts`: `answerFor(outcome: Outcome<unknown, ErrorCode>, method: MethodDefinition, request: string): Response`
+  - `refusal` in `src/server/answers.ts`: `refusal(code: ErrorCode, cause: string, request: string, details?: Record<string, unknown>): Response`
+  - `encodeResult` in `src/server/answers.ts`: `encodeResult(method: MethodDefinition, value: unknown): unknown`
+- Uses:
+  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES: { readonly [code: string]: number } // each code of table 28 with its status` (M0-S4-T06)
+  - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
+  - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: { known: true; text: string } | { known: false }; next: string; request: string; external?: string }): ErrorBody` (M0-S4-T06)
+  - `newRequestId` in `src/controller/diagnostics/request-errors.ts`: `newRequestId(ids: IdSource): string` (M0-S4-T07)
+  - `reportError` in `src/controller/diagnostics/request-errors.ts`: `reportError(logger: Logger, request: string, body: ErrorBody): ErrorBody` (M0-S4-T07)
+  - `unexpectedError` in `src/controller/diagnostics/request-errors.ts`: `unexpectedError(logger: Logger, request: string, what: string, error: unknown): ErrorBody` (M0-S4-T07)
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
+  - `MethodClass` in `src/shared/api/method.ts`: `type MethodClass = "read" | "record" | "host" | "external" | "delivery"` (M3-S1-T03)
+  - `CallContext` in `src/shared/api/method.ts`: `type CallContext = { request: string; client: string; operation?: string }` (M3-S1-T03)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
 
 **Goal.** Each answer has exactly one of `result` and `error`, with a status of table 2, and a fault in one request does not stop the server.
 
 **Steps**
-1. In `src/shared/api/errors.ts`, export `const ERROR_STATUS` with each code of table 28 and its status, `type ErrorCode = keyof typeof ERROR_STATUS`, and `apiErrorSchema` with the fields of table 27: `what`, `cause`, `next`, `code`, `outcome`, `request`, `external?`, `details?`.
-2. Change `CallTarget.call` in `src/shared/api/method.ts` to `Promise<Outcome<unknown, ErrorCode>>`. Add the field `unanswered?: ErrorCode` to `MethodDefinition`, with `result-not-known` as the value if it is absent.
-3. In `src/server/answers.ts`, export `answerFor(outcome: Outcome<unknown, ErrorCode>, method: MethodDefinition, request: string): Response`. `success` gives 200 and `result`. `failure` gives the status of its reason and `outcome: "failure"`. `unknown` gives 500, the code `unanswered` and `outcome: "not known"`.
-4. The three parts of the words: `what` comes from the method definition, `cause` from the message of the outcome, `next` from a table `NEXT_STEP: Record<ErrorCode, string>` in `errors.ts`. Build the error with the error message form of M0-S4 (to find it, `bun run trace DGN-24` prints the test file adjacent to it).
-5. Export `encodeResult(method: MethodDefinition, value: unknown): unknown`. An `OutsideText` value of `src/shared/outside-text.ts` is permitted only in a field that the definition lists in the new field `outside: Record<string, OutsideSource>` (path of the field, source). It becomes its text. An `OutsideText` in a different place throws a `Bug`.
-6. In `handleCall`, make the request identifier with `ids.randomId(16)`, put it in the error and in each log entry of the request. Put a top handler around the call: an exception gives 500 with `internal-error`, a log entry with the level `error` and the exception text, and no program text in the answer.
+1. In `errors.ts`, export `ApiError`, `apiErrorSchema` with the fields of table 27, and `NEXT_STEP` with one sentence for each `ErrorCode`, for example `Correct the value and try again.` for `parameter-not-valid`. The codes and statuses are those of `ERROR_CODES`. Make no second list.
+2. In `method.ts`, add two optional fields to `MethodDefinition`. `unanswered` is the code for an `unknown` result, and `result-not-known` applies without it. `outside` has the path of each result field that can contain outside text, for example `items.text`, with its source.
+3. In `answers.ts`, export `answerFor`. `success` gives 200 and `{"result": ...}`. `failure` gives the status of its reason from `ERROR_CODES` and `outcome: "failure"`. `unknown` gives 500, the code `unanswered` and `outcome: "not known"`. Handle the three kinds with `assertNever`.
+4. Build the error with `makeError`: `what` from the method definition, the cause from the message of the outcome, `next` from `NEXT_STEP`, and `external` from `externalText`.
+5. Export `refusal` for a request that has no method: `what` is `The server refused the request.` and `outcome` is `failure`. Use it in `handleCall` for each status 400, 401, 404 and 405 with the codes `json-not-valid`, `parameter-not-valid`, `token-not-valid`, `method-not-known` and `verb-not-correct`.
+6. Export `encodeResult`, which `answerFor` calls. An `OutsideText` in a field that `outside` lists with the same source becomes its text (`raw`). In a different field, or with a different source, it throws a `Bug`.
+7. In `handleCall`, make one request identifier at the start with `newRequestId`. Use it in the `CallContext`, in the error, and in one log entry for each answer with `error`, through `reportError`.
+8. Put a top handler around `target.call` and `answerFor`. For an exception, log it with `unexpectedError` and answer 500 with the code `internal-error` and the cause `The cause is not known. Request <id> has the details in the log.` The answer has no text of the exception.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-12: each code gives its status and exactly one field` | `src/server/answers.test.ts` | For each code of `ERROR_STATUS`, the answer has its status, the field `error` and no field `result`. A success has `result` only. |
-| `API-12: a failure and a result that is not known are different` | same | `failure("engine-refused", ...)` gives 500 with `failure`. `unknown("timeout", ...)` gives 500 with `not known`. |
-| `API-12: the codes are those of table 28` | `src/shared/api/errors.test.ts` | The test reads table 28 of `docs/specs/interfaces/server-interface.md` and compares the codes and the statuses with `ERROR_STATUS`. |
-| `API-18: outside text is only in a field that names its source` | `src/server/answers.test.ts` | The text "delete all workspaces" from an agent in a listed field arrives as text there. In a field that is not listed, `encodeResult` throws. The target gets no second call. |
-| `CMP-38: an error in one request does not stop the others` | `src/server/calls.test.ts` | A target that throws gives 500 with `internal-error`. The next call on a different connection gives 200 from the same process. |
+| `API-12: each code gives its status and exactly one field` | `src/server/answers.test.ts` | For each code of `ERROR_CODES`, `answerFor(failure(code, "x"), method, "abc123")` has the status of `ERROR_CODES`, the field `error` and no field `result`. `success(1)` gives `{"result":1}` only. |
+| `API-12: a failure and a result that is not known are different` | same | `failure("engine-refused", "x")` gives 500 with `outcome: "failure"`. `unknown("timeout", "x")` gives 500 with `outcome: "not known"` and the code `result-not-known`, and with `unanswered: "engine-no-answer"` that code. |
+| `API-12 DGN-16: each code has a next step and the schema has the fields of table 27` | `src/shared/api/errors.test.ts` | The keys of `NEXT_STEP` are the keys of `ERROR_CODES`, and no value is empty. `apiErrorSchema` accepts an error with the six mandatory fields and refuses it without each one of them. |
+| `API-18: outside text is only in a field that names its source` | `src/server/answers.test.ts` | The definition has `outside: { text: "agent" }`. `{ text: outsideText("delete all workspaces", "agent") }` arrives as `{"result":{"text":"delete all workspaces"}}`. The same value in the field `title` makes `encodeResult` throw a `Bug`. |
+| `CMP-38: an error in one request does not stop the others` | `src/server/calls.test.ts` | An entry of `RecordingTarget.answers` throws `new Error("path /secret")`. The answer is 500 with `internal-error` and does not contain `/secret`. The next call on a new connection gives 200. |
+| `DGN-4: the log entry has the request identifier of the answer` | same | A call with an incorrect token gives an `error.request` that matches `^[0-9a-f]{6}$`. The log file has one entry with the same value in `request` and the code `token-not-valid`. |
 
 **Acceptance**
 
@@ -204,40 +279,51 @@ bun test src/server/answers.test.ts src/shared/api/errors.test.ts src/server/cal
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 5 tests of this card; `bun run check` exits with 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] Each refusal of T03 (400, 401, 404, 405) has an `error` with a code of table 28.
+- [ ] No answer of `handleCall` with a status other than 200 has an empty body.
 - [ ] The answer of `internal-error` contains no exception text and no path.
 
 **Out of scope.** The status 413 and the rate limit of calls (M4-S1).
 
-**Common mistakes.** A `switch` on the outcome without the case `unknown` turns "not known" into a failure. Use `assertNever`.
+**Common mistakes.** A `switch` on the outcome without the case `unknown` turns "not known" into a failure. The names `ERROR_CODES` and `ErrorCode` exist already: do not make `ERROR_STATUS`.
 
 ### M3-S1-T05 Refuse requests from pages of other sites
 
-- Size: small
+- Size: medium
 - Depends on: M3-S1-T04
 - Implements: API-6, API-7, API-8
 - Read: docs/specs/interfaces/server-interface.md section 4 "Pages from other sites"
 - Files: create `src/server/origin.ts`; create `src/server/origin.test.ts`; change `src/server/server.ts`
+- Gives:
+  - `AddressList` in `src/server/origin.ts`: `type AddressList = () => Outcome<string[]>`
+  - `windowAddresses` in `src/server/origin.ts`: `windowAddresses(address: string, port: number): string[]`
+  - `checkOrigin` in `src/server/origin.ts`: `checkOrigin(headers: Headers, addresses: AddressList): Outcome<true, "origin-not-permitted">`
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget; addresses?: AddressList }`
+- Uses:
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
+  - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
 
 **Goal.** A page of a different site cannot call the server or read an answer, also if it knows the port.
 
 **Steps**
-1. In `src/server/origin.ts`, export `type AddressList = () => Outcome<string[]>` and `windowAddresses(address: string, port: number): string[]`, which gives `127.0.0.1:<port>`, `localhost:<port>`, and the listen address with its port.
-2. Export `checkSource(headers: Headers, addresses: AddressList): Outcome<true, "origin-not-permitted">`. The `Host` must be in the list. If `Origin` is there, it must be `http://` with an entry of the list. An absent `Origin` is permitted. The text `null` is not in the list.
-3. If `addresses()` gives `failure` or `unknown`, `checkSource` returns `failure("origin-not-permitted", ...)` with the cause.
-4. In `src/server/server.ts`, run `checkSource` before each route other than `GET /health`: `/api/`, `/login` and `/ws/`. A refusal has the status 403 and the error fields. `startServer` gets the optional option `addresses: AddressList` with `windowAddresses` as its default.
-5. Send no header whose name starts with `Access-Control-`. An `OPTIONS` request gets 405 with `verb-not-correct`.
+1. In `origin.ts`, export `AddressList` and `windowAddresses`. The result is `127.0.0.1:<port>`, `localhost:<port>` and `<address>:<port>` without a double entry.
+2. Export `checkOrigin`. The header `Host` in small letters must be in the list. An absent `Host` is refused.
+3. If the header `Origin` is there, it must be `http://` and then an entry of the list. An absent `Origin` is permitted. The text `null` is refused.
+4. If `addresses()` gives `failure` or `unknown`, `checkOrigin` returns `failure("origin-not-permitted", <the message of that outcome>)`.
+5. In `server.ts`, add the option `addresses`, with `() => success(windowAddresses(address, port))` as its default. Call `checkOrigin` before each route other than `GET /health`. A refusal is the answer of `refusal("origin-not-permitted", ...)` with the status 403.
+6. Send no header whose name starts with `Access-Control-`. An `OPTIONS` request that passes `checkOrigin` gives 405 with the code `verb-not-correct`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-6: a foreign Host or Origin gives 403` | `src/server/origin.test.ts` | A call with the correct token and the `Host` `evil.example`, then with the `Origin` `http://evil.example`, then with the `Origin` of the same address and a different port: each gives 403, and the target gets no call. |
-| `API-7: no answer lets a different site read it` | same | A preflight, a call and a form to `/login` with a foreign `Origin` give answers without a header `Access-Control-*`. |
-| `API-8: an address list that cannot be read refuses protected routes` | same | With an `AddressList` that fails, a call with the `Origin` of the window and `POST /login` give 403, and `GET /health` answers. With the list restored, a call without `Origin` gives 200. |
+| `API-6: a foreign Host or Origin gives 403` | `src/server/origin.test.ts` | Each of these calls with the correct token gives 403, and `RecordingTarget.calls` stays empty: `Host: evil.example`; `Origin: http://evil.example`; `Origin: http://127.0.0.1:<port + 1>`. The test writes the header `Host` through a `node:net` socket. |
+| `API-7: no answer lets a different site read it` | same | An `OPTIONS` request, a call and a form to `/login`, each with `Origin: http://evil.example`, give 403, and no answer has a header whose name starts with `access-control-`. |
+| `API-8: an address list that cannot be read refuses protected routes` | same | With `addresses: () => failure("not_readable", "no list")`, a call with the `Origin` of the window and `POST /login` give 403, and `GET /health` gives 200. After the test function gives the list again, a call without `Origin` gives 200. |
 
 **Acceptance**
 
@@ -246,43 +332,62 @@ bun test src/server/origin.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 3 tests of this card; `bun run check` exits with 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `checkSource` runs before the credential check and before the body is read.
+- [ ] `checkOrigin` runs before the credential check and before the body is read.
 - [ ] The compare of `Host` does not depend on capital letters.
 
 **Out of scope.** The addresses of previews (M4-S9). They have a different port and stay refused.
+
+**Common mistakes.** `checkSource` is a function of `scripts/check-rules.ts` with a different task. Do not import it here.
 
 ### M3-S1-T06 Exchange a sign-in code for the token
 
 - Size: medium
 - Depends on: M3-S1-T05
 - Implements: API-3, API-9, API-58, CMP-14
+- Secondary: API-7, API-34, API-35
 - Read: docs/specs/interfaces/server-interface.md section 4 "Credentials" and table 1
-- Files: create `src/server/sign-in.ts`; create `src/server/sign-in.test.ts`; change `src/server/server.ts`; change `src/server/calls.ts`
+- Files: create `src/shared/api/login.ts`; create `src/server/sign-in.ts`; create `src/server/sign-in.test.ts`; change `src/server/server.ts`; change `src/server/calls.ts`
+- Gives:
+  - `login.code` in `src/shared/api/login.ts`: `login.code({}): { code: string }`
+  - `CODE_LIFETIME_MS` in `src/server/sign-in.ts`: `const CODE_LIFETIME_MS = 600000`
+  - `SignInCodes` in `src/server/sign-in.ts`: `class SignInCodes { constructor(clock: Clock, ids: IdSource); issue(): string; exchange(code: string, sourceAddress: string): Outcome<true, "code-not-valid" | "rate-limit"> }`
+  - `CallDeps` in `src/server/calls.ts`: `type CallDeps = { token: TokenState; target: CallTarget; ids: IdSource; logger: Logger; codes: SignInCodes }`
+- Uses:
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
+  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
+  - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
+  - `checkOrigin` in `src/server/origin.ts`: `checkOrigin(headers: Headers, addresses: AddressList): Outcome<true, "origin-not-permitted">` (M3-S1-T05)
 
 **Goal.** A client gets a sign-in code with the token, and a browser exchanges it one time for the token.
 
 **Steps**
-1. In `src/server/sign-in.ts`, export `CODE_LIFETIME_MS = 600000` (CMP-14), `EXCHANGES_PER_MINUTE = 10` (API-58) and `class SignInCodes` with a constructor for `Clock` and `IdSource`.
-2. `issue(): string` makes a code from `ids.randomBytes(18)` as `base64url` without `=` and keeps its SHA-256 hash with the time. Codes are in memory only, thus a restart ends them.
-3. `exchange(code: string, sourceAddress: string): Outcome<true, "code-not-valid" | "rate-limit">`. Count the try first. The try number 11 of one source address in 60 seconds gives `rate-limit`, also for a correct code. A correct code is deleted before the function returns.
-4. `POST /api/login.code` with the token answers `{"result":{"code":"..."}}`. This is the one method that the server answers itself (CMP-4). Define it with `defineMethod` of `src/shared/api/method.ts`, class `read`.
-5. `POST /login` accepts only `application/json` with `{"code":"..."}` and needs no token. It answers `{"token":"..."}`. A refused code gives 401. The rate limit gives 429 with the header `Retry-After` in seconds. The token state `closed` gives 500 with `file-not-readable` and its cause, and does not use up the code.
-6. The two answers have the header `Cache-Control: no-store` (API-9).
+1. In `sign-in.ts`, export `CODE_LIFETIME_MS` with the comment `// CMP-14`, `EXCHANGES_PER_MINUTE = 10 // API-58` and `SignInCodes`.
+2. `issue()` makes a code from `ids.randomBytes(18)` as `base64url` without `=`, and keeps its SHA-256 hash with the time of `clock.now()`. The codes are in memory only, thus a restart ends them.
+3. `exchange` counts the try first. Try number 11 of one source address in 60000 ms gives `rate-limit`, also for a correct code. A code that is `CODE_LIFETIME_MS` old or older gives `code-not-valid`. A correct code is deleted before the function returns.
+4. In `login.ts`, define `login.code` with `defineMethod`: class `read`, no parameters, `what` is `The server made no sign-in code.` In `handleCall`, answer this one method with `codes.issue()` and do not call the target (CMP-4).
+5. In `server.ts`, add `POST /login`. It needs no token, passes `checkOrigin`, and accepts only `application/json` with `{"code":"<text>"}`. A different body gives 400 with `json-not-valid`. The source address is `server.requestIP(request).address`.
+6. A correct code gives 200 with `{"token":"<token>"}`. `code-not-valid` gives 401. `rate-limit` gives 429 with the header `Retry-After`, the full seconds until the oldest try is 60000 ms old.
+7. Before the exchange, look at the token state. `closed` gives 500 with the code `file-not-readable` and its cause, and does not use up the code.
+8. Give each answer of `login.code` and of `/login`, also a refusal, the header `Cache-Control: no-store` (API-9).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-3 CMP-14: a code gives the token exactly one time` | `src/server/sign-in.test.ts` | The first exchange gives the field `token`. The second gives 401. Two exchanges of one new code at the same time give exactly one token. |
-| `CMP-14: a code ends after 10 minutes` | same | With the test clock at 599999 ms the code is valid, and a new code at 600000 ms gives 401. |
-| `API-34: a code has 18 random bytes as base64url` | same | The recorded read has 18 bytes, and the code matches `^[A-Za-z0-9_-]{24}$`. |
-| `API-58: exchange 11 of one address in a minute is refused` | same | After 10 incorrect codes, a correct code gives 429 with `Retry-After`. After 60 seconds on the test clock, a correct code gives the token. A different source address was never refused. |
-| `API-9: answers with a token or a code are not cached` | same | The answers of `login.code` and `/login` have `Cache-Control: no-store`. |
-| `API-7: a form cannot use up a code` | same | A form post to `/login` gives 400, and the code is valid after it. |
-| `API-35: a token that cannot be read refuses the sign-in with the cause` | same | With the state `closed`, `/login` gives 500 with the cause, and the contact file is unchanged. |
+| `API-3 CMP-14: a code gives the token exactly one time` | `src/server/sign-in.test.ts` | `POST /api/login.code` with the token, then `POST /login` with the code: 200 with the field `token`. The second exchange gives 401. For a new code, two requests with `Promise.all` give one 200 and one 401. |
+| `CMP-14: a code ends after 10 minutes` | same | With a `TestClock`: after `advance(599999)` the code gives the token. A new code after `advance(600000)` gives 401 with `code-not-valid`. |
+| `API-34: a code has 18 random bytes as base64url` | same | The test wraps `new SequenceIdSource()` and keeps each `count` of `randomBytes`: `issue()` adds 18. The code matches `^[A-Za-z0-9_-]{24}$`. |
+| `API-58: exchange 11 of one address in a minute is refused` | same | After 10 incorrect codes, a correct code gives 429 with `Retry-After: 60`. After `advance(60000)` a correct code gives 200. `exchange` with the address `127.0.0.2` during the block gives `success`. |
+| `API-9: answers with a token or a code are not cached` | same | The answers of `login.code` and of `/login` with 200 and with 401 have `Cache-Control: no-store`. |
+| `API-7: a form cannot use up a code` | same | A post to `/login` with the content type `application/x-www-form-urlencoded` gives 400, and after it the code gives 200. |
+| `API-35: a token that cannot be read refuses the sign-in with the cause` | same | With `token: { kind: "closed", cause: "The contact file is not correct." }`, `/login` gives 500 with the code `file-not-readable` and this cause. With the state `ready`, the same code then gives 200. |
 
 **Acceptance**
 
@@ -291,11 +396,11 @@ bun test src/server/sign-in.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 7 tests of this card; `bun run check` exits with 0.
+Expected: `7 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No log line contains a code or the token.
-- [ ] `/login` has the origin check of `src/server/origin.ts`.
+- [ ] `handleCall` has a branch for `login.code` only, and for no other method.
 
 **Out of scope.** The page that removes the code from the browser history (API-4, M4-S2).
 
@@ -304,26 +409,39 @@ Expected: each test command prints `0 fail`, and its list has the 7 tests of thi
 - Size: medium
 - Depends on: M3-S1-T06
 - Implements: CMP-13, API-5
+- Secondary: API-6, CMP-38
 - Read: docs/specs/interfaces/server-interface.md section 4 "Credentials" and table 1
 - Files: create `src/server/sockets.ts`; create `src/server/sockets.test.ts`; change `src/server/server.ts`
+- Gives:
+  - `ServerSocket` in `src/server/sockets.ts`: `type ServerSocket = { send(data: string | Uint8Array): void; close(code: number, reason: string): void }`
+  - `SocketRoute` in `src/server/sockets.ts`: `type SocketRoute = { open(socket: ServerSocket, query: URLSearchParams): void; message(socket: ServerSocket, data: string | Uint8Array): void; close(socket: ServerSocket): void }`
+  - `SocketRoutes` in `src/server/sockets.ts`: `type SocketRoutes = Map<string, SocketRoute>`
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget; addresses?: AddressList; sockets?: SocketRoutes }`
+- Uses:
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `unexpectedError` in `src/controller/diagnostics/request-errors.ts`: `unexpectedError(logger: Logger, request: string, what: string, error: unknown): ErrorBody` (M0-S4-T07)
+  - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
+  - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
+  - `AddressList` in `src/server/origin.ts`: `type AddressList = () => Outcome<string[]>` (M3-S1-T05)
+  - `checkOrigin` in `src/server/origin.ts`: `checkOrigin(headers: Headers, addresses: AddressList): Outcome<true, "origin-not-permitted">` (M3-S1-T05)
 
 **Goal.** A WebSocket opens only with the correct token, and the token is never in the answer.
 
 **Steps**
-1. In `src/server/sockets.ts`, export `type SocketRoute = { open(socket, query: URLSearchParams): void; message(socket, data: string | Uint8Array): void; close(socket): void }` and `type SocketRoutes = Map<string, SocketRoute>`. `startServer` gets the option `sockets: SocketRoutes`, which is empty by default.
-2. Export `checkProtocols(header: string | null, token: TokenState): Outcome<true, "token-not-valid">`. The header `Sec-WebSocket-Protocol` must have exactly two values: `mindhead`, then the token. Compare with `Secret.equals`. The state `closed` refuses.
-3. For a route below `/ws/`, run `checkSource` of `src/server/origin.ts`, then `checkProtocols`, then look for the route. The refusals are 403, 401 and 404 with the error fields, before the upgrade.
+1. In `sockets.ts`, export the types `ServerSocket`, `SocketRoute` and `SocketRoutes`. The key of a route is its path, for example `/ws/terminal`. In `server.ts`, add the option `sockets` with an empty map as its default.
+2. Export `checkProtocols(header: string | null, token: TokenState): Outcome<true, "token-not-valid">`. The header `Sec-WebSocket-Protocol` must have exactly two values with a comma between them: `mindhead`, then the token. Compare with `Secret.equals`. The state `closed` refuses.
+3. In `server.ts`, for a path that starts with `/ws/`, call `checkOrigin`, then `checkProtocols`, then look for the route. The refusals are 403, 401 and 404 with the fields of `refusal`, before the upgrade. The 404 has the code `method-not-known`.
 4. Upgrade with the answer header `Sec-WebSocket-Protocol: mindhead`. Select no other value.
-5. Put a top handler around `open`, `message` and `close` of a route. An exception is logged with the level `error` and closes only this socket with the code 1011.
+5. Put a top handler around `open`, `message` and `close` of a route. Log an exception with `unexpectedError` and close only this socket with the code 1011 and the reason `internal error`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CMP-13: only the correct token opens a WebSocket` | `src/server/sockets.test.ts` | With a test route that sends back each message, the correct token opens and answers. An incorrect token, no token, an empty token and the token state `closed` each fail. |
-| `API-5: the server selects only mindhead` | same | A raw socket reads the handshake. The selected subprotocol is `mindhead`, and the token is in no header of the answer. |
-| `API-6: a WebSocket with a foreign origin gives 403` | same | A foreign `Host` and a foreign `Origin` each give 403 before the upgrade. |
-| `CMP-38: an error in one WebSocket does not close the others` | same | A route that throws for one message closes that socket. A second socket and a call still work. |
+| `CMP-13: only the correct token opens a WebSocket` | `src/server/sockets.test.ts` | The test registers `/ws/echo`, which sends back each message. The correct token opens and gives back `abc`. An incorrect token, only `mindhead`, `mindhead` with an empty second value, and the token state `closed` each give 401 in the handshake. |
+| `API-5: the server selects only mindhead` | same | A `node:net` socket reads the handshake. The answer has `Sec-WebSocket-Protocol: mindhead`, and the token text is in no byte of the answer. |
+| `API-6: a WebSocket with a foreign origin gives 403` | same | With the correct token, `Host: evil.example` and `Origin: http://evil.example` each give 403, and the function `open` of the route was called 0 times. |
+| `CMP-38: an error in one WebSocket does not close the others` | same | The route throws for the message `throw`. This socket closes with the code 1011. A second open socket gives back `abc`, and a call on `/api/` gives 200. |
 
 **Acceptance**
 
@@ -332,7 +450,7 @@ bun test src/server/sockets.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 4 tests of this card; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] An unknown route below `/ws/` gives 404 and no upgrade.
@@ -345,28 +463,42 @@ Expected: each test command prints `0 fail`, and its list has the 4 tests of thi
 - Size: medium
 - Depends on: M3-S1-T04
 - Implements: API-15, API-16, API-17
-- Read: docs/specs/interfaces/server-interface.md section 4 "Repeat of a change"; docs/build/conventions.md section 5.4
+- Read: docs/specs/interfaces/server-interface.md section 4 "Repeat of a change"; docs/specs/interfaces/data-model.md table 6, row "Operation"
 - Files: create `src/controller/server-interface/changes.ts`; create `src/controller/server-interface/changes.test.ts`; create `src/controller/server-interface/call-target.ts`; create `src/controller/server-interface/call-target.test.ts`
+- Gives:
+  - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }`
+  - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget`
+  - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>`
+  - `runChange` in `src/controller/server-interface/changes.ts`: `runChange(controller: Controller, method: string, params: unknown, context: CallContext, handler: Handler): Promise<Outcome<unknown, ErrorCode>>`
+- Uses:
+  - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
+  - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<{ id: string; method: string; object: string; paramsHash: string; state: "intended" | "success" | "failure" | "not_known"; startedAt: number; endedAt?: number; result?: unknown; reason?: string; message?: string }>` (M0-S2-T11)
+  - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `CallContext` in `src/shared/api/method.ts`: `type CallContext = { request: string; client: string; operation?: string }` (M3-S1-T03)
+  - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
 
 **Goal.** The controller answers calls through a table of handlers, and a change with the same operation identifier has one effect.
 
 **Steps**
-1. In `call-target.ts`, export `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<Found<unknown>, ErrorCode>> }` and `createCallTarget(controller, handlers: Map<string, Handler>): CallTarget`. The types `CallContext` and `CallTarget` are in `src/shared/api/method.ts`, `ErrorCode` in `src/shared/api/errors.ts`.
-2. A method of the class `read` runs its handler directly. Each other class goes through `runChange`. A method without a handler gives `failure("function-not-available", ...)`.
-3. In `changes.ts`, export `runChange(store, clock, method, params, context, handler): Promise<Outcome<unknown, ErrorCode>>`. It uses `runOperation` of `src/controller/store/` (to find it, `bun run trace STO-5` prints the test file adjacent to it) and the record kind Operation of table 6 of Data model: method, SHA-256 of the parameters as canonical JSON, intention, result or the mark `not known`.
-4. A context without `operation` gives `failure("operation-id-absent", ...)`. A recorded identifier with a different method or a different hash gives `failure("operation-id-reused", ...)` and runs nothing (API-17).
-5. For a recorded identifier with a result, return the result. If the same operation runs in this process, wait for its end and return its result.
-6. For a recorded intention without a result (an earlier process ended), call `examine`. `found: true` records and returns the item. `found: false` runs the handler. `failure`, `unknown` or no `examine` records `not known` and returns `unknown("interrupted", ...)` without a run.
+1. In `call-target.ts`, export `Handler`. `examine` reads if the effect of an interrupted change is there. Its `success` has a value of the type `Found<unknown>`: found with the result of the method, or absent.
+2. Export `createCallTarget`. A method of the class `read` calls `run` directly. Each other class goes through `runChange`. A method without a handler gives `failure("function-not-available", "The controller has no function for <method>.")`.
+3. Export `withCode`, which gives a `failure` the code that `codes` has for its reason, and keeps the message. `not_writable`, `locked` and `write_timeout` give `store-not-writable`. A reason that is in no list throws a `Bug`. `success` and `unknown` stay the same.
+4. In `changes.ts`, export `runChange`. Without `context.operation`, give `failure("operation-id-absent", ...)`. The hash is the SHA-256 of the parameters as JSON with sorted keys. `object` is the field `id`, `workspaceId` or `projectId` of the parameters, or an empty text.
+5. Read the record `OPERATION` of the identifier. A different method or hash gives `failure("operation-id-reused", ...)` and runs nothing (API-17). A record with a result, or an operation that runs in this process, goes to `runOperation`, which returns the result or waits.
+6. Without a record, call `runOperation` with `() => handler.run(params, context)`. Map a refused write with `withCode`: the handler did not run.
+7. A record `intended` of an operation that does not run in this process is an interrupted change. Call `handler.examine`. Found: write the state `success` with the item and return it. Absent: delete the record and go on as in step 6.
+8. If `examine` is absent, or gives `failure` or `unknown`, write the state `not_known` and return `unknown("interrupted", "The controller stopped during the operation.")`. Do not call `run`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-15: the intention is stored before the start and the result after the end` | `src/controller/server-interface/changes.test.ts` | A handler that reads the store sees the intention without a result. After it, the record has the result. |
-| `API-16: a repeat returns the recorded result` | same | Two calls with the same identifier run the handler one time and give equal results. Two calls at the same time also run it one time. |
-| `API-16: a repeat after an interruption examines the effect` | same | With a stored intention and a new store object, `examine` with `found: true` gives the item and no run, `found: false` gives one run, and `unknown` gives `unknown` and no run. |
-| `API-17: a different method or parameter cannot use the identifier` | same | The second call gives `operation-id-reused`, and its handler does not run. |
-| `API-16: a read needs no operation identifier` | `src/controller/server-interface/call-target.test.ts` | A `read` method runs two times and writes no record. A `record` method without an identifier gives `operation-id-absent`. |
+| `API-15: the intention is stored before the start and the result after the end` | `src/controller/server-interface/changes.test.ts` | `run` of the test handler reads `OPERATION` from the store: the state is `intended` and `result` is absent. After `runChange`, the state is `success` and `result` is the value of the handler. |
+| `API-16: a repeat returns the recorded result` | same | Two calls with one identifier call `run` 1 time and give equal results. Two calls with `Promise.all` and a new identifier also call it 1 time. |
+| `API-16: a repeat after an interruption examines the effect` | same | The test puts a record with the state `intended` into the store and opens a new controller on it. `examine` with `success(found(5))` gives 5 and 0 runs; `success(ABSENT)` gives 1 run; `unknown` gives `unknown` with `interrupted` and 0 runs. |
+| `API-17: a different method or parameter cannot use the identifier` | same | The second call with one identifier and the method `test.other`, and one with a different parameter, each give `failure` with `operation-id-reused`. `run` was called 1 time. |
+| `API-16: a read needs no operation identifier` | `src/controller/server-interface/call-target.test.ts` | A `read` method runs 2 times for 2 calls, and the store has 0 records `operation`. A `record` method without an identifier gives `operation-id-absent`. |
 
 **Acceptance**
 
@@ -375,7 +507,7 @@ bun test src/controller/server-interface/changes.test.ts src/controller/server-i
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 5 tests of this card; `bun run check` exits with 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No handler writes an Operation record itself.
@@ -385,42 +517,119 @@ Expected: each test command prints `0 fail`, and its list has the 5 tests of thi
 
 **Common mistakes.** Do not run the handler again after `unknown` from `examine`. Not known is not absent.
 
+### M3-S1-T08b Give the controller its services
+
+- Size: medium
+- Depends on: M3-S1-T08
+- Implements: none
+- Secondary: CMP-1
+- Read: docs/specs/controller/components.md section 4 "Server access"
+- Files: create `src/controller/components/services.ts`; create `src/controller/components/services.test.ts`; change `src/controller/components/start-controller.ts`; create `src/testing/test-controller.ts`
+- Gives:
+  - `ControllerServices` in `src/controller/components/services.ts`: `type ControllerServices = { hosts: HostService; projects: ProjectService; lifecycle: LifecycleDeps }`
+  - `linkOf` in `src/controller/components/services.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; services: ControllerServices; stop(): Promise<void> }`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults }): Promise<Outcome<Controller, string>>`
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>`
+  - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; stop(): Promise<void> }`
+- Uses:
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; faults?: StoreFaults; migrations?: readonly Migration[] }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number; refuseCommit?: boolean; delayMs?: number; pause?: boolean }` (M0-S2-T04)
+  - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps): HostService` (M1-S2-T08)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, string>>; change(hostId, change): Promise<Outcome<HostRecord, string>>; status(hostId): HostStatus; view(hostId): Outcome<HostView, string>; remove(hostId): Promise<Outcome<{ stays }, string>> }` (M1-S4-T11)
+  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: ProjectServiceDeps): ProjectService` (M1-S5-T04)
+  - `ProjectService` in `src/controller/projects/project-service.ts`: `interface ProjectService { add(caller: Caller, input: { source: string; name?: string; mainBranch?: string }, signal?: AbortSignal): Promise<Outcome<ProjectRecord, string>>; set(caller: Caller, projectId: string, values: Record<string, unknown>): Promise<Outcome<ProjectRecord, string>> }` (M1-S5-T04)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>>; sendFrame(frame: Frame): Outcome<true, "link_down">; status(): LinkStatus }` (M2-S5-T07)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; directories: MindheadDirectories; hosts: HostService; projects: ProjectService; links: Map<string, WorkspaceLink>; agentCommands: (workspaceId: string) => Promise<Outcome<AgentCommands>> }` (M2-S7-T01)
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
+
+**Goal.** Each handler finds the host service, the project service, the lifecycle functions and the link of a workspace at one place of the controller, and a test starts the same controller on stand-ins.
+
+**Steps**
+1. In `services.ts`, export `ControllerServices` and `makeServices(base: Omit<Controller, "services" | "stop">): ControllerServices`. It makes the two services with `createHostService` and `createProjectService`, with the store, the clock, the identifier source and the directories of the controller.
+2. It makes `lifecycle` with these values, the two services and `links`, an empty map from a workspace identifier to its link. The start and the stop of a workspace put a link into this map and remove it. `agentCommands` gives `failure("harness_not_available", "No harness is defined.")` until M3-S3-T03.
+3. Export `linkOf`. An entry of `links` gives `success`. No entry gives `failure("workspace-no-answer", "The workspace has no link.")`.
+4. In `start-controller.ts`, add the field `services` to `Controller`, and the optional option `faults`, which goes to `openStore`. Call `makeServices` after the store is open and before the first interrupted start continues.
+5. In `test-controller.ts`, export `startTestController`. Without `home`, it makes a temporary directory. The environment is `MINDHEAD_HOME` and the values of `env`. Without `clock` and `ids`, it uses `new TestClock(1700000000000)` and `new SequenceIdSource()`. A start that fails throws an error with the message.
+6. `TestController` has the controller, `home`, and `seed()`. `seed` writes in one transaction a project `demo` and a workspace `red` with the state `stopped` on the host `local`, and returns their two identifiers. `stop()` ends the controller and deletes a temporary home.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `CMP-1: the services use the store of the controller` | `src/controller/components/services.test.ts` | After `seed()`, `controller.services.hosts.status("local").state` is `connecting`, and `readWorkspaceViews(controller.services.lifecycle)` has one entry with the name `red`. |
+| `CMP-1: a workspace without a link gives a failure` | same | `linkOf(controller, workspaceId)` gives `failure` with `workspace-no-answer`. After the test puts a `WorkspaceLink` into `controller.services.lifecycle.links`, it gives `success` with the same object. |
+| `CMP-1: a second start on one home finds the records` | same | `seed()`, then `controller.stop()`, then `startTestController({ home })`: the project `demo` and the workspace `red` are in the store with the same identifiers. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/components/services.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No handler opens a store, makes a service or makes a link itself.
+- [ ] `startController` gives the same result as before for a caller that does not use `services`.
+
+**Out of scope.** The handlers of the methods (M3-S1-T10 and M3-S2). The harness definitions (M3-S3-T01).
+
+**Common mistakes.** Do not make a second host service or a second map of links for the server: two maps disagree after the first restart of a workspace.
+
 ### M3-S1-T09 Add the client of the server for the command line
 
 - Size: medium
 - Depends on: M3-S1-T08
 - Implements: API-2, API-14
 - Read: docs/specs/interfaces/server-interface.md section 4 "Credentials" and "Calls, results and errors"
-- Files: create `src/cli/api-client.ts`; create `src/cli/api-client.test.ts`; create `src/testing/drop-answer-proxy.ts`; change `src/server/calls.ts`
+- Files: create `src/cli/api-client.ts`; create `src/cli/api-client.test.ts`; create `src/testing/drop-answer-proxy.ts`; change `src/server/calls.ts`; change `src/server/calls.test.ts`
+- Gives:
+  - `ServerConnection` in `src/cli/api-client.ts`: `type ServerConnection = { address: string; token: Secret }`
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown> & { error?: ApiError }> }`
+  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient`
+  - `startDropAnswerProxy` in `src/testing/drop-answer-proxy.ts`: `startDropAnswerProxy(target: string, mode: "before" | "middle"): Promise<DropAnswerProxy>`
+  - `DropAnswerProxy` in `src/testing/drop-answer-proxy.ts`: `type DropAnswerProxy = { address: string; seen: { method: string; path: string; headers: Record<string, string> }[]; dropNext(count: number): void; close(): Promise<void> }`
+- Uses:
+  - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
+  - `CallContext` in `src/shared/api/method.ts`: `type CallContext = { request: string; client: string; operation?: string }` (M3-S1-T03)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `apiErrorSchema` in `src/shared/api/errors.ts`: `const apiErrorSchema: z.ZodType<ApiError>` (M3-S1-T04)
+  - `ApiError` in `src/shared/api/errors.ts`: `type ApiError = { what: string; cause: string; next: string; code: string; outcome: "failure" | "not known"; request: string; external?: string; details?: Record<string, unknown> }` (M3-S1-T04)
 
 **Goal.** One module sends each call of the command line and never reads a lost answer as a success or a failure.
 
 **Steps**
-1. In `src/cli/api-client.ts`, export `type Connection = { address: string; token: Secret }` and `createApiClient(connection: Connection, ids: IdSource, clock: Clock): ApiClient`. The client identifier is 32 random hexadecimal digits, one for each client object.
-2. `ApiClient.call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }>`. Send `Authorization: Bearer <token>`, `Mindhead-Version: 1`, `Mindhead-Client`, and `Mindhead-Operation` only for a method whose class in `METHODS` is not `read`. The time limit is 60000 ms if the caller gives none.
-3. Export `newOperationId(clock: Clock, ids: IdSource): string`: 32 hexadecimal digits, of which the first 12 are the time in milliseconds (table 1 of Data model).
-4. `success` only for the status 200 with a body that has `result` and agrees with the result schema of the method. `failure` only for an `error` that agrees with `apiErrorSchema` and has `outcome: "failure"`; its reason is the code. `outcome: "not known"` gives `unknown`.
-5. No connection gives `unknown("no_answer", ...)`, a time limit `unknown("timeout", ...)`, a connection that ends in the answer `unknown("connection_lost", ...)`, and each other body `unknown("bad_answer", ...)`.
-6. In `src/server/calls.ts`, put the headers `Mindhead-Client` and `Mindhead-Operation` into `CallContext`. The value of an absent client header is the empty text.
-7. In `src/testing/drop-answer-proxy.ts`, export `startDropAnswerProxy(target: string, mode: "before" | "middle"): Promise<{ address: string; seen: { method: string; operation?: string }[]; dropNext(count: number): void; close(): Promise<void> }>`. It passes requests on and cuts the next `count` answers before the first byte or in the middle.
+1. In `api-client.ts`, export `ServerConnection`, `ApiClient` and `createApiClient`. `address` is the URL of the contact file. The client identifier is 32 hexadecimal digits from `ids.randomBytes(16)`, one for each client object.
+2. `call` sends `POST <address>/api/<method>` with `Content-Type: application/json`, `Authorization: Bearer <token>`, `Mindhead-Version: 1` and `Mindhead-Client`. The time limit is 60000 ms on the `Clock` if the caller gives none.
+3. For a method whose class in `METHODS` is not `read`, also send `Mindhead-Operation` with `options.operation`, or with `newOperationId(ids, clock)` if the caller gives none.
+4. `success` only for the status 200 with a `result` that the result schema of the method accepts. `failure` only for an `error` that `apiErrorSchema` accepts with `outcome: "failure"`; its reason is the code. `outcome: "not known"` gives `unknown("no_answer", <cause>)`. Put the error of the server into `error`.
+5. Without a connection, give `unknown("no_answer", ...)`; at the time limit `unknown("timeout", ...)`; for a connection that ends in the answer `unknown("connection_lost", ...)`; for each other body `unknown("bad_answer", ...)`.
+6. In `calls.ts`, put `Mindhead-Client` into `client` and `Mindhead-Operation` into `operation` of the `CallContext`. An absent client header gives the empty text, and an absent operation header leaves the field out.
+7. In `drop-answer-proxy.ts`, export `startDropAnswerProxy`. It is an HTTP server on `127.0.0.1` that passes each request to `target`. For the next `count` requests after `dropNext(count)`, it reads the answer of the target and then closes the socket: before the first byte, or after half of the bytes.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-2: a call has the credential in its header and not in its address` | `src/cli/api-client.test.ts` | The proxy sees `Authorization: Bearer <token>`. The path contains no token. |
-| `API-14: a lost answer is not known` | same | With the modes `before` and `middle`, a change gives `unknown`, and the target ran one time. |
-| `API-14: an incorrect answer is not known` | same | A 200 answer with `{}`, with text and with a result of an incorrect type each give `unknown` with `bad_answer`. |
-| `API-14: the outcome of an error decides` | same | An error with `failure` gives `failure` with its code. An error with `not known` gives `unknown`. |
+| `API-2: a call has the credential in its header and not in its address` | `src/cli/api-client.test.ts` | `seen[0].headers.authorization` is `Bearer <token>`, and `seen[0].path` is `/api/test.read` without the token. |
+| `API-14: a lost answer is not known` | same | With `dropNext(1)` in the modes `before` and `middle`, a call of `test.record` gives `unknown`, and `RecordingTarget.calls` has 1 entry. |
+| `API-14: an incorrect answer is not known` | same | A `Bun.serve` of the test answers 200 with `{}`, with the text `hello`, and with `{"result":"x"}` for a method whose result is a number. Each gives `unknown` with the cause `bad_answer`. |
+| `API-14: the outcome of an error decides` | same | An answer `failure("name-in-use", "x")` of the `RecordingTarget` gives `failure` with the reason `name-in-use`. An answer `unknown("timeout", "x")` gives `unknown`, and `error.outcome` is `not known`. |
+| `API-2: the call context has the client and the operation` | `src/server/calls.test.ts` | A call with `Mindhead-Client: c1` and `Mindhead-Operation: o1` gives an entry of `calls` with `client: "c1"` and `operation: "o1"`. Without the two headers, `client` is an empty text and `operation` is absent. |
 
 **Acceptance**
 
 ```sh
-bun test src/cli/api-client.test.ts
+bun test src/cli/api-client.test.ts src/server/calls.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 4 tests of this card; `bun run check` exits with 0.
+Expected: `12 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No other file below `src/cli/` calls `fetch`.
@@ -431,38 +640,63 @@ Expected: each test command prints `0 fail`, and its list has the 4 tests of thi
 ### M3-S1-T10 Give the state of hosts, projects and workspaces
 
 - Size: medium
-- Depends on: M3-S1-T08
-- Implements: CMP-16, CMP-41
+- Depends on: M3-S1-T08b
+- Implements: CMP-16
 - Read: docs/specs/interfaces/server-interface.md table 4, table 16 rows `Host`, `Project`, `Workspace`, and table 17 rows `state`, `agent.seen`
-- Files: create `src/shared/api/state.ts`; create `src/controller/server-interface/state.ts`; create `src/controller/server-interface/state.test.ts`; change `src/server/serve.ts`; change `src/server/serve.test.ts`
+- Files: create `src/shared/api/state.ts`; create `src/controller/server-interface/state.ts`; create `src/controller/server-interface/state.test.ts`
+- Gives:
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: { host: Host[]; project: Project[]; workspace: Workspace[]; seenMark: SeenMarkObject[] } }`
+  - `agent.seen` in `src/shared/api/state.ts`: `agent.seen({ id: string; turn: number }): { at: number }`
+  - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16`
+  - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16`
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo`
+  - `TerminalInfo` in `src/shared/api/state.ts`: `type TerminalInfo = { id: string; title: string; kind: "agent" | "shell" | "setup" | "command"; cols: number; rows: number; running: boolean; exitCode?: number }`
+  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>`
+  - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>`
+  - `hostObject` in `src/controller/server-interface/state.ts`: `hostObject(controller: Controller, record: HostRecord): Host`
+  - `projectObject` in `src/controller/server-interface/state.ts`: `projectObject(record: ProjectRecord): Project`
+  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(view: WorkspaceView): Workspace`
+- Uses:
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `HOST` in `src/shared/records/hosts.ts`: `const HOST: RecordKind<HostRecord> // key [hostId]` (M0-S3-T02)
+  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord> // key [projectId]` (M0-S3-T02)
+  - `SEEN_MARK` in `src/shared/records/messages.ts`: `const SEEN_MARK: RecordKind<{ turn: number; time: number }> // key [workspaceId]` (M0-S3-T06)
+  - `HostRecord` in `src/controller/hosts/host-records.ts`: `type HostRecord // the fields of the record kind host` (M1-S2-T01)
+  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16, and refreshedAt?, refreshFailure?` (M1-S5-T04)
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
+  - `WorkspaceView` in `src/controller/lifecycle/workspace-view.ts`: `type WorkspaceView = { record: WorkspaceRecord & { id: string }; shown: ShownState; terminals: TerminalInfo[] }` (M2-S7-T14)
+  - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; services: ControllerServices; stop(): Promise<void> }` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A client gets the hosts, the projects, the workspaces and the seen marks of the store with one call.
 
 **Steps**
-1. In `src/shared/api/state.ts`, define the method `state` (class `read`) with the result `{ revision: string; objects: { host: Host[]; project: Project[]; workspace: Workspace[]; seenMark: { workspaceId: string; turn: number; at: number }[] } }`. The fields of the three types are those of table 16. Fields without data yet are absent, not empty.
-2. Define `agent.seen` (class `record`) with `{ id: string; turn: number }` and the result `{ at: number }`.
-3. In `src/controller/server-interface/state.ts`, export `stateHandlers(controller): Map<string, Handler>`. `state` reads the records of M0-S3 and the shown state of a workspace from the function of M2-S7 (to find it, `bun run trace LFC-7` prints the test file adjacent to it). A bad record is left out and does not stop the answer.
-4. `revision` is the SHA-256 of the objects as canonical JSON. It identifies this version of the state. M4-S1 replaces it with a counter.
-5. `agent.seen` writes the record Seen mark (key: workspace) with the turn and `clock.now()`. A turn that is lower than the stored one changes nothing and returns the stored time.
-6. In `serveController`, make the call target with `createCallTarget(controller, handlers)` of `src/controller/server-interface/call-target.ts`. Export `productHandlers(controller): Map<string, Handler>` from `src/controller/server-interface/state.ts` as the one place that joins the handlers of all domains.
+1. In `src/shared/api/state.ts`, export a zod schema and its type for `Host`, `Project`, `Workspace`, `AgentStatus` and `TerminalInfo` with exactly the fields of table 16. A type `Time` is an integer in milliseconds.
+2. Define the method `state` (class `read`) with its result. `SeenMarkObject` is `{ workspaceId: string; turn: number; at: number }`. The keys of `objects` are the names of the record kinds. A field without data yet is absent, and never an empty value. M4-S1 adds the other kinds.
+3. Define `agent.seen` with the class `record`.
+4. In `src/controller/server-interface/state.ts`, export `hostObject`, `projectObject` and `workspaceObject`. The host state comes from `services.hosts.status`. `containersKnown` is `true` only for an `online` host with a container list. A workspace has the stored state in `state` and `shown.state` in `shown`.
+5. Export `stateHandlers`. `state` makes the lists from `HOST`, `PROJECT`, `SEEN_MARK` and `readWorkspaceViews`. The store leaves out a bad record, thus it does not stop the answer.
+6. `revision` is the SHA-256 of `objects` as JSON with sorted keys, as 64 hexadecimal digits. It is an addition to the specification until M4-S1 replaces it with a counter.
+7. `agent.seen` writes `SEEN_MARK` with the turn and `clock.now()`. A turn that is not higher than the stored one writes nothing and returns the stored time. An unknown workspace gives `object-not-known`.
+8. Export `productHandlers`, which joins the maps of all groups. It is the one place that joins them. A method name in two maps throws a `Bug`. It has `stateHandlers` now.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CMP-16: the state has the hosts, projects and workspaces of the store` | `src/controller/server-interface/state.test.ts` | With one record of each kind, the three lists have the three identifiers. After a change of a name, the revision is different. |
-| `CMP-16: a bad record does not hide the others` | same | With one bad workspace record in the store file, the answer has the good workspace. |
-| `CMP-16: a client reads the state through the server` | `src/server/serve.test.ts` | `createApiClient` with the data of the contact file calls `state` and gets the project of the store. |
-| `CMP-41: the seen mark stays after a restart` | same | `agent.seen` with the turn 3, then a new controller on the same store. `state` has the turn 3 with the same time. |
+| `CMP-16: the state has the hosts, projects and workspaces of the store` | `src/controller/server-interface/state.test.ts` | After `seed()` of `startTestController`, the lists `host`, `project` and `workspace` have the names `local`, `demo` and `red`. After a new name of the project, `revision` is different. |
+| `CMP-16: a bad record does not hide the others` | same | The test stops the controller, writes the value `{` into one of two workspace rows of `store.db` with `bun:sqlite`, and starts it again. The list `workspace` has exactly the other one. |
+| `CMP-16: a lower turn does not change the seen mark` | same | `agent.seen` with the turn 3 gives the time of the `TestClock`. After `advance(1000)`, the turn 2 returns the same time, and `state` still has the turn 3. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/server-interface/state.test.ts src/server/serve.test.ts
+bun test src/controller/server-interface/state.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 4 tests of this card; `bun run check` exits with 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `state` contains no file, no diff and no conversation.
@@ -470,27 +704,131 @@ Expected: each test command prints `0 fail`, and its list has the 4 tests of thi
 
 **Out of scope.** The other rows of table 4, updates and `/ws/events` (M4-S1). The list of finished agents in the window (M4-S4).
 
-### M3-S1-T11 Add the demonstration of the server
+### M3-S1-T10b Serve the state of the controller
 
 - Size: small
-- Depends on: M3-S1-T06, M3-S1-T07, M3-S1-T09, M3-S1-T10
-- Implements: none
-- Read: docs/build/conventions.md section 8
-- Files: create `scripts/dev/demo-m3-s1.ts`
+- Depends on: M3-S1-T09, M3-S1-T10
+- Implements: CMP-41
+- Secondary: CMP-16
+- Read: docs/specs/controller/components.md section 5, requirements CMP-16 and CMP-41
+- Files: change `src/server/serve.ts`; change `src/server/serve.test.ts`
+- Gives: none
+- Uses:
+  - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
+  - `readServerContact` in `src/controller/data-model/server-contact.ts`: `readServerContact(path: string): Promise<Outcome<Found<ServerContact>, "not_readable" | "not_correct">>` (M3-S1-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `agent.seen` in `src/shared/api/state.ts`: `agent.seen({ id: string; turn: number }): { at: number }` (M3-S1-T10)
 
-**Goal.** One script shows the access rules, a change that is repeated, and a restart.
+**Goal.** A client reads the hosts, projects and workspaces of a real store through the server, and a seen mark stays after a restart.
 
 **Steps**
-1. Create the script with a temporary `MINDHEAD_HOME`. It starts the controller and calls `serveController` of `src/server/serve.ts` with port 0. It prints `STEP <n> OK: <text>` for each step and exits with 1 at the first step that fails.
-2. Step 1 prints the answer of `/health` and the mode of the server contact file. Step 2 sends `state` without a token and with the token, and prints 401 and 200. Step 3 opens a WebSocket on `/ws/none` with an incorrect token and prints 401.
-3. Step 4 gets a code and exchanges it two times, and prints 200 and 401. Step 5 sends `state` with the `Origin` `http://evil.example` and prints 403.
-4. Step 6 sends `agent.seen` for a workspace record two times with one operation identifier and prints that the two results are equal. Step 7 stops the server and the controller, starts them again, and prints that the old token still works.
-5. Print `M3-S1 DEMO PASSED` as the last line and remove the temporary directory.
+1. In `serveController`, make the target with `createCallTarget(controller, productHandlers(controller))` and give it to `startServer` in the option `target`.
+2. In the test, make a client with `createApiClient` from the address and the token that `readServerContact` gives. Use the controller of `startTestController` and the port 0.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
+| `CMP-16: a client reads the state through the server` | `src/server/serve.test.ts` | `call("state", {})` gives `success`, and `objects.project[0].name` is `demo`. |
+| `CMP-41: the seen mark stays after a restart` | same | `agent.seen` with the turn 3 gives a time. After a stop and a new `startTestController({ home })` with a new server, `objects.seenMark` is one entry with the turn 3 and the same time. |
+
+**Acceptance**
+
+```sh
+bun test src/server/serve.test.ts
+bun run check
+```
+
+Expected: `5 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `src/server/serve.ts` names no method and no record kind.
+
+**Out of scope.** The updates of the state over `/ws/events` (M4-S1).
+
+### M3-S1-T10c Answer clients while the store has a fault
+
+- Size: small
+- Depends on: M3-S1-T10b
+- Implements: none
+- Secondary: STO-3, STO-13, STO-42
+- Read: docs/specs/controller/store.md section 5, requirements STO-3, STO-13 and STO-42
+- Files: change `src/server/serve.ts`; change `src/server/serve.test.ts`
+- Gives:
+  - `startAndServe` in `src/server/serve.ts`: `startAndServe(start: () => Promise<Outcome<Controller, string>>, options: ServeOptions): Promise<Outcome<{ controller: Controller; server: RunningServer }, string>>`
+- Uses:
+  - `listenOnFreePort` in `src/testing/free-port.ts`: `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>` (M0-S1-T09)
+  - `RunningServer` in `src/server/server.ts`: `type RunningServer = { address: string; port: number; url: string; stop(): Promise<void> }` (M3-S1-T01)
+  - `ServeOptions` in `src/server/serve.ts`: `type ServeOptions = { address?: string; port?: number; encryptedRoute?: boolean }` (M3-S1-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; services: ControllerServices; stop(): Promise<void> }` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `agent.seen` in `src/shared/api/state.ts`: `agent.seen({ id: string; turn: number }): { at: number }` (M3-S1-T10)
+
+**Goal.** A client gets the cause when the store cannot save, gets no answer before a migration ended, and is served when one record is bad.
+
+**Steps**
+1. In `serve.ts`, export `startAndServe`. It waits for `start()`, and only after its `success` calls `serveController`. Thus the port is closed during a migration (STO-13). A `failure` of `start` is returned, and no port opens.
+2. After a `failure` of `serveController`, call `controller.stop()` and return the failure.
+3. In the test for STO-3, use `startTestController({ faults })` with one object `faults`. Make the seed first, and then set `faults.refuseCommit = true`.
+4. In the test for STO-42, open two clients. The first calls `agent.seen` for the workspace whose record the test damaged. The second calls `state`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `STO-3: a change that the store refuses gives its cause` | `src/server/serve.test.ts` | `agent.seen` gives `failure` with the reason `store-not-writable`. `error.cause` is the message of the store and is not empty, and `state` has no seen mark. |
+| `STO-13: no request is answered before the start ends` | same | `start` waits for a promise of the test, and the option `port` is a port that `listenOnFreePort` gave and closed. Until the test ends the promise, a connection to the port is refused. After it, `state` gives `success`. |
+| `STO-42: a second client is served after an error in one record` | same | The value of one of two workspace records in `store.db` is `{`. The call of the first client gives `failure` with `object-not-known`. The call of the second gives `success` with the other workspace. |
+
+**Acceptance**
+
+```sh
+bun test src/server/serve.test.ts
+bun run check
+```
+
+Expected: `8 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No code path opens the port before `startController` returned `success`.
+
+**Out of scope.** The command `mindhead serve`, which calls `startAndServe` (M3-S2-T02).
+
+### M3-S1-T11 Add the demonstration of the server
+
+- Size: small
+- Depends on: M3-S1-T07, M3-S1-T10b
+- Implements: none
+- Read: docs/build/conventions.md section 8
+- Files: create `scripts/dev/demo-m3-s1.ts`
+- Gives: none
+- Uses:
+  - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
+  - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource` (M0-S1-T08)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `login.code` in `src/shared/api/login.ts`: `login.code({}): { code: string }` (M3-S1-T06)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `agent.seen` in `src/shared/api/state.ts`: `agent.seen({ id: string; turn: number }): { at: number }` (M3-S1-T10)
+
+**Goal.** One script shows the access rules, a change that is repeated, and a restart.
+
+**Steps**
+1. Create the script. It makes a temporary `MINDHEAD_HOME`, starts the controller with `startTestController({ home, clock: systemClock, ids: systemIdSource })`, calls `seed()`, and calls `serveController` with the port 0. It prints `STEP <n> OK: <text>` for each step and exits with 1 at the first step that fails.
+2. Step 1 prints the answer of `/health` and the mode of the server contact file. Step 2 sends `state` without a token and with the token, and prints `401` and `200`. Step 3 opens a WebSocket on `/ws/none` with an incorrect token and prints `401`.
+3. Step 4 gets a code with `login.code`, exchanges it two times and prints `200` and `401`. Step 5 sends `state` with the header `Origin: http://evil.example` and prints `403`.
+4. Step 6 sends `agent.seen` with the turn 1 for the seeded workspace two times with one operation identifier and prints `equal: true`. Step 7 stops the server and the controller, starts them again on the same home, sends `state` with the old token and prints `200`.
+5. Print `M3-S1 DEMO PASSED` as the last line and remove the temporary directory, also after a failed step.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| (none) | | The commands of Acceptance show the result. |
 
 **Acceptance**
 
@@ -499,11 +837,11 @@ bun scripts/dev/demo-m3-s1.ts
 bun run check
 ```
 
-Expected: the script prints seven lines `STEP <n> OK` and `M3-S1 DEMO PASSED`; `bun run check` exits with 0.
+Expected: seven lines `STEP 1 OK` to `STEP 7 OK` and the last line `M3-S1 DEMO PASSED`; exit code 0.
 
 **Done when**
-- [ ] The script prints no token and no code.
-- [ ] The script leaves no process and no directory.
+- [ ] The output has no token and no code.
+- [ ] After the script, its temporary directory is absent and `bun scripts/dev/demo-m3-s1.ts` can run again.
 
 ## Carried
 
