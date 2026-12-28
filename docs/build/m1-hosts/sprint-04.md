@@ -528,8 +528,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: HST-49, HST-50
 - Secondary: HST-1
 - Read: docs/specs/hosts/hosts.md section 4.11
-- Files: create `src/controller/hosts/host-removal.ts`; create `src/controller/hosts/host-removal.test.ts`
+- Files: create `src/testing/record-examples.ts`; create `src/controller/hosts/host-removal.ts`; create `src/controller/hosts/host-removal.test.ts`
 - Gives:
+  - `exampleProject` in `src/testing/record-examples.ts`: `exampleProject(change?: Partial<ProjectRecord>): ProjectRecord`
+  - `exampleWorkspace` in `src/testing/record-examples.ts`: `exampleWorkspace(change?: Partial<WorkspaceRecord>): WorkspaceRecord`
   - `HostUse` in `src/controller/hosts/host-removal.ts`: `type HostUse = { workspaces: { name: string; archived: boolean }[]; projects: { name: string }[]; badRecords: { kind: "workspace" | "project"; key: string }[] }`
   - `RemovalRefusal` in `src/controller/hosts/host-removal.ts`: `type RemovalRefusal = "local_host" | "has_workspaces" | "used_by_projects"`
   - `readHostUse` in `src/controller/hosts/host-removal.ts`: `readHostUse(store: Store, hostId: string): HostUse`
@@ -539,6 +541,8 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `BadRecord` in `src/controller/store/load-records.ts`: `type BadRecord = { kind: string; parts: readonly string[] | null; key: string; cause: string }` (M0-S2-T10)
   - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord>` (M0-S3-T02)
   - `WORKSPACE` in `src/shared/records/projects.ts`: `const WORKSPACE: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord // the fields of the step 5 of M0-S3-T02: name, projectId, hostId, branch, state, archived and the others` (M0-S3-T02)
   - `LOCAL_HOST_ID` in `src/controller/hosts/host-records.ts`: `const LOCAL_HOST_ID = "local"` (M1-S2-T01)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
@@ -547,11 +551,12 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** The record of a host stays until no workspace and no project needs it, and the person gets the names.
 
 **Steps**
-1. Export `HostUse` and `readHostUse`. `workspaces` has each record of `store.list(WORKSPACE)` whose `hostId` is this host, also with `archived` `true`. `projects` has each record of `store.list(PROJECT)` whose `settings.host` is this host.
-2. `badRecords` has each entry of `store.badRecords()` of the kind `workspace` or `project`. The controller cannot read which host such a record names, thus each one counts as a use of each host.
-3. Export the pure function `mayRemoveHost`. `LOCAL_HOST_ID` gives `failure("local_host", "The local host always stays.")`.
-4. A workspace, or a bad record of the kind `workspace`, gives `has_workspaces` with the message `The host has these workspaces: <names>.`. The names have `, ` between them. An archived one has ` (archived)` after its name, and a bad record has the text `<key> (record not readable)`.
-5. Then a project, or a bad record of the kind `project`, gives `used_by_projects` with the message `These projects use the host: <names>. Run "mindhead project set <project> --host <other host>" for each one.`.
+1. In `record-examples.ts`, export `exampleProject` and `exampleWorkspace`. Each one gives a record that its schema accepts, with a fixed value for each necessary field, and with the fields of `change` on top. The state of the workspace is `stopped`. The tests write the records with `store.transact`.
+2. In `host-removal.ts`, export `HostUse` and `readHostUse`. `workspaces` has each record of `store.list(WORKSPACE)` whose `hostId` is this host, also with `archived` `true`. `projects` has each record of `store.list(PROJECT)` whose `settings.host` is this host.
+3. `badRecords` has each entry of `store.badRecords()` of the kind `workspace` or `project`. The controller cannot read which host such a record names, thus each one counts as a use of each host.
+4. Export the pure function `mayRemoveHost`. `LOCAL_HOST_ID` gives `failure("local_host", "The local host always stays.")`.
+5. A workspace, or a bad record of the kind `workspace`, gives `has_workspaces` with the message `The host has these workspaces: <names>.`. The names have `, ` between them. An archived one has ` (archived)` after its name, and a bad record has the text `<key> (record not readable)`.
+6. Then a project, or a bad record of the kind `project`, gives `used_by_projects` with the message `These projects use the host: <names>. Run "mindhead project set <project> --host <other host>" for each one.`.
 
 **Tests**
 
