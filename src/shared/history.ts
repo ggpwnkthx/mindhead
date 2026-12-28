@@ -7,6 +7,7 @@ import { withoutControls } from "./plain.ts";
 import { cut } from "./quote.ts";
 import type { Task, TaskEvent } from "./types.ts";
 import { clockAt } from "./usage.ts";
+import { nameList } from "./waiting.ts";
 
 /** So many are kept, the last ones. */
 export const KEPT = 200;
@@ -57,7 +58,7 @@ function words(e: TaskEvent, { hostName, now }: Look): string {
   const by = `by ${WHO[e.by]}`;
   const host = (id: string) => hostName(id) ?? id;
   switch (e.what) {
-    case "planned": return `planned ${by}: ${runs(e.detail)}${e.detail.hostId ? `, for ${host(e.detail.hostId)}` : ""}${e.detail.after?.length ? `, after ${e.detail.after.join(" and ")}` : ""}${skills(e.detail.skills)}`;
+    case "planned": return `planned ${by}: ${runs(e.detail)}${e.detail.hostId ? `, for ${host(e.detail.hostId)}` : ""}${e.detail.after?.length ? `, after ${e.detail.after.join(" and ")}` : ""}${skills(e.detail.skills)}${e.detail.because?.length ? `, because of ${nameList(e.detail.because, Infinity)}${because(e.detail.why)}` : ""}`;
     case "started": {
       const { workspaceId, workspaceName, hostId, reclaimed } = e.detail;
       const where = workspaceId && workspaceName ? `: ${place({ workspaceId, workspaceName })} on ${host(hostId)}` : ` on ${host(hostId)}, without getting as far as a workspace`;

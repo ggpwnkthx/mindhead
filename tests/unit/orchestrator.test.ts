@@ -4,6 +4,8 @@ import { crewOf } from "../../src/shared/types.ts";
 import { clockAt, inWords } from "../../src/shared/usage.ts";
 import { quote } from "../../src/core/messenger.ts";
 import { whyNotArchived } from "../../src/shared/organizing.ts";
+import { historyLines } from "../../src/shared/history.ts";
+import { WHY_MAX } from "../../src/shared/origin.ts";
 import { withAttempt } from "../../src/shared/attempts.ts";
 import type { Known } from "../../src/core/usage.ts";
 import { turnedAway } from "../../src/core/usage.ts";
@@ -55,6 +57,54 @@ test("tasks wait for what comes before them", () => {
   expect(o.canStart(c)).toBe(false);
   set(a, { state: "dropped" });
   expect(() => o.plan(lead, { brief: "d", after: ["data-model"] })).toThrow("was dropped");
+});
+
+test("a task names the earlier ones it came from, and doesn't wait for them", async () => {
+  const { orchestrators: o } = app;
+  const [cart, pay, old] = ["cart", "pay", "old"].map((name) => o.plan(lead, { brief: name, name }));
+  expect(cart).not.toHaveProperty("because", expect.anything());
+  set(cart!, { state: "done" });
+  set(old!, { state: "dropped" });
+  const fix = o.plan(lead, { brief: "Fix the totals", name: "fix", because: ["cart", "pay", "old", "cart"], why: "  totals were\n rounded\x1b twice " });
+  expect(fix).toMatchObject({ after: [], because: ["cart", "pay", "old"], why: "totals were rounded twice" });
+  expect(fix.history![0]!.detail).toMatchObject({ because: ["cart", "pay", "old"], why: "totals were rounded twice" });
+  // One of them hasn't started and one was dropped, and neither is in the way.
+  expect([o.canStart(fix), o.stands(fix)]).toEqual([true, "waits for room"]);
+  const both = o.plan(lead, { brief: "Again", name: "both", because: ["fix"], after: ["pay"] });
+  expect(o.stands(both)).toBe("waits for pay");
+  expect(both.why).toBeUndefined();
+
+  const [first] = historyLines(fix, { hostName: () => undefined, now: fix.at });
+  expect(first).toEndWith("planned by the orchestrator: claude, because of cart, pay, and old: totals were rounded twice");
+  expect(historyLines(both, { hostName: () => undefined, now: both.at })[0]).toEndWith("claude, after pay, because of fix");
+
+  const show = async (name: string) => details(await app.agents.handle(lead.id, "show", { name })).split("\n");
+  expect(await show("fix")).toContain("Came from cart, pay, and old: totals were rounded twice");
+  expect(await show("fix")).toContain("Led to both");
+  expect((await show("cart")).filter((l) => /^(Came from|Led to)/.test(l))).toEqual(["Led to fix"]);
+  const rows = board((await app.agents.handle(lead.id, "ls", {})) as Parameters<typeof board>[0]).split("\n");
+  expect(rows).toHaveLength(5);
+  expect(rows.find((r) => r.startsWith("fix"))).toEndWith("Fix the totals · Came from cart, pay, and old: totals were rounded twice");
+  expect(rows.find((r) => r.startsWith("pay"))).not.toContain("Came from");
+});
+
+test("what a task can't come from", async () => {
+  const { orchestrators: o } = app;
+  o.plan(lead, { brief: "a", name: "api" });
+  const plan = (p: object) => () => o.plan(lead, { brief: "b", name: "Fix It", ...p });
+  expect(plan({ because: ["ghost"] })).toThrow("it can't come from \"ghost\", which isn't a task");
+  expect(plan({ because: ["fix-it"] })).toThrow("it can't come from itself");
+  for (const because of [undefined, []]) expect(plan({ because, why: "x" })).toThrow("name them with --because");
+  expect(plan({ because: ["api"], why: "x".repeat(WHY_MAX + 1) })).toThrow(`it has ${WHY_MAX + 1} characters, and ${WHY_MAX} is the most`);
+  expect(o.tasks(project.id).map((t) => t.name)).toEqual(["api"]);
+  // The same through the command, which passes on what it was given.
+  const spawn = (p: object) => app.agents.handle(lead.id, "spawn", { prompt: "b", name: "fix-it", ...p });
+  await expect(spawn({ because: [], why: "x" })).rejects.toThrow("name them with --because");
+  await spawn({ because: ["api"], why: "x".repeat(WHY_MAX) });
+  expect(o.task(project.id, "fix-it")).toMatchObject({ because: ["api"], why: "x".repeat(WHY_MAX) });
+  // Not asked for an origin, it is planned all the same, and has none.
+  await spawn({ name: "later" });
+  expect(o.task(project.id, "later").because).toBeUndefined();
 });
 
 test("what it is told: news first, then where everything stands", () => {

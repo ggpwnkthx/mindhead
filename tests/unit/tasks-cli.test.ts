@@ -86,6 +86,21 @@ test("tasks --wide has a line below each task, and tasks alone hasn't", async ()
   expect(lines[lines.findIndex((l) => l.startsWith("load-test")) + 1]).toBe("    no workspace · 0 attempts · for build-server");
 });
 
+test("tasks says what a task came from beside what it waits for, and --wide says why", async () => {
+  for (const t of state.tasks) t.because = t.why = undefined;
+  const tasks = (...more: string[]) => run("tasks", "--project", "storefront", ...more).then((out) => out.split("\n"));
+  expect((await tasks())[0]).not.toContain("BECAUSE");
+  Object.assign(state.tasks.find((t) => t.name === "load-test")!, { because: ["payments", "email-receipts"], why: "the queue filled up" });
+  const [plain, wide] = await Promise.all([tasks(), tasks("--wide")]);
+  expect(plain[0]).toMatch(/\sAFTER\s+BECAUSE$/);
+  const row = plain.find((l) => l.startsWith("load-test"))!;
+  expect(row.slice(plain[0]!.indexOf("BECAUSE"))).toMatch(/^payments,email-receipts\s+Waits for e2e-tests$/);
+  expect(plain.join("\n")).not.toContain("the queue filled up");
+  const at = wide.findIndex((l) => l.startsWith("load-test"));
+  expect(wide.slice(at + 1, at + 3)).toEqual(["    no workspace · 0 attempts · for build-server", "    Came from payments and email-receipts: the queue filled up"]);
+  expect(wide.filter((l) => l.includes("Came from"))).toHaveLength(1);
+});
+
 test("tasks says what a planned one waits for, in the words of the board", async () => {
   const lines = (await run("tasks", "--project", "storefront")).split("\n");
   const row = (name: string) => lines.find((l) => l.startsWith(name))!;
