@@ -9,30 +9,41 @@ const checks: Record<string, (key: string) => Promise<Set<string>>> = {
   // Omitting both offset and limit asks for the whole list.
   openrouter: (key) => keyed({ key }, router + "/user", (body) => {
     if (!Array.isArray(body?.data)) throw new Error();
-    return new Set<string>(body.data.map((m: any) => {
+    return new Set<string>(body.data.flatMap((m: any) => {
       if (typeof m?.id !== "string" || !m.id) throw new Error();
-      return m.id;
+      // The dated name that a model has as well.
+      return typeof m.canonical_slug === "string" && m.canonical_slug ? [m.id, m.canonical_slug] : [m.id];
     }));
   }),
 };
 
+/** A failure only holds for as long as one request may ask the same for several harnesses. Opening the list again asks again. */
+const FAILED = 3000;
+/** What nobody asked for again is forgotten, like the list of a key that was replaced. */
+const FORGET = 60 * 60_000;
+
 // Share in-flight questions, including across harnesses. Keep neither secrets nor errors.
 class Cache<T> {
   private entries = new Map<string, { until: number; value?: T; pending: Promise<T | undefined> }>();
-  get(id: string) {
-    const entry = this.entries.get(id);
-    return entry && entry.until > Date.now() ? entry : undefined;
+  constructor(private readonly answered?: () => void) {}
+  /** The last answer. An old one holds until the next one is there, so that what is shown doesn't change back and forth. */
+  known(id: string) {
+    return this.entries.get(id)?.value;
   }
   load(id: string, ask: () => Promise<T>) {
-    const old = this.get(id);
-    if (old) return old.pending;
-    for (const key of this.entries.keys()) if (!this.get(key)) this.entries.delete(key);
-    const pending = ask().then((value) => {
+    const now = Date.now(), old = this.entries.get(id);
+    if (old && old.until > now) return old.pending;
+    for (const [key, entry] of this.entries) if (key !== id && entry.until + FORGET < now) this.entries.delete(key);
+    const settle = (value: T | undefined, ms: number) => {
       const entry = this.entries.get(id);
-      if (entry?.pending === pending) entry.value = value;
+      if (entry?.pending === pending) {
+        Object.assign(entry, { value, until: Date.now() + ms });
+        this.answered?.();
+      }
       return value;
-    }, () => undefined);
-    this.entries.set(id, { until: Date.now() + EVERY, pending });
+    };
+    const pending: Promise<T | undefined> = ask().then((value) => settle(value, EVERY), () => settle(undefined, FAILED));
+    this.entries.set(id, { until: now + EVERY, value: old?.value, pending });
     return pending;
   }
 }
@@ -41,9 +52,19 @@ const fingerprint = (service: string, key: string) => service + createHash("sha2
 
 export const checkedServices = Object.keys(checks);
 
+/**
+ * What a key's service says that the key may use. That is for what is shown,
+ * and never a reason to refuse a model: the service does that itself with each
+ * request, and its list doesn't have every name that it takes.
+ */
 export class CatalogAccess {
-  private models = new Cache<Set<string>>();
+  private models: Cache<Set<string>>;
   private providers = new Cache<ModelEndpoint[]>();
+
+  /** `answered` is called when there is news on what a key may use. */
+  constructor(answered?: () => void) {
+    this.models = new Cache(answered);
+  }
 
   check(service: string, key: string) {
     const check = Object.hasOwn(checks, service) && checks[service];
@@ -51,7 +72,7 @@ export class CatalogAccess {
   }
 
   known(service: string, key: string) {
-    return this.models.get(fingerprint(service, key))?.value;
+    return this.models.known(fingerprint(service, key));
   }
 
   endpoints(id: string) {
