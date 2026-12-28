@@ -77,6 +77,42 @@ namespaces, as any user of an ordinary Linux desktop can, and bugs there have
 been a way to root. Without `--containers` it can't. Where that matters, run the
 host as a VM of its own, keep its kernel current, and use rootless Podman.
 
+### Virtual machines
+
+A person can enable QEMU for a project or a new workspace with `--vms on`
+(emulation) or `--vms kvm`. The default is `off`. Agents can pass on at most
+what they received. Treat the VM container as controlled by the agent, including
+when it boots an untrusted disk.
+
+| What the VM container gets | Why |
+| --- | --- |
+| User 59000, no capabilities, no-new-privileges, a read-only image and the workspace's seccomp filter | QEMU can emulate a CPU with those ordinary rights |
+| The code volume at `/workspace` and private temporary storage | The agent can prepare disks and seeds and use Unix sockets there |
+| The workspace's network namespace and proxy settings | Port forwards and monitors on loopback work from the agent |
+| Its own copy of the workspace's memory, CPU and process limits | All its machines draw on that allowance together |
+| Only with KVM granted, `/dev/kvm` and if needed its numeric group | Hardware acceleration for the host architecture |
+
+The commands in the agent's image pass their arguments, working directory and
+standard streams to a service over a Linux abstract Unix socket. Its name exists
+only in this workspace's network namespace. There is no TCP listener for the
+service. A nested engine in that namespace is part of the same trust boundary.
+The agent's container gets no device or extra capability.
+
+QEMU user networking uses the same routes as the agent. With `public` and
+`allowlist` the network is internal and the gate remains the only way out.
+Configure the guest's HTTP and HTTPS clients with the proxy URLs from the
+agent's environment, for example in cloud-init. A guest doesn't inherit those
+variables automatically. Keep disks under `/workspace` and out of git. There is
+no disk quota or image cache shared between agents.
+
+KVM exposes the host kernel's virtualization interface, including the calls
+that create virtual CPUs and manage guest memory. Leave it off for untrusted
+workloads or when that extra kernel attack surface isn't acceptable. Emulation
+is much slower. Mindhead checks device permissions, never assumes a host group
+maps through a rootless engine, and tries to create a VM as the container user.
+If the device or nested virtualization is unavailable, it runs without the
+device and reports the reason in the start log and `mindhead status`.
+
 ### The check
 
 Before an agent starts, Mindhead reads back from the engine what the containers

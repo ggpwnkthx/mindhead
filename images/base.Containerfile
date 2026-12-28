@@ -65,3 +65,9 @@ RUN chmod 755 /opt/mindhead/bin/* /opt/mindhead/lib/*.sh; ln -s docker /opt/mind
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 ENV PATH=/home/agent/.local/bin:/opt/mindhead/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/mindhead/tools/bin
 WORKDIR /workspace
+
+COPY vm.c /tmp/vm.c
+RUN set -eu; gcc -static -Os -s /tmp/vm.c -o /opt/mindhead/lib/vm; rm /tmp/vm.c; \
+    for tool in qemu-system-x86_64 qemu-system-aarch64 qemu-system-i386 qemu-system-arm qemu-img qemu-io qemu-nbd genisoimage; do \
+      ln -s ../lib/vm /opt/mindhead/bin/$tool; \
+    done

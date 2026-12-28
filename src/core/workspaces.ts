@@ -5,6 +5,7 @@
  *   gate     mindhead-<id>-gate       only when egress isn't open
  *   main     mindhead-<id>            the agent; no capabilities, no host folders
  *   engine   mindhead-<id>-engine     only with nested containers; shares main's network
+ *   vm       mindhead-<id>-vm         only with QEMU; shares main's network
  *   volumes  mindhead-<id>-code, -home, -engine
  *   shared   mindhead-repo-<project> (read-only)
  *
@@ -26,7 +27,8 @@ import { allowed, NOT_LISTED } from "../guest/egress.ts";
 import { type Engine, isMissing, LABEL } from "../engine/engine.ts";
 import { auditContainer, auditKernel } from "../engine/audit.ts";
 import { addressIn, createGate, proxyEnv } from "../engine/gate.ts";
-import { ensureCore, ensureNestedEngine } from "../engine/images.ts";
+import { effectiveVms, vmStatus } from "../shared/vms.ts";
+import { ensureCore, ensureNestedEngine, ensureVm } from "../engine/images.ts";
 import { type ContainerSpec, NESTED_API } from "../engine/spec.ts";
 import { cacheOf } from "./cache.ts";
 import type { Controller } from "./controller.ts";
@@ -58,6 +60,7 @@ export interface CreateParams {
   /** {{branch}} and {{workspace}} in the prompt are blanks of a template, and become its own. In any other text they are what somebody wrote, and so they are in this one where only some places are named. */
   fillIn?: FillIn;
   nested?: boolean;
+  vms?: WorkspaceConfig["vms"];
   egress?: WorkspaceConfig["egress"];
   limits?: Partial<WorkspaceConfig["limits"]>;
   parentId?: string;
@@ -109,12 +112,27 @@ const REMOVALS = 200;
 const names = (id: string) => ({
   main: `mindhead-${id}`,
   engine: `mindhead-${id}-engine`,
+  vm: `mindhead-${id}-vm`,
   gate: `mindhead-${id}-gate`,
   network: `mindhead-${id}`,
   code: `mindhead-${id}-code`,
   home: `mindhead-${id}-home`,
   store: `mindhead-${id}-engine`,
 });
+
+/** The engine joins after checkout. All other roles are audited before it. */
+function containerRoles(config: WorkspaceConfig, nested = config.nested): ContainerUsage["role"][] {
+  const roles: ContainerUsage["role"][] = ["workspace"];
+  if (nested) roles.push("engine");
+  if (effectiveVms(config) !== "off") roles.push("vm");
+  if (config.egress.mode !== "open") roles.push("egress");
+  return roles;
+}
+
+function containerName(id: string, role: ContainerUsage["role"]) {
+  const n = names(id);
+  return { workspace: n.main, vm: n.vm, engine: n.engine, egress: n.gate }[role];
+}
 
 export class Workspaces {
   private readonly live = new Map<string, Live>();
@@ -277,6 +295,7 @@ export class Workspaces {
       role: p.role,
       issue: p.issue,
       nested: p.nested ?? project.defaults.nested,
+      vms: p.vms ?? project.defaults.vms ?? "off",
       egress: p.egress ?? project.defaults.egress,
       limits: { ...project.defaults.limits, ...p.limits },
       image: p.image ?? project.image ?? "",
@@ -420,6 +439,8 @@ export class Workspaces {
       const core = await unless(signal, ensureCore(engine, say));
       const nestedImage = config.nested ? await unless(signal, ensureNestedEngine(engine, say)) : undefined;
 
+      const vmImage = effectiveVms(config) !== "off" ? await unless(signal, ensureVm(engine, say)) : undefined;
+
       begin("repository");
       const repoVolume = await unless(signal, this.syncRepo(engine, project, core, config, signal));
 
@@ -432,6 +453,7 @@ export class Workspaces {
 
       signal.throwIfAborted();
       this.unlink(id);
+      await engine.remove(n.vm);
       await engine.remove(n.engine);
       await engine.remove(n.main);
       await engine.remove(n.gate);
@@ -452,8 +474,15 @@ export class Workspaces {
         throw new WaitError(err instanceof Error ? err.message : String(err), { facts: link.problem ? [`The last try to reach it: ${plain(link.problem, 300)}`] : [] });
       }));
 
+      if (vmImage) {
+        const grant = await this.startVm(engine, config, vmImage, labels, open ? undefined : gateIp, signal);
+        config = { ...this.config(id), kvm: grant };
+        this.app.store.workspaces.put(config);
+        say(vmStatus(config));
+      }
+
       begin("isolation");
-      await this.wait(engine, config, signal, { step: "isolation", container: n.main }, () => this.mustPass(id, ["workspace", ...(open ? [] : (["egress"] as const))]));
+      await this.wait(engine, config, signal, { step: "isolation", container: n.main }, () => this.mustPass(id, containerRoles(config, false)));
 
       begin("checkout");
       if (!link.hello?.ready) {
@@ -465,7 +494,7 @@ export class Workspaces {
       if (config.nested && nestedImage) {
         begin("engine");
         await this.startNested(engine, config, nestedImage, labels, repoVolume, open ? undefined : gateIp, signal);
-        await this.wait(engine, config, signal, { step: "engine", container: n.engine }, () => this.mustPass(id, ["workspace", "engine", ...(open ? [] : (["egress"] as const))]));
+        await this.wait(engine, config, signal, { step: "engine", container: n.engine }, () => this.mustPass(id, containerRoles(config)));
       }
 
       if (first && project.setup) {
@@ -548,6 +577,7 @@ export class Workspaces {
         MINDHEAD_SPEC: JSON.stringify({ id: config.id, name: config.name, login: ownLogin(h), skills: h.skills, memory: h.memory, role: config.role, signedOut: h.signIn?.screen, seed: h.seed ?? {} }),
         MINDHEAD_WORKSPACE: config.name,
         ...(config.role ? { MINDHEAD_ROLE: config.role } : {}),
+        ...(effectiveVms(config) !== "off" ? { MINDHEAD_VMS: "1" } : {}),
         ...(config.nested ? { DOCKER_HOST: NESTED_API, CONTAINER_HOST: NESTED_API, TESTCONTAINERS_RYUK_DISABLED: "true" } : {}),
         ...proxyEnv(gateIp),
       },
@@ -569,6 +599,38 @@ export class Workspaces {
     const policy: EgressPolicy = config.egress.mode === "allowlist" ? { mode: "allowlist", allow: this.reach(config) } : { mode: "public", allow: [] };
     this.app.store.settings.put({ id: `gate:${config.id}`, value: shortHash(JSON.stringify(policy.allow)) });
     await createGate(engine, { name: n.gate, network: n.network, ip, image: core, labels, policy });
+  }
+
+  private async startVm(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, gateIp: string | undefined, signal: AbortSignal): Promise<WorkspaceConfig["kvm"]> {
+    const n = names(config.id);
+    const start = async (kvm: boolean, kvmGid?: number) => {
+      signal.throwIfAborted();
+      await engine.create({
+        name: n.vm, role: "vm", image, command: [], kvm, kvmGid,
+        labels: { ...labels, [LABEL.role]: "vm" },
+        env: proxyEnv(gateIp),
+        mounts: [{ type: "volume", name: n.code, at: "/workspace" }, { type: "tmpfs", at: "/tmp" }],
+        network: { join: "container", name: n.main },
+        limits: config.limits,
+      });
+      await engine.start(n.vm);
+      // The engine may remap ids or deny the device despite its mode on the host.
+      await engine.exec(["exec", n.vm, "python3", "-I", "/usr/local/bin/vm.py", kvm ? "check-kvm" : "check"], { timeoutMs: 15_000 });
+    };
+    const grant = config.vms === "kvm" ? engine.facts.kvm ?? { ok: false as const, reason: "host hasn't probed KVM" } : undefined;
+    if (!grant?.ok) {
+      await start(false);
+      return grant;
+    }
+    try {
+      await start(true, grant.gid);
+      return grant;
+    } catch (err) {
+      signal.throwIfAborted();
+      await engine.remove(n.vm);
+      await start(false);
+      return { ok: false, reason: plain(err instanceof Error ? err.message : String(err), 300) };
+    }
   }
 
   private async startNested(engine: Engine, config: WorkspaceConfig, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, signal: AbortSignal): Promise<void> {
@@ -789,15 +851,17 @@ export class Workspaces {
 
   // ── Audit ──────────────────────────────────────────────────────────────
 
-  async audit(id: string, roles: ("workspace" | "engine" | "egress")[]): Promise<AuditReport> {
+  async audit(id: string, roles: ContainerUsage["role"][]): Promise<AuditReport> {
     const config = this.config(id);
     const engine = this.app.hosts.engine(config.hostId);
     const n = names(id);
     const containers: AuditReport["containers"] = [];
+    const vm = { network: [n.main], code: n.code, kvm: config.vms === "kvm" ? config.kvm : undefined };
     for (const role of roles) {
-      const name = role === "workspace" ? n.main : role === "engine" ? n.engine : n.gate;
+      const name = containerName(id, role);
       const inspect = await engine.inspect(name);
-      const checks = inspect ? auditContainer(role, inspect) : [{ id: "exists", label: "Is there", ok: false, found: "the container is missing" }];
+      if (role === "workspace" && inspect?.Id) vm.network.push(inspect.Id);
+      const checks = inspect ? auditContainer(role, inspect, vm) : [{ id: "exists", label: "Is there", ok: false, found: "the container is missing" }];
       const kernel = this.live.get(id)?.link?.hello?.kernel;
       if (role === "workspace" && kernel) checks.push(...auditKernel(kernel, engine.facts.seccomp));
       containers.push({ name, role, checks });
@@ -904,15 +968,14 @@ export class Workspaces {
   /** What its containers use right now. */
   async usage(id: string): Promise<ContainerUsage[]> {
     const config = this.config(id);
-    const n = names(id);
-    const roles = new Map<string, ContainerUsage["role"]>([[n.main, "workspace"], ...(config.nested ? [[n.engine, "engine"] as const] : []), ...(config.egress.mode === "open" ? [] : [[n.gate, "egress"] as const])]);
+    const roles = new Map(containerRoles(config).map(role => [containerName(id, role), role]));
     const stats = await this.app.hosts.engine(config.hostId).usage([...roles.keys()]);
     return stats.flatMap(({ name, ...rest }) => (roles.has(name) ? [{ role: roles.get(name)!, ...rest }] : []));
   }
 
   auditNow(id: string): Promise<AuditReport> {
     const config = this.config(id);
-    return this.audit(id, ["workspace", ...(config.nested ? (["engine"] as const) : []), ...(config.egress.mode === "open" ? [] : (["egress"] as const))]);
+    return this.audit(id, containerRoles(config));
   }
 
   /** Everything a workspace with an allowlist can reach. */
@@ -1383,7 +1446,7 @@ export class Workspaces {
     this.unlink(config.id);
     const engine = this.app.hosts.engine(config.hostId);
     const n = names(config.id);
-    await Promise.all([engine.stop(n.engine, 3), engine.stop(n.main, 5)]);
+    await Promise.all([engine.stop(n.engine, 3), engine.stop(n.main, 5), ...(effectiveVms(config) !== "off" ? [engine.stop(n.vm, 5)] : [])]);
     await engine.stop(n.gate, 1);
   }
 
@@ -1410,7 +1473,7 @@ export class Workspaces {
     const config = this.app.store.workspaces.get(id);
     if (!live || !config || !this.listens(id) || Date.now() - live.agent.since < this.idleMs) return false;
     // Images and containers of a nested engine take a while to come back, if they do.
-    if (config.nested || harnessOf(config.harness).status === "generic") return false;
+    if (config.nested || effectiveVms(config) !== "off" || harnessOf(config.harness).status === "generic") return false;
     // Its first turn isn't over, whatever it looks like.
     if (config.agentStart?.fresh && config.prompt) return false;
     if (this.app.store.messages.all().some((m) => m.to === id)) return false;
@@ -1424,7 +1487,8 @@ export class Workspaces {
     const asked = await this.link(id).call<string[]>("others", {}, 10_000).catch(() => undefined);
     // Its supervisor may be from before there was this question.
     const list = Array.isArray(asked) ? asked.map(String) : ["whatever else runs in it"];
-    return this.config(id).nested ? [...list, "its containers"] : list;
+    const config = this.config(id);
+    return [...list, ...(config.nested ? ["its containers"] : []), ...(effectiveVms(config) !== "off" ? ["its virtual machines"] : [])];
   }
 
   /** Into the newest image now, whatever goes on in there. The conversation goes on. */
@@ -1493,6 +1557,7 @@ export class Workspaces {
       try {
         const engine = this.app.hosts.engine(config.hostId);
         const n = names(id);
+        await engine.remove(n.vm);
         await engine.remove(n.engine);
         await engine.remove(n.main);
         await engine.remove(n.gate);

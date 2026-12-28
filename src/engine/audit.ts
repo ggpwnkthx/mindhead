@@ -6,15 +6,15 @@
  * workspace that fails doesn't get an agent.
  */
 
-import type { AuditCheck } from "../shared/types.ts";
+import type { AuditCheck, ContainerUsage, KvmAccess } from "../shared/types.ts";
 import { AGENT_UID } from "./spec.ts";
 
-type Role = "workspace" | "engine" | "egress";
+interface VmGrant { code: string; kvm?: KvmAccess; network: string[] }
 
 const ENGINE_CAPS = new Set(["SETUID", "SETGID"]);
 const DANGEROUS_MOUNT = /docker\.sock|podman\.sock|containerd\.sock|crio\.sock/;
 
-export function auditContainer(role: Role, inspect: any): AuditCheck[] {
+export function auditContainer(role: ContainerUsage["role"], inspect: any, vm?: VmGrant): AuditCheck[] {
   const host = inspect.HostConfig ?? {};
   const config = inspect.Config ?? {};
   const checks: AuditCheck[] = [];
@@ -55,8 +55,20 @@ export function auditContainer(role: Role, inspect: any): AuditCheck[] {
   add("readonly", "The system is read-only", host.ReadonlyRootfs === true, `ReadonlyRootfs: ${host.ReadonlyRootfs}`);
 
   const devices: string[] = (host.Devices ?? []).map((d: any) => String(d.PathOnHost));
-  const unexpected = devices.filter((d) => role !== "engine" || !["/dev/fuse", "/dev/net/tun"].includes(d));
-  add("devices", role === "engine" ? "Only the tun and fuse devices" : "No devices", unexpected.length === 0, devices.join(", ") || "none");
+  if (role === "vm") {
+    const kvm = vm?.kvm?.ok ? vm.kvm : undefined;
+    const exact = kvm ? devices.length === 1 && devices[0] === "/dev/kvm" && host.Devices[0].PathInContainer === "/dev/kvm" : devices.length === 0;
+    add("devices", kvm ? "Only the KVM device" : "No devices", exact && !host.DeviceRequests?.length && !host.DeviceCgroupRules?.length, devices.join(", ") || "none");
+    const groups = (host.GroupAdd ?? []).map(String);
+    add("groups", "Only the agreed groups", kvm?.gid === undefined ? !groups.length : groups.length === 1 && groups[0] === String(kvm.gid), groups.join(", ") || "none");
+    const volumes = mounts.filter((m) => m.Type === "volume");
+    const tmp = [...mounts.filter((m) => m.Type === "tmpfs").map((m) => m.Destination), ...Object.keys(host.Tmpfs ?? {})];
+    add("vm-mounts", "Only the code volume and temporary storage", volumes.length === 1 && volumes[0].Name === vm?.code && volumes[0].Destination === "/workspace" && tmp.every((path) => path === "/tmp"), mounts.map((m) => m.Destination).concat(tmp).join(", "));
+    add("vm-network", "Shares the workspace network", !!vm?.network.some((id) => id && host.NetworkMode === `container:${id}`), String(host.NetworkMode));
+  } else {
+    const unexpected = devices.filter((d) => role !== "engine" || !["/dev/fuse", "/dev/net/tun"].includes(d));
+    add("devices", role === "engine" ? "Only the tun and fuse devices" : "No devices", unexpected.length === 0, devices.join(", ") || "none");
+  }
 
   return checks;
 }

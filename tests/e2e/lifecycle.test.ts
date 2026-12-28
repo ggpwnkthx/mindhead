@@ -138,6 +138,51 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       app.stop();
     }, 120_000);
 
+    test("QEMU boots a sector under TCG and forwards a port", async () => {
+      // 16-bit boot sector: out each byte to COM1, then halt with interrupts disabled.
+      const sector = Buffer.alloc(512);
+      sector.set([0xba, 0xf8, 0x03, ...[..."BOOTED"].flatMap(c => [0xb0, c.charCodeAt(0), 0xee]), 0xfa, 0xf4, 0xeb, 0xfd]);
+      sector.set([0x55, 0xaa], 510);
+      const id = await make("qemu", [
+        "mkdir disks && cd disks && qemu-img create -f raw boot.img 1M",
+        `echo ${sector.toString("base64")} | base64 -d | dd of=boot.img conv=notrunc status=none`,
+        "qemu-system-x86_64 -accel tcg -m 64 -drive file=boot.img,format=raw -nic user,hostfwd=tcp:127.0.0.1:2222-:22 -nographic -monitor none </dev/null >serial 2>errors & pid=$!",
+        "for i in {1..200}; do grep -q BOOTED serial && break; sleep .1; done; grep -ao BOOTED serial",
+        `python3 -c 'import socket; socket.create_connection(("127.0.0.1",2222), 3).close(); print("forwarded")' >port-check`,
+        "kill -TERM $pid; wait $pid; cat errors port-check; if ! (echo >/dev/tcp/127.0.0.1/2222) 2>/dev/null; then echo stopped; fi",
+      ], { vms: "emulated", egress: { mode: "public", allow: [] } });
+      await ready(id, 1);
+      const out = await screen(id);
+      for (const marker of ["BOOTED", "forwarded", "stopped"]) expect(out).toContain(marker);
+      const report = await app.workspaces.auditNow(id);
+      expect(report.ok).toBe(true);
+      const vm = report.containers.find(c => c.role === "vm")!;
+      const engine = app.hosts.engine(hostId);
+      const env = async (name: string) => (await engine.inspect(name)).Config.Env.filter((s: string) => /^https?_proxy=/i.test(s)).sort();
+      const proxy = await env(vm.name);
+      expect(proxy.length).toBeGreaterThan(0);
+      expect(proxy).toEqual(await env(`mindhead-${id}`));
+      await app.workspaces.remove(id, { force: true, by: "person" });
+      expect(await engine.inspect(vm.name)).toBeUndefined();
+    }, 900_000);
+
+    test("QEMU reports a missing KVM device and still accepts terminal input", async () => {
+      const access = app.hosts.engine(hostId).facts.kvm;
+      if (!access || access.ok) return;
+      const id = await make("vmfallback", [
+        "mindhead status | grep virtualMachines",
+        // Give the shim a real pty. QEMU's monitor reads from it and writes back to it.
+        `python3 -c 'import os,pty,subprocess,select; m,s=pty.openpty(); p=subprocess.Popen(["qemu-system-x86_64","-S","-nographic","-serial","none","-monitor","stdio"],stdin=s,stdout=s); select.select([m],[],[],5); os.write(m,b"quit\\r"); p.wait(5); print("terminal-ok" if p.returncode==0 and b"QEMU" in os.read(m,4096) else "failed")'`,
+        "qemu-system-x86_64 -S -display none </dev/null 2>err & pid=$!; sleep 1; kill -INT $pid; wait $pid; cat err",
+        "qemu-img info missing.img 2>missing || echo exit=$?; cat missing",
+      ], { vms: "kvm" });
+      await ready(id, 1);
+      expect(state(id).kvm).toEqual(access);
+      const out = await screen(id);
+      for (const marker of ["emulated", access.reason, "terminal-ok", "signal 2", "exit=1", "missing.img"]) expect(out).toContain(marker);
+      await app.workspaces.remove(id, { force: true, by: "person" });
+    }, 900_000);
+
     test("the agent is locked in, and still gets its work done", async () => {
       const id = await make("locked", [
         "id -u; grep -E 'CapEff|CapBnd|NoNewPrivs|Seccomp:' /proc/self/status | tr -s '\\t' ' '",
