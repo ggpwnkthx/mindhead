@@ -414,7 +414,7 @@ export class Usage {
   }
 
   /** What is known about the provider that would serve this harness and model in this project. None when no provider would: a gateway of the project's own, a harness that works with many, or a model whose key isn't there. */
-  for(w: { harness: string; model?: string; projectId: string; hostId?: string }): ProviderUsage | undefined {
+  for(w: { harness: string; model?: string; projectId: string; hostId?: string; branch?: string }): ProviderUsage | undefined {
     const p = this.serving(w);
     return p && this.view(this.app.store.usage.get(p.id) ?? this.fresh(p.id), true);
   }
@@ -497,13 +497,13 @@ export class Usage {
   // ── Which provider ─────────────────────────────────────────────────────
 
   /** The provider that would serve this harness and model in a project. */
-  serving(w: { harness: string; model?: string; projectId: string; hostId?: string }): Provider | undefined {
+  serving(w: { harness: string; model?: string; projectId: string; hostId?: string; /** Only an agent that is there already has one. */ branch?: string }): Provider | undefined {
     const here = { ...w, hostId: w.hostId ?? LOCAL };
     try {
       const h = harnessOf(w.harness);
-      // What an agent would really be started with: its own choice, or, for a harness that works with one
-      // service, what it finds there. None when that can't be had.
-      const model = w.model || oneAtATime(h.id) ? this.app.logins.wanted(here) : undefined;
+      // What an agent would really be started with: its own choice, or the usual one. None when that can't
+      // be had. One that is there already without a model has the harness's choice, whatever is usual now.
+      const model = w.model || oneAtATime(h.id) || !w.branch ? this.app.logins.wanted(here) : undefined;
       const prefix = model?.indexOf("/") ?? -1;
       const called = model && prefix > 0 ? [...services().values()].find((p) => p.called?.[h.id as "opencode" | "pi"] === model.slice(0, prefix)) : undefined;
       const p = split(model).provider ?? called;

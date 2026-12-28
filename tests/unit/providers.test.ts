@@ -179,8 +179,55 @@ test("RouterPlus: its bare name is the pass's model in every harness that is tol
   // What an agent is switched to once the key is stored.
   const picked = logins.all().find((l) => l.id === "routerplus")!.harnesses.map((h) => [h.id, h.model]);
   expect(Object.fromEntries(picked)).toEqual({ claude: full, codex: full, opencode: full, pi: full, crush: undefined });
-  // Without a model none is made up for these: each program picks by itself.
-  for (const id of ["opencode", "pi", "crush"]) expect(logins.wanted(w(id))).toBeUndefined();
+  // Without a model: OpenCode would go to its own free ones, so it gets this. The other two find it by themselves.
+  expect(["opencode", "pi", "crush"].map((id) => logins.wanted(w(id)))).toEqual([full, undefined, undefined]);
+});
+
+test("OpenCode doesn't end up on its own free models when somebody has a key that it only knows from its config", () => {
+  const { secrets, logins, w } = central();
+  const full = "routerplus/deepseek/deepseek-v4.1-flash-1214";
+  const usual = (id: string, more?: object) => { const u = logins.models(w(id, more)).usual; expect(logins.wanted(w(id, more))).toBe(u); return u; };
+  const both = () => [usual("opencode"), usual("pi")];
+  // With nothing at all, there is nothing to settle on.
+  expect(both()).toEqual([undefined, undefined]);
+  // Only a service that it is told of. Pi takes the one it has a key for by itself.
+  secrets.set("all", "TM_API_KEY", "tm");
+  expect(both()).toEqual([full, undefined]);
+  expect(launchArgv(fitted(w("opencode", { model: usual("opencode") })).h, { model: full }).argv).toEqual(["opencode", "--auto", "--model", full]);
+  // What somebody picks is still theirs.
+  expect(logins.wanted(w("opencode", { model: "opencode/big-pickle" }))).toBe("opencode/big-pickle");
+  // One that it knows as well, or its own service with a key: it goes there by itself. Only in that project.
+  for (const key of ["OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "OPENCODE_API_KEY"]) {
+    secrets.set("p", key, "x");
+    expect([...both(), usual("opencode", { projectId: "q" })]).toEqual([undefined, undefined, full]);
+    secrets.delete("all", "TM_API_KEY");
+    expect(both()).toEqual([undefined, undefined]);
+    secrets.set("all", "TM_API_KEY", "tm");
+    secrets.delete("p", key);
+  }
+  // A key that OpenCode doesn't read is no way out.
+  secrets.set("p", "COPILOT_GITHUB_TOKEN", "x");
+  expect(usual("opencode")).toBe(full);
+  // Nor is an account that it doesn't get: one for Claude, one kept from it, or any on a host that gets none.
+  logins.store.put({ id: "anthropic", name: "Anthropic", provider: "anthropic", token: "t", at: 1, use: "login" });
+  expect(usual("opencode")).toBe(full);
+  const chatgpt = { id: "openai", name: "OpenAI", provider: "openai", files: {}, at: 1, use: "login" as const };
+  logins.store.put(chatgpt);
+  expect([...both(), usual("opencode", { hostId: "distrusted" })]).toEqual([undefined, undefined, full]);
+  logins.store.put({ ...chatgpt, without: ["opencode"] });
+  expect(both()).toEqual([full, undefined]);
+});
+
+test("a person's own service is what OpenCode starts with, too, by the first of its models", () => {
+  const { secrets, logins, w } = central();
+  const { id, keys } = putOwn({ name: "Mine", speaks: "chat", url: "https://mine.example/v1", models: ["first", "second"] });
+  secrets.set("all", keys![0]!, "k");
+  expect([logins.models(w("opencode")).usual, logins.models(w("pi")).usual]).toEqual([`${id}/first`, undefined]);
+  // Both: as the menu has them.
+  secrets.set("all", "TM_API_KEY", "tm");
+  const { list, usual } = logins.models(w("opencode"));
+  expect([usual, list.map((m) => m.of)]).toEqual([list[0]!.id, ["RouterPlus", "Mine", "Mine"]]);
+  deleteOwn(id);
 });
 
 test("the bare name of a person's own service is left as it was typed", () => {

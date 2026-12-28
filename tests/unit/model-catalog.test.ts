@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { digest } from "../../src/core/about.ts";
 import { Controller } from "../../src/core/controller.ts";
-import { refused, modelsFor, usualModel } from "../../src/core/allowed.ts";
+import { modelFor, refused, modelsFor, usualModel } from "../../src/core/allowed.ts";
 import { crewOf } from "../../src/shared/types.ts";
 import { fitted, named } from "../../src/core/models.ts";
 import { modelHits } from "../../src/guest/cli.ts";
@@ -43,7 +43,7 @@ afterEach(() => {
   request.mockRestore();
   for (const task of app.store.tasks.all()) app.store.tasks.delete(task.id);
   for (const c of [app.store.workspaces, app.store.projects]) for (const x of c.all()) c.delete(x.id);
-  for (const name of KEYS) app.secrets.delete("all", name);
+  for (const name of [...KEYS, "TM_API_KEY"]) app.secrets.delete("all", name);
   app.store.close();
 });
 const at = (harness: string) => ({ harness, projectId: project.id, hostId: "local" });
@@ -289,4 +289,24 @@ test("OpenRouter shortcuts and presets register the wire name with the base mode
     }
   }
   expect(fitted({ harness: "pi", model: "openrouter/z-ai/glm-5.4:floor" }, app.about).part?.value).toMatchObject({ models: [{ input: ["text"], contextWindow: 200000 }] });
+});
+
+test("what is settled for OpenCode comes after what a person said", () => {
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  const pass = "routerplus/deepseek/deepseek-v4.1-flash-1214", other = "routerplus/z-ai/glm-5.3";
+  const now = (harness: string) => { const p = app.project(project.id), crew = crewOf(p); return [usualModel(app, p, crew, harness, "local"), modelFor(app, p, crew, harness, undefined, "local")]; };
+  // `mindhead status` names the first. The second is left to the start, which settles the same.
+  expect([now("opencode"), now("pi")]).toEqual([[pass, undefined], [undefined, undefined]]);
+  expect(app.state().models[project.id]!.opencode!.usual).toBe(pass);
+  expect((app.agents as any).harnessStatus(crewOf(project), project, "opencode").model).toBe(pass);
+  // Only these: the first of them, unless the settled one is among them.
+  app.orchestrators.update(project.id, { harnesses: ["opencode", "pi"], allowedModels: { opencode: [other], pi: [other] } });
+  expect([now("opencode"), now("pi")]).toEqual([[other, other], [other, other]]);
+  app.orchestrators.update(project.id, { allowedModels: { opencode: [other, pass], pi: [other, pass] } });
+  expect([now("opencode"), now("pi")]).toEqual([[pass, pass], [other, other]]);
+  // The project's default goes before it.
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, harness: "opencode", model: other } });
+  expect(now("opencode")[0]).toBe(other);
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, harness: "pi", model: other } });
+  expect([now("opencode")[0], now("pi")[0]]).toEqual([pass, other]);
 });

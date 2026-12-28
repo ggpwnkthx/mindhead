@@ -104,6 +104,16 @@ If you aren't signed in to Anthropic, you don't have to pick anything: Claude Co
 the first service that you have a key for. The same goes for Codex without OpenAI. Mindhead
 shows which one it is before you start.
 
+OpenCode, Pi and Crush pick for themselves when you pick nothing: one of the services you
+have a login or a key for. There is one exception. OpenCode has free models of its own, from
+OpenCode Zen, that need no key, and it takes those before a service that Mindhead has to tell
+it of: RouterPlus, or one you added yourself. If you have keys for no other service that it
+reads, and no account that it gets, Mindhead settles the model: the first one in the Model
+menu, which then has no "Default". `mindhead model` and `mindhead status` name it. The model
+you set for the project goes before it, and so do the models you allow an orchestrator's
+agents. An agent that is there already keeps what it has. With no login and no key at all,
+OpenCode still works on its free models.
+
 **Switching.** Claude Code, Codex and Pi can go on with another model in the middle of a
 conversation, another service's too: click the model below the message box, or
 

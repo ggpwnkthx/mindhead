@@ -197,6 +197,8 @@ ${CODEX_GOES_ON}`,
     prompt: { via: "flag", flag: "--prompt" },
     resume: ["--continue"],
     modelFlag: "--model",
+    // Seen with 1.19.6: its own Zen comes before what is only in its config, and has free models for whoever has no key.
+    keyless: true,
     status: "generic",
     accounts: {
       openai: { file: ".local/share/opencode/auth.json", at: "openai", value: CHATGPT },

@@ -170,7 +170,7 @@ export class Controller {
    * now. `undefined` when no provider would serve it; `source: "unknown"` when
    * one would and Mindhead knows nothing about its usage.
    */
-  usageFor(w: { harness: string; model?: string; projectId: string; hostId?: string }): ProviderUsage | undefined {
+  usageFor(w: { harness: string; model?: string; projectId: string; hostId?: string; branch?: string }): ProviderUsage | undefined {
     return this.usage.for(w);
   }
 

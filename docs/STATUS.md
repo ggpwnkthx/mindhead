@@ -80,6 +80,18 @@ What an OpenRouter key may use was tried with made-up answers. It narrows what i
 OpenRouter does the refusing; how that looks in each harness hasn't been seen with a real
 limited key.
 
+What OpenCode 1.19.6, Pi 1.12.0 and Crush 1.2.1 do when no model is picked was tried with the
+real programs, made-up keys and logins, and a stand-in for every service, in a container
+without a network. With only a key for RouterPlus or for a service of one's own, OpenCode sent
+the task to a free model of OpenCode Zen. Zen's address is among those that OpenCode's
+workspaces may reach, also with only the allowed hosts. Pi and Crush used the service that had the key. With a key
+for a service that OpenCode knows by itself, or with a ChatGPT or GitHub login, it stayed with
+what it had a key or login for. That was tried with each service in the list but Google,
+where it stopped at a missing key. Which model it takes there is its own affair, and not always
+one for code: at Groq it was one for speech. With the model that Mindhead settles now, OpenCode asked
+nobody but the right service, for the conversation's title as well. A whole workspace wasn't
+started for this, nor was the Model menu looked at in a browser.
+
 Timers. The fields of Claude Code's and Codex's records of a conversation were taken from
 the projects that read them for a cache timer (juzser/vam pull 524,
 mileschintw/claude-cache-timer) and from Anthropic's and OpenAI's documentation. No
