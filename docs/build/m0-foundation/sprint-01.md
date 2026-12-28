@@ -713,7 +713,7 @@ bun scripts/dev/demo-m0-s1.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M0-S1 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M0-S1 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The workflow file has no command other than the install and `bun run check`.

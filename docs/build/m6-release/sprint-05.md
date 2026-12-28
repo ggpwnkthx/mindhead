@@ -675,6 +675,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `writeBackupArchive` in `src/controller/installation/backup-archive.ts`: `writeBackupArchive(path: string, about: Omit<BackupDescription, "parts">, parts: { name: string; source: string }[]): Promise<Outcome<BackupDescription, "write_failed" | "too_large">>` (M6-S4-T11)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
+  - `readBackupArchive` in `src/controller/installation/backup-archive.ts`: `readBackupArchive(path: string): Promise<Outcome<{ description: BackupDescription; members: BackupMember[] }, "not_a_backup" | "member_refused" | "part_damaged">>` (M6-S4-T11)
 
 **Goal.** The logins and the keys go into the backup file only on request, and then with encryption by a passphrase of the person.
 
@@ -698,7 +700,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `INS-52: the sealed part is in the age format` | same | The first line is `age-encryption.org/v1`, the second one starts with `-> scrypt `, and only one line starts with `-> `. |
 | `INS-53: a short passphrase is refused` | `src/cli/commands/backup.test.ts` | `runWithAnswer(["bun", "src/cli/main.ts", "backup", <file>, "--credentials"], ["abcdefghijk"], { env: { MINDHEAD_HOME: <home> } })` on a home with a store gives the exit code 1 and `The passphrase has fewer than 12 characters.` The output does not contain `abcdefghijk`, and there is no file. An empty answer gives the same. |
 | `INS-53: the passphrase is not an argument` | same | `runCli(["backup", <file>, "--credentials", "abcdefghijklmn"], { home })` exits with 1, and `stderr` does not contain `abcdefghijklmn`. |
-| `INS-52: the program file finds the worker` | same | After `buildProgram("src/cli/main.ts", <temporary file>)`, `runWithAnswer` of this program with `backup <file> --credentials` and two answers `correct horse 12` gives the exit code 0, and the description of the file has the part `credentials.age`. |
+| `INS-52: the program file finds the worker` | same | After `buildProgram("src/cli/main.ts", <temporary file>)`, `runWithAnswer([<temporary file>, "backup", <file>, "--credentials"], ["correct horse 12", "correct horse 12"], { env: { MINDHEAD_HOME: <home> } })` gives the exit code 0, and `readBackupArchive(<file>)` has the part `credentials.age`. |
 
 **Acceptance**
 
