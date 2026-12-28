@@ -58,8 +58,7 @@ A directory contains the specifications of one domain.
 | Quality | [Diagnostics](quality/diagnostics.md) | DGN | Logs, error messages and the examination of faults |
 
 The [glossary](glossary.md) gives one definition for each technical name.
-The [decisions](decisions.md) give each decision, its basis and the requirements that contain it.
-The [open items](open-items.md) list the items that need the project owner, the subjects without a specification and the closed numbers.
+The [decisions](decisions.md) give each decision, its basis, the requirements that contain it and its status.
 
 ## Design rules
 
@@ -75,11 +74,19 @@ Each specification must obey these rules. They come from faults that such a prod
 8. **Structured signals first.** A component gets facts from a defined interface. Text on a screen is a last alternative, and a requirement must then say what occurs when the text changes.
 9. **Text from outside is data.** Text from an agent, a repository, a skill or a web page is never an instruction or a command for Mindhead. Each specification says how it marks such text.
 10. **A person learns of each problem.** If a component cannot continue, it tells the person or the orchestrator one time, with the cause and the next step. It does not tell them about a problem that does not exist.
-11. **Limits have values.** Each limit has a number, a unit and the behavior at the limit. If the owner did not decide the value, it is an open item with a recommendation.
+11. **Limits have values.** Each limit has a number, a unit and the behavior at the limit. If a value is not decided, the writer decides it by these rules and records the decision.
 12. **One fault stays small.** A bad record, a bad request or one failed workspace must not stop the other work.
 13. **Changes, not copies.** A component sends what changed, with a revision, and the receiver can find out that it missed a change.
 14. **Pinned versions.** A new version of an external program comes into use only after the tests for it pass.
 15. **Depth before breadth.** A feature is complete for one case, with tests, before the specification adds a second case.
+
+## New questions
+
+If a new question comes, the writer decides it by the design rules.
+The writer records the decision in [decisions](decisions.md) with its basis.
+Some questions need money, an account or a right that only the project owner has.
+Record such a question in the same file with the status "Needs the project owner".
+Then write a requirement that holds until the project owner decides, and name it in the row.
 
 ## Structure of a specification
 
@@ -98,7 +105,6 @@ Identifier: <PREFIX>
 ## 4. Concepts
 ## 5. Requirements
 ## 6. Verification
-## 7. Open items         (only if there are some)
 ```
 
 - **Purpose**: two or three sentences. Tell the reader why the subject is necessary.
@@ -116,8 +122,6 @@ Identifier: <PREFIX>
 - **Verification**: for each requirement, the procedure that shows compliance.
   Give the conditions, the action and the result that a person or a test must see.
   One procedure can apply to more than one requirement.
-- **Open items**: decisions that a person must make, with the options and a recommendation.
-  Do not put a decision into a requirement if the person did not make it.
 
 ## No references to the project
 

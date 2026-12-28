@@ -26,7 +26,7 @@ These subjects are in other specifications:
 - the hosts and the images: HST-1 to HST-66 of Hosts and IMG-1 to IMG-52 of Images
 - the effect of the network mode and the allowlist: EGR-1 to EGR-25, EGR-45 and EGR-46 of Network access
 - the settings of an orchestrator, for example its limits: SUP-10 and SUP-15 to SUP-18 of Supervision
-- the harnesses and their models: HRN-1 to HRN-65 of Harnesses
+- the harnesses and their models: HRN-1 to HRN-66 of Harnesses
 - the preferences for services: USG-36 to USG-39 of Usage
 - the public skill repositories: SKL-7 to SKL-16 and SKL-51 to SKL-53 of Skills
 - account logins and the files that contain keys: LGN-1 to LGN-16 of Logins

@@ -29,7 +29,9 @@ This specification does not include these subjects:
 - the names in the global settings file. Refer to section 4.4 of Projects.
 - the contents of the state that a client gets. Refer to API-22 to API-26 of Server interface.
 
-No specification gives the tables of the database, because no other program reads them.
+No specification gives the tables of the database. They are the choice of the implementer.
+A specification gives behavior and not an implementation, and no other program reads the tables.
+This specification gives the records and their relations. STO-1 to STO-29 of Store give the rules for them.
 
 ## 3. Terms
 

@@ -163,6 +163,7 @@ The third column gives the title of each specification that has the term in its 
 | executable mark | The data that tells that a program can start a file directly. | Skills, Link messages, Data model |
 | explanation | The text that tells a person why a start failed. | Lifecycle, Product definition, Diagnostics |
 | external address | An address of a submodule or of a Git LFS server that the files of a repository name. | Git flow |
+| external part | A program, a file or an image of a different maker that a release contains or that an image build downloads. | Product definition, Installation |
 | external system | A machine, a program or a service that is not a part of Mindhead and that Mindhead works with. | Product definition, Server interface |
 | fact | One value in the model catalog, for example a price or a context size. | Harnesses |
 | failed snapshot | An operation that did not give a snapshot. | Snapshot, Supervision, Command line, Agent command, Link messages |
@@ -238,6 +239,8 @@ The third column gives the title of each specification that has the term in its 
 | level | The importance of a log entry: `error`, `warn`, `info` or `debug`. | Diagnostics |
 | level tests | The tests that an item must pass before it gets the support level `supported`. Table 6 of Product definition gives them. | Product definition |
 | library | The set of skills that a person keeps in Mindhead. | Skills |
+| license | The conditions of a maker for the use, the copies and the changes of a program. | Product definition, Installation |
+| license notice | The part of a release that lists each external part with its license. | Product definition, Installation |
 | limit | A value with a unit that a measured value must not exceed. Table 2 of Performance gives the limits. | Performance |
 | limit period | The time after which a provider starts its count again, for example 5 hours or one week. | Usage, Data model |
 | limit try | One request after a usage limit without a known end time, which shows if the limit continues. | Delivery, Supervision, Usage, Data model |
@@ -276,6 +279,7 @@ The third column gives the title of each specification that has the term in its 
 | Mindhead news | Messages from the controller about tasks and workspaces. | Delivery, Supervision, Orchestrator guide, Harnesses, Data model |
 | mirror | The git repository of a project that the controller keeps on its machine. | Transport, Lifecycle, Snapshot, Components, Product definition, Threat model, Installation, Hosts, Git flow, Projects, Command line, Data model, Review |
 | missed time | A scheduled time at which the controller did not operate. | Prompts, Data model |
+| MIT license | A license that permits use, copies, changes and distribution without payment. Each copy must contain the text of the license. | Product definition, Installation |
 | model | The software that selects actions from instructions and observations. | Delivery, Logins, Supervision, Orchestrator guide, Tests, Product definition, Threat model, Projects, Harnesses, Agent status, Usage, Skills, Prompts, Command line, Server interface, Agent command, Link messages, Data model, Navigation, Review, Diagnostics |
 | model catalog | The list of facts about models, with a source and an age for each fact. | Product definition, Threat model, Harnesses, Usage, Data model |
 | model service | A provider that runs models for a harness. | Supervision, Orchestrator guide, Tests, Product definition, Threat model, Projects, Performance |
@@ -325,6 +329,7 @@ The third column gives the title of each specification that has the term in its 
 | product version | The version number of a release, in the form `MAJOR.MINOR.PATCH`. | Product definition, Installation, Command line, Server interface, Performance, Diagnostics |
 | program file | One file that contains all of Mindhead for one platform and that the operating system can start. | Installation |
 | project | A repository source and the settings for the workspaces that use it. | Product definition, Threat model, Installation, Command line, Server interface, Agent command, Link messages, Data model, Diagnostics |
+| project owner | The person who makes the final decisions about the product and its releases. | Product definition, Tests |
 | project port list | The project setting with the workspace ports that open without a command. | Ports, Projects |
 | project setting | One value of a project that a person can change. | Product definition, Threat model, Images, Projects, Harnesses, Agent status, Usage, Command line, Server interface, Data model |
 | protocol version | The number that identifies the rules of the frame protocol. | Transport, Installation, Link messages, Diagnostics |
@@ -347,7 +352,7 @@ The third column gives the title of each specification that has the term in its 
 | read | An engine command that changes nothing on the host, for example `inspect`, `ps`, `logs` or `stats`. | Engine results |
 | read request | A request to the server that changes no record. | Performance |
 | real installation | The controller, the store, the workspaces and the logins with which a person works. | Demo mode |
-| real-model test | A test in which a harness does complete turns with a real model of a model service. | Product definition |
+| real-model test | A test in which a harness does complete turns with a real model of a model service. | Product definition, Tests |
 | reconciliation | The comparison of the stored states with the list of containers of a host. | Engine results, Lifecycle |
 | record | One item in the store, with a kind and an identifier. | Engine results, Lifecycle, Snapshot, Components, Store, Installation, Hosts, Images, Git flow, Ports, Devices, Projects, Harnesses, Prompts, Server interface, Agent command, Link messages, Data model, Performance |
 | record of a harness | The files in which a harness writes its conversation. | Chat, Agent status, Search |

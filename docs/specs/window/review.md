@@ -28,6 +28,7 @@ This specification does not include:
 - the delivery of a message to an agent. Refer to DLV-1 to DLV-22 of Delivery.
 - commits from the window, publication and the comparison with the origin. Refer to GIT-22 and GIT-31 to GIT-43 and GIT-54 of Git flow.
 - the test command as a value of the project. Refer to PRJ-9 of Projects.
+- the tests of a task in a new workspace before an acceptance. They are not in the first complete case, and no specification includes them.
 - the acceptance of a task after its tests. Refer to SUP-37 and SUP-38 of Supervision.
 - the errors of a page in the preview. Refer to PRV-19 to PRV-27 of Preview.
 - the archive of a workspace and the work in it. Refer to section 4.10 of Lifecycle and SNP-17 to SNP-24, SNP-48 and SNP-49 of Snapshot.
