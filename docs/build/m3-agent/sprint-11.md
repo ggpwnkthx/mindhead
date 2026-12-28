@@ -946,7 +946,7 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 2. `bytes` is the output of `git rev-list --objects --disk-usage --glob='refs/mindhead/<id>/*' --not --exclude='refs/mindhead/<id>/*' --all` in `controllerFiles(deps.dirs).mirror(<project>)`, plus the sizes of `report.lfs`. Without saved work it is 0. If git gives no number, the field `bytes` is absent (addition to the specification).
 3. Export `deleteRemoval`. It calls `onlyPerson` first, thus an agent, an orchestrator and an automatic operation get `failure("person_only", ...)` before a read of the mirror (SNP-63).
 4. It calls `deleteRemovalRecord` with `work`, and `loss` as `lossConfirmed`. Its function `deleteSavedWork` deletes all references below `refs/mindhead/<id>/` in one `git update-ref --stdin` transaction with `runGit`. The record goes away only after this `success`.
-5. Create `src/testing/run-with-answer.ts` with `runWithAnswer`. It starts the program in a pseudo terminal with the option `terminal` of `Bun.spawn`. It types the next answer and Enter after each output that ends in `[y/N] ` or in the text `password: `. An absent program gives `not_found`, `timeoutMs` (default 30000) gives `unknown("timeout")`.
+5. Create `src/testing/run-with-answer.ts` with `runWithAnswer`. It starts the program in a pseudo terminal with the option `terminal` of `Bun.spawn`. It types the next answer and Enter after each output that ends in `[y/N] ` or in the text `password: ` or `passphrase: `. An absent program gives `not_found`, `timeoutMs` (default 30000) gives `unknown("timeout")`.
 6. If the file is the main program, it reads `<answer> -- <program> <arguments>`, prints the output and ends with the exit code of the program, so that a shell script can use it.
 
 **Tests**

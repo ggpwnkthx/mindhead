@@ -57,7 +57,7 @@ Expected: exit code 0; `true`; the line `TASK M5-S5-T01 ...`.
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `commit` in `src/testing/agent-bench.ts`: `commit(workspace: string, files: Record<string, string>): Promise<string> // a member of AgentBench; the commit identifier` (M5-S4-T01)
   - `repositoryOf` in `src/testing/agent-bench.ts`: `repositoryOf(workspace: string): string // a member of AgentBench; the directory of its real git repository` (M5-S4-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: "start" | "remove" | "stop"; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
 
@@ -162,7 +162,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `parseGuideCommand` in `src/testing/guide-text.ts`: `parseGuideCommand(line: string): Outcome<{ command: string; argv: string[] }, "not_valid"> // argv without the word mindhead` (M5-S5-T02)
   - `GUIDE_EXAMPLES` in `src/testing/guide-text.ts`: `const GUIDE_EXAMPLES: Record<string, string> // the value for each <...> of the guide` (M5-S5-T02)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: "start" | "remove" | "stop"; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
@@ -252,7 +252,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `parseGuideCommand` in `src/testing/guide-text.ts`: `parseGuideCommand(line: string): Outcome<{ command: string; argv: string[] }, "not_valid"> // argv without the word mindhead` (M5-S5-T02)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `setTaskDone` in `src/testing/agent-bench.ts`: `setTaskDone(name: string): Promise<void> // a member of AgentBench; sets the status "done" and runs the task queue` (M5-S2-T03)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: "start" | "remove" | "stop"; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 

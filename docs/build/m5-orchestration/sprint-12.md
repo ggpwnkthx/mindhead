@@ -94,7 +94,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `tryAsAgent` in `src/testing/agent-attempts.ts`: `tryAsAgent(bench: AgentBench, workspace: string, method: string, params: unknown): Promise<Outcome<unknown>>` (M5-S12-T01)
   - `AGENT_COMMAND_RUNNERS` in `src/agentcmd/run.ts`: `const AGENT_COMMAND_RUNNERS: Record<string, (args: string[], io: AgentCommandIo) => Promise<number>>` (M5-S1-T01b)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: "start" | "remove" | "stop"; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `linkSupervisor` in `src/testing/agent-bench.ts`: `linkSupervisor(workspace: string, answers?: SupervisorScript["answers"]): Promise<TestSupervisor> // a member of AgentBench; received() has the link requests of the controller` (M5-S8-T04)
 
