@@ -212,7 +212,7 @@ Expected: `4 pass`, `0 fail`; `11 pass`, `0 fail`; exit code 0.
   - `containerPrograms` in `src/controller/images/container-programs.ts`: `containerPrograms(programFile: string): Promise<Outcome<MindheadFiles, "not_built">>`
   - `CONTAINER_PROGRAM_FILE` in `src/controller/images/container-programs.ts`: `const CONTAINER_PROGRAM_FILE = "mindhead-container"`
 - Uses:
-  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12)
+  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12b)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `testImages` in `src/testing/workspace-target.ts`: `testImages(target: E2eTarget): Promise<{ workspace: string; helper: string }>` (M2-S1-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -771,7 +771,7 @@ Expected: `3 pass`, `0 fail` on the target `podman@local`; `4 pass`, `0 fail` on
   - `offerAllowlist` in `src/controller/network-access/network-mode.ts`: `offerAllowlist(input: { harnessDomains: string[]; registry: string | undefined }): { mode: "allowlist"; destinations: string[] }`
 - Uses:
   - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
-  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): { mode: "public" | "allowlist"; text: string; destinations: string[]; selected: boolean }[]` (M1-S5-T14)
+  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): NetworkOffer[]` (M1-S5-T14)
 
 **Goal.** No project and no agent gets open network access without the selection of a person, and each client gets the same offer.
 

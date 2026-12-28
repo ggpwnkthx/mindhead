@@ -57,15 +57,15 @@ Expected: exit code 0; `true`; `0 requirements without a test`.
   - `BenchEngine` in `src/testing/lifecycle-bench.ts`: `class BenchEngine implements HostEngine { calls(): string[][]; hold(words: string[]): () => void; answer(words: string[], outcome: Outcome<unknown>, times?: number): void; setContainer(name: string, state: { running: boolean; exitCode?: number; outOfMemory?: boolean } | "absent"): void }`
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>`
 - Uses:
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get(kind, parts): Found<T>; list(kind): readonly { parts, value, revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
-  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): ProjectRecord[]; get(id: string): Found<ProjectRecord>; update(id: string, change: (old: ProjectRecord) => ProjectRecord): Promise<Outcome<ProjectRecord, string>>; remove(id: string): Promise<Outcome<true, string>> }` (M1-S5-T04)
-  - `Refresher` in `src/controller/git/refresh.ts`: `type Refresher = { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; baseForStart(projectId: string, branch: string): Promise<Outcome<{ commit: string; stale?: { cause: string; at: number } }, "no_base_commit">>; start(): void; stop(): void }` (M1-S5-T09)
-  - `HostRecord` in `src/controller/hosts/host-records.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M1-S2-T01)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
+  - `Refresher` in `src/controller/git-flow/refresh.ts`: `interface Refresher { refresh(projectId: string): Promise<Outcome<true, GitRefusal | "not_found">>; baseForStart(projectId: string, branch: string): Promise<Outcome<StartBase, "no_base_commit" | "not_found">>; start(): void; stop(): Promise<void> }` (M1-S5-T09)
+  - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M0-S3-T02)
   - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
   - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; mark?: Known<string>; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
   - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { protocol: unknown; instance: string; revision: number; supports: string[]; needs: string[]; name?: unknown; kernel?: unknown; limits?: unknown; agent?: unknown; terminals?: unknown; ports?: unknown; engine?: unknown; tests?: unknown; repository?: unknown; prompted?: unknown }` (M2-S5-T02b)
   - `StartKind` in `src/controller/images/select-image.ts`: `type StartKind = "first_start" | "restart_by_person" | "other_start"` (M1-S4-T07)
   - `AuditTarget` in `src/controller/containers/startup-sequence.ts`: `type AuditTarget = { name: string; role: ContainerRole }` (M2-S1-T14)
@@ -183,8 +183,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks }` (M2-S7-T01b)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: { hostId: string; engine: EngineAccess; settings: BuildSettings; programs: MindheadFiles; signal?: AbortSignal; onProgress: (progress: ImageProgress) => void }): Promise<Outcome<{ base: string; helper: string; workspace: string }, BuildRefusal>>` (M1-S3-T15)
-  - `selectImage` in `src/controller/images/select-image.ts`: `selectImage(question: { start: StartKind; newerImages: boolean; currentName: string; lastName?: string; lastImage: "present" | "absent" | "not_known" }): Outcome<{ name: string; moves: boolean }, "last_image_absent" | "last_image_not_known">` (M1-S4-T07)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
+  - `selectImage` in `src/controller/images/select-image.ts`: `selectImage(question: ImageQuestion): Outcome<SelectedImage, "last_image_absent" | "last_image_not_known">` (M1-S4-T07)
   - `createWorkspaceObjects` in `src/controller/containers/workspace-objects.ts`: `createWorkspaceObjects(engine: HostEngine, ids: IdSource, input: WorkspaceObjectsInput): Promise<Outcome<{ targets: AuditTarget[] }, ObjectReason>>` (M2-S3-T10b)
   - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: AuditDeps): Audit` (M2-S2-T07)
   - `auditRecorder` in `src/controller/containers/audit-record.ts`: `auditRecorder(store: Store, workspaceId: string): (result: AuditResult) => Promise<Outcome<true, string>>` (M2-S2-T08)
@@ -240,10 +240,10 @@ Expected: `1 pass`, `0 fail`; exit code 0.
   - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get(kind, parts): Found<T>; list(kind): readonly { parts, value, revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
-  - `workspace` in `src/shared/records/projects.ts`: `const workspace: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `workspaceStateEvent` in `src/controller/diagnostics/events.ts`: `workspaceStateEvent(input: { workspace: string; from: string; to: string; cause: string }): LogInput` (M0-S4-T04)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `logEvents.workspaceState` in `src/controller/diagnostics/events.ts`: `workspaceState(workspace: string, from: string, to: string, cause?: string): LogInput` (M0-S4-T04)
 
 **Goal.** The stored state changes only through a row of table 3, and one workspace has one sequence at a time.
 
@@ -300,11 +300,11 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
   - `mayStartProject` in `src/controller/projects/setting-problems.ts`: `mayStartProject(project: ProjectRecord, request: Partial<WorkspaceValues>, known: KnownValues): Outcome<true, "setting_not_correct">` (M1-S5-T07)
-  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceRecord): Promise<Outcome<string, string>>` (M0-S3-T02)
+  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, ids: IdSource, record: unknown): Promise<Outcome<WorkspaceRecord, StoreRefusal | "host_absent" | "project_absent" | "no_free_identifier">>` (M0-S3-T03)
   - `uniqueWorkspaceName` in `src/controller/data-model/names.ts`: `uniqueWorkspaceName(text: string, taken: ReadonlySet<string>): Outcome<string, "empty">` (M0-S3-T04)
-  - `Refresher` in `src/controller/git/refresh.ts`: `type Refresher = { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; baseForStart(projectId: string, branch: string): Promise<Outcome<{ commit: string; stale?: { cause: string; at: number } }, "no_base_commit">>; start(): void; stop(): void }` (M1-S5-T09)
-  - `keepBase` in `src/controller/git/workspace-refs.ts`: `keepBase(clock: Clock, mirror: string, workspaceId: string, commit: string): Promise<Outcome<true, GitRefusal | "base_is_different">>` (M1-S5-T10)
-  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `Refresher` in `src/controller/git-flow/refresh.ts`: `interface Refresher { refresh(projectId: string): Promise<Outcome<true, GitRefusal | "not_found">>; baseForStart(projectId: string, branch: string): Promise<Outcome<StartBase, "no_base_commit" | "not_found">>; start(): void; stop(): Promise<void> }` (M1-S5-T09)
+  - `keepBase` in `src/controller/git-flow/workspace-refs.ts`: `keepBase(clock: Clock, mirror: string, workspaceId: string, commit: string): Promise<Outcome<true, GitRefusal | "base_is_different">>` (M1-S5-T10)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `valuesForWorkspace` in `src/controller/projects/workspace-values.ts`: `valuesForWorkspace(request: Partial<WorkspaceValues>, project: ProjectRecord): WorkspaceValues` (M1-S5-T06)
 
 **Goal.** A new workspace has a record with the base commit of a fresh mirror before the first engine command.
@@ -360,8 +360,8 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
   - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: () => { settings: BuildSettings; programs: MindheadFiles }): StartImages` (M2-S7-T01c)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `type HostService = { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | "same_engine">>; change(hostId: string, change: HostChange): Outcome<HostRecord, HostRefusal>; status(hostId: string): HostStatus }` (M1-S2-T08)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>` (M1-S2-T15b)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status, access, startChecks, stopChecks, view and remove have their own member signatures` (M1-S4-T11)
   - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Found<StoredAudit>` (M2-S2-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
 
@@ -530,7 +530,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `readMain` in `src/controller/lifecycle/read-before-start.ts`: `readMain(engine: HostEngine, workspaceId: string): Promise<Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>>` (M2-S7-T03)
   - `HostLoad` in `src/controller/hosts/load.ts`: `type HostLoad = { processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number>; startsInProgress: number; failedStarts: number }` (M1-S2-T11)
   - `readLoad` in `src/controller/hosts/load.ts`: `readLoad(route: HostRoute, clock: Clock, volumeLocation: Known<string>, starts: { inProgress: number; failedInLastHour: number }): Promise<HostLoad>` (M1-S2-T11)
-  - `recordFailedStart` in `src/controller/diagnostics/failed-starts.ts`: `recordFailedStart(store: Store, clock: Clock, workspaceId: string, explanation: string): Promise<Outcome<true, string>>` (M0-S4-T05)
+  - `recordFailedStart` in `src/controller/diagnostics/failed-starts.ts`: `recordFailedStart(store: Store, clock: Clock, workspaceId: string, explanation: string): Promise<Outcome<Committed, StoreRefusal>>` (M0-S4-T05)
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
@@ -583,12 +583,12 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `makeExecEngine` in `src/testing/exec-engine.ts`: `makeExecEngine(containers: Record<string, Record<string, string>>): Promise<{ engine: EngineAccess; calls(): string[][]; loseNext(when: "before" | "after"): void; remove(): Promise<void> }>`
   - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { ext?: { env?: Readonly<Record<string, string>> } } (and the fields of M1-S5-T01)`
 - Uses:
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
-  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `repositoryVolumeName` in `src/controller/data-model/object-names.ts`: `repositoryVolumeName(projectId: string): string` (M2-S1-T08)
   - `repositoryLabels` in `src/controller/data-model/object-labels.ts`: `repositoryLabels(projectId: string): Record<string, string>` (M2-S1-T08)
   - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, VolumeReason>>` (M2-S1-T06)
@@ -703,7 +703,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
-  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord = z.infer<typeof project.schema>` (M1-S5-T04)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
 
 **Goal.** A started workspace has the code of the project on its branch, with the name of the person as the author.
 
@@ -744,15 +744,15 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `mayHandOver` in `src/controller/git-flow/handover.ts`: `mayHandOver(actor: ActionCaller, sender: WorkspaceRecord & { id: string }, receiver: WorkspaceRecord & { id: string }, orchestratorId: string | undefined): Outcome<true, "no_relation">`
   - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(deps: LifecycleDeps, actor: ActionCaller, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | GitRefusal>>`
 - Uses:
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T07)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T03b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
   - `readMain` in `src/controller/lifecycle/read-before-start.ts`: `readMain(engine: HostEngine, workspaceId: string): Promise<Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>>` (M2-S7-T03)
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
-  - `GitRefusal` in `src/controller/git/run-git.ts`: `type GitRefusal = "git_refused" | "git_absent"` (M1-S5-T01)
-  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
-  - `workspaceRef` in `src/controller/git/workspace-refs.ts`: `workspaceRef(workspaceId: string, name: "base" | "head"): string` (M1-S5-T10)
+  - `GitRefusal` in `src/controller/git-flow/run-git.ts`: `type GitRefusal = "git_refused" | "git_absent"` (M1-S5-T01)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `workspaceRef` in `src/controller/git-flow/workspace-refs.ts`: `workspaceRef(workspaceId: string, name: "base" | "head"): string` (M1-S5-T10)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `makeExecEngine` in `src/testing/exec-engine.ts`: `makeExecEngine(containers: Record<string, Record<string, string>>): Promise<{ engine: EngineAccess; calls(): string[][]; loseNext(when: "before" | "after"): void; remove(): Promise<void> }>` (M2-S7-T06)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
@@ -801,12 +801,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `syncWorkspace` in `src/controller/git-flow/sync.ts`: `syncWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<SyncAnswer, string>>`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `Refresher` in `src/controller/git/refresh.ts`: `type Refresher = { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; baseForStart(projectId: string, branch: string): Promise<Outcome<{ commit: string; stale?: { cause: string; at: number } }, "no_base_commit">>; start(): void; stop(): void }` (M1-S5-T09)
-  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): ProjectRecord[]; get(id: string): Found<ProjectRecord>; update(id: string, change: (old: ProjectRecord) => ProjectRecord): Promise<Outcome<ProjectRecord, string>>; remove(id: string): Promise<Outcome<true, string>> }` (M1-S5-T04)
+  - `Refresher` in `src/controller/git-flow/refresh.ts`: `interface Refresher { refresh(projectId: string): Promise<Outcome<true, GitRefusal | "not_found">>; baseForStart(projectId: string, branch: string): Promise<Outcome<StartBase, "no_base_commit" | "not_found">>; start(): void; stop(): Promise<void> }` (M1-S5-T09)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
   - `updateRepositoryVolume` in `src/controller/git-flow/repository-volume.ts`: `updateRepositoryVolume(deps: LifecycleDeps, input: { projectId: string; host: LifecycleHost; helperImage: string }): Promise<Outcome<true, string>>` (M2-S7-T06)
   - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
-  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `makeExecEngine` in `src/testing/exec-engine.ts`: `makeExecEngine(containers: Record<string, Record<string, string>>): Promise<{ engine: EngineAccess; calls(): string[][]; loseNext(when: "before" | "after"): void; remove(): Promise<void> }>` (M2-S7-T06)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
@@ -861,12 +861,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
   - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
-  - `setupCommandStart` in `src/shared/setup-command.ts`: `setupCommandStart(command: string): { argv: string[]; directory: string; terminal: string }` (M1-S5-T14)
-  - `setupResultText` in `src/shared/setup-command.ts`: `setupResultText(exitCode: number): Found<{ person: string; agent: string }>` (M1-S5-T14)
+  - `setupCommandStart` in `src/shared/setup-command.ts`: `setupCommandStart(command: string): { argv: string[]; directory: string; terminal: string }` (M1-S5-T14b)
+  - `setupResultText` in `src/shared/setup-command.ts`: `setupResultText(exitCode: number): Found<{ person: string; agent: string }>` (M1-S5-T14b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
-  - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: { known: true; text: string } | { known: false }; next: string; request: string; external?: string }): ErrorBody` (M0-S4-T06)
+  - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: Omit<ErrorBody, "cause"> & { cause: ErrorCause }): ErrorBody` (M0-S4-T06)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** The setup command of a project prepares a new workspace before its agent starts, and a failure of it reaches a person.
@@ -916,7 +916,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]`
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms }): Promise<Outcome<Controller, "start_failed">>` (M1-S2-T15b)
   - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T03)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
@@ -1103,7 +1103,7 @@ Expected: `5 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `MainEnd` in `src/shared/records/lifecycle-data.ts`: `type MainEnd = { exitCode: number | null; outOfMemory: boolean; endedAt: number }` (M2-S7-T01)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
-  - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean }` (M1-S1-T09)
+  - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean; image: string; state: string; mounts: { volume?: string; target: string }[]; addresses: string[] }` (M1-S1-T09)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `updateNetworkFault` in `src/controller/network-access/network-fault.ts`: `updateNetworkFault(store: Store, workspaceId: string, route: Outcome<RouteState, never>): Promise<Outcome<true, string>>` (M2-S4-T10)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)

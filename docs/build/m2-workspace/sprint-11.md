@@ -50,8 +50,8 @@ Expected: exit code 0; `0 requirements without a test`; `23`, the number of carr
   - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `BuildSettings` in `src/controller/images/base-image.ts`: `type BuildSettings = { osImage: string; network?: string; registry: string; certificates: readonly string[]; processor: "x86_64" | "arm64" }` (M1-S3-T08)
-  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12)
-  - `GlobalSettings` in `src/shared/global-settings.ts`: `type GlobalSettings = { baseImage?: string; build: { network?: string; registry: string; caFile?: string }; allow: string[]; modelCatalog: string; automaticMoves: boolean; releaseCheck: boolean; keptTextDays: number }` (M1-S5-T11)
+  - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12b)
+  - `GlobalSettings` in `src/shared/global-settings.ts`: `type GlobalSettings = { baseImage?: string; build: { network?: string; registry: string; caFile?: string }; allow: string[]; modelCatalog: string; usageBias: Record<string, unknown>; automaticMoves: boolean; releaseCheck: boolean; keptTextDays: number; defaultSkillRepos?: boolean }` (M1-S5-T11)
   - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
   - `DEFAULT_OS_IMAGE` in `src/controller/images/pins.ts`: `const DEFAULT_OS_IMAGE: string` (M1-S3-T02)
   - `readCertificateFile` in `src/controller/images/certificates.ts`: `readCertificateFile(path: string): Outcome<string[], "file_not_readable" | "no_certificate">` (M1-S3-T09)
@@ -104,13 +104,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `LifecycleParts` in `src/controller/lifecycle/open-lifecycle.ts`: `type LifecycleParts = { clock: Clock; ids: IdSource; hosts: HostService; projects: ProjectRecords; refresher: Refresher; builder: ImageBuilder; images(host: LifecycleHost): Outcome<ProductBuild, string>; accessOf: HostServiceDeps["accessOf"]; agent: AgentCommands }` (M2-S11-T01)
   - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
-  - `SettingsState` in `src/controller/settings/settings-file.ts`: `type SettingsState = { settings: GlobalSettings; errors: { setting: string; cause: string }[]; unknownNames: string[]; mayMakeWorkspace: Outcome<true, "settings_not_correct"> }` (M1-S5-T12)
+  - `SettingsState` in `src/controller/settings/settings-file.ts`: `type SettingsState = { settings: GlobalSettings; errors: SettingError[]; unknownNames: string[]; mayMakeWorkspace: Outcome<true, "settings_not_correct"> }` (M1-S5-T12)
   - `openSettingsFile` in `src/controller/settings/settings-file.ts`: `openSettingsFile(deps: { path: string; clock: Clock; onChange(state: SettingsState): void }): SettingsFile` (M1-S5-T12)
   - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `productBuild` in `src/controller/images/product-build.ts`: `productBuild(settings: GlobalSettings, programs: MindheadFiles, processor: BuildSettings["processor"]): Outcome<ProductBuild, "file_not_readable" | "no_certificate">` (M2-S11-T01)
   - `mayStartProject` in `src/controller/projects/setting-problems.ts`: `mayStartProject(project: ProjectRecord, request: Partial<WorkspaceValues>, known: KnownValues): Outcome<true, "setting_not_correct">` (M1-S5-T07)
-  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
+  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** No new workspace starts with settings that the person did not write.
@@ -204,9 +204,9 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 - Gives:
   - `ImageSetRequest` in `src/controller/images/image-set.ts`: `type ImageSetRequest = { custom?: StoredCustomImage } (and the fields of M1-S3-T15)`
 - Uses:
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: { hostId: string; engine: EngineAccess; settings: BuildSettings; programs: MindheadFiles; signal?: AbortSignal; onProgress: (progress: ImageProgress) => void }): Promise<Outcome<{ base: string; helper: string; workspace: string }, BuildRefusal>>` (M1-S3-T15)
-  - `StoredCustomImage` in `src/controller/images/custom-image.ts`: `type StoredCustomImage = { name: string; digest: string; at: number }` (M1-S4-T04)
-  - `getCustomImage` in `src/controller/images/custom-image.ts`: `getCustomImage(engine: EngineAccess, image: StoredCustomImage, call: { signal?: AbortSignal }): Promise<Outcome<ObjectData, EngineRefusal>>` (M1-S4-T04)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
+  - `StoredCustomImage` in `src/shared/custom-image.ts`: `type StoredCustomImage = { name: string; digest: string; at: number }` (M1-S4-T04)
+  - `getCustomImage` in `src/controller/images/custom-image.ts`: `getCustomImage(engine: EngineAccess, image: StoredCustomImage, call: { signal?: AbortSignal; onOutput?: EngineCall["onOutput"] }): Promise<Outcome<ObjectData, EngineRefusal>>` (M1-S4-T04)
   - `customImageReference` in `src/controller/images/custom-image.ts`: `customImageReference(image: StoredCustomImage): string` (M1-S4-T04)
   - `customWorkspaceImageDefinition` in `src/controller/images/workspace-image.ts`: `customWorkspaceImageDefinition(from: string, base: string, programs: MindheadFiles, settings: BuildSettings): ImageDefinition` (M1-S4-T05)
   - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: (host: LifecycleHost) => Outcome<ProductBuild, string>): StartImages` (M2-S11-T01)
@@ -214,7 +214,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)` (M2-S9-T04b)
   - `startContainerRegistry` in `src/testing/container-registry.ts`: `startContainerRegistry(): Promise<ContainerRegistry>` (M1-S3-T07)
-  - `ContainerRegistry` in `src/testing/container-registry.ts`: `type ContainerRegistry = { address: string; push(name: string, tag: string, files: Record<string, string>): { digest: string }; remove(name: string, digest: string): void; server: DownloadServer; engineEnvironment(): Record<string, string> }` (M1-S3-T07)
+  - `ContainerRegistry` in `src/testing/container-registry.ts`: `type ContainerRegistry = { address: string; server: DownloadServer; push(name: string, tag: string, files: Record<string, string>): PushedImage; remove(name: string, digest: string): void; engineEnvironment(): Record<string, string>; stop(): Promise<void> }` (M1-S3-T07)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
 
 **Goal.** A project with a custom image starts its workspaces from the stored digest, or not at all.
@@ -310,8 +310,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `openE2eLifecycle` in `src/testing/e2e-lifecycle.ts`: `openE2eLifecycle(target: E2eTarget, options?: { change?(parts: LifecycleParts): Partial<LifecycleParts>; env?: Record<string, string> }): Promise<E2eLifecycle>` (M2-S11-T02b)
-  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): ProjectRecord[]; get(id: string): Found<ProjectRecord>; update(id: string, change: (old: ProjectRecord) => ProjectRecord): Promise<Outcome<ProjectRecord, string>>; remove(id: string): Promise<Outcome<true, string>> }` (M1-S5-T04)
-  - `WorkspaceValues` in `src/controller/projects/workspace-values.ts`: `type WorkspaceValues = { host: string; harness: string; model: string; nested: boolean; networkMode: "open" | "public" | "allowlist"; allow: string[]; memoryMiB: Found<number>; cpus: Found<number>; pids: number }` (M1-S5-T06)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
+  - `WorkspaceValues` in `src/controller/projects/workspace-values.ts`: `type WorkspaceValues = { host: string; harness: string; model: string; nested: boolean; networkMode: "open" | "public" | "allowlist"; allow: string[]; memoryMb: Found<number>; cpus: Found<number>; pids: number }` (M1-S5-T06)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
 
@@ -356,16 +356,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `countRunningOfProject` in `src/controller/components/project-count.ts`: `countRunningOfProject(store: Store, projectId: string): number`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get(kind, parts): Found<T>; list(kind): readonly { parts, value, revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
-  - `createRefresher` in `src/controller/git/refresh.ts`: `createRefresher(deps: { clock: Clock; records: ProjectRecords; directories: MindheadDirectories; countRunning(projectId: string): number }): Refresher` (M1-S5-T09)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
+  - `createRefresher` in `src/controller/git-flow/refresh.ts`: `createRefresher(deps: RefresherDeps): Refresher` (M1-S5-T09)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
   - `openE2eLifecycle` in `src/testing/e2e-lifecycle.ts`: `openE2eLifecycle(target: E2eTarget, options?: { change?(parts: LifecycleParts): Partial<LifecycleParts>; env?: Record<string, string> }): Promise<E2eLifecycle>` (M2-S11-T02b)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
-  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
 
@@ -454,7 +454,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; keep: boolean; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T12)
   - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; mark?: Known<string>; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
   - `HostLoad` in `src/controller/hosts/load.ts`: `type HostLoad = { processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number>; startsInProgress: number; failedStarts: number }` (M1-S2-T11)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)

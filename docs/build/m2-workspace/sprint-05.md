@@ -463,7 +463,7 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail` on the target `podman@local`; e
   - `RecordedCall` in `src/testing/recording-engine.ts`: `type RecordedCall = { method: "read" | "change" | "run" | "inspect" | "readHostFile" | "openStream"; args: string[]; stdin?: string }`
 - Uses:
   - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
-  - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = { kind: "local"; env?: Readonly<Record<string, string>> }` (M1-S1-T01)
+  - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = ({ kind: "local" } | { kind: "shell"; prefix: readonly string[] }) & { env?: Readonly<Record<string, string>>; withoutEnv?: readonly string[] }` (M1-S5-T01)
   - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
   - `openHostEngine` in `src/controller/containers/host-engine.ts`: `openHostEngine(access: EngineAccess, facts: HostEngineFacts): HostEngine` (M2-S1-T01)
   - `makeRecordingEngine` in `src/testing/recording-engine.ts`: `makeRecordingEngine(answer: (call: RecordedCall) => Outcome<unknown, string>, facts?: Partial<HostEngineFacts>): RecordingEngine & { calls: RecordedCall[] }` (M2-S1-T01)

@@ -140,7 +140,7 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail` on the target `podman@local`; e
 - Uses:
   - `startProxy` in `src/supervisor/gate/proxy.ts`: `startProxy(deps: { rules: GateRules; resolve: (name: string) => Promise<Outcome<string[]>>; connect: (address: string, port: number) => Promise<Outcome<Socket>>; log: (line: GateLogLine) => void; clock: Clock }): ProxyServer` (M2-S3-T08)
   - `makeTestAuthority` in `src/testing/certificates.ts`: `makeTestAuthority(): Promise<TestAuthority>` (M1-S3-T06)
-  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority): Promise<TestCertificate>` (M1-S3-T06)
+  - `makeTestCertificate` in `src/testing/certificates.ts`: `makeTestCertificate(authority: TestAuthority, host?: "127.0.0.1" | "localhost"): Promise<TestCertificate>` (M1-S3-T06)
 
 **Goal.** A tunnel tells the truth about its connection and carries each byte unchanged.
 
@@ -509,8 +509,8 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `startReplacement` in `src/controller/network-access/resume-replacement.ts`: `startReplacement(store: Store, deps: ReplacementDeps, operationId: string, input: ReplacementInput): Promise<Outcome<true, string>>`
   - `resumeReplacement` in `src/controller/network-access/resume-replacement.ts`: `resumeReplacement(store: Store, deps: ReplacementDeps, workspaceId: string): Promise<Outcome<true, string>>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> } and more methods` (M0-S2-T03)
-  - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(name: string, schema: z.ZodType<T>, refs?: (value: T) => readonly RecordKey[]): RecordKind<T>` (M0-S2-T01)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `defineKind` in `src/shared/records/record-kind.ts`: `defineKind<T>(definition: { name: string; schema: z.ZodType<T>; key: (value: T) => readonly string[]; refs?: (value: T) => readonly RecordKey[] }): RecordKind<T>` (M0-S2-T01)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
   - `replaceGate` in `src/controller/network-access/gate-replacement.ts`: `replaceGate(deps: ReplacementDeps, input: ReplacementInput): Promise<Outcome<true, ReplacementReason>>` (M2-S4-T08)
@@ -572,8 +572,8 @@ Expected: `2 pass`, `0 fail`; `5 pass`, `0 fail` on the target `podman@local`; e
   - `createGate` in `src/controller/network-access/gate-container.ts`: `createGate(engine: HostEngine, input: GateInput): Promise<Outcome<true, GateReason>>` (M2-S3-T03)
   - `GateInput` in `src/controller/network-access/gate-container.ts`: `type GateInput = { name: string; network: string; subnet: string; offset: number; image: string; rules: GateRules; labels: Record<string, string> }` (M2-S3-T03)
   - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, HostEngineRefusal>>` (M2-S1-T05)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> } and more methods` (M0-S2-T03)
-  - `workspace` in `src/shared/records/projects.ts`: `const workspace: RecordKind<{ state: "creating" | "running" | "stopping" | "stopped" | "error" | "removing"; networkFault?: { cause: string } }> (and the other fields of M0-S3-T02)` (M0-S3-T02)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `makeRecordingEngine` in `src/testing/recording-engine.ts`: `makeRecordingEngine(answer: (call: RecordedCall) => Outcome<unknown, string>, facts?: Partial<HostEngineFacts>): RecordingEngine & { calls: RecordedCall[] }` (M2-S1-T01)
   - `makeTestWorkspace` in `src/testing/workspace-target.ts`: `makeTestWorkspace(target: E2eTarget, change?: TestChange): Promise<TestWorkspace>` (M2-S1-T02)
   - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { readonly facts: HostEngineFacts; read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; run(args: string[], stdin?: string): ProgramReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply }` (M2-S1-T01)
@@ -679,7 +679,7 @@ Expected: `2 pass`, `0 fail` on the target `podman@local`; exit code 0.
   - `checkRoute` in `src/controller/network-access/network-fault.ts`: `checkRoute(engine: HostEngine, input: { gate: string; network: string; address: string }): Promise<Outcome<RouteState, never>>` (M2-S4-T10)
   - `repairGate` in `src/controller/network-access/network-fault.ts`: `repairGate(engine: HostEngine, input: GateInput): Promise<Outcome<true, GateReason>>` (M2-S4-T10)
   - `updateNetworkFault` in `src/controller/network-access/network-fault.ts`: `updateNetworkFault(store: Store, workspaceId: string, route: Outcome<RouteState, never>): Promise<Outcome<true, string>>` (M2-S4-T10)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
 
 **Goal.** One script shows a gate replacement, a failed replacement and a network fault.

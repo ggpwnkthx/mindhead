@@ -72,14 +72,14 @@ The base image is about 1 gigabyte: the machine needs 10 gigabytes of free space
 3. In `image-files.ts`, import `images/helper/Containerfile` with the import attribute `with { type: "text" }` and export it as `HELPER_CONTAINERFILE`. Each later card adds its files of `images/` here in the same way. No other file imports from `images/`, except the one that reads the pins (M1-S3-T02).
 4. In `image-type.ts`, export `ImageType`. In `build.ts`, export `ImageDefinition`. One of its `files` has the path `Dockerfile`: engines read this name from an archive.
 5. Export `buildImage`. It calls `ensureObject` with the object `{ kind: "image", name }`, with `stdin` from `makeTar(definition.files)`, with the `signal` and the `onOutput` of `call`, and with an `isOurs` that is `true` only if the label `mindhead.image` is `definition.type`.
-6. The arguments are `build`, `--tag`, the name, then `--label <name>=<value>` for `mindhead.managed=1`, `mindhead.image=<type>` and each of `labels`, then `--build-arg <name>=<value>` for each of `args`, then `-` as the last one. For the engine kind `docker`, add `--progress=plain` after `build`.
+6. The arguments are `build`, `--tag`, the name, then `--label <name>=<value>` for `mindhead.managed=1`, `mindhead.image=<type>` and each of `labels`, then `--build-arg <name>=<value>` for each of `args`, then `--network <network>` if the definition has a `network`, then `-` as the last one. For the kind `docker`, add `--progress=plain` after `build`.
 7. In the end-to-end test, build a `helper` definition whose `Dockerfile` is `HELPER_CONTAINERFILE` and whose `FROM_IMAGE` is `docker.io/library/ubuntu:26.04`, with the name `localhost/mindhead-test-<target.runId>:helper`. Remove the image with `removeObject` in `afterAll`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `IMG-22: a build goes to the engine of the host as one command` | `src/controller/images/build.test.ts` | The fake engine answers the first `image inspect` with the text for an absent image, `build` with exit code 0 and the second `image inspect` with the image. `calls()` has these three commands in this sequence. The arguments of `build` have `mindhead.managed=1` and `mindhead.image=helper` after `--label`, `FROM_IMAGE=x` after `--build-arg`, and `-` at the end. Its input contains the bytes `Dockerfile` and `ustar`. |
+| `IMG-22: a build goes to the engine of the host as one command` | `src/controller/images/build.test.ts` | The fake engine answers the first `image inspect` with exit code 125 and `Error: x: image not known`, `build` with exit code 0 and the second `image inspect` with the image. `calls()` has these three commands in this sequence. The arguments of `build` have `mindhead.managed=1` and `mindhead.image=helper` after `--label`, `FROM_IMAGE=x` after `--build-arg`, and `-` at the end. Its input contains the bytes `Dockerfile` and `ustar`. |
 | `IMG-22: no command gets or sends a Mindhead image` | same | After the same build, no entry of `calls()` has the word `pull` or `push`. |
 | `IMG-22: the image is on the host with its labels` | `tests/e2e/images.test.ts` | `inspectObject` gives `found: true`, the label `mindhead.managed` is `1` and `mindhead.image` is `helper`. `Config.User` of `raw` is `59000:59000`. |
 
@@ -240,7 +240,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `IMG-21: an image that is on the host needs no build` | `src/controller/images/image-builder.test.ts` | The fake engine answers `image inspect` with the image. `calls()` has no `build`, and `built` is `false`. |
-| `IMG-23: two requests give one build` | same | Two calls of `ensure` without an `await` between them, for an absent image. `calls()` has one `build`, and the two results have the same `id`. |
+| `IMG-23: two requests give one build` | same | Two calls of `ensure` without an `await` between them, for an absent image (`image inspect` exits with 125 and `Error: x: image not known`). `calls()` has one `build`, and the two results have the same `id`. |
 | `IMG-24: the build continues for the second request` | same | `build` has the rule `hang`. After `calls()` has the `build`, the test aborts the first of two requests. Its result is `unknown` with `interrupted`. The second promise is still open after 200 ms of real time. |
 | `IMG-23: the last request that ends also ends the build` | same | The same with an abort of the two requests. After at most 3000 ms of real time, no file `/proc/<pid>/cmdline` contains the directory of `FakeEngine.program`. |
 | `IMG-43: a new request after a failed build starts a new build` | same | The first `build` exits with 125 and `invalid reference format`, the second one with 0. The first result is `failure`, the second one `success`, and `calls()` has two `build` commands. |
@@ -296,7 +296,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `IMG-25: a build stops after 45 minutes` | `src/controller/images/time-limits.test.ts` | `build` has the rule `hang`. The test waits until `calls()` has the `build`. After `advance(2699999)` of the `TestClock` the promise is open, after 1 ms more it gives `unknown` with `timeout`. The last call is `image inspect`. |
+| `IMG-25: a build stops after 45 minutes` | `src/controller/images/time-limits.test.ts` | `image inspect` exits with 125 and `Error: x: image not known`, and `build` has the rule `hang`. The test waits until `calls()` has the `build`. After `advance(2699999)` of the `TestClock` the promise is open, after 1 ms more it gives `unknown` with `timeout`. The last call is `image inspect`. |
 | `IMG-26: a download stops after 30 minutes` | same | The same with `pull` and `pullImage`: open after 1799999 ms, `unknown` with `timeout` after 1 ms more. |
 | `IMG-26: a download that is not necessary is not sent` | same | With the image on the host, `calls()` has no `pull`. With an `image inspect` that answers `xyz` and exit code 125, `calls()` has no `pull`, and the result is `unknown` with `error_text_not_known`. |
 
@@ -806,7 +806,7 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 
 
 **Steps**
 1. In `workspace-image.ts`, export `MindheadFiles` and `productPrograms`. For now it gives one file, `/opt/mindhead/version`, with `PRODUCT_VERSION` and a line end, and the mode 0644. M2-S3-T02 adds the program for containers.
-2. Export `workspaceImageDefinition` and `helperImageDefinition`. Each one gives the argument `FROM_IMAGE`, the network of the settings if there is one, `Dockerfile`, and each program as the file `programs/<path without its first />`. A path that does not start with `/opt/mindhead/` throws a `Bug`.
+2. Export `workspaceImageDefinition` and `helperImageDefinition`. Each one gives the argument `FROM_IMAGE`, the network of the settings if there is one, `Dockerfile`, and each program as the file `programs/<path without its first />`. A path that does not start with `/opt/mindhead/` throws a `Bug`. `workspaceImageDefinition` also adds `ADD_AGENT_USER_SH` as "scripts/add-agent-user.sh" (mode 0755).
 3. Create `images/scripts/add-agent-user.sh` with `set -eu`. If `getent passwd 59000` or `getent group 59000` gives a name that is not `agent`, exit with 1. If the user is absent, run `groupadd --gid 59000 agent` and `useradd --uid 59000 --gid 59000 --create-home --home-dir /home/agent --shell <shell> agent`.
 4. The shell is `/bin/bash` if this file exists, else `/bin/sh`. Then make `/workspace` with `mkdir -p` and give it to `59000:59000` with `chown`.
 5. Create `images/workspace/Containerfile`: `ARG FROM_IMAGE`, `FROM ${FROM_IMAGE}`, `USER 0:0`, `COPY programs/ /`, `COPY scripts/ /opt/mindhead-build/`, `RUN sh /opt/mindhead-build/add-agent-user.sh && rm -r /opt/mindhead-build`, `ENV PATH=/home/agent/.local/bin:/opt/mindhead/bin:${PATH}`, `WORKDIR /workspace` and `USER 59000:59000`.
@@ -928,7 +928,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 2. Export `findBuildCause`. First, a line `mindhead-cause: <word>` with a word of `BuildCause` gives this word. Second, `unknownCause` `timeout` gives `time_limit`. Then compare the output, without a difference between capital and small letters, with the lists of the steps 3 and 4 in sequence. No match gives `not_known`.
 3. First part of the list: `no space left on device` gives `no_space`. `certificate verify failed`, `certificate problem`, `unknown authority`, `unable to get local issuer certificate` and `self-signed certificate` give `certificate`. `digest .*(mismatch|did not match)`, `sha256.*mismatch`, `hash sum mismatch` and `is not signed` give `hash_not_correct`.
 4. Second part: `manifest unknown`, `unable to locate package` and `404 not found` give `not_found`. `access to the resource is denied`, `unauthorized`, `authentication required` and `403 forbidden` give `refused`. `could not resolve`, `temporary failure resolving`, `no such host`, `connection refused`, `connection timed out`, `network is unreachable` and `i/o timeout` give `no_connection`.
-5. Export `buildFailureText`. `what` is `The build of the <type> image did not succeed.`. `cause` and `nextStep` are the texts of the two columns of table 3 for the cause, copied exactly. `output` has the last 40 lines of `lines`, each through `stripControlCharacters`.
+5. Export `buildFailureText`. `what` is `The build of the <type> image did not succeed.`. `cause` and `nextStep` are the texts of the two columns of table 3 for the cause, copied exactly. `output` has the last 40 lines of `lines`, each through `stripControlCharacters(outsideText(line, "service"))`.
 6. In `image-builder.ts`, export `ImageResult` and give `ensure` this result type. For each build, keep the last 40 full lines of the two streams.
 7. For a result that is not `success`, add the field `build` with the type of the definition, the cause of `findBuildCause(<kept lines and externalText>, <cause of an unknown result>)` and the kept lines. A request that ended with `interrupted` gets no `build`.
 
@@ -963,7 +963,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Implements: IMG-15, IMG-39
 - Secondary: IMG-21
 - Read: docs/specs/hosts/images.md section 4.4
-- Files: change `src/controller/images/build.ts`; create `src/controller/images/image-set.ts`; create `src/controller/images/image-set.test.ts`; change `src/testing/target-images.ts`; change `tests/e2e/workspace-image.test.ts`
+- Files: create `src/controller/images/image-set.ts`; create `src/controller/images/image-set.test.ts`; change `src/testing/target-images.ts`; change `tests/e2e/workspace-image.test.ts`
 - Gives:
   - `ImageProgress` in `src/controller/images/image-set.ts`: `type ImageProgress = { type: ImageType; line: string }`
   - `ImageSetRequest` in `src/controller/images/image-set.ts`: `type ImageSetRequest = { hostId: string; engine: EngineAccess; settings: BuildSettings; programs: MindheadFiles; pins?: Pins; signal?: AbortSignal; onProgress: (progress: ImageProgress) => void }`
@@ -976,23 +976,22 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)
   - `ImageResult` in `src/controller/images/image-builder.ts`: `type ImageResult<T> = Outcome<T, BuildRefusal> & { build?: BuildReport }` (M1-S3-T14)
   - `BuildSettings` in `src/controller/images/base-image.ts`: `type BuildSettings = { osImage: string; network?: string; registry: string; certificates: readonly string[]; processor: "x86_64" | "arm64" }` (M1-S3-T08)
-  - `Pins` in `src/controller/images/pins.ts`: `type Pins = { osImage: { name: string; digest: string }; packages: { node: { version: string; x86_64: PinnedPackage; arm64: PinnedPackage }; bun: { version: string; x86_64: PinnedPackage; arm64: PinnedPackage }; npm: { version: string; name: string; integrity: string } } }` (M1-S3-T02)
   - `PINS` in `src/controller/images/pins.ts`: `const PINS: Pins` (M1-S3-T02)
   - `MindheadFiles` in `src/controller/images/workspace-image.ts`: `type MindheadFiles = readonly { path: string; mode: number; contents: Uint8Array }[]` (M1-S3-T12b)
   - `baseImageDefinition` in `src/controller/images/base-image.ts`: `baseImageDefinition(settings: BuildSettings, pins: Pins): ImageDefinition` (M1-S3-T08)
   - `workspaceImageDefinition` in `src/controller/images/workspace-image.ts`: `workspaceImageDefinition(from: string, programs: MindheadFiles, settings: BuildSettings): ImageDefinition` (M1-S3-T12b)
   - `helperImageDefinition` in `src/controller/images/workspace-image.ts`: `helperImageDefinition(from: string, programs: MindheadFiles, settings: BuildSettings): ImageDefinition` (M1-S3-T12b)
   - `productPrograms` in `src/controller/images/workspace-image.ts`: `productPrograms(): MindheadFiles` (M1-S3-T12b)
+  - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
 
 **Goal.** One call makes the images of a workspace in their sequence, reports each line of progress, and uses the network of the settings.
 
 **Steps**
-1. In `build.ts`, add `--network` and the value to the arguments before `-` if `definition.network` has a value. Without a value, add no such option.
-2. In `image-set.ts`, export `ensureWorkspaceImages`. It makes the base image with `baseImageDefinition(settings, pins ?? PINS)`, then the helper image and then the workspace image from its name, one after the other, with `builder.ensure`.
-3. Stop at the first result that is not `success` and give it back with its field `build`. `built` has the type of each image whose `built` was `true`.
-4. Change each piece of output into text with one `TextDecoder` for each stream and `{ stream: true }`. Keep an incomplete line until its end comes. For each piece that has a full line, call `onProgress` with the last full line that is not empty, without control characters, and the type of the image.
-5. In `target-images.ts`, export `targetImages`. It calls `ensureWorkspaceImages` with the builder of the module, `productPrograms()` and `hostId` `target.name`. A result that is not `success` throws an error with its message. It removes no image.
-6. In `workspace-image.test.ts`, get all images from `targetImages(target)` in the place of the builds of the test itself. For the new test, call `ensureWorkspaceImages` again with an engine access whose `observe` keeps each command.
+1. In `image-set.ts`, export `ensureWorkspaceImages`. It makes the base image with `baseImageDefinition(settings, pins ?? PINS)`, then the helper image and then the workspace image from its name, one after the other, with `builder.ensure`.
+2. Stop at the first result that is not `success` and give it back with its field `build`. `built` has the type of each image whose `built` was `true`.
+3. Change each piece of output into text with one `TextDecoder` for each stream and `{ stream: true }`. Keep an incomplete line until its end comes. For each piece that has a full line, call `onProgress` with the last full line that is not empty, through `stripControlCharacters(outsideText(line, "service"))`, and the type of the image.
+4. In `target-images.ts`, export `targetImages`. It calls `ensureWorkspaceImages` with the builder of the module, `productPrograms()` and `hostId` `target.name`. A result that is not `success` throws an error with its message. It removes no image.
+5. In `workspace-image.test.ts`, get all images from `targetImages(target)` in the place of the builds of the test itself. For the new test, call `ensureWorkspaceImages` again with an engine access whose `observe` keeps each command.
 
 **Tests**
 

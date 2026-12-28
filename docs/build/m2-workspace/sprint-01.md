@@ -65,7 +65,7 @@ Only `host-engine.ts` (M2-S1-T01) and `workspace-target.ts` (M2-S1-T02) call the
   - `EngineRefusal` in `src/controller/engine-results/classify.ts`: `type EngineRefusal = "name_in_use" | "object_in_use" | "refused"` (M1-S1-T06)
   - `ObjectKind` in `src/controller/engine-results/classify.ts`: `type ObjectKind = "container" | "volume" | "network" | "image"` (M1-S1-T06)
   - `EngineFacts` in `src/controller/hosts/engine-facts.ts`: `type EngineFacts = { kind: "podman" | "docker"; version: Known<string>; rootless: Known<boolean>; userNamespace: Known<boolean>; seccomp: Known<boolean>; apparmor: Known<boolean>; selinux: Known<boolean>; volumeLocation: Known<string>; remoteClient: Known<boolean> }` (M1-S2-T02)
-  - `SystemFacts` in `src/controller/hosts/system-facts.ts`: `type SystemFacts = { processor: Known<"x86_64" | "arm64">; appArmorRestrictsUserNamespaces: Known<"yes" | "no" | "no_such_setting">; kernelSeccomp: Known<boolean> } and more fields` (M1-S2-T03)
+  - `SystemFacts` in `src/controller/hosts/system-facts.ts`: `type SystemFacts = { maxUserNamespaces: Known<number>; tunDevice: Known<DeviceMode>; fuseDevice: Known<DeviceMode>; kernelSeccomp: Known<boolean>; endsProcessesAtLogout: Known<boolean>; appArmorRestrictsUserNamespaces: Known<"yes" | "no" | "no_such_setting"> } // and five more` (M1-S2-T03)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -128,7 +128,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `hostEngineFacts` in `src/controller/containers/host-engine.ts`: `hostEngineFacts(engine: EngineFacts, system: SystemFacts): Outcome<HostEngineFacts, never>` (M2-S1-T01)
   - `readEngineFacts` in `src/controller/hosts/engine-facts.ts`: `readEngineFacts(engine: EngineAccess): Promise<Outcome<EngineFacts, EngineRefusal>>` (M1-S2-T02)
   - `readSystemFacts` in `src/controller/hosts/system-facts.ts`: `readSystemFacts(route: HostRoute, clock: Clock): Promise<Outcome<SystemFacts, never>>` (M1-S2-T03)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; built: ImageType[] }, BuildRefusal>>` (M1-S3-T15)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
   - `createImageBuilder` in `src/controller/images/image-builder.ts`: `createImageBuilder(): ImageBuilder` (M1-S3-T04)
   - `DEFAULT_OS_IMAGE` in `src/controller/images/pins.ts`: `const DEFAULT_OS_IMAGE: string` (M1-S3-T02)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)

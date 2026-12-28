@@ -148,7 +148,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `engineImageDefinition` in `src/controller/images/engine-image.ts`: `engineImageDefinition(settings: BuildSettings, ranges: readonly SubordinateRange[]): ImageDefinition`
 - Uses:
   - `engineImageDefinition` in `src/controller/images/engine-image.ts`: `engineImageDefinition(settings: BuildSettings): ImageDefinition` (M2-S10-T01)
-  - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; at: number }` (M1-S2-T05)
+  - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; mark: Known<string>; at: number }` (M1-S2-T06)
   - `imageName` in `src/controller/images/image-name.ts`: `imageName(definition: ImageDefinition): string` (M1-S3-T03)
 
 **Goal.** The engine image has the number ranges that agree with the user namespace of the host engine.
@@ -354,7 +354,7 @@ Expected: `7 pass`, `0 fail`; `9 pass`, `0 fail`; exit code 0.
   - `workspaceLabels` in `src/controller/data-model/object-labels.ts`: `workspaceLabels(input: { workspaceId: string; projectId: string; role?: "workspace" | "engine" | "egress" | "helper" }): Record<string, string>` (M2-S1-T08)
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget): Promise<LinkedWorkspace>` (M2-S6-T02)
   - `LinkedWorkspace` in `src/testing/linked-workspace.ts`: `type LinkedWorkspace = { workspaceId: string; main: string; engine: HostEngine; link: WorkspaceLink; exec(argv: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }>; cleanup(): Promise<void> }` (M2-S6-T02)
-  - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<Outcome<{ name: string; id: string; built: boolean }, BuildRefusal>> }` (M1-S3-T04)
+  - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)
 
 **Goal.** A workspace on a real engine has a second container with the limits of the nested engine.
 
@@ -650,8 +650,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `NestedEngineAnswer` in `src/controller/nested-engine/host-conditions.ts`: `type NestedEngineAnswer = { value: "possible" } | { value: "not_possible"; failed: { condition: "user_namespaces" | "apparmor" | "tun" | "fuse"; repair: string }[] } | { value: "not_known"; cause: string }`
   - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: HostFacts | undefined): NestedEngineAnswer`
 - Uses:
-  - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; at: number }` (M1-S2-T05)
-  - `SystemFacts` in `src/controller/hosts/system-facts.ts`: `type SystemFacts = { maxUserNamespaces: Known<number>; appArmorRestrictsUserNamespaces: Known<"yes" | "no" | "no_such_setting">; podmanAppArmorProfile: Known<boolean>; tunDevice: Known<"open" | "closed" | "absent">; fuseDevice: Known<"open" | "closed" | "absent"> }` (M1-S2-T03)
+  - `HostFacts` in `src/controller/hosts/examination.ts`: `type HostFacts = { engine: EngineFacts; system: SystemFacts; mark: Known<string>; at: number }` (M1-S2-T06)
+  - `SystemFacts` in `src/controller/hosts/system-facts.ts`: `type SystemFacts = { maxUserNamespaces: Known<number>; tunDevice: Known<DeviceMode>; fuseDevice: Known<DeviceMode>; kernelSeccomp: Known<boolean>; endsProcessesAtLogout: Known<boolean>; appArmorRestrictsUserNamespaces: Known<"yes" | "no" | "no_such_setting"> } // and five more` (M1-S2-T03)
   - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
   - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
