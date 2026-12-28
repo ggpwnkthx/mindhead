@@ -5,7 +5,7 @@ Sprint: M4-S12
 Depends on: M4-S11
 Requirements: none
 Specifications: none
-Tasks: 18
+Tasks: 20
 New dependencies: none
 
 ## Goal
@@ -26,7 +26,7 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
 
 ## Deliveries
 
-- D1: The window shows each fact that a carried row for this sprint names, in the page that `SETTING_PLACES` or the page list gives (M4-S12-T01, M4-S12-T02, M4-S12-T03, M4-S12-T04, M4-S12-T05, M4-S12-T06, M4-S12-T06b, M4-S12-T07, M4-S12-T08, M4-S12-T09, M4-S12-T10, M4-S12-T11, M4-S12-T11b, M4-S12-T12).
+- D1: The window shows each fact that a carried row for this sprint names, in the page that `SETTING_PLACES` or the page list gives (M4-S12-T01, M4-S12-T01b, M4-S12-T01c, M4-S12-T02, M4-S12-T03, M4-S12-T04, M4-S12-T05, M4-S12-T06, M4-S12-T06b, M4-S12-T07, M4-S12-T08, M4-S12-T09, M4-S12-T10, M4-S12-T11, M4-S12-T11b, M4-S12-T12).
 - D2: The Environment view of an agent exists (`registerView("environment", ...)`) and shows the network and the isolation of the workspace (M4-S12-T14, M4-S12-T14b). The skills come in M5-S12, the devices in M6-S2.
 - D3: The window opens the explanation of a workspace in `error` in one action (M4-S12-T13).
 - D4: Each new page and view is in the page list of the accessibility tests, and `MINDHEAD_E2E_REQUIRE_BROWSER=1 bun run test:browser` passes (M4-S12-T12, M4-S12-T14, M4-S12-T15).
@@ -44,36 +44,37 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
 - Gives:
   - `HostFactsMore` in `src/shared/api/types.ts`: `type HostFactsMore = { load?: { at: number; processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number> } }`
   - `ProjectFactsMore` in `src/shared/api/types.ts`: `type ProjectFactsMore = { refresh?: { at?: number; cause?: string }; problems: { setting: string; value: string; cause: string }[] }`
-  - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; step?: string; cause: string; next?: string; output?: string } }`
+  - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; text: string }; egress?: Egress }`
   - `stateFacts` in `src/controller/server-interface/state-facts.ts`: `stateFacts(controller: Controller): { host(id: string): HostFactsMore; project(id: string): ProjectFactsMore; workspace(id: string): WorkspaceFactsMore }`
 - Uses:
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `HostLoad` in `src/controller/hosts/load.ts`: `type HostLoad = { processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number>; startsInProgress: number; failedStarts: number }` (M1-S2-T11)
-  - `imageAge` in `src/controller/images/move.ts`: `imageAge(usedName: string | undefined, currentName: string, at: number): Known<"current" | "older">` (M1-S4-T08)
-  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: ProjectServiceDeps): ProjectService` (M1-S5-T04)
   - `failedStartKind` in `src/shared/records/runs.ts`: `const failedStartKind: RecordKind<FailedStartRecord>` (M0-S3-T05)
-  - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(place: OwnerPlace): Promise<Outcome<Found<OwnershipRecord>>>` (M2-S9-T01)
   - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
   - `Project` in `src/shared/api/state.ts`: `type Project // the fields of table 16` (M3-S1-T10)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `ProjectService.problems` in `src/controller/projects/project-service.ts`: `problems(projectId: string): Promise<Outcome<SettingProblem[], GitRefusal | "not_found">>` (M1-S5-T07)
+  - `readWorkspaceNotes` in `src/controller/lifecycle/workspace-notes.ts`: `readWorkspaceNotes(controller: Controller): Map<string, WorkspaceNotes>` (M3-S15-T08)
+  - `viewsOf` in `src/controller/components/workspace-access.ts`: `viewsOf(controller: Controller): WorkspaceView[]` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The state has each fact about hosts, projects and workspaces that the pages of this sprint show, and a value that is not known says so.
 
 **Steps**
-1. In `types.ts`, export the three types, and add their fields to the schemas of `Host`, `Project` and `Workspace` (additions to the specification).
-2. In `state-facts.ts`, export `stateFacts`. `host` has the last `HostLoad` of the host check with its time. A host that was never examined has no `load`.
-3. `project` has the time of the last successful refresh, the cause of a later failed one, and `problems` of the `ProjectService`.
-4. `workspace` has the result of `imageAge` for the image of its containers. For an adopted workspace, `owner` has the name of the last `readOwnership` of the host check, or the cause of a failed read. The state makes no read of the engine.
-5. `explanation` is the newest `failedStartKind` record of a workspace in `error`. It is absent in each other state.
+1. In `types.ts`, export the three types, and add their fields as optional fields to the schemas of `Host`, `Project` and `Workspace` (additions to the specification). `Egress` is the type of table 16.
+2. In `state-facts.ts`, export `stateFacts`. `host` has the three values of `load` of `controller.hosts.status(id)`, which is a `HostLoad`, and `at`, which is its `lastGoodCheck`. A host that was never examined has no `load`.
+3. `project` has `refreshedAt` of its record as `refresh.at` and `refreshFailure` as `refresh.cause`. `problems` is `label`, `value` and `cause` of each entry of `controller.projects.problems(id)`. This call is asynchronous: keep its last answer in memory, give `[]` before the first one, and ask again after a change of the record.
+4. `workspace`: `image` is `older` if `olderImage` of `readWorkspaceNotes` is `true`, `not known` if the record has no `images` in `lifecycle`, else `current`. For an adopted workspace, `owner` comes from `owner` of its entry in `viewsOf`: the name, or the cause of a read without an answer. `egress` is that of the record.
+5. `explanation` has `at` and the text of the newest `failedStartKind` record of a workspace in `error`. It is absent in each other state. The state makes no read of the engine.
 6. The readers `host`, `project` and `workspace` in `STATE_READERS` add these fields.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ENG-30: a value that is not known is not zero` | `src/controller/server-interface/state-facts.test.ts` | A host whose `df` gave no value has `freeVolumeBytes` with the cause, and not 0. A project whose refresh never succeeded has no `at`. A failed read of the owner gives `cause` and no `name`. |
-| `IMG-33: a workspace with an older image has the mark` | same | Two workspaces with the present and an older image name have `current` and `older`. One without a recorded image has `not known`. |
+| `ENG-30: a value that is not known is not zero` | `src/controller/server-interface/state-facts.test.ts` | A host whose `df` gave no value has `freeVolumeBytes` with the cause, and not 0. A project whose refresh never succeeded has no `at`. An adopted workspace without a read of its owner has a `cause` and no `name`. |
+| `IMG-33: a workspace with an older image has the mark` | same | Two workspaces with the present and an older image name have `current` and `older`. One without `images` in its record has `not known`. |
 | `STO-34: an adopted workspace has its owner` | same | The object of an adopted workspace has the name and the host, and `owner.name` is `laptop`. |
 | `DGN-39: the explanation is only there for an error` | same | Two `failedStartKind` records and the state `error` give the newer one. The same records with the state `running` give no `explanation`. |
 
@@ -90,6 +91,112 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - [ ] No field of these types has a secret value.
 
 **Common mistakes.** `Known` is the type of `src/shared/known.ts`. Do not make a second one.
+
+### M4-S12-T01b Answer the usage, the blocked connections and the image
+
+- Size: medium
+- Depends on: M4-S12-T01
+- Implements: none
+- Secondary: ENG-29, ENG-30, EGR-44, IMG-13
+- Read: docs/specs/interfaces/server-interface.md table 19 row `project.image` and table 20 rows `workspace.usage` and `workspace.blocked`; docs/specs/hosts/engine-results.md, the lines of ENG-29 and ENG-30
+- Files: create `src/controller/lifecycle/environment-calls.ts`; change `src/controller/projects/calls.ts`; change `src/controller/server-interface/state.ts`; change `src/shared/api/workspaces.ts`; create `src/controller/lifecycle/environment-calls.test.ts`
+- Gives:
+  - `environmentHandlers` in `src/controller/lifecycle/environment-calls.ts`: `environmentHandlers(controller: Controller): Map<string, Handler>`
+  - `workspace.usage` in `src/shared/api/workspaces.ts`: `workspace.usage({ id: string }): { at: number; containers: { role: string; cpu?: number; memoryBytes?: number }[]; volumes: { name: string; bytes?: number }[] }`
+  - `workspace.blocked` in `src/shared/api/workspaces.ts`: `workspace.blocked({ id: string }): { blocked: { at: number; host: string; port: number; why: string }[] }`
+- Uses:
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `readVolumeSizes` in `src/controller/lifecycle/removal/volume-sizes.ts`: `readVolumeSizes(deps: LifecycleDeps, workspaceId: string): Promise<VolumeSize[]>` (M3-S12-T04)
+  - `GateLogLine` in `src/supervisor/gate/proxy.ts`: `type GateLogLine = { time: number; destination: string; reason: "port" | "no_rule" | "private" | "invalid" }` (M2-S3-T08)
+  - `projectHandlers` in `src/controller/projects/calls.ts`: `projectHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T07)
+  - `ProjectService.updateImage` in `src/controller/projects/project-service.ts`: `updateImage(caller: ActionCaller, projectId: string, signal?: AbortSignal): Promise<Outcome<StoredProject, SetRefusal | "no_custom_image">>` (M1-S5-T08)
+  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+
+**Goal.** A client reads what a workspace uses and which connections its gate refused, and gets the custom image of a project again.
+
+**Steps**
+1. In `workspaces.ts`, make `cpu`, `memoryBytes` and `bytes` of the result of `workspace.usage` optional (addition to the specification). A value that is not known is absent.
+2. In `environment-calls.ts`, export `environmentHandlers`, and add it to `productHandlers`. The two methods work only for the stored state `running`: each other state gives `state-not-permitted`. An `unknown` of the engine stays `unknown`.
+3. `workspace.usage`: read `stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"` for the containers `main`, `gate` and `engine` of `workspaceNames` that exist. `cpu` is the percent value. The memory is the part before `/`, with the units `kB`, `MB`, `GB` (1000) and `KiB`, `MiB`, `GiB` (1024).
+4. The volumes come from `readVolumeSizes`: a `null` is an absent `bytes`. A line of `stats` that has a different form gives a container without values.
+5. `workspace.blocked`: read `logs --tail 1000` of the container `gate`. Each line that is a JSON object of `GateLogLine` gives one entry, the newest first. `destination` is `<host>:<port>`, and the last `:` divides it. Ignore each other line. `why` is `reason`.
+6. In `projectHandlers`, add `project.image`. It calls `controller.projects.updateImage` with `{ kind: "person" }` and gives `imageDigest` and `imageAt`. `no_custom_image` and `no_digest` give `parameter-not-valid`, `not_found` gives `object-not-known`, `host_not_online` gives `host-no-answer`, and an engine reason gives `image-failed`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `ENG-29: the usage has a value for each container` | `src/controller/lifecycle/environment-calls.test.ts` | On `makeLifecycleBench` with a running workspace, the answers `1.50%` and `2MiB / 1GiB` of `stats` give `cpu` 1.5 and `memoryBytes` 2097152. |
+| `ENG-30: a usage value that was not read is absent` | same | `--` as the memory of one container gives an entry without `memoryBytes`. A `stats` command that hangs gives `unknown` after the time limit, and no value 0. |
+| `EGR-44: the refused connections of the gate are listed` | same | Two log lines of the gate for `a.test:443` and `[::1]:22`, and one line `start`, give two entries with the ports 22 and 443. |
+| `IMG-13: the image of a project is read again` | same | A test `ProjectService` whose `updateImage` gives a record with a new digest: `project.image` gives this digest and its time. A project without an image gives `parameter-not-valid`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/lifecycle/environment-calls.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No entry of the answers has a 0 for a value that the engine did not give.
+
+### M4-S12-T01c Change the destinations of one workspace
+
+- Size: small
+- Depends on: M4-S12-T01b
+- Implements: none
+- Secondary: EGR-43, EGR-44
+- Read: docs/specs/isolation/network-access.md, the lines of EGR-43 and EGR-44; docs/specs/interfaces/server-interface.md table 20 row `workspace.allow`
+- Files: create `src/controller/network-access/change-destinations.ts`; change `src/controller/lifecycle/environment-calls.ts`; create `src/controller/network-access/change-destinations.test.ts`
+- Gives:
+  - `changeDestinations` in `src/controller/network-access/change-destinations.ts`: `changeDestinations(controller: Controller, workspaceId: string, allow: string[], operationId: string): Promise<Outcome<string[], ErrorCode>>`
+- Uses:
+  - `environmentHandlers` in `src/controller/lifecycle/environment-calls.ts`: `environmentHandlers(controller: Controller): Map<string, Handler>` (M4-S12-T01b)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `gateRules` in `src/controller/network-access/rule-sources.ts`: `gateRules(mode: "public" | "allowlist", sources: RuleSources): Outcome<GateRules, "bad_rule">` (M2-S3-T09)
+  - `workspaceRuleSources` in `src/controller/network-access/workspace-rules.ts`: `workspaceRuleSources(controller: Controller, workspaceId: string): Outcome<RuleSources, "not_readable">` (M3-S7-T14)
+  - `startReplacement` in `src/controller/network-access/resume-replacement.ts`: `startReplacement(store: Store, deps: ReplacementDeps, operationId: string, input: ReplacementInput): Promise<Outcome<true, string>>` (M2-S4-T09b)
+  - `isAllowlistName` in `src/shared/project-settings.ts`: `isAllowlistName(text: string): boolean` (M1-S5-T05)
+  - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+
+**Goal.** A person changes the allowlist of one workspace, and the gate applies the new list or keeps the old one.
+
+**Steps**
+1. In `change-destinations.ts`, export `changeDestinations`. Each name must pass `isAllowlistName`; else give `parameter-not-valid` with the name in the message. A workspace whose mode is not `allowlist` gives `state-not-permitted`. An absent one gives `object-not-known`.
+2. Make `oldRules` with `gateRules` from `workspaceRuleSources`, and `newRules` from the same sources with `allow` as `workspace`.
+3. For the stored state `running`, read the network of `workspaceNames` with `inspect`. Its label `mindhead.subnet` gives the subnet, and `images.helper` in `lifecycle` of the record gives the image. Call `startReplacement` with them, with `operationId` and with the dependencies that the start uses for a gate.
+4. Only after a `success`, write the list into `allow` of the egress settings of the record. For a `failure`, the old gate stays: give `network-route-absent` for `no_gate` and `engine-refused` for each other reason. An `unknown` stays `unknown`.
+5. For the stored state `stopped`, only write the list: the next start uses it. Each other state gives `state-not-permitted`.
+6. In `environmentHandlers`, add `workspace.allow`, which calls this function. `examine` gives the list of the record if it is equal to the parameter, else `ABSENT`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `EGR-43: a failed replacement keeps the old destinations` | `src/controller/network-access/change-destinations.test.ts` | On `makeLifecycleBench` with a workspace in the mode `allowlist` with `a.test`, the engine refuses `create` of the new gate. The result is `failure` with `engine-refused`, and the record still has `["a.test"]`. |
+| `EGR-44: a running workspace gets a new gate with the new list` | same | With `["a.test", "b.test"]`, the arguments of `create` contain `b.test`, and the record has the two names after the success. |
+| `EGR-44: a stopped workspace only gets the list` | same | For `stopped`, the engine gets 0 calls, and the record has the new list. The mode `public` gives `state-not-permitted`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/network-access/change-destinations.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No code writes rules into a gate that runs.
 
 ### M4-S12-T02 Show the condition of each host
 
@@ -119,7 +226,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. Show the processor load, the free memory and the free volume space, each with `KnownValue` and the time of the read. Without `load`, show "not known: the host was not examined".
 4. For `containersKnown: false` of a host in the state `online`, show "The containers of this host are not known." with the cause of the host.
 5. For `facts.nesting.ok: false`, show "A nested engine is not possible:" and `reason`, which has the condition and the repair of table 2. Without `nesting`, show it as not known.
-6. For the state `offline`, show the cause with `VisibleText`. If the cause contains `mindhead host login`, show the command `mindhead host login <name>` as a code line with the button "Copy".
+6. For the state `offline`, show the cause with `VisibleText`. If the cause contains `mindhead host login`, show the command `mindhead host login <name>` as a code line with the button "Copy". Remove the present line of `HostSettings` with this command.
 
 **Tests**
 
@@ -169,7 +276,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `add-host.tsx`, export `LoginPolicy`: two radio buttons with the question "Can the account logins of Mindhead go to this host?" and the answers "Yes, account logins go to this host" and "No, account logins stay off this host".
 2. With "No", show "Keys still go to this host: API keys and project secrets that the harness uses."
-3. Export `AddHost`: the form "Add a host" that `HostSettings` has now, with `Field` and `LoginPolicy`. No answer is selected at the start. "Add" without an answer shows the error "Select if account logins can go to this host." and sends nothing.
+3. Export `AddHost`: the form "Add a host" that `HostSettings` has now. Move it with its `host.add` out of `host-settings.tsx`, because each method has one file. Use `Field` and `LoginPolicy`. No answer is selected at the start. "Add" without an answer shows the error "Select if account logins can go to this host." and sends nothing.
 4. `HostSettings` uses `AddHost`, and `LoginPolicy` for a change of a present host (`host.update` with `logins`).
 5. `OverviewPage`: if the local host has no `engine` and there is no other host, show "This machine has no engine. Install Podman or Docker, or add a remote host that has one." with the link "Add a remote host" to `#/settings/hosts`.
 
@@ -201,7 +308,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: SNP-20, SNP-53, SNP-54
 - Read: docs/specs/controller/snapshots.md, the lines of SNP-20, SNP-53, SNP-54; docs/specs/interfaces/server-interface.md section 4 "Effects and confirmations"
-- Files: create `src/window/navigation/effect-question.tsx`; change `src/window/navigation/commands.tsx`; create `src/window/navigation/effect-question.test.tsx`
+- Files: create `src/window/navigation/effect-question.tsx`; change `src/window/navigation/agent-actions.tsx`; create `src/window/navigation/effect-question.test.tsx`
 - Gives:
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode`
 - Uses:
@@ -213,27 +320,27 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
   - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
-  - `WINDOW_COMMANDS` in `src/window/navigation/commands.tsx`: `const WINDOW_COMMANDS: readonly WindowCommand[]` (M4-S10-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `CallResult` in `src/window/client-state/calls.ts`: `type CallResult<T> = Outcome<T, ErrorCode> & { error?: ApiError }` (M4-S2-T10)
+  - `EffectDialog` in `src/window/navigation/agent-actions.tsx`: `EffectDialog(props: { title: string; method: string; params: object; confirm: string; onClose(): void }): ReactElement` (M4-S3-T03b)
 
 **Goal.** One dialog shows the effect of a deletion and each loss before it accepts a confirmation.
 
 **Steps**
-1. In `effect-question.tsx`, export `EffectQuestion`. It reads `effect.get` with `method` and `params` through `useRead`, in a `Dialog`. Before the answer, the confirm button is off, and a failed read shows its cause and never an empty list.
-2. Show `items` in groups by `kind`, each with its `name` through `VisibleText`. The group `volume` has the sizes. The group `ignored files` has the number and the total size, and its paths in a list that unfolds.
-3. Show `failure` above the list as "Mindhead could not save the work: <cause>". Show each entry of `losses` with its path, size and cause. If there is a failure or a loss, show the check box "I accept this loss". The confirm button is off until it is checked, and `onSend` then gets `loss: true`.
+1. In `effect-question.tsx`, export `EffectQuestion`. It reads `effect.get` with `method` and `params` through `useRead`, in a `Dialog`. Before the answer, the confirm button is off. A failed read shows its cause, no confirm button and never an empty list.
+2. Show `items` in groups by `kind`, each with its `name` through `VisibleText` and its action. The names have the sizes already. In the group `ignored files`, show the item with the identifier `total`, and the other items, which are the paths, in a list that unfolds.
+3. Show `failure` above the list as "Mindhead could not save the work: <cause>". Show each entry of `losses` with its path, size and cause. If there is a failure or a loss, show the check box "Delete this work". The confirm button is off until it is checked, and `onSend` then gets `loss: true`.
 4. If `onSend` gives the code `effect-changed`, read the effect again, clear the check box, and show "The effect changed. Read the new list."
-5. The command "Remove" in `commands.tsx` uses `EffectQuestion` with `workspace.remove` in the place of its present dialog.
+5. `EffectDialog` in `agent-actions.tsx` keeps its properties and draws `EffectQuestion`. Its `onSend` sends `method` with `params`, `effect` and `loss`. Thus each present caller, also the command "Remove", has this dialog, and its present tests pass without a change.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `SNP-20: a failure and each omitted item come before the confirmation` | `src/window/navigation/effect-question.test.tsx` | With `failure` and two losses, the page shows the three causes. The button "Remove" is off, and `workspace.remove` has `loss: true` only after the check box. |
-| `SNP-53: the ignored files are shown` | same | The dialog has "ignored files" with `3 files, 12 MB` and, after a press, the three paths. |
-| `SNP-54: each volume has its size` | same | The dialog has `home volume, 1.2 GB` and `nested engine volume, size not known`. |
+| `SNP-53: the ignored files are shown` | same | The items `3 ignored files, 12000000 bytes` and three paths: the dialog has the first text and, after a press, the three paths. |
+| `SNP-54: each volume has its size` | same | The dialog has `home volume, 1200000000 bytes` and `nested engine volume, size not known`. |
 | `SNP-20: a changed effect needs a new confirmation` | same | After `effect-changed`, the check box is off, the new item is in the list, and there is no second `workspace.remove` before a press. |
 
 **Acceptance**
@@ -265,7 +372,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
-  - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; step?: string; cause: string; next?: string; output?: string } }` (M4-S12-T01)
+  - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; text: string }; egress?: Egress }` (M4-S12-T01)
   - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(): ReactElement` (M4-S3-T12)
@@ -278,7 +385,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `lost-host.tsx`, export `LostHost`: the button "This host does not come back", only for a host in the state `offline`. It opens `EffectQuestion` with the method `host.lost` and the confirm text "Give up this host".
 2. Each loss of this effect has the name of a workspace in `path` and in `cause` the last saved commit with its time, or that there is no saved work. Above the list, show "All later work on this host is lost for Mindhead. If the host answers again, its workspaces come back as adopted workspaces."
 3. In `other-workspaces.tsx`, export `OtherWorkspaces`: a list of the workspaces of the host with `controlled: false`, each with its name, the host and its owner. A failed read of the owner shows `KnownValue` with the cause. Without a name and a cause, show "no owner".
-4. Each row has "Take over". It opens `EffectQuestion` with the method `workspace.takeover` and `{ ids: [id] }`. The effect has the condition of the link of the owner in the name of its item.
+4. Each row has "Take over". It opens `EffectQuestion` with the method `workspace.takeover` and `{ ids: [id] }`. The effect has an item of the kind `owner`, whose name tells if the owner has a link now. The controller answers this method from M5-S3 on; until then the dialog shows the failure of `effect.get`.
 5. `HostSettings` uses the two components for each host, in the place of its present button for a lost host.
 
 **Tests**
@@ -287,7 +394,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `HST-63 SNP-58: each workspace has its saved work and its loss` | `src/window/navigation/lost-host.test.tsx` | An effect with two losses shows `red` with "all work after 1a2b3c4 of 10:00" and `blue` with "there is no saved work". `host.lost` goes out only after the check box, with `loss: true`. |
 | `STO-34: an adopted workspace has a name, a host and an owner` | `src/window/navigation/other-workspaces.test.tsx` | The row shows `red`, `build-1` and `laptop`. A failed read shows "not known: " and its cause, and not "no owner". |
-| `STO-48: the link of the owner is shown before the confirmation` | same | The dialog has the item "red: the controller laptop has a link to it now", and `workspace.takeover` has 0 calls before the press. |
+| `STO-48: the link of the owner is shown before the confirmation` | same | The effect of the stand-in has the item `owner` with the name `laptop with a link now`. The dialog shows it, and `workspace.takeover` has 0 calls before the press. |
 
 **Acceptance**
 
@@ -303,50 +410,51 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 ### M4-S12-T06 Look at a project source before the addition
 
-- Size: medium
+- Size: small
 - Depends on: none
 - Implements: none
 - Secondary: GIT-51, PRJ-6
 - Read: docs/specs/controller/projects.md, the line of PRJ-6; docs/specs/controller/git-flow.md, the line of GIT-51
-- Files: change `src/shared/api/types.ts`; create `src/controller/projects/look-calls.ts`; change `src/shared/api/projects.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/projects/project-service.ts`; create `src/controller/projects/look-calls.test.ts`
+- Files: create `src/window/navigation/source-look.tsx`; create `src/window/navigation/source-look.test.tsx`
 - Gives:
-  - `SourceLook` in `src/shared/api/types.ts`: `type SourceLook = { name: string; branches: string[]; fromDirectory: boolean; defaultBranch?: string; allowlist: string[] }`
-  - `projectLookHandlers` in `src/controller/projects/look-calls.ts`: `projectLookHandlers(service: ProjectService): Map<string, Handler>`
+  - `SourceLook` in `src/window/navigation/source-look.tsx`: `type SourceLook = { name: string; branches: string[]; defaultBranch: string | null; fromDirectory: boolean; allowlist: string[] }`
+  - `SourceLookForm` in `src/window/navigation/source-look.tsx`: `SourceLookForm(props: { harness?: string; onLook: (source: string, look: SourceLook | undefined) => void }): ReactNode`
 - Uses:
-  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: ProjectServiceDeps): ProjectService` (M1-S5-T04)
-  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
-  - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
-  - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
+  - `project.preview` in `src/shared/api/projects.ts`: `project.preview({ source: string; harness?: string }): { name: string; branches: string[]; defaultBranch: string | null; fromDirectory: boolean; allowlist: string[] }` (M3-S15-T12)
+  - `directoryLines` in `src/shared/project-view.ts`: `directoryLines(branches: readonly string[]): string[]` (M1-S5-T14)
+  - `Field` in `src/window/accessibility/field.tsx`: `Field(props: { label: string; help?: string; error?: string; children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode }): ReactNode` (M4-S11-T08b)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
-**Goal.** A client can read the branches and the main branch of a source before it adds the project.
+**Goal.** A person can read the branches and the main branch of a source before the addition of the project.
 
 **Steps**
-1. In `types.ts`, export `SourceLook` with its schema. In `projects.ts`, define the method `project.look` with the parameters `{ source: Text, harness?: Text }`, the result `SourceLook` and the class `external`, and add it to `METHODS` (addition to the specification).
-2. In the same file, add the parameter `defaultBranch?: Text` to `project.add` (addition to the specification). It goes to `mainBranch` of `ProjectService.add`.
-3. `ProjectService.preview` also gives `defaultBranch`. The field is absent if the origin does not tell its default branch.
-4. In `look-calls.ts`, export `projectLookHandlers` with the handler `project.look`. It calls `preview` and writes nothing. `productHandlers` adds its entries.
-5. `project.add` without `defaultBranch` for a source without a known default branch gives `parameter-not-valid` with the field `defaultBranch` in the details. A name that is not a branch of the source gives the same.
+1. In `source-look.tsx`, export `SourceLook`, the result of `project.preview`, and `SourceLookForm`. The method exists since M3-S15: make no second one. It writes nothing.
+2. The form has the field "Address or directory" and the button "Look", which calls `project.preview` with `source` and `harness`. During the call, show "Looks at the source". After a success, call `onLook` with the source and the answer.
+3. A failure shows its cause at the field. A result that is not known shows "It is not known what the source has: <cause>". Neither shows an empty list of branches.
+4. A change of the field, or of `harness`, removes the last answer and calls `onLook` with `undefined`. A change of `harness` after an answer looks again. A late answer for an earlier source changes nothing.
+5. Below the field, show the name and the branches: for `fromDirectory: true` each line of `directoryLines(branches)`, else the branches. All go through `VisibleText`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-51: the look gives the branches and makes no project` | `src/controller/projects/look-calls.test.ts` | A real repository with the branches `main` and `secret-idea` gives the two names and `fromDirectory: true`. The store has 0 projects. |
-| `PRJ-6: a source without a default branch needs a selection` | same | The look has no `defaultBranch`. `project.add` gives `parameter-not-valid` with `defaultBranch`, and with `defaultBranch: "main"` it gives the project with this main branch. |
+| `GIT-51: the look shows the branches and adds no project` | `src/window/navigation/source-look.test.tsx` | After "Look" at a directory with the branches `main` and `secret-idea`, the page has the two names, and `requests` has one `project.preview` and no `project.add`. |
+| `PRJ-6: a source without a default branch is told to the form` | same | With `defaultBranch: null`, `onLook` gets `null` for it. After `answerError("project.preview", ...)` with the cause `C`, the page has `C` and no branch, and `onLook` gets `undefined`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/projects/look-calls.test.ts
+bun test src/window/navigation/source-look.test.tsx
 bun run check
 ```
 
 Expected: `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The comparison of the catalog with the specification (M4-S1-T10) lists `project.look` as an addition.
+- [ ] The form changes no object of Mindhead.
 
 ### M4-S12-T06b Add a project in the window
 
@@ -355,31 +463,31 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: GIT-51, GIT-52, PRJ-6
 - Read: docs/specs/controller/git-flow.md, the lines of GIT-51 and GIT-52
-- Files: create `src/window/navigation/add-project.tsx`; change `src/window/navigation/shell.tsx`; create `src/window/navigation/add-project.test.tsx`
+- Files: create `src/window/navigation/add-project.tsx`; change `src/window/navigation/projects-page.tsx`; create `src/window/navigation/add-project.test.tsx`; change `src/window/navigation/project-page.test.tsx`
 - Gives:
   - `AddProject` in `src/window/navigation/add-project.tsx`: `AddProject(): ReactNode`
-  - `ProjectForm` in `src/window/navigation/add-project.tsx`: `type ProjectForm = { source: string; name: string; defaultBranch: string; harness: string; egress: Egress }`
+  - `ProjectForm` in `src/window/navigation/add-project.tsx`: `type ProjectForm = { source: string; name: string; mainBranch: string; host: string; harness: string; egress: Egress }`
 - Uses:
-  - `SourceLook` in `src/shared/api/types.ts`: `type SourceLook = { name: string; branches: string[]; fromDirectory: boolean; defaultBranch?: string; allowlist: string[] }` (M4-S12-T06)
-  - `directoryLines` in `src/shared/project-view.ts`: `directoryLines(branches: readonly string[]): string[]` (M1-S5-T14)
+  - `SourceLook` in `src/window/navigation/source-look.tsx`: `type SourceLook = { name: string; branches: string[]; defaultBranch: string | null; fromDirectory: boolean; allowlist: string[] }` (M4-S12-T06)
   - `Field` in `src/window/accessibility/field.tsx`: `Field(props: { label: string; help?: string; error?: string; children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode }): ReactNode` (M4-S11-T08b)
   - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `SourceLookForm` in `src/window/navigation/source-look.tsx`: `SourceLookForm(props: { harness?: string; onLook: (source: string, look: SourceLook | undefined) => void }): ReactNode` (M4-S12-T06)
+  - `project.add` in `src/shared/api/projects.ts`: `project.add({ source: string; name?: string; host?: string; harness?: string; egress?: Egress; mainBranch?: string }): Project` (M3-S15-T12)
+  - `ProjectsPage` in `src/window/navigation/projects-page.tsx`: `ProjectsPage(): ReactElement` (M4-S3-T08b)
 
 **Goal.** A person sees which branches the agents can read before the project exists.
 
 **Steps**
-1. In `add-project.tsx`, export `AddProject`, and draw it on the page `projects` with the button "Add a project". The first step has the field "Address or directory" and "Look", which calls `project.look`.
-2. A failure shows its cause at the field. While the call is in progress, show "Looks at the source". A change of the field removes the result of the last look.
-3. The second step has the name from the answer, and for `fromDirectory: true` each line of `directoryLines(branches)` through `VisibleText`.
-4. With `defaultBranch`, show it as the selected value of the field "Main branch". Without it, the field has no selection, shows "The origin does not tell its main branch. Select it.", and "Add" sends nothing.
-5. "Add" sends `project.add` with the values of the form, and after the success `go` opens the page of the project.
+1. In `add-project.tsx`, export `AddProject`: the button "Add a project", which opens the form. `ProjectsPage` draws it in the place of its present form. The first step is `SourceLookForm`, which shows the name and the branches of the source.
+2. The second step is there only after a look with an answer. It has the name from the answer, and the host, the harness and the network mode of the present form.
+3. With a `defaultBranch` of the answer, show it as the selected value of the field "Main branch". For `null`, the field has no selection, shows "The origin does not tell its main branch. Select it.", and "Add" sends nothing.
+4. "Add" sends `project.add` with the source and the values of the form, and with `mainBranch`. After the success, `go` opens the page of the project. A failure shows its cause, and the form keeps its values.
+5. In `project-page.test.tsx`, let the test of the refused project look at its source first, with an answer of `project.preview`. Its assertion stays.
 
 **Tests**
 
@@ -387,16 +495,16 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `GIT-51: the branches are there before the addition` | `src/window/navigation/add-project.test.tsx` | After the look, the page has `main` and `secret-idea`, and `requests` has no `project.add`. |
 | `GIT-52: the text tells who can read the branches` | same | For a directory, the page has "Each agent of this project can read all these branches, also those that you never published." For an address, it does not. |
-| `PRJ-6: the person selects the main branch` | same | Without `defaultBranch`, "Add" gives 0 `project.add` and an error at the field. After a selection of `main`, the call has `defaultBranch: "main"`. |
+| `PRJ-6: the person selects the main branch` | same | With `defaultBranch: null`, "Add" gives 0 `project.add` and an error at the field. After a selection of `main`, the call has `mainBranch: "main"`. |
 
 **Acceptance**
 
 ```sh
-bun test src/window/navigation/add-project.test.tsx
+bun test src/window/navigation/add-project.test.tsx src/window/navigation/project-page.test.tsx
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `7 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The form keeps its values after a failed `project.add`.
@@ -415,20 +523,20 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): NetworkOffer[]` (M1-S5-T14)
   - `AddProject` in `src/window/navigation/add-project.tsx`: `AddProject(): ReactNode` (M4-S12-T06b)
-  - `SourceLook` in `src/shared/api/types.ts`: `type SourceLook = { name: string; branches: string[]; fromDirectory: boolean; defaultBranch?: string; allowlist: string[] }` (M4-S12-T06)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement` (M4-S3-T13)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `HarnessObject` in `src/shared/api/state.ts`: `type HarnessObject = { id: string; name?: string; structuredSource: boolean; terms: boolean; refused?: { element: string; cause: string } }` (M3-S3-T10)
 
 **Goal.** A person selects the network and the harness with the facts that matter for the decision.
 
 **Steps**
 1. In `network-choice.tsx`, export `NetworkChoice`: one radio button for each entry of `networkOffer(allowlist)` with its text. `public` is selected at the start. `allowlist` shows its destinations in a text field, one in each line, which the person can change.
-2. In `harness-choice.tsx`, export `HarnessChoice`: a selection of the objects `harness` of the state.
-3. For a harness without a structured source, show in the option itself and below the field: "Mindhead reads the state of this harness only from its screen. The state can be wrong or not known."
-4. For each harness with a maker, show "When you start <harness>, you accept the terms of <maker>." with the address of the terms, if the state has it. `shell` has no such line.
-5. `AddProject` uses the two components. A change of the harness calls `project.look` again, because the allowlist has the destinations of the harness. `NewAgentPage` uses `HarnessChoice`.
+2. In `harness-choice.tsx`, export `HarnessChoice`: a selection of the objects `harness` of the state, which have the fields of `HarnessObject`. An entry with `refused` cannot be selected and shows its cause.
+3. For `structuredSource: false`, show in the option itself and below the field: "Mindhead reads the state of this harness only from its screen. The state can be wrong or not known."
+4. For `terms: true`, show "The maker of <id> has terms of use. You accept them when you select this harness." in the option and below the field. `shell` has `terms: false` and thus no such line.
+5. `AddProject` uses the two components, and gives the harness to `SourceLookForm`, which then looks again: the allowlist has the destinations of the harness. `NewAgentPage` uses `HarnessChoice`.
 
 **Tests**
 
@@ -437,7 +545,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `EGR-46 PRJ-51: the allowlist is offered with its destinations` | `src/window/navigation/network-choice.test.tsx` | The offer has `public`, which is selected, and `allowlist` with `registry.npmjs.org` and `api.anthropic.com`. After a selection, `project.add` has `egress` with the mode `allowlist` and these destinations. |
 | `EGR-46: the open mode is not in the offer` | same | The choice has two radio buttons, and no text "open". |
 | `HRN-7: a harness without a structured source tells it before the selection` | `src/window/navigation/harness-choice.test.tsx` | The option of this harness contains "only from its screen" while another harness is selected. |
-| `HRN-66: the terms are told at the selection` | same | The selection of `claude` shows "When you start claude, you accept the terms of Anthropic." `shell` shows no such text. |
+| `HRN-66: the terms are told at the selection` | same | The selection of `claude` shows "The maker of claude has terms of use." `shell` shows no text with "terms". |
 
 **Acceptance**
 
@@ -454,7 +562,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 ### M4-S12-T08 Show the condition of a project
 
 - Size: small
-- Depends on: M4-S12-T02
+- Depends on: M4-S12-T01b, M4-S12-T02
 - Implements: none
 - Secondary: GIT-4, PRJ-17, PRJ-63, IMG-13
 - Read: docs/specs/controller/git-flow.md, the line of GIT-4; docs/specs/controller/projects.md, the lines of PRJ-17 and PRJ-63; docs/specs/hosts/images.md, the line of IMG-13
@@ -530,11 +638,11 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 **Goal.** A person goes through all issues, and sees if the list is not complete or not known.
 
 **Steps**
-1. In `issues-view.tsx`, export `IssuesView` for the view `issues` of `ProjectPage`. It reads `project.issues` with the item `page`, 1 at the start, and shows the number, the title, the labels and the author with `DataTable`. All texts go through `VisibleText`.
-2. For `more: true`, show "This list is not complete." and "Next page". From page 2, show "Previous page". The two change the item `page`.
+1. In `issues-view.tsx`, export `IssuesView`, and draw it for the view `issues` of `ProjectPage` in the place of its present list. It reads `project.issues` with `page` 1 and shows the number, the title, the labels and the author with `DataTable`, and the body in a part that unfolds. All texts go through `VisibleText`.
+2. For `more: true`, show "This list is not complete." and the button "More", which reads the next `page` and adds its issues. A failed next page keeps the issues that are there and shows its cause.
 3. Each issue has "Start an agent", which opens `#/new` with the items `project` and `issue`.
 4. For a failure and a result that is not known, show "The issues are not known: <cause>" with "Try again", and no table. An empty answer with success shows "The project has no open issues."
-5. In `git-cause.tsx`, export `GitCause`. If the cause is a refused login, it shows the name of the git host from `source` and the command `mindhead login <address>` as a code line with "Copy". Use it here and for `refresh.cause` in `ProjectFacts`.
+5. In `git-cause.tsx`, export `GitCause`. It shows the cause. If the cause contains `mindhead login`, it also shows the git host of `source` and the command `mindhead login <scheme>://<host and port>` as a code line with "Copy". Use it here and for `refresh.cause` in `ProjectFacts`.
 
 **Tests**
 
@@ -542,8 +650,8 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `GIT-44: an incomplete list is marked` | `src/window/navigation/issues-view.test.tsx` | With `more: true`, the page has "This list is not complete." With `false`, it does not. |
 | `GIT-46: no answer is not an empty list` | same | `unknown` shows "The issues are not known: " with the cause, and not "The project has no open issues." |
-| `GIT-55: each page can be read` | same | "Next page" two times and "Previous page" give the calls with `page` 1, 2, 3 and 2. |
-| `GIT-16: a refused login shows the host and the command` | `src/window/navigation/git-cause.test.tsx` | For `https://git.example.test/a/b`, the page has `git.example.test` and `mindhead login https://git.example.test`. A cause without a refused login shows no command. |
+| `GIT-55: each page can be read` | same | "More" two times gives the calls with `page` 1, 2 and 3, and the table has the issues of the three pages. |
+| `GIT-16: a refused login shows the host and the command` | `src/window/navigation/git-cause.test.tsx` | For the cause "git.example.test refused the login. Run: mindhead login https://git.example.test" and the source `https://git.example.test/a/b`, the page has the host and the command as a code line. A different cause shows no command. |
 
 **Acceptance**
 
@@ -564,10 +672,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: HRN-18, HRN-23, HRN-26, HRN-31
 - Read: docs/specs/agents/harnesses.md, the lines of HRN-18, HRN-23, HRN-26 and HRN-31
-- Files: create `src/shared/api/harness-versions.ts`; create `src/window/navigation/harness-settings.tsx`; change `src/window/main.tsx`; create `src/window/navigation/harness-settings.test.tsx`
+- Files: create `src/window/navigation/harness-settings.tsx`; change `src/window/main.tsx`; create `src/window/navigation/harness-settings.test.tsx`
 - Gives:
-  - `HarnessVersions` in `src/shared/api/harness-versions.ts`: `type HarnessVersions = z.infer<typeof harnessVersionsSchema>`
-  - `harnessVersionsSchema` in `src/shared/api/harness-versions.ts`: `const harnessVersionsSchema: z.ZodType<HarnessVersions>`
   - `HarnessSelectionSettings` in `src/window/navigation/harness-settings.tsx`: `HarnessSelectionSettings(): ReactNode`
 - Uses:
   - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
@@ -579,16 +685,18 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `HarnessView` in `src/shared/api/harnesses.ts`: `type HarnessView = { id: string; name: string; structuredSource: boolean; current?: string; newest?: string; pin?: string; versions: VersionView[]; hosts: { hostId: string; host: string; version: string; cause: string }[]; lastAnswerAt?: number; lastFailure?: { at: number; cause: string } }` (M3-S6-T15)
+  - `VersionView` in `src/shared/api/harnesses.ts`: `type VersionView = { version: string; state: VersionState; testsAt?: number; failed?: { test: string; cause: string; at: number } }` (M3-S6-T15)
 
 **Goal.** A person sees which version each harness has, why a newer one is not in use, and how old this knowledge is.
 
 **Steps**
-1. In `harness-versions.ts`, export the schema of the object `harness` of the state, as M3-S6-T15 makes it: `id`, `current?`, `newest?`, `versions: { version, state, waitUntil?, test?, cause? }[]`, `pin?`, `hosts: { hostId, version?, cause? }[]`, `lastAnswerAt?` and `lastFailure?: { at, cause }`.
+1. The objects `harness` of the state have the fields of `HarnessView` with its schema in `src/shared/api/harnesses.ts`. Make no second type.
 2. In `harness-settings.tsx`, export `HarnessSelectionSettings`, call `registerSettingsPart("harnesses", HarnessSelectionSettings)` and import the file in `src/window/main.tsx`. Parse each object with the schema. An object that does not match shows its `id` and "Mindhead cannot read the versions of this harness."
 3. For each harness, show the present version, and "Last answer of the registry at <time>" or "The registry never answered". With `lastFailure`, add "A later request failed at <time>: <cause>".
-4. For each version in the state `failed`, show the version, the test and the cause. For `waiting`, show the end of the wait and "Test it now", which sends `harness.except` after a `Dialog`.
+4. For each version in the state `failed`, show the version, `failed.test` and `failed.cause`. For `waiting`, show `testsAt` as the end of the wait and "Test it now", which sends `harness.except` with `id` and `version` after a `Dialog`.
 5. With `pin`, show "Pinned to <pin>. The newest version is <newest>." or that the newest one is not known.
-6. For each entry of `hosts`, show "<host> uses <version>, not <current>: <cause>". "Look for new versions" sends `harness.update`.
+6. For each entry of `hosts`, show "<host> uses <version>, not <current>: <cause>". "Look for new versions" sends `harness.update` with `id`.
 
 **Tests**
 
@@ -613,51 +721,48 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 ### M4-S12-T11 Name the secrets that a host does not get
 
-- Size: medium
-- Depends on: none
+- Size: small
+- Depends on: M4-S12-T07
 - Implements: none
 - Secondary: PRJ-61
 - Read: docs/specs/controller/projects.md, the lines of PRJ-60 and PRJ-61
-- Files: create `src/controller/projects/start-effect.ts`; change `src/controller/server-interface/state.ts`; change `src/window/navigation/new-agent-page.tsx`; create `src/controller/projects/start-effect.test.ts`; change `src/window/navigation/new-agent-page.test.tsx`
+- Files: create `src/window/navigation/secrets-not-sent.tsx`; change `src/window/navigation/new-agent-page.tsx`; change `src/window/navigation/new-agent-page.test.tsx`
 - Gives:
-  - `registerStartEffect` in `src/controller/projects/start-effect.ts`: `registerStartEffect(effects: Effects): void`
+  - `SecretsNotSent` in `src/window/navigation/secrets-not-sent.tsx`: `SecretsNotSent(props: { projectId: string; harness: string; hostId: string; onSettled: (settled: boolean) => void }): ReactNode`
 - Uses:
-  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<EffectContent, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
-  - `secretsNotSent` in `src/controller/projects/select-secrets.ts`: `secretsNotSent(controller: Controller, projectId: string, harnessId: string, hostId: string): Outcome<string[], "not_readable">` (M3-S8-T10)
-  - `Effect` in `src/shared/effect.ts`: `type Effect = EffectContent & { effect: string }` (M3-S2-T09)
   - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement` (M4-S3-T13)
   - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
-  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `secret.left` in `src/shared/api/secrets.ts`: `secret.left({ projectId: string; harness?: string; hostId?: string }): { host: string; names: string[] }` (M3-S8-T10)
 
 **Goal.** Before a start on a host with the login policy off, the person sees the names of the secrets that stay behind.
 
 **Steps**
-1. In `start-effect.ts`, export `registerStartEffect`. It registers the method `workspace.create` with `Effects.register`. The effect has no `items`, and one entry in `losses` for each name of `secretsNotSent`, with the name as `path`, the type `secret` and the cause "the login policy of the host is off" (addition to the specification).
-2. If the names cannot be read, the effect has `failure` with the cause. `workspace.create` does not need the effect identifier.
-3. `productHandlers` calls `registerStartEffect` one time for the `Effects` that its handler `effect.get` uses.
-4. `NewAgentPage` calls `effect.get` with the project, the harness and the host 300 ms after a change of one of them. It shows "These secrets do not go to <host>, because its login policy is off: <names>" above "Start". With `failure`, it shows "It is not known which secrets do not go to <host>: <cause>".
-5. "Start" waits for the present answer, with a limit of 10 seconds. The text does not stop the start.
+1. In `secrets-not-sent.tsx`, export `SecretsNotSent`. It calls `secret.left` with the project, the harness and the host 300 ms after the last change of one of them, measured with the `Clock` of the environment. The method exists since M3-S8.
+2. For names in the answer, show "These secrets do not go to <host>, because its login policy is off: <names>". For an empty list, show nothing.
+3. For a failure or a result that is not known, show "It is not known which secrets do not go to <host>: <cause>". A late answer for earlier values changes nothing.
+4. `onSettled` gets `false` at each change and `true` after the answer, or 10 seconds after the call.
+5. `NewAgentPage` draws it above "Start". "Start" waits until it is settled. The text does not stop the start.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-61: the effect has the names of the secrets` | `src/controller/projects/start-effect.test.ts` | For a host with `logins: false` and the secrets `DB_PASSWORD` and `API_TOKEN`, `losses` has the two paths in alphabetical sequence. With `logins: true`, it is empty. |
+| `PRJ-61: names that are not known are told` | `src/window/navigation/new-agent-page.test.tsx` | With `secret.left` as a failure with the cause `C`, the page has "It is not known which secrets do not go to" and `C`. "Start" then sends `workspace.create`. With `names: []`, no text is there. |
 | `PRJ-61: the names are there before the start` | `src/window/navigation/new-agent-page.test.tsx` | After the selection of `build-1`, the page has "API_TOKEN, DB_PASSWORD" and `requests` has no `workspace.create`. A late answer for an earlier host changes nothing. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/projects/start-effect.test.ts src/window/navigation/new-agent-page.test.tsx
+bun test src/window/navigation/new-agent-page.test.tsx
 bun run check
 ```
 
 Expected: `7 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] No value of a secret is in the effect.
+- [ ] The page has names of secrets and no value.
 
 ### M4-S12-T11b Show logins with keys and old secret values
 
@@ -679,20 +784,21 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
+  - `HarnessView` in `src/shared/api/harnesses.ts`: `type HarnessView = { id: string; name: string; structuredSource: boolean; current?: string; newest?: string; pin?: string; versions: VersionView[]; hosts: { hostId: string; host: string; version: string; cause: string }[]; lastAnswerAt?: number; lastFailure?: { at: number; cause: string } }` (M3-S6-T15)
 
 **Goal.** A person knows before a sign-in that only a key operates, and which agents still have an old secret.
 
 **Steps**
-1. `LoginSettings`: the object `provider` of the state has the harnesses and the ways to sign in. When the provider declares a harness for which only an API key operates, show above the sign-in "Only an API key operates with <harness>: <cause>" and only the field for the key. Do not show the command `mindhead login`.
+1. `LoginSettings`: each object `harness` of the state has `accounts` with `provider` and `needsRefresh`. For a provider, show for each harness with `needsRefresh: true`: "<harness> needs the refresh token of the account in the workspace, and Mindhead does not send it. Use an API key." If each harness of the provider has it, show only the field for the key, and not the command `mindhead login`.
 2. In `old-secret-list.tsx`, export `OldSecretList`. It takes each `running` workspace whose field `oldSecrets` in the state contains the name, in the range of the secret.
-3. It shows "These agents still have the old value of <name>:" and a link to each one, with the button "Restart", which sends `workspace.renew` through `EffectQuestion`. A workspace with the mark `not known` has the text "It is not known if this agent has the old value."
+3. It shows "These agents still have the old value of <name>:" and a link to each one, with the button "Restart", which sends `workspace.renew` through `EffectQuestion`. For a workspace with the shown state `unreachable`, add "It is not known if this agent still runs with the old value."
 4. `SecretSettings` shows the list below each secret, thus also after `secret.set` and `secret.delete`. Without such a workspace, there is no text.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LGN-45: the cause is there before the sign-in` | `src/window/navigation/login-settings.test.tsx` | A test provider lists the harness "scripted", only a key and the cause "Sign-in unavailable". The page has "Only an API key operates with scripted: Sign-in unavailable", one password field, and no `mindhead login`. |
+| `LGN-45: the cause is there before the sign-in` | `src/window/navigation/login-settings.test.tsx` | The state has the harness `needy` with `accounts` `[{ provider: "p1", needsRefresh: true }]`. For `p1`, the page has "needy needs the refresh token", one password field, and no `mindhead login p1`. |
 | `PRJ-38: the agents with the old value are listed` | `src/window/navigation/old-secret-list.test.tsx` | After `secret.set` and a state with `oldSecrets: ["DB_PASSWORD"]` for `red`, the page has a link to `red` and not to `blue`. After the state without the field, the list is gone. |
 
 **Acceptance**
@@ -728,7 +834,6 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
   - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // zod, the fields of the row Removal of table 16 of docs/specs/interfaces/server-interface.md` (M3-S2-T11)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
-  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
@@ -738,8 +843,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 1. Add the part `saved-work` with the name "Saved work" to `SETTINGS_PARTS` in `setting-places.ts`.
 2. In `saved-work.tsx`, export `SavedWorkView`, call `registerSettingsPart("saved-work", SavedWorkView)` and import the file in `src/window/main.tsx`. The first table comes from `removal.list`: the workspace, the project, the time, the size and the reference `saved`. A removal without `saved` has "no saved work".
 3. Export `showBytes` with the units B, kB, MB and GB in steps of 1000 and one digit after the point, for example `12.3 MB`.
-4. Each row has "Start an agent on this work", which opens `#/new` with the item `removed`, and "Delete", which uses `EffectQuestion` with the method `removal.delete` and `{ id, work: true }`.
-5. The second table comes from `project.removed`: the name, the path, the size and the number of saved works. Its empty text is "There is no mirror of a removed project."
+4. Each row has "Start an agent on this work", which opens `#/new` with the item `removed`, and "Delete", which uses `EffectQuestion` with the method `removal.delete` and `{ id, work: true }`. A removal without `bytes` shows "size not known".
+5. The second table comes from `mirrors` of `project.removed`: the name, the path, the size and the number of saved works. Its empty text is "There is no mirror of a removed project."
 6. A read that fails shows its cause in its own table, and the other table stays.
 7. Add the part to `fullTarget` of `window-pages.ts` with two removals and one mirror, so that the accessibility tests examine it.
 
@@ -778,7 +883,7 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `Explanation` in `src/window/navigation/explanation.tsx`: `Explanation(props: { workspace: Workspace }): ReactNode`
 - Uses:
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
-  - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; step?: string; cause: string; next?: string; output?: string } }` (M4-S12-T01)
+  - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; text: string }; egress?: Egress }` (M4-S12-T01)
   - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace; unseenResult?: boolean }): ReactElement` (M4-S2-T09)
   - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { id: string; view: string; item: Record<string, string> }): ReactElement` (M4-S3-T03)
   - `EffectQuestion` in `src/window/navigation/effect-question.tsx`: `EffectQuestion(props: { title: string; method: MethodName; params: Record<string, unknown>; confirm: string; onSend: (values: { effect: string; loss?: true }) => Promise<CallResult<unknown>>; onClose: () => void }): ReactNode` (M4-S12-T04)
@@ -787,23 +892,24 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `WorkspaceNotes` in `src/shared/workspace-notes.ts`: `type WorkspaceNotes = { networkFault?: string; owner?: { id: string; name: string } | "none"; ownerCause?: string; linkRefused: boolean; olderImage: boolean; building?: { type: string; line: string } }` (M3-S15-T08)
 
 **Goal.** The page of an agent tells where its state comes from, why it failed, and what a start does now.
 
 **Steps**
-1. In `explanation.tsx`, export `Explanation`: the button "Why?", which opens a `Dialog` with the step, the cause, the next step, the time and the output of `explanation`, each through `VisibleText`. Without `explanation`, it shows `cause` of the workspace, or "The cause is not known."
+1. In `explanation.tsx`, export `Explanation`: the button "Why?", which opens a `Dialog` with the text and the time of `explanation`, through `VisibleText`, with its line ends. The text has the step, the cause, the output and the next step. Without `explanation`, it shows `cause` of the workspace, or "The cause is not known."
 2. `WorkspaceState` draws "Why?" next to the sign of the state `error`. Thus each page that names a workspace opens the explanation with one press.
 3. In `agent-facts.tsx`, export `AgentFacts`, and draw it in `AgentPage` below the name. Show the agent state, "from <source>" and the age as "<n> seconds ago" or "<n> minutes ago". The age grows with the `Clock` between two updates. Without `agent`, show nothing.
-4. During a start, show the entries of `progress` with their state. For the step of an image, show the type of the image and the last line of the output from `label`.
+4. During a start, show the entries of `progress` with their `label` and state. For `notes.building`, show "image <type>: <line>" at the step that is `doing`. The field comes from `WorkspaceNotes` of the state.
 5. For `image: "older"`, show "This agent uses an older image." and "Move to the current image", which uses `EffectQuestion` with the method `workspace.renew`. For `image: "not known"`, show "It is not known if the image is current." without a button.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-39: one press opens the explanation` | `src/window/navigation/explanation.test.tsx` | On the Agents page and the page of the agent, one press on "Why?" shows the step `checkout`, the cause and the next step. A workspace in `running` has no "Why?". |
+| `DGN-39: one press opens the explanation` | `src/window/navigation/explanation.test.tsx` | The text of `explanation` is "The start failed in the step checkout: no branch x" and two more lines. On the Agents page and the page of the agent, one press on "Why?" shows the three lines. A workspace in `running` has no "Why?". |
 | `AST-41: the state has its source and its age` | `src/window/navigation/agent-facts.test.tsx` | `working`, `event` and `ageMs` 5000 show "from event" and "5 seconds ago". After 120 seconds of the `TestClock`, the text is "2 minutes ago". |
-| `IMG-39: a build shows its image and its last line` | same | With the step "harness image: npm ci", the page has this text and the sign of `doing`. After `done`, the line stays with its duration. |
+| `IMG-39: a build shows its image and its last line` | same | With `notes.building` `{ type: "harness", line: "npm ci" }`, the page has "image harness: npm ci" at the step that is `doing`. After the step is `done`, the line is gone and the step has its duration. |
 | `IMG-33: an older image offers the move` | same | `older` shows the button. It opens the effect with its containers and processes, and `workspace.renew` goes out only after the confirmation. `current` shows neither. |
 
 **Acceptance**
@@ -821,7 +927,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 ### M4-S12-T14 Add the Environment view with the network
 
 - Size: medium
-- Depends on: none
+- Depends on: M4-S12-T01c
 - Implements: none
 - Secondary: NAV-36, EGR-44
 - Read: docs/specs/window/navigation.md table 4 row "Environment"; docs/specs/isolation/network-access.md, the line of EGR-44
@@ -836,27 +942,28 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
-  - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace; unseenResult?: boolean }): ReactElement` (M4-S2-T09)
   - `DataTable` in `src/window/accessibility/data-table.tsx`: `DataTable<T>(props: { caption: string; columns: DataColumn<T>[]; items: { id: string; name: string; item: T }[] }): ReactNode` (M4-S11-T13)
-  - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `WorkspaceFactsMore` in `src/shared/api/types.ts`: `type WorkspaceFactsMore = { image?: "current" | "older" | "not known"; owner?: { name?: string; cause?: string }; explanation?: { at: number; text: string }; egress?: Egress }` (M4-S12-T01)
+  - `WorkspaceNotes` in `src/shared/workspace-notes.ts`: `type WorkspaceNotes = { networkFault?: string; owner?: { id: string; name: string } | "none"; ownerCause?: string; linkRefused: boolean; olderImage: boolean; building?: { type: string; line: string } }` (M3-S15-T08)
+  - `workspace.blocked` in `src/shared/api/workspaces.ts`: `workspace.blocked({ id: string }): { blocked: { at: number; host: string; port: number; why: string }[] }` (M4-S12-T01b)
 
 **Goal.** The page of each agent has the view Environment, and it shows what the network of the workspace permits and blocked.
 
 **Steps**
 1. In `environment-view.tsx`, export `EnvironmentView`, call `registerView("environment", EnvironmentView)` and import the file in `src/window/main.tsx`. It has the heading "Network" and draws `NetworkPart`. The parts for skills (M5-S12) and devices (M6-S2) come below.
-2. In `network-part.tsx`, export `NetworkPart`. It shows the network mode in words, and for `allowlist` the destinations. "Save" sends `workspace.allow` with the changed list, one destination in each line. An error shows at the field.
+2. In `network-part.tsx`, export `NetworkPart`. It shows the mode of `egress` of the workspace in words, and for `allowlist` the destinations. "Save" sends `workspace.allow` with the changed list, one destination in each line. An error shows at the field. Without `egress`, show "The network mode is not known."
 3. Read `workspace.blocked` when the view opens, and again after "Read again". Show the time, the host, the port and the cause of each entry with `DataTable`. With an empty list, show "The gate blocked no connection." A failed read shows "The blocked connections are not known: <cause>".
-4. For `running` with `route: "fail"`, show the sign `running` and next to it "The workspace has no route through its gate: <cause>". The state does not change to `error`.
-5. Add the network data to `fullTarget` of `window-pages.ts`.
+4. For `notes.networkFault` of a workspace with the shown state `running`, show the word `running` and next to it "The workspace has no route through its gate: <cause>". The state does not change to `error`.
+5. Add the network data to the function "fullTarget" of `window-pages.ts`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `NAV-36: each agent has the view Environment` | `src/window/environment/environment-view.test.tsx` | The address `#/agents/w1/environment` shows the heading "Network" for an agent with and without the role `orchestrator`, and not "This view comes in a later version." |
-| `EGR-44: a network fault is next to running` | `src/window/environment/network-part.test.tsx` | `running` with `route: "fail"` shows "running" and "The workspace has no route through its gate". With `route: "ok"`, the second text is absent. |
+| `EGR-44: a network fault is next to running` | `src/window/environment/network-part.test.tsx` | `running` with `notes.networkFault` `no gate` shows "running" and "The workspace has no route through its gate: no gate". Without the field, the second text is absent. |
 | `EGR-44: the blocked connections are shown` | same | One entry shows `example.test`, 443 and its cause. A failed read shows "The blocked connections are not known: " and not "The gate blocked no connection." |
 | `NAV-36: the view has no accessibility fault` | `tests/browser/accessibility-pages.test.ts` | `checkPage` gives an empty list for the view in the two themes. |
 
@@ -876,7 +983,7 @@ Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 ### M4-S12-T14b Show the usage and the isolation
 
 - Size: small
-- Depends on: M4-S12-T12, M4-S12-T14
+- Depends on: M4-S12-T01b, M4-S12-T12, M4-S12-T14
 - Implements: none
 - Secondary: ENG-29, ENG-30, ENG-31, NAV-36
 - Read: docs/specs/hosts/engine-results.md, the lines of ENG-29 to ENG-31; docs/specs/isolation/containers.md section "Audit"
@@ -894,6 +1001,8 @@ Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `workspace.usage` in `src/shared/api/workspaces.ts`: `workspace.usage({ id: string }): { at: number; containers: { role: string; cpu?: number; memoryBytes?: number }[]; volumes: { name: string; bytes?: number }[] }` (M4-S12-T01b)
+  - `workspace.audit` in `src/shared/api/workspaces.ts`: `workspace.audit({ id: string }): { at: number; containers: { name: string; role: string; checks: Check[] }[] }` (M3-S2-T14)
 
 **Goal.** A person sees the use of the machine and each check of the isolation, and never a zero for a value that nobody read.
 
@@ -935,18 +1044,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m4-s12.ts`; create `tests/browser/pages-m4-s12.test.ts`
 - Gives: none
 - Uses:
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
+  - `findBrowser` in `src/testing/browser.ts`: `findBrowser(env: Record<string, string | undefined>, exists: (path: string) => boolean): Outcome<{ program: string } | { address: string }, "no_browser">` (M4-S2-T02)
+  - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
 
 **Goal.** One script shows the new pages with a real server, a real workspace and a real browser.
 
 **Steps**
-1. Create `scripts/dev/demo-m4-s12.ts`. It makes a temporary `MINDHEAD_HOME`, starts `mindhead serve` and opens the window with a headless browser. Each step reads the text of the page.
-2. STEP 1 adds a project from a local repository in the window and prints its branches and the selected network mode. STEP 2 opens the hosts and prints the load values with their time.
+1. Create `scripts/dev/demo-m4-s12.ts`. It runs `bun run build`, makes a temporary `MINDHEAD_HOME`, starts `dist/mindhead serve --port 0` and opens the window with `puppeteer-core` and a headless browser of `findBrowser`, with the sign-in link of the server. Each step reads the text of the page.
+2. STEP 1 adds a project from a repository of `makeGitRepository` in the window and prints its branches and the selected network mode. STEP 2 opens the hosts and prints the load values with their time.
 3. STEP 3 starts a workspace of the scripted harness and prints the lines of the start, then the source and the age of its state. STEP 4 opens the Environment view and prints the network mode, one volume size and the number of checks.
 4. STEP 5 starts a workspace with a base branch that does not exist, presses "Why?" one time and prints the cause. STEP 6 removes the first workspace, prints the items of the dialog, and prints the row of "Saved work".
 5. The script prints `STEP <n> OK: <text>` for each step and `M4-S12 DEMO PASSED` as the last line. It exits with 1 at the first step that fails, and removes all its workspaces and the directory also then.
