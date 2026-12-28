@@ -1,6 +1,6 @@
-# Task supervision
+# Supervision
 
-Group: Target
+Domain: Orchestration
 Identifier: SUP
 
 ## 1. Purpose
@@ -10,11 +10,12 @@ The person needs to know when the orchestrator cannot continue.
 
 ## 2. Scope
 
-This specification includes the task queue and the notices about tasks.
-For the states of a workspace, for example `unreachable` and `stopping`, refer to `target/lifecycle.md`.
-For the delivery of text to a terminal, refer to `as-built/delivery.md`.
-For the instructions to the orchestrator, refer to `target/orchestrator-guide.md`.
-For the snapshot before a removal, refer to `target/snapshot.md`.
+This specification covers the task queue and the decisions about open tasks.
+It also covers notices to the orchestrator and the person.
+For instructions to the orchestrator, see GDE-7 of Orchestrator guide.
+For the snapshot before removal, see SNP-1 of Snapshot.
+For workspace states, see LFC-7 and LFC-31 of Lifecycle.
+For delivery to a terminal, see DLV-1 of Delivery.
 
 ## 3. Terms
 
@@ -48,8 +49,100 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 | report | The message in which an agent gives its result. |
 | task head | The last commit on the branch of a task. |
 | usage limit | A limit of a service that makes the service refuse more requests. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
+| Mindhead news | Messages from the controller about tasks and workspaces. |
+| model | The software that selects actions from instructions and observations. |
+| skill | A separate set of instructions and files for a specific operation. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 
-## 4. Requirements
+## 4. Concepts
+
+### Goals and workspaces
+
+The person gives the orchestrator a goal.
+The orchestrator divides the work into tasks and examines the results on its own branch.
+The controller keeps the goal and its task links apart from the conversation.
+This record lets a new conversation start with the same plan.
+
+Each task agent gets a separate workspace with a branch that starts at a commit of the orchestrator.
+The task description tells the agent what to change and how to check the result.
+A skill adds instructions and resources for a special operation.
+The agent can use a skill without instructions about that operation in every task description.
+
+### The task queue
+
+The orchestrator can plan work before a place becomes free.
+For example, `mindhead spawn --name client --after protocol "Update the client"` puts a task in the task queue.
+The task waits for acceptance of `protocol`.
+Independent tasks can use separate places at the same time.
+
+A dependency identifies a particular task.
+A replacement with the same name can have a different result.
+The old link keeps the dependent task in the task queue until the orchestrator changes the link.
+In a cycle, each task waits for another task in the cycle, so none can start.
+
+### Attempts and recovery
+
+A place limits simultaneous work.
+The start limit controls the total number of attempts across the project, even for one task.
+A failed start costs one attempt.
+Renewal by the person gives the project a new allocation of attempts.
+
+A start can stop between the decision to start and the first turn.
+The attempt record lets the controller find the workspace or put the task back in the task queue.
+A retry replaces the workspace.
+A removal record lets the controller finish the removal after a restart without two workspaces for the same task.
+
+### The board and Mindhead news
+
+The board gives a status for each open task under its name.
+The controller collects events into messages that start with `[Mindhead]`.
+It adds the board to the batch and sends the text to the terminal of the orchestrator.
+This input can start a turn without repeated requests for status.
+A reminder concerns one unresolved item, even if the orchestrator ends several turns without action.
+
+- An agent uses `mindhead ask "<question>"` when it needs a decision.
+- The orchestrator uses `mindhead answer <name> "<text>"` to send the decision to that agent.
+- An agent uses `mindhead report "<summary>"` to describe the result and any work that remains.
+
+An answer can wait for delivery after the controller records it.
+An agent can also wait for a command that gives no output.
+In either case, silence alone gives no evidence of an unexplained stop.
+
+### Interruptions
+
+The needs list in the window directs the person to problems that need intervention.
+The state `unreachable` indicates that the controller cannot confirm the state of the main container or cannot contact its supervisor.
+The agent can still use a place.
+The engine can confirm that the main container stopped or is absent.
+The controller can then release the place.
+
+A model service processes requests from the harness.
+At a usage limit, the service refuses more requests and can give a time for access to start again.
+This time can change.
+Continuation uses the local work, which includes commits and edits outside commits.
+A failed orchestrator turn can delay Mindhead news until the orchestrator can receive input again.
+
+### Acceptance
+
+A report gives evidence for review.
+Acceptance ends the task and releases dependent tasks.
+An active agent can still change the work.
+An open question or a request for permission to publish still needs a decision.
+
+For a merge, Git can follow parent links from the head of the orchestrator branch to the task head.
+This ancestry check includes equal heads.
+It proves that the branch history includes the task commits.
+A merge message alone gives no such proof, and a later task commit can invalidate an earlier check.
+
+The candidate identifies the exact commit after the merge.
+The project test command checks that revision.
+A result for an earlier commit gives no verdict on the candidate.
+The final task record distinguishes acceptance from a local merge that succeeds.
+
+## 5. Requirements
+
 
 ### Goals and tasks
 
@@ -58,7 +151,7 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 - **SUP-3** The controller must let the orchestrator change the instructions and dependencies of a task in the task queue.
 - **SUP-4** The controller must refuse a dependency on an unknown task or a dropped task.
 - **SUP-5** The controller must refuse each change that creates a dependency cycle.
-- **SUP-6** Until all dependencies have the status `done`, the controller must not start the dependent task.
+- **SUP-6** Until every dependency has the status `done`, the controller must keep the dependent task in the task queue.
 - **SUP-7** If the orchestrator or person drops a dependency, the controller must tell the orchestrator which tasks it blocks.
 - **SUP-8** The controller must let the orchestrator replace a dropped dependency under the same name.
 - **SUP-9** The controller must keep old dependencies separate from replacements until the orchestrator changes the links.
@@ -73,21 +166,21 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 - **SUP-15** The controller must count each attempt against the start limit until the person renews the limit.
 - **SUP-16** At the start limit, the controller must prevent further starts until the person renews the limit.
 - **SUP-17** At the start limit, the controller must tell the person the count and the procedure for renewal.
-- **SUP-18** At the start limit, the controller must continue to send task news to the orchestrator.
+- **SUP-18** At the start limit, the controller must continue to send Mindhead news to the orchestrator.
 
 ### News and interruptions
 
 - **SUP-19** Without a request, the controller must send each task question and report to the orchestrator.
-- **SUP-20** The controller must include the current board with each batch of task news.
-- **SUP-21** For each item that still needs orchestrator action after a turn, the controller must send exactly one reminder.
+- **SUP-20** The controller must include the current board with each batch of Mindhead news.
+- **SUP-21** If an item still needs orchestrator action after a turn, the controller must send exactly one reminder for that item.
 - **SUP-22** If the workspace of a task is `unreachable`, the controller must show this state on the board.
-- **SUP-23** Each time the workspace of a task becomes `unreachable`, the controller must tell the orchestrator the name of the task.
+- **SUP-23** Each time the workspace of a task becomes `unreachable`, the controller must tell the orchestrator the task name.
 - **SUP-24** If the workspace of a task is `unreachable`, the window must show the task on the needs list.
-- **SUP-25** When transition T8 of `target/lifecycle.md` occurs, the controller must release the place of the agent.
+- **SUP-25** When the controller changes `running` to `stopped` under LFC-31 of Lifecycle, the controller must release the place of the agent.
 - **SUP-26** If an answer or message waits for delivery, the controller must not send a notice about an absent report.
 - **SUP-27** If an agent waits for its background command, the controller must not send a notice about an unexplained stop.
 - **SUP-28** For each unexplained stop without a report, the controller must send one notice to the orchestrator.
-- **SUP-29** If a usage limit interrupts work, the controller must tell the orchestrator when it ends, or that this is unknown.
+- **SUP-29** If a usage limit interrupts work, the controller must tell the orchestrator the end time or identify it as unknown.
 - **SUP-30** When the end time changes or the limit ends, the controller must send the new status to the orchestrator.
 - **SUP-31** After a usage limit interrupts work, the controller must let the orchestrator continue the task with all local changes.
 - **SUP-32** If the turn of the orchestrator fails, the controller must tell the person how to continue it.
@@ -102,78 +195,55 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 - **SUP-38** If the project test command gives no result for the candidate, the controller must report this fact before acceptance.
 - **SUP-39** The agent command must report acceptance only after the controller records the task as `done`.
 
-## 5. Verification
+## 6. Verification
 
-| Requirement | Procedure |
+| Requirement | Procedure and expected result |
 | --- | --- |
-| SUP-1 | Remove the conversation after two goals. Compare both records with the original text. |
-| SUP-2 | Start a new conversation. Examine the task names under each goal. |
-| SUP-3 | Change the instructions and the dependencies before a start. Examine the new start order and instructions. |
-| SUP-4 | Try each case on a new task and on an edit. |
-| SUP-5 | Try a cycle of two tasks and a cycle of three tasks. Make sure that the task queue did not change. |
-| SUP-6 | Complete only one of two dependencies. Make sure that the task stays in the task queue. |
-| SUP-7 | Drop a dependency of two tasks. Make sure that the notice has the two names. |
-| SUP-8 | Drop a task. Plan a replacement with the original name. |
-| SUP-9 | Complete the replacement. Make sure that the dependent task still waits. |
-| SUP-10 | Give two tasks two places. Make sure that their turns occur at the same time. |
-| SUP-11 | Interrupt the creation of a workspace at its start. Read the record after a restart. |
-| SUP-12 | Interrupt a start before and after workspace creation. Look for duplicate agents. |
-| SUP-13 | Interrupt the retry at the removal. Examine the record after a restart. |
-| SUP-14 | Interrupt the removal. Compare the times of removal and replacement after a restart. |
-| SUP-15 | Retry one task after failures. Start the controller again. Compare the count with the attempt history. |
-| SUP-16 | Request more retries than the start limit permits. Renew the limit. Examine the next start. |
-| SUP-17 | Reach the start limit when the board is not visible. Examine the notice. |
-| SUP-18 | Send a question at the start limit. Make sure that the orchestrator gets it before the renewal. |
-| SUP-19 | Send a question and a report without a status request. Make sure that the orchestrator gets them. |
-| SUP-20 | Change the task queue before the controller sends the news. Compare the notice with the board. |
-| SUP-21 | Leave a report without action for three turns. Count the reminders. |
-| SUP-22 | Disconnect the host, then the container. Make sure that the board does not show active work. |
-| SUP-23 | Disconnect two times with a recovery between the failures. Make sure that there are two notices. |
-| SUP-24 | Disconnect an agent with an open question. Examine the needs list until the recovery. |
-| SUP-25 | Remove the container with no free places. Make sure that the next task starts. |
-| SUP-26 | Delay an answer, then a message, after a turn. Look for false notices. |
-| SUP-27 | During one command, make periods with output and periods without output. Count the false notices. |
-| SUP-28 | End a turn without a report. Examine the notice count across a restart. |
-| SUP-29 | Cause a refusal with an end time and one without an end time. Compare the notices. |
-| SUP-30 | Supply a time after a refusal. Change it. Remove the limit. Examine each notice. |
-| SUP-31 | Continue a task after a refusal. Compare the commits and uncommitted files. |
-| SUP-32 | Cause a turn failure. Do the recovery instructions in the notice. |
-| SUP-33 | Send reports during a failure. Let the orchestrator continue. Make sure that it gets the reports. |
-| SUP-34 | Try acceptance before and after a merge. Repeat with identical heads. |
-| SUP-35 | Request acceptance during a command. |
-| SUP-36 | Request acceptance with an open question, then with an open publication request. |
-| SUP-37 | Compare the result with the command output for the candidate. |
-| SUP-38 | Change the candidate after a successful test. Examine the status. |
-| SUP-39 | Add a commit to the task branch during a merge. Compare the final response with the board. |
-
-## 6. Present behavior
-
-- `src/core/orchestrators.ts:297-302` restricts dependencies to earlier tasks. It also keeps the names of dropped tasks from new tasks.
-  The controller refuses retries for tasks in the task queue at `src/core/orchestrators.ts:501`. The advice at `src/core/orchestrators.ts:936` gives no way to edit a blocked task.
-- `src/core/orchestrators.ts:540-542` records workspaces for removal. Lines 575–580 continue the removal. Lines 640–645 recover starts that lines 963–965 record.
-- `src/core/orchestrators.ts:1108-1113` adds the board to news. Lines 817–827 track reminders.
-  Lines 733 and 948 do not send the notice for an unreachable workspace but still count the task.
-  `src/web/attention.ts:46` omits it from the needs list.
-- `src/core/controller.ts:386-393` records the answer before delivery. `src/core/orchestrators.ts:389` clears the notice record on a message.
-  Lines 723 and 753–754 can report a stop before delivery or during a command after a change of idle time.
-- `src/core/orchestrators.ts:53` sets a limit of 30 starts. Line 950 counts tasks with start times. Line 509 clears the time on retry.
-  Thus the count can stay below the limit after 40 attempts on one task.
-  Line 957 pauses the project. `src/web/attention.ts:52` lists the pause for a live orchestrator.
-  The pause itself sends no direct notice at `src/core/orchestrators.ts:143-145`.
-- `src/core/messenger.ts:64` blocks news during the pause. `src/core/workspaces.ts:173-175` also blocks news if a failed turn leaves the orchestrator in `waiting`.
-- `src/core/orchestrators.ts:742-745` includes a known end time but does not send changes for the same idle period.
-  Lines 509–516 remove the workspace on retry.
-- `src/core/orchestrators.ts:421-446` examines publication requests and ancestry for a merge.
-  It does not examine active turns and questions. It also does not examine the project test command at `src/core/workspaces.ts:1319`.
-  `src/guest/cli.ts:412-413` claims success without the second decision.
-- `src/core/orchestrators.ts:183-201` directs goals to one project workspace with one branch and conversation.
-  The initial prompt can contain a goal. Line 1185 gives no goal after conversation loss.
+| SUP-1 | Give the controller two active goals. Delete the conversation. Both goal texts remain in the store. |
+| SUP-2 | Start a new conversation after the loss of a conversation with two active goals. The orchestrator receives both goals with the correct tasks under each. |
+| SUP-3 | Change the instructions and dependency of a task in the task queue. Only the new dependency controls the start. The agent receives the new instructions. |
+| SUP-4 | Try an unknown dependency and a dropped dependency at creation and on an edit. The controller refuses all four requests. |
+| SUP-5 | Create links that complete cycles of two and three tasks. The controller refuses each final link without a change to the task queue. |
+| SUP-6 | Complete only one of two dependencies. The dependent task stays in the task queue. |
+| SUP-7 | Drop a dependency of two tasks. Do this check separately for the person and the orchestrator. Each notice names both tasks. |
+| SUP-8 | Drop a task. Create a replacement with the same name. The controller accepts the name. |
+| SUP-9 | Complete a replacement with the same name as a dropped dependency. The dependent task still waits. Change the link to the replacement. The dependency no longer blocks the start. |
+| SUP-10 | Give two independent tasks two free places and sufficient attempts. Both turns overlap without a further request. |
+| SUP-11 | Pause workspace creation at its first operation. Read the store. The attempt record already exists. |
+| SUP-12 | Interrupt a start before workspace creation. Repeat after creation. Restart the controller in each case. It recovers the workspace or queues the task without duplicate agents. |
+| SUP-13 | Pause a retry at the first removal operation. The store already identifies the workspace for removal. |
+| SUP-14 | Interrupt a workspace removal for a retry. Restart the controller. Removal finishes before the replacement starts. |
+| SUP-15 | Cause repeated start failures for one task. Restart the controller. The count equals the number of attempts. |
+| SUP-16 | Exhaust the start limit with a task in the task queue and a free place. The task waits. Renew the limit. The task starts. |
+| SUP-17 | Reach the start limit with the board out of view. The person receives the correct count and instructions for renewal. |
+| SUP-18 | Send a question at the start limit. The orchestrator receives it before renewal. |
+| SUP-19 | Send a question and a report from separate tasks. The orchestrator receives both without a status request. |
+| SUP-20 | Change the task queue before dispatch of a batch. The board in the batch matches the open tasks and their current status. |
+| SUP-21 | Leave two reports without action for three turns. The orchestrator receives exactly one reminder for each report. |
+| SUP-22 | Disconnect the host of a task. Repeat with only the supervisor link down. The board shows `unreachable` in both cases. |
+| SUP-23 | Disconnect the same host twice with a recovery between failures. The orchestrator receives two notices with the correct task name. |
+| SUP-24 | Disconnect a host with an open task. The needs list shows the task until recovery. |
+| SUP-25 | Stop the main container with all places in use. Confirm the stop through the engine. The next eligible task starts in the free place. |
+| SUP-26 | Delay delivery of an answer after a turn. Repeat with a message. Neither delay causes a notice about an absent report. |
+| SUP-27 | Run a background command with intervals of silence and output. The orchestrator receives no notice of an unexplained stop during the command. |
+| SUP-28 | End a turn without a report or a reason to wait. Restart the controller. The orchestrator receives one notice in total. |
+| SUP-29 | Cause a service refusal with an end time. Repeat without a time. The notices give the correct time and an explicit statement of uncertainty, respectively. |
+| SUP-30 | Supply an end time after a refusal. Change the time. Remove the limit. The orchestrator receives each update in sequence. |
+| SUP-31 | Interrupt a task with a usage limit after a commit and a local edit. Continue the task when access returns. Both changes remain intact. |
+| SUP-32 | Cause an orchestrator turn to fail. Follow the instructions in the notice to the person. The orchestrator can continue. |
+| SUP-33 | Send two reports during a failed orchestrator turn. Restore the orchestrator. Both reports arrive without a status request. |
+| SUP-34 | Request merge acceptance with a task commit outside the history of the orchestrator branch. The controller refuses. Repeat with a merged task head and with equal heads. With all other checks complete, the controller accepts both cases. |
+| SUP-35 | Request acceptance during an active task command. The controller refuses. |
+| SUP-36 | Request acceptance with an open question. Repeat with an open publication request. The controller refuses both requests. |
+| SUP-37 | Run the project test command on the candidate. Request acceptance. The controller shows the actual result before acceptance. Repeat for success and failure. |
+| SUP-38 | Change the candidate after a successful test. Request acceptance without another test. The controller identifies the lack of a result before acceptance. |
+| SUP-39 | Advance the task head during a merge. The agent command reports no acceptance. Merge the new head. Repeat the request. A success response follows the record of `done`. |
 
 ## 7. Open items
 
-- Keep 30 starts per authorization or set a different limit? We recommend 30 until attempt counts give better data.
-- Keep the place when the loss of a host is not certain, or release it after a delay? We recommend to keep it, to prevent too much parallel work.
-- Continue automatically after a usage limit, or wait for approval? We recommend to continue automatically with the original authorization.
+- Keep 30 attempts per authorization or set a different limit? We recommend 30 until attempt counts give better data.
+- Keep the place when the loss of a host is not certain, or release it after a delay? We recommend that the task keep its place to prevent excess parallel work.
+- Continue automatically after a usage limit, or wait for approval? We recommend automatic continuation under the original authorization.
 - Block acceptance after absent or failed tests, or permit an exception? We recommend a block with exceptions that the person records.
 - Keep one orchestrator per project or give independent goals separate orchestrators with separate branches and conversations?
   We recommend separation to prevent interference between goals.
