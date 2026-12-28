@@ -46,7 +46,8 @@
 /* Amber on the picked tab is just short of it. The words next to it say the same. */
 .board .tab-row [aria-selected="true"] small { color: inherit; }
 .board-badges svg.pull { width: 14px; height: 14px; }
-.board-who { font-size: var(--size-s); color: var(--dim); }
+.board-who, .board-origin { font-size: var(--size-s); color: var(--dim); }
+.board-origin { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-meta { display: flex; flex-wrap: wrap; column-gap: var(--space-2); font-size: var(--size-s); color: var(--dim); font-variant-numeric: tabular-nums; }
 .board-meta { align-items: center; }
 .board-meta .board-acts { margin-left: auto; }
