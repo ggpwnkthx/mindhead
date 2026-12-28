@@ -11,7 +11,9 @@ export function runSshProxy([host, port]: string[], proxy = process.env.HTTPS_PR
   const at = proxy ? new URL(proxy) : undefined;
   const socket = connect(at ? { host: at.hostname, port: Number(at.port) || 80 } : { host: host!, port: Number(port) });
   const through = () => {
-    process.stdin.pipe(socket);
+    // The gate ends a connection whose one side has ended, and an answer may still be on its way: so like nc, not at once.
+    process.stdin.pipe(socket, { end: false });
+    process.stdin.on("end", () => setTimeout(() => socket.end(), 2000).unref());
     socket.pipe(process.stdout, { end: false });
     // Only once the last of it is written out: ssh would miss the end otherwise.
     socket.on("close", () => process.stdout.end(() => process.exit(0)));
