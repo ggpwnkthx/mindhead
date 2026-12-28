@@ -48,6 +48,7 @@ Expected: exit code 0; `true`.
   - `LfsData` in `src/shared/snapshot-report.ts`: `type LfsData = { oid: string; size: number; path: string }`
   - `NestedReport` in `src/shared/snapshot-report.ts`: `type NestedReport = { number: number; path: string; report: SnapshotReport }`
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string`
+  - `NO_REPOSITORY` in `src/shared/snapshot-report.ts`: `const NO_REPOSITORY = "The workspace has no repository."`
   - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = { limitBytes?: number; env?: Record<string, string>; timeLimitMs?: number | null; lfsProgram?: string; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }`
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>`
 - Uses:
@@ -63,7 +64,7 @@ Expected: exit code 0; `true`.
 **Steps**
 1. In `src/shared/snapshot-report.ts`, export the zod schema and the type for each name of `Gives`. `head` is the last commit of the branch. `index` is the commit of the staged files, or `null` if they are equal to the working tree. T03 sets it.
 2. Move the types `OmittedItem` and `IgnoredFiles` with their schemas from `src/supervisor/snapshot/omitted-items.ts` to `src/shared/snapshot-report.ts`. Let `omitted-items.ts` export the two again, so that each earlier import stays correct.
-3. In `snapshot.ts`, export `takeSnapshot`. It calls `buildTrees` and gives `env` and `limitBytes` of the options to it. Do not write a second code that makes trees.
+3. In `snapshot.ts`, export `takeSnapshot`. If `<repo>/.git` does not exist (`ENOENT`), it returns a report with `result: "failed"` and `failure: NO_REPOSITORY`. Else it calls `buildTrees` and gives `env` and `limitBytes` of the options to it. Do not write a second code that makes trees.
 4. If `workTree` and `indexTree` are both equal to the tree of `head`, set `snapshot` to `head`. Else make a commit of `workTree` with `git commit-tree <workTree> -p <head> -m snapshot`. For `head: null`, omit `-p`.
 5. Run `git update-ref refs/mindhead/snapshot/snapshot <commit>` and put `{ name: "snapshot", commit }` into `refs`.
 6. Copy `omitted` and `ignored` from the answer of `buildTrees`. Set `result` to `incomplete` if `omitted` has an item, else to `complete`. Set `nested` and `lfs` to `[]`: T07 and T08 fill them.
@@ -76,6 +77,7 @@ Expected: exit code 0; `true`.
 | `SNP-1: the snapshot leads to all commits of the branch` | `src/supervisor/snapshot/snapshot.test.ts` | A repository of `makeGitRepository` gets two more commits and one changed file. `git rev-list <snapshot>` contains the three commit identifiers. |
 | `SNP-2: the snapshot has the present contents of tracked files` | same | Change `a`, rename `b` to `c` with `mv`, delete `d`. `git ls-tree -r --name-only <snapshot>` prints `a` and `c`, and `git show <snapshot>:a` prints the changed text. |
 | `SNP-3: the snapshot has each untracked file` | same | New files `x/1` and `y/2` are in the output of `git ls-tree -r --name-only <snapshot>`, and `git show` prints their contents. |
+| `SNP-2: a directory without a repository has its own text` | same | An empty directory gives `result: "failed"` and `failure` equal to `The workspace has no repository.` |
 | `SNP-6: a snapshot changes no branch, index or file` | same | The SHA-256 of `git show-ref --heads`, of `.git/index` and of each file is the same before and after the call. |
 | `SNP-1: a snapshot without changes is the last commit` | same | With a clean working tree, `snapshot` equals `head` and `result` is `complete`. |
 | `SNP-2: a git command that fails gives a failed report` | same | `env.PATH` starts with a directory whose `git` exits with 128: `result` is `failed`, `snapshot` is `null` and `failure` starts with `git `. With a `git` that runs `sleep 60` and `timeLimitMs: 300`, `failure` contains `gave no answer: timeout`. |
@@ -87,7 +89,7 @@ bun test src/supervisor/snapshot/snapshot.test.ts
 bun run check
 ```
 
-Expected: `6 pass`, `0 fail`; exit code 0.
+Expected: `7 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The checkpoints and the snapshot use the one function `buildTrees`.
@@ -213,7 +215,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `SavedWork` in `src/shared/snapshot-report.ts`: `type SavedWork = { mirror: string; prefix: string; report: SnapshotReport; at: number }`
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace }`
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps`
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>`
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>`
 - Uses:
   - `fetchFromWorkspace` in `src/controller/git-flow/fetch-workspace.ts`: `fetchFromWorkspace(deps: LifecycleDeps, workspaceId: string, call: { directory: string; refs: { from: string; to: string }[] }): Promise<Outcome<true, "no_ref" | "bad_object" | "git_failed">>` (M3-S11-T02b)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
@@ -221,10 +223,10 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `snapshotEvents` in `src/controller/transport/snapshot-watch.ts`: `snapshotEvents(link: WorkspaceLink, operation: string): SnapshotEvents` (M3-S11-T02b)
   - `watchSnapshot` in `src/controller/transport/snapshot-watch.ts`: `watchSnapshot(clock: Clock, events: SnapshotEvents): Promise<Outcome<unknown, "no_progress" | "failed">>` (M2-S6-T13)
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string` (M3-S11-T01)
+  - `NO_REPOSITORY` in `src/shared/snapshot-report.ts`: `const NO_REPOSITORY = "The workspace has no repository."` (M3-S11-T01)
   - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
 
@@ -234,7 +236,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 1. In `snapshot-report.ts`, export `SavedWork` with its zod schema. `mirror` is the absolute path of `mirrorPath`, `prefix` is `refs/mindhead/<workspace identifier>/`, `at` is `clock.now()` after the copy.
 2. In `save-work.ts`, export `SnapshotDeps` and `makeSnapshotDeps`, which adds `fetchFromWorkspace` as `fetchRefs`. A test gives a different `fetchRefs`.
 3. `saveRunningWork` sends `repo.snapshot` with `requestChange` and the operation identifier as `op`, and waits with `watchSnapshot(clock, snapshotEvents(link, operationId))`. A result that is not `success`, or a report with `result: "failed"`, gives `failure("snapshot_failed", <the cause>)`.
-4. Parse the value with the schema of `SnapshotReport`. A value that does not agree gives `failure("snapshot_failed", "The report of the supervisor is not readable.")`.
+4. If `report.failure` is `NO_REPOSITORY`, the reason is `no_repository`. Parse the value with the schema of `SnapshotReport` first. A value that does not agree gives `failure("snapshot_failed", "The report of the supervisor is not readable.")`.
 5. Call `fetchRefs` with `directory: "/workspace"`. Each entry of `report.refs` goes from `refs/mindhead/snapshot/<name>` to `refs/mindhead/<workspace identifier>/incoming/<operation identifier>/<name>`. An `unknown` goes back unchanged, a `failure` becomes `copy_failed`.
 6. Read the commit of each incoming reference with `runGit` in the mirror. If one is absent or differs from the report, return `failure("copy_failed", ...)`.
 7. In one `git update-ref --stdin` transaction, set `<prefix><name>` for each name. In it also delete each older `snapshot`, `branches/`, `tags/`, `stash/` and `nested/` name that the report does not have.
@@ -310,7 +312,7 @@ bun test src/supervisor/snapshot/snapshot.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Each git command of `src/supervisor/snapshot/` goes through `runSafeGit`.
@@ -358,7 +360,7 @@ bun test src/supervisor/snapshot/hostile-repository.test.ts src/supervisor/snaps
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `11 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; `12 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `result: "complete"` is set at one place, after `compareTree` gave `success`.
@@ -378,7 +380,7 @@ Expected: `4 pass`, `0 fail`; `11 pass`, `0 fail`; exit code 0.
   - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repo: string, options?: { limitBytes?: number; env?: Record<string, string>; lfsProgram?: string }): Promise<Outcome<{ indexTree: string; workTree: string; head: string | null; omitted: OmittedItem[]; ignored: IgnoredFiles }, "git_failed" | "conflict">>` (M3-S11-T03)
   - `LARGE_FILE_LIMIT_BYTES` in `src/supervisor/snapshot/omitted-items.ts`: `const LARGE_FILE_LIMIT_BYTES = 1000000000` (M3-S10-T10)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
@@ -432,7 +434,7 @@ Expected: `4 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `SnapshotRef` in `src/shared/snapshot-report.ts`: `type SnapshotRef = { name: string; commit: string }` (M3-S11-T01)
   - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = { limitBytes?: number; env?: Record<string, string>; timeLimitMs?: number | null; lfsProgram?: string; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -535,7 +537,7 @@ Expected: `4 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/snapshot/save-work.ts`; change `src/controller/snapshot/save-work.test.ts`; change `tests/e2e/snapshot.test.ts`
 - Gives: none
 - Uses:
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace }` (M3-S11-T02c)
   - `fetchFromWorkspace` in `src/controller/git-flow/fetch-workspace.ts`: `fetchFromWorkspace(deps: LifecycleDeps, workspaceId: string, call: { directory: string; refs: { from: string; to: string }[] }): Promise<Outcome<true, "no_ref" | "bad_object" | "git_failed">>` (M3-S11-T02b)
@@ -638,7 +640,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `collectLfsData` in `src/controller/git-flow/collect-lfs.ts`: `collectLfsData(workspaceId: string, from: string | null, to: string): Promise<Outcome<LfsObject[], "absent_object" | "bad_hash">>` (M3-S10-T08)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
   - `LfsData` in `src/shared/snapshot-report.ts`: `type LfsData = { oid: string; size: number; path: string }` (M3-S11-T01)
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace }` (M3-S11-T02c)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
@@ -688,13 +690,13 @@ Expected: `8 pass`, `0 fail`; `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 
 - Gives:
   - `startMainContainer` in `src/controller/lifecycle/start-steps.ts`: `startMainContainer(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, string>>`
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }`
-  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed" | "container_failed">>`
+  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed">>`
 - Uses:
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects }` (M3-S11-T08b)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `SavedWork` in `src/shared/snapshot-report.ts`: `type SavedWork = { mirror: string; prefix: string; report: SnapshotReport; at: number }` (M3-S11-T02c)
   - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: { engine: HostEngine; kernelReport: KernelReportSource; clock: Clock; record: (r: AuditResult) => Promise<Outcome<true>> }): Audit` (M2-S2-T07)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(workspaceId: string): { main: string; gate: string; engine: string; network: string; volumes: { code: string; home: string; owner: string; engine: string } }` (M2-S1-T08)
@@ -750,13 +752,13 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Files: change `src/shared/records/projects.ts`; change `src/controller/snapshot/save-work.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/snapshot/snapshot-run.test.ts`; create `tests/e2e/snapshot-run.test.ts`
 - Gives:
   - `workspace.savedWork` in `src/shared/records/projects.ts`: `workspace record, new field savedWork?: SavedWork & { valid: boolean }`
-  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>`
+  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>`
 - Uses:
   - `SavedWork` in `src/shared/snapshot-report.ts`: `type SavedWork = { mirror: string; prefix: string; report: SnapshotReport; at: number }` (M3-S11-T02c)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }` (M3-S11-T09)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
-  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed" | "container_failed">>` (M3-S11-T09)
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
+  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed">>` (M3-S11-T09)
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
@@ -805,12 +807,13 @@ Expected: `7 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `endInterruptedRuns` in `src/controller/snapshot/snapshot-run.ts`: `endInterruptedRuns(deps: LifecycleDeps, hostId: string): Promise<Outcome<string[], "container_failed">>`
 - Uses:
-  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed" | "container_failed">>` (M3-S11-T09)
+  - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
+  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed">>` (M3-S11-T09)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
   - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
   - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, list: Outcome<ContainerReport[]>): Promise<void>` (M2-S8-T04)
   - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T09)
-  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
+  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
   - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(script: string): Promise<{ kill(): Promise<void>; waitFor(text: string): Promise<void> }>` (M2-S7-T01)
@@ -862,6 +865,7 @@ Expected: `10 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord`
   - `removalAnswer` in `src/controller/snapshot/removal-record.ts`: `removalAnswer(workspaceId: string, record: RemovalRecord): Removal`
 - Uses:
+  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: Caller, action: string): Outcome<true, "person_only">` (M1-S5-T07)
   - `removalRecord` in `src/shared/records/runs.ts`: `removalRecord [workspaceId]: { name; projectId; hostId; lastState; actor: string; reason; removedAt; taskId?; savedWorkRef?; omitted: string[]; confirmedLoss?: string; hostLost: boolean }` (M0-S3-T05)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
   - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T07)
@@ -967,7 +971,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - [ ] No timer and no age limit deletes a reference below `refs/mindhead/`.
 - [ ] `grep -rn 'refs/mindhead' src/controller/git` shows no deletion.
 
-**Out of scope.** The Git LFS data of a deleted saved work stays beside the mirror until the project is removed.
+**Out of scope.** The Git LFS data of a deleted saved work stays beside the mirror.
 
 ### M3-S11-T12b Serve the list and the deletion of saved work
 
@@ -1258,11 +1262,11 @@ Expected: `5 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `workspace.fromRemoval` in `src/shared/api/removals.ts`: `workspace.fromRemoval({ removedId: string; prompt?: string; name?: string; hostId?: string; harness?: string; model?: string }): Workspace` (M3-S11-T12b)
   - `removal.list` in `src/shared/api/removals.ts`: `removal.list({}): { removals: (Removal & { bytes?: number })[] }` (M3-S11-T12b)
   - `createFromRemoval` in `src/controller/snapshot/recover-work.ts`: `createFromRemoval(deps: LifecycleDeps, removedId: string, input: { taskPrompt: string; name?: string; hostId?: string; harness?: string; model?: string }): Promise<Outcome<{ workspaceId: string }, "not_found" | "no_saved_work" | "project_absent" | "start_failed">>` (M3-S11-T14b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; lifecycle: LifecycleDeps; hosts: HostService; effects: Effects; stop(): Promise<void> }` (M0-S4-T01)
-  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
+  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
@@ -1280,7 +1284,7 @@ Expected: `5 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SNP-64: a command makes a new workspace from saved work` | `tests/e2e/recover-work.test.ts` | A workspace with one commit, the staged file `s`, the new file `u` and a stash. Call `saveWork`, then `removeWorkspaceRecords` with the record of `makeRemovalRecord`. Run `mindhead new --from-removed <name> "$ git status --porcelain && git stash list"`. The terminal shows `A  s`, `?? u` and `stash@{0}`, and `git for-each-ref refs/mindhead/<old id>/` prints the same lines as before. |
+| `SNP-64: a command makes a new workspace from saved work` | `tests/e2e/recover-work.test.ts` | Serve the controller of `startScriptedWorkspace` with `serveController`. The workspace has one commit, the staged file `s`, the new file `u` and a stash. Call `saveWork`, then `removeWorkspaceRecords` with the record of `makeRemovalRecord`. Run `mindhead new --from-removed <name> "$ git status --porcelain && git stash list"`. The terminal shows `A  s`, `?? u` and `stash@{0}`, and `git for-each-ref refs/mindhead/<old id>/` prints the same lines as before. |
 | `SNP-64: a removed workspace without saved work gives the text` | `src/controller/snapshot/calls.test.ts` | `workspace.fromRemoval` gives `failure` with the reason `state-not-permitted` and the message `The removed workspace red has no saved work.` |
 
 **Acceptance**
@@ -1306,13 +1310,14 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Gives:
   - `scripts/dev/demo-m3-s11.ts`: `bun scripts/dev/demo-m3-s11.ts`
 - Uses:
-  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
+  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
-  - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `parseTestTargets` in `src/testing/e2e-target.ts`: `parseTestTargets(text: string | undefined): Outcome<TestTarget[], "not_valid">` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: ControllerSettings; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `mindhead removed` in `src/cli/commands/removed.ts`: `mindhead removed` (M3-S11-T12c)
   - `mindhead new --from-removed` in `src/cli/commands/workspaces.ts`: `mindhead new --from-removed <workspace> "<task>" [--host <name>] [--harness <name>] [--model <name>] [--name <name>]` (M3-S11-T14c)
@@ -1321,8 +1326,8 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Goal.** One script shows a snapshot of a workspace, its report, the list of the saved work and a recovery.
 
 **Steps**
-1. Start `mindhead serve` on a temporary `MINDHEAD_HOME`, add the local host and a project from a temporary bare repository with the `mindhead` command. Set the harness of the project to `scripted`.
-2. Step 1: start a workspace. Its prompt makes a commit, the staged file `s`, the untracked file `u`, a stash, a nested repository `n1` and a file `locked` with the mode `000`.
+1. Take the first target of `parseTestTargets("podman@local")`. The script calls functions of the controller, thus it runs the controller in its own process: `startScriptedWorkspace` makes it, and `serveController` serves it for the `mindhead` command (`runCli` with the `home` of the target).
+2. Step 1: the prompt of the workspace makes a commit, the staged file `s`, the untracked file `u`, a stash, a nested repository `n1` and a file `locked` with the mode `000`.
 3. Step 2: call `saveWork` on the running workspace. Print `result: incomplete`, the omitted item `locked`, and the lines of `git for-each-ref refs/mindhead/<id>/`.
 4. Step 3: run `mindhead stop`, wait for the state `stopped`, then call `saveWork` again. Print `state: stopped` and `containers that run: 0`.
 5. Step 4: call `removeWorkspaceRecords` with the record of `makeRemovalRecord`, then run `mindhead removed` and print its table.
