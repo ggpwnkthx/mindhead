@@ -109,7 +109,7 @@ test("reset puts a fresh one in its place: no tasks, the same crew, the plain na
   agent("wapi00", "api");
   for (const t of [task("a", "done", { startedAt: 5 }), task("b", "dropped"), task("c", "failed")]) app.store.tasks.put(t);
   app.store.tasks.put(task("theirs", "running", { projectId: "another" }));
-  app.orchestrators.update(project.id, { harness: "codex", harnesses: ["claude", "codex"], atOnce: 2, paused: "limit", countedFrom: 5 });
+  app.orchestrators.update(project.id, { harness: "codex", harnesses: ["claude", "codex"], atOnce: 2, startLimit: 50, paused: "limit", countedFrom: 5 });
   // The old one takes a while to go. The new one must not be made before that, or it would get another name.
   const { remove, create } = app.workspaces;
   const order: string[] = [];
@@ -127,7 +127,7 @@ test("reset puts a fresh one in its place: no tasks, the same crew, the plain na
   expect(names()).toEqual(["api", "shop-orchestrator"]);
   expect(app.store.tasks.all().map((t) => t.name)).toEqual(["theirs"]);
   const { orchestrator } = app.project(project.id);
-  expect(orchestrator).toMatchObject({ harness: "codex", harnesses: ["claude", "codex"], atOnce: 2 });
+  expect(orchestrator).toMatchObject({ harness: "codex", harnesses: ["claude", "codex"], atOnce: 2, startLimit: 50 });
   expect(orchestrator!.paused).toBeUndefined();
   expect(orchestrator!.countedFrom).toBeGreaterThanOrEqual(before);
   // The next look at things doesn't take the old one's agent for a task of the new one.

@@ -53,6 +53,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        [--harness h] [--model m] what it runs on itself, when it is started
                        [--agents h,h] [--hosts h,h] [--at-once n]   what its agents may use; --agents claude:minimax,codex
                        has them start on MiniMax's model in Claude Code
+                       [--starts n|none]    after so many starts Mindhead pauses until you let it go on; 30 unless you say otherwise
                        [--models h=m,m;h]   the only models its agents may use, per harness, like claude=opus,sonnet;codex;
                        a harness named without models may use any, and --models all takes every limit off
                        [--public-skills off|ask|allow]   skills of the public repositories picked for the project
@@ -169,7 +170,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, starts: { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -362,8 +363,8 @@ async function main(): Promise<void> {
         return console.log(problemsOf(tasks, s.workspaces, lead?.id, Date.now()).map((x) => x.text).join("\n") || NO_PROBLEMS);
       }
       if (!tasks.length) return console.log("No tasks.");
-      const paused = crewOf(p).paused;
-      if (paused) console.log(paused === "limit" ? "Paused after many new agents in a row. Let it go on with: mindhead orchestrate --resume\n" : "Paused. Let it go on with: mindhead orchestrate --resume\n");
+      const { paused, startLimit } = crewOf(p);
+      if (paused) console.log(paused === "limit" ? `Paused after ${startLimit || "many"} new agents in a row. Let it go on with: mindhead orchestrate --resume\n` : "Paused. Let it go on with: mindhead orchestrate --resume\n");
       const now = rightNow(tasks.map((t) => (t.state === "running" ? s.workspaces.find((x) => x.id === t.workspaceId) : undefined)));
       const under = tasks.map((t, i) => [...(flags.wide ? [wideLine(t, s.workspaces.find((x) => x.id === t.workspaceId), (id) => s.hosts.find((h) => h.id === id)?.name), cameFrom(t)].filter(Boolean) : []), ...(now[i + 1] ?? [])]);
       const byName = indexOf(tasks, p.id);
@@ -751,6 +752,7 @@ async function orchestrate(goal: string): Promise<void> {
     ...(limits ? { allowedModels: flags.models === "all" ? {} : { ...crewOf(p).allowedModels, ...limits } } : {}),
     ...(flags.hosts ? { hosts: await Promise.all(list(flags.hosts).map(async (name) => (await byName(s.hosts, name, "host")).id)) } : {}),
     ...(flags["at-once"] ? { atOnce: Number(flags["at-once"]) } : {}),
+    ...(flags.starts ? { startLimit: flags.starts === "none" ? 0 : Number(flags.starts) } : {}),
     ...(flags["public-skills"] ? { publicSkills: flags["public-skills"] as Crew["publicSkills"] } : {}),
     ...(flags["assess-skills"] ? assessing(flags["assess-skills"]) : {}),
   };

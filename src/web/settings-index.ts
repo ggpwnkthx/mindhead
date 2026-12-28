@@ -69,6 +69,7 @@ export const PROJECT_SETTINGS: readonly Setting[] = [
   { label: "When an agent wants to publish", to: "p/publish", words: "push pull request ask allow refuse" },
   { label: "Orchestrator", to: "p/orchestrator", words: "team crew tasks" },
   { label: "Agents at the same time", to: "p/at-once", words: "orchestrator parallel at once how many" },
+  { label: "Starts before a pause", to: "p/start-limit", words: "orchestrator agents limit paused number unlimited" },
   { label: "Its agents may use", to: "p/crew-harnesses", words: "orchestrator harnesses" },
   { label: "Their models", to: "p/crew-models", words: "orchestrator agents model" },
   { label: "Only these models", to: "p/crew-allowed", words: "orchestrator allowed models restrict" },

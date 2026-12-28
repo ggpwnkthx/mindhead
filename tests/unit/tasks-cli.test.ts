@@ -188,6 +188,19 @@ describe("at a prompt in its terminal", () => {
   });
 });
 
+test("orchestrate --starts sets how many starts come before a pause, and tasks names the number", async () => {
+  atPrompt = [];
+  try {
+    for (const starts of ["12", "none", "0"]) await run("orchestrate", "--project", "storefront", "--starts", starts, "--force", "Go on");
+    expect(atPrompt.map(([, p]) => p.crew)).toEqual([{ startLimit: 12 }, { startLimit: 0 }, { startLimit: 0 }]);
+  } finally { atPrompt = undefined; }
+  const shop = state.projects.find((p) => p.name === "storefront")!;
+  for (const [startLimit, n] of [[undefined, "30"], [12, "12"], [0, "many"]] as const) {
+    shop.orchestrator = { ...shop.orchestrator, paused: "limit", startLimit };
+    expect(await run("tasks", "--project", "storefront")).toStartWith(`Paused after ${n} new agents in a row.`);
+  }
+});
+
 test("usage shows, sets and clears orchestrator preferences", async () => {
   made = [];
   state.usage[0]!.bias = "more";
